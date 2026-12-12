@@ -269,6 +269,12 @@ QString StructureViewController::substitutedElements() const {
     return elements.join(QStringLiteral(", "));
 }
 
+QString StructureViewController::polyhedraCentres() const {
+    QStringList elements;
+    for (const std::string& element : scene_.polyhedra_centres) elements.append(QString::fromStdString(element));
+    return elements.join(QStringLiteral(", "));
+}
+
 QString StructureViewController::detail() const {
     return QStringLiteral("spheres %1×%2, cylinders %3").arg(sphere_segments_).arg(sphere_rings_).arg(cylinder_segments_);
 }
@@ -543,6 +549,7 @@ void StructureViewController::present() {
     emit hasBondsChanged();
     emit hasMomentsChanged();
     emit substitutedElementsChanged();
+    emit polyhedraCentresChanged();
     setCurrent(scene_.current && (report_ ? true : latestCurrent()));
     draw();
 }

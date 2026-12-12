@@ -271,7 +271,7 @@ steps:
   - title: Read the fit results
     expectChi2: 30.27
     text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6570 before
-      this fit). **Used** is lower than **Measured** because the fit leaves out the weakest reflections. Rint reads **undefined**
+      this fit). **Used** is lower than **Measured** because the fit leaves out the weakest reflections. Rint shows a dash
       because no equivalent reflections are merged.
     page: analysis
     target: fit.results.list

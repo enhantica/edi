@@ -254,7 +254,7 @@
         },
         {
           "title": "Read the Chebyshev fit result",
-          "text": "**Overall status** reads **Success**. Reduced χ² falls from about 85.17 to 2.85, and Rwp is now 2.08 %.",
+          "text": "**Overall status** reads **Success**. Reduced χ² falls from about 85.17 to 2.85, and Rwp is now 2.08 %. The message in the status bar says the occupancy of Al3 went a little above 1, its highest allowed value.",
           "page": "analysis",
           "target": "fit.results.list"
         },

@@ -56,7 +56,6 @@ SideBarGroup {
     objectName: "group.magnetic_analysis"
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
-    last: SideBarGroups.isLast(group)
     title: qsTr("Magnetic symmetry analysis")
     icon: "ed:magnetic-form-factors"
 

@@ -24,7 +24,6 @@ SideBarGroup {
     objectName: "group.performance"
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
-    last: SideBarGroups.isLast(group)
     title: qsTr("Performance")
     icon: "ed:performance"
 

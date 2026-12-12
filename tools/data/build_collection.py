@@ -277,9 +277,11 @@ def export_measured_data(experiment: Path, output: Path, case: str, common: dict
 def _export_measured_bank(
     data: Path, name: str, text: str, output: Path, case: str, common: dict
 ) -> int:
-    supplied = data / f'{name}.hkl'
-    if supplied.is_file():
-        target = output / 'data' / f'{case}-{name}.hkl'
+    # A case keeps its own copy of what its experiment does not hold: reflections as measured, or
+    # the template's pattern of a linked scan.
+    supplied = next((f for f in (data / f'{name}.hkl', data / f'{name}.xye') if f.is_file()), None)
+    if supplied:
+        target = output / 'data' / f'{case}-{supplied.name}'
         shutil.copyfile(supplied, target)
     elif reflections := measured_reflections(text):
         target = output / 'data' / f'{case}-{name}.hkl'
@@ -297,16 +299,21 @@ def export_scan(project: Path, output: Path, case: str, common: dict) -> int:
     """Publish a scan's data files twice, zipped and as one entry of plain files.
 
     The zip lets a tutorial declare its own scan folder; the entry, in bytewise name order, is what
-    a project links (edi ADR-0130).
+    a project links (edi ADR-0130). The files are in the project's scan folder, or in the case's
+    `scan` when the project links them.
     """
     analysis = '\n'.join(
         path.read_text(encoding='utf-8') for path in sorted((project / 'analysis').glob('*.edi'))
     )
     declared = re.search(r'^_sequential_fit\.data_dir\s+(\S+)', analysis, flags=re.MULTILINE)
-    if not declared or not (project / declared.group(1)).is_dir():
+    if not declared:
+        return 0
+    folders = (project / declared.group(1), project.parent / 'scan')
+    source = next((folder for folder in folders if folder.is_dir()), None)
+    if source is None:
         return 0
     scan_files = sorted(
-        (file for file in (project / declared.group(1)).iterdir() if file.is_file()),
+        (file for file in source.iterdir() if file.is_file()),
         key=lambda file: file.name.encode(),
     )
     target = output / 'data' / f'{case}-scan.zip'

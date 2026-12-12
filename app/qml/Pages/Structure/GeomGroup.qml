@@ -2,14 +2,16 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// `geom`, the bond settings: the minimum distance and the increment over the two sites' covalent radii, side by side
-// as the Appearance fields. The bonds crysta finds with them are on Info (BondsGroup.qml).
+// `geom`, the bond settings: the minimum distance and the bond length margin over the two sites' covalent radii, side
+// by side as the Appearance fields, then the rule of each element pair (BondRulesGroup.qml). The bonds crysta finds with
+// them are on Info (BondsGroup.qml).
 Column {
     id: group
 
@@ -71,6 +73,8 @@ Column {
                     "units": Session.units("geom.bond_distance_inc")
                 })
 
+            ToolTip.text: Session.tooltip("geom.bond_distance_inc") + "\n" + Session.description("geom.bond_distance_inc")
+
             function commit() {
                 if (group.structure)
                     group.structure.bondDistanceIncrement = Number(text);
@@ -81,5 +85,9 @@ Column {
             onAccepted: commit()
             onEditingFinished: commit()
         }
+    }
+
+    BondRulesGroup {
+        structure: group.structure
     }
 }

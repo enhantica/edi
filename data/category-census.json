@@ -2021,6 +2021,23 @@
       "owner": "Geom"
     },
     {
+      "name": "_geom_bond_rule",
+      "form": "aggregate",
+      "columns": [
+        {
+          "member": "Geom::bond_rules",
+          "type": "detail::Written<std::map<ElementPair, BondRule>>",
+          "items": [
+            "element_1",
+            "element_2",
+            "min_distance",
+            "max_distance",
+            "enabled"
+          ]
+        }
+      ]
+    },
+    {
       "name": "_structure",
       "form": "one row",
       "columns": [
@@ -5384,6 +5401,11 @@
       "category": "_geom"
     },
     {
+      "member": "Geom::bond_rules",
+      "type": "detail::Written<std::map<ElementPair, BondRule>>",
+      "category": "_geom_bond_rule"
+    },
+    {
       "member": "Geom::table_row",
       "type": "detail::CategoryRow",
       "part": "the row token of the object's non-loop categories"
@@ -5661,7 +5683,8 @@
       "member": "Structure::geom",
       "type": "Geom",
       "holds": [
-        "_geom"
+        "_geom",
+        "_geom_bond_rule"
       ]
     },
     {
@@ -9111,6 +9134,9 @@
     ],
     "_geom": [
       "_geom"
+    ],
+    "_geom_bond_rule": [
+      "_geom_bond_rule"
     ],
     "_instr": [
       "_instrument"

@@ -1710,6 +1710,26 @@ class Edit {
         });
     }
 
+    // A structure's bond rule for one element pair (crysta ADR-0074 addendum): declared, replacing any rule the pair
+    // had, or removed (`rule` empty), which returns the pair to the automatic rule. Declaring refuses, before any
+    // change, a rule crysta refuses; removing cannot refuse.
+    static Edit bond_rule(Structure& structure, ElementPair pair, std::optional<BondRule> rule) {
+        return Edit([&structure, pair = std::move(pair), rule] {
+            if (rule) {
+                if (const std::string why = bond_rule_refusal(pair, *rule); !why.empty()) {
+                    throw std::invalid_argument("bond rule: " + why);
+                }
+            }
+            structure.geom.bond_rules.modify([&pair, &rule](std::map<ElementPair, BondRule>& rules) {
+                if (rule) {
+                    rules[pair] = *rule;
+                } else {
+                    rules.erase(pair);
+                }
+            });
+        });
+    }
+
     // --- Loaded blocks ----------------------------------------------------------------------------
     // A loaded structure added (add_loaded_structure's rule: its name is not taken).
     static Edit add_structure(Project& project, const Structure& structure) {

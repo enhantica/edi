@@ -17,27 +17,30 @@ def generate():
     for tag, matrix, fractional, cutoff in [
         ('orthogonal-distance', orthogonal, [[0.25, 0, 0], [0.25, 0.1, 0], [0.25, 0, 0.1]], 5),
         ('skew-distance', skew, [[0.25, 0, 0], [0.25, 0.1, 0], [0.25, 0, 0.05]], 2.5),
-        (
-            'orthogonal-bonds',
-            orthogonal,
-            [[0.25, 0.9, 0], [0.25, 0.9, 0.05], [0.25, 0.85, 0.1]],
-            0,
-        ),
-        ('skew-bonds', skew, [[0.25, 0.5, 0], [0.25, 0.5, 0.05], [0.25, 0.4, 0.05]], 0),
+        # Cutoff 0 is the automatic first shell (crysta ADR-0074 A5): every corner image
+        # within 1.3 times the nearest one. These sites make that shell a solid reaching
+        # beyond the adjacent cells.
+        ('orthogonal-bonds', orthogonal, [[0.25, 0.25, 0], [0.25, 0, 0.25], [0.25, 0.75, 0]], 0),
+        ('skew-bonds', skew, [[0.25, 0, 0.25], [0.25, 0, 0.75], [0.25, 0.5, 0.25]], 0),
     ]:
         points = [multiply(matrix, point) for point in fractional]
-        expected = []
-        adjacent = set()
         # Bounds certified in README: b,c by their orthogonal components,
         # then a by x = 2a + 6b + x_site, including the skew cancellation.
-        for point, original in zip(fractional, points, strict=True):
-            radius = cutoff or math.dist(original, [0, 0, 0])
-            for shift in itertools.product(range(-20, 21), range(-3, 4), range(-2, 3)):
-                xyz = multiply(matrix, [a + b for a, b in zip(point, shift, strict=True)])
-                if 1e-9 < math.dist(xyz, [0, 0, 0]) <= radius + 1e-9:
-                    expected.append(xyz)
-                    if max(map(abs, shift)) <= 1:
-                        adjacent.add(tuple(round(value, 10) for value in xyz))
+        shifts = list(itertools.product(range(-20, 21), range(-3, 4), range(-2, 3)))
+        images = [
+            (multiply(matrix, [a + b for a, b in zip(point, shift, strict=True)]), shift)
+            for point in fractional
+            for shift in shifts
+        ]
+        nearest = min(d for d in (math.dist(xyz, [0, 0, 0]) for xyz, _ in images) if d > 1e-9)
+        radius = cutoff or 1.3 * nearest
+        expected = []
+        adjacent = set()
+        for xyz, shift in images:
+            if 1e-9 < math.dist(xyz, [0, 0, 0]) <= radius + 1e-9:
+                expected.append(xyz)
+                if max(map(abs, shift)) <= 1:
+                    adjacent.add(tuple(round(value, 10) for value in xyz))
         expected = sorted({tuple(round(value, 10) for value in xyz) for xyz in expected})
         cases.append({
             'tag': tag,

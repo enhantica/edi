@@ -11,7 +11,7 @@ tags:
   sampleForm:
   - powder
   probe:
-  - neutron
+  - xray
   beamMode:
   - constant wavelength
 minutes: 10
@@ -21,25 +21,26 @@ before: Run a sequential fit (6.5).
 interfaces:
 - app
 - cli
-interfaces_note: App and CLI. Use the Python package for `python -m edi` commands. The Python tutorial of the same example
-  fits it from Python.
+interfaces_note: App and CLI. Use the Python package for `python -m edi` commands.
 learn:
 - Read the link that stands for a scan the project does not hold.
 - Download the linked scan into the data cache, or let a fit download it.
 - Fit a linked scan.
 start:
-  note: The Co₂SiO₄ D20 example whose 213 scan files stay in EasyDiffraction's data collection, 12.9 MB. The project itself
-    holds a structure, one experiment without data, and the analysis.
+  note: The LATP example whose 73 scan files stay in EasyDiffraction's data collection, 11.3 MB. The project itself holds
+    three structures, one experiment without data, and the analysis.
   cases:
-  - case: pd-neut-cwl_cosio-d20_scan-linked
+  - case: pd-xray-cwl_latp-bm01_scan
     files:
     - analysis/analysis.edi
-    - experiments/d20.edi
+    - experiments/bm01.edi
     - project.edi
-    - structures/cosio.edi
+    - structures/alpo4_c2221.edi
+    - structures/alpo4_p63mc.edi
+    - structures/latp.edi
 steps:
 - id: step-01
-  action: Open the linked D20 example.
+  action: Open the linked LATP example.
   interfaces:
   - app
   - cli
@@ -52,18 +53,18 @@ steps:
   - reveal:group.examples
   - expand:group.examples
   - reveal:examples.search
-  - fill:examples.search=pd-neut-cwl_cosio-d20_scan-linked
-  - reveal:examples.open.pd-neut-cwl_cosio-d20_scan-linked
-  - examples.open.pd-neut-cwl_cosio-d20_scan-linked
+  - fill:examples.search=pd-xray-cwl_latp-bm01_scan
+  - reveal:examples.open.pd-xray-cwl_latp-bm01_scan
+  - examples.open.pd-xray-cwl_latp-bm01_scan
   cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
-    python -m edi download-data pd-neut-cwl_cosio-d20_scan-linked -d downloads
+    python -m edi download-data pd-xray-cwl_latp-bm01_scan -d downloads
 
-    mv downloads/*/pd-neut-cwl_cosio-d20_scan-linked cosio
+    mv downloads/*/pd-xray-cwl_latp-bm01_scan latp
 
-    # The analysis names the scan folder experiments/d20_scan, which the project does not hold.
+    # The analysis names the scan folder experiments/bm01_scan, which the project does not hold.
 
-    ls cosio/experiments'
+    ls latp/experiments'
   callouts:
   - title: Start on the Project page
     text: 'Before this: lesson 6.7. This lesson opens an example of its own. Click **Start** to begin on the Project page.'
@@ -71,16 +72,15 @@ steps:
     target: home.start
     check: page:project
   - title: Search the examples
-    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20_scan-linked**.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_latp-bm01_scan**.
     page: project
     target: examples.search
-    check: examples-search:pd-neut-cwl_cosio-d20_scan-linked
-  - title: Open the linked D20 example
-    text: 'Click the Co₂SiO₄ row to open it: the D20 cooling scan of lesson 6.7, 213 patterns, with none of the files in the
-      project.'
+    check: examples-search:pd-xray-cwl_latp-bm01_scan
+  - title: Open the linked LATP example
+    text: 'Click the LATP row to open it: the BM01 scan of lesson 6.5, 73 patterns, with none of the files in the project.'
     page: project
-    target: examples.open.pd-neut-cwl_cosio-d20_scan-linked
-    check: example:pd-neut-cwl_cosio-d20_scan-linked
+    target: examples.open.pd-xray-cwl_latp-bm01_scan
+    check: example:pd-xray-cwl_latp-bm01_scan
   explain: The example opens at once, since it is small. Its scan is not here yet.
 - id: step-02
   action: Read the link that stands for the scan.
@@ -88,7 +88,7 @@ steps:
   - app
   - cli
   page: experiment
-  cli: grep '^_data_source' cosio/experiments/d20.edi
+  cli: grep '^_data_source' latp/experiments/bm01.edi
   callouts:
   - title: Open the Experiment page
     text: Open the **Experiment** page.
@@ -96,14 +96,14 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Read what is here
-    text: The status bar counts the scan files already on your computer, out of 213. The app downloads a few at a time, as
+    text: The status bar counts the scan files already on your computer, out of 73. The app downloads a few at a time, as
       a view or a fit needs them, so the project opens at once. Each file is checked and kept in edi's data cache, which the
       app, the command line and Python share.
     page: experiment
     target: statusBar.fit.progress
   - title: Read the link
     text: 'Open the **Text** tab of the sidebar. The experiment holds `_data_source` lines where the data would be: the
-      collection entry, the template file, the number of files (213), their total size and one SHA-256 checksum of the file
+      collection entry, the template file, the number of files (73), their total size and one SHA-256 checksum of the file
       list.'
     page: experiment
     target: sideBar.tab.text
@@ -137,20 +137,20 @@ steps:
   - statusBar.fit.button
   - wait-fit
   - close-fit-results
-  cli: 'python -m edi fit cosio
+  cli: 'python -m edi fit latp
 
     python - <<''PY''
 
     import csv
 
-    rows = list(csv.DictReader(open(''cosio/analysis/results.csv'', encoding=''utf-8'')))
+    rows = list(csv.DictReader(open(''latp/analysis/results.csv'', encoding=''utf-8'')))
 
     print(len(rows), ''patterns,'', sum(row[''fit_result.success''] == ''True'' for row in rows), ''converged'')
 
     PY'
   callouts:
   - title: Open the Analysis page
-    text: Open the **Analysis** page. The selector above the chart lists the 213 patterns.
+    text: Open the **Analysis** page. The selector above the chart lists the 73 patterns.
     page: experiment
     target: appBar.tab.analysis
     check: page:analysis
@@ -160,8 +160,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the scan results
-    text: 'The scan results open. **Files fitted** reads 213/213 and **Failed** 0, as for the same scan held in the project
-      in lesson 6.7. Next: lesson **7.1. Connect the built-in assistant**, in **Home › Tutorials**.'
+    text: 'The scan results open. **Files fitted** reads 73/73 and **Failed** 0, as in lesson 6.5. Next: lesson **7.1. Connect the built-in assistant**, in **Home › Tutorials**.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results

@@ -370,30 +370,21 @@ class SymmetryModeListModel : public RowTableModel {
     QML_UNCREATABLE("Belongs to a structure")
     Q_PROPERTY(QString refusal READ refusal NOTIFY refusalChanged)
     Q_PROPERTY(int modeCount READ modeCount NOTIFY modeCountChanged)
-    Q_PROPERTY(QStringList species READ species NOTIFY speciesChanged)
 
    public:
-    SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor, ParameterRegistry& registry, QObject* parent);
+    SymmetryModeListModel(edi::Structure& structure, ParameterRegistry& registry, QObject* parent);
     void sync();
     QString refusal() const { return refusal_; }
     int modeCount() const { return count(); }
-    QStringList species() const { return species_; }
-    Q_INVOKABLE int speciesFree(const QString& species) const;
-    Q_INVOKABLE QString setSpeciesFree(const QString& species, bool free);
 
    signals:
     void refusalChanged();
     void modeCountChanged();
-    void speciesChanged();
 
    private:
-    std::vector<edi::Parameter*> speciesParameters(const QString& species) const;
     edi::Structure& structure_;
-    ProjectEditor& editor_;
     ParameterRegistry& registry_;
     QString refusal_;
-    QStringList species_;
-    std::map<QString, std::vector<std::string>> species_modes_;
 };
 
 // Displacive, occupancy or strain modes with their ISODISTORT labels and amplitude parameters (ADR-0078).
@@ -508,6 +499,10 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(double minBondDistance READ minBondDistance WRITE setMinBondDistance NOTIFY minBondDistanceChanged)
     Q_PROPERTY(double bondDistanceIncrement READ bondDistanceIncrement WRITE setBondDistanceIncrement NOTIFY bondDistanceIncrementChanged)
     Q_PROPERTY(QVariantList bonds READ bonds NOTIFY bondsChanged)
+    // The Bond settings table (crysta ADR-0074 addendum): one row per element pair, each {"element1", "element2",
+    // "minDistance", "maxDistance", "enabled", "overridden", "automaticMin", "automaticMax"}. A row without a declared
+    // rule shows the automatic range.
+    Q_PROPERTY(QVariantList bondPairs READ bondPairs NOTIFY bondPairsChanged)
     // Imported rotational modes, read-only (decision record 2026-12-04: crysta has no rigid-unit model to fit them):
     // Each row carries the number, ISODISTORT label and amplitude text from the file.
     Q_PROPERTY(edi_app::RotationalModeListModel* rotationalModes READ rotationalModes CONSTANT)
@@ -575,6 +570,12 @@ class StructureViewModel : public QObject {
     double minBondDistance() const;
     void setMinBondDistance(double distance);
     double bondDistanceIncrement() const;
+    QVariantList bondPairs() const;
+    // Declares the pair's rule (one Undo step); a range the rule refuses leaves the pair as it was.
+    Q_INVOKABLE void setBondRule(const QString& element1, const QString& element2, double minDistance,
+                                 double maxDistance, bool enabled);
+    // Removes the pair's rule, so the pair follows the automatic rule again (one Undo step).
+    Q_INVOKABLE void resetBondRule(const QString& element1, const QString& element2);
     void setBondDistanceIncrement(double increment);
     QVariantList bonds() const;
     RotationalModeListModel* rotationalModes() const { return rotational_modes_; }
@@ -615,6 +616,7 @@ class StructureViewModel : public QObject {
     void minBondDistanceChanged();
     void bondDistanceIncrementChanged();
     void bondsChanged();
+    void bondPairsChanged();
     void magneticGroupChanged();
     void magneticGroupRefusalChanged();
     void parentGroupChanged();

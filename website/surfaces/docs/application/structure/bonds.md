@@ -11,7 +11,21 @@ template: gui.html
 
 ## Use this group
 
-On **Structure → Extra**, expand **Bond settings**. Set the minimum bond distance and the increment over the sites’ covalent radii. The bonds they give are on **Structure → Info**, in the read-only **Bonds** table. See [Bond settings](../../physics/parameters.md#geom) and [Bonds](../../physics/parameters.md#geom-bond) in the parameter reference.
+On **Structure → Extra**, expand **Bond settings**. Two atoms are bonded automatically when their distance is at least the **minimum distance**, at most the two covalent radii plus the **bond length margin** (0.25 Å by default), and at most 1.3 times the nearest-neighbour distance of either atom.
+
+Below the two fields, a table lists every element pair of the structure. Each row starts at the automatic range, shown greyed. Type a minimum or a maximum, or switch the pair off, and that pair is bonded by its own range alone; the row turns black and its reset button returns it to the automatic rule. Each change is one step to undo. The rows are saved in the project file but not in a CIF file, which has no item for them.
+
+The bonds that result are on **Structure → Info**, in the read-only **Bonds** table. See [Bond settings](../../physics/parameters.md#geom) and [Bonds](../../physics/parameters.md#geom-bond) in the parameter reference.
+
+From Python, `structure.geom.bond_rules` holds the rows as `{("Co", "O"): (1.8, 2.3, True)}`. From the command line, `python -m edi bonds` and the standalone `edi bonds` list the pairs and set, reset or switch them off, or set the margin, and save the project:
+
+```
+edi bonds list PROJECT STRUCTURE
+edi bonds set PROJECT STRUCTURE Co O 1.8 2.3
+edi bonds set PROJECT STRUCTURE Ba O 0 0 --off
+edi bonds reset PROJECT STRUCTURE Co O
+edi bonds margin PROJECT STRUCTURE 0.3
+```
 
 <!-- gui-guide:use-this-group -->
 <div class="gui-viewer" markdown="1">

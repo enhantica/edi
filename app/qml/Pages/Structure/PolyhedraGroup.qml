@@ -10,22 +10,24 @@ import EasyApplication.Gui.Elements as EaElements
 import edi.app
 
 // Polyhedra (the owner, 2026-11-16), beside Bond settings in Extra: what the view's toolbar button draws, defined as VESTA
-// and Jmol define it. The centre atoms and the corner atoms by element (empty: cations as centres, anions as corners)
-// and the longest centre-corner distance (0: the bond cut-offs), then the colour, opacity and extent. Kept for the
-// session: the structure file has no item for them yet.
+// and Jmol define it. The centre atoms and the corner atoms by element (empty: the cations with 4 to 6 anions in their
+// first shell as centres, anions as corners) and the longest centre-corner distance (0: the first shell), then the
+// colour, opacity and extent. Kept for the session: the structure file has no item for them yet.
 SideBarGroup {
     id: group
 
     property StructureViewOptions options: null
+    property StructureViewController controller: null
 
     readonly property string openKey: "Extras:polyhedra"
 
     objectName: "group.polyhedra"
+    // Shown while the toolbar's button draws polyhedra, the one switch for them (the owner, 2026-12-11).
+    visible: options !== null && options.polyhedra
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     title: qsTr("Polyhedra")
     icon: "ed:polyhedra"
-    last: SideBarGroups.isLast(group)
 
     Grid {
         id: grid
@@ -43,7 +45,9 @@ SideBarGroup {
             clearable: true
             enabled: group.options !== null
             fieldValue: group.options ? group.options.polyhedraCentres : ""
-            ToolTip.text: qsTr("Element symbols, such as Co, Si; empty takes every cation")
+            // Empty: the elements the first-shell rule chose, greyed.
+            placeholderText: group.controller ? group.controller.polyhedraCentres : ""
+            ToolTip.text: qsTr("Element symbols, such as Co, Si; empty takes the cations with 4 to 6 anions in their first shell (within 1.3 times the nearest), or the least coordinated cation when none has")
             onCommitted: text => group.options.polyhedraCentres = text
         }
         ValueField {
@@ -66,7 +70,7 @@ SideBarGroup {
             admitsRule: qsTr("A distance is 0 or more")
             enabled: group.options !== null
             fieldValue: group.options ? group.options.polyhedraMaxDistance : 0
-            ToolTip.text: qsTr("The longest centre-to-corner distance; 0 takes the bond cut-offs")
+            ToolTip.text: qsTr("The longest centre-to-corner distance; 0 takes each centre's first shell")
             onCommitted: text => group.options.polyhedraMaxDistance = Number(text)
         }
         SelectorField {

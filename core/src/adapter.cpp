@@ -469,6 +469,14 @@ crysta::Structure converted_structure(const Structure& s, StructureModes modes, 
                                  built.geom.min_bond_distance_cutoff =
                                      s.geom.min_bond_distance_cutoff.get();
                                  built.geom.bond_distance_inc = s.geom.bond_distance_inc.get();
+                                 {
+                                     std::map<crysta::ElementPair, crysta::GeomBondRule> rules;
+                                     for (const auto& [pair, rule] : s.geom.bond_rules.get()) {
+                                         rules.emplace(pair, crysta::GeomBondRule{rule.min_distance,
+                                                                                  rule.max_distance, rule.enabled});
+                                     }
+                                     built.geom.bond_rules = std::move(rules);
+                                 }
                                  built.atom_site_aniso = detail::to_crysta_atom_site_aniso(s);
                                  detail::to_crysta_magnetic(s, built);
                                  const auto kept_mode = [](const crysta::KeptDeclaration& item) {
@@ -8250,9 +8258,9 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     project.linked_scan_folder = view.path;
     project.linked_scan_folder_hold = view.lease;
     project.linked_scan_demand = demand;
-    const std::string chosen = project.sequential_fit.template_file;
+    const std::string chosen = linked_template_file(project);
     try {
-        if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked)) {
+        if (!chosen.empty()) {
             if (demand) {
                 // The checked list is the scan. The template's file is asked for by what shows or fits it, so a slow
                 // or unreadable one holds up none of the other files; one already here is read now.
@@ -8260,14 +8268,14 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
                     throw std::invalid_argument("'" + chosen + "' is not one of the linked scan's files");
                 if (demand->local(chosen)) {
                     try {
-                        set_scan_template_file(project, chosen);
+                        read_linked_template(project);
                     } catch (const std::exception&) {
                         // Left without data: the app reports why when it reads the file itself.
                     }
                 }
                 return view.path;
             }
-            set_scan_template_file(project, chosen);
+            read_linked_template(project);
         }
     } catch (...) {
         project.linked_scan_folder = before;
@@ -8331,6 +8339,28 @@ void set_scan_template_file(Project& project, const std::string& file) {
     project.experiment().data = std::move(data);
     project.experiment().calculation_only = false;
     project.sequential_fit.template_file = file;
+}
+
+std::string linked_template_file(const Project& project) {
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    if (linked == nullptr || holds_measured_data(*linked)) return {};
+    return project.experiments.size() == 1 ? project.sequential_fit.template_file : linked->data_file;
+}
+
+void read_linked_template(Project& project) {
+    const std::string file = linked_template_file(project);
+    if (file.empty()) return;
+    if (project.experiments.size() == 1) return set_scan_template_file(project, file);
+    if (!plain_file_name(file)) throw std::invalid_argument("_data_source.file_name '" + file + "' is not a file name");
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    for (const auto& experiment : project.experiments) {
+        if (experiment.get() != linked) continue;
+        PdDataBase data = read_scan_dataset(scan_runtime_config(project).data_dir, file, experiment->effective_beam_mode(),
+                                            experiment_calibration(*experiment));
+        refuse_ikeda_carpenter_grid(*experiment, data, file);
+        experiment->data = std::move(data);
+        experiment->calculation_only = false;
+    }
 }
 
 std::string scan_results_column(const std::string& unique_name) {
@@ -8905,6 +8935,21 @@ void remember_saved_scan_names(Project& model) {
                                                   : nullptr;
         });
     }
+}
+
+void replace_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
+                           const std::vector<std::string>& based_on,
+                           const std::function<std::string(std::size_t, const std::string&)>& rebase,
+                           const std::function<void()>& check) {
+    crysta::output::replace_files(root, files, based_on, rebase, check);
+}
+
+std::shared_ptr<void> lock_project(const std::string& root) {
+    return std::make_shared<crysta::output::ProjectLock>(std::filesystem::path(root));
+}
+
+void recover_project_writes(const std::string& root) {
+    crysta::output::recover_project_writes(std::filesystem::path(root));
 }
 
 bool write_staged_scan_file(const Project& model, const std::filesystem::path& path,
@@ -10599,6 +10644,47 @@ double default_min_bond_distance_cutoff() {
 }
 double default_bond_distance_inc() {
     return crysta::Geom::kDefaultBondDistanceInc;
+}
+
+ElementPair element_pair(std::string a, std::string b) {
+    return crysta::element_pair(std::move(a), std::move(b));
+}
+std::string bond_element(const std::string& type_symbol) {
+    return crysta::bond_element(type_symbol);
+}
+std::string bond_rule_refusal(const ElementPair& pair, const BondRule& rule) {
+    return crysta::geom_bond_rule_refusal(pair, {rule.min_distance, rule.max_distance, rule.enabled});
+}
+std::pair<double, double> automatic_bond_range(const Geom& geom, const ElementPair& pair) {
+    return crysta::automatic_bond_range(geom.min_bond_distance_cutoff->value_or(default_min_bond_distance_cutoff()),
+                                        geom.bond_distance_inc->value_or(default_bond_distance_inc()), pair.first,
+                                        pair.second);
+}
+std::vector<ElementPair> structure_element_pairs(const Structure& structure) {
+    std::vector<std::string> types;
+    for (const auto& site : structure.atom_sites) {
+        types.push_back(site->type_symbol.value());
+    }
+    return crysta::element_pairs(types);
+}
+std::vector<BondPairRow> bond_pair_rows(const Structure& structure) {
+    std::vector<BondPairRow> rows;
+    std::set<ElementPair> listed;
+    const auto add = [&](const ElementPair& pair) {
+        BondPairRow row;
+        row.pair = pair;
+        std::tie(row.automatic_min, row.automatic_max) = automatic_bond_range(structure.geom, pair);
+        const auto declared = structure.geom.bond_rules->find(pair);
+        row.overridden = declared != structure.geom.bond_rules->end();
+        row.rule = row.overridden ? declared->second : BondRule{row.automatic_min, row.automatic_max, true};
+        rows.push_back(row);
+        listed.insert(pair);
+    };
+    for (const ElementPair& pair : structure_element_pairs(structure)) add(pair);
+    for (const auto& [pair, rule] : structure.geom.bond_rules.get()) {
+        if (!listed.contains(pair)) add(pair);
+    }
+    return rows;
 }
 
 // crysta reads the method token: it is never compared as text here.

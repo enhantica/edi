@@ -9,6 +9,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include "edi/bond_rule.hpp"
 #include "edi/fit_status.hpp"
 #include <exception>
 #include <functional>
@@ -3136,6 +3137,8 @@ struct Geom {
     // Each records its own writes: assigning the value it holds is a write.
     detail::Written<std::optional<double>> min_bond_distance_cutoff;
     detail::Written<std::optional<double>> bond_distance_inc;
+    // The bond rules by element pair; a pair without one follows the automatic rule.
+    detail::Written<std::map<ElementPair, BondRule>> bond_rules;
     // ADR-0018: the row of this object's non-loop categories.
     detail::CategoryRow table_row;
 };
@@ -3384,6 +3387,19 @@ bool window_geometry_current(const Structure& structure, const WindowGeometry& r
 // crysta's defaults for the two `geom` values (0 and 0.25 angstrom), which an unset one takes.
 double default_min_bond_distance_cutoff();
 double default_bond_distance_inc();
+// The pair of `a` and `b`, in text order.
+ElementPair element_pair(std::string a, std::string b);
+// The element a type symbol bonds as (D and 2H bond as H), as crysta looks up its radius and rules.
+std::string bond_element(const std::string& type_symbol);
+// Why `rule` cannot be the rule of `pair`, or empty when it can (crysta's checks).
+std::string bond_rule_refusal(const ElementPair& pair, const BondRule& rule);
+// The automatic bond range of a pair under the structure's `geom`: [cutoff, r_a + r_b + margin].
+std::pair<double, double> automatic_bond_range(const Geom& geom, const ElementPair& pair);
+// The element pairs of the structure's atom sites, each once and in text order, sorted.
+std::vector<ElementPair> structure_element_pairs(const Structure& structure);
+// One row per element pair of the structure's atom sites, in pair order, then any declared rule for a
+// pair the structure no longer holds (kept and saved, bonding nothing).
+std::vector<BondPairRow> bond_pair_rows(const Structure& structure);
 
 // The structure's calculation method as crysta reads it (edi ADR-0114): `rietveld`, `le_bail` or `pawley`, Rietveld
 // when it states none. Throws crysta's refusal for a token crysta does not know.
@@ -6848,6 +6864,13 @@ struct GeomCategory {
     static constexpr std::array items{"min_bond_distance_cutoff", "bond_distance_inc"};
 };
 static_assert(detail::one_entry_per_column(GeomCategory::columns, GeomCategory::items));
+
+struct GeomBondRuleCategory {
+    static constexpr const char* name = "_geom_bond_rule";
+    static constexpr auto columns = std::tuple{&Geom::bond_rules};
+    static constexpr std::array items{"element_1 element_2 min_distance max_distance enabled"};
+};
+static_assert(detail::one_entry_per_column(GeomBondRuleCategory::columns, GeomBondRuleCategory::items));
 
 // How the structure's intensities are calculated (edi ADR-0114). Its CIF name is `_edi_structure`, which a `.edi`
 // block may use too.
