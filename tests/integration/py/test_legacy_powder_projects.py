@@ -131,9 +131,10 @@ def _assert_gsas_listing(project, stem, count):
                 assert xy == pytest.approx((float(row['x']), float(row['y']))), (
                     'Each other GSAS atom must keep its listed x and y coordinates.'
                 )
-            assert (atom.fract_z.value, atom.occupancy.value) == pytest.approx(
-                (float(row['z']), float(row['occupancy']))
-            ), 'Each GSAS atom must keep its listed z coordinate and chemical occupancy.'
+            assert (atom.fract_z.value, atom.occupancy.value) == pytest.approx((
+                float(row['z']),
+                float(row['occupancy']),
+            )), 'Each GSAS atom must keep its listed z coordinate and chemical occupancy.'
             assert atom.type_symbol.upper() == row['type'].upper(), (
                 'Each GSAS atom must keep its listed scattering element.'
             )
