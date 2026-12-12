@@ -477,36 +477,49 @@ def run_fit(args: argparse.Namespace) -> int:
     # resumes exactly as a real one would). Every dry fit runs there, so whatever a fit writes
     # lands there, and the save below is skipped under --dry. The reports carry numbers and
     # status, never paths; the human header's project name is taken from the original argument.
+    # The fit's result, its terminal record or summary and a cancelled scan's resume line are
+    # written only once the output is where they say it is.
+    terminal: list[str] = []
     try:
-        return _fit_and_keep(args)
-    finally:
-        _drop_stage(args)
+        code, project = _fit_and_keep(args, terminal)
+    except BaseException:
+        try:
+            _settle(args)
+        except (ValueError, OSError) as refused:
+            print(f'edi fit: {refused}', file=sys.stderr)
+        raise
+    kept = _settle(args)
+    sys.stdout.write(''.join(terminal))
+    sys.stdout.flush()
+    if code == _EXIT_CANCELLED:
+        print(_resume_hint(project, dry=args.dry, output=kept), file=sys.stderr)
+    return code
 
 
-def _drop_stage(args: argparse.Namespace) -> None:
-    """Publish fit's private copy as the output, whatever the outcome, once it was saved.
+def _settle(args: argparse.Namespace) -> str | None:
+    """Publish fit's private copy as the output once it was saved; returns where the run is kept.
 
     As before the copy was private, the output holds the project as saved before the fit, and
     whatever the fit saved since: the fitted project, or the finished files of a cancelled scan
-    to resume from. A copy whose first save failed is removed, with the folders made for it.
+    to resume from. A saved copy is never removed: when the output was taken meanwhile it stays
+    where it is, and the refusal names it. A copy whose first save failed is removed, with the
+    folders made for it.
     """
     staged = getattr(args, 'staged', None)
+    args.staged = None
     if staged is not None and getattr(args, 'saved', False):
         try:
             _publish(staged, str(args.output))
-        except BaseException:
-            # The copy is still private: only what was ours is removed.
-            shutil.rmtree(staged, ignore_errors=True)
-            raise
-        return
-    if staged is not None and staged.exists():
+        except (ValueError, OSError) as error:
+            raise ValueError(f'{error}; this run is kept in {staged}') from None
+        return str(args.output)
+    if staged is not None:
         shutil.rmtree(staged, ignore_errors=True)
-        for folder in getattr(args, 'made', []):
-            if folder.is_dir() and not any(folder.iterdir()):
-                folder.rmdir()
+        _remove_made(getattr(args, 'made', []))
+    return None
 
 
-def _fit_and_keep(args: argparse.Namespace) -> int:
+def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, edi.Project]:
     with contextlib.ExitStack() as stack:
         project = _open(args)
         name = Path(args.output if args.staged is not None else args.project).name
@@ -519,14 +532,9 @@ def _fit_and_keep(args: argparse.Namespace) -> int:
 
         with _CancelOnSigint():
             if args.report == 'human':
-                code = _run_human(project, verbosity, name)
+                code = _run_human(project, verbosity, name, terminal=terminal)
             else:
-                code = _run_machine(project, verbosity, stream=args.stream)
-        if code == _EXIT_CANCELLED:
-            print(
-                _resume_hint(project, dry=args.dry, output=args.output if args.staged else None),
-                file=sys.stderr,
-            )
+                code = _run_machine(project, verbosity, stream=args.stream, terminal=terminal)
         # Persist the fitted project by default (results and the pre-fit snapshot are already in
         # the model). The human channel narrates the save; the machine channel writes silently,
         # keeping stdout the versioned record and nothing else. Under --dry this is skipped. A
@@ -539,9 +547,9 @@ def _fit_and_keep(args: argparse.Namespace) -> int:
                 project.save()
             else:
                 project._save_silent()
-        # With --output everything was written into the private copy; _drop_stage makes it the
+        # With --output everything was written into the private copy; _settle makes it the
         # output in one rename that never replaces anything.
-        return code
+        return code, project
 
 
 # The conventional exit status of a run stopped by SIGINT (128 + 2).
@@ -623,8 +631,15 @@ def _cancel(cancel) -> dict:
     return {} if cancel is None else {'should_cancel': cancel}
 
 
-def _run_human(project: edi.Project, verbosity, project_name: str, *, clock=time.monotonic) -> int:
-    return _exit_code(human_fit(project, verbosity, project_name, clock=clock))
+def _run_human(
+    project: edi.Project,
+    verbosity,
+    project_name: str,
+    *,
+    clock=time.monotonic,
+    terminal: list[str] | None = None,
+) -> int:
+    return _exit_code(human_fit(project, verbosity, project_name, clock=clock, terminal=terminal))
 
 
 def _terminal_columns(*, tty: bool) -> int:
@@ -637,12 +652,21 @@ def _terminal_columns(*, tty: bool) -> int:
 
 
 def human_fit(
-    project: edi.Project, verbosity, project_name: str, *, clock=time.monotonic, cancel=None
+    project: edi.Project,
+    verbosity,
+    project_name: str,
+    *,
+    clock=time.monotonic,
+    cancel=None,
+    terminal: list[str] | None = None,
 ) -> edi.FitResultBase:
     """Fit `project`, printing the human report, and return the fit's outcome.
 
-    `python -m edi fit` prints it, and `project.analysis.fit()` in a notebook.
+    `python -m edi fit` prints it, and `project.analysis.fit()` in a notebook. Given
+    `terminal`, the lines that report the ended fit are added to it instead, for the caller to
+    print once the fit's output is kept; the progress lines are printed as they come.
     """
+    put = sys.stdout.write if terminal is None else terminal.append
     # The human report streams for a SINGLE fit: the header + pre-fit row on `on_start`, each
     # iteration row as it completes, the summary after — killing the ~30 s silence. Nothing
     # here formats: the core owns every line (stream_header / iteration_line / summary_line /
@@ -786,14 +810,14 @@ def human_fit(
         # read at the last completed file, so the count and the time describe the same moment.
         if state['measured'] == 0 or tty:
             final = _row(tally.last_chi2, tally.last_file, state['measured'], final_row=True)
-            sys.stdout.write(final + '\n')
+            put(final + '\n')
         skipped = _skipped_line(project)
         if skipped:
-            sys.stdout.write(skipped + '\n')
+            put(skipped + '\n')
         sys.stdout.flush()
         return outcome
 
-    return _single_fit(project, verbosity, project_name, cancel)
+    return _single_fit(project, verbosity, project_name, cancel, put)
 
 
 def _skipped_line(project: edi.Project) -> str:
@@ -873,7 +897,8 @@ def _stream_single_fit(project: edi.Project, verbosity, project_name: str) -> in
     return _exit_code(_single_fit(project, verbosity, project_name))
 
 
-def _single_fit(project: edi.Project, verbosity, project_name: str, cancel=None):
+def _single_fit(project: edi.Project, verbosity, project_name: str, cancel=None, put=None):
+    put = sys.stdout.write if put is None else put
     # The `change` basis is the previous row's reduced chi2; iteration 1's basis is the pre-fit
     # row's, so it shows its improvement over the initial model. Boxed for the callbacks.
     previous = [0.0]
@@ -891,15 +916,17 @@ def _single_fit(project: edi.Project, verbosity, project_name: str, cancel=None)
         previous[0] = record.reduced_chi_square
 
     outcome = _fit(project, on_iteration=on_iteration, on_start=on_start, **_cancel(cancel))
-    sys.stdout.write(edi.summary_line(outcome, variant))
-    sys.stdout.write(edi.sample_broadening_summary(project))
+    put(edi.summary_line(outcome, variant))
+    put(edi.sample_broadening_summary(project))
     if verbosity == edi.VerbosityEnum.FULL:
-        sys.stdout.write(edi.parameter_table(outcome, project))
+        put(edi.parameter_table(outcome, project))
     sys.stdout.flush()
     return outcome
 
 
-def _run_machine(project: edi.Project, verbosity, *, stream: bool) -> int:
+def _run_machine(
+    project: edi.Project, verbosity, *, stream: bool, terminal: list[str] | None = None
+) -> int:
     # The machine channel is the versioned contract on stdout. With --stream, a record=progress is
     # written (flushed) after each accepted step, BEFORE the terminal record=fit; without it, the
     # output is byte-identical to a non-streamed run so the conformance is unaffected. At
@@ -915,8 +942,12 @@ def _run_machine(project: edi.Project, verbosity, *, stream: bool) -> int:
         outcome = _fit(project)
     # `end=''` because the core's reports are already newline-terminated, and an extra blank line
     # would be a spurious diff against `crysta fit`.
+    # Given `terminal`, the record waits there for the caller, who writes it once the fit's output
+    # is kept: a run has one terminal record, and a refused output's is the error record.
     report = edi.machine_report(project, outcome, verbosity)
-    if report:
+    if report and terminal is not None:
+        terminal.append(report)
+    elif report:
         print(report, end='')
     return _exit_code(outcome)
 
@@ -940,8 +971,7 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
     project = edi.Project.load(args.project)
     if getattr(args, 'output', None) and not args.dry:
         if save_output:
-            args.made = _make_parents(str(args.output))
-            args.staged = _private_folder(str(args.output))
+            args.staged = _private_folder(str(args.output), args.made)
             project._save_as_silent(str(args.staged))
             args.saved = True
     elif Path(args.project).suffix.lower() == '.zip' and not args.dry:
@@ -1142,42 +1172,72 @@ def _save_as_new(project: edi.Project, output: Path) -> None:
     """Save As a folder that must not exist: saved privately beside it, then moved there.
 
     The rename never replaces what appeared at the path meanwhile. A .zip or .h5 is one file,
-    written by Save As itself.
+    written to a name nothing holds by the same rule.
     """
     if output.suffix.lower() in {'.zip', '.h5'}:
-        project.save_as(output)
+        print(f"Saving project to '{output}'")
+        project._save_as_new_archive(output)
         return
     print(f"Saving project to '{output}'")
-    _make_parents(str(output))
-    staged = _private_folder(str(output))
+    made: list[Path] = []
+    staged = _private_folder(str(output), made)
     try:
         project._save_as_silent(str(staged))
         _publish(staged, str(output))
-    finally:
-        if staged.exists():
-            shutil.rmtree(staged, ignore_errors=True)
+    except BaseException:
+        shutil.rmtree(staged, ignore_errors=True)
+        _remove_made(made)
+        raise
 
 
 def _make_parents(output: str) -> list[Path]:
-    """Create the folders --output needs, so the copy is staged where it lives; returns them."""
-    made = []
+    """Create the folders --output needs, so the copy is staged where it lives.
+
+    Returns the folders this run made, innermost first. A folder another run makes meanwhile is
+    used as it is and is not this run's to remove.
+    """
+    missing = []
     parent = Path(output).absolute().parent
     while not parent.exists():
-        made.append(parent)
+        missing.append(parent)
         parent = parent.parent
-    for folder in reversed(made):
-        folder.mkdir()
+    made = []
+    for folder in reversed(missing):
+        try:
+            folder.mkdir()
+        except FileExistsError:
+            continue
+        made.insert(0, folder)
     return made
 
 
-def _private_folder(output: str) -> Path:
-    """An empty folder for calc's copy in the same folder as its --output.
+def _remove_made(made: list[Path]) -> None:
+    """Remove the folders this run made, innermost first, each only while it is empty.
+
+    One rmdir per folder, which refuses a folder another run has put something in, so nothing of
+    theirs goes and a refusal here never replaces the run's own error.
+    """
+    for folder in made:
+        with contextlib.suppress(OSError):
+            folder.rmdir()
+
+
+def _private_folder(output: str, made: list[Path]) -> Path:
+    """An empty folder for the run's copy in the same folder as its --output.
 
     The writer makes linked data paths relative to the folder it saves into; a sibling of the
-    final folder gives the same relative paths, and publishing it is a rename.
+    final folder gives the same relative paths, and publishing it is a rename. The folders on
+    the way are made when missing, also when another run removes one it made meanwhile; the ones
+    made here are added to `made`.
     """
     parent = Path(output).absolute().parent
-    return Path(tempfile.mkdtemp(prefix=f'.{Path(output).name}.', dir=parent))
+    for _ in range(100):
+        made.extend(_make_parents(output))
+        try:
+            return Path(tempfile.mkdtemp(prefix=f'.{Path(output).name}.', dir=parent))
+        except FileNotFoundError:
+            continue
+    raise OSError(f'cannot make a private folder beside {output}')
 
 
 def _source_state(source: str) -> tuple:
@@ -1241,8 +1301,7 @@ def run_calc(args: argparse.Namespace) -> int:
             # reach the model calculated here. Both reads saw one state of the source, or calc
             # refuses. The copy goes into a private folder beside --output that becomes --output
             # only once its series are written: a refusal at any point leaves --output as it was.
-            made = _make_parents(output)
-            staged = _private_folder(output)
+            staged = _private_folder(output, made)
             copy = edi.Project.load(args.project)
             if _source_state(args.project) != state:
                 raise ValueError(f'{args.project} changed while calc read it: run calc again')
@@ -1254,9 +1313,7 @@ def run_calc(args: argparse.Namespace) -> int:
         if staged is not None and staged.exists():
             shutil.rmtree(staged, ignore_errors=True)
         if not published:
-            for folder in made:
-                if folder.is_dir() and not any(folder.iterdir()):
-                    folder.rmdir()
+            _remove_made(made)
 
 
 def _write_series(
@@ -1277,8 +1334,10 @@ def _write_series(
         path: edi._with_calculated_series(path.read_bytes().decode('utf-8'), banks)
         for path, banks in series.items()
     }
-    for path, text in documents.items():
-        _output.write_project_file(path.parent.parent, path, text, newline='')
+    # All of them or none: a refused calc leaves every file as it was.
+    _output.write_project_files(
+        [(path.parent.parent, path, text) for path, text in documents.items()], newline=''
+    )
     return documents
 
 
@@ -1507,7 +1566,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == 'calc':
             return run_calc(args)
         return run_fit(args)
-    except (edi.IoError, ValueError) as error:
+    except (edi.IoError, ValueError, OSError) as error:
         # The record is contract content and goes to stdout; the prose explanation is not, and goes
         # to stderr beside the non-zero exit. At --verbosity off the record is empty and nothing is
         # written, exactly as a successful fit prints nothing there.

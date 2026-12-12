@@ -8,6 +8,7 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -105,6 +106,40 @@ struct ScanTally {
     }
 };
 
+// The folders on the way to `output` that do not exist yet, the outermost last.
+std::vector<std::filesystem::path> missing_parents(const std::filesystem::path& output) {
+    std::vector<std::filesystem::path> missing;
+    for (auto parent = output.parent_path(); !parent.empty() && !std::filesystem::exists(parent);
+         parent = parent.parent_path()) {
+        missing.push_back(parent);
+        if (parent == parent.parent_path()) break;
+    }
+    return missing;
+}
+
+// Removes each folder this run made, if it is still empty. One remove per folder, which refuses a folder another
+// run has put something in, so nothing of theirs goes and no check can go stale.
+void remove_made(const std::vector<std::filesystem::path>& made) {
+    for (const auto& folder : made) {
+        std::error_code ignored;
+        std::filesystem::remove(folder, ignored);
+    }
+}
+
+// A new empty folder beside `output`, which the run saves into and works in; it becomes `output` in one rename at the
+// end. Its parents are made when missing, alike when another run makes or removes them meanwhile.
+std::filesystem::path private_folder(const std::filesystem::path& output) {
+    std::random_device random;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        std::error_code error;
+        std::filesystem::create_directories(output.parent_path(), error);
+        const auto stage = output.parent_path() / ("." + output.filename().string() + "." +
+                                                   std::to_string(random()) + std::to_string(random()));
+        if (std::filesystem::create_directory(stage, error)) return stage;
+    }
+    throw std::runtime_error("cannot make a private folder beside " + output.string());
+}
+
 void fit(const std::string& source, const std::string& output, bool dry,
          edi::VerbosityEnum verbosity, bool machine) {
     auto project = edi::load_project(source, [](const std::string& warning) {
@@ -143,13 +178,39 @@ void fit(const std::string& source, const std::string& output, bool dry,
         project.metadata.path = project.path;
         project.archive.clear();
     }
+    // With --output the run works in a private folder beside it and publishes that folder as the output once, after
+    // the fit's last save, by a rename that never replaces what another run put there meanwhile.
+    std::filesystem::path target;
+    std::filesystem::path stage;
+    std::vector<std::filesystem::path> made;
     if (!output.empty()) {
-        if (std::filesystem::exists(output)) {
+        target = std::filesystem::absolute(output).lexically_normal();
+        if (!target.has_filename()) target = target.parent_path();
+        if (std::filesystem::exists(std::filesystem::symlink_status(target))) {
             throw std::invalid_argument("--output must name a new project directory");
         }
-        edi::save_project_as(project, output);
+        made = missing_parents(target);
+        stage = private_folder(target);
+        try {
+            edi::save_project_as(project, stage.string());
+        } catch (...) {
+            std::error_code ignored;
+            std::filesystem::remove_all(stage, ignored);
+            remove_made(made);
+            throw;
+        }
         project.archive.clear();
     }
+    // The saved copy holds the project before the fit and whatever the fit saved since, a scan's finished files
+    // included: it becomes the output, or stays where it is, and is never removed after its first save.
+    const auto publish = [&] {
+        try {
+            edi::detail::rename_directory_no_replace(stage.string(), target.string());
+        } catch (const std::exception&) {
+            throw std::runtime_error("--output " + output + " was made by another run meanwhile; this run is kept in " +
+                                     stage.string());
+        }
+    };
 
     const bool human = !machine && verbosity != edi::VerbosityEnum::OFF;
     const std::string variant = edi::metric_variant(project);
@@ -225,7 +286,7 @@ void fit(const std::string& source, const std::string& output, bool dry,
 
     const std::string kind = edi::fit_kind(project);
     edi::apply_cores_for_mode(kind);  // only when --cores was given
-    const auto result = [&] {
+    const auto run = [&] {
         if (project.fitting_mode == "sequential") {
             return project.fit_sequential(on_iteration, {}, on_scan_start, on_file_complete);
         }
@@ -240,8 +301,25 @@ void fit(const std::string& source, const std::string& output, bool dry,
         }
         if (kind == "joint") return project.fit_joint(on_iteration, on_start);
         return project.fit(on_iteration, on_start);
+    };
+    const auto result = [&] {
+        try {
+            auto fitted = run();
+            if (!dry) edi::save_project_as(project, project.path);
+            return fitted;
+        } catch (...) {
+            if (!stage.empty()) {
+                try {
+                    publish();
+                } catch (const std::exception& error) {
+                    std::cerr << "edi fit: " << error.what() << '\n';
+                }
+            }
+            throw;
+        }
     }();
-    if (!dry) edi::save_project_as(project, project.path);
+    // The result is reported once it is where the command says it is.
+    if (!stage.empty()) publish();
 
     if (machine) {
         std::cout << edi::machine_report(project, result, verbosity);
