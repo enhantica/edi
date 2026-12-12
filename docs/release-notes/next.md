@@ -47,6 +47,7 @@
 - Tooltips, help and refusals use one tooltip style throughout the app `desktop` `web` <!-- interfaces: desktop,web -->
 - Fit reports show magnetic intensities and the magnetic tick row, also from python -m edi report `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 - Multi-bank examples now group detector banks under one experiment, with each bank keeping its own calibration and background. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Bonds and polyhedra follow the literature: Bond settings has a table of element pairs whose range can be set, switched off or reset to the automatic rule, the margin is now called Bond length margin, and by default polyhedra are drawn only round cations with 4 to 6 anions in their first shell, so a perovskite's A site or the Ho and Ba of Ho2BaNiO5 stay spheres. Python and both command lines can list and set the pairs `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## Fixed
 
