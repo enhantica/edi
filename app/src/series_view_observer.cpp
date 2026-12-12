@@ -338,7 +338,12 @@ QJsonObject snapshotCounters(const QQuickItem& item, const QString& kind) {
     if (kind == QLatin1String("StructureView")) {
         const auto* controller = item.property("controller").value<StructureViewController*>();
         if (!controller) return {};
-        return {{"refreshes", controller->revision()}};
+        // Each presentation repacks the instance tables in the same step, so it is also the upload.
+        return {{"refreshes", controller->revision()}, {"uploads", controller->revision()}};
+    }
+    if (kind == QLatin1String("CorrelationChart")) {
+        const int refreshes = item.property("refreshes").toInt();
+        return {{"refreshes", refreshes}, {"uploads", refreshes}};
     }
     if (kind == QLatin1String("ScanViewChart")) {
         const auto* layer = item.findChild<ScanLayer*>();
@@ -740,6 +745,22 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
             settled = !layers.isEmpty() && std::all_of(layers.cbegin(), layers.cend(), [](const MeasuredLayer* layer) {
                 return layer->traceUploadedRevision() == layer->revision();
             });
+            // The chart reads its experiment's newest points when shown; uploaded, they are what it consumed.
+            consumed_requested_input = settled;
+        } else if (view.type == QLatin1String("CorrelationChart")) {
+            const auto* model = qobject_cast<CorrelationViewModel*>(boundObject(*view.item, "correlations"));
+            // A QML `var` holds the model's list as a JavaScript array.
+            const auto plain = [](const QVariant& value) {
+                return value.metaType() == QMetaType::fromType<QJSValue>() ? value.value<QJSValue>().toVariant().toList() :
+                                                                             value.toList();
+            };
+            settled = model && plain(view.item->property("values")) == plain(model->property("values")) &&
+                      plain(view.item->property("labels")) == plain(model->property("labels"));
+            consumed_requested_input = settled;
+        } else if (view.type == QLatin1String("StructureView")) {
+            const auto* controller = view.item->property("controller").value<StructureViewController*>();
+            settled = controller && controller->current();
+            consumed_requested_input = settled;
         }
         QJsonObject row = snapshotRow(view);
         const bool complete_counters = view.hidden_end.value("refreshes").isDouble() &&
