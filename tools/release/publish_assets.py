@@ -7,6 +7,7 @@ import json
 import subprocess
 from pathlib import Path
 
+from note_sections import canonical_headings
 from plan import markdown_notes, release_body, release_date, release_title, validate_history
 from prepare import list_releases, published_history
 from versions import release_titles
@@ -145,7 +146,15 @@ def check_existing(
     replace_draft_assets: bool = False,
 ) -> set[str]:
     """Find matching assets and optionally allow replacements in a matching draft."""
-    if existing['target_commitish'] != release['commit'] or existing['body'] != notes:
+    recorded = canonical_headings(existing['body'] or '')
+    if existing['target_commitish'] != release['commit'] or (
+        recorded != notes
+        and (
+            existing.get('prerelease') is not False
+            or recorded
+            != release_body(markdown_notes(release, legacy_order=True), release['date'])
+        )
+    ):
         raise ValueError('Release tag already names different source or notes')
     found = set()
     for asset in existing['assets']:
@@ -165,6 +174,8 @@ def publish_draft(repo: str, existing: dict, release: dict, notes: str, assets: 
     """Publish the verified draft by its ID and read it back as the latest release."""
     if check_existing(existing, release, notes, assets) != set(assets):
         raise ValueError('All qualified assets must be uploaded before publication')
+    if existing['draft'] and existing['body'] != notes:
+        existing = edit_draft(repo, existing, {'body': notes})
     subprocess.run(
         [
             'gh',
@@ -194,8 +205,9 @@ def publish(repo: str, folder: Path, *, finalize: bool = False) -> None:
     release = json.loads((folder / 'release.json').read_text())
     history = json.loads((folder / 'assets/release-history.json').read_text())
     check_progression(history, published_history(repo), release)
-    notes = (folder / 'notes.md').read_text()
-    if notes != markdown_notes(release):
+    notes = markdown_notes(release)
+    qualified_notes = canonical_headings((folder / 'notes.md').read_text(encoding='utf-8'))
+    if qualified_notes not in {notes, markdown_notes(release, legacy_order=True)}:
         raise ValueError('Release notes differ from the qualified titles')
     body = release_body(notes, release['date'])
     assets = {}

@@ -1,14 +1,12 @@
-## 2026-11-02
+## ➕ Added
 
-- **What's new** shows the changes since you last looked, and all of them on request.
-- **Tutorials.** Home → Tutorials lists an interface tour, a simulation and a fit, shown step by step next to the
-  control each step is about. The simulation and the fit work in their own project and leave yours as it was.
-- **Help and feedback.** One form for feedback, a question, a problem or an idea, opened from Home, with
-  your name and e-mail if you want an answer. It shows exactly what will be sent; your home folder and user name are
-  replaced by `~`.
-- **A log of every run.** Each run writes a log in the application's data folder, and the last three are kept. If the
-  application did not close normally, the next start offers to send that run's log.
-- **How to cite.** Home → How to cite shows the citation and copies it as text or BibTeX.
-- **Recent projects** fills the sidebar's free height.
-- **This site** is at [easydiffraction.org](https://easydiffraction.org/), and the web application at
-  [app.easydiffraction.org](https://app.easydiffraction.org/).
+- Use What's new to see changes since your last visit or view the full history.
+- Follow the interface tour and run step-by-step simulation and fitting tutorials in separate projects.
+- Preview feedback from Home with your username and home folder hidden, and add an optional reply address.
+- The app keeps three session logs and offers to send the latest after an unexpected closure.
+- Use How to cite on Home to copy the citation as text or BibTeX.
+
+## 🔄 Changed
+
+- Recent projects uses the available space in the sidebar.
+- Visit the [EasyDiffraction website](https://easydiffraction.org/) or open the [web app](https://app.easydiffraction.org/).
