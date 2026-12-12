@@ -76,7 +76,9 @@ listed with each maker below.
     their extensions and are told by content. Several makers' files in one folder are refused as a scan, naming the first
     that differs.
 12. **Wavelengths.** As point 4. A file whose scans give different wavelengths (the measurements of an XRDML file) presets
-    each dataset block with its own.
+    each dataset block with its own. An XRDML file also names an `intended` line, but it is not read: two real files that
+    say `K-Alpha 1` (a PW1800 LaB6 pattern and an Empyrean scan) show every high-angle peak with a Kα2 line at half its
+    height, so the file's own ratio is kept.
 
 ### PANalytical XRDML
 
@@ -102,12 +104,15 @@ specification.
     A RASX file is a zip archive whose `Data<k>/Profile<k>.txt` and `Data<k>/MesurementConditions<k>.xml` (Rigaku's
     spelling) are a dataset block each, in the numeric order of `k`. Only `TwoTheta`, `TwoThetaTheta` and `TwoThetaOmega`
     scans in degrees are read. Scans of one 2θ range at different ω, χ or φ are a reciprocal-space map and are refused.
-16. **Counts.** `counts` are taken as they are with `σ = √y`, whole or not: the instrument corrects them for its counting
-    loss. `cps` take the time per point from the step and a speed in degrees per minute (also when a continuous scan gives
+16. **Counts.** `counts` are taken as they are with `σ = √y`, whole or not. Files from a HyPix detector hold counts that
+    are not whole, and no reader or note says how they relate to the counts measured, so √y is the usual estimate there
+    (GSAS-II takes the same), not a counting statistic. `cps` take the time per point from the step and a speed in degrees per minute (also when a continuous scan gives
     no speed unit), or the seconds per step, and `σ = √(y/t)`. A third column (an attenuator factor) other than 1 is
     refused, as no file shows what it means. A RAS block with fewer points than `MEAS_DATA_COUNT` is truncated and refused.
-    The files give the tube's Kα1 and Kα2 without their ratio, so the usual 0.5 is preset with them (GSAS-II's default).
-    A RAS file naming an incident-beam monochromator (`HW_I_MONOCHRO_NAME`) presets Kα1 alone.
+    The wave type (RAS `MEAS_COND_XG_WAVE_TYPE`, RASX `WaveType`) says which lines the beam holds: `Ka` presets Kα1 and
+    Kα2 with the usual ratio of 0.5 (GSAS-II's default), as the files give no ratio; `Ka1` presets Kα1 alone and `Kb` Kβ
+    alone. A file that does not say is taken as `Ka`, the tube's beam without a monochromator. The real files agree with
+    what they state: those saying `Ka` show a Kα2 line at half height, and a `Ka1` scan shows none.
 
 ### STOE RAW
 
@@ -128,7 +133,8 @@ already read these layouts and now shares its reader (`core/src/fullprof_data.cp
     read as one only when every header line matches its layout; otherwise it stays a column file. A file whose points end
     before its header's count is refused. The files give no wavelength, which the user enters.
 19. **Uncertainties.** `Ins=3`: `σ = √(y/w)`, with `w` the detectors summed at the point. `Ins=6`: `σ = √(y·c/w)` and
-    `Ins=5`: `σ = √(y·c)` or the listed values, with `c = Monitor1/Monitor2`. WinPLOTR's guide writes `c` squared, but
+    `Ins=5`: `σ = √(y·c)` or the listed values, with `c = Monitor1/Monitor2`. A zero listed with its own σ is kept as
+    0.0001, so the load does not drop it as an empty point. WinPLOTR's guide writes `c` squared, but
     FullProf's own fit of its `maghem.dat` example (monitors 12000 and 3000) gives an expected R of 5.84, which the linear
     ratio reproduces (5.82) and the square does not (11.6). An `Ins=6` file's sample temperature is read when above 0.
 
