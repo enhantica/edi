@@ -27,12 +27,24 @@ TestCase {
         verify(component.status === Component.Ready, component.errorString());
         window = component.createObject(null);
         verify(window);
+        // Wider than the sidebar's switch to the narrow layout (800): at the switch the sidebar is made anew.
+        window.width = 1400;
+        window.height = 900;
         window.visible = true;
         verify(Session.openProject(lbco), Session.lastError);
         tryVerify(() => find("project.load") !== null && find("project.name") !== null, 20000);
         tryCompare(find("project.name"), "text", Session.project.name);
         AppState.open(AppState.Page.Project);
         wait(500);
+    }
+    // Each test starts on Main once its groups are loaded: they load after a tab change or another project.
+    function init() {
+        const basic = tab("sideBar.tab.basic");
+        if (basic !== null && !basic.checked) {
+            basic.checked = true;
+            wait(300);
+        }
+        tryVerify(() => find("project.name") !== null && find("group.getStarted") !== null && find("group.examples") !== null, 20000, "Main's groups are loaded");
     }
     function cleanupTestCase() {
         Session.closeProject();
@@ -229,6 +241,8 @@ TestCase {
             flick = flick.parent;
         verify(flick, `${groupName} scrolls in the sidebar`);
         const scrolled = flick.contentY;
+        // A press makes the row current (TableRow) and the click opens the current row.
+        list.currentIndex = index;
         area.clicked(null);
         tryVerify(() => Session.project !== null && Session.project !== before, 30000, "the row's project opens");
         wait(300);
