@@ -7,8 +7,7 @@
 
 namespace edi {
 
-/// An element pair, its two symbols in text order, so `Fe O` and `O Fe` are one pair (crysta
-/// ADR-0074 addendum).
+/// An element pair, its two symbols in text order, so `Fe O` and `O Fe` are one pair.
 using ElementPair = std::pair<std::string, std::string>;
 /// One element pair's bond range: the pair bonds when enabled and min_distance <= d <= max_distance,
 /// in place of the automatic rule (crysta's `_geom_bond_rule` row).

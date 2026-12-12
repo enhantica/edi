@@ -1040,10 +1040,10 @@ StructureScene present_structure(const SceneSource& source, const SceneOptions& 
                 }
             }
         } else if (n != 0) {
-            // The first coordination shell (crysta ADR-0074 A5): the corner atoms within 1.3 times the centre's nearest
-            // centre-corner distance, with no radius cap; a pair with a bond rule takes that rule's range instead, or
-            // none when the rule is off. An atom with 4 to 6 is a centre, one with 7 or more stays a sphere, and when no
-            // atom qualifies the element of the least coordinated one is the centre.
+            // The first coordination shell: the corner atoms within 1.3 times the centre's nearest centre-corner
+            // distance, with no radius cap; a pair with a bond rule takes that rule's range instead, or none when the
+            // rule is off. An atom with 4 to 6 is a centre, one with 7 or more stays a sphere, and when no atom
+            // qualifies the element of the least coordinated one is the centre.
             constexpr double kShellFactor = 1.3;
             constexpr double kFirstReach = 3.0, kLastReach = 12.0;
             double ruled_reach = 0.0;

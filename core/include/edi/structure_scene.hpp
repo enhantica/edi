@@ -132,8 +132,8 @@ struct SceneOptions {
     // near it, in its colour or grey. The centres and corners are element symbols; no corner given means the usual
     // anions (N, O, F, S, Cl, Se, Br, Te, I). A corner is near within `polyhedra_max_distance` Angstrom, or, at 0, in
     // the centre's first coordination shell: within 1.3 times its nearest centre-corner distance, or a bond rule's
-    // range (crysta ADR-0074 A5). No centre given means the cations with 4 to 6 such neighbours, or, when none has,
-    // the element of the least coordinated cation.
+    // range. No centre given means the cations with 4 to 6 such neighbours, or, when none has, the element of the
+    // least coordinated cation.
     bool polyhedra = false;
     std::set<std::string> polyhedra_centres, polyhedra_corners;
     double polyhedra_max_distance = 0.0;

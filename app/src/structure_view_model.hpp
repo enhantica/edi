@@ -76,7 +76,7 @@ struct ParentGroupView {
 };
 
 // One element pair's row of the bond rules table: its rule, whether the structure declares it, and the automatic
-// range a reset returns to (crysta ADR-0074 addendum).
+// range a reset returns to.
 struct BondPairView {
     Q_GADGET
     QML_VALUE_TYPE(bondPairView)
@@ -520,9 +520,9 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(double minBondDistance READ minBondDistance WRITE setMinBondDistance NOTIFY minBondDistanceChanged)
     Q_PROPERTY(double bondDistanceIncrement READ bondDistanceIncrement WRITE setBondDistanceIncrement NOTIFY bondDistanceIncrementChanged)
     Q_PROPERTY(QVariantList bonds READ bonds NOTIFY bondsChanged)
-    // The Bond settings table (crysta ADR-0074 addendum): one row per element pair, each {"element1", "element2",
-    // "minDistance", "maxDistance", "enabled", "overridden", "automaticMin", "automaticMax"}. A row without a declared
-    // rule shows the automatic range.
+    // The Bond settings table: one row per element pair, each {"element1", "element2", "minDistance", "maxDistance",
+    // "enabled", "overridden", "automaticMin", "automaticMax"}. A row without a declared rule shows the automatic
+    // range.
     Q_PROPERTY(QList<edi_app::BondPairView> bondPairs READ bondPairs NOTIFY bondPairsChanged)
     // Imported rotational modes, read-only (decision record 2026-12-04: crysta has no rigid-unit model to fit them):
     // Each row carries the number, ISODISTORT label and amplitude text from the file.

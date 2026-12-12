@@ -1710,9 +1710,9 @@ class Edit {
         });
     }
 
-    // A structure's bond rule for one element pair (crysta ADR-0074 addendum): declared, replacing any rule the pair
-    // had, or removed (`rule` empty), which returns the pair to the automatic rule. Declaring refuses, before any
-    // change, a rule crysta refuses; removing cannot refuse.
+    // A structure's bond rule for one element pair: declared, replacing any rule the pair had, or removed (`rule`
+    // empty), which returns the pair to the automatic rule. Declaring refuses, before any change, a rule crysta
+    // refuses; removing cannot refuse.
     static Edit bond_rule(Structure& structure, ElementPair pair, std::optional<BondRule> rule) {
         return Edit([&structure, pair = std::move(pair), rule] {
             if (rule) {

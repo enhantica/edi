@@ -1713,7 +1713,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
             structure.geom.*field = value;
         }
     }
-    // The per-pair bond rules (crysta ADR-0074 addendum), each pair once.
+    // The per-pair bond rules, each pair once.
     if (const Loop* rules = block.loop_with("_geom_bond_rule.element_1")) {
         std::map<ElementPair, BondRule> declared;
         for (const auto& row : rules->rows) {

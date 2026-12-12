@@ -10,7 +10,7 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// `geom_bond_rule` (crysta ADR-0074 addendum): one row per element pair of the structure. A row starts at the automatic
+// `geom_bond_rule`: one row per element pair of the structure. A row starts at the automatic
 // range, shown in the minor colour as a calculated value is; an edited row is the pair's own rule, in full ink, and its
 // reset returns the pair to the automatic rule. Each edit is one Undo step.
 Column {
