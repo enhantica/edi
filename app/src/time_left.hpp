@@ -38,12 +38,13 @@ class TimeLeft {
         if (const double whole = std::round(step); whole > 0.0 && std::abs(step - whole) < 0.2) step = whole;
         // The first file's time holds the start's own, so its pace alone is told only of a scan of a few files.
         if (ends_.size() < (left > 10 ? 3U : 2U) || left <= 0) return text();
-        const double near = remaining(now, left, 5, 10.0), far = remaining(now, left, 10, 30.0);
+        // Not near and far: windows.h defines both as macros.
+        const double recent = remaining(now, left, 5, 10.0), steady = remaining(now, left, 10, 30.0);
         if (!shown_) {
-            if (now - ends_.front() >= kFirstAfter && far > kFirstAbove) shown_ = far;
+            if (now - ends_.front() >= kFirstAfter && steady > kFirstAbove) shown_ = steady;
             return text();
         }
-        const double high = std::max(near, far), low = std::min(near, far);
+        const double high = std::max(recent, steady), low = std::min(recent, steady);
         const double over = *shown_ - (high * 1.08 + 1.0), under = low * 0.92 - 1.0 - *shown_;
         double rate = 1.0;
         // Too much is caught up over a third of the time left, faster only little by little and never by much:

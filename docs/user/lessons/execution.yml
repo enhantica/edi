@@ -436,7 +436,8 @@
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-06:
-        - '^Co2\s+0\s+2\.(?:539|54[01])\('
+        # Fast descent regression pin for the fitted Co2 moment.
+        - '^Co2\s+0\s+2\.54[123]\('
         - '^_fit_result\.reduced_chi_square 6\.(?:68|69)\d*$'
 
 '5.2':
@@ -488,7 +489,8 @@
     result:
       step-09:
         - '^cosio_candidate_a/analysis/analysis\.edi:_fit_result\.reduced_chi_square 6\.(?:68|69)\d*$'
-        - '^cosio_candidate_b/analysis/analysis\.edi:_fit_result\.reduced_chi_square 62\.(?:89|9[01])\d*$'
+        # Fast descent regression pin for candidate B's reduced chi-square.
+        - '^cosio_candidate_b/analysis/analysis\.edi:_fit_result\.reduced_chi_square 62\.8[345]\d*$'
 
 '5.5':
   app:
@@ -588,7 +590,7 @@
       step-03:
         - '^status=done$'
         - '^n_free=16$'
-        - '^param\.Ho2BaNiO5_14_80\.iso_magneticmode\.3\.value\.value=25\.4[45]'
+        - '^param\.iso_magneticmode\.3\.value\.value=25\.4[45]'
       step-05:
         - '^ho2-two\.txt:rwp=0\.0549'
         - '^ho2-one\.txt:n_free=14$'
@@ -626,7 +628,8 @@
     result:
       step-12:
         - '^YAlO3 27\.91[89]\('
-        - '^YAlO3 26\.87[789]\('
+        # Fast descent regression pin for the run without absorption.
+        - '^YAlO3 26\.88[123]\('
 
 '6.2':
   app:
@@ -743,9 +746,9 @@
     commands: [step-01, step-02, step-04]
     result:
       step-02:
-        - '^_data_source\.file_count 213$'
+        - '^_data_source\.file_count 73$'
       step-04:
-        - '^213 patterns, 213 converged$'
+        - '^73 patterns, 73 converged$'
 
 '7.1':
   app:

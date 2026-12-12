@@ -12,6 +12,8 @@ import test_build
 
 VERSION = '26.18.1'
 COMMIT = 'a' * 40
+LEGACY_BODY = f'Test build of edi {COMMIT}, offered to installations that include test builds.'
+BODY = f'## \u2795 Added\n\n- {LEGACY_BODY}'
 
 
 @pytest.fixture
@@ -28,7 +30,7 @@ def release(tmp_path, monkeypatch):
     release = {
         'name': f'Test build {VERSION}',
         'tag_name': f'v{VERSION}',
-        'body': f'Test build of edi {COMMIT}, offered to installations that include test builds.',
+        'body': BODY,
         'draft': False,
         'prerelease': True,
         'assets': assets,
@@ -37,8 +39,10 @@ def release(tmp_path, monkeypatch):
     return release
 
 
-@pytest.mark.usefixtures('release')
-def test_a_matching_public_pre_release_is_reused(tmp_path):
+@pytest.mark.parametrize('body', [BODY, BODY.replace('\u2795 Added', 'Added'), LEGACY_BODY])
+def test_a_matching_public_pre_release_is_reused(tmp_path, release, body):
+    assert test_build.publication_notes(COMMIT) == BODY
+    release['body'] = body
     assert test_build.published(VERSION, COMMIT, tmp_path)
     assert not test_build.published('26.18.2', COMMIT, tmp_path)
 

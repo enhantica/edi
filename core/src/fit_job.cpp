@@ -23,6 +23,7 @@
 #include "edi/scan.hpp"
 #include "edi/selectors.hpp"
 #include "edi/threading.hpp"
+#include "fit_policy.hpp"
 
 namespace edi {
 namespace {
@@ -583,6 +584,7 @@ bool FitJob::start(const Project* scan_template) {
                     },
                     unit_ended, self->solver_clock);
             }
+            detail::FitRecordLater record_later;
             try {
                 outcome->result = fit_by_mode(snapshot->project, on_iteration, on_start, should_cancel, on_scan_start,
                                               on_file_complete, on_file_fitted, on_iterate, budget);
@@ -606,7 +608,28 @@ bool FitJob::start(const Project* scan_template) {
                     if (!left.contains(start)) outcome->used_starts.push_back(start);
                 }
             }
-            return [self, outcome] { State::finish(self, *outcome); };
+            const auto deliver = [self, outcome] { State::finish(self, *outcome); };
+            if (!record_later.pending()) return deliver;
+            // The fit is shown first; its record (crysta's results files) is written after, still on this worker, so
+            // the next job waits for it and two records never cross.
+            emit([self] {
+                if (self->open && self->hooks.record_writing) self->hooks.record_writing();
+            });
+            emit(deliver);
+            // Written or refused, the hold ends: a record that cannot be written is reported by the writer.
+            const auto written = [self, &emit] {
+                emit([self] {
+                    if (self->open && self->hooks.record_written) self->hooks.record_written();
+                });
+            };
+            try {
+                record_later.write();
+            } catch (...) {
+                written();
+                throw;
+            }
+            written();
+            return {};
         });
     return true;
 }

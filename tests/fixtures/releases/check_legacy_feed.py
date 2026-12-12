@@ -212,6 +212,15 @@ def test_the_checker_refuses_what_the_old_parser_refuses(feed, rule):
         FEED.check(content(feed))
 
 
+def test_unknown_sections_are_refused_in_legacy_feeds_and_aliases():
+    feed = changed(['releases', 0, 'notes', 'Known issues'], [])
+    with pytest.raises(FEED.RejectedError, match='Known issues'):
+        FEED.check(content(feed))
+    feed['releases'][0]['version'] = '26.17'
+    with pytest.raises(FEED.RejectedError, match='Known issues'):
+        FEED.publishable(feed)
+
+
 @pytest.mark.parametrize(
     'feed',
     [
@@ -221,7 +230,6 @@ def test_the_checker_refuses_what_the_old_parser_refuses(feed, rule):
         changed(NUMBER, 5.0),
         changed(NUMBER, 2**63 - 1),
         changed(['releases', 0, 'extra'], 'ignored'),
-        changed(['releases', 0, 'notes', 'Other'], 'ignored'),
     ],
 )
 def test_the_checker_takes_what_the_old_parser_takes(feed):

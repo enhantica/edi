@@ -288,7 +288,7 @@ jobs:
       - name: Check engine compiler portability before the full build
         run: pixi run --manifest-path tools/installer/pixi.toml python "${{ github.workspace }}/tools/installer/build.py" --check-compiler --crysta-source "${{ github.workspace }}/.crysta" --work "${{ github.workspace }}/build/installer"
       - name: Fetch the data collection for the offline copy
-        run: git clone --depth 1 https://github.com/enhantica/edi-data "${{ github.workspace }}/.edi-data"
+        run: git -c core.autocrlf=false clone --depth 1 https://github.com/enhantica/edi-data "${{ github.workspace }}/.edi-data"
       - name: Import the macOS signing certificate
         if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && env.EDI_CODESIGN == '1' && runner.os == 'macOS'
         uses: apple-actions/import-codesign-certs@v7
@@ -852,7 +852,7 @@ jobs:
         run: |
           python3 tools/release/test_build.py --check-published test-build/release \
             --version "$VERSION" --commit "$EDI_COMMIT" | \
-            jq -r '"published=\(.published)\nnotes=\(.notes)"' >> "$GITHUB_OUTPUT"
+            jq -r '"published=\(.published)\nnotes<<EDI_RELEASE_NOTES\n\(.notes)\nEDI_RELEASE_NOTES"' >> "$GITHUB_OUTPUT"
       - name: The pinned crysta commit
         id: crysta
         shell: bash

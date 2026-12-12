@@ -333,6 +333,26 @@ WithoutFitRecord::WithoutFitRecord() : before_(std::exchange(without_fit_record,
 WithoutFitRecord::~WithoutFitRecord() { without_fit_record = before_; }
 bool WithoutFitRecord::active() { return without_fit_record; }
 
+namespace {
+thread_local FitRecordLater* fit_record_later = nullptr;
+}  // namespace
+
+FitRecordLater::FitRecordLater() : before_(std::exchange(fit_record_later, this)) {}
+FitRecordLater::~FitRecordLater() {
+    fit_record_later = before_;
+    try {
+        write();
+    } catch (...) {  // NOLINT(bugprone-empty-catch) — the record never undoes the fit (crysta's write_fit_record)
+    }
+}
+bool FitRecordLater::active() { return fit_record_later != nullptr; }
+void FitRecordLater::keep(std::function<void()> write) {
+    if (fit_record_later != nullptr) fit_record_later->write_ = std::move(write);
+}
+void FitRecordLater::write() {
+    if (auto pending = std::exchange(write_, {})) pending();
+}
+
 // edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
 // and the structures it links, every copy taken before the first fit so all start from the same values. Only when every
 // fit has succeeded is each written back, as fit_measured_experiments writes its copy back, so a refused or cancelled

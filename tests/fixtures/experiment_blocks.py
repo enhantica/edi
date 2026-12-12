@@ -3,6 +3,8 @@
 import re
 from pathlib import Path
 
+from tests.fixtures.metadata_transition import fast_descent_pins
+
 ROOT = Path(__file__).resolve().parents[2]
 CLI = Path('docs/user/cli')
 PACKED_FILES = {
@@ -33,6 +35,7 @@ def packed_experiment(project, *, root=ROOT):
 def historical_pin_bytes(path, data):
     """Check the added source provenance before authenticating the archived pin bytes."""
     path = Path(path)
+    data = fast_descent_pins.previous_bytes(path, data)
     filename = PACKED_FILES.get(path.parent.name)
     if path.parent.parent != CLI or path.name != 'expected.json' or filename is None:
         return data

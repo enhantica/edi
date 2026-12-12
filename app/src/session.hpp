@@ -519,7 +519,9 @@ class Session : public QObject {
     // After a Save as: the project is no longer an example's, an archive's or a read-only tree's temporary copy.
     void leaveTemporaryOrigin();
     bool saveCopy(const SaveOperation& operation, const QString& target, bool zip);
-    bool saveProjectAsFresh(const QUrl& target,bool zip,bool copy,bool notify = true);
+    // `replace`: Create over a project folder the user chose to replace; it is swapped for the new one only once that
+    // is staged whole (publishStaged), so a refused save leaves it as it was.
+    bool saveProjectAsFresh(const QUrl& target,bool zip,bool copy,bool notify = true,bool replace = false);
 
     const AssistantWorkReportOptions work_report_options_;
     void initializeSession();
@@ -663,7 +665,7 @@ class Session : public QObject {
     // `untitled`: an untitled operation's write (ADR-0100), which may replace the folder it approved and leaves naming
     // the project to the operation.
     bool saveProjectAsFreshWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy, bool notify,
-                                const std::shared_ptr<UntitledOperation>& untitled = nullptr);
+                                const std::shared_ptr<UntitledOperation>& untitled = nullptr, bool replace = false);
     void saveWebProjectAsWith(const SaveOperation& operation, const QString& kind, bool copy, const QJSValue& tutorialOwnsSave);
     void downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
                                 const QString& tutorialDownloadName, bool h5);
@@ -729,6 +731,10 @@ class Session : public QObject {
         ProjectViewModel::StagedScan scan;             // what a scan project reads there, read before publication
         QStringList written;  // what the save wrote itself into the stage (included data), not a carried file
     };
+    // After a zip is written the project works on from its stage: moved to where an opened zip's folder is, so nothing of
+    // it is left beside the zip in the user's folder (a crash would leave it there for good). A stage whose linked data
+    // is declared relative to it stays where it is, since those declarations would name other files elsewhere.
+    void moveZipStageToTemporary(Staged& staged);
     // The stage checked again against the save's receipt right before it is published, by whichever writer publishes
     // it: false (with `lastError`, the stage removed) when a carried file or a link's target changed since.
     bool sealed(const SaveOperation& operation, const Staged& staged);

@@ -15,7 +15,7 @@ import warnings
 from pathlib import Path
 
 from tests.fixtures import experiment_blocks
-from tests.fixtures.metadata_transition import schema_six_inputs
+from tests.fixtures.metadata_transition import latp_scan, schema_six_inputs
 from tests.fixtures.metadata_transition.retired_source_fields import saved_absorption
 from tests.fixtures.metadata_transition.source_bytes import previous_example_description
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved_experiment
@@ -178,7 +178,10 @@ def fingerprints(root, *, order_reference=None, source=None):
             and source is not None
             and relative.startswith('experiments/')
         ):
-            content = saved_experiment(content, Path(source) / relative)
+            experiment_source = Path(source) / relative
+            if experiment_source == ROOT / latp_scan.EXPERIMENT:
+                content = latp_scan.saved_experiment(content)
+            content = saved_experiment(content, experiment_source)
             content = saved_absorption(content, Path(source) / relative)
         result[relative] = (
             prior_digest(
@@ -222,7 +225,17 @@ def snapshot(api, source, scratch, rule, *, order_reference=None):
             message = 'The input marks a descriptor or unsupported derivative free'
             raise ValueError(message)
     project.save_as(scratch / 'saved')
-    return fingerprints(scratch / 'saved', order_reference=order_reference, source=source)
+    saved = scratch / 'saved'
+    result = fingerprints(saved, order_reference=order_reference, source=source)
+    if source == ROOT / latp_scan.CASE / 'project' and order_reference is not None:
+        assert not (saved / latp_scan.SCAN_DIR).exists(), (
+            'Saving the linked LATP scan must keep its members out of the project'
+        )
+        result.update(
+            ((latp_scan.SCAN_DIR / member.name).as_posix(), latp_scan.digest(member.read_bytes()))
+            for member in latp_scan.members()
+        )
+    return result
 
 
 def fit_snapshot(api, source, scratch, rule, *, order_reference=None, observed=None):

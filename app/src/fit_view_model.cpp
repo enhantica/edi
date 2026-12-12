@@ -563,6 +563,14 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
         const ProjectViewModel::PublicationScope publication(owner_);
         if (!owner_.retired_) startFitStep(FitStep::Finishing);
     };
+    // A save waits for the fit's results files (saveRefusal reads finishing()), so it never holds the fitted model with
+    // the files of the fit before.
+    hooks.record_writing = [this] {
+        if (!std::exchange(record_writing_, true)) ++finishing_;
+    };
+    hooks.record_written = [this] {
+        if (std::exchange(record_writing_, false)) --finishing_;
+    };
     preview_worker_ = std::make_unique<edi::work::Worker>([this](edi::work::Delivery delivery) {
         QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
     });
@@ -1278,6 +1286,8 @@ bool FitViewModel::takeFile(const edi::ScanFileRecord& record, ScanSummary& coun
         // when the run returns), and the refusal is shown once.
         if (!scan_index_refused_) {
             scan_index_refused_ = true;
+            // Nothing the run writes after this can be shown, so it stops here; its end shows the refusal.
+            if (job_ && job_->running()) job_->cancel();
             emit resultsUnreadable(session->index().error.empty() ? tr("The row just written could not be indexed")
                                                                    : QString::fromStdString(session->index().error));
         }

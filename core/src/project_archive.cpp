@@ -637,10 +637,12 @@ std::string detail::fresh_archive_directory_at(const std::string& kind,const std
     static std::atomic<unsigned> counter{0};
     std::error_code error;
     std::random_device seed;
+    // A bare file name such as `-o x.zip` has an empty parent: that is the working folder.
+    const fs::path at = parent.empty() ? fs::path(".") : fs::path(parent);
     // The parent is made and resolved again on every attempt: another writer may remove a parent it made meanwhile.
     for (int attempt = 0; attempt < 100; ++attempt) {
-        fs::create_directories(fs::path(parent), error);
-        const fs::path base = fs::canonical(fs::path(parent), error);
+        fs::create_directories(at, error);
+        const fs::path base = fs::canonical(at, error);
         if (error) continue;
         const fs::path path =
             base / (kind + "-" + std::to_string(this_process()) + "-" + std::to_string(seed()) +
