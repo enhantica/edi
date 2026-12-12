@@ -5,8 +5,13 @@
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <functional>
 #include <memory>
 #include <stdexcept>
@@ -14,6 +19,7 @@
 #include <vector>
 
 #include "edi/io.hpp"
+#include "edi/online_link.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
 #include "scan_session.hpp"
@@ -133,6 +139,62 @@ class ScanRefreshTests : public QObject {
         QCOMPARE(changed.size(), 1);
         QVERIFY(!model.patterns()[0].excluded_shown.empty());
         QCOMPARE(model.loaded(), 2);
+    }
+
+    // A joint scan linked from a collection and read on demand: no file is here when the fit
+    // starts, each point's files arrive as the fit asks for them, and the rows it writes name the
+    // files where it read them, which the results reader accepts.
+    void jointLinkedScanFitsWhileItsFilesArrive() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::filesystem::path base = root.path().toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR
+                              "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
+                              base / "project", std::filesystem::copy_options::recursive);
+        std::filesystem::rename(base / "project" / "data", base / "source");
+        qputenv("EDI_CACHE_DIR", QByteArray::fromStdString((base / "cache").string()));
+
+        std::vector<edi::online::ListedFile> listing;
+        std::uint64_t bytes = 0;
+        for (const auto& entry : std::filesystem::directory_iterator(base / "source")) {
+            const auto size = std::filesystem::file_size(entry.path());
+            listing.push_back({entry.path().filename().string(),
+                               edi::online::file_sha256(entry.path().string()),
+                               static_cast<long long>(size)});
+            bytes += size;
+        }
+        std::sort(listing.begin(), listing.end(),
+                  [](const auto& a, const auto& b) { return a.name < b.name; });
+        auto project =
+            edi::load_project((base / "project").string(), edi::ProjectLoadMode::Construction);
+        auto& linked = *project.experiments.front();
+        linked.collection_id = "test-scan-files";
+        linked.data_digest = edi::online::file_list_digest(listing);
+        linked.data_bytes = bytes;
+        linked.data_file_count = listing.size();
+        project.minimizer_max_iterations = 2;
+
+        std::atomic<int> fetched{0};
+        const auto fetch = [&](const edi::online::ListedFile& member) {
+            std::ifstream input(base / "source" / member.name, std::ios::binary);
+            std::string content((std::istreambuf_iterator<char>(input)),
+                                std::istreambuf_iterator<char>());
+            ++fetched;
+            return edi::online::MemberReply{true, std::move(content), {}, false};
+        };
+        edi::set_linked_scans_on_demand(true);
+        edi::prepare_scan(project, [&] { return listing; }, fetch);
+        edi::set_linked_scans_on_demand(false);
+        QVERIFY(project.linked_scan_demand);
+        // Only the template's file may be here before the fit.
+        QVERIFY(project.linked_scan_demand->local_count() <= 1);
+
+        project.fit_sequential();
+        QCOMPARE(fetched.load(), static_cast<int>(listing.size()));
+        const edi::ScanResultIndex index =
+            edi::index_scan_results(project, edi::scan_datasets(project));
+        QVERIFY2(index.error.empty(), index.error.c_str());
+        QCOMPARE(index.fitted, std::size_t(6));
     }
 };
 

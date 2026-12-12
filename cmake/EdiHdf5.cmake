@@ -70,6 +70,9 @@ function(edi_hdf5_targets)
     set(CMAKE_COMPILE_WARNING_AS_ERROR OFF)
     set(CMAKE_SKIP_INSTALL_RULES ON)
     FetchContent_MakeAvailable(edi_hdf5 edi_highfive)
+    # With install rules skipped HDF5's build folder has no install script, which edi's own install would still
+    # include and fail on; outside "all", CMake leaves the folder out of the install.
+    set_property(DIRECTORY ${edi_hdf5_SOURCE_DIR} PROPERTY EXCLUDE_FROM_ALL TRUE)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         # No plugins, so HDF5's dl calls go to stubs that fail and a consumer of the static core needs no libdl.
         target_compile_definitions(hdf5-static PRIVATE

@@ -524,9 +524,13 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
         if (scanning_) {
             setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
             showTimeLeft();
-        } else if (job_ && job_->running()) {
-            // From Start to now: what the wait has been, the solver's own time included.
+        } else if (running_ || waiting_for_data_ || (job_ && job_->running())) {
+            // From Start to now: what the wait has been, a download, the solver and Finishing included.
             setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
+        } else {
+            // Refused or cancelled before admission: nothing runs, so the display clock stops.
+            clock_timer_.stop();
+            clock_from_start_ = false;
         }
     });
     stage_timer_.setInterval(200);
@@ -713,6 +717,13 @@ void FitViewModel::start() {
 
 void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     if (waiting_for_data_ || nativeRunning()) return;
+    // The wall time runs from Start: a download of linked data and the preparation are part of the wait.
+    if (!running_) {
+        clock_.start();
+        clock_from_start_ = true;
+        setElapsed(duration(0.0));
+        clock_timer_.start();
+    }
     if (!owner_.hasOnlineLinks()) {
         startPrepared(attempt, std::move(sequence));
         return;
@@ -881,12 +892,14 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         if (owner_.retired_) return;
         startFitStep(FitStep::Preparing);
         if (owner_.retired_) return;
-        clock_.start();
+        if (!std::exchange(clock_from_start_, false)) {
+            clock_.start();
+            setElapsed(duration(0.0));
+        }
+        run_clock_.start();  // the stored scan time counts from here; the shown wall time is the session's only
         scan_began_ = std::chrono::steady_clock::now();
         stage_timer_.start();
-        if (scan) clock_timer_.start();
-        else clock_timer_.stop();
-        setElapsed(duration(0.0));
+        clock_timer_.start();
         if (owner_.retired_) return;
         setRunning(true);
         if (owner_.retired_) return;
@@ -1265,6 +1278,8 @@ bool FitViewModel::takeFile(const edi::ScanFileRecord& record, ScanSummary& coun
         // when the run returns), and the refusal is shown once.
         if (!scan_index_refused_) {
             scan_index_refused_ = true;
+            // Nothing the run writes after this can be shown, so it stops here; its end shows the refusal.
+            if (job_ && job_->running()) job_->cancel();
             emit resultsUnreadable(session->index().error.empty() ? tr("The row just written could not be indexed")
                                                                    : QString::fromStdString(session->index().error));
         }
@@ -1735,7 +1750,7 @@ void FitViewModel::ended(const edi::FitReport& report) {
     --fit_writing_;
     presenting_ = previous_presentation;
     if (scan_completion && visible && !owner_.retired_ && !failure) {
-        ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(clock_.elapsed()) / 1000.0,
+        ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(run_clock_.elapsed()) / 1000.0,
                           automatic_results, -1, attempt, 0, {}};
         const ScanSession* session = owner_.scanSession();
         const auto cannot_show = [] { return tr("The scan ended but its final dataset could not be shown"); };
@@ -1791,6 +1806,9 @@ void FitViewModel::ended(const edi::FitReport& report) {
 }
 
 void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt) {
+    // The wait ends as the results arrive: the value shown is taken now, not after they are presented.
+    const double waited = static_cast<double>(clock_.elapsed()) / 1000.0;
+    clock_from_start_ = false;
     // The last delivery: a frame still waiting is older than what follows, and is dropped.
     frame_timer_.stop();
     follow_timer_.stop();
@@ -1835,7 +1853,7 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
                     outcome_key(shown_status(report.status, result.stopping_rule)));
         if (owner_.retired_) return;
         // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
-        setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
+        setElapsed(duration(waited));
         if (owner_.retired_) return;
         results_->setRecord(project_);
         if (owner_.retired_) return;
@@ -1854,7 +1872,7 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     if (owner_.retired_) return;
     setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
     if (owner_.retired_) return;
-    setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
+    setElapsed(duration(waited));
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;

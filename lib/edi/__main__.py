@@ -1129,6 +1129,9 @@ def _check_output(output: str, source: str) -> None:
             raise ValueError(
                 f'--output {output} is the input project or overlaps it: give a new folder'
             )
+    # A stopped save of that folder leaves its path empty, the earlier project beside it: that
+    # project comes back first, so it is never taken for a free path (ADR-0137).
+    _native._recover_project_writes(str(target))
     if target.exists() or target.is_symlink():
         raise ValueError(_EXISTS.format(output=output))
 

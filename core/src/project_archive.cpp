@@ -20,6 +20,7 @@
 #include <system_error>
 
 #include "edi/io.hpp"
+#include "edi/scan.hpp"
 #include "edi/nexus.hpp"
 #include "edi/safe_names.hpp"
 #include "miniz.h"
@@ -305,6 +306,7 @@ static void write_project_archive_impl(const std::string& directory, const std::
     // archive holds one state of the folder.
     const std::shared_ptr<void> project_lock = lock_project(directory);
     recover_project_writes(directory);
+    recover_scan_publication(directory);  // a stopped results publication too, so the archive holds whole results
     const std::string bytes = h5 ? std::string() : project_archive_bytes(directory);
     // Every save writes its draft in a folder of its own beside the archive (ADR-0137): a draft two saves of the
     // same archive shared could be renamed into place while the other still writes it. Replacing or fresh, only
@@ -628,10 +630,12 @@ std::string detail::fresh_archive_directory_at(const std::string& kind,const std
     static std::atomic<unsigned> counter{0};
     std::error_code error;
     std::random_device seed;
+    // A bare file name such as `-o x.zip` has an empty parent: that is the working folder.
+    const fs::path at = parent.empty() ? fs::path(".") : fs::path(parent);
     // The parent is made and resolved again on every attempt: another writer may remove a parent it made meanwhile.
     for (int attempt = 0; attempt < 100; ++attempt) {
-        fs::create_directories(fs::path(parent), error);
-        const fs::path base = fs::canonical(fs::path(parent), error);
+        fs::create_directories(at, error);
+        const fs::path base = fs::canonical(at, error);
         if (error) continue;
         const fs::path path =
             base / (kind + "-" + std::to_string(this_process()) + "-" + std::to_string(seed()) +
