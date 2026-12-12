@@ -258,9 +258,10 @@ def scrub_prose(text: str) -> str:
 
 def personal(line: str) -> str:
     """Replace personal and machine paths; drop a pointer into a local log directory."""
-    for pattern, repl in PERSONAL:
-        line = pattern.sub(repl, line)
-    return RUN_POINTER.sub('', line)
+    if '/' in line or '\\' in line:
+        for pattern, repl in PERSONAL:
+            line = pattern.sub(repl, line)
+    return RUN_POINTER.sub('', line) if ('~/r' + 'uns/') in line else line
 
 
 # ---- where the prose is --------------------------------------------------------------------
@@ -370,6 +371,8 @@ def _classify_slash(lines: list[str]) -> list[str | Span]:
 
 def _find_outside_strings(line: str, markers: tuple[str, ...]) -> int:
     """Index of the first marker outside a string literal, or -1."""
+    if not any(marker in line for marker in markers):
+        return -1
     quote = ''
     i = 0
     while i < len(line):
@@ -381,7 +384,7 @@ def _find_outside_strings(line: str, markers: tuple[str, ...]) -> int:
             continue
         if ch in '"\'':
             quote = ch
-        elif any(line.startswith(marker, i) for marker in markers):
+        elif line.startswith(markers, i):
             return i
         i += 1
     return -1
@@ -514,7 +517,8 @@ def _group(items: list[str | Span], i: int) -> list[Span]:
     group = [item]
     if not item.joinable or not item.body.strip() or item.body[:1].isspace():
         return group
-    for nxt in items[i + 1 :]:
+    for next_index in range(i + 1, len(items)):
+        nxt = items[next_index]
         if not isinstance(nxt, Span) or not nxt.joinable or nxt.starts:
             break
         if not nxt.body.strip() or nxt.head != item.cont or nxt.body[:1].isspace():
