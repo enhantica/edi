@@ -9,11 +9,18 @@ counting time changes from point to point is divided by that time.
 
 import math
 import re
+from pathlib import Path
 
 import edi
 import pytest
 
 from tests.fixtures.bruker_measured.files import brml, raw_v1, raw_v2, raw_v3, raw_v4, write
+
+# A saved project opens only with a structure; any committed one serves.
+STRUCTURE = (
+    Path(__file__).resolve().parents[3]
+    / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi'
+)
 
 XRAY = {
     'sample_form': 'powder',
@@ -357,6 +364,7 @@ def test_bruker_data_are_copied_into_the_project(tmp_path, kind):
         expected = ((40, 81, 9), (40.5, 64, 8), (41.25, 49, 7))
     file = write(tmp_path, f'source.{kind}', contents)
     project = edi.Project(name='bruker')
+    project.structures.add(edi.StructureFactory.from_cif_path(STRUCTURE))
     project.experiments.add_from_data_path(name='lab', data_path=file, **XRAY)
     folder = tmp_path / 'saved'
     project.save_as(folder)
