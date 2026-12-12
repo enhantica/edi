@@ -1403,6 +1403,56 @@ private slots:
         QVERIFY(fileText(target + QStringLiteral("/project.edi")).contains(QStringLiteral("second")));
         QVERIFY(!replacedLeft());
     }
+    // Create with Replace over a project folder (no untitled work open): the new project takes the folder's place,
+    // the old one is gone, and a refused save leaves the old project whole.
+    void createReplaceKeepsTheOldProjectUntilTheNewOneIsIn() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString target = root.filePath(QStringLiteral("alpha"));
+        const auto fileText = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        const auto create = [&](const QString& description, bool replace) {
+            return session->createProjectWithOutcome(QStringLiteral("alpha"), description, target, QStringLiteral("iucr_99"),
+                                                     {}, {}, false, {}, replace);
+        };
+        const auto onlyAlpha = [&root] {
+            return QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot) ==
+                   QStringList{QStringLiteral("alpha")};
+        };
+        const auto first = create(QStringLiteral("first"), false);
+        QVERIFY2(first.success, qPrintable(first.error));
+        QVERIFY(fileText(target + QStringLiteral("/project.edi")).contains(QStringLiteral("first")));
+
+        // From the saved project, still open.
+        QVERIFY(session->hasProject());
+        const auto second = create(QStringLiteral("second"), true);
+        QVERIFY2(second.success, qPrintable(second.error));
+        QVERIFY(fileText(target + QStringLiteral("/project.edi")).contains(QStringLiteral("second")));
+        QVERIFY(!fileText(target + QStringLiteral("/project.edi")).contains(QStringLiteral("first")));
+        QVERIFY2(onlyAlpha(), qPrintable(QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden).join(' ')));
+        // It reopens.
+        session->closeProject();
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(target)), qPrintable(session->lastError()));
+        QVERIFY(session->hasProject());
+
+#if !defined(_WIN32)
+        // Refused (nothing can be staged beside the folder): the old project stays as it was.
+        if (session->hasProject()) session->closeProject();
+        QVERIFY(QFile::setPermissions(root.path(), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        const auto refused = create(QStringLiteral("third"), true);
+        QVERIFY(QFile::setPermissions(root.path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        QVERIFY(!refused.success);
+        QVERIFY(!refused.error.isEmpty());
+        QVERIFY(fileText(target + QStringLiteral("/project.edi")).contains(QStringLiteral("second")));
+        QVERIFY(onlyAlpha());
+#endif
+    }
     // Each untitled request stays bound to what asked for it (ADR-0100 points 3 and 5): a guard Save for another
     // question is another request, a request made while an older one settles is never lost, and a desktop Create
     // without a folder is refused rather than named.

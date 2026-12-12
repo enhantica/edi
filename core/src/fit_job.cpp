@@ -612,8 +612,23 @@ bool FitJob::start(const Project* scan_template) {
             if (!record_later.pending()) return deliver;
             // The fit is shown first; its record (crysta's results files) is written after, still on this worker, so
             // the next job waits for it and two records never cross.
+            emit([self] {
+                if (self->open && self->hooks.record_writing) self->hooks.record_writing();
+            });
             emit(deliver);
-            record_later.write();
+            // Written or refused, the hold ends: a record that cannot be written is reported by the writer.
+            const auto written = [self, &emit] {
+                emit([self] {
+                    if (self->open && self->hooks.record_written) self->hooks.record_written();
+                });
+            };
+            try {
+                record_later.write();
+            } catch (...) {
+                written();
+                throw;
+            }
+            written();
             return {};
         });
     return true;

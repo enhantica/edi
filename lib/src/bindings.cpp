@@ -2959,6 +2959,13 @@ NB_MODULE(_edi, m) {
         },
         "root"_a);
     m.def(
+        "_settle_project",
+        [](const std::filesystem::path& root) {
+            const nb::gil_scoped_release unlocked;  // no callback: the lock wait holds no other thread
+            edi::settle_project(root.string());
+        },
+        "root"_a);
+    m.def(
         "_replace_project_files",
         [](const std::filesystem::path& root, const std::vector<std::pair<std::filesystem::path, std::string>>& files,
            const std::vector<std::string>& based_on, nb::object rebase, nb::object check) {

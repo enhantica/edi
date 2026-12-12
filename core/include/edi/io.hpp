@@ -514,6 +514,10 @@ void finish_project_aside(const std::shared_ptr<void>& aside);
 /// ADR-0137: settles, under the project's lock, a write set a stopped writer left part way in `root`; throws, keeping
 /// its record, when it cannot.
 void recover_project_writes(const std::string& root);
+/// Settles everything a stopped writer left part way in the project at `root`, as a load does before it reads: the
+/// write set (recover_project_writes), then an interrupted results publication. A reader that looks at the files before
+/// it loads calls this first, so it looks at what the load reads. Throws when either cannot be settled.
+void settle_project(const std::string& root);
 bool write_staged_scan_file(const Project& project, const std::filesystem::path& path,
                             const std::string& text, SavedScanFile kind);
 /// The bytes write_staged_scan_file writes for `text`, for a writer putting them through a write set.
