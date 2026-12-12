@@ -14,6 +14,7 @@
 #include <QPointer>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <cstdint>
@@ -349,6 +350,7 @@ class DemoDriver : public QObject {
     QPointer<QQuickItem> navigation_tab_;
     QQuickItem* navigation_item(const QString& object_name, bool must_be_usable);
     QElapsedTimer nav_clock_;  // the 100 ms schedule of next and previous presses
+    QTimer navigation_stall_;  // ends a next or previous press that never completes
     QHash<QString, QPointer<QQuickItem>> app_bar_tabs_;  // the settle poll's tabs, found once
     // find(), reusing the item found last for the name while it is still visible, usable and on screen: for the
     // presses of a held key.
