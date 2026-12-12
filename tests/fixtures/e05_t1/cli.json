@@ -53015,10 +53015,9 @@
       "mode": "single",
       "minimizer": "crysta (auto)",
       "inputs_sha256": {
-        "analysis/analysis.edi": "4ffd28ae8a6543f1651520f5195f1614a0eaa4438ff84babbdc5a3345b95c8ba",
-        "experiments/pattern.edi": "951446e4be16fc43f577cdedf31b37e4ad60516bf95a087f055a66b0d47fb0de",
+        "analysis/analysis.edi": "f7b6294472e6adbb0169a67dffe0fb914ff8331415d51cb399969c66929b5433",
+        "experiments/pattern.edi": "e4dcf9b06a9665615e8499d120fc8b75e4333c54eddc1dad75db47a9f877122f",
         "project.edi": "ff88e79ac00473955c264e68a506138968ce9cd9b6afda586b64651fcb9ba0fe",
-        "structures/Ho2BaNiO5.edi": "aff0c1f1d7a2a46934295ef6061fe1a4a0d4d6ee2900b25dca9071cb63ba637c",
         "structures/Ho2BaNiO5_14_80.edi": "9d8d21c3ad3bc0207be0dd5186b276337bbbf23f3117515df1f0e891493526bd"
       },
       "record": {
@@ -53034,7 +53033,7 @@
         "reduced_chi_square": "45.61875654",
         "rwp": "0.05493480583",
         "stopping_rule": "chi_square_change",
-        "stopping_value": "2.670940594e-06",
+        "stopping_value": "2.670940593e-06",
         "last_shift_su": "0.1074055625",
         "descent": "auto",
         "fast_descent": "false",
@@ -53054,27 +53053,13 @@
         "terminal_nonfinite_trials": "0",
         "bound_active_columns": "none",
         "zero_jacobian_columns": "none",
-        "elapsed_ms": "516.232",
+        "elapsed_ms": "110.856",
         "iter.1.rwp": "0.05493480583",
         "iter.1.reduced_chi_square": "45.61875654",
         "iter.1.unevaluable_trials": "0",
-        "iter.1.elapsed_ms": "188.937",
-        "param.Ho2BaNiO5_14_80.BA.adp_iso.value": "0.7951431552",
-        "param.Ho2BaNiO5_14_80.BA.adp_iso.uncertainty": "0.5818164118",
-        "param.Ho2BaNiO5_14_80.iso_magneticmode.1.value.value": "0.4936008278",
-        "param.Ho2BaNiO5_14_80.iso_magneticmode.1.value.uncertainty": "6.295655938",
-        "param.Ho2BaNiO5_14_80.iso_magneticmode.2.value.value": "-0.366511559",
-        "param.Ho2BaNiO5_14_80.iso_magneticmode.2.value.uncertainty": "0.2072947604",
-        "param.Ho2BaNiO5_14_80.iso_magneticmode.3.value.value": "25.44647457",
-        "param.Ho2BaNiO5_14_80.iso_magneticmode.3.value.uncertainty": "0.1921415844",
-        "param.Ho2BaNiO5_14_80.iso_magneticmode.4.value.value": "-0.09889230465",
-        "param.Ho2BaNiO5_14_80.iso_magneticmode.4.value.uncertainty": "7.488478858",
-        "param.Ho2BaNiO5_14_80.iso_magneticmode.5.value.value": "1.137165494",
-        "param.Ho2BaNiO5_14_80.iso_magneticmode.5.value.uncertainty": "0.2757263174",
-        "param.Ho2BaNiO5_14_80.iso_magneticmode.6.value.value": "2.564330124",
-        "param.Ho2BaNiO5_14_80.iso_magneticmode.6.value.uncertainty": "0.1780970232",
-        "param.Ho2BaNiO5_14_80.scale.value": "3.698727807",
-        "param.Ho2BaNiO5_14_80.scale.uncertainty": "0.04166313885",
+        "iter.1.elapsed_ms": "93.775",
+        "param.BA.adp_iso.value": "0.7951431552",
+        "param.BA.adp_iso.uncertainty": "0.5818164118",
         "param.background[0].value": "7077.329884",
         "param.background[0].uncertainty": "47.14162649",
         "param.background[1].value": "-154.1998201",
@@ -53089,167 +53074,26 @@
         "param.broad_gauss_w.uncertainty": "0.0121586338",
         "param.calib_twotheta_offset.value": "0.08386876034",
         "param.calib_twotheta_offset.uncertainty": "0.001166511225",
+        "param.iso_magneticmode.1.value.value": "0.4936008278",
+        "param.iso_magneticmode.1.value.uncertainty": "6.295655938",
+        "param.iso_magneticmode.2.value.value": "-0.366511559",
+        "param.iso_magneticmode.2.value.uncertainty": "0.2072947604",
+        "param.iso_magneticmode.3.value.value": "25.44647457",
+        "param.iso_magneticmode.3.value.uncertainty": "0.1921415844",
+        "param.iso_magneticmode.4.value.value": "-0.09889230465",
+        "param.iso_magneticmode.4.value.uncertainty": "7.488478858",
+        "param.iso_magneticmode.5.value.value": "1.137165494",
+        "param.iso_magneticmode.5.value.uncertainty": "0.2757263174",
+        "param.iso_magneticmode.6.value.value": "2.564330124",
+        "param.iso_magneticmode.6.value.uncertainty": "0.1780970232",
         "param.mixing_eta_0.value": "0.03784240669",
         "param.mixing_eta_0.uncertainty": "0.0176867101",
+        "param.scale.value": "3.698727807",
+        "param.scale.uncertainty": "0.04166313885",
         "x-edi.correlations": "120"
       },
       "stderr": "",
       "parameters": [
-        {
-          "value": 3.75413,
-          "uncertainty": null,
-          "free": true
-        },
-        {
-          "value": 5.72995,
-          "uncertainty": null,
-          "free": true
-        },
-        {
-          "value": 11.2693,
-          "uncertainty": null,
-          "free": true
-        },
-        {
-          "value": 90.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 90.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 90.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.5,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.5,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 1.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.53582,
-          "uncertainty": null,
-          "free": true
-        },
-        {
-          "value": 0.5,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.20263,
-          "uncertainty": null,
-          "free": true
-        },
-        {
-          "value": 1.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.53582,
-          "uncertainty": null,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 1.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.53582,
-          "uncertainty": null,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.2439,
-          "uncertainty": null,
-          "free": true
-        },
-        {
-          "value": 0.1496,
-          "uncertainty": null,
-          "free": true
-        },
-        {
-          "value": 1.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.53582,
-          "uncertainty": null,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.5,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.5,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 1.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.53582,
-          "uncertainty": null,
-          "free": false
-        },
         {
           "value": 7.50825,
           "uncertainty": 0.0,
@@ -53301,8 +53145,8 @@
           "free": false
         },
         {
-          "value": 0.7951431551758584,
-          "uncertainty": 0.581816411795533,
+          "value": 0.7951431551758517,
+          "uncertainty": 0.5818164117955329,
           "free": true
         },
         {
@@ -53431,33 +53275,33 @@
           "free": false
         },
         {
-          "value": -0.1295814043620057,
-          "uncertainty": 0.07328976540715852,
+          "value": -0.12958140436200588,
+          "uncertainty": 0.0732897654071587,
           "free": false
         },
         {
-          "value": -0.1745142462662968,
-          "uncertainty": 2.2258505028454505,
+          "value": -0.17451424626634351,
+          "uncertainty": 2.2258505028448146,
           "free": false
         },
         {
           "value": 8.9966873627128,
-          "uncertainty": 0.06793230863965323,
+          "uncertainty": 0.06793230863965291,
           "free": false
         },
         {
-          "value": 0.5685827467619659,
-          "uncertainty": 0.1378631587109817,
+          "value": 0.5685827467619654,
+          "uncertainty": 0.13786315871098656,
           "free": false
         },
         {
-          "value": 0.049446152326910894,
-          "uncertainty": 3.7442394290681644,
+          "value": 0.04944615232684636,
+          "uncertainty": 3.7442394290676475,
           "free": false
         },
         {
-          "value": 1.28216506201451,
-          "uncertainty": 0.08904851161029793,
+          "value": 1.2821650620145106,
+          "uncertainty": 0.0890485116103023,
           "free": false
         },
         {
@@ -53491,33 +53335,33 @@
           "free": false
         },
         {
-          "value": 0.4936008277942304,
-          "uncertainty": 6.29565593787802,
+          "value": 0.49360082779436254,
+          "uncertainty": 6.29565593787622,
           "free": true
         },
         {
-          "value": -0.36651155896020104,
-          "uncertainty": 0.2072947604438921,
+          "value": -0.36651155896020166,
+          "uncertainty": 0.20729476044389264,
           "free": true
         },
         {
           "value": 25.446474569558152,
-          "uncertainty": 0.19214158440302517,
+          "uncertainty": 0.19214158440302426,
           "free": true
         },
         {
-          "value": -0.09889230465382176,
-          "uncertainty": 7.488478858136327,
+          "value": -0.0988923046536927,
+          "uncertainty": 7.488478858135293,
           "free": true
         },
         {
-          "value": 1.1371654935239317,
-          "uncertainty": 0.2757263174219634,
+          "value": 1.1371654935239308,
+          "uncertainty": 0.2757263174219731,
           "free": true
         },
         {
-          "value": 2.5643301240290204,
-          "uncertainty": 0.1780970232205959,
+          "value": 2.5643301240290217,
+          "uncertainty": 0.17809702322060464,
           "free": true
         },
         {
@@ -53571,43 +53415,23 @@
           "free": false
         },
         {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 0.0,
-          "uncertainty": 0.0,
-          "free": false
-        },
-        {
-          "value": 1.5462689973715114,
-          "uncertainty": 0.06488165961466527,
+          "value": 1.5462689973715107,
+          "uncertainty": 0.06488165961466577,
           "free": true
         },
         {
-          "value": -0.9874524719803743,
-          "uncertainty": 0.05992427010224704,
+          "value": -0.9874524719803739,
+          "uncertainty": 0.05992427010224733,
           "free": true
         },
         {
-          "value": 0.33872205864375105,
-          "uncertainty": 0.012158633800449707,
+          "value": 0.338722058643751,
+          "uncertainty": 0.01215863380044975,
           "free": true
         },
         {
-          "value": 0.037842406689023174,
-          "uncertainty": 0.017686710098672603,
+          "value": 0.037842406689023146,
+          "uncertainty": 0.017686710098672575,
           "free": true
         },
         {
@@ -53672,32 +53496,37 @@
         },
         {
           "value": 0.08386876033752659,
-          "uncertainty": 0.0011665112253547217,
+          "uncertainty": 0.0011665112253547202,
           "free": true
         },
         {
-          "value": 59.2405,
-          "uncertainty": 0.0,
+          "value": 0.0,
+          "uncertainty": null,
           "free": false
         },
         {
-          "value": 3.6987278074964087,
-          "uncertainty": 0.041663138852726066,
+          "value": 0.0,
+          "uncertainty": null,
+          "free": false
+        },
+        {
+          "value": 3.6987278074964096,
+          "uncertainty": 0.041663138852726135,
           "free": true
         },
         {
           "value": 7077.329884106694,
-          "uncertainty": 47.141626486152575,
+          "uncertainty": 47.14162648615255,
           "free": true
         },
         {
-          "value": -154.19982008239108,
-          "uncertainty": 90.14820711574443,
+          "value": -154.19982008241038,
+          "uncertainty": 90.14820711574448,
           "free": true
         },
         {
-          "value": 461.0869742269585,
-          "uncertainty": 65.32927099518137,
+          "value": 461.086974226981,
+          "uncertainty": 65.32927099518129,
           "free": true
         },
         {
@@ -53716,8 +53545,8 @@
           "free": false
         }
       ],
-      "edi_sha": "c38e9f0275d0e7e4e0f7efbee0e07e04575f701a",
-      "crysta_build_commit": "9db8c97713b0f2524ddadf0d1320fbe44818f4b9",
+      "edi_sha": "87dbaa7a41624155fca60800b330e1d93f175312",
+      "crysta_build_commit": "47566c4b09ec14b041d650de1c827c14d3a0db85",
       "classification": "CLI wiring regression pin, not an independent physics oracle"
     },
     {
