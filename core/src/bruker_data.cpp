@@ -4,112 +4,23 @@
 // intensities mean, is ADR-0138.
 #include "edi/bruker_data.hpp"
 
-#include <algorithm>
-#include <array>
-#include <bit>
-#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
-#include <string_view>
-#include <utility>
 
-#include "edi/io.hpp"
-#include "miniz.h"
-#include "pugixml.hpp"
-#include "whole_file.hpp"
+#include "instrument_data_detail.hpp"
 
 namespace edi {
+namespace detail {
 namespace {
 
-std::string file_name_of(const std::string& path, const std::string& name) {
-    return std::filesystem::path(name.empty() ? path : name).filename().string();
-}
-
-std::string whole_file(const std::string& path, const std::string& where) {
-    // A folder opens as a stream on some systems, so only a file is read.
-    std::error_code error;
-    std::optional<std::string> bytes;
-    if (std::filesystem::is_regular_file(path, error)) bytes = detail::whole_file(path);
-    if (!bytes) throw IoError("cannot read data file '" + where + "'");
-    return std::move(*bytes);
-}
-
-// The bytes of a binary RAW file, read little-endian. Every read past the end says the range is truncated.
-class Bytes {
-   public:
-    Bytes(std::string_view bytes, std::string where) : bytes_(bytes), where_(std::move(where)) {}
-    std::size_t size() const { return bytes_.size(); }
-    void need(std::size_t at, std::size_t count, const std::string& what) const {
-        if (at > bytes_.size() || count > bytes_.size() - at)
-            throw IoError(what + " runs past the end of the file, at byte " + std::to_string(bytes_.size()) + ": it is truncated");
-    }
-    template <typename T>
-    T at(std::size_t offset, const std::string& what) const {
-        need(offset, sizeof(T), what);
-        std::array<unsigned char, sizeof(T)> raw{};
-        std::memcpy(raw.data(), bytes_.data() + offset, sizeof(T));
-        if constexpr (std::endian::native == std::endian::big) std::reverse(raw.begin(), raw.end());
-        T value{};
-        std::memcpy(&value, raw.data(), sizeof(T));
-        return value;
-    }
-    std::uint32_t u32(std::size_t offset, const std::string& what) const { return at<std::uint32_t>(offset, what); }
-    std::uint16_t u16(std::size_t offset, const std::string& what) const { return at<std::uint16_t>(offset, what); }
-    double f32(std::size_t offset, const std::string& what) const { return static_cast<double>(at<float>(offset, what)); }
-    double f64(std::size_t offset, const std::string& what) const { return at<double>(offset, what); }
-    // Text of at most `count` bytes, ending at its first zero byte, without blanks at its ends.
-    std::string text(std::size_t offset, std::size_t count, const std::string& what) const {
-        need(offset, count, what);
-        std::string_view text = bytes_.substr(offset, count);
-        text = text.substr(0, std::min(text.find('\0'), text.size()));
-        const auto start = text.find_first_not_of(" \t\r\n");
-        if (start == std::string_view::npos) return {};
-        return std::string(text.substr(start, text.find_last_not_of(" \t\r\n") - start + 1));
-    }
-    bool only_zeros_from(std::size_t offset) const {
-        return offset <= bytes_.size() && bytes_.find_first_not_of('\0', offset) == std::string_view::npos;
-    }
-    const std::string& where() const { return where_; }
-
-   private:
-    std::string_view bytes_;
-    std::string where_;
-};
-
 std::string range_name(const Bytes& bytes, std::size_t index) { return bytes.where() + ": range " + std::to_string(index + 1); }
-
-// Counts per point, as RAW files hold them: whole numbers, so that their uncertainty is their square root.
-void take_counts(BrukerScan& scan, double y, double x, const std::string& where) {
-    if (!std::isfinite(y) || !std::isfinite(x)) throw IoError(where + ": a point is not a finite number");
-    if (y < 0.0 || y != std::floor(y))
-        throw IoError(where + " holds " + std::to_string(y) + " at 2θ = " + std::to_string(x) +
-                      ", which is not a number of counts (processed data, such as a background-subtracted export). "
-                      "Load the raw measurement, or export the pattern with its uncertainties as columns.");
-    scan.x.push_back(x);
-    scan.y.push_back(y);
-    scan.sigma.push_back(std::sqrt(y));
-}
 
 void constant_step(BrukerScan& scan, const Bytes& bytes, std::size_t data, std::size_t points, std::size_t record, double start,
                    double step, const std::string& where) {
     bytes.need(data, points * record, where + "'s points");
     for (std::size_t i = 0; i < points; ++i)
         take_counts(scan, bytes.f32(data + i * record, where), start + static_cast<double>(i) * step, where);
-}
-
-void set_wavelengths(BrukerHeader& header, double alpha1, double alpha2, std::optional<double> ratio) {
-    if (alpha1 > 0.0) header.wavelength = alpha1;
-    if (!ratio) return;
-    if (alpha2 > 0.0 && *ratio > 0.0) {
-        header.wavelength_2 = alpha2;
-        header.wavelength_2_to_1_ratio = *ratio;
-    } else {
-        header.wavelength_2_to_1_ratio = 0.0;
-    }
 }
 
 BrukerData read_raw_1(const Bytes& bytes) {
@@ -261,71 +172,14 @@ BrukerData read_raw_4(const Bytes& bytes) {
     return file;
 }
 
-// Which RAW version the magic names: 1 to 4, 0 for a RAW file of another version, -1 for no RAW file.
-int raw_version(std::string_view head) {
-    // The header of every version holds zero bytes, which a text file never does: a GSAS file can be titled "RAW ...".
-    if (head.size() < 8 || head.substr(0, 3) != "RAW" || head.find('\0') == std::string_view::npos) return -1;
-    if (head.substr(0, 4) == "RAW ") return 1;
-    if (head.substr(0, 4) == "RAW2") return 2;
-    if (head.substr(0, 7) == "RAW1.01") return 3;
-    if (head.substr(0, 7) == "RAW4.00") return 4;
-    return head[3] >= '0' && head[3] <= '9' ? 0 : -1;
-}
-
 // ----- BRML: a zip archive of XML documents.
 
-class Archive {
-   public:
-    explicit Archive(const std::string& bytes) {
-        open_ = mz_zip_reader_init_mem(&zip_, bytes.data(), bytes.size(), 0) != 0;
-    }
-    ~Archive() {
-        if (open_) mz_zip_reader_end(&zip_);
-    }
-    Archive(const Archive&) = delete;
-    Archive& operator=(const Archive&) = delete;
-    bool open() const { return open_; }
-    bool has(const std::string& member) {
-        return open_ && mz_zip_reader_locate_file(&zip_, member.c_str(), nullptr, 0) >= 0;
-    }
-    std::string member(const std::string& name, const std::string& where) {
-        const int index = mz_zip_reader_locate_file(&zip_, name.c_str(), nullptr, 0);
-        std::size_t size = 0;
-        void* data = index < 0 ? nullptr : mz_zip_reader_extract_to_heap(&zip_, static_cast<mz_uint>(index), &size, 0);
-        if (data == nullptr) throw IoError(where + ": its member " + name + " cannot be read");
-        std::string text(static_cast<const char*>(data), size);
-        mz_free(data);
-        return text;
-    }
-
-   private:
-    mz_zip_archive zip_{};
-    bool open_ = false;
-};
-
 constexpr const char* kDataContainer = "Experiment0/DataContainer.xml";
-
-pugi::xml_document parsed(const std::string& text, const std::string& where) {
-    pugi::xml_document document;
-    const pugi::xml_parse_result result = document.load_buffer(text.data(), text.size());
-    if (!result) throw IoError(where + " is not valid XML: " + result.description());
-    return document;
-}
-
-double xml_number(std::string_view text, const std::string& where) {
-    const auto start = text.find_first_not_of(" \t\r\n");
-    if (start != std::string_view::npos) text = text.substr(start, text.find_last_not_of(" \t\r\n") - start + 1);
-    double value = 0.0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (error != std::errc{} || end != text.data() + text.size() || !std::isfinite(value))
-        throw IoError(where + ": '" + std::string(text) + "' is not a number");
-    return value;
-}
 
 std::optional<double> attribute_value(const pugi::xml_node& root, const char* element, const std::string& where) {
     const pugi::xml_node node = root.find_node([element](const pugi::xml_node& n) { return std::strcmp(n.name(), element) == 0; });
     if (!node || !node.attribute("Value")) return std::nullopt;
-    return xml_number(node.attribute("Value").value(), where + " " + element);
+    return field_number(node.attribute("Value").value(), where + " " + element);
 }
 
 // The columns of one scan's Datum rows, from its data views.
@@ -382,7 +236,7 @@ BrukerScan read_brml_scan(const pugi::xml_document& document, const std::string&
     if (!columns.two_theta)
         throw IoError(where + " is a '" + std::string(information.attribute("VisibleName").value()) +
                       "' scan, which does not move 2θ. Only scans with a 2θ position at each point are read.");
-    const double declared = xml_number(information.child_value("MeasurementPoints"), where + " MeasurementPoints");
+    const double declared = field_number(information.child_value("MeasurementPoints"), where + " MeasurementPoints");
     BrukerScan scan;
     std::vector<double> times;
     for (const pugi::xml_node& datum : route.children("Datum")) {
@@ -397,7 +251,7 @@ BrukerScan read_brml_scan(const pugi::xml_document& document, const std::string&
         const std::string point = where + " point " + std::to_string(scan.x.size() + 1);
         const auto field = [&](std::size_t column) {
             if (column >= fields.size()) throw IoError(point + " has " + std::to_string(fields.size()) + " values, too few");
-            return xml_number(fields[column], point);
+            return field_number(fields[column], point);
         };
         // Without a counting time the values stay counts.
         const double time = columns.time ? field(*columns.time) : 1.0;
@@ -418,17 +272,7 @@ BrukerScan read_brml_scan(const pugi::xml_document& document, const std::string&
     if (static_cast<double>(scan.x.size()) != declared)
         throw IoError(where + " holds " + std::to_string(scan.x.size()) + " points of the " +
                       std::to_string(static_cast<long long>(declared)) + " it declares: it is truncated");
-    if (times.empty()) return scan;
-    const bool same = std::all_of(times.begin(), times.end(), [&](double t) { return std::abs(t - times.front()) <= 1e-9 * times.front(); });
-    if (same) {
-        scan.counting_time = times.front();
-        return scan;
-    }
-    // Points counted for different times are compared per second.
-    for (std::size_t i = 0; i < times.size(); ++i) {
-        scan.y[i] /= times[i];
-        scan.sigma[i] /= times[i];
-    }
+    per_second(scan, times);
     return scan;
 }
 
@@ -437,7 +281,7 @@ BrukerData read_brml(const std::string& bytes, const std::string& file_name) {
     Archive archive(bytes);
     if (!archive.open()) throw IoError(where + " is not a zip archive");
     if (!archive.has(kDataContainer)) throw IoError(where + " has no " + std::string(kDataContainer) + ": it is not a BRML file");
-    const pugi::xml_document container = parsed(archive.member(kDataContainer, where), where + " " + kDataContainer);
+    const pugi::xml_document container = parsed_xml(archive.member(kDataContainer, where), where + " " + kDataContainer);
     std::vector<std::string> members;
     for (const pugi::xml_node& reference : container.child("DataContainer").child("RawDataReferenceList").children("string")) {
         std::string member = reference.child_value();
@@ -451,7 +295,7 @@ BrukerData read_brml(const std::string& bytes, const std::string& file_name) {
         if (!archive.has(member))
             throw IoError(where + " lacks " + member + ", which its " + kDataContainer + " lists: the archive is incomplete");
         const std::string scan_where = where + " " + member;
-        const pugi::xml_document document = parsed(archive.member(member, where), scan_where);
+        const pugi::xml_document document = parsed_xml(archive.member(member, where), scan_where);
         file.scans.push_back(read_brml_scan(document, scan_where));
         if (file.scans.size() > 1) continue;
         const pugi::xml_node raw = document.child("RawData");
@@ -467,33 +311,26 @@ BrukerData read_brml(const std::string& bytes, const std::string& file_name) {
     return file;
 }
 
-bool is_zip(std::string_view head) { return head.size() >= 4 && head.substr(0, 4) == std::string_view("PK\x03\x04", 4); }
-
 }  // namespace
 
-bool is_bruker_data_file(const std::string& path) {
-    std::ifstream input(path, std::ios::binary);
-    std::string head(256, '\0');
-    input.read(head.data(), static_cast<std::streamsize>(head.size()));
-    head.resize(static_cast<std::size_t>(input.gcount()));
-    if (raw_version(head) >= 0) return true;
-    if (!is_zip(head)) return false;
-    // A .brml archive is read as one even without its data container, so the refusal says what is missing.
-    if (measured_file_type(path) == MeasuredFileType::Bruker) return true;
-    std::error_code error;
-    if (!std::filesystem::is_regular_file(path, error)) return false;
-    const std::string bytes = whole_file(path, path);
-    Archive archive(bytes);
-    return archive.has(kDataContainer);
+// Which RAW version the magic names: 1 to 4, 0 for a RAW file of another version, -1 for no RAW file.
+int bruker_raw_version(std::string_view head) {
+    // The header of every version holds zero bytes, which a text file never does: a GSAS file can be titled "RAW ...".
+    if (head.size() < 8 || head.substr(0, 3) != "RAW" || head.find('\0') == std::string_view::npos) return -1;
+    if (head.substr(0, 4) == "RAW ") return 1;
+    if (head.substr(0, 4) == "RAW2") return 2;
+    if (head.substr(0, 7) == "RAW1.01") return 3;
+    if (head.substr(0, 7) == "RAW4.00") return 4;
+    return head[3] >= '0' && head[3] <= '9' ? 0 : -1;
 }
 
-BrukerData read_bruker_data(const std::string& path, const std::string& name) {
-    const std::string where = file_name_of(path, name);
-    const std::string bytes = whole_file(path, where);
-    if (is_zip(bytes)) return read_brml(bytes, where);
+bool is_brml(Archive& archive) { return archive.has(kDataContainer); }
+
+InstrumentData read_bruker(const std::string& bytes, const std::string& file_name) {
+    if (is_zip(bytes)) return read_brml(bytes, file_name);
     // Every refusal names the format and version as well as the file.
-    const int version = raw_version(std::string_view(bytes).substr(0, std::min<std::size_t>(bytes.size(), 256)));
-    const Bytes raw(bytes, version > 0 ? where + " (Bruker RAW version " + std::to_string(version) + ")" : where);
+    const int version = bruker_raw_version(std::string_view(bytes).substr(0, std::min<std::size_t>(bytes.size(), 256)));
+    const Bytes raw(bytes, version > 0 ? file_name + " (Bruker RAW version " + std::to_string(version) + ")" : file_name);
     switch (version) {
         case 1:
             return read_raw_1(raw);
@@ -504,11 +341,20 @@ BrukerData read_bruker_data(const std::string& path, const std::string& name) {
         case 4:
             return read_raw_4(raw);
         case 0:
-            throw IoError(where + " is a Bruker RAW file of version '" + raw.text(0, 7, where) +
+            throw IoError(file_name + " is a Bruker RAW file of version '" + raw.text(0, 7, file_name) +
                           "', which is not read. Versions 1 to 4 are read (RAW, RAW2, RAW1.01 and RAW4.00).");
         default:
-            throw IoError(where + " is not a Bruker RAW or BRML file");
+            throw IoError(file_name + " is not a Bruker RAW or BRML file");
     }
+}
+
+}  // namespace detail
+
+bool is_bruker_data_file(const std::string& path) { return instrument_data_maker(path) == "Bruker"; }
+
+BrukerData read_bruker_data(const std::string& path, const std::string& name) {
+    const std::string where = detail::data_file_name(path, name);
+    return detail::read_bruker(detail::data_file_bytes(path, where), where);
 }
 
 }  // namespace edi

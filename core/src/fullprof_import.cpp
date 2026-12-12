@@ -35,6 +35,7 @@
 #include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
 #include "fullprof_broadening.hpp"
+#include "fullprof_data.hpp"
 #include "gsas_records.hpp"
 #include "identity_bridge.hpp"
 #include "import_symmetry.hpp"
@@ -53,29 +54,27 @@ void note(const std::string& message) {
         (*conversion_notes)(message);
     }
 }
-using Words = std::vector<std::string>;
-using Row = std::vector<double>;
-
-std::string trim(std::string_view text) {
-    const auto start = text.find_first_not_of(" \t\r\n");
-    return start == text.npos ? std::string{} : std::string(text.substr(start, text.find_last_not_of(" \t\r\n") - start + 1));
-}
+// The text fields and the ILL layouts are shared with the measured-data route.
+using fullprof_text::Data;
+using fullprof_text::Grid;
+using fullprof_text::Row;
+using fullprof_text::Words;
+using fullprof_text::data_line;
+using fullprof_text::grid_from_line;
+using fullprof_text::input;
+using fullprof_text::integer;
+using fullprof_text::number;
+using fullprof_text::numbers;
+using fullprof_text::packed_columns;
+using fullprof_text::trim;
+using fullprof_text::uniform_grid;
+using fullprof_text::words;
 
 std::string lower(std::string text) {
     for (char& c : text) {
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
     return text;
-}
-
-Words words(std::string_view text) {
-    std::istringstream in{std::string(text)};
-    in.imbue(std::locale::classic());
-    Words result;
-    for (std::string word; in >> word;) {
-        result.push_back(std::move(word));
-    }
-    return result;
 }
 
 std::string heading(const std::string& comment) {
@@ -97,40 +96,6 @@ std::string heading(const std::string& comment) {
         result += field;
     }
     return result;
-}
-
-double number(std::string_view token, const std::string& where) {
-    if (const auto value = detail::fullprof_number(token)) return *value;
-    throw IoError(where + ": invalid FullProf number '" + std::string(token) + "'");
-}
-
-Row numbers(const Words& fields, const std::string& where) {
-    Row result;
-    result.reserve(fields.size());
-    for (const auto& field : fields) {
-        result.push_back(number(field, where));
-    }
-    return result;
-}
-
-int integer(double value, const std::string& where) {
-    if (std::trunc(value) != value || value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max()) {
-        throw IoError(where + ": expected an integer");
-    }
-    return static_cast<int>(value);
-}
-
-std::ifstream input(const fs::path& path) {
-    std::error_code error;
-    if (!fs::is_regular_file(path, error)) {
-        throw IoError("Missing or unreadable FullProf input " + path.string());
-    }
-    std::ifstream file(path);
-    file.imbue(std::locale::classic());
-    if (!file) {
-        throw IoError("Unable to read FullProf input " + path.string());
-    }
-    return file;
 }
 
 struct Line {
@@ -434,89 +399,6 @@ fs::path resolution_path(const PCR& pcr, std::size_t declaration) {
     pcr.fail("Missing FullProf resolution companion " + portable, declaration);
 }
 
-struct Data {
-    std::vector<double> x, y, sigma;
-
-    void push(double coordinate, double intensity, double su) {
-        x.push_back(coordinate);
-        y.push_back(intensity);
-        sigma.push_back(su);
-    }
-};
-
-Data ial_data(const fs::path& path) {
-    auto file = input(path);
-    const auto line = [&] {
-        std::string text;
-        if (!std::getline(file, text)) {
-            throw IoError(path.string() + ": truncated D1A/D2B data");
-        }
-        return text;
-    };
-    line();
-    const auto header = line();
-    if (header.size() < 24) {
-        throw IoError(path.string() + ": incomplete D1A/D2B header");
-    }
-    const double step = number(trim(std::string_view(header).substr(16, 8)), path.string());
-    const double first = number(trim(line()), path.string());
-    const auto monitor = numbers(words(line()), path.string());
-    if (monitor.size() < 2 || step <= 0.) {
-        throw IoError(path.string() + ": invalid D1A/D2B monitor or step");
-    }
-    const double norm = monitor[1] < 1. ? 1. : monitor[0] / monitor[1];
-    Data result;
-    bool terminated = false;
-    for (std::string text; std::getline(file, text);) {
-        if (trim(text) == "-1000") {
-            terminated = true;
-            break;
-        }
-        if (!text.empty() && text.back() == '\r') {
-            text.pop_back();
-        }
-        if (text.empty() || text.size() > 80 || text.size() % 8 != 0) {
-            throw IoError(path.string() + ": invalid fixed-width D1A/D2B weight and intensity pairs");
-        }
-        for (std::size_t i = 0; i < text.size(); i += 8) {
-            const auto pair = std::string_view(text).substr(i, 8);
-            const auto weight = number(trim(pair.substr(0, 2)), path.string());
-            const auto intensity = number(trim(pair.substr(2)), path.string());
-            const auto y = intensity <= 0.00001 ? 1. : intensity;
-            result.push(first + static_cast<double>(result.x.size()) * step, y,
-                        std::sqrt(norm * y / (weight == 0. ? 1. : weight)));
-        }
-    }
-    if (!terminated) {
-        throw IoError(path.string() + ": missing D1A/D2B end marker");
-    }
-    return result;
-}
-
-struct Grid {
-    double first;
-    double step;
-    std::size_t count;
-};
-
-Grid uniform_grid(double first, double step, double last, const fs::path& path) {
-    const double count = std::floor((last - first) / step + 1.5);
-    if (!std::isfinite(first) || !std::isfinite(last) || step <= 0. || first > last ||
-        !(count >= 1.) || count > 10000000.) {
-        throw IoError(path.string() + ": invalid FullProf start, step and end");
-    }
-    return {first, step, static_cast<std::size_t>(count)};
-}
-
-Grid grid_from_line(const std::string& line, const fs::path& path) {
-    const auto fields = words(std::string_view(line).substr(0, line.find_first_of("!#")));
-    if (fields.size() < 3) {
-        throw IoError(path.string() + ": expected the FullProf start, step and end header");
-    }
-    const auto where = path.string();
-    return uniform_grid(number(fields[0], where), number(fields[1], where), number(fields[2], where), path);
-}
-
 Data stepped_data(const fs::path& path) {
     auto file = input(path);
     std::string line;
@@ -524,7 +406,7 @@ Data stepped_data(const fs::path& path) {
     for (int i = 0; i <= 7 && std::getline(file, line); ++i) {
         const auto fields = words(line);
         if (fields.size() >= 3 && fields[0].find_first_of("0123456789+-.") == 0) {
-            grid = grid_from_line(line, path);
+            grid = grid_from_line(line, path.string());
             break;
         }
     }
@@ -542,113 +424,13 @@ Data stepped_data(const fs::path& path) {
     return result;
 }
 
-std::string data_line(std::istream& file, const fs::path& path) {
-    std::string line;
-    if (!std::getline(file, line)) {
-        throw IoError(path.string() + ": truncated FullProf data");
-    }
-    if (!line.empty() && line.back() == '\r') {
-        line.pop_back();
-    }
-    return line;
-}
-
-Row packed_columns(std::istream& file, const fs::path& path, std::size_t count, std::size_t width) {
-    Row result;
-    result.reserve(count);
-    while (result.size() < count) {
-        const auto line = data_line(file, path);
-        const auto columns = std::min<std::size_t>(10, count - result.size());
-        if (line.size() < columns * width) {
-            throw IoError(path.string() + ": incomplete fixed-width FullProf data record");
-        }
-        for (std::size_t i = 0; i < columns; ++i) {
-            result.push_back(number(trim(std::string_view(line).substr(i * width, width)), path.string()));
-        }
-    }
-    return result;
-}
-
-Data weighted_counts(const fs::path& path, bool d20) {
-    auto file = input(path);
-    Grid grid;
-    const std::size_t stride = d20 ? 10 : 8;
-    if (d20) {
-        const auto runs = words(data_line(file, path));
-        if (runs.empty() || number(runs.front(), path.string()) != 1.) {
-            throw IoError(path.string() + ": expected a single ILL run");
-        }
-        data_line(file, path);
-        data_line(file, path);
-        const auto header = words(data_line(file, path));
-        const auto count = words(data_line(file, path));
-        if (header.size() < 9 || count.empty()) {
-            throw IoError(path.string() + ": incomplete ILL D20 time and step header");
-        }
-        const int n = integer(number(count.front(), path.string()), path.string());
-        const auto first = number(header[2], path.string());
-        const auto step = number(header[8], path.string());
-        if (n < 1) {
-            throw IoError(path.string() + ": invalid ILL D20 point count");
-        }
-        grid = uniform_grid(first, step, first + (n - 1) * step, path);
-    } else {
-        grid = grid_from_line(data_line(file, path), path);
-    }
-    Data result;
-    while (result.x.size() < grid.count) {
-        const auto line = data_line(file, path);
-        const auto columns = std::min<std::size_t>(10, grid.count - result.x.size());
-        if (line.size() < stride * columns) {
-            throw IoError(path.string() + ": incomplete FullProf weight and intensity record");
-        }
-        for (std::size_t i = 0; i < columns; ++i) {
-            const auto pair = std::string_view(line).substr(i * stride, stride);
-            const auto fields = words(pair);
-            const auto weight = std::max(1., number(fields.size() == 2 ? fields[0] : trim(pair.substr(0, 2)),
-                                                   path.string()));
-            const auto intensity = number(fields.size() == 2 ? fields[1] : trim(pair.substr(2)), path.string());
-            const auto y = intensity > 0.00001 ? intensity : 1.;
-            result.push(grid.first + static_cast<double>(result.x.size()) * grid.step, y, std::sqrt(y / weight));
-        }
-    }
-    return result;
-}
-
-Data two_axis_data(const fs::path& path) {
-    auto file = input(path);
-    for (int i = 0; i < 3; ++i) {
-        data_line(file, path);
-    }
-    const auto header = numbers(words(data_line(file, path)), path.string());
-    if (header.size() < 6) {
-        throw IoError(path.string() + ": incomplete two-axis FullProf monitor header");
-    }
-    const auto grid = grid_from_line(data_line(file, path), path);
-    if (static_cast<double>(grid.count) != header[0]) {
-        throw IoError(path.string() + ": two-axis FullProf data count disagrees with the grid");
-    }
-    const auto y = packed_columns(file, path, grid.count, 8);
-    const bool supplied = header[3] != 0.;
-    const auto uncertainties = supplied ? packed_columns(file, path, grid.count, 8) : Row{};
-    const double monitor_ratio = header[4] > 1. && header[5] > 1. ? header[4] / header[5] : 1.;
-    Data result;
-    for (std::size_t i = 0; i < grid.count; ++i) {
-        const auto intensity = supplied ? std::max(y[i], 0.0001) : y[i];
-        const auto sigma = supplied ? (std::abs(uncertainties[i]) < 0.001 ? 1. : std::abs(uncertainties[i]))
-                                    : std::sqrt(intensity * monitor_ratio);
-        result.push(grid.first + static_cast<double>(i) * grid.step, intensity, sigma);
-    }
-    return result;
-}
-
 Data dmc_data(const fs::path& path) {
     auto file = input(path);
-    data_line(file, path);
-    data_line(file, path);
-    const auto grid = grid_from_line(data_line(file, path), path);
-    const auto y = packed_columns(file, path, grid.count, 8);
-    const auto sigma = packed_columns(file, path, grid.count, 8);
+    data_line(file, path.string());
+    data_line(file, path.string());
+    const auto grid = grid_from_line(data_line(file, path.string()), path.string());
+    const auto y = packed_columns(file, path.string(), grid.count, 8);
+    const auto sigma = packed_columns(file, path.string(), grid.count, 8);
     Data result;
     for (std::size_t i = 0; i < grid.count; ++i) {
         result.push(grid.first + static_cast<double>(i) * grid.step, y[i], std::abs(sigma[i]));
@@ -923,10 +705,10 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     Data source;
     switch (pattern.format) {
         case 0: source = stepped_data(path); break;
-        case 1: source = weighted_counts(path, false); break;
-        case 3: source = weighted_counts(path, true); break;
-        case 5: source = two_axis_data(path); break;
-        case 6: source = ial_data(path); break;
+        case 1: source = fullprof_text::weighted_counts(path, path.string(), false); break;
+        case 3: source = fullprof_text::weighted_counts(path, path.string(), true); break;
+        case 5: source = fullprof_text::two_axis_data(path, path.string()); break;
+        case 6: source = fullprof_text::ial_data(path, path.string()); break;
         case 8: source = dmc_data(path); break;
         case 10: source = xy_data(path); break;
         case 12: source = gsas_data(path, false); break;
