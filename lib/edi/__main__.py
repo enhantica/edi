@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import contextvars
 import ctypes
 import errno
 import json
@@ -531,10 +532,14 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
         verbosity = _VERBOSITY[args.verbosity]
 
         with _CancelOnSigint():
-            if args.report == 'human':
-                code = _run_human(project, verbosity, name, terminal=terminal)
-            else:
-                code = _run_machine(project, verbosity, stream=args.stream, terminal=terminal)
+            held = _HELD.set(terminal)
+            try:
+                if args.report == 'human':
+                    code = _run_human(project, verbosity, name)
+                else:
+                    code = _run_machine(project, verbosity, stream=args.stream)
+            finally:
+                _HELD.reset(held)
         # Persist the fitted project by default (results and the pre-fit snapshot are already in
         # the model). The human channel narrates the save; the machine channel writes silently,
         # keeping stdout the versioned record and nothing else. Under --dry this is skipped. A
@@ -631,15 +636,13 @@ def _cancel(cancel) -> dict:
     return {} if cancel is None else {'should_cancel': cancel}
 
 
-def _run_human(
-    project: edi.Project,
-    verbosity,
-    project_name: str,
-    *,
-    clock=time.monotonic,
-    terminal: list[str] | None = None,
-) -> int:
-    return _exit_code(human_fit(project, verbosity, project_name, clock=clock, terminal=terminal))
+# Where fit's lines that report the ended run wait while `python -m edi fit` keeps its output;
+# None (a notebook's fit) prints them as they come.
+_HELD: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar('_HELD', default=None)
+
+
+def _run_human(project: edi.Project, verbosity, project_name: str, *, clock=time.monotonic) -> int:
+    return _exit_code(human_fit(project, verbosity, project_name, clock=clock))
 
 
 def _terminal_columns(*, tty: bool) -> int:
@@ -658,15 +661,14 @@ def human_fit(
     *,
     clock=time.monotonic,
     cancel=None,
-    terminal: list[str] | None = None,
 ) -> edi.FitResultBase:
     """Fit `project`, printing the human report, and return the fit's outcome.
 
-    `python -m edi fit` prints it, and `project.analysis.fit()` in a notebook. Given
-    `terminal`, the lines that report the ended fit are added to it instead, for the caller to
-    print once the fit's output is kept; the progress lines are printed as they come.
+    `python -m edi fit` prints it, and `project.analysis.fit()` in a notebook. Under
+    `python -m edi fit` the lines that report the ended fit wait in `_HELD`, printed once the
+    fit's output is kept; the progress lines are printed as they come.
     """
-    put = sys.stdout.write if terminal is None else terminal.append
+    put = sys.stdout.write if (held := _HELD.get()) is None else held.append
     # The human report streams for a SINGLE fit: the header + pre-fit row on `on_start`, each
     # iteration row as it completes, the summary after — killing the ~30 s silence. Nothing
     # here formats: the core owns every line (stream_header / iteration_line / summary_line /
@@ -924,9 +926,7 @@ def _single_fit(project: edi.Project, verbosity, project_name: str, cancel=None,
     return outcome
 
 
-def _run_machine(
-    project: edi.Project, verbosity, *, stream: bool, terminal: list[str] | None = None
-) -> int:
+def _run_machine(project: edi.Project, verbosity, *, stream: bool) -> int:
     # The machine channel is the versioned contract on stdout. With --stream, a record=progress is
     # written (flushed) after each accepted step, BEFORE the terminal record=fit; without it, the
     # output is byte-identical to a non-streamed run so the conformance is unaffected. At
@@ -945,6 +945,7 @@ def _run_machine(
     # Given `terminal`, the record waits there for the caller, who writes it once the fit's output
     # is kept: a run has one terminal record, and a refused output's is the error record.
     report = edi.machine_report(project, outcome, verbosity)
+    terminal = _HELD.get()
     if report and terminal is not None:
         terminal.append(report)
     elif report:
