@@ -280,10 +280,23 @@ bool h5_name(const fs::path& path) {
 }
 }  // namespace
 
+// The folder `parent`, made when missing and resolved, again on each attempt: another writer may remove an empty
+// parent it made between the two.
+static fs::path made_parent(const fs::path& parent) {
+    std::error_code error;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        fs::create_directories(parent, error);
+        const fs::path resolved = fs::canonical(parent, error);
+        if (!error) return resolved;
+    }
+    throw IoError("cannot make the folder " + parent.string() + ": " + error.message());
+}
+
 static void write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace) {
     const fs::path folder = fs::weakly_canonical(fs::path(directory));
     const fs::path requested=fs::path(archive);
-    const fs::path target=replace?fs::weakly_canonical(requested):fs::weakly_canonical(requested.parent_path())/requested.filename();
+    const fs::path target=replace?fs::weakly_canonical(requested)
+                                 :made_parent(fs::absolute(requested).parent_path())/requested.filename();
     const auto [inner, outer] =
         std::mismatch(folder.begin(), folder.end(), target.begin(), target.end());
     if (inner == folder.end()) {
@@ -647,7 +660,7 @@ void publish_fresh_project_path(const std::string& staged,const std::string& des
     fs::path target=fs::absolute(fs::path(destination)).lexically_normal();
     while(target.filename().empty() && target.has_parent_path() && target.parent_path()!=target)target=target.parent_path();
     if(target.filename().empty() || target.filename()=="." || target.filename()=="..")throw IoError("invalid fresh project destination");
-    const auto parent=fs::canonical(target.parent_path());
+    const auto parent=made_parent(target.parent_path());
     target=parent/target.filename();
     std::error_code error;const auto status=fs::symlink_status(from,error);
     if(error || (!fs::is_regular_file(status) && !fs::is_directory(status)))throw IoError("native fresh staging entry is unavailable");

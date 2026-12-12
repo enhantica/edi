@@ -16,12 +16,17 @@ from edi import _edi
 
 
 def write_project_files(
-    root: Path, files: list, newline: str | None = None, based_on: list | None = None
+    root: Path,
+    files: list,
+    newline: str | None = None,
+    based_on: list | None = None,
+    rebase=None,
 ) -> None:
     """Replace every (path, text) of ``files``, inside the project folder ``root``, or none.
 
     ``based_on``, when given, holds the text each new text was made from: a file that no longer
-    holds it refuses the set, so one command's results never land on another's file.
+    holds it refuses the set, so one command's results never land on another's file, unless
+    ``rebase(index, text it holds now)`` makes the same new text from it.
     ``newline=''`` keeps the text's own line ends; ``None`` writes the platform's, as a text file.
     """
     keep = newline is not None and not newline  # '' keeps the text's own line ends
@@ -31,6 +36,7 @@ def write_project_files(
         str(Path(root).absolute()),
         [(str(Path(path).absolute()), text) for path, text in files],
         list(based_on or []),
+        rebase,
     )
 
 

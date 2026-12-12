@@ -1251,6 +1251,40 @@ def _private_folder(output: str, made: list[Path]) -> Path:
     raise OSError(f'cannot make a private folder beside {output}')
 
 
+def _documents_read(project: str, targets: list, state: tuple, texts: dict) -> dict[Path, str]:
+    """Each target document as read before the load, by path: its series go into these bytes.
+
+    Another file that changed during the load refuses; a document is checked again when it is
+    written (ADR-0137), where a change only to the series this calc rewrites is no change.
+    """
+    read = {
+        path: texts.get(os.path.realpath(path)) or path.read_bytes().decode('utf-8')
+        for path in targets
+        if path is not None
+    }
+    written = {os.path.realpath(path) for path in read}
+    if read and _without(_source_state(project), written) != _without(state, written):
+        raise ValueError(f'{project} changed while calc read it: run calc again')
+    return read
+
+
+def _document_texts(state: tuple) -> dict[str, str]:
+    """Each .edi document of a source state's files, by resolved path, as it reads now."""
+    texts = {}
+    for _, real, *_ in state:
+        if real.endswith('.edi'):
+            try:
+                texts[real] = Path(real).read_bytes().decode('utf-8')
+            except (OSError, UnicodeDecodeError):
+                continue
+    return texts
+
+
+def _without(state: tuple, documents: set) -> tuple:
+    """A source state without the given documents, by resolved path."""
+    return tuple(entry for entry in state if entry[1] not in documents)
+
+
 def _source_state(source: str) -> tuple:
     """Every file of the source with its size and change time.
 
@@ -1260,7 +1294,8 @@ def _source_state(source: str) -> tuple:
     if root.is_file():
         files = [root]
     else:
-        # Linked folders are followed, as the project reads them; a folder seen twice once.
+        # Linked folders are followed, as the project reads them; a folder seen twice once. A
+        # writer's private run folder comes and goes without changing the project.
         files, seen = [], set()
         for folder, folders, names in os.walk(root, followlinks=True):
             real = os.path.realpath(folder)
@@ -1268,6 +1303,7 @@ def _source_state(source: str) -> tuple:
                 folders.clear()
                 continue
             seen.add(real)
+            folders[:] = [name for name in folders if not name.startswith('.crysta-write-')]
             files.extend(Path(folder) / name for name in names)
         files = sorted(path for path in files if path.is_file())
     state = []
@@ -1290,8 +1326,9 @@ def run_calc(args: argparse.Namespace) -> int:
     # experiment's data.intensity_calc), never computed alongside, so the record and the
     # written series can only describe what the facade actually did.
     started = time.perf_counter()
-    # The source as calc first saw it: whatever calc saves was read from this same state.
+    # The source as calc first saw it, before the load: whatever calc saves is built from it.
     state = () if args.dry else _source_state(args.project)
+    texts = {} if args.dry else _document_texts(state)
     project = _open(args, save_output=False)
     output = None if args.dry else getattr(args, 'output', None)
     # Every data block: an experiment of several datasets or banks holds one for each.
@@ -1316,14 +1353,7 @@ def run_calc(args: argparse.Namespace) -> int:
             for experiment in blocks
         ]
     )
-    # In place, each document as read now, with the project: its series go into these bytes.
-    read = (
-        {}
-        if output or args.dry
-        else {path: path.read_bytes().decode('utf-8') for path in targets if path is not None}
-    )
-    if read and _source_state(args.project) != state:
-        raise ValueError(f'{args.project} changed while calc read it: run calc again')
+    read = {} if output or args.dry else _documents_read(args.project, targets, state, texts)
     root = Path(_project_folder(args.project))
     staged = None
     made: list[Path] = []
@@ -1380,6 +1410,7 @@ def _write_series(
     documents = {
         path: edi._with_calculated_series(read[path], banks) for path, banks in series.items()
     }
+    banks = list(series.values())
     # All of them or none: a refused calc leaves every file as it was.
     if documents:
         _output.write_project_files(
@@ -1387,6 +1418,7 @@ def _write_series(
             list(documents.items()),
             newline='',
             based_on=[read[path] for path in documents] if staged is None else None,
+            rebase=lambda index, current: edi._with_calculated_series(current, banks[index]),
         )
     return documents
 

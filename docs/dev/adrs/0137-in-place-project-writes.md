@@ -32,11 +32,13 @@ file is written, and follows crysta's results publication, which already writes 
    any file it could not put back and the run folder that keeps its earlier contents. A link the set made a folder
    of its own is put back as a link. The next writer, holding the lock, settles a run folder a crash left: before
    the commit every file goes back, after it the folder only goes.
-4. **What it saves is what it calculated.** A writer that made its new text from a file's bytes passes those bytes
-   with it (`based_on`). The set refuses when the file no longer holds them, so one run's results never land on a
-   document another writer has changed. Calc reads each experiment document once, with the project, and builds its
-   new text from those bytes. A fresh `--output` copy compares the source as both of its reads saw it, following
-   linked folders.
+4. **What it saves is what it calculated.** Calc reads the project's documents before it loads the project and
+   builds each new text from those bytes; another file that changes during the load refuses the run. When it
+   writes, the set compares each document with the bytes it was built from (`based_on`). A document that changed
+   is replaced only if its new text, made again from what the document holds now (`rebase`), is the same: the
+   change was all in the calculated series this calc rewrites, as when two calcs overlap. Any other change refuses,
+   so one run's results never land on a document another writer has edited. A fresh `--output` copy compares the
+   source as both of its reads saw it, following linked folders. A writer's run folder is never counted as a change.
 5. **One file is a set of one.** `replace_file` writes through the same set, so every writer of project files,
    Save included, takes the lock and uses private names.
 6. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
