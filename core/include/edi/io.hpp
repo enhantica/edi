@@ -484,6 +484,12 @@ std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots);
 /// `check_previous` runs on the earlier folder once it is aside and throws to put it back. Throws.
 void publish_folder(const std::string& staged, const std::string& root,
                     const std::function<void(const std::string&)>& check_previous = {});
+/// ADR-0137: moves the project folder at `root` aside under crysta's folder-swap journal, for a caller that then puts
+/// a new folder at `root` in one move, the lock held by the caller. Dropping the result before finish_project_aside
+/// puts the earlier folder back when nothing is at `root`; a stop leaves it for the next lock holder. Throws.
+std::shared_ptr<void> set_project_aside(const std::string& root);
+/// The new folder is in place at the root given to set_project_aside: the earlier one goes.
+void finish_project_aside(const std::shared_ptr<void>& aside);
 /// ADR-0137: settles, under the project's lock, a write set a stopped writer left part way in `root`; throws, keeping
 /// its record, when it cannot.
 void recover_project_writes(const std::string& root);

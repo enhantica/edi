@@ -8968,6 +8968,16 @@ void publish_folder(const std::string& staged, const std::string& root,
     });
 }
 
+std::shared_ptr<void> set_project_aside(const std::string& root) {
+    auto swap = std::make_shared<crysta::output::FolderSwap>(std::filesystem::path(root));
+    swap->set_aside();
+    return swap;
+}
+
+void finish_project_aside(const std::shared_ptr<void>& aside) {
+    if (aside) static_cast<crysta::output::FolderSwap*>(aside.get())->finish();
+}
+
 void recover_project_writes(const std::string& root) {
     crysta::output::recover_project_writes(std::filesystem::path(root));
 }
