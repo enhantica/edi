@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -216,6 +217,25 @@ def assert_minimizer_unchanged(call, source):
     ], 'A project variant retains all minimizer conditions, including implicit defaults'
 
 
+def offline_template(project_id, expected, texts):
+    """A template fit of a linked scan reads its file from the case's `scan` folder, which is what
+    the data collection publishes for the entry, so the check runs without the network."""
+    if expected.get('template') is not True:
+        return texts
+    link = re.compile(
+        r'(?m)^_data_source\.file_name (\S+)\n_data_source\.collection_id '
+        + re.escape(project_id)
+        + r'-scan-files\n(?:_data_source\.(?:digest|bytes|file_count) \S+\n){3}'
+    )
+
+    def local(match):
+        path = CLI / project_id / 'scan' / match[1]
+        assert path.is_file(), 'A linked template names a file its case publishes'
+        return f'_data_source.file_name {match[1]}\n_data_source.path "{path.as_posix()}"\n'
+
+    return {name: link.sub(local, text) for name, text in texts.items()}
+
+
 def assert_launched_unit(call, selected, expected, project_id):
     assert call['argv'][3] == ('calc' if selected == 'calc' else 'fit'), (
         'Each declared unit must launch calculation or fitting according to its record'
@@ -232,7 +252,7 @@ def assert_launched_unit(call, selected, expected, project_id):
         )
     source = project_source(CLI / project_id)
     parsed = project_payload(source)
-    original = experiment_texts(parsed)
+    original = offline_template(project_id, expected, experiment_texts(parsed))
     if source.is_file():
         assert Path(call['argv'][4]).name == source.name and call['archive_digests'] == {
             name: hashlib.sha256(data).hexdigest() for name, data in parsed.items()
@@ -277,8 +297,11 @@ def assert_launched_unit(call, selected, expected, project_id):
         ), 'The j0 variant fixes the unused coefficient and retains every other structure byte'
         assert_minimizer_unchanged(call, parsed)
     if expected.get('template') is True:
-        assert '_fitting_mode.type single' in call['analysis'].splitlines(), (
-            'A declared scan template comparison must launch a single fit'
+        # A scan of several banks fits each point jointly, so its template fit is joint too.
+        banks = '_sequential_fit_experiment.' in parsed['analysis/analysis.edi'].decode()
+        mode = '_fitting_mode.type ' + ('joint' if banks else 'single')
+        assert mode in call['analysis'].splitlines(), (
+            'A declared scan template comparison must launch one fit of the template point'
         )
         assert not any(
             line.startswith('_sequential_fit.') for line in call['analysis'].splitlines()

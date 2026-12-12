@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#ifndef EDI_INSTRUMENT_DATA_HPP
+#define EDI_INSTRUMENT_DATA_HPP
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace edi {
+
+/// What a diffractometer's data file says beside its points. A value the file does not give is empty.
+struct InstrumentHeader {
+    std::string format;                             ///< the maker, format and version, such as "Bruker RAW version 3"
+    std::optional<double> wavelength;               ///< Kα1, Å
+    std::optional<double> wavelength_2;             ///< Kα2, Å, given with its ratio
+    std::optional<double> wavelength_2_to_1_ratio;  ///< 0 when the file says the beam has one wavelength
+    std::string sample;                             ///< the sample's name or id, as written
+};
+
+/// One range or scan of the file: x in degrees of 2θ, the intensity in counts with its uncertainty. When the counting
+/// time differs between the points, the intensity and its uncertainty are per second.
+struct InstrumentScan {
+    std::vector<double> x;
+    std::vector<double> y;
+    std::vector<double> sigma;
+    std::optional<double> counting_time;  ///< seconds per point, when every point has the same
+    std::optional<double> temperature;    ///< K
+    /// The scan's own wavelengths, when the file gives each scan its own (the measurements of an XRDML file). Else the
+    /// header's hold.
+    std::optional<double> wavelength;
+    std::optional<double> wavelength_2;
+    std::optional<double> wavelength_2_to_1_ratio;
+};
+
+struct InstrumentData {
+    InstrumentHeader header;
+    std::vector<InstrumentScan> scans;  ///< in file order
+};
+
+/// The maker of the diffractometer data file at `path`, by what it holds or by an extension only that maker uses:
+/// "Bruker", "PANalytical", "Rigaku", "STOE" or "ILL", or empty for any other file. Safe to call from several threads.
+/// Which layouts each maker's reader takes is in ADR-0138.
+std::string instrument_data_maker(const std::string& path);
+
+/// Reads every range or scan of the data file at `path`, whose maker instrument_data_maker names. Throws IoError naming
+/// the file, its format and the scan for a layout or scan that is not read, a truncated file, or intensities that are
+/// not counts. `name` is the file's in those texts, when the one at `path` is a copy of it.
+InstrumentData read_instrument_data(const std::string& path, const std::string& name = {});
+
+/// Why the file at `path` is not read, when it is a data file of a known maker in a version no reader takes, or empty.
+/// Such a file is not one of a folder's measurements, but loading it says what it is.
+std::string unread_instrument_data(const std::string& path, const std::string& name = {});
+
+}  // namespace edi
+
+#endif

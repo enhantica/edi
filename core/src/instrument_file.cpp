@@ -26,6 +26,7 @@
 #include "identity_bridge.hpp"
 #include "instrument_text.hpp"
 #include "unicode_text.hpp"
+#include "whole_file.hpp"
 
 namespace edi {
 namespace {
@@ -36,11 +37,9 @@ using instrument_text::lower;
 using instrument_text::number;
 
 std::string read_text(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) throw IoError("cannot read the instrument file " + path);
-    std::ostringstream text;
-    text << in.rdbuf();
-    return text.str();
+    std::optional<std::string> text = detail::whole_file(path);
+    if (!text) throw IoError("cannot read the instrument file " + path);
+    return std::move(*text);
 }
 
 // The file's base name without the suffix its format claims, as `_instrument_file.name` records it.

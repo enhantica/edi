@@ -15,7 +15,7 @@ import warnings
 from pathlib import Path
 
 from tests.fixtures import experiment_blocks
-from tests.fixtures.metadata_transition import schema_six_inputs
+from tests.fixtures.metadata_transition import scan_links, schema_six_inputs
 from tests.fixtures.metadata_transition.retired_source_fields import saved_absorption
 from tests.fixtures.metadata_transition.source_bytes import previous_example_description
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved_experiment
@@ -41,6 +41,7 @@ def staged(source, target, rule, *, link_data=False):
                 symlinks=True,
                 ignore=shutil.ignore_patterns('__pycache__'),
             ) if child.is_dir() else shutil.copy2(child, target / child.name)
+    scan_links.held_project(source, target)
     analysis = target / 'analysis/analysis.edi'
     if analysis.is_file() and source.is_relative_to(ROOT):
         name = (source / 'analysis/analysis.edi').relative_to(ROOT).as_posix()
@@ -178,8 +179,9 @@ def fingerprints(root, *, order_reference=None, source=None):
             and source is not None
             and relative.startswith('experiments/')
         ):
-            content = saved_experiment(content, Path(source) / relative)
-            content = saved_absorption(content, Path(source) / relative)
+            origin = scan_links.source_file(Path(source) / relative)
+            content = saved_experiment(content, origin)
+            content = saved_absorption(content, origin)
         result[relative] = (
             prior_digest(
                 content, order_reference[relative], name=relative, historical_profile=True

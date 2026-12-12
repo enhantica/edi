@@ -35,6 +35,7 @@
 #include "identity_bridge.hpp"  // Crysta's identity rules, via the adapter
 #include "import_symmetry.hpp"
 #include "number_token.hpp"
+#include "whole_file.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -273,13 +274,9 @@ std::optional<std::size_t> first_invalid_utf8_offset(const std::string& text) {
 }
 
 std::string read_file(const std::string& path) {
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream) {
-        throw IoError("cannot open " + path);
-    }
-    std::ostringstream buffer;
-    buffer << stream.rdbuf();
-    return buffer.str();
+    std::optional<std::string> bytes = detail::whole_file(path);
+    if (!bytes) throw IoError("cannot open " + path);
+    return std::move(*bytes);
 }
 
 bool is_space(char character) {

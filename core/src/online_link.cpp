@@ -20,6 +20,7 @@
 #include "edi/model.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/safe_names.hpp"
+#include "whole_file.hpp"
 
 #if defined(_WIN32)
 #include "windows_sdk.hpp"
@@ -830,12 +831,10 @@ std::vector<std::string> damaged_members(const DataLink& link) {
     std::vector<std::string> damaged;
     if (!link.several() || !is_digest(link.digest) || cache_root().empty()) return damaged;
     const fs::path folder = entry_path(link.digest);
-    std::ifstream in(fs::path(folder.string() + ".files"), std::ios::binary);
-    if (!in) return damaged;
-    std::ostringstream text;
-    text << in.rdbuf();
-    if (sha256_hex(text.str()) != lower(link.digest)) return damaged;  // a list that is not the link's says nothing
-    std::istringstream lines(text.str());
+    const std::optional<std::string> text = edi::detail::whole_file(fs::path(folder.string() + ".files"));
+    if (!text) return damaged;
+    if (sha256_hex(*text) != lower(link.digest)) return damaged;  // a list that is not the link's says nothing
+    std::istringstream lines(*text);
     for (std::string line; std::getline(lines, line);) {
         const std::size_t tab = line.find('\t');
         if (tab == std::string::npos) continue;
@@ -886,13 +885,11 @@ std::optional<std::string> cached_files(const DataLink& link) {
     const std::string wanted = lower(link.digest);
     // The verified list saved beside the entry names the members: each must be here and match its digest; anything
     // else in the entry goes, so the scan reads exactly the members (I13), however many strangers there are.
-    if (std::ifstream in(fs::path(folder.string() + ".files"), std::ios::binary);
-        in && fs::is_regular_file(fs::symlink_status(fs::path(folder.string() + ".files"), ec))) {
-        std::ostringstream text;
-        text << in.rdbuf();
-        if (sha256_hex(text.str()) == wanted) {
+    if (const std::optional<std::string> text = edi::detail::whole_file(fs::path(folder.string() + ".files"));
+        text && fs::is_regular_file(fs::symlink_status(fs::path(folder.string() + ".files"), ec))) {
+        if (sha256_hex(*text) == wanted) {
             std::map<std::string, std::string> members;
-            std::istringstream lines(text.str());
+            std::istringstream lines(*text);
             for (std::string line; std::getline(lines, line);) {
                 const std::size_t tab = line.find('\t');
                 if (tab == std::string::npos || !admitted_name(line.substr(0, tab))) return std::nullopt;
@@ -981,14 +978,12 @@ std::optional<std::string> cached_files(const DataLink& link) {
 VerifiedView verified_view(const DataLink& link, const std::string& folder) {
     const std::string wanted = lower(link.digest);
     if (!is_digest(wanted)) throw std::invalid_argument("not a SHA-256 digest: " + shown_name(link.digest));
-    std::ifstream in(fs::path(folder + ".files"), std::ios::binary);
-    if (!in) throw std::invalid_argument(folder + " has no checked file list");
-    std::ostringstream text;
-    text << in.rdbuf();
-    if (sha256_hex(text.str()) != wanted) throw std::invalid_argument("the file list of " + folder + " is damaged");
+    const std::optional<std::string> text = edi::detail::whole_file(fs::path(folder + ".files"));
+    if (!text) throw std::invalid_argument(folder + " has no checked file list");
+    if (sha256_hex(*text) != wanted) throw std::invalid_argument("the file list of " + folder + " is damaged");
     return make_view(wanted, {}, [&](const fs::path&, const fs::path& part) {
         make_cache_folder(part);
-        std::istringstream lines(text.str());
+        std::istringstream lines(*text);
         long long count = 0;
         for (std::string line; std::getline(lines, line); ++count) {
             const std::size_t tab = line.find('\t');
@@ -1026,16 +1021,14 @@ std::optional<std::string> listed_member_digest(const std::string& directory, co
     const fs::path entries = fs::weakly_canonical(fs::absolute(fs::path(root) / "data"), ec);
     if (ec || folder.parent_path() != entries) return std::nullopt;
     // A folder of the data cache: only what its verified list names is read, and only as the list records it.
-    std::ifstream in(fs::path(folder.string() + ".files"), std::ios::binary);
-    if (!in || !fs::is_regular_file(fs::symlink_status(fs::path(folder.string() + ".files"), ec)))
+    const std::optional<std::string> text = edi::detail::whole_file(fs::path(folder.string() + ".files"));
+    if (!text || !fs::is_regular_file(fs::symlink_status(fs::path(folder.string() + ".files"), ec)))
         throw std::invalid_argument("the downloaded copy of " + shown_name(file) +
                                     " has no checked file list: download the project's linked data again");
-    std::ostringstream text;
-    text << in.rdbuf();
-    if (sha256_hex(text.str()) != folder.filename().string())
+    if (sha256_hex(*text) != folder.filename().string())
         throw std::invalid_argument("the file list of the downloaded copy of " + shown_name(file) +
                                     " is damaged: download the project's linked data again");
-    std::istringstream lines(text.str());
+    std::istringstream lines(*text);
     for (std::string line; std::getline(lines, line);) {
         const std::size_t tab = line.find('\t');
         if (tab != std::string::npos && line.substr(0, tab) == file) return line.substr(tab + 1);

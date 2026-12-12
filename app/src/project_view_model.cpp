@@ -3894,10 +3894,10 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
             files.append(QUrl::fromLocalFile(directory.filePath(name)));
             paths.push_back(directory.filePath(name).toStdString());
         }
-        const QString refusal = files.size() < 2 ? tr("The folder must contain at least two dataset files (.xye, .xy, .dat, .txt, .csv, or GSAS data files)")
+        const QString refusal = files.size() < 2 ? tr("The folder must contain at least two dataset files (.xye, .xy, .dat, .txt, .csv, or GSAS or Bruker data files)")
                                                  : QString::fromStdString(edi::scan_folder_refusal(paths));
-        // All of one kind by now, and GSAS files are always copied.
-        const bool copied = copy || (refusal.isEmpty() && edi::is_gsas_data_file(paths.front()));
+        // All of one kind by now, and GSAS and Bruker files are always copied.
+        const bool copied = copy || (refusal.isEmpty() && edi::is_converted_data_file(paths.front()));
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, files = std::move(files), refusal, copied] {
             if (!self || self->retired_) return;
             self->listing_dataset_folder_ = false;
@@ -3964,7 +3964,7 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the load reads the file again and says why
             }
         }
-        const bool gsas = refusal.isEmpty() && std::ranges::any_of(paths, [](const QString& path) { return edi::is_gsas_data_file(path.toStdString()); });
+        const bool gsas = refusal.isEmpty() && std::ranges::any_of(paths, [](const QString& path) { return edi::is_converted_data_file(path.toStdString()); });
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, refusal, inWindow, gsas] {
             if (!self || self->retired_) return;
             if (gsas) emit self->filesHoldGsas(request);
@@ -4115,8 +4115,9 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         if (info.absolutePath() != folder) return refuse(tr("The files of a series of joint fits come from one folder"));
         names.push_back(info.fileName().toStdString());
     }
-    // A linked series would hand the fit a GSAS file's raw records, so its files are converted into the project (ADR-0136).
-    if (std::ranges::any_of(paths, [](const QString& path) { return edi::is_gsas_data_file(path.toStdString()); })) copy = true;
+    // A linked series would hand the fit a GSAS or Bruker file's own records, so its files are converted into the project
+    // (ADR-0136, ADR-0138).
+    if (std::ranges::any_of(paths, [](const QString& path) { return edi::is_converted_data_file(path.toStdString()); })) copy = true;
     // Grouping, copying every file and reading each experiment's first pattern take as long as the series is large:
     // they run on a worker over a copy of the project, and the result is applied here if nothing changed meanwhile
     // (edi ADR-0089 point 7). Load stays disabled until then.

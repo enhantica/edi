@@ -24,6 +24,7 @@
 #include "edi/safe_names.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
+#include "whole_file.hpp"
 
 namespace edi::online {
 
@@ -43,13 +44,6 @@ std::string file_bytes(const std::string& path, std::uint64_t first, std::uint64
     in.read(bytes.data(), static_cast<std::streamsize>(count));
     if (!in) return {};
     return bytes;
-}
-
-std::string whole_file(const std::string& path) {
-    std::ifstream in(path, std::ios::binary | std::ios::ate);
-    if (!in) return {};
-    const std::streamoff size = in.tellg();
-    return size > 0 ? file_bytes(path, 0, static_cast<std::uint64_t>(size)) : std::string();
 }
 
 }  // namespace
@@ -211,7 +205,7 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
     if (saved) {
         text = experiment.data_blocks;
     } else if (cached) {
-        text = whole_file(*cached);
+        text = edi::detail::whole_file(*cached).value_or(std::string());
     } else {
         // Only now are the addresses needed, when the project and the cache hold no table; the next is tried only when
         // one cannot be reached.

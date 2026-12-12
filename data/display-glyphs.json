@@ -608,6 +608,7 @@
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.5.json",
+    "core/src/bruker_data.cpp",
     "core/src/report_html.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -622,6 +623,7 @@
     "app/src/demo_driver.cpp",
     "app/src/project_view_model.cpp",
     "app/src/structure_view_controller.cpp",
+    "core/src/bruker_data.cpp",
     "core/src/report.cpp",
     "core/src/report_html.cpp"
    ],
@@ -975,6 +977,7 @@
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/7.3.json",
     "core/src/adapter.cpp",
+    "core/src/bruker_data.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/gsas_instrument.cpp",
@@ -993,6 +996,7 @@
     "app/src/demo_driver.cpp",
     "app/src/session.cpp",
     "core/src/adapter.cpp",
+    "core/src/bruker_data.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/gsas_instrument.cpp",

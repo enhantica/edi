@@ -749,7 +749,7 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
                     QMetaObject::invokeMethod(QCoreApplication::instance(), [self, generation, files, ready] {
                         if (!self || generation != self->generation_) return;
                         if (files->isEmpty())
-                            self->fail(tr("The folder has no data file to load: its .raw file is not a GSAS data file"), false);
+                            self->fail(tr("The folder has no data file to load: its .raw file is not a GSAS or Bruker data file"), false);
                         else
                             ready();
                     }, Qt::QueuedConnection);

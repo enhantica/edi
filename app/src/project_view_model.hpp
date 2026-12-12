@@ -933,8 +933,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// Ends countFilePatterns' request: a count not begun yet is not read, and its answer does not come.
     Q_INVOKABLE void cancelFilePatterns(int request);
     /// Whether several files can be loaded together, one pattern each: the answer comes from a worker as filesChecked
-    /// with the returned request number, a file holding a series refused by name. GSAS data files among them, which a
-    /// project copies and never links (ADR-0136), are told by what they hold, as filesHoldGsas. 0 when there is no file.
+    /// with the returned request number, a file holding a series refused by name. GSAS and Bruker data files among them,
+    /// which a project copies and never links (ADR-0136, ADR-0138), are told by what they hold, as filesHoldGsas. 0 when there is no file.
     /// `inWindow` has the refusal come as filesRefused, for the window that asked to show.
     Q_INVOKABLE int checkFilesTogether(const QList<QUrl>& files, bool inWindow = false);
     /// The first pattern of a file holding a series, in place of `experiment`'s data, or of the scan in a scan project;
@@ -1292,7 +1292,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void downloadsRead(int request);
     // In place of `refused` for a checkFilesTogether asked by a window, before its filesChecked.
     void filesRefused(int request, const QString& reason);
-    // One of the files of a checkFilesTogether is a GSAS data file; before its filesChecked.
+    // One of the files of a checkFilesTogether is a GSAS or Bruker data file; before its filesChecked.
     void filesHoldGsas(int request);
     // checkFilesTogether's answer; not accepted, the refusal has been announced.
     void filesChecked(int request, bool accepted);

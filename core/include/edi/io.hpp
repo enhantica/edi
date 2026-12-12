@@ -372,25 +372,41 @@ bool is_gsas_data_file(const std::string& path);
 /// converted when they are loaded and kept in the project. The text names the file `name`, when the one at `path` is a
 /// copy of it.
 std::string gsas_data_refusal(const std::string& path, const std::string& name = {});
+/// The same for a diffractometer data file (edi/instrument_data.hpp, ADR-0138): Bruker, PANalytical, Rigaku, STOE or ILL.
+std::string instrument_data_refusal(const std::string& path, const std::string& name = {});
+/// The same for a Bruker data file only.
+std::string bruker_data_refusal(const std::string& path, const std::string& name = {});
+/// Whether the file at `path` is converted when it is loaded, so a project copies it and never links it: a GSAS data
+/// file or a diffractometer data file (instrument_data_maker), by what it holds.
+bool is_converted_data_file(const std::string& path);
 /// The kind of measured data a file's name says it holds, by its extension in either case.
 enum class MeasuredFileType {
     None,         ///< no measured data
     Text,         ///< columns of numbers: a pattern, or a single crystal's reflections
     Reflections,  ///< .int and .hkl, reflections only
     Hdf5,         ///< NeXus and HDF5 patterns
-    Gsas          ///< GSAS data files (gsas_data_extensions)
+    Gsas,         ///< GSAS data files (gsas_data_extensions)
+    Bruker,       ///< Bruker .brml files; a Bruker or STOE .raw file has GSAS's extension and is told by what it holds
+    Panalytical,  ///< PANalytical .xrdml files
+    Rigaku        ///< Rigaku .ras and .rasx files
 };
 /// The extensions of MeasuredFileType::Text and Reflections, with their dots.
 const std::vector<std::string>& text_data_extensions();
 /// The usual extensions of GSAS data files, with their dots. The reader goes by what a file holds (is_gsas_data_file).
 const std::vector<std::string>& gsas_data_extensions();
+/// The extensions of Bruker data files, with their dots. .raw is GSAS's too: the reader goes by what a file holds
+/// (is_bruker_data_file).
+const std::vector<std::string>& bruker_data_extensions();
+/// The extensions of every diffractometer maker's data files (ADR-0138), with their dots: Bruker's and STOE's .raw, .brml,
+/// .xrdml, .ras and .rasx. ILL's .dat is a text extension; such a file is told by what it holds.
+const std::vector<std::string>& instrument_data_extensions();
 MeasuredFileType measured_file_type(const std::string& name);
 /// The one rule for which files of a folder are its measurements, for a folder on this computer and at a web address,
 /// when it is loaded and when a linked one is listed again: every file but None. A folder loaded as powder data leaves out
 /// Reflections too: FullProf writes them beside the patterns. A .raw file is left out by its name, as diffractometers write
 /// binary files of that name beside their patterns.
 bool is_folder_measurement(const std::string& name, SampleFormEnum sample);
-/// The same for a file that can be read: a .raw file with a GSAS BANK record is a measurement too.
+/// The same for a file that can be read: a .raw file with a GSAS BANK record or a Bruker magic is a measurement too.
 bool is_folder_measurement_file(const std::string& path, SampleFormEnum sample);
 /// Either of the two for a file a saved project links, from this computer or downloaded: the project opens without those
 /// data, keeps the link and says why, and its other links are read.
@@ -717,6 +733,8 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
 // each preset the loaded experiment's field when present. A plain text file gives none.
 struct InstrumentPreset {
     std::optional<double> wavelength;          // Å
+    std::optional<double> wavelength_2;        // Å, an X-ray tube's second line, given with its ratio
+    std::optional<double> wavelength_2_to_1_ratio;  // 0 when the file says the beam has one wavelength
     std::optional<double> d_to_tof_offset;     // µs
     std::optional<double> d_to_tof_linear;     // µs/Å
     std::optional<double> d_to_tof_quadratic;  // µs/Å²
@@ -827,6 +845,7 @@ struct DataFileRead {
     PlainDataRows pattern;
     std::shared_ptr<const ReflectionRead> reflection;
     bool gsas = false;  // a GSAS file's pattern, whose x and intensities depend on the beam mode it was read for
+    bool instrument = false;  // a diffractometer data file's pattern (ADR-0138), read only at constant wavelength
 };
 DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path, const std::string& source_path);
 bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment);

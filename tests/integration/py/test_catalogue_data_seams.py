@@ -117,6 +117,15 @@ def test_scan_template_names_the_file_whose_observations_are_embedded(case, expe
     )
     raw = project / analysis['_sequential_fit.data_dir'] / filename
     actual = embedded(data)
+    link = rf'^_data_source.collection_id {re.escape(case)}-scan-files$'
+    if re.search(link, data.read_text(), re.MULTILINE):
+        # A linked scan holds neither its files nor the template's points: the collection publishes
+        # the files as the case's `scan` folder, and the template's points are its data file.
+        assert actual.size == 0 and not raw.exists(), (
+            'A linked scan keeps its files out of the project'
+        )
+        raw = CLI / case / 'scan' / filename
+        actual = raw_points(CLI / case / 'data' / f'{experiment}.xye')
     expected = raw_points(raw)
     assert actual.shape == expected.shape, (
         'The selected template must supply the entire embedded dataset'
