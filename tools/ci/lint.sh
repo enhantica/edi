@@ -61,6 +61,14 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(app-key-name)
     fi
+    # Pi is edi::kPi from core/include/edi/constants.hpp: M_PI is missing on Windows, and acos(-1) hides
+    # what it means. The hidden test tiers are left to their own lane.
+    if git grep -nE '\bM_PI\b|acos\(-1' -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' '*.mm' ':!third_party' \
+        ':!tests/unit' ':!tests/integration' ':!tests/system'; then
+        echo "lint: spell pi as edi::kPi (edi/constants.hpp), not M_PI or acos(-1)" >&2
+        status=1
+        failed+=(pi-constant)
+    fi
 fi
 # edi's icon copies against motif's build at the pinned commit (ADR-0127). A fork's pull request cannot read
 # motif, so CI sets MOTIF_OFFLINE there and only the pin's hashes are compared.

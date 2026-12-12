@@ -37,6 +37,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "edi/constants.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/online_link.hpp"
@@ -5241,7 +5242,6 @@ InstrumentPreset known_calibration(const nexus::Metadata& file, const Instrument
 void to_experiment_axis(const nexus::Layout& layout, const InstrumentPreset& known, BeamModeEnum beam_mode,
                         nexus::Rows& rows) {
     const bool cw = beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
-    const double pi = std::acos(-1.0);
     using nexus::Axis;
     if (layout.kind == (cw ? Axis::TwoTheta : Axis::TimeOfFlight)) return;
     if (layout.kind == Axis::TwoTheta || layout.kind == Axis::TimeOfFlight)
@@ -5258,19 +5258,19 @@ void to_experiment_axis(const nexus::Layout& layout, const InstrumentPreset& kno
                                     "; turning it into time of flight needs the d-to-TOF conversion, which neither "
                                     "the file nor the experiment gives");
     for (double& x : rows.x) {
-        const double q = layout.kind == Axis::Q ? x : 2.0 * pi / x;
+        const double q = layout.kind == Axis::Q ? x : 2.0 * kPi / x;
         if (cw) {
             const double lambda = *known.wavelength;
-            const double sine = q * lambda / (4.0 * pi);
+            const double sine = q * lambda / (4.0 * kPi);
             if (!(sine <= 1.0 && sine > 0.0)) {
                 std::ostringstream text;
                 text << layout.axis << ": " << what << " = " << x << " " << layout.units
                      << " is unreachable at wavelength " << lambda << " Å (past Bragg's 2θ = 180°)";
                 throw std::invalid_argument(text.str());
             }
-            x = 2.0 * std::asin(sine) * 180.0 / pi;
+            x = 2.0 * std::asin(sine) * 180.0 / kPi;
         } else {
-            const double d = layout.kind == Axis::Q ? 2.0 * pi / x : x;
+            const double d = layout.kind == Axis::Q ? 2.0 * kPi / x : x;
             if (!(d > 0.0)) throw std::invalid_argument(layout.axis + ": a d of zero or below has no time of flight");
             x = known.d_to_tof_offset.value_or(0.0) + *known.d_to_tof_linear * d +
                 known.d_to_tof_quadratic.value_or(0.0) * d * d;

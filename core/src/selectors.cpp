@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "edi/background_estimate.hpp"
+#include "edi/constants.hpp"
 #include "edi/display.hpp"
 #include "edi/edit.hpp"
 #include "edi/io.hpp"
@@ -541,7 +542,7 @@ PdCalculationRange pd_calculation_range(const ExperimentBase& experiment) {
         if (instrument.setup_wavelength) {
             const double wavelength = instrument.setup_wavelength->value.get();
             const auto two_theta = [wavelength](double d) {
-                return 2.0 * std::asin(std::min(wavelength / (2.0 * d), 0.999999)) * 180.0 / std::acos(-1.0);
+                return 2.0 * std::asin(std::min(wavelength / (2.0 * d), 0.999999)) * 180.0 / kPi;
             };
             low = two_theta(d_max);
             high = std::min(two_theta(d_min), 170.0);
