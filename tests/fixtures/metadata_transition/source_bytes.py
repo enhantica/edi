@@ -12,6 +12,7 @@ from tests.fixtures import wish_banks
 from tests.fixtures.c06_t8 import seed_updates
 from tests.fixtures.metadata_transition import (
     d20_background,
+    descent_sources,
     microstructure_inputs,
     pin_sources,
     release_pin_bytes,
@@ -65,6 +66,7 @@ def previous_example_description(data):
 
 def previous_bytes(name, data):
     data = previous_example_description(data)
+    data = descent_sources.previous_bytes(name, data)
     data = schema_six_inputs.previous_profile_bytes(name, data)
     data = d20_background.previous_bytes(name, data)
     data = shared_taurine.previous_bytes(name, data)
@@ -91,35 +93,11 @@ def previous_bytes(name, data):
     return before
 
 
-_LATP = Path('docs/user/cli/pd-xray-cwl_latp-bm01_scan')
-
-
-def latp_embedded_source(path, linked):
-    descriptor = (
-        b'_data_source.collection_id pd-xray-cwl_latp-bm01_scan-scan-files\n'
-        b'_data_source.digest 4d432bd065e2ce3bb3fff562137f341d5cdabd8a1d29976a44560d689413d648\n'
-        b'_data_source.bytes 11312226\n_data_source.file_count 73\n'
-    )
-    assert linked.count(descriptor) == 1 and b'_data.intensity_meas' not in linked, (
-        'The LATP project links its exact scan without embedding measurements'
-    )
-    header = b'\nloop_\n_data.two_theta\n_data.id\n_data.intensity_meas\n_data.intensity_meas_su\n'
-    observations = (path / 'data/bm01.xye').read_bytes().splitlines()
-    rows = []
-    for number, line in enumerate(observations, 1):
-        angle, intensity, uncertainty = line.split()
-        rows.append(b' '.join((angle, str(number).encode(), intensity, uncertainty)) + b'\n')
-    return linked.replace(descriptor, b'', 1) + header + b''.join(rows)
-
-
 def read_previous(path, *, root=ROOT):
     data = wish_banks.read_source(path, root=root)
     if not path.is_relative_to(root):
         return data
-    relative = path.relative_to(root)
-    if relative == _LATP / 'project/experiments/bm01.edi':
-        data = latp_embedded_source(root / _LATP, data)
-    return previous_bytes(relative.as_posix(), data)
+    return previous_bytes(path.relative_to(root).as_posix(), data)
 
 
 @functools.cache

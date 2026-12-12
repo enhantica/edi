@@ -15,7 +15,7 @@ from edi import verification
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.example_catalogue.fullprof_profile import read_profile
-from tests.fixtures.metadata_transition import schema_six_inputs, task_inputs
+from tests.fixtures.metadata_transition import descent_sources, schema_six_inputs, task_inputs
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.integration.py.test_example_catalogue import REFERENCE_SELECTED as SELECTED
 
@@ -74,6 +74,7 @@ def test_fullprof_reference_binds_all_committed_start_inputs_and_outputs(case):
         'Reference provenance must name FullProf and the exact unmodified start'
     )
     project = ROOT / record['start_project']
+    descent_sources.check_current(case, ROOT)
     inputs = {
         p.relative_to(project).as_posix(): sha256(p)
         for p in experiment_blocks.source_files(project)

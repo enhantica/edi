@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-12T05:50:54Z
+# measured_utc = 2026-12-12T18:00:04Z
 #
+# Recorded from: seq73-evidence/scoped.log on edi 2fe74aa16 with crysta 47566c4b
 # Recorded from: tests-seq70/final.log on edi daed2fcb5 and crysta 375eebde (publication witnesses and controls)
 # Recorded from: tests-seq70/interruption.log on edi daed2fcb5 and crysta 375eebde (interrupted folder Save)
 # Recorded from: tests-seq69/final.log on edi daed2fcb5 and crysta 375eebde (15 project lock nodes)
@@ -106,12 +107,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316043
+# inventory_python = 316044
 # inventory_cpp = 71
-# inventory_measured = 222424
-# inventory_unmeasured = 93690
+# inventory_measured = 222427
+# inventory_unmeasured = 93688
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119972
+# inventory_pr_python = 119973
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -3653,11 +3654,11 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.
 0.020	tests/integration/py/test_catalogue_data_seams.py::test_embedding_preserves_stated_uncertainties_and_missing_sigma_rule[pd-neut-cwl_cosio-d20_scan-project/experiments/d20_scan/01_001_497p3790.dat-d20.edi]
 0.040	tests/integration/py/test_catalogue_data_seams.py::test_embedding_preserves_stated_uncertainties_and_missing_sigma_rule[pd-neut-cwl_hs-hrpt-data/hs-hrpt.xye-hrpt.edi]
 0.030	tests/integration/py/test_catalogue_data_seams.py::test_embedding_preserves_stated_uncertainties_and_missing_sigma_rule[pd-xray-cwl_lam7o3-p021-data/hep7c-xray-synchrotron.dat-p021.edi]
+0.040	tests/integration/py/test_catalogue_data_seams.py::test_latp_scan_link_names_the_collection_and_selected_template
 0.040	tests/integration/py/test_catalogue_data_seams.py::test_report_omits_cif_null_authors_but_keeps_named_authors[.-]
 0.030	tests/integration/py/test_catalogue_data_seams.py::test_report_omits_cif_null_authors_but_keeps_named_authors[?-]
 0.030	tests/integration/py/test_catalogue_data_seams.py::test_report_omits_cif_null_authors_but_keeps_named_authors[A. Author; B. Author-A. Author; B. Author]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_data_seams.py::test_scan_template_names_the_file_whose_observations_are_embedded[pd-neut-cwl_cosio-d20_scan-d20-01_001_497p3790.dat]
-0.070	tests/integration/py/test_catalogue_data_seams.py::test_scan_template_names_the_file_whose_observations_are_embedded[pd-xray-cwl_latp-bm01_scan-bm01-latp_312.dat]
 0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_cosio-d20]
 0.010	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_cosio-d20_scan]
 0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_hs-hrpt]
@@ -3733,10 +3734,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::t
 0.010	tests/integration/py/test_catalogue_fullprof.py::test_fullprof_reference_binds_all_committed_start_inputs_and_outputs[pd-neut-xray-cwl_pbso4-d1a-lab]
 0.000	tests/integration/py/test_catalogue_fullprof.py::test_fullprof_reference_binds_all_committed_start_inputs_and_outputs[pd-xray-cwl_lam7o3-p021]
 0.000	tests/integration/py/test_catalogue_fullprof.py::test_fullprof_reference_binds_all_committed_start_inputs_and_outputs[pd-xray-cwl_latp-bm01_scan]
-0.010	tests/integration/py/test_catalogue_fullprof.py::test_fullprof_reference_binds_all_committed_start_inputs_and_outputs[pd-xray-cwl_pbso4-lab]
+0.030	tests/integration/py/test_catalogue_fullprof.py::test_fullprof_reference_binds_all_committed_start_inputs_and_outputs[pd-xray-cwl_pbso4-lab]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_fullprof_reference_binds_all_committed_start_inputs_and_outputs[sc-neut-cwl_pr2nio4-5c2]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_fullprof_reference_binds_all_committed_start_inputs_and_outputs[sc-neut-cwl_tb2ti2o7-heidi]
-UNMEASURED:not-completed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_fullprof_reference_binds_all_committed_start_inputs_and_outputs[sc-neut-tof_taurine-senju]
+0.010	tests/integration/py/test_catalogue_fullprof.py::test_fullprof_reference_binds_all_committed_start_inputs_and_outputs[sc-neut-tof_taurine-senju]
 0.000	tests/integration/py/test_catalogue_fullprof.py::test_latp_disposition_provenance_names_the_resume_cap
 0.000	tests/integration/py/test_catalogue_fullprof.py::test_latp_minor_phase_disposition_cannot_escape_its_case_and_bounds[changed-latp-reference]
 0.000	tests/integration/py/test_catalogue_fullprof.py::test_latp_minor_phase_disposition_cannot_escape_its_case_and_bounds[default-model-pin]
@@ -198350,7 +198351,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::
 0.030	tests/integration/py/test_cif_reader_regression.py::test_main_reader_model_regression_pin_changes_only_published_parameter_state[experiment:docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project/experiments/d1a.edi]
 0.070	tests/integration/py/test_cif_reader_regression.py::test_main_reader_model_regression_pin_changes_only_published_parameter_state[experiment:docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project/experiments/lab.edi]
 0.020	tests/integration/py/test_cif_reader_regression.py::test_main_reader_model_regression_pin_changes_only_published_parameter_state[experiment:docs/user/cli/pd-xray-cwl_lam7o3-p021/project/experiments/p021.edi]
-0.040	tests/integration/py/test_cif_reader_regression.py::test_main_reader_model_regression_pin_changes_only_published_parameter_state[experiment:docs/user/cli/pd-xray-cwl_latp-bm01_scan/project/experiments/bm01.edi]
+0.220	tests/integration/py/test_cif_reader_regression.py::test_main_reader_model_regression_pin_changes_only_published_parameter_state[experiment:docs/user/cli/pd-xray-cwl_latp-bm01_scan/project/experiments/bm01.edi]
 0.050	tests/integration/py/test_cif_reader_regression.py::test_main_reader_model_regression_pin_changes_only_published_parameter_state[experiment:docs/user/cli/pd-xray-cwl_latp_scan-4f/project/experiments/bm01.edi]
 0.120	tests/integration/py/test_cif_reader_regression.py::test_main_reader_model_regression_pin_changes_only_published_parameter_state[experiment:docs/user/cli/pd-xray-cwl_lif_single/project/experiments/cu_ka.edi]
 0.070	tests/integration/py/test_cif_reader_regression.py::test_main_reader_model_regression_pin_changes_only_published_parameter_state[experiment:docs/user/cli/pd-xray-cwl_pbso4-lab/project/experiments/lab.edi]
@@ -202739,7 +202740,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes[docs/user/cli/pd-neut-tof_si-sepd_start-5/project/project.edi]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes[docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project/project.edi]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes[docs/user/cli/pd-xray-cwl_lam7o3-p021/project/project.edi]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes[docs/user/cli/pd-xray-cwl_latp-bm01_scan/project/project.edi]
+0.240	tests/integration/py/test_experiment_descriptions.py::test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes[docs/user/cli/pd-xray-cwl_latp-bm01_scan/project/project.edi]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes[docs/user/cli/pd-xray-cwl_latp_scan-4f/project/project.edi]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes[docs/user/cli/pd-xray-cwl_lif_single/project/project.edi]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes[docs/user/cli/pd-xray-cwl_pbso4-lab/project/project.edi]
@@ -202998,7 +202999,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fittability_loading.py::
 0.080	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-neut-tof_si-sepd_start-5/project]
 0.110	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project]
 0.030	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-xray-cwl_lam7o3-p021/project]
-0.230	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-xray-cwl_latp-bm01_scan/project]
+0.460	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-xray-cwl_latp-bm01_scan/project]
 0.100	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-xray-cwl_latp_scan-4f/project]
 0.070	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-xray-cwl_lif_single/project]
 0.080	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-xray-cwl_pbso4-lab/project]
@@ -203162,7 +203163,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fittability_loading.py::
 0.080	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-neut-tof_si-sepd_start-5/project]
 0.120	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project]
 0.030	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-xray-cwl_lam7o3-p021/project]
-0.140	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-xray-cwl_latp-bm01_scan/project]
+0.360	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-xray-cwl_latp-bm01_scan/project]
 0.090	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-xray-cwl_latp_scan-4f/project]
 0.060	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-xray-cwl_lif_single/project]
 0.080	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-xray-cwl_pbso4-lab/project]
