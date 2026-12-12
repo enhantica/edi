@@ -63,20 +63,32 @@ AppDialog {
     readonly property FitAgreementModel agreement: dialog.results ? dialog.results.agreement : null
     readonly property var factorColumns: dialog.agreement ? dialog.agreement.columns : []
     property int valuesRevision: 0
-    // Each factor column as wide as its own header (the factor, after a phase factor's structure icon) and its widest
-    // value, with the cell margins (owner, 2026-11-27): no column takes another's width.
-    readonly property var columnWidths: {
+    // Every factor column one width, the widest of their headers (the factor, after a phase factor's structure icon)
+    // and values, with the cell margins (the owner, 2026-12-12).
+    readonly property real naturalFactorWidth: {
         const plain = text => valueMetrics.advanceWidth(String(text).replace(/<[^>]*>/g, ""));
-        return dialog.factorColumns.map((column, index) => {
-            let widest = plain(column.factor) + (column.structure !== "" ? dialog.structureIconWidth + dialog.structureIconSpacing : 0);
+        let widest = EaStyle.Sizes.fontPixelSize * 3;
+        dialog.factorColumns.forEach((column, index) => {
+            widest = Math.max(widest, plain(column.factor) + (column.structure !== "" ? dialog.structureIconWidth + dialog.structureIconSpacing : 0));
             for (let row = 0; dialog.valuesRevision >= 0 && row < factorValues.count; ++row) {
                 const texts = factorValues.objectAt(row) as FactorTexts;
                 if (texts && index < texts.values.length)
                     widest = Math.max(widest, plain(texts.values[index]));
             }
-            return Math.ceil(Math.max(EaStyle.Sizes.fontPixelSize * 3, widest) + 2 * AppSizes.tableCellMargin);
         });
+        return Math.ceil(widest + 2 * AppSizes.tableCellMargin);
     }
+    // The longest dataset name, with the cell margins.
+    readonly property real naturalDatasetWidth: {
+        let widest = 0;
+        for (let row = 0; dialog.valuesRevision >= 0 && row < factorValues.count; ++row) {
+            const texts = factorValues.objectAt(row) as FactorTexts;
+            if (texts)
+                widest = Math.max(widest, valueMetrics.advanceWidth(texts.label));
+        }
+        return Math.ceil(widest + 2 * AppSizes.tableCellMargin);
+    }
+    readonly property var columnWidths: dialog.factorColumns.map(() => agreementArea.factorWidth)
     // A phase factor's header: its structure's icon and the gap before the factor.
     readonly property real structureIconWidth: EaStyle.Sizes.mediumIconPixelSize
     readonly property real structureIconSpacing: EaStyle.Sizes.fontPixelSize * 0.25
@@ -86,6 +98,7 @@ AppDialog {
 
     component FactorTexts: QtObject {
         required property var values
+        required property string label
     }
     Instantiator {
         id: factorValues
@@ -277,12 +290,13 @@ AppDialog {
         readonly property int maxRows: 8
         readonly property real tableHeight: Math.min(agreementTable.contentHeight, agreementTable.headerItem ? agreementTable.headerItem.height + EaStyle.Sizes.tableRowHeight * maxRows : agreementTable.contentHeight)
 
-        // The table at its full width: the dataset column sized as a text (ADR-0103 rule 4), each factor its own
-        // width.
-        readonly property real datasetWidth: Math.max(EaStyle.Sizes.fontPixelSize * 6, agreementTable.typeColumnWidth("text", qsTr("Dataset")) + agreementTable.autoColumnPadding)
-        // Any room beyond the natural table width belongs to the dataset column.
-        readonly property real datasetColumnWidth: datasetWidth + Math.max(0, width - naturalWidth)
-        readonly property real naturalWidth: AppSizes.iconOnlyColumnWidth + datasetWidth + dialog.columnWidths.reduce((sum, w) => sum + w, 0) + (dialog.factorColumns.length + 1) * EaStyle.Sizes.tableColumnSpacing + 2 * agreementTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
+        // The table at its full width: the dataset column as wide as its title or longest name, every factor column
+        // one width (the owner, 2026-12-12).
+        readonly property real datasetWidth: Math.max(agreementTable.typeColumnWidth("text", qsTr("Dataset")) + agreementTable.autoColumnPadding, dialog.naturalDatasetWidth)
+        readonly property real datasetColumnWidth: datasetWidth
+        // Any room beyond the natural table width is shared by the factor columns, which stay one width.
+        readonly property real factorWidth: dialog.naturalFactorWidth + (dialog.factorColumns.length > 0 ? Math.floor(Math.max(0, width - naturalWidth) / dialog.factorColumns.length) : 0)
+        readonly property real naturalWidth: AppSizes.iconOnlyColumnWidth + datasetWidth + dialog.factorColumns.length * dialog.naturalFactorWidth + (dialog.factorColumns.length + 1) * EaStyle.Sizes.tableColumnSpacing + 2 * agreementTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
         // Scroll wider agreement tables.
         readonly property real widthCap: {
             if (!Window.window)
