@@ -11,7 +11,7 @@ import edi
 import pytest
 
 HO2BANIO5 = Path(__file__).parents[1] / 'docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project'
-STRUCTURE = 'Ho2BaNiO5'
+STRUCTURE = 'Ho2BaNiO5_14_80'
 # The automatic Ni-O maximum, r(Ni) + r(O) + 0.25 Å from the covalent radii of Cordero et al.,
 # Dalton Trans. 2008, 2832 (Ni 1.24, O 0.66), as tests/fixtures/polyhedra_defaults/README.md
 # counts it by hand.
