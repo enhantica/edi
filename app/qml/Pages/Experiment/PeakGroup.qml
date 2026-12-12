@@ -165,6 +165,7 @@ Column {
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
+                marksCurrentRow: true
                 text: tableRow.index + 1
             }
             NumberLabel {

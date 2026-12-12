@@ -13,5 +13,5 @@ import edi.app
 EaComponents.ListViewLabel {
     readonly property bool readOnlyRow: (row as TableRow)?.greyed ?? false
 
-    color: currentRow ? EaStyle.Colors.themeAccent : !enabled || readOnlyRow ? EaStyle.Colors.textReadOnly : marksCurrentRow ? EaStyle.Colors.themeForegroundMinor : selected ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+    color: currentRow ? EaStyle.Colors.themeAccent : titled ? EaStyle.Colors.textTitle : !enabled || readOnlyRow ? EaStyle.Colors.textReadOnly : selected ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
 }

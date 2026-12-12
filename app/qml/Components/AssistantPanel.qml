@@ -1207,6 +1207,7 @@ Popup {
                         }
                         EaComponents.ListViewLabel {
                             elide: Text.ElideRight
+                            marksCurrentRow: true
                             text: sessionRow.index + 1
                             horizontalAlignment: Text.AlignHCenter
                         }

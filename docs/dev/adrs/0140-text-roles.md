@@ -23,7 +23,7 @@ proposals on the app's own pages and chose option D on 2026-12-11.
    |---|---|---|---|
    | primary and editable value | `#1a1a1a` | `#f2f2f2` | 14 px |
    | read-only value (a selector that cannot be written, Min, Max) | `#555555` | `#cccccc` | 14 px |
-   | field title, units | `#858585` | `#8f8f8f` | 13 px |
+   | field title, table column header and row number, units | `#858585` | `#8f8f8f` | 13 px |
    | placeholder, at the size of the text typed in its field | `#858585` | `#8f8f8f` | 14 px |
    | s.u. and hints | `#696969` | `#b1b1b1` | 13 px |
    | status bar labels | `#696969` | `#b1b1b1` | 14 px |
@@ -40,7 +40,9 @@ proposals on the app's own pages and chose option D on 2026-12-11.
 2. **Which role.** A value the user reads but cannot write, in a disabled or read-only field, cell or popup, takes the
    read-only role: the disabled colour is for a control with nothing to read (a button's text, an icon). Titles of
    fields wherever they are (popups, dialogs) take the title role, s.u. columns and hint notes the s.u. and hints role,
-   both at the smaller size.
+   both at the smaller size. A table's column headers and row numbers are titles too, in every table; its data columns,
+   atom labels included, keep their value roles (the owner, 2026-12-12). A placeholder is in the title grey at the size
+   of the text typed in its field (the owner, 2026-12-12).
 3. **Built in edi.** `Colors.qml`, `ParamComboBox.qml`, `TextField.qml` and `TextArea.qml` join the base's files edi
    builds in their place ([ADR-0015](0015-edi-app-stack.md)); `AppColors` and `FigureColors` take their text colours from the roles.
 4. **A check.** `tools/checks/text_colours.py` refuses a colour literal given to a Text's, Label's or text field's
