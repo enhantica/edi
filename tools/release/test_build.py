@@ -19,6 +19,7 @@ import tempfile
 from pathlib import Path
 
 from distribution import attach_components, manifest, reproducible_archive
+from note_sections import SECTION_HEADINGS, canonical_headings
 from promote import (
     INSTALLER_PLATFORMS,
     RECORD,
@@ -104,7 +105,10 @@ def require_platforms(components: Path) -> None:
 
 def publication_notes(commit: str) -> str:
     """Name the source of the qualified installer payloads in the public release."""
-    return f'Test build of edi {commit}, offered to installations that include test builds.'
+    return (
+        f'## {SECTION_HEADINGS["Added"]}\n\n'
+        f'- Test build of edi {commit}, offered to installations that include test builds.'
+    )
 
 
 def published(version: str, commit: str, folder: Path) -> bool:
@@ -115,11 +119,13 @@ def published(version: str, commit: str, folder: Path) -> bool:
     if len(matches) != 1:
         raise ValueError('The test build tag has ambiguous release records')
     (existing,) = matches
+    notes = publication_notes(commit)
+    legacy = notes.split('\n\n', 1)[1].removeprefix('- ')
     if (
         existing['draft']
         or not existing['prerelease']
         or existing['name'] != f'Test build {version}'
-        or existing['body'] != publication_notes(commit)
+        or canonical_headings(existing['body'] or '') not in {notes, legacy}
     ):
         raise ValueError('The test build tag does not name this published pre-release')
     assets = existing['assets']

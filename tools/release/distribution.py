@@ -57,6 +57,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'website'))
 sys.path.insert(0, str(ROOT / 'tools/release'))
 from legacy_feed import write_feeds  # noqa: E402
+from note_sections import SECTION_HEADINGS  # noqa: E402
 from promote import (  # noqa: E402
     ARCHIVE_NAME,
     COMPONENT_ID,
@@ -610,7 +611,7 @@ def fixture_history(version: str) -> dict:
             'version': name,
             'date': day,
             'commit': commit * 40,
-            'notes': {'Added': [note], 'Fixed': [], 'Changed': []},
+            'notes': {group: [note] if group == 'Added' else [] for group in SECTION_HEADINGS},
         }
 
     releases = [release(version, '2026-11-27', 'b', 2)]
