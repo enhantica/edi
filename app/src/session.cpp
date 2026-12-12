@@ -1279,16 +1279,16 @@ void Session::leaveTemporaryOrigin() {
 }
 
 // Same original staged native save/adopt owner; only fresh publication differs.
-bool Session::saveProjectAsFresh(const QUrl& destination,bool zip,bool copy,bool notify) {
+bool Session::saveProjectAsFresh(const QUrl& destination,bool zip,bool copy,bool notify,bool replace) {
     if (untitled_ && !copy) return saveUntitledAs(destination, zip);
-    const auto operation=beginSave(true,zip,[this,destination,zip,copy,notify](const SaveOperation& answered) {
-        saveProjectAsFreshWith(answered,destination,zip,copy,notify);},
-        [this,destination,zip,copy,notify]{return saveProjectAsFresh(destination,zip,copy,notify);});
-    return operation && saveProjectAsFreshWith(*operation,destination,zip,copy,notify);
+    const auto operation=beginSave(true,zip,[this,destination,zip,copy,notify,replace](const SaveOperation& answered) {
+        saveProjectAsFreshWith(answered,destination,zip,copy,notify,nullptr,replace);},
+        [this,destination,zip,copy,notify,replace]{return saveProjectAsFresh(destination,zip,copy,notify,replace);});
+    return operation && saveProjectAsFreshWith(*operation,destination,zip,copy,notify,nullptr,replace);
 }
 
 bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& destination,bool zip,bool copy,
-                                     bool notify,const std::shared_ptr<UntitledOperation>& untitled) {
+                                     bool notify,const std::shared_ptr<UntitledOperation>& untitled,bool replace) {
     if(!owns(operation))return false;
     if(!copy && !planned(operation))return queueReplan(operation),false;
     const QPointer<Session> receiver(this);
@@ -1304,7 +1304,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     }
     if (!settleDestination(QDir::cleanPath(destination.toLocalFile()))) return false;
     const QFileInfo requested(QDir::cleanPath(destination.toLocalFile()));
-    const bool replacing=untitled && untitled->destination.replace;
+    const bool replacing=(untitled && untitled->destination.replace) || (replace && !zip && !copy);
     if((requested.exists() || requested.isSymLink()) && !replacing) {
         setLastError(tr("The fresh project destination already exists; nothing was replaced."));return false;
     }
@@ -1370,7 +1370,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
             }
             if(!current() || target->revision()!=revision)return false;
             if(!readyToWrite(operation,staged) ||
-               !publishStaged(staged.folder,where,replacing,replacing?&untitled->destination:nullptr))return false;
+               !publishStaged(staged.folder,where,replacing,untitled && replacing?&untitled->destination:nullptr))return false;
             staged.project->path=where.toStdString();staged.project->metadata.path=staged.project->path;
             if(staged.scan.listing)staged.scan.listing->relocate(staged.project,staged.folder,where);
         }
@@ -2590,33 +2590,12 @@ bool Session::createProjectImpl(const QString& name, const QString& description,
     else if (!existing.isDir() || !QFileInfo::exists(existing.absoluteFilePath() + QStringLiteral("/project.edi")))
         setLastError(tr("%1 exists and is not a project folder; nothing was replaced.").arg(existing.absoluteFilePath()));
     else {
-        // Nothing of the old project survives (the owner, 2026-11-04): it moves aside under the folder-swap journal
-        // (ADR-0137), the new one is saved fresh in its place, and only then is the old one removed; a refused save,
-        // or a stop at any point, puts it back as it was.
-        const QString place = existing.absoluteFilePath();
-        std::shared_ptr<void> project_lock;
-        std::shared_ptr<void> aside;
-        try {
-            project_lock = edi::lock_project(place.toStdString());
-            aside = edi::set_project_aside(place.toStdString());
-        } catch (const std::exception& refusal) {
-            setLastError(tr("The project %1 could not be replaced: %2").arg(existing.fileName(), QString::fromUtf8(refusal.what())));
-        }
-        if (aside) {
-            saved = saveProjectAsFresh(QUrl::fromLocalFile(place), false, false, false);
-            if (saved) {
-                try { edi::finish_project_aside(aside); } catch (...) {}  // the next open removes what is left
-            } else {
-                const QString why = last_error_;
-                // What the refused save left goes in one move, so the old project is never judged replaced by it.
-                QString left = place + QStringLiteral(".edi-refused");
-                for (int n = 2; QFileInfo::exists(left); ++n) left = place + QStringLiteral(".edi-refused-%1").arg(n);
-                const bool moved = !QFileInfo::exists(place) || QDir().rename(place, left);
-                if (moved) aside.reset();  // puts the old project back; otherwise its journal keeps it for the next open
-                if (moved && QFileInfo::exists(left)) QDir(left).removeRecursively();
-                if (current()) setLastError(tr("The project %1 could not be replaced: %2").arg(existing.fileName(), why));
-            }
-        }
+        // Nothing of the old project survives (the owner, 2026-11-04): the new one is staged whole, then swapped for the
+        // old folder under the folder-swap journal (ADR-0137, publishStaged), which removes the old one only once the
+        // new one is in place. A refused save never touches it, and a stop at any point puts it back.
+        saved = saveProjectAsFresh(QUrl::fromLocalFile(existing.absoluteFilePath()), false, false, false, true);
+        if (!saved && current())
+            setLastError(tr("The project %1 could not be replaced: %2").arg(existing.fileName(), last_error_));
     }
     const QString error=current()?(saved?QString{}:last_error_):QStringLiteral("The original Create save owner changed");
     if (outcome) { outcome->error = error; outcome->saved = error.isEmpty(); outcome->path = originalCreated ? originalCreated->path() : QString{}; }
