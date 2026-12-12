@@ -6061,6 +6061,13 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
                                    const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
     const bool whole=policy==ProjectLoadPolicy::Complete;
+    // ADR-0137: the folder is read under the project's lock, after any write a stopped writer left part way is
+    // settled; one that cannot be settled refuses the load.
+    std::shared_ptr<void> project_lock;
+    if (std::error_code status; fs::is_directory(directory, status)) {
+        project_lock = lock_project(directory);
+        recover_project_writes(directory);
+    }
     // A parametric fit's publication a crash interrupted is settled before the results are read; a folder that
     // cannot be written is read as it is.
     try {

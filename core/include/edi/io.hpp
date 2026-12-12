@@ -466,9 +466,18 @@ enum class SavedScanFile { Other, PointResults, BankResults };
 /// this writer; `based_on`, when given, holds the bytes each new text was made from, and a file that no longer holds
 /// them refuses the set unless `rebase(index, what it holds now)` gives the same new text. Throws
 /// std::invalid_argument, naming any file a refusal could not put back.
+/// `check`, when given, runs under the lock before anything moves and throws to refuse the set.
 void replace_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
                            const std::vector<std::string>& based_on = {},
-                           const std::function<std::string(std::size_t, const std::string&)>& rebase = {});
+                           const std::function<std::string(std::size_t, const std::string&)>& rebase = {},
+                           const std::function<void()>& check = {});
+/// ADR-0137: the lock every writer and every load of the project folder `root` holds, kept outside the project so a
+/// folder swap at that path keeps it. Held until the last copy of the result goes; a thread holding it takes it again
+/// at once. Throws when it cannot be taken.
+std::shared_ptr<void> lock_project(const std::string& root);
+/// ADR-0137: settles, under the project's lock, a write set a stopped writer left part way in `root`; throws, keeping
+/// its record, when it cannot.
+void recover_project_writes(const std::string& root);
 bool write_staged_scan_file(const Project& project, const std::filesystem::path& path,
                             const std::string& text, SavedScanFile kind);
 // The fit's agreement records (each bank's, its phases' and every bank's together) recomputed by crysta from the

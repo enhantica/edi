@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -67,6 +68,24 @@ static void collide_after_row(const char* path) {
         record("rival arrived after first committed row\n");
 }
 
+static void park_writer(int reached) {
+    static int paused = 0;
+    if (paused || !reached) return;
+    paused = 1;
+    const int ready = atoi(getenv("EDI_COMMAND_PUBLICATION_READY_FD"));
+    const int resume = atoi(getenv("EDI_COMMAND_PUBLICATION_RESUME_FD"));
+    char token = 'w';
+    if (write(ready, &token, 1) == 1) (void)read(resume, &token, 1);
+}
+
+int FAULT(symlink)(const char* target, const char* link) {
+    int (*original)(const char*, const char*) = REAL(symlink);
+    const char* folder = getenv("EDI_COMMAND_PUBLICATION_PAUSE_LINK_FOLDER");
+    park_writer(folder && strncmp(link, folder, strlen(folder)) == 0 &&
+                link[strlen(folder)] == '/');
+    return original(target, link);
+}
+
 int FAULT(rename)(const char* from, const char* to) {
     int (*original)(const char*, const char*) = REAL(rename);
     static int fired = 0, restore_failed = 0;
@@ -101,17 +120,15 @@ int FAULT(rename)(const char* from, const char* to) {
         errno = EBUSY;
         return -1;
     }
-    static int paused = 0;
     const char* pause = getenv("EDI_COMMAND_PUBLICATION_PAUSE_AT");
-    if (!paused && pause && strcmp(to, pause) == 0) {
-        paused = 1;
-        const int ready = atoi(getenv("EDI_COMMAND_PUBLICATION_READY_FD"));
-        const int resume = atoi(getenv("EDI_COMMAND_PUBLICATION_RESUME_FD"));
-        char token = 'w';
-        if (write(ready, &token, 1) == 1) (void)read(resume, &token, 1);
-    }
+    const char* pause_from = getenv("EDI_COMMAND_PUBLICATION_PAUSE_FROM");
+    park_writer((pause && strcmp(to, pause) == 0) ||
+                (pause_from && strcmp(from, pause_from) == 0));
     const int result = original(from, to);
     const int saved_errno = errno;
+    const char* first = getenv("EDI_COMMAND_PUBLICATION_FIRST");
+    if (result == 0 && !fired && first && ends_with(to, first))
+        record("first experiment replaced\n");
     const char* read_only = getenv("EDI_COMMAND_PUBLICATION_READ_ONLY");
     if (result == 0 && scan_saved && read_only &&
         strncmp(to, read_only, strlen(read_only)) == 0 &&
@@ -194,6 +211,28 @@ int FAULT(close)(int fd) {
     return result;
 }
 
+int FAULT(flock)(int fd, int operation) {
+    int (*original)(int, int) = REAL(flock);
+    const char* project = getenv("EDI_COMMAND_PUBLICATION_CONTENDER_PROJECT");
+    struct stat target, handle;
+    if (project && (operation & (LOCK_EX | LOCK_SH)) && stat(project, &target) == 0 &&
+        fstat(fd, &handle) == 0 && target.st_dev == handle.st_dev && target.st_ino == handle.st_ino) {
+        const char* ready = getenv("EDI_COMMAND_PUBLICATION_CONTENDER_FD");
+        if (ready) (void)write(atoi(ready), "c", 1);
+        static int input_replaced = 0;
+        const char* input = getenv("EDI_COMMAND_PUBLICATION_EDIT_INPUT");
+        const char* revision = getenv("EDI_COMMAND_PUBLICATION_INPUT_REVISION");
+        if (!input_replaced && (operation & LOCK_EX) && input && revision) {
+            input_replaced = 1;
+            int (*move)(const char*, const char*) = REAL(rename);
+            if (move(revision, input) == 0) record("input replaced at write lock\n");
+        }
+    }
+    return original(fd, operation);
+}
+
+INTERPOSE(flock)
+INTERPOSE(symlink)
 INTERPOSE(rename)
 INTERPOSE(close)
 INTERPOSE(mkdir)

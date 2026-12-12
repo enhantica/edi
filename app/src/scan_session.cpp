@@ -662,7 +662,10 @@ QString ScanSession::takeFiles(const edi::Project& project, Files& taken) {
     const fs::path directory = analysis_dir(project);
     taken = {};
     std::optional<crysta::PublicationWriteLock> held;
+    // ADR-0137: the project's lock from before the folder is made the project's own to after the files are aside.
+    std::optional<crysta::output::ProjectLock> locked;
     try {
+        locked.emplace(working_root(project));
         own_analysis_dir(project);  // a series never saved has none, and the lock is on it
         hold_results(project, held);
         for (int which = 0; which < kResultFileCount; ++which) {
@@ -702,7 +705,9 @@ QString ScanSession::putFiles(const edi::Project& project, const Files& files, b
     const fs::path directory = analysis_dir(project);
     Files current;
     std::optional<crysta::PublicationWriteLock> held;
+    std::optional<crysta::output::ProjectLock> locked;  // ADR-0137, as takeFiles
     try {
+        locked.emplace(working_root(project));
         own_analysis_dir(project);
         hold_results(project, held);
         for (int which = 0; which < kResultFileCount; ++which) {
@@ -801,6 +806,12 @@ QString ScanSession::swapRunFile(const edi::Project& project, const std::optiona
                                  std::string& kept) {
     const fs::path record = analysis_dir(project) / kResultFiles[2];
     const fs::path aside = set_aside_dir(project, fresh_name("run"));
+    std::optional<crysta::output::ProjectLock> locked;  // ADR-0137: one writer of the project at a time
+    try {
+        locked.emplace(working_root(project));
+    } catch (const std::exception& refusal) {
+        return QString::fromUtf8(refusal.what());
+    }
     std::error_code error;
     const bool present = fs::exists(record, error);
     try {
