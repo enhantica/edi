@@ -156,6 +156,19 @@ def finish(process):
         raise
 
 
+def assert_project_lock_held(project):
+    import fcntl  # noqa: PLC0415 - Windows has no POSIX flock
+
+    path = project_lock_file(project)
+    assert path.is_file(), f'The native publisher must open the lock file for {project}'
+    with path.open('rb') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+    pytest.fail(f'The publisher must hold the project lock while placing files in {project}')
+
+
 def receive_token(fd, expected):
     readable, _, _ = select.select([fd], [], [], 10)
     return bool(readable) and os.read(fd, 1) in expected
@@ -366,8 +379,9 @@ def test_interrupted_folder_save_keeps_the_complete_earlier_project(
     args = [sys.executable, worker, 'edi', 'save', source]
 
     with park_before_move(args, source, command_fault) as (writer, _):
+        assert_project_lock_held(source)
         assert not source.exists(), 'Stop the folder Save after it moves its earlier tree aside'
-        assert any(_snapshot(path) == before for path in tmp_path.iterdir() if path.is_dir()), (
+        assert any(_snapshot(path.parent) == before for path in tmp_path.rglob('project.edi')), (
             'At the interruption the complete original project must exist beside its public path'
         )
         writer.kill()
