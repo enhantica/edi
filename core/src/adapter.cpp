@@ -10967,6 +10967,25 @@ RelationProject relation_project(const Project& model, const SetAside& aside = {
 
 }  // namespace
 
+// The model's relations as crysta's project with the correlations between scales the last fit stored, by the unique
+// names crysta resolves.
+namespace {
+RelationProject fraction_project(const Project& model) {
+    RelationProject converted = relation_project(model);
+    std::vector<crysta::FitParameterCorrelation> rows;
+    for (const auto& row : model.fit_result.correlations) {
+        crysta::FitParameterCorrelation& copy = rows.emplace_back();
+        copy.id = row->id.value();
+        copy.parameter_unique_name_i = row->parameter_unique_name_i.value();
+        copy.parameter_unique_name_j = row->parameter_unique_name_j.value();
+        copy.correlation = row->correlation.get();
+        copy.file_path = row->file_path.value();
+    }
+    converted.project->fit_result.correlations.assign(rows);
+    return converted;
+}
+}  // namespace
+
 std::optional<WeightFraction> weight_fraction(const LinkedStructure& link) {
     const detail::Membership* membership = link.row.record();
     const detail::KeyedBase* owner = membership != nullptr ? membership->owner : nullptr;
@@ -10986,24 +11005,33 @@ std::optional<WeightFraction> weight_fraction(const LinkedStructure& link) {
     if (!found) {
         return std::nullopt;
     }
-    RelationProject converted = relation_project(*model);
-    // The correlations between scales the last fit stored, by the unique names crysta resolves.
-    std::vector<crysta::FitParameterCorrelation> rows;
-    for (const auto& row : model->fit_result.correlations) {
-        crysta::FitParameterCorrelation& copy = rows.emplace_back();
-        copy.id = row->id.value();
-        copy.parameter_unique_name_i = row->parameter_unique_name_i.value();
-        copy.parameter_unique_name_j = row->parameter_unique_name_j.value();
-        copy.correlation = row->correlation.get();
-        copy.file_path = row->file_path.value();
-    }
-    converted.project->fit_result.correlations.assign(rows);
+    RelationProject converted = fraction_project(*model);
     const std::optional<crysta::WeightFraction> fraction = crysta::weight_fraction(
         *converted.project, converted.project->experiments[index], link.structure_id.value());
     if (!fraction) {
         return std::nullopt;
     }
     return WeightFraction{fraction->value, fraction->uncertainty};
+}
+
+std::vector<std::optional<WeightFraction>> weight_fractions(const Project& model, std::size_t experiment) {
+    if (experiment >= model.experiments.size()) throw std::invalid_argument("the project has no such experiment");
+    const auto& links = model.experiments[experiment]->linked_structures;
+    std::vector<std::optional<WeightFraction>> out(links.size());
+    RelationProject converted = fraction_project(model);
+    crysta::Project& project = *converted.project;
+    // The seeds' covariance once for every link, not once per link.
+    std::optional<crysta::SeedCovariance> sigma;
+    for (std::size_t i = 0; i < links.size(); ++i) {
+        try {
+            if (!sigma) sigma = crysta::seed_covariance(project);
+            const std::optional<crysta::WeightFraction> fraction = crysta::weight_fraction(
+                project, project.experiments[experiment], links[i]->structure_id.value(), *sigma);
+            if (fraction) out[i] = WeightFraction{fraction->value, fraction->uncertainty};
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — that link shows no fraction
+        }
+    }
+    return out;
 }
 
 namespace {
