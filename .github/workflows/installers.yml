@@ -64,6 +64,19 @@ concurrency:
   queue: ${{ inputs.verify_published_preview == '' && (inputs.prepare_preview_release || inputs.release_plan_run) && 'max' || 'single' }}
 
 jobs:
+  # Installers always use the newest Qt Installer Framework (the owner, 2026-12-12). Qt replaces older archives in
+  # place, so a pin that is no longer the newest stops the run here, naming the new version and archive URLs.
+  ifw-latest:
+    timeout-minutes: 5
+    if: inputs.verify_published_preview == '' && (github.event_name != 'pull_request' || (github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test the check on saved listings
+        run: pipx run pytest --noconftest -o addopts= -p no:cacheprovider -q tools/installer/test_ifw_latest.py
+      - name: Check that ifw.json pins the newest Installer Framework
+        run: python3 tools/installer/ifw_latest.py
+
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
     timeout-minutes: 3
@@ -155,9 +168,10 @@ jobs:
     # After the SDK call, so no installer holds a runner while an SDK builds: the hosted macOS runners are few,
     # and jobs waiting in them can keep the macOS SDK build from starting. A Windows diagnostic builds the
     # Windows SDK alone.
-    needs: [pin, preview-version, crysta-sdk]
+    needs: [ifw-latest, pin, preview-version, crysta-sdk]
     if: >-
       github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && !cancelled() && inputs.preview_run == '' && !inputs.capture_pages
+      && needs.ifw-latest.result == 'success'
       && inputs.verify_published_preview == ''
       && (needs.preview-version.result == 'success' || needs.preview-version.result == 'skipped')
       && (github.event_name != 'pull_request' || (github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
@@ -535,6 +549,7 @@ jobs:
   # build): Linux under a virtual display with the theme forced, Windows and macOS with the system's own appearance set.
   # The pictures are a run artifact for a person to look at; nothing is committed and nothing else runs.
   installer-pages:
+    needs: ifw-latest
     if: github.event_name == 'workflow_dispatch' && inputs.capture_pages && inputs.verify_published_preview == ''
     name: installer pages · ${{ matrix.runner == 'windows-2025' && 'Windows' || matrix.runner == 'macos-15' && 'macOS' || 'Linux' }}
     runs-on: ${{ matrix.runner }}

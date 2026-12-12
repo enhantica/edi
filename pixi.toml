@@ -584,6 +584,7 @@ table-widths-check = "python tools/checks/table_widths.py && python tools/checks
 parameter-links-check = { cmd = ["python", "tools/checks/parameter_links.py"] }
 docs-links-check = { cmd = ["python", "tools/docs/docs_links.py"] }
 docs-links-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/docs/test_docs_links.py"] }
+ifw-latest-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/installer/test_ifw_latest.py"] }
 # ADR-0104: every visible label has a registry row, and the rows match their sources, crysta's dictionary among them,
 # which core-build fetches at the pinned commit — in verify-quick, verify-full and CI's checks after the native build.
 label-registry-check = { cmd = "python tools/checks/label_registry.py && python tools/data/build_labels.py --check", depends-on = ["core-build"] }
