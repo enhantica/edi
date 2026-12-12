@@ -594,7 +594,7 @@ QList<ChangeDay> ApplicationInfo::changes() const {
             if (!days.isEmpty()) return days;
         }
     }
-    // A `## YYYY-MM-DD` heading starts a day; its lines up to the next heading are its entries.
+    // Older changelogs group entries under `## YYYY-MM-DD` headings.
     static const QRegularExpression heading(QStringLiteral("^## (\\d{4}-\\d{2}-\\d{2})\\s*$"));
     const QString bundled = given.isEmpty() ? read_resource(QStringLiteral(":/edi/changelog.md")) : QString();
     for (const QString& line : bundled.split(QLatin1Char('\n'))) {
@@ -608,6 +608,9 @@ QList<ChangeDay> ApplicationInfo::changes() const {
         }
     }
     days.removeIf([](const ChangeDay& day) { return day.date.isEmpty(); });
+    // Keep the original day of the bundled changes for the dialog's last-seen setting.
+    if (days.isEmpty() && bundled.startsWith(QLatin1String("## ")))
+        days.append(ChangeDay{QStringLiteral("2026-11-02"), bundled});
     for (ChangeDay& day : days) {
         day.text = day.text.trimmed();
     }

@@ -296,14 +296,19 @@ QVariantList release_changes(const QByteArray& content, const QString& current, 
         static const QRegularExpression commit(QStringLiteral("\\A[0-9a-f]{40}\\z"));
         const auto notes = release.value(QStringLiteral("notes")).toObject();
         if (!key || seen.contains(version) || (!QDate::fromString(date, Qt::ISODate).isValid() || QDate::fromString(date, Qt::ISODate).toString(Qt::ISODate) != date) ||
-            !commit.match(release.value(QStringLiteral("commit")).toString()).hasMatch() || notes.isEmpty()) return {};
+            !commit.match(release.value(QStringLiteral("commit")).toString()).hasMatch() || notes.size() != 3) return {};
         seen.insert(version);
         QString text;
-        for (const auto& group : {QStringLiteral("Added"), QStringLiteral("Fixed"), QStringLiteral("Changed")}) {
+        static const std::pair<QString, QString> sections[] = {
+            {QStringLiteral("Added"), QStringLiteral("➕ Added")},
+            {QStringLiteral("Changed"), QStringLiteral("🔄 Changed")},
+            {QStringLiteral("Fixed"), QStringLiteral("🐞 Fixed")},
+        };
+        for (const auto& [group, heading] : sections) {
             if (!notes.value(group).isArray()) return {};
             const auto entries = notes.value(group).toArray();
             if (entries.isEmpty()) continue;
-            text += QStringLiteral("### ") + group + QStringLiteral("\n\n");
+            text += QStringLiteral("## ") + heading + QStringLiteral("\n\n");
             for (const auto& entry : entries) {
                 const auto item = entry.toObject();
                 const auto title = item.value(QStringLiteral("title")).toString();

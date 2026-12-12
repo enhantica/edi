@@ -13,6 +13,7 @@ from tests.fixtures.c06_t8 import seed_updates
 from tests.fixtures.metadata_transition import (
     d20_background,
     descent_sources,
+    fast_descent_pins,
     microstructure_inputs,
     pin_sources,
     release_pin_bytes,
@@ -65,6 +66,7 @@ def previous_example_description(data):
 
 
 def previous_bytes(name, data):
+    data = fast_descent_pins.previous_bytes(name, data)
     data = previous_example_description(data)
     data = descent_sources.previous_bytes(name, data)
     data = schema_six_inputs.previous_profile_bytes(name, data)

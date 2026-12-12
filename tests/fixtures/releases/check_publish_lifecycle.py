@@ -198,7 +198,10 @@ def folder(tmp_path):
     return tmp_path
 
 
-def test_first_stable_publication_creates_uploads_and_finalizes_its_own_draft(github, folder):
+@pytest.mark.parametrize('plain_draft', [False, True])
+def test_first_stable_publication_creates_uploads_and_finalizes_its_own_draft(
+    github, folder, plain_draft
+):
     PUBLISH.publish(REPO, folder)
     (release,) = github.releases.values()
     assert release['name'] == 'v26.17 · 5 Nov 2026', (
@@ -208,7 +211,13 @@ def test_first_stable_publication_creates_uploads_and_finalizes_its_own_draft(gi
         'installer.zip',
         'release-history.json',
     ], 'First stable publication creates uploads and finalizes its own draft.'
+    body = '## 🐞 Fixed\n\n- Fix plot zoom ([#1](https://github.com/enhantica/edi/pull/1))\n'
+    expected = body + '\n<!-- edi release date 2026-11-05 -->\n'
+    assert release['body'] == expected
+    if plain_draft:
+        release['body'] = expected.replace('🐞 Fixed', 'Fixed')
     PUBLISH.publish(REPO, folder, finalize=True)
+    assert release['body'] == expected
     assert not release['draft'] and release['make_latest'] == 'true' and 'v26.17' in github.tags, (
         'First stable publication creates uploads and finalizes its own draft.'
     )

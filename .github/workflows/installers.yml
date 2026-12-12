@@ -852,7 +852,7 @@ jobs:
         run: |
           python3 tools/release/test_build.py --check-published test-build/release \
             --version "$VERSION" --commit "$EDI_COMMIT" | \
-            jq -r '"published=\(.published)\nnotes=\(.notes)"' >> "$GITHUB_OUTPUT"
+            jq -r '"published=\(.published)\nnotes<<EDI_RELEASE_NOTES\n\(.notes)\nEDI_RELEASE_NOTES"' >> "$GITHUB_OUTPUT"
       - name: The pinned crysta commit
         id: crysta
         shell: bash

@@ -12,11 +12,12 @@ import pytest
 from tests.fixtures.releases.check_prepare import PLAN, PREPARE
 
 NOTES = (
-    '## Added\n\n'
+    '## \u2795 Added\n\n'
     '- Open a saved project directly `desktop` <!-- interfaces: desktop -->\n\n'
-    '## Fixed\n\n'
+    '## 🐞 Fixed\n\n'
     '- Restore the plot after loading a project `web` <!-- interfaces: web -->\n'
 )
+PLAIN_NOTES = NOTES.replace('\u2795 Added', 'Added').replace('🐞 Fixed', 'Fixed')
 PATH = Path('docs/release-notes/next.md')
 TODAY = datetime.date(2026, 12, 2)
 
@@ -41,17 +42,21 @@ def git(root, *args):
 
 
 @pytest.mark.parametrize(
-    'committed',
+    ('committed', 'error'),
     [
-        pytest.param(NOTES, id='approved-notes'),
-        pytest.param('## Added\n\n', id='empty'),
-        pytest.param('## Overview\n\n- Unsupported group\n', id='unknown-group'),
+        pytest.param(NOTES, None, id='approved-notes'),
+        pytest.param(PLAIN_NOTES, None, id='plain-headings'),
+        pytest.param('## \u2795 Added\n\n', 'has no notes', id='empty'),
+        pytest.param('## Overview\n\n- Unsupported group\n', 'Overview', id='unknown-group'),
+        pytest.param(NOTES + '\n## Known issues\n', 'Known issues', id='known-issues'),
         pytest.param(
-            '## Fixed\n\n- Broken `phone` <!-- interfaces: phone -->\n', id='unknown-interface'
+            '## 🐞 Fixed\n\n- Broken `phone` <!-- interfaces: phone -->\n',
+            'known identifiers',
+            id='unknown-interface',
         ),
     ],
 )
-def test_dev_release_uses_only_valid_notes_from_the_landed_commit(tmp_path, committed):
+def test_dev_release_uses_only_valid_notes_from_the_landed_commit(tmp_path, committed, error):
     git(tmp_path, 'init', '-qb', 'main')
     git(tmp_path, 'commit', '--allow-empty', '-qm', 'Previous release')
     baseline = git(tmp_path, 'rev-parse', 'HEAD')
@@ -81,8 +86,8 @@ def test_dev_release_uses_only_valid_notes_from_the_landed_commit(tmp_path, comm
         mock.patch.object(PREPARE, 'merged_requests', return_value=[request]),
         mock.patch.object(PREPARE, 'reserve_identity', return_value=('2026.12.0', TODAY)),
     ):
-        if committed != NOTES:
-            with pytest.raises(ValueError, match=r'(?i)note|next\.md|group|interface'):
+        if error:
+            with pytest.raises(ValueError, match=error):
                 PREPARE.prepare('enhantica/edi', head, out, TODAY)
             assert not out.exists(), 'Invalid committed notes must not produce a release plan'
             return
@@ -100,5 +105,5 @@ def test_dev_release_uses_only_valid_notes_from_the_landed_commit(tmp_path, comm
         'Release history must carry the committed Fixed note and its web interface'
     )
     assert (out / 'notes.md').read_text(encoding='utf-8').strip() == NOTES.strip(), (
-        'The GitHub release notes must match the committed user-facing notes'
+        'The GitHub release notes must use emoji headings and preserve the committed entries'
     )

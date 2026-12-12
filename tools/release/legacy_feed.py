@@ -10,8 +10,8 @@ content checksum.
 
 The checker follows the old apps' parser, ``release_changes`` as ``fetchNext`` calls it, read with
 ``git show v2026.11.31:app/src/desktop_updates.cpp``; the line numbers below are that file's. It
-refuses a little more, in bytes the release tools never write: a byte-order mark, a repeated
-key and a number out of range.
+also refuses unsupported note sections, a byte-order mark, a repeated key and a number out of
+range.
 
     python tools/release/legacy_feed.py check releases/stable.json
     python tools/release/legacy_feed.py write --history release-history.json --output releases
@@ -27,6 +27,8 @@ import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from note_sections import LEGACY_SECTION_ORDER as GROUPS
+from note_sections import SECTION_HEADINGS
 from versions import is_new, version_key
 
 SCHEMA = 'edi.releases/1'
@@ -35,7 +37,6 @@ PREVIEW_SCHEMA = 'edi.preview-releases/1'
 SIZE_LIMIT = 1024 * 1024  # line 87, and the read cap in lines 202-205
 OLD_VERSION = re.compile(r'([0-9]{4})\.(0[1-9]|1[0-2])\.(0|[1-9][0-9]*)')  # line 30
 COMMIT = re.compile(r'[0-9a-f]{40}')  # line 101
-GROUPS = ('Added', 'Fixed', 'Changed')  # line 107
 TITLE_LIMIT = 512  # line 116, in UTF-16 code units as QString counts them
 
 # The last release of the old form: old apps see the k-th YY.N release as 2026.11.<31 + k>.
@@ -95,9 +96,9 @@ def _constant(name: str) -> None:
 def check(content: bytes, *, testing: bool = False) -> list[str]:
     """The versions an app up to v2026.11.31 lists from a feed, newest first.
 
-    Raises RejectedError, naming the rule, for a feed that app drops whole. ``testing`` is a feed
-    it reads as releases/testing.json, which may use the preview schema too (line 210). The app
-    passes no current version (line 211), so every accepted release is listed.
+    Raises RejectedError for a feed that app drops whole or one with an unsupported note section.
+    ``testing`` is a feed it reads as releases/testing.json, which may use the preview schema too
+    (line 210). The app passes no current version (line 211), so every accepted release is listed.
     """
     if len(content) > SIZE_LIMIT:
         raise RejectedError(f'the feed is over {SIZE_LIMIT} bytes (line 87)')
@@ -152,6 +153,7 @@ def _check_notes(version: str, notes: object, *, preview: bool) -> None:
     """The notes of one release (lines 102-121); a preview needs no pull request numbers."""
     if not isinstance(notes, dict) or not notes:
         raise RejectedError(f'{version} has no notes (line 104)')
+    _reject_unknown_sections(version, notes)
     listed = False
     for group in GROUPS:
         if not isinstance(notes.get(group), list):
@@ -171,6 +173,11 @@ def _check_notes(version: str, notes: object, *, preview: bool) -> None:
             listed = True
     if not listed:
         raise RejectedError(f'{version} has no note (line 121)')
+
+
+def _reject_unknown_sections(version: str, notes: dict) -> None:
+    if unknown := notes.keys() - SECTION_HEADINGS.keys():
+        raise RejectedError(f'{version} has unknown note sections: {", ".join(sorted(unknown))}')
 
 
 def _iso_date(text: str) -> bool:
@@ -234,6 +241,8 @@ def legacy(feed: dict) -> dict:
     newest = max(new, key=lambda release: version_key(release['version']), default=None)
     releases = []
     for release in feed['releases']:
+        if isinstance(release, dict) and isinstance(release.get('notes'), dict):
+            _reject_unknown_sections(release.get('version'), release['notes'])
         if release is newest:
             releases.append(alias(release, len(new)))
         elif isinstance(release, dict) and old_version(release.get('version')) is not None:

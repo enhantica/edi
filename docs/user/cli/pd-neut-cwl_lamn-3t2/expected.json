@@ -8,7 +8,12 @@
     },
     "engine": "FullProf 8.50 (references); edi (regression pins)",
     "artifact": "fullprof/lamn_str.sum",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "fast_descent": {
+      "kind": "fit-rerun",
+      "engine": "edi (fast descent regression pins)",
+      "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    }
   },
   "quantities": {
     "n_free": {
@@ -24,7 +29,7 @@
       "tol_rel": 0.02
     },
     "iterations": {
-      "value": 1.0,
+      "value": 3.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
