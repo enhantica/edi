@@ -19,6 +19,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "edi/scan.hpp"
@@ -290,6 +291,8 @@ class EvolutionViewModel : public QObject {
     bool tracePending() const { return rebuild_owed_ || rebuilding_ || row_redraw_due_; }
 #endif
     bool rebuild_owed_ = false;  // a rebuild asked for while no chart showed the points (ADR-0102 rule 1)
+    // What the owed rebuild reads: the results index's end, the parameter, the dataset and the per-dataset switch.
+    std::tuple<qint64, int, int, bool> owed_input_{-1, -1, 0, false};
     void draw();
 
     QHash<QString, int> shared_paths_;  // ADR-0089 point 1: path -> leader experiment

@@ -703,6 +703,11 @@ void EvolutionViewModel::rebuild() {
     // the read waits until one does, so a series' runs and a fit's end cost nothing here while it is hidden
     // (ADR-0102 rule 1).
     if (!layer_) {
+        const std::tuple input{session_ ? static_cast<qint64>(session_->index().end) : qint64{-1}, current_,
+                               current_experiment_, per_experiment_};
+        // Already owed for this same input: a repeat notice changes nothing the shown chart will read.
+        if (rebuild_owed_ && !rebuilding_ && input == owed_input_) return;
+        owed_input_ = input;
 #if EDI_UI_INSTRUMENTATION
         traceWithdrawRebuild();
 #endif
