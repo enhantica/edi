@@ -30,3 +30,7 @@ start and continues with the one at the lower χ². Measured with `python -m edi
 linked against crysta `edab5435`, `OMP_NUM_THREADS=4`: iterations 12 → 9. No `reference` value moved.
 
 **Re-pinned 2026-11-14.** A refused step now raises crysta's damping to at least 1e-4 (crysta `763e1f16`). Same minimum (chi-square 8e-9 relative, values within 0.011 s.u.), so the FullProf references still hold. Measured with `python -m edi fit --report machine` linked against crysta `81b4f6db`, `OMP_NUM_THREADS=4`: iterations 9 → 11.
+
+**Descent named 2026-12-12.** Fast descent became the default descent. From this start it stops at reduced chi-square
+2.976412, above the 2.975781 the two-trial descent reaches, so the project names `_minimizer.descent auto` and fits as
+before (measured with `crysta fit --descent` on crysta `47566c4b`).
