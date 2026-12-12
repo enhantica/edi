@@ -22,6 +22,7 @@ jobs:
         shell: cmd
         run: |
           set QTENV=%CD%\tools\installer\.pixi\envs\default
+          set PATH=%QTENV%\Library\bin;%PATH%
           cmake -S scratch/fl -B build-fl -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=%QTENV%\Library || exit /b 1
           cmake --build build-fl || exit /b 1
       - name: Each part at each feature level on WARP
