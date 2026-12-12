@@ -162,7 +162,8 @@ in the same change — see `AGENTS.md` §ADRs.
 | [0134](0134-experiments-hold-datasets.md) | Experiments hold datasets | Accepted | 🟡 | High | A dataset is a data_ block; an experiment is its file in experiments/, holding one block per dataset |
 | [0135](0135-instrument-files-per-bank.md) | Instrument files per bank | Accepted | ✅ | High | The Banks group lists a dataset's banks; one instrument file fills them all, matched by detector angle within 1° and shown before it is loaded |
 | [0136](0136-gsas-measured-data-files.md) | GSAS measured data files | Accepted | ✅ | High | Which GSAS layouts are read, what their x and intensity mean, and which files are refused; always copied, never linked |
-| [0137](0137-magnetic-reflections-group.md) | Magnetic reflections group | Accepted | ✅ | Medium | An Extra group per linked magnetic structure: Auto shows the d crysta derives from the form factors, Manual takes a typed d; .pcr DLIM imports and exports as Manual |
+| [0137](0137-in-place-project-writes.md) | In-place project writes | Accepted | ✅ | High | Files of one command replaced together or not at all, one writer at a time, through a run folder of its own |
+| [0138](0138-magnetic-reflections-group.md) | Magnetic reflections group | Accepted | ✅ | Medium | An Extra group per linked magnetic structure: Auto shows the d crysta derives from the form factors, Manual takes a typed d; .pcr DLIM imports and exports as Manual |
 
 New cross-cutting decisions that should also bind crysta are authored as **(shared)** and, once the
 Copier agent-OS template exists (ADR-0004), live in its shared-ADR range so `copier update`

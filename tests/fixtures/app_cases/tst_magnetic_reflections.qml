@@ -4,7 +4,7 @@ import QtTest
 
 import edi.app
 
-// The Magnetic reflections group on Extra (edi ADR-0137): one row per linked structure with moments, Auto showing the
+// The Magnetic reflections group on Extra (edi ADR-0138): one row per linked structure with moments, Auto showing the
 // d derived from the form factors, Manual starting from it and taking a typed d, Full showing the smallest measured d,
 // each change one Undo step.
 TestCase {

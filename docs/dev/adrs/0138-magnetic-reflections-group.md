@@ -1,4 +1,4 @@
-# 0137. Magnetic reflections group
+# 0138. Magnetic reflections group
 
 - **Status:** Accepted
 - **Date:** 2026-12-10

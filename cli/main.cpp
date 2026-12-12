@@ -106,33 +106,40 @@ struct ScanTally {
     }
 };
 
-// The folders on the way to `output` that do not exist yet, the outermost last.
-std::vector<std::filesystem::path> missing_parents(const std::filesystem::path& output) {
-    std::vector<std::filesystem::path> missing;
-    for (auto parent = output.parent_path(); !parent.empty() && !std::filesystem::exists(parent);
-         parent = parent.parent_path()) {
-        missing.push_back(parent);
-        if (parent == parent.parent_path()) break;
-    }
-    return missing;
-}
-
-// Removes each folder this run made, if it is still empty. One remove per folder, which refuses a folder another
-// run has put something in, so nothing of theirs goes and no check can go stale.
+// Removes each folder this run made, innermost first, only while it is an empty folder: rmdir refuses anything else,
+// so a folder another run has put something in, or a file another writer has put at the name, stays.
 void remove_made(const std::vector<std::filesystem::path>& made) {
     for (const auto& folder : made) {
-        std::error_code ignored;
-        std::filesystem::remove(folder, ignored);
+#ifdef _WIN32
+        static_cast<void>(::RemoveDirectoryW(folder.c_str()));
+#else
+        static_cast<void>(::rmdir(folder.c_str()));
+#endif
     }
 }
 
 // A new empty folder beside `output`, which the run saves into and works in; it becomes `output` in one rename at the
-// end. Its parents are made when missing, alike when another run makes or removes them meanwhile.
-std::filesystem::path private_folder(const std::filesystem::path& output) {
+// end. Its parents are made when missing, one at a time, and `made` gets only the ones this run created, innermost
+// first; a parent another run makes or removes meanwhile is walked again.
+std::filesystem::path private_folder(const std::filesystem::path& output, std::vector<std::filesystem::path>& made) {
     std::random_device random;
     for (int attempt = 0; attempt < 100; ++attempt) {
         std::error_code error;
-        std::filesystem::create_directories(output.parent_path(), error);
+        std::vector<std::filesystem::path> missing;
+        for (auto parent = output.parent_path(); !parent.empty() && !std::filesystem::exists(parent, error);
+             parent = parent.parent_path()) {
+            missing.push_back(parent);
+            if (parent == parent.parent_path()) break;
+        }
+        bool walked = true;
+        for (auto folder = missing.rbegin(); walked && folder != missing.rend(); ++folder) {
+            if (std::filesystem::create_directory(*folder, error)) {
+                made.insert(made.begin(), *folder);
+            } else if (error) {
+                walked = false;  // removed or replaced meanwhile: walk again
+            }
+        }
+        if (!walked) continue;
         const auto stage = output.parent_path() / ("." + output.filename().string() + "." +
                                                    std::to_string(random()) + std::to_string(random()));
         if (std::filesystem::create_directory(stage, error)) return stage;
@@ -189,8 +196,21 @@ void fit(const std::string& source, const std::string& output, bool dry,
         if (std::filesystem::exists(std::filesystem::symlink_status(target))) {
             throw std::invalid_argument("--output must name a new project directory");
         }
-        made = missing_parents(target);
-        stage = private_folder(target);
+        // Never inside the input project, nor around it: the run would write into the tree it reads.
+        auto input = std::filesystem::absolute(source).lexically_normal();
+        if (std::filesystem::is_regular_file(input)) input = input.parent_path();
+        std::error_code ignored;
+        const auto inside = [](const std::filesystem::path& inner, const std::filesystem::path& outer) {
+            const auto relative = inner.lexically_relative(outer);
+            return !relative.empty() && *relative.begin() != "..";
+        };
+        const auto found = std::filesystem::weakly_canonical(target, ignored);
+        const auto read = std::filesystem::weakly_canonical(input, ignored);
+        if (inside(found, read) || inside(read, found)) {
+            throw std::invalid_argument("--output " + output +
+                                        " is the input project or overlaps it: give a new folder");
+        }
+        stage = private_folder(target, made);
         try {
             edi::save_project_as(project, stage.string());
         } catch (...) {
@@ -206,9 +226,12 @@ void fit(const std::string& source, const std::string& output, bool dry,
     const auto publish = [&] {
         try {
             edi::detail::rename_directory_no_replace(stage.string(), target.string());
-        } catch (const std::exception&) {
-            throw std::runtime_error("--output " + output + " was made by another run meanwhile; this run is kept in " +
-                                     stage.string());
+        } catch (const std::exception& error) {
+            std::error_code ignored;
+            const std::string cause = std::filesystem::exists(std::filesystem::symlink_status(target, ignored))
+                                          ? "--output " + output + " was made by another run meanwhile"
+                                          : "--output " + output + " could not be made: " + error.what();
+            throw std::runtime_error(cause + "; this run is kept in " + stage.string());
         }
     };
 

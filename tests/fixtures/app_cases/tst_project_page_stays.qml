@@ -246,10 +246,8 @@ TestCase {
         let flick = group.parent;
         while (flick && !(flick instanceof Flickable))
             flick = flick.parent;
-        verify(flick && Number.isFinite(flick.contentY) && Number.isFinite(flick.contentHeight),
-               "The Project group belongs to the active sidebar's scroll viewport");
-        tryVerify(() => !group.folding && flick.height > 0 && Number.isFinite(flick.originY), 5000,
-                  "The group finishes opening in a laid-out sidebar");
+        verify(flick && Number.isFinite(flick.contentY) && Number.isFinite(flick.contentHeight), "The Project group belongs to the active sidebar's scroll viewport");
+        tryVerify(() => !group.folding && flick.height > 0 && Number.isFinite(flick.originY), 5000, "The group finishes opening in a laid-out sidebar");
         if (groupName === "group.examples")
             tryVerify(() => flick.contentHeight - flick.height > 1, 5000, "The open Examples group gives the Project sidebar room to scroll");
         const origin = flick.originY;
@@ -283,8 +281,11 @@ TestCase {
     function test_k_a_recent_project_keeps_its_group() {
         verify(Session.openProject(y2o3), Session.lastError);
         verify(Session.openProject(lbco), Session.lastError);
+        const opened = RecentProjects.rows.get(1).path;
         const list = openFromRow("group.recentProjects", "recentProjects.list", 1);
-        compare(list.currentIndex, 1, "the row opened stays current");
+        // The opened project moves to the top; the current row is its row, not the number it had (before: row 1).
+        tryCompare(list, "currentIndex", 0);
+        compare(RecentProjects.rows.get(list.currentIndex).path, opened, "the opened project is the current row");
     }
     function test_l_another_page_starts_over() {
         AppState.open(AppState.Page.Structure);

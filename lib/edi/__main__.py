@@ -1177,7 +1177,12 @@ def _save_as_new(project: edi.Project, output: Path) -> None:
     """
     if output.suffix.lower() in {'.zip', '.h5'}:
         print(f"Saving project to '{output}'")
-        project._save_as_new_archive(output)
+        try:
+            project._save_as_new_archive(output)
+        except edi.IoError:
+            if output.exists() or output.is_symlink():
+                raise ValueError(_EXISTS.format(output=output)) from None
+            raise
         return
     print(f"Saving project to '{output}'")
     made: list[Path] = []
@@ -1197,19 +1202,24 @@ def _make_parents(output: str) -> list[Path]:
     Returns the folders this run made, innermost first. A folder another run makes meanwhile is
     used as it is and is not this run's to remove.
     """
-    missing = []
-    parent = Path(output).absolute().parent
-    while not parent.exists():
-        missing.append(parent)
-        parent = parent.parent
-    made = []
-    for folder in reversed(missing):
+    made: list[Path] = []
+    for _ in range(100):
+        missing = []
+        parent = Path(output).absolute().parent
+        while not parent.exists():
+            missing.append(parent)
+            parent = parent.parent
         try:
-            folder.mkdir()
-        except FileExistsError:
-            continue
-        made.insert(0, folder)
-    return made
+            for folder in reversed(missing):
+                try:
+                    folder.mkdir()
+                except FileExistsError:
+                    continue
+                made.insert(0, folder)
+        except FileNotFoundError:
+            continue  # a folder on the way was removed meanwhile: walk again from what is there
+        return made
+    raise OSError(f'cannot make the folders for {output}')
 
 
 def _remove_made(made: list[Path]) -> None:
@@ -1241,16 +1251,66 @@ def _private_folder(output: str, made: list[Path]) -> Path:
     raise OSError(f'cannot make a private folder beside {output}')
 
 
+def _documents_read(project: str, targets: list, state: tuple, texts: dict) -> dict[Path, str]:
+    """Each target document as read before the load, by path: its series go into these bytes.
+
+    Another file that changed during the load refuses; a document is checked again when it is
+    written (ADR-0137), where a change only to the series this calc rewrites is no change.
+    """
+    read = {
+        path: texts.get(os.path.realpath(path)) or path.read_bytes().decode('utf-8')
+        for path in targets
+        if path is not None
+    }
+    written = {os.path.realpath(path) for path in read}
+    if read and _without(_source_state(project), written) != _without(state, written):
+        raise ValueError(f'{project} changed while calc read it: run calc again')
+    return read
+
+
+def _document_texts(state: tuple) -> dict[str, str]:
+    """Each .edi document of a source state's files, by resolved path, as it reads now."""
+    texts = {}
+    for _, real, *_ in state:
+        if real.endswith('.edi'):
+            try:
+                texts[real] = Path(real).read_bytes().decode('utf-8')
+            except (OSError, UnicodeDecodeError):
+                continue
+    return texts
+
+
+def _without(state: tuple, documents: set) -> tuple:
+    """A source state without the given documents, by resolved path."""
+    return tuple(entry for entry in state if entry[1] not in documents)
+
+
 def _source_state(source: str) -> tuple:
     """Every file of the source with its size and change time.
 
     Equal before and after two reads, so both reads saw one state of the source.
     """
     root = Path(_project_folder(source))
-    files = (
-        [root] if root.is_file() else sorted(path for path in root.rglob('*') if path.is_file())
-    )
-    return tuple((str(path), path.stat().st_size, path.stat().st_mtime_ns) for path in files)
+    if root.is_file():
+        files = [root]
+    else:
+        # Linked folders are followed, as the project reads them; a folder seen twice once. A
+        # writer's private run folder comes and goes without changing the project.
+        files, seen = [], set()
+        for folder, folders, names in os.walk(root, followlinks=True):
+            real = os.path.realpath(folder)
+            if real in seen:
+                folders.clear()
+                continue
+            seen.add(real)
+            folders[:] = [name for name in folders if not name.startswith('.crysta-write-')]
+            files.extend(Path(folder) / name for name in names)
+        files = sorted(path for path in files if path.is_file())
+    state = []
+    for path in files:
+        info = path.stat()
+        state.append((str(path), os.path.realpath(path), info.st_size, info.st_mtime_ns))
+    return tuple(state)
 
 
 def _calc_written(args: argparse.Namespace, documents: dict) -> str:
@@ -1266,7 +1326,9 @@ def run_calc(args: argparse.Namespace) -> int:
     # experiment's data.intensity_calc), never computed alongside, so the record and the
     # written series can only describe what the facade actually did.
     started = time.perf_counter()
-    state = _source_state(args.project) if getattr(args, 'output', None) and not args.dry else ()
+    # The source as calc first saw it, before the load: whatever calc saves is built from it.
+    state = () if args.dry else _source_state(args.project)
+    texts = {} if args.dry else _document_texts(state)
     project = _open(args, save_output=False)
     output = None if args.dry else getattr(args, 'output', None)
     # Every data block: an experiment of several datasets or banks holds one for each.
@@ -1291,6 +1353,8 @@ def run_calc(args: argparse.Namespace) -> int:
             for experiment in blocks
         ]
     )
+    read = {} if output or args.dry else _documents_read(args.project, targets, state, texts)
+    root = Path(_project_folder(args.project))
     staged = None
     made: list[Path] = []
     published = False
@@ -1307,7 +1371,7 @@ def run_calc(args: argparse.Namespace) -> int:
             if _source_state(args.project) != state:
                 raise ValueError(f'{args.project} changed while calc read it: run calc again')
             copy._save_as_silent(str(staged))
-        code = _calc(args, project, blocks, targets, started, staged)
+        code = _calc(args, project, blocks, targets, started, staged, (read, root))
         published = staged is not None
         return code
     finally:
@@ -1318,27 +1382,44 @@ def run_calc(args: argparse.Namespace) -> int:
 
 
 def _write_series(
-    project: edi.Project, blocks: list, targets: list, pending: list, staged: Path | None
+    project: edi.Project,
+    blocks: list,
+    targets: list,
+    pending: list,
+    staged: Path | None,
+    read: dict[Path, str],
+    root: Path,
 ) -> dict[Path, str]:
-    """Write each experiment document's calculated series, into the staged copy if there is one."""
+    """Write each experiment document's calculated series, into the staged copy if there is one.
+
+    In place, each document's series go into the text ``read`` holds for it, read with the
+    project, and the write refuses a document another writer has changed since (ADR-0137).
+    """
     if staged is not None:
+        root = staged
         targets = [
             _calc_target(str(staged), project, experiment) if experiment.data is not None else None
             for experiment in blocks
         ]
+        read = {path: path.read_bytes().decode('utf-8') for path in targets if path is not None}
     series: dict[Path, dict[str, tuple]] = {}
     for index, name, values in pending:
         series.setdefault(targets[index], {})[name] = values
     # Every document is made before any is written, each replaced whole as project output (edi
     # ADR-0039), as the engine's calc does.
     documents = {
-        path: edi._with_calculated_series(path.read_bytes().decode('utf-8'), banks)
-        for path, banks in series.items()
+        path: edi._with_calculated_series(read[path], banks) for path, banks in series.items()
     }
+    banks = list(series.values())
     # All of them or none: a refused calc leaves every file as it was.
-    _output.write_project_files(
-        [(path.parent.parent, path, text) for path, text in documents.items()], newline=''
-    )
+    if documents:
+        _output.write_project_files(
+            root,
+            list(documents.items()),
+            newline='',
+            based_on=[read[path] for path in documents] if staged is None else None,
+            rebase=lambda index, current: edi._with_calculated_series(current, banks[index]),
+        )
     return documents
 
 
@@ -1349,8 +1430,12 @@ def _calc(
     targets: list,
     started: float,
     staged: Path | None,
+    source: tuple[dict[Path, str], Path],
 ) -> int:
-    """Calculate, write the series, publish a staged --output copy, and report."""
+    """Calculate, write the series, publish a staged --output copy, and report.
+
+    ``source`` holds the documents as read with the project, by path, and the project folder.
+    """
     # ADR-0040: an experiment in auto background mode estimates its points or terms first when
     # its data or settings changed. The estimate is used in memory only, as crysta's calc does:
     # calc writes nothing but the calculated series, so authored text in the experiment files
@@ -1377,7 +1462,7 @@ def _calc(
         if not args.dry:
             values = (experiment.data.axis(), calculated)
             pending.append((index, experiment.name, values))
-    documents = _write_series(project, blocks, targets, pending, staged)
+    documents = _write_series(project, blocks, targets, pending, staged, *source)
     if staged is not None:
         _publish(staged, str(args.output))
     elapsed_ms = (time.perf_counter() - started) * 1000.0
@@ -1574,13 +1659,13 @@ def main(argv: list[str] | None = None) -> int:
         record = edi.error_report(_VERBOSITY[args.verbosity])
         if record:
             print(record, end='')
-        print(f'edi fit: {error}', file=sys.stderr)
+        print(f'edi {args.command}: {error}', file=sys.stderr)
         # An engine refusal keeps its catalogue code, so a script can tell the causes apart. A file
         # refusal (IoError) carries its diagnostics as mappings, an engine one as objects.
         for diagnostic in getattr(error, 'diagnostics', ()):
             code = diagnostic.get('code') if isinstance(diagnostic, dict) else diagnostic.code
             if code:
-                print(f'edi fit: {code}', file=sys.stderr)
+                print(f'edi {args.command}: {code}', file=sys.stderr)
         return 1
 
 

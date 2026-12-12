@@ -461,6 +461,14 @@ void save_project_via_crysta(const Project& project, const std::string& director
 void remember_saved_scan_names(Project& project);
 enum class SavedScanFile { Other, PointResults, BankResults };
 // Write a staged file, translating the headers of retained result tables when needed.
+/// ADR-0137: the one in-place writer of project files, crysta's project write set. Replaces every (file, text) of
+/// `files` inside the project folder `root`, or none of them, one writer at a time, through a run folder private to
+/// this writer; `based_on`, when given, holds the bytes each new text was made from, and a file that no longer holds
+/// them refuses the set unless `rebase(index, what it holds now)` gives the same new text. Throws
+/// std::invalid_argument, naming any file a refusal could not put back.
+void replace_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
+                           const std::vector<std::string>& based_on = {},
+                           const std::function<std::string(std::size_t, const std::string&)>& rebase = {});
 bool write_staged_scan_file(const Project& project, const std::filesystem::path& path,
                             const std::string& text, SavedScanFile kind);
 // The fit's agreement records (each bank's, its phases' and every bank's together) recomputed by crysta from the

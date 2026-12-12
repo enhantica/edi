@@ -8929,6 +8929,12 @@ void remember_saved_scan_names(Project& model) {
     }
 }
 
+void replace_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
+                           const std::vector<std::string>& based_on,
+                           const std::function<std::string(std::size_t, const std::string&)>& rebase) {
+    crysta::output::replace_files(root, files, based_on, rebase);
+}
+
 bool write_staged_scan_file(const Project& model, const std::filesystem::path& path,
                             const std::string& text, SavedScanFile kind) {
     const auto& saved = model.link()->saved_scan_names;
