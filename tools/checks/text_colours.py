@@ -4,8 +4,8 @@
 Refused: a colour literal ("#1a1a1a", Qt.rgba(0.1, ...), "white") given to a text's colour, that is
 the `color`, `placeholderTextColor`, `selectedTextColor` or `linkColor` of a Text, Label, TextField,
 TextInput, TextArea or TextEdit (any element whose type ends so), or to a colour property named as a
-text colour (`...Foreground...`). The roles themselves are set in one place,
-app/qml/Base/Gui/Style/Colors.qml, which is not scanned.
+text colour (`...Foreground...`). The roles' own values are set in one place, the `lightText` and
+`darkText` maps of app/qml/Base/Gui/Style/Colors.qml.
 
     python tools/checks/text_colours.py [--self-test]
 
@@ -23,7 +23,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from display_glyphs import block, strip_comments
 
 ROOT = Path(__file__).resolve().parents[2]
-ROLES = Path('app/qml/Base/Gui/Style/Colors.qml')
 LITERAL = re.compile(
     r'["\']#[0-9a-fA-F]{3,8}["\']'
     r'|Qt\.(?:rgba|rgb|hsla|hsva)\(\s*[\d.]'
@@ -31,7 +30,8 @@ LITERAL = re.compile(
 )
 TEXT_ELEMENT = re.compile(r'\b([\w.]*(?:Text|Label|TextField|TextInput|TextArea|TextEdit))\s*\{')
 TEXT_COLOUR = re.compile(r'^\s*(color|placeholderTextColor|selectedTextColor|linkColor)\s*:(.*)$', re.MULTILINE)
-FOREGROUND = re.compile(r'^\s*(?:readonly\s+)?property\s+color\s+(\w*Foreground\w*)\s*:(.*)$', re.MULTILINE)
+# An icon's colour (statusBarIconForeground) is not a text's.
+FOREGROUND = re.compile(r'^\s*(?:readonly\s+)?property\s+color\s+((?!\w*Icon)\w*Foreground\w*)\s*:(.*)$', re.MULTILINE)
 
 
 def own_level(text: str) -> str:
@@ -71,9 +71,7 @@ def scan(path: Path, shown: str) -> list[str]:
 def findings(root: Path = ROOT) -> list[str]:
     found = []
     for path in sorted((root / 'app/qml').rglob('*.qml')):
-        shown = path.relative_to(root)
-        if shown != ROLES:
-            found += scan(path, str(shown))
+        found += scan(path, str(path.relative_to(root)))
     return found
 
 

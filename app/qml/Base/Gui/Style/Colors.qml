@@ -45,17 +45,17 @@ QtObject {
     // Text roles (edi ADR-0140, the owner's option D): primary and editable values; read-only values (a field that
     // cannot be written, a selector such as Facility, Min and Max); field titles, units and placeholders; s.u. and hints;
     // status bar labels; disabled text; a fitted value; a link; text drawn on a strong colour (a correlation square), on
-    // the accent (a check mark, an alert) and on a filled button in the theme's opposite shade (Send, Stop).
+    // the accent (a check mark, an alert) and on a filled button in the theme's opposite shade (Send, Stop); a highlight.
     // Light and dark values side by side, so a figure drawn for print can take the light ones in any theme.
     readonly property var lightText: ({
             "primary": "#1a1a1a", "readOnly": "#555555", "title": "#858585", "secondary": "#696969",
             "status": "#696969", "disabled": "#c4c4c4", "fitted": "#4a7a1c", "link": "#0073ad", "onColour": "#f5f5f5",
-            "onAccent": "#ffffff", "onFill": "#ffffff"
+            "onAccent": "#ffffff", "onFill": "#ffffff", "highlight": "#FF5722"
         })
     readonly property var darkText: ({
             "primary": "#f2f2f2", "readOnly": "#cccccc", "title": "#8f8f8f", "secondary": "#b1b1b1",
             "status": "#b1b1b1", "disabled": "#5a5a5a", "fitted": "#c5e1a5", "link": "#4ec1ef", "onColour": "#f5f5f5",
-            "onAccent": "#ffffff", "onFill": "#000000"
+            "onAccent": "#ffffff", "onFill": "#000000", "highlight": "#FFAB91"
         })
     readonly property var textRoles: isDarkPalette ? darkText : lightText
     property color textPrimary: textRoles.primary
@@ -90,7 +90,7 @@ QtObject {
     property color themeForegroundMinor: textSecondary
     property color themeForegroundDisabled: textDisabled
     property color themeForegroundHovered: themeAccent
-    property color themeForegroundHighlight: isDarkPalette ? '#FFAB91' : '#FF5722'
+    property color themeForegroundHighlight: textRoles.highlight
 
     property color themeRowHovered: isDarkPalette ? "#394247" : "#E6F5FC"
     property color themeRowHighlight: isDarkPalette ? "#3A484F" : "#DCF0FA"
@@ -101,14 +101,14 @@ QtObject {
 
     // Application bar (on top of the application window)
     property color appBarBackground: themeBackground
-    property color appBarForeground: isDarkPalette ? "#eee" : "#222"
+    property color appBarForeground: textPrimary
     property color appBarBorder: isDarkPalette ? "#2e2e2e" : "#d6d6d6"
 
     property color appBarButtonBackground: "transparent"
     property color appBarButtonBackgroundDisabled: "transparent"
     property color appBarButtonBackgroundHovered: isDarkPalette ? "#20666666" : "#15666666" // temporary disable because of problems with RemoteController if parent: Overlay.overlay !?
     property color appBarButtonBackgroundPressed: isDarkPalette ? "#50666666" : "#25666666"
-    property color appBarButtonForeground: isDarkPalette ? "#ccc" : "#444"
+    property color appBarButtonForeground: textReadOnly
 
     property color appBarComboBoxBackground: isDarkPalette ? "#10666666" : "#70ffffff"
     property color appBarComboBoxBackgroundHovered: isDarkPalette ? "#50666666" : "#bbffffff"
@@ -129,7 +129,7 @@ QtObject {
     property color sideBarButtonBackground: appBarBackground
     property color sideBarButtonBackgroundHovered: isDarkPalette ? "#50666666" : "#e0e0e0"
     property color sideBarButtonBackgroundPressed: isDarkPalette ? "#50666666" : "#ccc"
-    property color sideBarButtonForeground: isDarkPalette ? "#ccc" : "#444"
+    property color sideBarButtonForeground: textReadOnly
 
     // Status bar
     property color statusBarBackground: appBarBackground

@@ -29,13 +29,15 @@ proposals on the app's own pages and chose option D on 2026-12-11.
    | fitted value (the one green) | `#4a7a1c` | `#c5e1a5` | |
    | link | `#0073ad` | `#4ec1ef` | |
    | text on a strong colour, on the accent, on a filled button | `#f5f5f5`, white, white | `#f5f5f5`, white, black | |
+   | highlight | `#FF5722` | `#FFAB91` | |
 
    The base's own text tokens (`themeForeground`, `themeForegroundMinor`, `themeForegroundDisabled`,
    `statusBarTextForeground`, `link`, `green`) are bound to the roles, so every component of the base follows them.
 2. **Built in edi.** `Colors.qml` and `ParamComboBox.qml` join the base's files edi builds in their place
    ([ADR-0015](0015-edi-app-stack.md)); `AppColors` and `FigureColors` take their text colours from the roles.
 3. **A check.** `tools/checks/text_colours.py` refuses a colour literal given to a Text's, Label's or text field's
-   colour, or to a colour property named as a foreground, anywhere in `app/qml` except `Colors.qml`.
+   colour, or to a colour property named as a foreground, anywhere in `app/qml`; the roles' own values are written once,
+   in the `lightText` and `darkText` maps of `Colors.qml`, and the app bar's and sidebar buttons' text follows them.
 
 ## Consequences
 
