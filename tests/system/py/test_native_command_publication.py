@@ -201,7 +201,7 @@ def overlap_at_move(first, second, path, command_fault, receipts, *, project=Non
         with contender:
             out, err = finish(contender)
         assert contention_seen, (
-            'The contender must request the project write lock while the first calc is parked'
+            'The contender must request the project lock while the first calc is parked'
         )
         first_out, first_err = finish(parked)
     assert parked.returncode == 0, f'The first command must finish its publication: {first_err}'

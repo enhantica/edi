@@ -202,7 +202,7 @@ int FAULT(flock)(int fd, int operation) {
     int (*original)(int, int) = REAL(flock);
     const char* project = getenv("EDI_COMMAND_PUBLICATION_CONTENDER_PROJECT");
     struct stat target, handle;
-    if (project && (operation & LOCK_EX) && stat(project, &target) == 0 &&
+    if (project && (operation & (LOCK_EX | LOCK_SH)) && stat(project, &target) == 0 &&
         fstat(fd, &handle) == 0 && target.st_dev == handle.st_dev && target.st_ino == handle.st_ino) {
         const int ready = atoi(getenv("EDI_COMMAND_PUBLICATION_CONTENDER_FD"));
         (void)write(ready, "c", 1);
