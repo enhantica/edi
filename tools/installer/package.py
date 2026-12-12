@@ -1798,7 +1798,9 @@ def package_app(  # noqa: PLR0913, PLR0914 - the stage's identity and how it shi
                 'installer': installer.name,
                 'download': download.name,
                 'download_sha256': sha256(download),
-                'ifw': '4.11.0',
+                'ifw': json.loads((ROOT / 'tools/installer/ifw.json').read_text(encoding='utf-8'))[
+                    'version'
+                ],
                 'platform': PLATFORM_ID,
                 'version': version,
                 'kind': kind,
