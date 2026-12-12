@@ -1,5 +1,6 @@
 """Join selected native content, accepted models and actual render consumers."""
 
+import hashlib
 import math
 import re
 
@@ -52,8 +53,8 @@ def consumed_payload(trace, selected, rendered, spec):
     if spec['mode'] == 'empty':
         need(
             published.get('reason') == consumed.get('reason') == spec['reason']
-            and selected.get('object') == spec['object'],
-            'an empty sidebar renders its actual declaration-defined note',
+            and consumed['digest'] != hashlib.sha256(b'').hexdigest(),
+            'an empty sidebar renders the invitation with text and the expected empty reason',
         )
     geometry = consumed.get('geometry')
     need(
@@ -154,6 +155,7 @@ def selected_content(trace, inventory, target, state, spec):
         need(
             selected.get('key') == key
             and selected.get('kind') == expected['kind']
+            and (expected['mode'] != 'empty' or selected.get('object') == expected['object'])
             and selected.get('tab_object') == button
             and selected.get('source') == source
             and selected.get('thread') == gui_thread(trace)

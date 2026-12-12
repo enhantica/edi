@@ -170,10 +170,29 @@ def test_real_content_publication_and_consuming_render_complete_the_visit(cached
 def test_declaration_defined_empty_sidebar_still_completes_with_its_rendered_note():
     trace = content_trace()
     notes = [r for r in trace if r['event'] == 'content-publication' and r['mode'] == 'empty']
-    assert notes and all(r['count'] == 0 and r['reason'] == 'no-groups' for r in notes), (
-        'The scan fixture must retain genuinely empty sidebar areas without demanding data'
+    assert {r['root'] for r in notes} == {
+        'project/sidebar/tools',
+        'analysis/sidebar/tools',
+        'report/sidebar/extras',
+        'report/sidebar/info',
+        'report/sidebar/tools',
+        'report/sidebar/settings',
+    } and all(r['count'] == 0 and r['reason'] == 'no-groups' for r in notes), (
+        'Every empty sidebar in the scan fixture, including Report Info, publishes its empty note'
     )
     tab_actions(trace, INVENTORY)
+    for note in notes:
+        consumed = next(
+            item
+            for frame in trace
+            if frame['event'] == 'render'
+            for item in frame['contents']
+            if item['publication'] == note['id']
+        )
+        consumed['visible'] = False
+        with pytest.raises(AssertionError, match='the selected subtree is actually visible'):
+            tab_actions(trace, INVENTORY)
+        consumed['visible'] = True
 
 
 def test_a_data_bearing_view_cannot_claim_the_empty_sidebar_exception():
