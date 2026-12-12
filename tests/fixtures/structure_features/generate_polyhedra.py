@@ -17,7 +17,7 @@ def generate():
     for tag, matrix, fractional, cutoff in [
         ('orthogonal-distance', orthogonal, [[0.25, 0, 0], [0.25, 0.1, 0], [0.25, 0, 0.1]], 5),
         ('skew-distance', skew, [[0.25, 0, 0], [0.25, 0.1, 0], [0.25, 0, 0.05]], 2.5),
-        # Cutoff 0 is the automatic first shell (crysta ADR-0074 A5): every corner image
+        # Cutoff 0 is the automatic first shell: every corner image
         # within 1.3 times the nearest one. These sites make that shell a solid reaching
         # beyond the adjacent cells.
         ('orthogonal-bonds', orthogonal, [[0.25, 0.25, 0], [0.25, 0, 0.25], [0.25, 0.75, 0]], 0),
