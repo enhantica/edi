@@ -293,7 +293,7 @@ std::pair<double, double> measured_data(const Maud& maud, std::size_t datafile, 
             sigmas.push_back(std::sqrt(std::max(counts.back(), 1.)));
         }
     }
-    const double first = angles.front(), last = angles.back();
+    const double first = maud.number(x->front()), last = maud.number(x->back());
     PdDataBase observations;
     observations.two_theta = std::move(angles);
     observations.intensity_meas = std::move(counts);

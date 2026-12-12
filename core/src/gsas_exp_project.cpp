@@ -143,7 +143,7 @@ Structure structure_model(const Exp& exp, int p, bool keep_charge) {
     const int count = exp.whole(exp.at(key + "   NATOM", where), 0, 5);
     if (count < 1 || count > 999) exp.file.fail(where + " holds " + std::to_string(count) + " atoms; 1 to 999 are read", 0);
     for (int n = 1; n <= count; ++n) {
-        char number[8];
+        char number[16];
         std::snprintf(number, sizeof number, "%3d", n);
         const Record& a = exp.at(key + "  AT" + number + "A", where);
         const Record& b = exp.at(key + "  AT" + number + "B", where);
