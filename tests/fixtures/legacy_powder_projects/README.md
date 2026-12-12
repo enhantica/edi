@@ -37,6 +37,13 @@ observations are hand-written. The syntax follows MAUD's object markers,
 `Parameter.writeParameter` and `DiffrDataFile`. The latter writes inverse standard
 uncertainties under the intensity sigma tag.
 
+`maud/one.txt` and `maud/two.txt` list the values read by MAUD 2.99997.
+`MaudListing.java` reads each project with MAUD's own classes and prints the
+structure, parameter flags, relation, radiation lines and measured profile.
+Compile it with the MAUD release's JDK and its non-hidden JAR files in the
+classpath, then run `MaudListing /path/to/one.par` from the MAUD directory.
+Strip the `MODEL|` prefix and keep those lines in the listing.
+
 ## TOPAS
 
 The hand-written INP models follow Coelho's
@@ -56,6 +63,5 @@ values and cell flags, and the `.m90` supplies the observations and radiation
 metadata. The Cookbook documents multiphase powder jobs. A licensed multiphase
 Jana2020 export and matching listing are still needed to check that case.
 
-The hand-written material is under this repository's licence. For MAUD, TOPAS and
-Jana, the expected values come from the inputs and documented conventions.
-Same-model listings from those three programs are still needed.
+The hand-written material is under this repository's licence. For TOPAS and Jana, the expected values come from the inputs and documented conventions.
+Same-model listings from those two programs are still needed.

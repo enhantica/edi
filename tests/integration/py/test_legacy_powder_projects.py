@@ -59,6 +59,43 @@ def _phases(project, expected):
     )
 
 
+def _maud_rows(stem, kind):
+    with (FIXTURES / 'maud' / f'{stem}.txt').open(encoding='ascii') as listing:
+        return [row[1:] for row in csv.reader(listing, delimiter='|') if row[0] == kind]
+
+
+def _assert_maud_listing(project, stem, count):
+    phases = _phases(project, count)
+    for phase, (_, group, *cell) in zip(phases, _maud_rows(stem, 'phase'), strict=True):
+        names = ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_gamma')
+        assert [getattr(phase.cell, name).value for name in names] == pytest.approx(
+            list(map(float, cell))
+        ), 'Each MAUD phase must retain the cell read by MAUD.'
+        assert _normalized_group(phase.space_group.name_h_m) == _normalized_group(group), (
+            'Each imported phase must retain its MAUD space-group setting.'
+        )
+    for phase, (_, label, *values) in zip(phases, _maud_rows(stem, 'atom'), strict=True):
+        assert len(phase.atom_sites) == 1, (
+            'Each MAUD test phase has one site in the program listing.'
+        )
+        site = phase.atom_sites[label]
+        x, y, z, occ, uiso_b = map(float, values[:5])
+        assert (site.fract_x.value, site.fract_y.value, site.fract_z.value) == pytest.approx((
+            x,
+            y,
+            z,
+        )), 'A MAUD site must preserve the coordinates reported by the program.'
+        assert site.occupancy.value == pytest.approx(occ), (
+            'A MAUD site must retain its listed chemical occupancy.'
+        )
+        assert _uiso(site) == pytest.approx(uiso_b / (8 * math.pi**2)), (
+            'A MAUD site must retain its listed isotropic displacement in equivalent units.'
+        )
+        assert (site.fract_x.free, site.fract_y.free, site.fract_z.free) == tuple(
+            flag == 'true' for flag in values[5:8]
+        ), 'A MAUD site must retain the coordinate flags reported by the program.'
+
+
 def _assert_gsas_listing(project, stem, count):
     phases = _phases(project, count)
     listing = (FIXTURES / 'gsas' / f'{stem}.txt').read_text(encoding='ascii').splitlines()
@@ -117,6 +154,11 @@ def test_legacy_powder_project_values_and_measured_rows(program, tmp_path):
     (phase,) = _phases(project, 1)
     if program == 'gsas':
         _assert_gsas_listing(project, 'one', 1)
+    elif program == 'maud':
+        _assert_maud_listing(project, 'one', 1)
+        assert phase.cell.length_a.free and not phase.cell.length_b.free, (
+            'The MAUD cell must retain its explicitly free and fixed lengths.'
+        )
     else:
         assert phase.cell.length_a.value == pytest.approx(5.4) and phase.cell.length_a.free, (
             'Import must keep the free lattice length given for the powder structure.'
@@ -143,9 +185,15 @@ def test_legacy_powder_project_values_and_measured_rows(program, tmp_path):
     reopened = edi.Project.load(saved)
     data = reopened.experiments[0].data
     actual = np.column_stack((data.axis(), data.intensity_meas, data.intensity_meas_su))
+    observations = OBSERVATIONS
+    if program == 'maud':
+        observations = [
+            (float(position), float(count), 1 / float(weight))
+            for position, count, weight in _maud_rows('one', 'point')
+        ]
     np.testing.assert_allclose(
         actual,
-        OBSERVATIONS,
+        observations,
         rtol=2e-7,
         atol=1e-8,
         err_msg='Native reopen must keep the measured positions, counts and uncertainties.',
@@ -197,19 +245,16 @@ def test_legacy_powder_project_preserves_the_constraint(
     project = edi.Project.load(source)
     if program == 'gsas':
         _assert_gsas_listing(project, stem, 2)
+    if program == 'maud':
+        _assert_maud_listing(project, stem, 2)
+        ((_, _, _, multiplier),) = _maud_rows(stem, 'Biso-tie')
+        ratio = float(multiplier)
     first, second = _constraint_sites(project, program)
     if program in {'maud', 'jana'}:
         assert first.adp_type == second.adp_type, (
             'The linked isotropic displacement parameters must use the same representation.'
         )
-        if program == 'maud':
-            assert _uiso(first) == pytest.approx(0.24 / (8 * math.pi**2)), (
-                'The MAUD tie must start at its listed first displacement.'
-            )
-            assert _uiso(second) == pytest.approx(0.58 / (8 * math.pi**2)), (
-                'The MAUD tie must keep the nonzero affine offset at import.'
-            )
-        else:
+        if program == 'jana':
             assert _uiso(first) == _uiso(second) == pytest.approx(0.013), (
                 'The Jana restriction must preserve the listed shared Uiso.'
             )
@@ -230,7 +275,11 @@ def test_legacy_powder_project_keeps_instrument_values(program):
         instrument.setup_wavelength_2.value,
         instrument.setup_wavelength_2_to_1_ratio.value,
     )
-    assert actual == pytest.approx(INSTRUMENTS[program]), (
+    expected = INSTRUMENTS[program]
+    if program == 'maud':
+        (w1, i1), (w2, i2) = [tuple(map(float, row)) for row in _maud_rows('one', 'line')]
+        expected = (w1, w2, i2 / i1)
+    assert actual == pytest.approx(expected), (
         'The imported experiment must retain both line wavelengths and their intensity ratio.'
     )
     if program == 'topas':

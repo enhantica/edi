@@ -1,6 +1,7 @@
 data_global
 _audit_creation_method 'Maud version 2.996'
 _maud_analysis_name 'Two line powder'
+_maud_store_spectra_with_analysis true
 _pd_spec_description 'Two line powder'
 data_sample
 _pd_spec_description 'Two line powder'
@@ -182,7 +183,8 @@ _cell_angle_beta 92
 _cell_angle_gamma 95
 _riet_par_phase_scale_factor 0.6
 #subordinateObject_Atomic Structure
-_atom_site_label ?
+_riet_structure_model 'Atomic Structure'
+_riet_structure_use_U_dimensionless false
 #subordinateObject_Si1
 _atom_site_label 'Si1'
 _atom_site_type_symbol dummy
