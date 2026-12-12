@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Every fittable parameter has the owner's three names in app/data/parameter_names.tsv (ADR-0139).
+"""Every fittable parameter has the owner's three names (app/data/parameter_names.tsv, ADR-0139).
 
-Refused: a fittable item of crysta's dictionary (`refinable: true`) with no row, a row for an item the
-dictionary does not have or that is not fittable, a row with an empty name, and a name carrying a
-program code (ABSCOR1, Eta0, SyCos ...). A row key is `category.name` or `category.name@variant`.
+Refused: a fittable item of crysta's dictionary (`refinable: true`) with no row, a row for an item
+the dictionary does not have or that is not fittable, a row with an empty name, and a name carrying
+a program code (ABSCOR1, Eta0, SyCos ...). A row key is `category.name` or `category.name@variant`.
 
     python tools/checks/parameter_names.py [--crysta <crysta source>]
 
@@ -29,8 +29,12 @@ CODES = re.compile(r'ABSCOR|\bEta\d|SyCos|SySin|\bDtt\d|\bZero\b|Extinc\b|\bEXTI
 
 def fittable(source: Path) -> set[str]:
     path = source / 'data/dictionary/parameters.tsv'
-    rows = (line for line in path.read_text(encoding='utf-8').splitlines() if not line.startswith('#'))
-    return {row['uid'] for row in csv.DictReader(rows, delimiter='\t') if row['refinable'] == 'true'}
+    rows = (
+        line for line in path.read_text(encoding='utf-8').splitlines() if not line.startswith('#')
+    )
+    return {
+        row['uid'] for row in csv.DictReader(rows, delimiter='\t') if row['refinable'] == 'true'
+    }
 
 
 def findings(source: Path, table: Path = TABLE) -> list[str]:
@@ -49,14 +53,20 @@ def findings(source: Path, table: Path = TABLE) -> list[str]:
         uid = row[0].split('@')[0]
         named.add(uid)
         if uid not in wanted:
-            found.append(f'{table.name}:{number}: {row[0]} is not a fittable item of the dictionary')
+            found.append(
+                f'{table.name}:{number}: {row[0]} is not a fittable item of the dictionary'
+            )
         for column, name in zip(COLUMNS[1:], row[1:], strict=True):
             if not name:
                 found.append(f'{table.name}:{number}: {row[0]} has no {column} name')
             elif CODES.search(name):
-                found.append(f'{table.name}:{number}: the {column} name of {row[0]} carries a program code: {name}')
-    for uid in sorted(wanted - named):
-        found.append(f'{table.name}: the fittable item {uid} has no row')
+                found.append(
+                    f'{table.name}:{number}: the {column} name of {row[0]} '
+                    f'carries a program code: {name}'
+                )
+    found += [
+        f'{table.name}: the fittable item {uid} has no row' for uid in sorted(wanted - named)
+    ]
     return found
 
 

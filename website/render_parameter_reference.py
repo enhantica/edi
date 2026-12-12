@@ -263,9 +263,15 @@ def explanation(item: dict) -> str:
 
 @functools.cache
 def owner_names() -> dict[str, list[str]]:
-    """The app's names of each fittable parameter, by uid: full, Analysis and sidebar (edi ADR-0139)."""
-    rows = (ROOT.parent / 'app/data/parameter_names.tsv').read_text(encoding='utf-8').splitlines()[1:]
-    return {row.split('\t')[0]: row.split('\t')[1:] for row in rows if row and '@' not in row.split('\t')[0]}
+    """Each fittable parameter's app names by uid: full, Analysis and sidebar (edi ADR-0139)."""
+    rows = (
+        (ROOT.parent / 'app/data/parameter_names.tsv').read_text(encoding='utf-8').splitlines()[1:]
+    )
+    return {
+        row.split('\t')[0]: row.split('\t')[1:]
+        for row in rows
+        if row and '@' not in row.split('\t')[0]
+    }
 
 
 def _gui_name(item: dict, lookup: dict, glyphs: dict, rules: list) -> str:
@@ -276,7 +282,7 @@ def _gui_name(item: dict, lookup: dict, glyphs: dict, rules: list) -> str:
     sidebar = ''
     named = owner_names().get(item['uid'])
     if named:
-        # The Analysis table's name, and the sidebar's title where it differs (the app's own names).
+        # The Analysis table's name, and the sidebar's title where it differs.
         table, title = (plain(text.replace('%1', item['label'])) for text in named[1:])
         label, sidebar = table, title if title != table else ''
     block_icon = (
