@@ -16,7 +16,7 @@ class DataCache : public QObject {
     /// The cache's size, "1.2 GB", as of the last refresh.
     Q_PROPERTY(QString size READ size NOTIFY sizeChanged)
     /// Nothing is cached: Clear has nothing to do.
-    Q_PROPERTY(bool empty READ empty NOTIFY sizeChanged)
+    Q_PROPERTY(bool empty READ empty NOTIFY emptyChanged)
 
    public:
     explicit DataCache(QObject* parent = nullptr);
@@ -29,6 +29,7 @@ class DataCache : public QObject {
 
    signals:
     void sizeChanged();
+    void emptyChanged();
 
    private:
     QString size_;

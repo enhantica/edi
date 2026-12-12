@@ -20,9 +20,11 @@ void DataCache::refresh() {
     const auto bytes = static_cast<qint64>(edi::online::cache_size());
     // A decimal point whatever the system's locale, as every number the app shows.
     const QString next = QLocale::c().formattedDataSize(bytes, 1, QLocale::DataSizeSIFormat);
-    if (next == size_ && bytes == bytes_) return;
-    size_ = next;
+    const bool wasEmpty = empty();
     bytes_ = bytes;
+    if (empty() != wasEmpty) emit emptyChanged();
+    if (next == size_) return;
+    size_ = next;
     emit sizeChanged();
 }
 
