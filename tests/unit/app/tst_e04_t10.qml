@@ -111,27 +111,27 @@ TestCase {
         return [
             {
                 tag: "colors-light",
-                appearance: false,
+                control: "structure.toolbar.colors",
                 dark: false,
-                entries: ["jmol", "vesta"]
+                entries: ["Jmol", "VESTA"]
             },
             {
                 tag: "colors-dark",
-                appearance: false,
+                control: "structure.toolbar.colors",
                 dark: true,
-                entries: ["jmol", "vesta"]
+                entries: ["Jmol", "VESTA"]
             },
             {
                 tag: "atom-view-light",
-                appearance: true,
+                control: "structure.toolbar.atomView",
                 dark: false,
-                entries: ["covalent", "vdw", "ionic", "adp"]
+                entries: ["Covalent radius", "Van der Waals radius", "Ionic radius", "Displacement"]
             },
             {
                 tag: "atom-view-dark",
-                appearance: true,
+                control: "structure.toolbar.atomView",
                 dark: true,
-                entries: ["covalent", "vdw", "ionic", "adp"]
+                entries: ["Covalent radius", "Van der Waals radius", "Ionic radius", "Displacement"]
             }
         ];
     }
@@ -139,11 +139,7 @@ TestCase {
         // I18 and D11's externally declared choices must be drawn, not only counted.
         EaStyle.Colors.theme = data.dark ? EaStyle.Colors.DarkTheme : EaStyle.Colors.LightTheme;
         open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
-        if (data.appearance) {
-            Ui.click(test, Probe, appWindow, "sideBar.tab.settings");
-            Ui.expandGroup(test, Probe, appWindow, "group.appearance");
-        }
-        const combo = data.appearance ? findChild(Ui.page(appWindow), "structure.appearance.atomView") : object("structure.toolbar.colors");
+        const combo = object(data.control);
         verify(combo !== null, " I18/D11 real selected page owns the popup control");
         Ui.scrollIntoView(combo);
         tryVerify(() => Ui.exposed(combo), 2000, " I18/D11 popup is opened by an exposed user control");

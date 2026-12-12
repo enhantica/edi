@@ -115,7 +115,7 @@ TestCase {
         verify(SettingsProof.beginAnimationClock(), "The public animation clock settles exposed caller layouts");
         group = factories[record.component].createObject(app.contentItem);
         verify(group !== null, "The sweep instantiates the original production caller " + record.path);
-        group.width = 400;
+        group.width = record.owner === "appearance" || record.owner === "polyhedra" ? app.width / 2 : 400;
         group.z = 1000;
         if (record.owner === "analysis")
             group.analysis = Session.project.analysis;
@@ -125,6 +125,7 @@ TestCase {
             group.collapsed = false;
         } else if (record.owner === "polyhedra") {
             group.options = Session.project.structureViewOptions;
+            group.options.polyhedra = true;
             group.collapsed = false;
         } else if (record.owner === "moments") {
             group.options = Session.project.structureViewOptions;

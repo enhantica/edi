@@ -227,20 +227,37 @@ TestCase {
     // A project opened from a group's row: the group stays open at that row and the sidebar where it was.
     function openFromRow(groupName, listName, index) {
         tab("sideBar.tab.basic").checked = true;
-        const group = find(groupName);
+        let group;
+        tryVerify(() => {
+            group = find(groupName);
+            return group && group.visible;
+        }, 5000, "The active Project sidebar exposes the group before opening a row");
         group.collapsed = false;
-        const list = find(listName);
-        tryVerify(() => list.count > 1, 10000);
+        let list;
+        tryVerify(() => {
+            list = find(listName);
+            return list && typeof list.itemAtIndex === "function" && list.count > index;
+        }, 10000, "The visible group loads the live project list");
         list.positionViewAtIndex(index, ListView.Contain);
-        tryVerify(() => list.itemAtIndex(index) !== null, 5000);
+        tryVerify(() => list.itemAtIndex(index) !== null, 5000, "The chosen row is materialized in the live project list");
         const area = rowClick(list.itemAtIndex(index));
         verify(area, `${listName} row ${index} opens on a click`);
         const before = Session.project;
         let flick = group.parent;
-        while (flick && flick.contentY === undefined)
+        while (flick && !(flick instanceof Flickable))
             flick = flick.parent;
-        verify(flick, `${groupName} scrolls in the sidebar`);
-        const scrolled = flick.contentY;
+        verify(flick && Number.isFinite(flick.contentY) && Number.isFinite(flick.contentHeight),
+               "The Project group belongs to the active sidebar's scroll viewport");
+        tryVerify(() => !group.folding && flick.height > 0 && Number.isFinite(flick.originY), 5000,
+                  "The group finishes opening in a laid-out sidebar");
+        if (groupName === "group.examples")
+            tryVerify(() => flick.contentHeight - flick.height > 1, 5000, "The open Examples group gives the Project sidebar room to scroll");
+        const origin = flick.originY;
+        const maxScroll = Math.max(0, flick.contentHeight - flick.height);
+        const requested = Math.min(24, maxScroll);
+        flick.contentY = origin + requested;
+        const scrolled = flick.contentY - origin;
+        fuzzyCompare(scrolled, requested, 0.5, "The sidebar has reached the requested position before opening the row");
         // A press makes the row current (TableRow) and the click opens the current row.
         list.currentIndex = index;
         area.clicked(null);
@@ -248,12 +265,20 @@ TestCase {
         wait(300);
         verify(!group.collapsed, `${groupName} stays open`);
         // The scroll stays where it was, or as near as the new project's content allows.
-        fuzzyCompare(flick.contentY, Math.min(scrolled, Math.max(0, flick.contentHeight - flick.height)), 0.5, "the sidebar keeps its scroll");
+        compare(find(groupName), group, "Project Main keeps the same visible group after opening a project");
+        const expected = Math.min(scrolled, Math.max(0, flick.contentHeight - flick.height));
+        fuzzyCompare(flick.contentY - flick.originY, expected, 0.5, "The active sidebar keeps its scroll offset");
         return list;
     }
     function test_j_an_example_keeps_its_group() {
-        const shown = openFromRow("group.examples", "examples.list", 1);
-        compare(shown.currentIndex, 1, "the row opened stays current");
+        const originalHeight = window.height;
+        window.height = 530;
+        try {
+            const shown = openFromRow("group.examples", "examples.list", 1);
+            compare(shown.currentIndex, 1, "The example opened stays current");
+        } finally {
+            window.height = originalHeight;
+        }
     }
     function test_k_a_recent_project_keeps_its_group() {
         verify(Session.openProject(y2o3), Session.lastError);
