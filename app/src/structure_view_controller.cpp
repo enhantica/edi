@@ -549,6 +549,7 @@ void StructureViewController::present() {
     emit hasBondsChanged();
     emit hasMomentsChanged();
     emit substitutedElementsChanged();
+    emit polyhedraCentresChanged();
     setCurrent(scene_.current && (report_ ? true : latestCurrent()));
     draw();
 }

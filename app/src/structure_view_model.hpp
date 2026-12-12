@@ -502,7 +502,7 @@ class StructureViewModel : public QObject {
     // The Bond settings table (crysta ADR-0074 addendum): one row per element pair, each {"element1", "element2",
     // "minDistance", "maxDistance", "enabled", "overridden", "automaticMin", "automaticMax"}. A row without a declared
     // rule shows the automatic range.
-    Q_PROPERTY(QVariantList bondPairs READ bondPairs NOTIFY bondsChanged)
+    Q_PROPERTY(QVariantList bondPairs READ bondPairs NOTIFY bondPairsChanged)
     // Imported rotational modes, read-only (decision record 2026-12-04: crysta has no rigid-unit model to fit them):
     // Each row carries the number, ISODISTORT label and amplitude text from the file.
     Q_PROPERTY(edi_app::RotationalModeListModel* rotationalModes READ rotationalModes CONSTANT)
@@ -616,6 +616,7 @@ class StructureViewModel : public QObject {
     void minBondDistanceChanged();
     void bondDistanceIncrementChanged();
     void bondsChanged();
+    void bondPairsChanged();
     void magneticGroupChanged();
     void magneticGroupRefusalChanged();
     void parentGroupChanged();

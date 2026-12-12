@@ -1486,6 +1486,7 @@ void StructureViewModel::setMinBondDistance(double distance) {
     }
     emit minBondDistanceChanged();
     emit bondsChanged();
+    emit bondPairsChanged();
 }
 
 void StructureViewModel::setBondDistanceIncrement(double increment) {
@@ -1494,6 +1495,7 @@ void StructureViewModel::setBondDistanceIncrement(double increment) {
     }
     emit bondDistanceIncrementChanged();
     emit bondsChanged();
+    emit bondPairsChanged();
 }
 
 QVariantList StructureViewModel::bondPairs() const {
@@ -1527,6 +1529,7 @@ void StructureViewModel::setBondRule(const QString& element1, const QString& ele
         editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, rule));
     }
     emit bondsChanged();
+    emit bondPairsChanged();
 }
 
 void StructureViewModel::resetBondRule(const QString& element1, const QString& element2) {
@@ -1535,6 +1538,7 @@ void StructureViewModel::resetBondRule(const QString& element1, const QString& e
         editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, std::nullopt));
     }
     emit bondsChanged();
+    emit bondPairsChanged();
 }
 
 QVariantList StructureViewModel::bonds() const {
@@ -1607,6 +1611,7 @@ void StructureViewModel::sync() {
     emit minBondDistanceChanged();
     emit bondDistanceIncrementChanged();
     emit bondsChanged();
+    emit bondPairsChanged();
     syncCalcMethod();
     const auto hidden = hidden_categories(structure_);
     categories_->setHidden(hidden);
