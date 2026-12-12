@@ -41,6 +41,7 @@ import contextlib
 import contextvars
 import ctypes
 import errno
+import hashlib
 import json
 import math
 import os
@@ -1329,7 +1330,8 @@ def _source_state(source: str) -> tuple:
         info = path.stat()
         state.append((str(path), os.path.realpath(path), info.st_size, info.st_mtime_ns))
     # A data file a document links (_data_source.path) is an input too, wherever it is; one that
-    # is gone is recorded as gone.
+    # is gone is recorded as gone. Outside the project no lock keeps it still, and a rewrite can
+    # keep its size and time, so its bytes are compared too.
     inside = {entry[1] for entry in state}
     for linked in sorted(_linked_data_files(root if root.is_dir() else root.parent, state)):
         real = os.path.realpath(linked)
@@ -1337,7 +1339,8 @@ def _source_state(source: str) -> tuple:
             continue
         try:
             info = Path(linked).stat()
-            state.append((linked, real, info.st_size, info.st_mtime_ns))
+            digest = hashlib.sha256(Path(linked).read_bytes()).hexdigest()
+            state.append((linked, real, info.st_size, (info.st_mtime_ns, digest)))
         except OSError:
             state.append((linked, real, -1, -1))
     return tuple(state)
