@@ -314,6 +314,25 @@ def test_a_fit_records_its_agreement_factors(banks: tuple[str, ...], tmp_path: P
         )
 
 
+def test_a_joint_fit_pools_a_bank_that_matches_exactly(tmp_path: Path) -> None:
+    # The flat bank equals the background's start, so its residual is zero, yet its observed
+    # intensity still belongs in the pooled Rwp's denominator.
+    root = tmp_path / 'exact'
+    root.mkdir()
+    observed = {'east': OBSERVED['east'], 'flat': (5, 5, 5, 5)}
+    runpy.run_path(str(FIXTURE))['_write_project'](root, observed)
+    _edi('fit', root, '--report', 'machine')
+    east = OBSERVED['east']
+    residual = [value - math.fsum(east) / 4 for value in east]
+    squares = math.fsum(value**2 for bank in observed.values() for value in bank)
+    rows = {row['experiment']: row for row in _rows(root, 'results_experiments.csv')}
+    assert float(rows['flat']['fit_result.chi_square']) == 0.0
+    (pooled,) = _rows(root, 'results.csv')
+    assert float(pooled['fit_result.r_wp']) == pytest.approx(
+        math.sqrt(math.fsum(value**2 for value in residual) / squares), rel=5e-6
+    )
+
+
 def test_independent_fits_leave_no_record_of_one_of_them(tmp_path: Path) -> None:
     root = _project(tmp_path / 'independent', ('east', 'west'), 'independent')
     structure = (root / 'structures/crystal.edi').read_text()

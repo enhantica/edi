@@ -14151,40 +14151,24 @@ std::optional<double> factor_over(std::size_t points, double value) {
 // each phase's), from what the fit returned — the same numbers the reports print — with the R factors and the
 // parameter correlations crysta computed. The status label is crysta's machine-record spelling; the profile function
 // is the peak type the experiments share (left out when they differ), the background edi's only one.
-// The fit's pooled Rwp and chi-square on the calculation it publishes (`quality`), each bank weighted as the fit
-// weighted it: by its joint weight over the point-weighted average weight (crysta PhaseSumResidual). Every bank at
-// weight one gives the plain pooled factors. Empty when the calculation holds no pattern of the project (a single
-// crystal), so the fit's own figures stay.
+// The fit's pooled Rwp and chi-square on the calculation it publishes (`quality`): crysta's pooled factors, each
+// bank's sums weighted as the fit weighted it (crysta PhaseSumResidual), so a bank that matches exactly still counts
+// its observed intensity. Empty when the calculation holds no pattern of the project (a single crystal), so the fit's
+// own figures stay.
 struct PublishedAgreement {
     double rwp = 0.0;
     double chi_square = 0.0;
     std::size_t n_points = 0;
 };
 std::optional<PublishedAgreement> published_agreement(const Project& project, const crysta::FitQuality& quality) {
-    std::vector<std::pair<const crysta::ProfileFactors*, double>> banks;
+    std::size_t banks = 0;
     for (const crysta::ProfileFactors& bank : quality.experiments) {
         for (const auto& experiment : project.experiments) {
-            if (experiment->name == bank.experiment && bank.n_points > 0) banks.emplace_back(&bank, experiment->dataset_weight);
+            if (experiment->name == bank.experiment && bank.n_points > 0) ++banks;
         }
     }
-    if (banks.empty() || banks.size() != quality.experiments.size()) return std::nullopt;
-    double weighted = 0.0;
-    double points = 0.0;
-    for (const auto& [bank, weight] : banks) {
-        weighted += weight * static_cast<double>(bank->n_points);
-        points += static_cast<double>(bank->n_points);
-    }
-    const double average = banks.size() > 1 && points > 0.0 ? weighted / points : banks.front().second;
-    PublishedAgreement agreement;
-    double observed = 0.0;  // sum of w yo^2, weighted as chi-square is
-    for (const auto& [bank, weight] : banks) {
-        const double relative = average > 0.0 && banks.size() > 1 ? weight / average : 1.0;
-        agreement.chi_square += relative * bank->chi_square;
-        if (bank->rwp > 0.0) observed += relative * bank->chi_square / (bank->rwp * bank->rwp);
-        agreement.n_points += bank->n_points;
-    }
-    agreement.rwp = observed > 0.0 ? std::sqrt(agreement.chi_square / observed) : 0.0;
-    return agreement;
+    if (banks == 0 || banks != quality.experiments.size()) return std::nullopt;
+    return PublishedAgreement{quality.pooled.rwp, quality.pooled.chi_square, quality.pooled.n_points};
 }
 
 void record_fit_result(Project& project, FitResultBase& outcome, std::size_t considered,
