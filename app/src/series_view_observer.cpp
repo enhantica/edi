@@ -13,6 +13,7 @@
 #include <QQmlListReference>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSequentialIterable>
 #include <QSet>
 #include <QVariant>
 #include <algorithm>
@@ -750,9 +751,15 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
         } else if (view.type == QLatin1String("CorrelationChart")) {
             const auto* model = qobject_cast<CorrelationViewModel*>(boundObject(*view.item, "correlations"));
             // A QML `var` holds the model's list as a JavaScript array.
-            const auto plain = [](const QVariant& value) {
-                return value.metaType() == QMetaType::fromType<QJSValue>() ? value.value<QJSValue>().toVariant().toList() :
-                                                                             value.toList();
+            // The model's typed lists and the QML array are compared element by element.
+            const auto plain = [](const QVariant& given) {
+                const QVariant value =
+                    given.metaType() == QMetaType::fromType<QJSValue>() ? given.value<QJSValue>().toVariant() : given;
+                QVariantList items;
+                if (value.canConvert<QSequentialIterable>()) {
+                    for (const QVariant& item : value.value<QSequentialIterable>()) items.append(item.toString());
+                }
+                return items;
             };
             settled = model && plain(view.item->property("values")) == plain(model->property("values")) &&
                       plain(view.item->property("labels")) == plain(model->property("labels"));
