@@ -89,6 +89,21 @@ TEST_CASE("A cubic perovskite draws BO6 octahedra and leaves the A site as spher
     }
 }
 
+TEST_CASE("Olivine Co2SiO4 draws CoO6 octahedra and SiO4 tetrahedra by default") {
+    const auto drawn = centres(load(kRoot / "tests/fixtures/magnetic_pnma/magnetic.edi"), {});
+    const std::set<std::string> expected{"Co", "Si"};
+    CHECK_MESSAGE(elements(drawn) == expected,
+                  "Olivine's default polyhedra are its CoO6 octahedra and SiO4 tetrahedra");
+    if (drawn.count("Co")) {
+        CHECK_MESSAGE(drawn.at("Co") == std::set<std::size_t>{6},
+                      "Both Co sites are octahedra of six O");
+    }
+    if (drawn.count("Si")) {
+        CHECK_MESSAGE(drawn.at("Si") == std::set<std::size_t>{4},
+                      "Every Si polyhedron is a tetrahedron of four O");
+    }
+}
+
 TEST_CASE("With no four- to six-coordinated cation the lowest-coordinated cation is the centre") {
     const auto drawn = centres(fixture("caf2.edi"), {});
     CHECK_MESSAGE(elements(drawn) == std::set<std::string>{"Ca"},
