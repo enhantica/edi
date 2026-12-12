@@ -913,7 +913,7 @@ Rectangle {
                         font.styleName: resolvedIcon.style
                         text: resolvedIcon.text
                         font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-                        color: voiceButton.listening ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : voiceButton.foregroundColor()
+                        color: voiceButton.listening ? EaStyle.Colors.textOnFill : voiceButton.foregroundColor()
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         Accessible.ignored: true
@@ -978,7 +978,7 @@ Rectangle {
                     font.styleName: resolvedIcon.style
                     text: resolvedIcon.text
                     font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-                    color: stopButton.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : stopButton.foregroundColor()
+                    color: stopButton.enabled ? EaStyle.Colors.textOnFill : stopButton.foregroundColor()
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
@@ -1015,7 +1015,7 @@ Rectangle {
                     font.styleName: resolvedIcon.style
                     text: resolvedIcon.text
                     font.pixelSize: EaStyle.Sizes.smallIconPixelSize
-                    color: sendButton.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : sendButton.foregroundColor()
+                    color: sendButton.enabled ? EaStyle.Colors.textOnFill : sendButton.foregroundColor()
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }

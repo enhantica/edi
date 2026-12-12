@@ -26,6 +26,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(row-buttons)
     fi
+    # Text takes its colour from the text roles of EaStyle.Colors (ADR-0140).
+    if ! python3 tools/checks/text_colours.py --self-test || ! python3 tools/checks/text_colours.py; then
+        status=1
+        failed+=(text-colours)
+    fi
     with=(python3)
     python3 -c 'import yaml' 2>/dev/null || with=(pixi run python)
     if ! "${with[@]}" tools/ci/source_publishers.py; then

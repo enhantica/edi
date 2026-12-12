@@ -128,10 +128,10 @@ EaComponents.ListViewParameter {
             Qt.callLater(refit);
     }
     onTextChanged: ApplicationInfo.editorTextChanged()
-    // A free value is in the status bar's green, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
+    // A free value is in the fitted text role, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
     // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
     // ADR-0116; the owner, 2026-12-08).
-    color: !enabled && muteDisabledValue ? EaStyle.Colors.themeForegroundMinor : warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+    color: !enabled && muteDisabledValue ? EaStyle.Colors.textDisabled : warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !enabled ? EaStyle.Colors.textDisabled : readOnly ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
 
     // The badge after a constrained or shared value: a glyph after the idle text (ValueBadge).
     readonly property ValueBadge valueBadge: ValueBadge {

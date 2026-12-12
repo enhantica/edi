@@ -741,7 +741,7 @@ Popup {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: authCancel.text
                                     font: authCancel.font
-                                    color: panel.assistant.state === "connecting" && authCancel.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : authCancel.foregroundColor()
+                                    color: panel.assistant.state === "connecting" && authCancel.enabled ? EaStyle.Colors.textOnFill : authCancel.foregroundColor()
                                 }
                             }
                             onClicked: panel.assistant.cancel()

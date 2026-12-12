@@ -122,7 +122,7 @@ endfunction()
 edi_gui_base_module(edi_gui_style EasyApplication.Gui.Style Gui/Style
     SINGLETONS Colors Fonts Sizes Times
     SCRIPTS IconGlyphs
-    REPLACED Fonts Sizes IconGlyphs)
+    REPLACED Colors Fonts Sizes IconGlyphs)
 edi_gui_base_module(edi_gui_globals EasyApplication.Gui.Globals Gui/Globals
     SINGLETONS Vars)
 # Left out of Logic: Plotting.js, used only by the base's Charts, which edi does not build.
@@ -140,7 +140,8 @@ edi_gui_base_module(edi_gui_elements EasyApplication.Gui.Elements Gui/Elements
           MenuItem ParamComboBox Parameter ParamTextField RadioButton RemotePointer RunningLabel
           ScrollBar ScrollIndicator SideBarButton Slider SliderHandle SpinBox StatusBar
           StatusBarItem TabBar TabButton TextArea TextField TextInput ToolButton ToolTip ToolTipShadow
-    REPLACED AppBarTabButton Button CheckBox CheckIndicator ComboBox DialogButtonBox GroupBox MenuItem ParamTextField SideBarButton
+    REPLACED AppBarTabButton Button CheckBox CheckIndicator ComboBox DialogButtonBox GroupBox MenuItem ParamComboBox ParamTextField
+             SideBarButton
              Slider TabButton TextInput ToolButton ToolTip)
 # Left out of Components: BasicReport (QtWebEngine), GuideWindow and GuideWindowContainer (they need a
 # host `Gui.Globals` module), JsonListModel (the dict/JSON model edi does not use).

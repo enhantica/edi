@@ -9,9 +9,10 @@ QtObject {
     property bool light: false
 
     readonly property bool isDarkPalette: !light && EaStyle.Colors.isDarkPalette
-    readonly property color themeForeground: light ? "#333" : EaStyle.Colors.themeForeground
-    readonly property color themeForegroundMinor: light ? "#aaa" : EaStyle.Colors.themeForegroundMinor
-    readonly property color themeForegroundDisabled: light ? "#bbb" : EaStyle.Colors.themeForegroundDisabled
+    // Text from the app's text roles, their light values for print (ADR-0140).
+    readonly property color themeForeground: light ? EaStyle.Colors.lightText.primary : EaStyle.Colors.textPrimary
+    readonly property color themeForegroundMinor: light ? EaStyle.Colors.lightText.secondary : EaStyle.Colors.textSecondary
+    readonly property color themeForegroundDisabled: light ? EaStyle.Colors.lightText.disabled : EaStyle.Colors.textDisabled
     readonly property color appBorder: light ? "#ddd" : EaStyle.Colors.appBorder
     readonly property color mainContentBackgroundHalfTransparent: light ? "#E6ffffff" : EaStyle.Colors.mainContentBackgroundHalfTransparent
     readonly property color chartBackground: light ? "#fff" : EaStyle.Colors.chartBackground
@@ -20,7 +21,7 @@ QtObject {
     readonly property color chartLabels: light ? "#333" : EaStyle.Colors.chartLabels
     readonly property color blue: light ? "#39abdf" : EaStyle.Colors.blue
     readonly property color red: light ? "#FF5722" : EaStyle.Colors.red
-    readonly property color green: light ? "#7aaa42" : EaStyle.Colors.green
+    readonly property color green: light ? EaStyle.Colors.lightText.fitted : EaStyle.Colors.green
     readonly property color grey: light ? "#666" : EaStyle.Colors.grey
     // a, b and c in red, green and blue, as crystallography draws them (the owner, 2026-11-16), lighter on dark: the
     // structure view's axes.

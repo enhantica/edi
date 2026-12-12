@@ -1,0 +1,51 @@
+# 0140. Text roles
+
+- **Status:** Accepted
+- **Date:** 2026-12-12
+- **Implementation:** ✅ Implemented
+- **Priority:** Medium
+- **Forward constraint (binding on new features):** a text takes its colour from a text role of `EaStyle.Colors`;
+  `tools/checks/text_colours.py` (run by `pixi run lint`) refuses a colour literal for text in `app/qml`.
+
+## Context
+
+Text colours were set per component from a few theme tokens and some literals, so the same kind of text had different
+greys on different pages, and field titles, units and read-only values were too faint to read. The owner compared four
+proposals on the app's own pages and chose option D on 2026-12-11.
+
+## Decision
+
+1. **One set of roles.** `EaStyle.Colors` has the roles, one value per theme, each with its light and dark values
+   side by side (`lightText`, `darkText`) so a figure drawn for print takes the light ones in any theme:
+
+   | role | light | dark | size |
+   |---|---|---|---|
+   | primary and editable value | `#1a1a1a` | `#f2f2f2` | 14 px |
+   | read-only value (a selector that cannot be written, Min, Max) | `#555555` | `#cccccc` | 14 px |
+   | field title, units, placeholder | `#858585` | `#8f8f8f` | 13 px |
+   | s.u. and hints | `#696969` | `#b1b1b1` | 13 px |
+   | status bar labels | `#696969` | `#b1b1b1` | 14 px |
+   | disabled | `#c4c4c4` | `#5a5a5a` | |
+   | fitted value (the one green) | `#4a7a1c` | `#c5e1a5` | |
+   | link | `#0073ad` | `#4ec1ef` | |
+   | text on a strong colour, on the accent, on a filled button | `#f5f5f5`, white, white | `#f5f5f5`, white, black | |
+
+   The base's own text tokens (`themeForeground`, `themeForegroundMinor`, `themeForegroundDisabled`,
+   `statusBarTextForeground`, `link`, `green`) are bound to the roles, so every component of the base follows them.
+2. **Built in edi.** `Colors.qml` and `ParamComboBox.qml` join the base's files edi builds in their place
+   ([ADR-0015](0015-edi-app-stack.md)); `AppColors` and `FigureColors` take their text colours from the roles.
+3. **A check.** `tools/checks/text_colours.py` refuses a colour literal given to a Text's, Label's or text field's
+   colour, or to a colour property named as a foreground, anywhere in `app/qml` except `Colors.qml`.
+
+## Consequences
+
+- Each kind of text has one colour and size in each theme, and changing one is one line.
+- Chart colours are not text roles and are unchanged.
+- The base's Colors file is now edi's; a later base change to it is merged by hand.
+
+## Alternatives considered
+
+| Alternative | Verdict (why rejected / deferred) |
+|---|---|
+| The roles in gui-components' own branch, with a pin move | Deferred: edi already builds a few of the base's style files in their place, and the roles need no change in the base's other files |
+| Options A to C | Rejected by the owner: D keeps C's colours with the receding texts a size smaller |

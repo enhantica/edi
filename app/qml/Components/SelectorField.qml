@@ -75,6 +75,8 @@ EaElements.ParamComboBox {
     elide: Text.ElideRight
     valueRole: "token"
     enabled: writable && options !== null && options.count > 0
+    // A selector that cannot be written (Facility, Instrument) shows its choice as a read-only value, not as disabled.
+    foregroundColor: !writable && options !== null && options.count > 0 ? EaStyle.Colors.textReadOnly : _foregroundColor()
     currentIndex: options && options.revision >= 0 ? options.indexOf(token) : -1
     // Why the selector is disabled and what enables it, shown instead of its help while it is.
     property string disabledReason: ""

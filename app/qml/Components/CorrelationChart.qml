@@ -370,7 +370,7 @@ Item {
                     EaElements.Label {
                         anchors.centerIn: parent
                         visible: !isNaN(parent.value) && area.cell >= chart.em * 2.6
-                        color: Math.abs(parent.value) >= 0.5 ? "#f5f5f5" : EaStyle.Colors.chartLabels
+                        color: Math.abs(parent.value) >= 0.5 ? EaStyle.Colors.textOnColour : EaStyle.Colors.chartLabels
                         text: isNaN(parent.value) ? "" : Session.display("fit_parameter_correlation.correlation", parent.value)
                     }
                 }
