@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-12T05:27:37Z
+# measured_utc = 2026-12-12T05:34:30Z
 #
+# Recorded from: tests-seq70/interruption.log on edi daed2fcb5 and crysta 375eebde (interrupted folder Save)
 # Recorded from: tests-seq69/final.log on edi daed2fcb5 and crysta 375eebde (15 project lock nodes)
 # Recorded from: tests-seq66/exact.log on edi 55b586c88 and crysta 464bebe2
 # Recorded from: tests-seq66/prebuilt.log (scoped product publication replay)
@@ -104,12 +105,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316023
+# inventory_python = 316025
 # inventory_cpp = 71
 # inventory_measured = 222416
-# inventory_unmeasured = 93678
+# inventory_unmeasured = 93680
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119955
+# inventory_pr_python = 119957
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -303688,6 +303689,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py
 0.393	tests/system/py/test_native_command_publication.py::test_installed_fit_publishes_only_after_scan_and_keeps_late_rival[source]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_installed_fit_refuses_output_inside_its_source[aliased]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_installed_fit_refuses_output_inside_its_source[direct]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_interrupted_folder_save_keeps_the_complete_earlier_project[load]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_interrupted_folder_save_keeps_the_complete_earlier_project[retry]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_overlapping_archive_save_and_save_as_use_private_drafts[h5]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_overlapping_archive_save_and_save_as_use_private_drafts[zip]
 0.400	tests/system/py/test_native_command_publication.py::test_project_operations_during_calc_keep_a_complete_generation[reopen]
@@ -316374,7 +316377,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 15.301	tests/system/py/test_load_project_native_controls.py
 # module-cost: 1.504	tests/system/py/test_magnetic_token_consumer_inventory.py
 # module-cost: 24.655	tests/system/py/test_maintenance_update_macos.py
-# module-cost: 0.266	tests/system/py/test_native_command_publication.py
+# module-cost: 0.110	tests/system/py/test_native_command_publication.py
 # module-cost: 28.190	tests/system/py/test_onboarding_extra_tables.py
 # module-cost: 1.011	tests/system/py/test_online_collection.py
 # module-cost: 2.041	tests/system/py/test_online_file_loading.py

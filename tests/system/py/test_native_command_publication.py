@@ -304,20 +304,18 @@ def test_in_place_calc_draft_paths_belong_to_one_run(
 
 
 @contextmanager
-def park_project_writer(source, writer, command_fault, *, linked=False):
+def park_before_move(arguments, destination, command_fault, **witness):
     ready, ready_write = os.pipe()
     resume, resume_write = os.pipe()
-    arguments = calc_command(writer, source)
     environment = {
         **os.environ,
         'OMP_NUM_THREADS': '1',
         **command_fault,
-        'EDI_COMMAND_PUBLICATION_PAUSE_AT': str(source / 'experiments/east.edi'),
+        **witness,
+        'EDI_COMMAND_PUBLICATION_PAUSE_AT': str(destination),
         'EDI_COMMAND_PUBLICATION_READY_FD': str(ready_write),
         'EDI_COMMAND_PUBLICATION_RESUME_FD': str(resume),
     }
-    if linked:
-        environment['EDI_COMMAND_PUBLICATION_PAUSE_LINK_FOLDER'] = str(source / 'experiments')
     with (
         os.fdopen(ready, 'rb') as signal,
         os.fdopen(ready_write, 'wb') as signal_child,
@@ -336,13 +334,64 @@ def park_project_writer(source, writer, command_fault, *, linked=False):
             signal_child.close()
             release_child.close()
             assert receive_token(signal.fileno(), b'w'), (
-                'The calc must reach the native document write before the competing operation'
+                f'The writer must reach native placement at {destination} before the follow-up'
             )
             yield process, release
         finally:
             release.close()
             if process.returncode is None:
                 finish(process)
+
+
+def park_project_writer(source, writer, command_fault, *, linked=False):
+    experiments = source / 'experiments'
+    witness = {'EDI_COMMAND_PUBLICATION_PAUSE_LINK_FOLDER': str(experiments)} if linked else {}
+    return park_before_move(
+        calc_command(writer, source), experiments / 'east.edi', command_fault, **witness
+    )
+
+
+@pytest.mark.parametrize('follow_up', ['retry', 'load'])
+def test_interrupted_folder_save_keeps_the_complete_earlier_project(
+    tmp_path, command_fault, follow_up
+):
+    source = powder_for_both_engines(tmp_path, ('east', 'west'))
+    monitor = source / 'analysis/beam-monitor.txt'
+    monitor.write_bytes(b'beam monitor counts: 28 31 27\n')
+    still_open = edi.Project.load(source)
+    still_open.save()
+    assert monitor.is_file(), 'An ordinary Save carries the authored beam monitor file forward'
+    before = _snapshot(source)
+    worker = Path(command_publication.__file__).with_name('save_worker.py')
+    args = [sys.executable, worker, 'edi', 'save', source]
+
+    with park_before_move(args, source, command_fault) as (writer, _):
+        assert not source.exists(), 'Stop the folder Save after it moves its earlier tree aside'
+        assert any(_snapshot(path) == before for path in tmp_path.iterdir() if path.is_dir()), (
+            'At the interruption the complete original project must exist beside its public path'
+        )
+        writer.kill()
+        finish(writer)
+
+    if follow_up == 'retry':
+        still_open.metadata.name = 'Saved again after interruption'
+        still_open.save()
+        project = edi.Project.load(source)
+        assert project.name == 'Saved again after interruption', (
+            'Retrying from the still-open project must commit its intended metadata change'
+        )
+        after = _snapshot(source)
+        assert {k: v for k, v in after.items() if k != Path('project.edi')} == {
+            k: v for k, v in before.items() if k != Path('project.edi')
+        }, 'Retrying Save must carry forward every earlier member outside the edited metadata'
+    else:
+        project = edi.Project.load(source)
+        assert _snapshot(source) == before, (
+            'Loading the original path after interruption must recover the earlier project bytes'
+        )
+    assert project.experiments.names == ['east', 'west'], (
+        'The recovered project must reopen with both authored experiments'
+    )
 
 
 def compete_with_calc(source, output, operation, command_fault):
