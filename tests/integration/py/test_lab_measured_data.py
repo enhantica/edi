@@ -333,11 +333,9 @@ def test_rasx_data_parts_are_datasets_in_numeric_order(tmp_path):
     # Written as Data0, Data10, Data2: the text order; the numeric order is 0, 2, 10.
     loaded = datasets(write(tmp_path, 'many.rasx', rasx(scans, numbers=[0, 10, 2])))
     assert len(loaded) == 3, 'Each Data part is one dataset'
-    assert [rows(item) for item in loaded] == [
-        pytest.approx(((10, 1, 1),)),
-        pytest.approx(((20, 4, 2),)),
-        pytest.approx(((30, 9, 3),)),
-    ], 'The Data parts are read in the numeric order of their number'
+    # The Data parts are read in the numeric order of their number.
+    for item, expected in zip(loaded, (((10, 1, 1),), ((20, 4, 2),), ((30, 9, 3),)), strict=True):
+        assert_rows(rows(item), expected)
 
 
 def test_rasx_missing_its_profile_is_refused(tmp_path):
@@ -369,6 +367,8 @@ def test_stoe_raw_is_recognised_by_its_contents(tmp_path, name):
     loaded = experiment(write(tmp_path, name, stoe_raw(10.0, 0.25, STOE_COUNTS)))
     # 128 points from 10 in steps of 0.25, ending at 41.75.
     assert_rows(rows(loaded), stoe_rows())
+    # The readers' wavelength place is unconfirmed (a real file gives no anode's lines there).
+    assert not wavelengths(loaded)[0], 'A STOE file sets no wavelength; the user gives it'
 
 
 def test_stoe_raw_of_another_version_names_it(tmp_path):
@@ -454,8 +454,8 @@ def test_lab_data_are_copied_into_the_project(tmp_path, kind):
     file = write(tmp_path, f'source.{kind}', contents)
     project = edi.Project(name='lab')
     project.structures.add(edi.StructureFactory.from_cif_path(STRUCTURE))
-    if setup is NEUTRON:
-        # An ILL file holds no wavelength; the user gives the instrument's (D2B's 1.594 A here).
+    if kind in {'raw', 'dat'}:
+        # STOE and ILL files give no wavelength edi can confirm; the user gives the instrument's.
         measured = edi.ExperimentFactory.from_data_path(name='lab', data_path=file, **setup)
         measured.instrument.setup_wavelength.value = 1.594
         project.experiments.add(measured)
