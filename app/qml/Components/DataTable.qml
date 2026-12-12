@@ -367,7 +367,7 @@ EaComponents.ListView {
     // A table of values the user does not edit (calculated, or read from a file): its rows take no hover tint and its
     // value cells (CellLabel, NumberLabel) the grey of a cell shown, not edited, so editable tables stand out.
     property bool readOnly: false
-    // On the Info tab, which shows values at full contrast (ADR-0118 point 4): a read-only table there is not greyed.
+    // On the Info tab, whose values are all read-only text (ADR-0140): its rows take the read-only role.
     property bool infoValues: false
     function placeInfo() {
         infoValues = ApplicationInfo.sidebarInInfoTab(table);

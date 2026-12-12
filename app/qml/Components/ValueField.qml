@@ -67,7 +67,7 @@ EaElements.ParamTextField {
         id: toolTipHover
     }
 
-    // On Info a read-only value is text at full contrast, selectable and copyable, in the same box as an editable value,
+    // On Info a read-only value is text in the read-only role, selectable and copyable, in the same box as an editable value,
     // without a cursor (edi ADR-0118; the owner, 2026-12-08). Read after the field is placed (its group's tab is parented
     // last), and again if it moves.
     property bool infoValue: false
@@ -79,7 +79,7 @@ EaElements.ParamTextField {
     // A value the program derived, not one the file states (a table's symbol for one the file leaves out): read-only, and
     // still text to select and copy.
     property bool derived: false
-    readonly property color valueColor: derived ? EaStyle.Colors.textReadOnly : EaStyle.Colors.textEditable
+    readonly property color valueColor: derived || infoValue ? EaStyle.Colors.textReadOnly : EaStyle.Colors.textEditable
     Binding {
         target: field
         property: "color"

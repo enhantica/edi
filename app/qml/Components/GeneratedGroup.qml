@@ -251,7 +251,7 @@ Column {
                                         anchors.verticalCenter: parent.verticalCenter
                                         maximumWidth: Math.max(1, parent.width)
                                         minimumTextWidth: EaStyle.Sizes.fontPixelSize * 3
-                                        textColor: EaStyle.Colors.themeForegroundMinor
+                                        textColor: EaStyle.Colors.textReadOnly
                                         segments: reference.parameter !== null ? ParameterNames.segments(reference.parameter) : [
                                             {
                                                 "text": reference.name

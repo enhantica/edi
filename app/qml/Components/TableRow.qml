@@ -17,8 +17,8 @@ EaComponents.ListViewDelegate {
     property bool highlightsHover: !readOnly
     // The row of a read-only table (DataTable.readOnly): its value cells (CellLabel) show the read-only grey.
     readonly property bool readOnly: (ListView.view as DataTable)?.readOnly ?? false
-    // Its value cells greyed: a read-only row anywhere but on the Info tab.
-    readonly property bool greyed: readOnly && !((ListView.view as DataTable)?.infoValues ?? false)
+    // Its value cells in the read-only role: a read-only row, and every row on the Info tab (the owner, 2026-12-12).
+    readonly property bool greyed: readOnly || ((ListView.view as DataTable)?.infoValues ?? false)
     // As wide as its columns when they are wider than the table, which then scrolls sideways (DataTable.rowsWidth).
     implicitWidth: ListView.view ? Math.max(ListView.view.width, (ListView.view as DataTable)?.rowsWidth ?? 0) : 0
 

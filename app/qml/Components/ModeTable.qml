@@ -102,40 +102,40 @@ Column {
             required property real uncertainty
             required property ParameterItem amplitudeItem
 
-            EaComponents.ListViewLabel {
+            CellLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
                 marksCurrentRow: true
                 text: row.modeNumber || String(row.index + 1)
             }
-            EaComponents.ListViewLabel {
+            CellLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 objectName: `${group.cellPrefix}.irrep.${row.index}`
                 text: row.irrep
                 ToolTip.text: isFinite(row.irrepTotal) ? qsTr("Total amplitude: %1").arg(NumberText.parameter(row.irrepTotal, 0, 5)) : ""
             }
-            EaComponents.ListViewLabel {
+            CellLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 objectName: `${group.cellPrefix}.${group.modeCellName}.${row.index}`
                 text: row.mode
                 ToolTip.text: row.fullName
             }
-            EaComponents.ListViewLabel {
+            CellLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 objectName: `${group.cellPrefix}.k.${row.index}`
                 text: row.k
                 ToolTip.text: text
             }
-            EaComponents.ListViewLabel {
+            CellLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 visible: group.showsSites
                 text: row.site
             }
-            EaComponents.ListViewLabel {
+            CellLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 visible: group.showsSites
