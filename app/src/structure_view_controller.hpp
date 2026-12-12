@@ -326,6 +326,7 @@ class StructureViewController : public QObject {
     bool active_ = true;
     bool dark_ = false;
     bool dirty_ = false;
+    bool refresh_queued_ = false;
     bool current_ = false;
     int revision_ = 0;
     int sphere_segments_ = 32, sphere_rings_ = 16, cylinder_segments_ = 16;
