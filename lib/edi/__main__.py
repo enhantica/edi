@@ -192,6 +192,34 @@ def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.Argume
     )
 
 
+def _add_bond_commands(subcommands: argparse._SubParsersAction) -> None:
+    """`bonds`: a structure's bond rules per element pair and its bond length margin."""
+    bonds = subcommands.add_parser(
+        'bonds', help="list or set a structure's bond rules per element pair"
+    )
+    actions = bonds.add_subparsers(dest='action', required=True, metavar='ACTION')
+    for name, text in (
+        ('list', 'print each element pair with its range and whether it is set or automatic'),
+        ('set', 'replace the automatic rule for one element pair and save the project'),
+        ('reset', 'return one element pair to the automatic rule and save the project'),
+        ('margin', 'set the bond length margin of the automatic rule and save the project'),
+    ):
+        action = actions.add_parser(name, help=text)
+        action.add_argument('project', help='project directory')
+        action.add_argument('structure', help="the structure's name")
+        if name in {'set', 'reset'}:
+            action.add_argument('element_1', help='one element of the pair')
+            action.add_argument('element_2', help='the other element')
+        if name == 'set':
+            action.add_argument('min', type=float, help='the shortest bond, in angstrom')
+            action.add_argument('max', type=float, help='the longest bond, in angstrom')
+            action.add_argument('--off', action='store_true', help='never bond this pair')
+        if name == 'margin':
+            action.add_argument(
+                'margin', type=float, help='added to the two covalent radii, in angstrom'
+            )
+
+
 def _add_magnetic_commands(subcommands: argparse._SubParsersAction) -> None:
     magnetic = subcommands.add_parser('magnetic', help='find k and analyse magnetic symmetry')
     actions = magnetic.add_subparsers(dest='action', required=True)
@@ -386,8 +414,8 @@ def build_parser() -> argparse.ArgumentParser:
             action.add_argument('file', help='the instrument file')
         if name == 'load':
             action.add_argument('--bank', help='the bank of a multi-bank file')
-    _add_collection_commands(subcommands)
-    _add_magnetic_commands(subcommands)
+    for add_commands in (_add_collection_commands, _add_magnetic_commands, _add_bond_commands):
+        add_commands(subcommands)
     report = subcommands.add_parser(
         'report',
         help="save a project's report into its reports folder, as the app's Save report does",
@@ -928,6 +956,35 @@ def run_instrument(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_bonds(args: argparse.Namespace) -> int:
+    """A structure's bond rules per element pair and its margin, as the native `edi bonds`."""
+    if args.action != 'list' and Path(args.project).suffix.lower() == '.zip':
+        raise ValueError(f'bonds {args.action} needs a project folder, not an archive')
+    project = edi.Project.load(args.project)
+    if args.structure not in project.structures:
+        raise ValueError(f"the project has no structure '{args.structure}'")
+    structure = project.structures[args.structure]
+    if args.action == 'list':
+        print('pair\tmin\tmax\tbonded\trule')
+        for first, second, low, high, enabled, declared in _native._bond_pair_rows(structure):
+            bonded = 'yes' if enabled else 'no'
+            rule = 'set' if declared else 'automatic'
+            print(f'{first}-{second}\t{low:g}\t{high:g}\t{bonded}\t{rule}')
+        return 0
+    if args.action == 'margin':
+        structure.geom.bond_distance_inc = args.margin
+    else:
+        rules = dict(structure.geom.bond_rules)
+        pair = (args.element_1, args.element_2)
+        for held in (pair, pair[::-1]):
+            rules.pop(held, None)
+        if args.action == 'set':
+            rules[pair] = (args.min, args.max, not args.off)
+        structure.geom.bond_rules = rules
+    project.save()
+    return 0
+
+
 def run_magnetic(args: argparse.Namespace) -> int:
     """Run the same peak detection, ranking and magnetic group analysis as the app."""
     project = edi.Project.load(args.project)
@@ -1408,6 +1465,7 @@ def main(argv: list[str] | None = None) -> int:
         'collection': run_collection,
         'magnetic': run_magnetic,
         'instrument': run_instrument,
+        'bonds': run_bonds,
     }
     plain.update(
         dict.fromkeys(
