@@ -274,7 +274,9 @@ EaElements.ComboBox {
         anchors.left: control.left
         width: control.width
         elide: Text.ElideRight
-        color: EaStyle.Colors.themeForegroundMinor
+        // In the title role, as every field's title (ADR-0140).
+        color: EaStyle.Colors.textTitle
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
         text: control.title
     }
 

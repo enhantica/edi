@@ -121,21 +121,25 @@ EaElements.ComboBox {
 
                 // Header
                 EaElements.Label {
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textTitle
+                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                     text: control.cifDict ? 'cif name' : 'cif-like name'
                 }
                 EaElements.Label {
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textTitle
+                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                     text: 'value'
                 }
                 EaElements.Label {
                     visible: control.fittable && control.error !== 0
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textTitle
+                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                     text: 'error'
                 }
                 EaElements.Label {
                     visible: control.fittable && control.enabled
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textTitle
+                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                     text: 'vary'
                 }
                 // Headert

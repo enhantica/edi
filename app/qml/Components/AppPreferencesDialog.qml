@@ -69,7 +69,9 @@ AppDialog {
         width: dialog.columnWidth
         bottomPadding: dialog.labelSpacing
         elide: Text.ElideRight
-        color: EaStyle.Colors.themeForegroundMinor
+        // In the title role, as every field's title (ADR-0140).
+        color: EaStyle.Colors.textTitle
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
     }
     // A long choice ends with "…", as long table cells do.
     component FieldBox: EaElements.ComboBox {
@@ -137,6 +139,7 @@ AppDialog {
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
         textFormat: Text.PlainText
+        color: EaStyle.Colors.textReadOnly
 
         EaElements.ToolTip {
             text: readOnly.toolTipText
