@@ -14398,6 +14398,11 @@ void write_engine_fit_record(const Project& model, crysta::Project& engine, cons
     engine.path = root;
     engine.fitting_mode = model.fitting_mode.empty() ? std::string("single") : model.fitting_mode;
     engine.minimizer_max_iterations = model.minimizer_max_iterations;
+    if (detail::FitRecordLater::active()) {
+        auto kept = std::make_shared<std::pair<crysta::Project, crysta::FitResultBase>>(std::move(engine), result);
+        detail::FitRecordLater::keep([kept] { crysta::write_fit_record(kept->first, kept->second); });
+        return;
+    }
     crysta::write_fit_record(engine, result);
 }
 }  // namespace
