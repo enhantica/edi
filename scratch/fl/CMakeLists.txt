@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.21)
+project(fl_probe LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+find_package(Qt6 REQUIRED COMPONENTS Gui Quick Quick3D)
+add_executable(fl_probe main.cpp scene.qrc)
+target_link_libraries(fl_probe PRIVATE Qt6::Gui Qt6::Quick Qt6::Quick3D dxgi)

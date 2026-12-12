@@ -4,9 +4,8 @@ on:
     branches: [scratch-e04-t79-d3d11]
 permissions:
   contents: read
-  actions: read
 jobs:
-  probe:
+  levels:
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -18,36 +17,27 @@ jobs:
           frozen: true
           cache: false
           run-install: true
-      - name: Fetch the Windows app executables (dev 6f9c5b492)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build the probe
+        shell: cmd
         run: |
-          gh api repos/${{ github.repository }}/actions/artifacts/16233885612/zip > art.zip
-          mkdir art && /c/Windows/System32/tar.exe -xf art.zip -C art && find art -name '*.exe'
-      - name: Settings the Windows Qt reads for Direct3D
+          set QTENV=%CD%\tools\installer\.pixi\envs\default
+          cmake -S scratch/fl -B build-fl -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=%QTENV%\Library || exit /b 1
+          cmake --build build-fl || exit /b 1
+      - name: Each part at each feature level on WARP
         shell: bash
         run: |
-          for f in $(find tools/installer/.pixi/envs/default -iname 'Qt6Gui.dll' -o -iname 'Qt6Quick3DRuntimeRender.dll' | head -4); do
-            echo "== $f"; grep -a -o 'QT_D3D[A-Z0-9_]*\|QSG_RHI[A-Z0-9_]*\|QT_RHI[A-Z0-9_]*' "$f" | sort -u
+          export PATH="$PWD/tools/installer/.pixi/envs/default/Library/bin:$PATH"
+          export QSG_INFO=1
+          for level in b100 b000 a100 a000 9300 9100; do
+            for part in spheres cylinders cones polyhedra shared; do
+              timeout 60 ./build-fl/fl_probe.exe $part $level > run-$part-$level.log 2>&1
+              echo "exit $? $(grep RESULT run-$part-$level.log) $(grep -m1 -i 'feature level\|failed to create\|D3D11CreateDevice' run-$part-$level.log)"
+            done
           done
-      - name: Phases on Direct3D 11 (WARP)
-        shell: bash
-        env:
-          QT_QPA_PLATFORM: windows
-          QSG_RHI_BACKEND: d3d11
-          QSG_RHI_PREFER_SOFTWARE_RENDERER: '1'
-          QSG_INFO: '1'
-          QSG_RHI_DEBUG_LAYER: '1'
-        run: |
-          set +e
-          mkdir -p cases/dumps cases/logs
-          echo '-input scratch/tst_structure_d3d11_phases.qml' > cases/list.txt
-          pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_cases.py             --runner art/app/edi_app_tests.exe --cases cases/list.txt --dumps cases/dumps --logs cases/logs
-          echo "exit $?"
-          grep -h -n -i "debug layer\|D3D11 \(ERROR\|WARNING\|CORRUPTION\)\|PHASE\|input layout\|pipeline\|rhi\|Totals\|FAIL\|QWARN" cases/logs/*.log | head -300
+          grep -h -i "input layout\|feature level" run-*.log | sort | uniq -c | head -20
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: d3d11-log
-          path: cases
+          name: fl-logs
+          path: run-*.log
