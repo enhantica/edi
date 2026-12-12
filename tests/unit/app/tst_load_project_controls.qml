@@ -55,8 +55,14 @@ TestCase {
 
     function group() {
         const groups = Render.descendants(Ui.page(app)).filter(item => item.objectName === "group.getStarted");
-        compare(groups.length, 1, "The actual Project page owns one Get started group");
-        return groups[0];
+        compare(groups.length, 1, "The actual Project page owns one Project group");
+        const owner = groups[0];
+        const destination = Ui.find(Ui.windowRoot(app), "appBar.tab.project", true);
+        verify(destination !== null, "The application bar exposes the real Project tab");
+        compare(owner.title, "Project", "The sidebar group uses the owner's Project title");
+        compare(owner.icon, "ed:project", "The sidebar group uses the Project glyph");
+        compare(owner.icon, destination.fontIcon, "The sidebar group and application bar use the same Project glyph");
+        return owner;
     }
 
     function projectButtons() {
@@ -101,7 +107,7 @@ TestCase {
         prepareState(data);
         const buttons = projectButtons();
         compare(buttons.map(item => item.objectName), ["project.create", "project.load", "project.saveAs"],
-                "Get started renders exactly three actions in the requested order");
+                "Project renders exactly three actions in the requested order");
         const full = projectLabelInk.advanceWidth("Create a new project") + 4 * Style.Sizes.fontPixelSize <= buttons[0].width;
         compare(buttons.map(item => normalized(item.text)),
                 [full ? "Create a new project" : "Create", full ? "Load project" : "Load", "Save project as"],
@@ -121,7 +127,7 @@ TestCase {
     function test_load_project_opens_the_ordered_choices(data) {
         prepareState(data);
         const load = projectButtons().filter(item => item.objectName === "project.load");
-        compare(load.length, 1, "Get started has one actual Load project button");
+        compare(load.length, 1, "Project has one actual Load project button");
         Ui.scrollIntoView(load[0]);
         verify(Ui.rendered(load[0]) && load[0].enabled, "Load project accepts real input before a project exists");
         const point = Ui.clickPoint(load[0]);

@@ -28,6 +28,7 @@
 #include "edi/edits.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
+#include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
 #include "irrep_label.hpp"
 #include "parameter_item.hpp"
@@ -924,16 +925,48 @@ QList<RowTableModel::Row> mode_table_rows(const std::vector<ModeDisplayRow>& mod
 }
 }  // namespace
 
-SymmetryModeListModel::SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor,
-                                             ParameterRegistry& registry, QObject* parent)
-    : RowTableModel(mode_roles, parent), structure_(structure), editor_(editor), registry_(registry) {
+namespace {
+// The atom site a mode's site label names. ISODISTORT writes the parent site's label in capitals (HO for Ho), so a
+// label matching no site exactly is matched without case.
+const edi::AtomSite* mode_site(const edi::Structure& structure, const std::string& label) {
+    const auto lower = [](std::string text) {
+        for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+    const edi::AtomSite* caseless = nullptr;
+    for (const auto& site : structure.atom_sites) {
+        const std::string id = site->id;
+        if (id == label) return site.get();
+        if (caseless == nullptr && lower(id) == lower(label)) caseless = site.get();
+    }
+    return caseless;
+}
+// The species a mode moves: its site's element, from the site's type symbol; empty when no site is found.
+std::string mode_species(const edi::Structure& structure, const std::string& label) {
+    const edi::AtomSite* site = mode_site(structure, label);
+    return site == nullptr ? std::string() : edi::element_of(site->type_symbol.value());
+}
+// The site label as the Site column shows it: the element at its start spelled as the type symbol spells it (HO is
+// Ho, NI2 is Ni2), the rest as written.
+std::string mode_site_label(const edi::Structure& structure, const std::string& label) {
+    const std::string element = mode_species(structure, label);
+    if (element.empty() || label.size() < element.size()) return label;
+    for (std::size_t i = 0; i < element.size(); ++i) {
+        if (std::tolower(static_cast<unsigned char>(label[i])) != std::tolower(static_cast<unsigned char>(element[i])))
+            return label;
+    }
+    return element + label.substr(element.size());
+}
+}  // namespace
+
+SymmetryModeListModel::SymmetryModeListModel(edi::Structure& structure, ParameterRegistry& registry, QObject* parent)
+    : RowTableModel(mode_roles, parent), structure_(structure), registry_(registry) {
     sync();
 }
 
 void SymmetryModeListModel::sync() {
     QString refusal;
     std::vector<ModeDisplayRow> rows;
-    species_modes_.clear();
     if (has_mode_family(structure_, "mag")) {
         try {
             const auto modes = edi::symmetry_modes(structure_);
@@ -952,13 +985,7 @@ void SymmetryModeListModel::sync() {
                 }
                 if (parts.k.empty() || mode.k.find(" + ") != std::string::npos) parts.k = mode.k;
                 const auto parameter = amplitudes.find(number);
-                if (parameter != amplitudes.end() && !mode.orbit.empty()) {
-                    std::size_t end = 1;
-                    while (end < mode.orbit.size() && std::islower(static_cast<unsigned char>(mode.orbit[end])) != 0) {
-                        ++end;
-                    }
-                    species_modes_[QString::fromStdString(mode.orbit.substr(0, end))].push_back(number);
-                }
+                if (!parts.site.empty()) parts.site = mode_site_label(structure_, parts.site);
                 rows.push_back({number, label, std::move(parts), mode.amplitude_as, mode.uncertainty_as,
                                 parameter == amplitudes.end() ? nullptr : parameter->second});
             };
@@ -984,46 +1011,10 @@ void SymmetryModeListModel::sync() {
     const int count = modeCount();
     setTableRows(mode_table_rows(rows, &registry_));
     if (modeCount() != count) emit modeCountChanged();
-    species_.clear();
-    for (const auto& entry : species_modes_) species_.append(entry.first);
-    // Refresh the species check states even when the species list has not changed.
-    emit speciesChanged();
     if (refusal != refusal_) {
         refusal_ = refusal;
         emit refusalChanged();
     }
-}
-
-std::vector<edi::Parameter*> SymmetryModeListModel::speciesParameters(const QString& species) const {
-    std::vector<edi::Parameter*> parameters;
-    const auto found = species_modes_.find(species);
-    if (!has_mode_family(structure_, "mag") || found == species_modes_.end()) return parameters;
-    for (const auto& mode : structure_.mode_amplitudes) {
-        if (mode->type() == "magnetic" &&
-            std::ranges::find(found->second, mode->number()) != found->second.end()) {
-            parameters.push_back(&mode->value);
-        }
-    }
-    return parameters;
-}
-
-int SymmetryModeListModel::speciesFree(const QString& species) const {
-    const auto parameters = speciesParameters(species);
-    const auto free = std::ranges::count_if(parameters, [](const edi::Parameter* parameter) {
-        return parameter->free.get();
-    });
-    if (free == 0) return 0;
-    return std::cmp_equal(free, parameters.size()) ? 2 : 1;
-}
-
-QString SymmetryModeListModel::setSpeciesFree(const QString& species, bool free) {
-    std::optional<edi::Edit> change;
-    for (edi::Parameter* parameter : speciesParameters(species)) {
-        if (parameter->free.get() == free) continue;
-        edi::Edit next = edi::Edit::assign(parameter->free, free);
-        change = change ? edi::Edit::then(std::move(*change), std::move(next)) : std::move(next);
-    }
-    return change ? plain_refusal(editor_.apply(*change, false)) : QString();
 }
 
 DistortionModeListModel::DistortionModeListModel(edi::Structure& structure, ParameterRegistry& registry,
@@ -1039,9 +1030,10 @@ void DistortionModeListModel::sync() {
             if (QString::fromStdString(row.type) != type_ || row.amplitude == nullptr) continue;
             const edi::Parameter& amplitude = *row.amplitude;
             auto parts = edi::split_mode_label(row.label);
+            if (!parts.site.empty()) parts.site = mode_site_label(structure_, parts.site);
             if (parts.site.empty() && type_ != QLatin1String("strain")) {
                 QStringList sites;
-                for (const auto& site : row.sites) sites.append(QString::fromStdString(site));
+                for (const auto& site : row.sites) sites.append(QString::fromStdString(mode_site_label(structure_, site)));
                 parts.site = sites.join(QStringLiteral(", ")).toStdString();
             }
             rows.push_back({row.number, row.label, std::move(parts), amplitude.value.get(),
@@ -1200,7 +1192,7 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, std::shared_ptr<e
       atom_site_moments_(new AtomSiteMomentListModel(structure_, editor, registry, this)),
       magnetic_form_factors_(new MagneticFormFactorListModel(structure_, editor, registry, this)),
       propagation_vectors_(new PropagationVectorListModel(structure_, editor, this)),
-      symmetry_modes_(new SymmetryModeListModel(structure_, editor, registry, this)),
+      symmetry_modes_(new SymmetryModeListModel(structure_, registry, this)),
       displacive_modes_(new DistortionModeListModel(structure_, registry, QStringLiteral("displacive"), this)),
       occupancy_modes_(new DistortionModeListModel(structure_, registry, QStringLiteral("occupancy"), this)),
       strain_modes_(new DistortionModeListModel(structure_, registry, QStringLiteral("strain"), this)),

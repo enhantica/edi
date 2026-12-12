@@ -196,8 +196,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // every host, whatever its appearance (a dark Mac rendered every capture dark); the dark and "System"
         // captures below switch through the same seam explicitly.
         {"01-home", {"platform:light"}},
-        // Every foldable group but Get started starts folded (edi ADR-0017 §3), so each capture opens what it
-        // shows; Get started is open already.
+        // Every foldable group but Project starts folded (edi ADR-0017 §3), so each capture opens what it
+        // shows; Project is open already.
         {"02-project-no-project", {"home.start"}},
         {"03-project-examples", {"group.examples"}},
         {"04-project-loaded", {"examples.open.pd-neut-cwl_cosio-d20"}},
@@ -298,7 +298,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                         + QStringList{"appBar.tab.structure", basic,
                                                                       "group.atom_site_aniso"}});
     steps_.push_back({"c13-02-adp-uani", {"atomSiteAdp.type.1", "choose:Uani"}});
-    steps_.push_back({"c13-03-adp-view", {settings, "expand:group.appearance", "structure.appearance.atomView", "choose:adp"}});
+    steps_.push_back({"c13-03-adp-view", {"structure.toolbar.atomView", "choose:Displacement"}});
     steps_.push_back({"c13-04-space-group-name", {basic, "group.space_group", "spaceGroup.nameHM"}});
     // A name typed into the search field: red while it matches nothing, then a whole space group, whose
     // structure the view redraws.
@@ -2242,7 +2242,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         const QStringList projects = qEnvironmentVariable("EDI_SWEEP_PROJECTS").split(QLatin1Char(','), Qt::SkipEmptyParts);
         const QStringList sizes = qEnvironmentVariable("EDI_SWEEP_SIZES").split(QLatin1Char(','), Qt::SkipEmptyParts);
         int n = 0;
-        // Before any project: the Project page's Get started and Examples, the list at its top and at its end, at every
+        // Before any project: the Project page's Project and Examples groups, the list at its top and at its end, at every
         // size (the owner, 2026-11-22: rows whose tags wrap overlapped, and no frame showed the list).
         for (const QString& size : sizes) {
             // Not skip_unavailable: that test looks for the first action as a control, which a resize is not.

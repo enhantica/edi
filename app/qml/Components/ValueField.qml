@@ -79,12 +79,32 @@ EaElements.ParamTextField {
     // A value the program derived, not one the file states (a table's symbol for one the file leaves out): grey, and
     // still text to select and copy.
     property bool derived: false
+    readonly property color valueColor: derived ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.themeForeground
     Binding {
         target: field
         property: "color"
-        value: field.derived ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.themeForeground
+        value: field.richShown ? "transparent" : field.valueColor
         // A disabled field keeps the base disabled ink, wherever its Info or derived state.
-        when: (field.infoValue || field.derived) && !field.warned && field.enabled
+        when: (field.infoValue || field.derived || field.richShown) && !field.warned && field.enabled
+    }
+    // A read-only value drawn as rich text (a magnetic group's symbol with its subscripts and primes); the field's own
+    // text stays under it, unseen, to select and copy.
+    property string richValue: ""
+    readonly property bool richShown: richValue !== "" && !editable && !activeFocus && enabled
+    Text {
+        objectName: field.objectName !== "" ? `${field.objectName}.rich` : ""
+        visible: field.richShown
+        x: field.leftPadding
+        y: field.topPadding
+        width: field.width - field.leftPadding - field.rightPadding
+        height: field.height - field.topPadding - field.bottomPadding
+        clip: true
+        textFormat: Text.RichText
+        text: field.richValue
+        font: field.font
+        color: field.valueColor
+        horizontalAlignment: field.horizontalAlignment
+        verticalAlignment: field.verticalAlignment
     }
 
     onFieldValueChanged: refusal = ""

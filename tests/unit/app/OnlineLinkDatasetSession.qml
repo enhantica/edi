@@ -180,7 +180,7 @@ DatasetLoadSession {
         }
 
         if (input.archive)
-            verify(Session.openExample("pd-xray-cwl_latp-bm01_scan"),
+            verify(Session.openExample(input.exampleId),
                    "The linked example opens through its published Examples entry: " + Session.lastError);
         else
             verify(Session.openProject(input.project), "The linked scan opens through the ordinary Project entry point");

@@ -99,6 +99,7 @@
 #include <private/qqmlcontextdata_p.h>
 #include <private/qqmlcontext_p.h>
 #include <private/qqmlimport_p.h>
+#include <private/qquickitem_p.h>
 #include <private/qquickrepeater_p.h>
 #include <private/qqmltypenamecache_p.h>
 #include <private/qqmllistwrapper_p.h>
@@ -8505,6 +8506,15 @@ bool ApplicationInfo::sidebarEdgeCached(QObject* group, bool last) const {
         for (QQuickItem* candidate : std::as_const(ordered)) {
             const QMetaObject* meta = candidate->metaObject();
             if (meta->indexOfProperty("collapsible") < 0) continue;
+            // A group its page hides (visible: false, such as a scan's own settings) is not shown. Its own flag, not
+            // the visibility it takes from the page, which changes as the page is shown.
+            const bool own = QQuickItemPrivate::get(candidate)->explicitVisible;
+            column.watches.append(QObject::connect(candidate, &QQuickItem::visibleChanged, this,
+                                                   [this, parent, candidate, own] {
+                                                       if (QQuickItemPrivate::get(candidate)->explicitVisible != own)
+                                                           sidebarColumnChanged(parent);
+                                                   }));
+            if (!own) continue;
             const int listed = meta->indexOfProperty("listed");
             if (listed >= 0) {
                 const QMetaProperty property = meta->property(listed);

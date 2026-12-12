@@ -28,7 +28,6 @@ SideBarGroup {
     icon: "ed:parameters-in-this-fit"
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
-    last: SideBarGroups.isLast(group)
     enabled: report !== null
 
     Column {

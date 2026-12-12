@@ -48,7 +48,7 @@ def selected(root=ROOT):
 def app_cases(root=ROOT):
     declared = [row['id'] for row in registry(root) if 'app-only' in row]
     assert declared == list(APP_ONLY_IDS), (
-        'Only the measured WISH series may appear as an app-only example'
+        'Only the declared Le Bail, Pawley and measured WISH cases may appear as app-only examples'
     )
     actual = selected(root)
     assert actual == public_case_ids(), (

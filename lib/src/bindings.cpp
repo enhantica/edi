@@ -1244,8 +1244,10 @@ static void save_project_advancing_last_modified(edi::Project& self,
 // read back, recalculated and written again as the save sequence does (edi ADR-0052), so `stage` holds the final
 // bytes; only those are published. Any refusal before that removes the stage and leaves the project and the archive
 // as they were. The project then takes the copy's settled state, with no file read or written, and works from
-// `stage`. Python holds references into the project, so it is never replaced by the copy.
-static void save_archive_then_adopt(edi::Project& self, const std::string& stage, const std::string& archive) {
+// `stage`. Python holds references into the project, so it is never replaced by the copy. `fresh` publishes only to a
+// name nothing holds, never replacing what another writer put there meanwhile.
+static void save_archive_then_adopt(edi::Project& self, const std::string& stage, const std::string& archive,
+                                    bool fresh = false) {
     std::string modified;
     std::optional<edi::Project> settled;
     try {
@@ -1255,7 +1257,11 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
         edi::save_project(candidate, stage);
         edi::adopt_saved_project(candidate, stage);
         modified = candidate.metadata.last_modified;
-        edi::write_project_archive(stage, archive);
+        if (fresh) {
+            edi::detail::write_project_archive_fresh(stage, archive);
+        } else {
+            edi::write_project_archive(stage, archive);
+        }
     } catch (...) {
         edi::remove_archive_directory(stage);
         throw;
@@ -2944,6 +2950,33 @@ NB_MODULE(_edi, m) {
     // of its own and no public name.
     m.def("_entity_path", &edi::entity_path, "directory"_a, "kind"_a, "name"_a);
     m.def("_experiment_file", &edi::experiment_file, "project"_a, "block"_a);
+    m.def(
+        "_replace_project_files",
+        [](const std::filesystem::path& root, const std::vector<std::pair<std::filesystem::path, std::string>>& files,
+           const std::vector<std::string>& based_on, nb::object rebase, nb::object check) {
+            std::vector<std::pair<std::string, std::string>> named;
+            named.reserve(files.size());
+            for (const auto& [path, text] : files) named.emplace_back(core_path(path), text);
+            std::function<std::string(std::size_t, const std::string&)> again;
+            if (!rebase.is_none()) {
+                again = [&rebase](std::size_t index, const std::string& current) {
+                    const nb::gil_scoped_acquire locked;
+                    return nb::cast<std::string>(rebase(index, nb::str(current.data(), current.size())));
+                };
+            }
+            std::function<void()> checked;
+            if (!check.is_none()) {
+                checked = [&check] {
+                    const nb::gil_scoped_acquire locked;
+                    check();
+                };
+            }
+            const nb::gil_scoped_release unlocked;  // the write lock may wait for another writer
+            edi::replace_project_files(core_path(root), named, based_on, again, checked);
+        },
+        "root"_a, "files"_a, "based_on"_a = std::vector<std::string>{}, "rebase"_a = nb::none(),
+        "check"_a = nb::none(),
+        "Internal: replace every (path, text) inside the project folder `root`, or none of them (edi ADR-0137).");
     // The private hooks of the crysta-vs-edi parity checks, named as crysta's own are.
     m.def("_model_dump", &edi::engine_model_dump, "project"_a);
     // A dict-built experiment's TCH X and Y become its phase's Isotropic Lorentzian terms, as a loaded file's do.
@@ -6926,6 +6959,16 @@ NB_MODULE(_edi, m) {
             "opened from a .zip is in that folder from now on, and its archive is left as it was. A path "
             "ending in .h5 or .zip writes the project as that one file, a NeXus file or a zip archive, "
             "and later saves rewrite it, as for a project loaded from such a file.")
+        .def(
+            "_save_as_new_archive",
+            [](edi::Project& self, const std::filesystem::path& archive) {
+                warn_unfitted_edits(self);
+                save_archive_then_adopt(self, edi::fresh_archive_directory("save"),
+                                        core_path(std::filesystem::absolute(archive)), true);
+            },
+            "archive"_a,
+            "Internal: Save As one .zip or .h5 file at a name nothing holds; refuses, writing nothing there, when "
+            "another writer has made it meanwhile.")
         .def(
             "_background_estimates_due",
             [](const edi::Project& self) { return edi::background_estimates_due(self); },

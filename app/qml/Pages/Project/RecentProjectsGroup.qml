@@ -12,7 +12,6 @@ import edi.app
 SideBarGroup {
     id: group
     // The tab's last shown group draws no bottom border (edi ADR-0017 section 3).
-    last: SideBarGroups.isLast(group)
     objectName: "group.recentProjects"
     title: qsTr("Recent projects")
     icon: "ed:recent-projects"
@@ -61,6 +60,22 @@ SideBarGroup {
                 target: group
                 function onCollapsedChanged() {
                     Qt.callLater(table.place);
+                }
+            }
+            // The opened project moves to the top and the rows are written anew in place: the current row follows its
+            // path, not its old number, or another project would stay marked.
+            function markPath(path: string) {
+                for (let i = 0; i < RecentProjects.rows.count; ++i) {
+                    if (RecentProjects.rows.get(i).path === path) {
+                        currentIndex = i;
+                        return;
+                    }
+                }
+            }
+            Connections {
+                target: Session
+                function onProjectDirectoryUsed(path) {
+                    Qt.callLater(table.markPath, path);
                 }
             }
             defaultInfoText: qsTr("No recent projects")

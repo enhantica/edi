@@ -86,7 +86,6 @@ SideBarGroup {
 
     objectName: "group.parameters"
     collapsible: false
-    last: SideBarGroups.isLast(group)
 
     // A row is always selected while the table shows any (the owner, 2026-09-29; edi ADR-0017 §11): the first
     // shown row, when a project opens, when the experiment changes or when the filters hide the selected row;

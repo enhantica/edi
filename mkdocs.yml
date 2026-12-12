@@ -174,6 +174,7 @@ nav:
           - "ADR-0134 Experiments hold datasets": dev/adrs/0134-experiments-hold-datasets.md
           - "ADR-0135 Instrument files per bank": dev/adrs/0135-instrument-files-per-bank.md
           - "ADR-0136 GSAS measured data files": dev/adrs/0136-gsas-measured-data-files.md
+          - "ADR-0137 In-place project writes": dev/adrs/0137-in-place-project-writes.md
           - "ADR-0138 Bruker measured data files": dev/adrs/0138-bruker-measured-data-files.md
           - dev/adrs/template.md
       - Design:

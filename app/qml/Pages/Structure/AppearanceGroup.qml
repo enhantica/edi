@@ -11,8 +11,8 @@ import edi.app
 // model, or the ADP surfaces) and the atom scale, or the ADP probability in the ADP view — laid out and styled as the Instrument group (the owner, 2026-10-02): a muted
 // caption above each field and the fields side by side in equal columns over the group's width, with the
 // components that group and the selectors use. The elements whose radius was substituted are listed under them.
-// Saved with the structure shown, as its `_structure_view` items (the polyhedra settings not yet). The switches here
-// are the toolbar's own: both set the same options, so they always agree.
+// Saved with the structure shown, as its `_structure_view` items (the polyhedra settings not yet). The atom view and the
+// switches the toolbar carries are only there.
 SideBarGroup {
     id: group
 
@@ -29,67 +29,18 @@ SideBarGroup {
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     title: Session.categoryTitle("structure_view")
     icon: "ed:appearance"
-    last: SideBarGroups.isLast(group)
-
-    component Switch: EaElements.CheckBox {
-        width: (EaStyle.Sizes.sideBarContentWidth - AppSizes.inputSpacing) / 2
-        leftPadding: 0
-    }
 
     Column {
         spacing: AppSizes.groupContentSpacing
 
-        // What the structure view's toolbar switches, in its order, two to a row.
-        Grid {
-            id: switches
-
-            readonly property bool hasSites: group.controller !== null && group.controller.hasSites
-            readonly property bool hasBonds: hasSites && group.controller.hasBonds
-
-            columns: 2
-            columnSpacing: AppSizes.inputSpacing
-            rowSpacing: AppSizes.groupContentSpacing
-
-            Switch {
-                objectName: "structure.appearance.labels"
-                visible: switches.hasSites
-                text: qsTr("Labels")
-                checked: group.options !== null && group.options.showLabels
-                onToggled: group.options.showLabels = checked
-            }
-            Switch {
-                objectName: "structure.appearance.bonds"
-                visible: switches.hasBonds
-                text: qsTr("Bonds")
-                checked: group.options !== null && group.options.bonds
-                onToggled: group.options.bonds = checked
-            }
-            Switch {
-                objectName: "structure.appearance.polyhedra"
-                visible: switches.hasBonds
-                text: qsTr("Polyhedra")
-                checked: group.options !== null && group.options.polyhedra
-                onToggled: group.options.polyhedra = checked
-            }
-            Switch {
-                objectName: "structure.appearance.cell"
-                text: qsTr("Cell")
-                checked: group.options !== null && group.options.cell
-                onToggled: group.options.cell = checked
-            }
-            Switch {
-                objectName: "structure.appearance.moments"
-                visible: group.controller !== null && group.controller.hasMoments
-                text: Session.categoryTitle("atom_site_moment")
-                checked: group.options !== null && group.options.showMoments
-                onToggled: group.options.showMoments = checked
-            }
-            Switch {
-                objectName: "structure.appearance.axes"
-                text: qsTr("Axes")
-                checked: group.options !== null && group.options.axes
-                onToggled: group.options.axes = checked
-            }
+        // Only what the structure view's toolbar does not carry: a control on the toolbar has no copy here (the owner,
+        // 2026-11-16 and 2026-12-11; tools/checks/structure_controls.py). The toolbar has no cell switch.
+        EaElements.CheckBox {
+            objectName: "structure.appearance.cell"
+            leftPadding: 0
+            text: qsTr("Cell")
+            checked: group.options !== null && group.options.cell
+            onToggled: group.options.cell = checked
         }
         // Two fields in equal columns and rows spaced, as ParameterGrid lays out the instrument's.
         Grid {
@@ -101,15 +52,6 @@ SideBarGroup {
             columnSpacing: AppSizes.inputSpacing
             rowSpacing: AppSizes.groupContentSpacing
 
-            SelectorField {
-                objectName: "structure.appearance.atomView"
-                uid: "structure_view.atom_view"
-                width: grid.fieldWidth
-                label: qsTr("Atom view")
-                options: group.options ? group.options.atomViewOptions : null
-                token: group.options ? group.options.atomView : ""
-                onSelected: token => group.options.atomView = token
-            }
             EaElements.ParamTextField {
                 id: scale
 

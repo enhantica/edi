@@ -523,33 +523,54 @@ def _fit_that(monkeypatch: pytest.MonkeyPatch, during, code: int = 0) -> None:
 
 @pytest.mark.parametrize('arrival', ['file', 'empty', 'project'])
 def test_fit_output_keeps_what_appears_while_it_runs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, arrival: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    arrival: str,
 ) -> None:
-    # The fit works in a private copy; the output path is only ever written by the final rename,
-    # which refuses whatever appeared there meanwhile and leaves it as it is.
     source = _project(tmp_path / 'one', ('east',), 'single')
     output = tmp_path / 'run'
+    fitted_background = 13.25
+    working: list[Path] = []
+    arrived: dict[Path, bytes] = {}
 
     def arrive(project) -> None:
-        assert not output.exists()
-        assert Path(project.location).parent == tmp_path
+        assert not output.exists(), 'A running fit must keep the requested output path absent'
+        staged = Path(project.location)
+        assert staged.parent == tmp_path and staged not in {source, output}, (
+            'The fit must write to a private sibling of its requested output'
+        )
+        working.append(staged)
+        project.experiments['east'].background_terms[0].coef.value = fitted_background
         if arrival == 'project':
             _saved_as_loaded(source, output)
         else:
             output.mkdir()
             if arrival == 'file':
                 (output / 'check.txt').write_text('kept\n')
+        arrived.update(_tree(output))
 
     _fit_that(monkeypatch, arrive)
     expected_before = _tree(source)
-    assert cli.main(['fit', str(source), '--output', str(output)]) != 0
-    arrived = _tree(output)
-    assert sorted(path.name for path in tmp_path.iterdir()) == ['one', 'run']
-    assert _tree(source) == expected_before
-    if arrival == 'file':
-        assert arrived == {Path('check.txt'): b'kept\n'}
-    elif arrival == 'empty':
-        assert arrived == {}
+    result = cli.main(['fit', str(source), '--output', str(output)])
+    assert result != 0, 'Fit must refuse to publish over a destination created during the run'
+    assert len(working) == 1, 'The competing writer must run during the fit'
+    (recovery,) = working
+    assert set(tmp_path.iterdir()) == {source, output, recovery}, (
+        'Publication refusal must leave the source, the competing output and the recovery copy'
+    )
+    assert _tree(source) == expected_before, 'Publication refusal must preserve the source bytes'
+    assert output.is_dir() and _tree(output) == arrived, (
+        'Publication refusal must preserve the competing destination and its bytes'
+    )
+    diagnostic = capsys.readouterr().err
+    assert any(
+        line.endswith(f'; this run is kept in {recovery}') for line in diagnostic.splitlines()
+    ), 'Publication refusal must identify the actual recovery location'
+    bank = edi.Project.load(recovery).experiments['east']
+    assert bank.background_terms[0].coef.value == fitted_background, (
+        'The reported recovery copy must reopen with the model from the final fit save'
+    )
 
 
 def test_fit_output_beside_a_recovery_folder_used_as_input(

@@ -184,7 +184,7 @@ try {
       }
       console.log(mode,scenario,'pointer',point.x,point.y);
       await page.mouse.move(point.x,point.y);await page.mouse.down();await frame();await page.mouse.up();await frame();
-      if(/^(Start|Project|Structure|Experiment|Analysis|Report)$/.test(item.node.name?.value||'')||/(Examples|Recent projects|Get started)$/.test(item.node.name?.value||''))await settle();
+      if(/^(Start|Project|Structure|Experiment|Analysis|Report)$/.test(item.node.name?.value||'')||/(Examples|Recent projects)$/.test(item.node.name?.value||''))await settle();
     };
     const geometry=async(name,timeout=45000)=>{
       console.log(mode,scenario,'geometry',name);
@@ -424,7 +424,7 @@ try {
         const beforeStorage=await evaluate(()=>window.__downloadBoundary.storage.slice());
         await pointer(observation.warningSaveAs);
         // The warning's delegated Save-as route retains its format dialog;
-        // Get started's direct destination menu has already made that choice.
+        // The Project group's direct destination menu has already made that choice.
         await geometry('project.saveChoice');
         assert.equal((await native('project.saveChoice')).visible,true,'The warning Save-as action must open its surviving confirmation dialog');
         assert.equal(await evaluate(()=>window.__downloadBoundary.calls.length),0,'The warning route must not request a download before dialog confirmation');

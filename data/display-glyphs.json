@@ -1413,6 +1413,7 @@
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
     "app/qml/Pages/Structure/MagneticPopup.qml",
+    "app/qml/Pages/Structure/MagneticSymbolsGroup.qml",
     "app/src/app_info.cpp",
     "app/src/fit_view_model.cpp",
     "core/include/edi/display.hpp",
@@ -1618,6 +1619,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/examples/metadata.json",
+    "app/qml/Pages/Structure/MagneticSymbolsGroup.qml",
     "app/tutorials/lessons/6.6.json"
    ],
    "drawn_by": "Edi Sans",

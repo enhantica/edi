@@ -21,7 +21,6 @@ SideBarGroup {
     visible: project !== null && project.banks.count > 1
     title: qsTr("Banks (%1)").arg(project ? project.banks.count : 0)
     icon: "ed:measured-data"
-    last: SideBarGroups.isLast(group)
 
     Column {
         DataTable {

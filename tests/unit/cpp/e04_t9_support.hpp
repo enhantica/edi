@@ -4,94 +4,73 @@
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
-#include <fstream>
 #include <functional>
 #include <mutex>
-#include <sstream>
 #include <stdexcept>
-#include <string>
+#include <string_view>
 #include <vector>
+
+#include <crysta/model.hpp>
 
 #include "../../fixtures/e04_t9/stress.hpp"
 #include "edi/online_link.hpp"
 
 namespace e04_t9 {
-// The LATP scan links its 73 files; the four-pattern case holds the same template with latp_312.dat's points.
-inline constexpr auto linked_scan = "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project";
-inline constexpr auto copied_scan = "docs/user/cli/pd-xray-cwl_latp_scan-4f/project";
-inline constexpr auto linked_series = "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project";
+inline constexpr auto linked_latp_scan = "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project";
+inline constexpr auto linked_wish_scan = "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project";
 inline constexpr auto linked_pattern = "docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project";
 inline constexpr auto nexus_pattern = "docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/project";
 inline constexpr auto copied_pattern = "docs/user/cli/pd-neut-cwl_lbco-hrpt/project";
 
-// The WISH series links its 128 files, its first bank's template included. A copy of the project holding that
-// bank's committed scan file, as the project held it before it was linked (every point with a nonzero s.u.,
-// 4187 of them), is the series' independent reference.
-inline std::string held_series() {
-    static const std::string held = [] {
-        namespace fs = std::filesystem;
-        const fs::path source = linked_series;
-        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        const auto target = fs::temp_directory_path() / ("edi-e04-t9-held-" + std::to_string(stamp));
-        fs::copy(source, target, fs::copy_options::recursive);
-        std::ifstream scan(source.parent_path() / "scan" / "45350-2_9raw.xye");
-        std::string rows, line;
-        std::size_t id = 0;
-        while (std::getline(scan, line)) {
-            std::istringstream fields(line);
-            std::string x, y, su;
-            if (line.empty() || line[0] == '#' || !(fields >> x >> y >> su) || std::stod(su) == 0.0) continue;
-            rows += x + ' ' + std::to_string(++id) + ' ' + y + ' ' + su + '\n';
-        }
-        if (id != 4187) throw std::runtime_error("The series' template file holds the 4187 points it held before");
-        const auto experiment = target / "experiments" / "wish.edi";
-        std::ifstream in(experiment);
-        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        in.close();
-        const std::string name = "_data_source.file_name 45350-2_9raw.xye\n";
-        const auto start = text.find(name);
-        const auto end = text.find("\n\ndata_", start);
-        if (start == std::string::npos || end == std::string::npos)
-            throw std::runtime_error("The series' first bank names its template file");
-        text.replace(start, end + 1 - start,
-                     name + "\nloop_\n_data.time_of_flight\n_data.id\n_data.intensity_meas\n_data.intensity_meas_su\n" + rows);
-        std::ofstream(experiment, std::ios::binary | std::ios::trunc) << text;
-        return target.string();
-    }();
-    return held;
-}
-
 inline std::string reference_project(const std::string& path) {
-    if (path == linked_scan) return copied_scan;
-    if (path == linked_series) return held_series();
     // The NeXus case PROVENANCE.md identifies the copied project as its source.
     if (path == linked_pattern || path == nexus_pattern) return copied_pattern;
     return path;
 }
 
+// The linked examples keep these measured scan inputs in the documentation corpus.
+inline std::string scan_observation(const std::string& path, std::string_view experiment) {
+    const auto example = std::filesystem::path(path).parent_path();
+    if (path == linked_latp_scan) return (example / "data/bm01.xye").string();
+    if (path == linked_wish_scan) {
+        if (!experiment.starts_with("wish_"))
+            throw std::runtime_error("The linked WISH experiment must name its detector bank");
+        return (example / "scan" / ("45350-" + std::string(experiment.substr(5)) + "raw.xye")).string();
+    }
+    return {};
+}
+
+inline void load_scan_observations(crysta::Project& reference, const std::string& path) {
+    for (auto& experiment : reference.experiments) {
+        const auto observation = scan_observation(path, experiment.name.value());
+        if (!observation.empty()) crysta::read_ascii_data_into(experiment, observation);
+    }
+}
+
 inline edi::Project load_calculation_input(const std::string& path) {
     auto project = edi::load_project(path);
-    if (path == linked_scan || path == linked_pattern) {
+    if (path == linked_pattern) {
         if (project.experiment().data)
             throw std::runtime_error("A linked project must open without measured data");
-        if (path == linked_scan && project.sequential_fit.template_file != "latp_312.dat")
-            throw std::runtime_error("The linked scan template must select latp_312.dat");
         const auto copied = edi::load_project(reference_project(path));
         if (!copied.experiment().data)
             throw std::runtime_error("The copied project must supply the independent measured pattern");
         project.experiment().data = copied.experiment().data;
     }
-    if (path == linked_series) {
-        const auto link = edi::online::data_link(*project.experiments.front());
-        if (project.experiments.front()->data || link.file_count != 128 ||
-            link.collection_id != "pd-neut-tof_y2cugamn4o12-wish_scan-32p-scan-files")
-            throw std::runtime_error("The series' first bank must open without data, linking its 128 files");
-        const auto held = edi::load_project(held_series());
-        for (std::size_t b = 0; b < project.experiments.size(); ++b) {
-            if (!held.experiments[b]->data)
-                throw std::runtime_error("The held series must supply every bank's measured pattern");
-            if (!project.experiments[b]->data) project.experiments[b]->data = held.experiments[b]->data;
-        }
+    if (path == linked_latp_scan || path == linked_wish_scan) {
+        // Each linked scan opens with its template's link and none of the template's points.
+        const auto& first = *project.experiments.front();
+        const auto link = edi::online::data_link(first);
+        const auto entry = std::filesystem::path(path).parent_path().filename().string() + "-scan-files";
+        if (first.data || link.collection_id != entry || link.file_count != (path == linked_latp_scan ? 73 : 128))
+            throw std::runtime_error("A linked scan must open without its template's points, linking its files");
+        if (path == linked_latp_scan && project.sequential_fit.template_file != "latp_312.dat")
+            throw std::runtime_error("The linked scan template must select latp_312.dat");
+    }
+    for (auto& experiment : project.experiments) {
+        const auto observation = scan_observation(path, experiment->name.value());
+        if (!observation.empty())
+            experiment->data = edi::experiment_with_plain_data(*experiment, observation, false).experiment.data;
     }
     return project;
 }
@@ -100,7 +79,8 @@ inline std::vector<std::string> projects() {
     std::vector<std::string> paths;
     for (const auto& entry : std::filesystem::directory_iterator("docs/user/cli")) {
         const auto path = entry.path() / "project";
-        if (std::filesystem::exists(path / "project.edi")) paths.push_back(path.string());
+        const auto relative = path.generic_string();
+        if (std::filesystem::exists(path / "project.edi")) paths.push_back(relative);
     }
     std::sort(paths.begin(), paths.end());
     return paths;

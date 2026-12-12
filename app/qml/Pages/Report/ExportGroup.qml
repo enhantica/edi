@@ -84,7 +84,6 @@ SideBarGroup {
     readonly property string openKey: "Tools:report_export"
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
-    last: SideBarGroups.isLast(group)
 
     Column {
         spacing: AppSizes.groupContentSpacing

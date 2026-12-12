@@ -517,7 +517,7 @@ geom_bond.expanded_atom_site_id_2	Atom 2
 geom_bond.site_symmetry_1	Symmetry 1	Sym 1	
 geom_bond.site_symmetry_2	Symmetry 2	Sym 2	
 group.examples	Examples		database
-group.getStarted	Get started		rocket
+group.getStarted	Project		ed:project
 group.magnetic_analysis	Magnetic symmetry analysis		magnet
 group.patternUpdates	Pattern updates during a scan		chart-line
 group.performance	Performance		tachometer-alt
@@ -1153,11 +1153,7 @@ special_reflection.index_k	k
 special_reflection.index_l	l		
 special_reflection.structure_id	Structure		
 structure	Calculation		calculator
-structure.appearance.axes	Axes		
-structure.appearance.bonds	Bonds		
 structure.appearance.cell	Cell		
-structure.appearance.labels	Labels		
-structure.appearance.polyhedra	Polyhedra		
 structure.calc_method	Calculation	Calc.	
 structure.calc_method=le_bail	Le Bail		
 structure.calc_method=pawley	Pawley		
