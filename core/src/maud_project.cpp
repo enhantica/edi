@@ -97,18 +97,11 @@ void refuse_model(const Maud& maud, std::size_t phase, const std::string& tag, c
     }
 }
 
-// MAUD's space group symbol: compact (`Ia-3`), with `:1`, `:2`, `:H` or `:R` where the group has two settings; a bare
-// symbol is the first setting of the International Tables, as MAUD's own table lists it.
 SpaceGroupSettingName space_group(const Maud& maud, std::size_t phase) {
     const MaudItem& item = maud.at(phase, "_symmetry_space_group_name_h-m");
-    const std::string symbol = item.value.text;
-    const auto colon = symbol.find(':');
-    const auto setting = space_group_setting_for_name(symbol.substr(0, colon));
-    if (!setting) maud.file.fail("the space group '" + symbol + "' is not read", item.line);
-    if (colon == std::string::npos) return *setting;
-    const auto chosen = space_group_setting_for_code(setting->it_number, lower(symbol.substr(colon + 1)));
-    if (!chosen) maud.file.fail("the space group '" + symbol + "' names no setting", item.line);
-    return *chosen;
+    const auto setting = detail::space_group_with_setting(item.value.text);
+    if (!setting) maud.file.fail("the space group '" + item.value.text + "' is not read", item.line);
+    return *setting;
 }
 
 // A value of the project and where it came from, for `#ref` and `#equalTo` once the project holds it.

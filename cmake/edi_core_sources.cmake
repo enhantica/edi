@@ -78,6 +78,7 @@ function(edi_core_sources root out)
         ${root}/core/src/gsas_instrument.cpp
         ${root}/core/src/maud_instrument.cpp
         ${root}/core/src/maud_project.cpp
+        ${root}/core/src/topas_project.cpp
         ${root}/core/src/unicode_text.cpp
         ${root}/core/src/unicode_data.cpp
         ${root}/core/src/worker.cpp

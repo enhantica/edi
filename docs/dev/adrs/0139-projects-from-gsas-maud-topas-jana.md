@@ -2,8 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-12
-- **Implementation:** 🟡 GSAS `.EXP` in `core/src/gsas_exp_project.cpp`, MAUD `.par` in `core/src/maud_project.cpp`; TOPAS and
-  Jana2020 to follow
+- **Implementation:** 🟡 GSAS `.EXP` in `core/src/gsas_exp_project.cpp`, MAUD `.par` in `core/src/maud_project.cpp`, TOPAS
+  `.inp` in `core/src/topas_project.cpp`; Jana2020 to follow
 - **Priority:** High
 - **Forward constraint (binding on new features):** each importer goes through ADR-0098's shared steps and reads what
   edi already reads with the reader that reads it: instrument records with the instrument file readers (ADR-0129), data
@@ -93,6 +93,37 @@ points.
    microabsorption, a force field, an intensity calibration, d-spacing and energy-dispersive data, and for now any
    radiation but X-rays.
 
+### TOPAS `.inp`
+
+The source is the TOPAS Technical Reference (Coelho): the keywords, the macro list of section 19 and the peak types of
+section 5.2. No edi code read TOPAS's language, so it has its own small reader.
+
+1. **File.** Comments (`'` and `/* */`) are skipped. A preprocessor line (`#include`, `#define`, `#ifdef`) is refused:
+   it is expanded in TOPAS first. Any keyword or macro outside the list below is refused by name. Results and output
+   (`r_wp`, `gof`, `Out_*`, `Create_*`) are passed over.
+2. **Values.** `@` or a name refines a value; `!name` or a bare number keeps it. One name in several places is one value:
+   the first place leads and the others follow it through the shared step of GSAS's item 10. A value given by an
+   equation is refused. Limits (`min`, `max`) are dropped: edi's limits are its own.
+3. **One pattern.** One `xdd` file, found beside the input by its name and read by the measured-data readers. Its
+   `str` phases, each with `phase_name`, `space_group` (resolved as MAUD's), the cell or `Cubic`, `Tetragonal` and
+   `Hexagonal`, and `site` lines with one atom type, `x y z occ beq`. Several patterns, `hkl_Is`, `xo_Is` and `d_Is`
+   phases are refused.
+4. **Emission profile.** `lam` with one or two `la lo` lines: the line with the largest area is the wavelength and the
+   other area over it the ratio. Line widths (`lh`, `lg`) are refused, and so are the Cu macros that carry them.
+5. **Profile.** `TCHZ_Peak_Type(pku, u, pkv, v, pkw, w, pkz, z, pkx, x, pky, y)`, in the order `topas.inc` takes and
+   TOPAS files write: FWHM_G² = U tan²θ + V tanθ + W + Z/cos²θ and FWHM_L = X tanθ + Y/cosθ in degrees, edi's TCH
+   widths. A nonzero Z is refused. A second phase whose widths differ keeps them fixed on its link.
+6. **Corrections.** `Zero_Error` is edi's zero. `Specimen_Displacement` moves a peak by −2 c cosθ / Rs radians, so edi's
+   displacement is −(360/π) c / Rs, with Rs 217.5 mm unless given. `LP_Factor(c)` is
+   (1 + cos²c cos²2θ) / (sin²θ cosθ); edi's factor with K = 1/2 and monochromator angle c is a quarter of it, so the
+   phase scale is four times TOPAS's `scale`. A file without `LP_Factor` is refused: TOPAS then applies no
+   Lorentz-polarisation and edi always does.
+7. **Size and strain.** `CS_L` and `CS_G` in nm, FWHM 0.1 λ/(c cosθ) radians, are edi's isotropic size c/1000 µm,
+   Lorentzian or Gaussian; `Strain_L` and `Strain_G`, FWHM c tanθ in degrees, are edi's microstrain c π/360 × 10⁶.
+8. **Background and range.** `bkg` is a Chebyshev series. The Reference does not state its range, so it is taken over the
+   fitted range, `start_X` to `finish_X` or the data's. Outside that range, and `exclude` regions, become excluded
+   regions.
+
 ## What EasyDiffraction does not have
 
 GSAS's background functions 2 (cosine series), 4, 5 and 6 (power series in Q), its incident spectrum functions, its
@@ -101,7 +132,10 @@ absorption and extinction corrections, multi-axis texture and its equivalence co
 MAUD's texture models, planar defects, antiphase boundaries, residual stress, microabsorption, layered samples,
 anisotropic size and strain, its Chebyshev background on the raw 2θ, background peaks and ties by any other expression.
 
+TOPAS's fundamental-parameter convolutions, emission line widths, the TCHZ Z term, equations, rigid bodies,
+restraints and its preprocessor.
+
 ## Consequences
 
-A GSAS user opens an `.EXP` with its data files beside it, and a MAUD user an analysis saved with its data. A project edi cannot hold whole is refused with the record
+A GSAS user opens an `.EXP` with its data files beside it, a MAUD user an analysis saved with its data, and a TOPAS user an input file with its pattern. A project edi cannot hold whole is refused with the record
 that stops it, so nothing is lost without a word.

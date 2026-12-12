@@ -27,6 +27,7 @@
 #include "fullprof_project_io.hpp"
 #include "gsas_project.hpp"
 #include "maud_objects.hpp"
+#include "topas_project.hpp"
 
 namespace edi {
 namespace fs = std::filesystem;
@@ -57,6 +58,9 @@ std::vector<ProjectImporter>& importers() {
          }},
         {"MAUD", {".par"}, [](const std::string& path, const WarningSink& on_warning) {
              return detail::import_maud_project(path, on_warning);
+         }},
+        {"TOPAS", {".inp"}, [](const std::string& path, const WarningSink& on_warning) {
+             return detail::import_topas_project(path, on_warning);
          }},
         {"GSAS-II", {".gpx", ".gsas.json"}, [](const std::string& path, const WarningSink& on_warning) {
              return load_gsas_project(path, on_warning);
@@ -281,6 +285,13 @@ void finish_imported_project(Project& project, const ProjectImporter& importer, 
                           " without its metadata");
         }
     }
+}
+
+std::optional<SpaceGroupSettingName> space_group_with_setting(const std::string& symbol) {
+    const auto colon = symbol.find(':');
+    const auto setting = space_group_setting_for_name(symbol.substr(0, colon));
+    if (!setting || colon == std::string::npos) return setting;
+    return space_group_setting_for_code(setting->it_number, lowercase(symbol.substr(colon + 1)));
 }
 
 std::string relation_number(double value) {

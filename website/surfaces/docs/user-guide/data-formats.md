@@ -122,14 +122,14 @@ JSON suits structured data in programming, but for crystallographic data it is m
 ## Projects from other programs {#other-programs}
 
 In the desktop app, on the Project page, **Project > Load project** lists **Import cryspy...**, **Import FullProf...**,
-**Import GSAS...**, **Import MAUD...** and **Import GSAS-II...** under *Import from another program*. The web app cannot import these files: import and save
+**Import GSAS...**, **Import MAUD...**, **Import TOPAS...** and **Import GSAS-II...** under *Import from another program*. The web app cannot import these files: import and save
 the project in the desktop app or in Python, then open the saved EasyDiffraction project in the web app. The import creates a new, unsaved
 project named after the file. Its description says where it came from. Save it with **Save project
 as**. The original files are not changed. If the open project has unsaved changes, you are asked
 to save them first. When the source uses something EasyDiffraction does not have, the import stops
 and names it. Where EasyDiffraction calculates an item differently from the source program, the
 import says so in a warning. Each program's design record lists what is not supported.
-Python's `edi.Project.load` and both command lines read the same `.rcif`, `.pcr`, `.EXP`, `.par` and `.gpx` files through the same
+Python's `edi.Project.load` and both command lines read the same `.rcif`, `.pcr`, `.EXP`, `.par`, `.inp` and `.gpx` files through the same
 importers; there too the imported project is saved only when you save it, as the FullProf example below shows.
 
 ### cryspy
@@ -212,6 +212,15 @@ cell, space group and atoms, each data set with its instrument, the points MAUD 
 excluded regions and the isotropic Delft size and strain. Values MAUD refines become free parameters, and its
 `#equalTo` ties become constraints. Texture, planar defects, several layers, anisotropic displacements and the other
 models EasyDiffraction does not have stop the import, which names them.
+
+### TOPAS
+
+Select the `.inp` file, with the pattern file its `xdd` names beside it. The import reads the TOPAS keywords and macros of
+one X-ray pattern refined with `TCHZ_Peak_Type`: the emission lines, `LP_Factor`, `Zero_Error`,
+`Specimen_Displacement`, the `bkg` background, the phases and their sites, and the `CS_L`, `CS_G`, `Strain_L` and
+`Strain_G` size and strain. Values TOPAS refines become free parameters, and a name used in several places becomes one
+value. A preprocessor line, an equation, a fundamental-parameter model or any other keyword stops the import, which
+names it.
 
 ### GSAS-II
 
