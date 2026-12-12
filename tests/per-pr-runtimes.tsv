@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-12T01:42:41Z
+# measured_utc = 2026-12-12T02:31:05Z
 #
+# Recorded from: seq65-cpp-final.log on edi 1c3c27c8b (scoped linked-scan replay)
 # Recorded from: tests-seq64/publication-final.log on edi 70a4e7a09 (3 changed fit nodes)
 # Collected tests: 315969; with a reported duration: 117086
 # Module-scoped fixture costs recorded: 253
@@ -98,9 +99,9 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 315969
-# inventory_cpp = 68
+# inventory_cpp = 71
 # inventory_measured = 222400
-# inventory_unmeasured = 93637
+# inventory_unmeasured = 93640
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 119901
 
@@ -312766,6 +312767,9 @@ UNMEASURED:not-measured-in-this-join	tests/test_linked_bank_series.py::test_a_li
 0.160	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[True]
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
+UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_presentation.cpp::E04-T9 gate 1 every CLI presentation equals crysta's independently loaded categories
+UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_presentation.cpp::E04-T9 gate 2 independent pixel extrema over corpus and stress measurements
+UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_worker.cpp::E04-T9 I13a publication is byte-equivalent to the retained direct calculation
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::GitHub file and folder links pin the resolved commit
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::HTTP folder listing supplies only direct members when no index exists
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::Online block table must bind both saved digests

@@ -7,7 +7,10 @@
 #include <functional>
 #include <mutex>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
+
+#include <crysta/model.hpp>
 
 #include "../../fixtures/e04_t9/stress.hpp"
 
@@ -24,6 +27,25 @@ inline std::string reference_project(const std::string& path) {
     return path;
 }
 
+// The linked examples keep these measured scan inputs in the documentation corpus.
+inline std::string scan_observation(const std::string& path, std::string_view experiment) {
+    const auto example = std::filesystem::path(path).parent_path();
+    if (path == linked_latp_scan) return (example / "data/bm01.xye").string();
+    if (path == linked_wish_scan) {
+        if (!experiment.starts_with("wish_"))
+            throw std::runtime_error("The linked WISH experiment must name its detector bank");
+        return (example / "scan" / ("45350-" + std::string(experiment.substr(5)) + "raw.xye")).string();
+    }
+    return {};
+}
+
+inline void load_scan_observations(crysta::Project& reference, const std::string& path) {
+    for (auto& experiment : reference.experiments) {
+        const auto observation = scan_observation(path, experiment.name.value());
+        if (!observation.empty()) crysta::read_ascii_data_into(experiment, observation);
+    }
+}
+
 inline edi::Project load_calculation_input(const std::string& path) {
     auto project = edi::load_project(path);
     if (path == linked_pattern) {
@@ -34,16 +56,19 @@ inline edi::Project load_calculation_input(const std::string& path) {
             throw std::runtime_error("The copied project must supply the independent measured pattern");
         project.experiment().data = copied.experiment().data;
     }
+    for (auto& experiment : project.experiments) {
+        const auto observation = scan_observation(path, experiment->name.value());
+        if (!observation.empty())
+            experiment->data = edi::experiment_with_plain_data(*experiment, observation, false).experiment.data;
+    }
     return project;
 }
 
-inline std::vector<std::string> projects(bool require_local_scan_members = false) {
+inline std::vector<std::string> projects() {
     std::vector<std::string> paths;
     for (const auto& entry : std::filesystem::directory_iterator("docs/user/cli")) {
         const auto path = entry.path() / "project";
         const auto relative = path.generic_string();
-        if (require_local_scan_members && (relative == linked_latp_scan || relative == linked_wish_scan))
-            continue;
         if (std::filesystem::exists(path / "project.edi")) paths.push_back(relative);
     }
     std::sort(paths.begin(), paths.end());
