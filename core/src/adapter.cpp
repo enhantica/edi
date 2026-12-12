@@ -767,10 +767,42 @@ bool same_relation_declarations(const Project& before, const Project& trial) {
     });
 }
 
-std::string structure_mode_refusal(BlockTexts& texts, const Structure& structure) {
+// The saved structure texts of a project, for the mode check. Saving the structures alone writes the same structure
+// files without writing the measured data or calculating the patterns, which is most of a whole save. When that save
+// refuses (a relation reads an experiment, say), the whole project is saved instead, so the check refuses only what
+// a save of the project would.
+class StructureTexts {
+   public:
+    explicit StructureTexts(const Project& project) : project_(project) {}
+    std::string text(const std::string& name) {
+        if (!whole_) {
+            try {
+                if (!structures_) {
+                    structures_.emplace(project_);
+                    structures_->experiments.clear();
+                    structure_texts_.emplace(*structures_);
+                }
+                return structure_texts_->text(BlockKind::STRUCTURE, name);
+            } catch (const std::exception&) {
+                whole_ = true;
+            }
+        }
+        if (!whole_texts_) whole_texts_.emplace(project_);
+        return whole_texts_->text(BlockKind::STRUCTURE, name);
+    }
+
+   private:
+    const Project& project_;
+    bool whole_ = false;
+    std::optional<Project> structures_;
+    std::optional<BlockTexts> structure_texts_;
+    std::optional<BlockTexts> whole_texts_;
+};
+
+std::string structure_mode_refusal(StructureTexts& texts, const Structure& structure) {
     try {
         // The writer derives amplitudes again from the moments as written (ADR-0078).
-        const auto saved = texts.text(BlockKind::STRUCTURE, structure.name.value());
+        const auto saved = texts.text(structure.name.value());
         if (!has_kept_modes(structure_from_edi_text(saved))) {
             return "The magnetic mode family would not reopen with the moment rounded for saving";
         }
@@ -788,8 +820,8 @@ std::string mode_amplitude_refusal(const Project* project, const Project& trial)
         baseline.emplace(*project);
         if (apply_relations(*baseline)) before = &*baseline;
     }
-    BlockTexts trial_texts(trial);
-    std::optional<BlockTexts> before_texts;
+    StructureTexts trial_texts(trial);
+    std::optional<StructureTexts> before_texts;
     for (const auto& structure : trial.structures) {
         const Structure* previous = nullptr;
         if (before != nullptr) {
@@ -14359,7 +14391,9 @@ void require_auto_background_for(const ExperimentBase& experiment, const std::ve
 // files carry. Nothing reads the record back as the model.
 // A project opened from a zip without a folder of its own (the web app's) works in the folder it was unpacked into;
 // the record goes there, where its Save reads the project from.
-void write_engine_fit_record(const Project& model, crysta::Project& engine, const crysta::FitResultBase& result) {
+// `quality` is the fit's agreement factors as measured on `engine`, which the record takes as they are.
+void write_engine_fit_record(const Project& model, crysta::Project& engine, const crysta::FitResultBase& result,
+                             const crysta::FitQuality& quality) {
     const std::string& root = model.path.empty() ? model.scan_data_root : model.path;
     if (root.empty() || model.sequential_fit.declared() || detail::WithoutFitRecord::active()) {
         return;
@@ -14367,7 +14401,7 @@ void write_engine_fit_record(const Project& model, crysta::Project& engine, cons
     engine.path = root;
     engine.fitting_mode = model.fitting_mode.empty() ? std::string("single") : model.fitting_mode;
     engine.minimizer_max_iterations = model.minimizer_max_iterations;
-    crysta::write_fit_record(engine, result);
+    crysta::write_fit_record(engine, result, &quality);
 }
 }  // namespace
 
@@ -14622,7 +14656,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             name_undefined_su(*this, project);
-            write_engine_fit_record(*this, calculated.value(), result);
+            write_engine_fit_record(*this, calculated.value(), result, quality);
             return outcome;
         };
         if (single_crystal) {
@@ -15799,7 +15833,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             name_undefined_su(*this, project);
-            write_engine_fit_record(*this, calculated.value(), result);
+            write_engine_fit_record(*this, calculated.value(), result, quality);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
             // up that way), so `experiment` never reports stale values after a joint refinement.
             // `experiment()` IS the first bank now, so nothing is copied back: that
