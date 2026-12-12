@@ -8,7 +8,6 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
-#include <utility>
 #include <vector>
 
 #include "ui_probe.hpp"
@@ -101,15 +100,7 @@ StructureViewController::StructureViewController(QObject* parent)
                               &StructureViewController::triadShaftsChanged, &StructureViewController::triadHeadsChanged,
                               &StructureViewController::sharedChanged, &StructureViewController::labelsChanged,
                               &StructureViewController::polyhedraChanged}) {
-        // The scene's parts arrive one by one when the view is first built; they are drawn together once.
-        connect(this, signal, this, [this] {
-            dirty_ = true;
-            if (std::exchange(refresh_queued_, true)) return;
-            QMetaObject::invokeMethod(this, [this] {
-                refresh_queued_ = false;
-                if (dirty_) refresh();
-            }, Qt::QueuedConnection);
-        });
+        connect(this, signal, this, [this] { refresh(); });
     }
 }
 
