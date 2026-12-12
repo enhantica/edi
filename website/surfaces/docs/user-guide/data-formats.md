@@ -122,8 +122,8 @@ JSON suits structured data in programming, but for crystallographic data it is m
 ## Projects from other programs {#other-programs}
 
 In the desktop app, on the Project page, **Project > Load project** lists **Import cryspy...**, **Import FullProf...**,
-**Import GSAS...**, **Import MAUD...**, **Import TOPAS...** and **Import GSAS-II...** under *Import from another program*. The web app cannot import these files: import and save
-the project in the desktop app or in Python, then open the saved EasyDiffraction project in the web app. The import creates a new, unsaved
+**Import GSAS-II...**, **Import GSAS...**, **Import MAUD...** and **Import TOPAS...** under *Import from another
+program*. The web app cannot import these files: import and save the project in the desktop app or in Python, then open the saved EasyDiffraction project in the web app. The import creates a new, unsaved
 project named after the file. Its description says where it came from. Save it with **Save project
 as**. The original files are not changed. If the open project has unsaved changes, you are asked
 to save them first. When the source uses something EasyDiffraction does not have, the import stops
