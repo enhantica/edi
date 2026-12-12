@@ -5656,6 +5656,8 @@ struct WeightFraction {
 /// the only enabled structure. Otherwise absent when the link belongs to no project, takes no part,
 /// or a structure's cell mass is unknown.
 std::optional<WeightFraction> weight_fraction(const LinkedStructure& link);
+/// The same for every link of experiment `experiment`, in link order, from one conversion of the project.
+std::vector<std::optional<WeightFraction>> weight_fractions(const Project& project, std::size_t experiment);
 /// Whether `link` names a structure with magnetic moments in the project that holds it.
 bool links_magnetic_structure(const LinkedStructure& link);
 /// The lower d (Å) of the magnetic reflections of `link`'s structure in use: the typed one when its mode is
