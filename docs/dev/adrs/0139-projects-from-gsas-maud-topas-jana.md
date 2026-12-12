@@ -2,7 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-12
-- **Implementation:** 🟡 GSAS `.EXP` in `core/src/gsas_exp_project.cpp`; MAUD, TOPAS and Jana2020 to follow
+- **Implementation:** 🟡 GSAS `.EXP` in `core/src/gsas_exp_project.cpp`, MAUD `.par` in `core/src/maud_project.cpp`; TOPAS and
+  Jana2020 to follow
 - **Priority:** High
 - **Forward constraint (binding on new features):** each importer goes through ADR-0098's shared steps and reads what
   edi already reads with the reader that reads it: instrument records with the instrument file readers (ADR-0129), data
@@ -61,12 +62,46 @@ functions) and EXPGUI's `readexp.tcl`, which reads each record and flag in the c
     March-Dollase texture along more than one axis or in a time-of-flight histogram, and a refined wavelength.
 12. **March-Dollase.** One axis per phase becomes the phase's preferred orientation, with its ratio and refinement flag.
 
+### MAUD `.par`
+
+The sources are MAUD's own Java code (BSD-3): `Parameter` for free values and ties, `Sample` and `Instrument` for the
+intensity, `SizeStrainDelf` for size and strain, `DataFileSet` for the background and `DiffrDataFile` for the stored
+points.
+
+1. **File.** One walk of MAUD's object markers serves the instrument reader (ADR-0129) and this importer: every object
+   keeps its parent and its own items. A block without an instrument is kept, since an analysis writes its phases after
+   its `data_phase_` blocks. Each data set's instrument is the bank the instrument reader gives it.
+2. **Phases.** Each object with `_pd_phase_name`: its cell, its space group and its atoms. A bare symbol is the first
+   setting in the International Tables, as MAUD lists it; `:1`, `:2`, `:H` and `:R` name the setting.
+3. **Atoms.** One scatterer per site, its type, position, Biso and the occupancy times the scatterer's share. A
+   nonzero anisotropic B, a refined share or several scatterers on one site is refused by name.
+4. **Free values and ties.** A value written `v(e)` is free. `#ref<n>` names a value and `#equalTo c + r * #ref<n>`
+   makes another follow it: the follower starts at `c + r × leader` and becomes a relation through the shared step of
+   GSAS's item 10. Another `#equalTo` and a `#boundEquation` are refused.
+5. **Scale.** MAUD's intensity is the incident intensity times the phase scale times the layer's phase quantity over
+   the cell volume squared (`Sample`, `Instrument`), so that product is edi's phase scale. A refined incident intensity
+   is one shift of every phase's scale, as GSAS's histogram scale is; refined with a phase quantity it is refused.
+   A sample of several layers is refused.
+6. **Size and strain.** The isotropic Delft model gives a Lorentzian integral breadth d²/D and a Gaussian one
+   2 √(π/2) ε d. As full widths these are edi's isotropic size πD/2 and microstrain √(8 ln 2) ε.
+7. **Background.** MAUD's polynomial Σ aₖ (2θ)ᵏ becomes edi's polynomial about the middle of the data, each term the
+   sum of MAUD's terms by the binomial theorem. Refining all its terms spans the same curves; refining only some is
+   refused. MAUD's Chebyshev background on the raw 2θ, the interpolated background and background peaks are refused.
+8. **Data.** The points MAUD fitted, stored in the analysis; `_pd_meas_intensity_sigma` holds the weight 1/σ. The
+   computed range and the excluded regions become excluded regions. An analysis saved without its points is refused.
+9. **Refused by name.** Texture, planar defects, antiphase boundaries, magnetic and residual stress models,
+   microabsorption, a force field, an intensity calibration, d-spacing and energy-dispersive data, and for now any
+   radiation but X-rays.
+
 ## What EasyDiffraction does not have
 
 GSAS's background functions 2 (cosine series), 4, 5 and 6 (power series in Q), its incident spectrum functions, its
 absorption and extinction corrections, multi-axis texture and its equivalence constraints.
 
+MAUD's texture models, planar defects, antiphase boundaries, residual stress, microabsorption, layered samples,
+anisotropic size and strain, its Chebyshev background on the raw 2θ, background peaks and ties by any other expression.
+
 ## Consequences
 
-A GSAS user opens an `.EXP` with its data files beside it. A project edi cannot hold whole is refused with the record
+A GSAS user opens an `.EXP` with its data files beside it, and a MAUD user an analysis saved with its data. A project edi cannot hold whole is refused with the record
 that stops it, so nothing is lost without a word.

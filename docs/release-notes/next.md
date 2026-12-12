@@ -49,7 +49,7 @@
 - Multi-bank examples now group detector banks under one experiment, with each bank keeping its own calibration and background. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Bruker `.raw` (versions 1 to 4) and `.brml` files load as measured data, one dataset per range, with the tube's wavelengths, and are copied into the project `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - PANalytical `.xrdml`, Rigaku `.ras` and `.rasx`, STOE `.raw` and ILL `.dat` files (FullProf's D1B/D20, D1A/D2B and two-axis layouts) load as measured data the same way `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
-- GSAS projects (`.EXP`) open as edi projects, with their phases, histograms, data files, profiles, backgrounds and refinement flags; what edi cannot hold is named and the import stops `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- GSAS projects (`.EXP`) and MAUD X-ray analyses (`.par`) open as edi projects, with their phases, histograms, data files, profiles, backgrounds and refinement flags; what edi cannot hold is named and the import stops `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 
 ## Fixed
 

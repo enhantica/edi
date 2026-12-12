@@ -23,6 +23,7 @@
 #include "edi/io.hpp"
 #include "identity_bridge.hpp"
 #include "instrument_text.hpp"
+#include "maud_objects.hpp"
 
 namespace edi {
 namespace {
@@ -55,6 +56,8 @@ struct MaudObject {
     std::size_t first, end, first_instrument;
     std::optional<std::size_t> device;
     bool instrument = false;
+    std::optional<std::size_t> parent;  // the enclosing object, in the same block
+    std::map<std::string, std::vector<detail::MaudItem>> items;  // the object's own items and loop values
 
     bool holds(std::size_t line) const { return first < line && line < end; }
 };
@@ -204,7 +207,8 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
             for (std::size_t id : open) block.objects[id].end = end;
         }
         block.end = end;
-        if (!out.empty()) {
+        // A block without an instrument still holds objects: an analysis writes its phases after data_phase_ blocks.
+        if (!out.empty() || !block.objects.empty()) {
             bind_dataset_instruments(block);
             blocks.push_back(std::move(block));
         }
@@ -241,8 +245,9 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
             close_item();
             std::string name = marker_rest(file, i, "#subordinateObject_");
             if (name.empty()) block_error("#subordinateObject_ has no object name", i);
+            const auto parent = open.empty() ? std::nullopt : std::optional<std::size_t>(open.back());
             open.push_back(block.objects.size());
-            block.objects.push_back({std::move(name), i, i, out.size(), std::nullopt});
+            block.objects.push_back({std::move(name), i, i, out.size(), std::nullopt, false, parent, {}});
             if (inside) out.back().marked = true;
             continue;
         }
@@ -305,6 +310,9 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
             if (in_loop) {
                 loop_values = true;
                 if (inside && !loop_tags.empty()) out.back().add(loop_tags[loop_column % loop_tags.size()], cif, i);
+                if (!open.empty() && !loop_tags.empty()) {
+                    top().items[loop_tags[loop_column % loop_tags.size()]].push_back({cif, i});
+                }
                 ++loop_column;
                 continue;
             }
@@ -318,6 +326,7 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
                     out.back().add(pending, cif, i);
                     out.back().scalars.insert(pending);
                 }
+                if (!open.empty()) top().items[pending].push_back({cif, i});
                 pending.clear();
             } else {
                 // A second value after an item's one, or a value before any name: no name holds it.
@@ -1096,9 +1105,8 @@ InstrumentFile read_maud_text(const std::string& path, const std::string& text) 
 }
 
 namespace {
-InstrumentFile maud_file(Source& file) {
-    const std::string& path = file.path;
-    // MAUD's instrument database writes old Mac line ends.
+// MAUD's instrument database writes old Mac line ends.
+std::vector<MaudBlock> maud_blocks(Source& file) {
     std::vector<std::string> lines;
     for (const auto& line : file.lines) {
         std::size_t from = 0;
@@ -1109,12 +1117,21 @@ InstrumentFile maud_file(Source& file) {
     }
     file.lines = std::move(lines);
     file.tokenize();
-    const auto blocks = read_maud_blocks(file);
+    return read_maud_blocks(file);
+}
+
+// Each instrument a bank, in file order, with the block and the data set object that hold it.
+struct BankOf {
+    std::size_t block = 0;
+    std::optional<std::size_t> dataset;
+};
+InstrumentFile maud_banks(const Source& file, const std::vector<MaudBlock>& blocks, std::vector<BankOf>* owners) {
     std::size_t count = 0;
     for (const MaudBlock& block : blocks) count += block.instruments.size();
     if (count == 0) file.fail("no MAUD instrument (_diffrn_measurement_device) in the file", 0);
     std::vector<Bank> banks;
-    for (const MaudBlock& block : blocks) {
+    for (std::size_t b = 0; b < blocks.size(); ++b) {
+        const MaudBlock& block = blocks[b];
         for (const Instrument& instrument : block.instruments) {
             Bank bank;
             try {
@@ -1125,10 +1142,44 @@ InstrumentFile maud_file(Source& file) {
             }
             if (count > 1) bank.name = std::to_string(banks.size() + 1);
             banks.push_back(std::move(bank));
+            if (owners != nullptr) owners->push_back({b, instrument.dataset});
         }
     }
-    return instrument_file(path, "maud", banks);
+    return instrument_file(file.path, "maud", banks);
+}
+
+InstrumentFile maud_file(Source& file) {
+    const auto blocks = maud_blocks(file);
+    return maud_banks(file, blocks, nullptr);
 }
 }  // namespace
+
+namespace detail {
+MaudAnalysis read_maud_analysis(Source& file) {
+    const auto blocks = maud_blocks(file);
+    std::vector<BankOf> owners;
+    MaudAnalysis analysis;
+    analysis.instruments = maud_banks(file, blocks, &owners);
+    std::vector<std::size_t> offsets;
+    for (const MaudBlock& block : blocks) {
+        offsets.push_back(analysis.objects.size());
+        for (const MaudObject& object : block.objects) {
+            MaudNode node;
+            node.name = object.name;
+            node.first = object.first;
+            node.end = object.end;
+            if (object.parent) node.parent = offsets.back() + *object.parent;
+            node.items = object.items;
+            analysis.objects.push_back(std::move(node));
+        }
+    }
+    for (std::size_t k = 0; k < owners.size(); ++k) {
+        if (!owners[k].dataset) continue;
+        auto& node = analysis.objects[offsets[owners[k].block] + *owners[k].dataset];
+        node.bank = analysis.instruments.banks[k].name;
+    }
+    return analysis;
+}
+}  // namespace detail
 
 }  // namespace edi

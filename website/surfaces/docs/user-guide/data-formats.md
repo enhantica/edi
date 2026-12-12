@@ -122,14 +122,14 @@ JSON suits structured data in programming, but for crystallographic data it is m
 ## Projects from other programs {#other-programs}
 
 In the desktop app, on the Project page, **Project > Load project** lists **Import cryspy...**, **Import FullProf...**,
-**Import GSAS...** and **Import GSAS-II...** under *Import from another program*. The web app cannot import these files: import and save
+**Import GSAS...**, **Import MAUD...** and **Import GSAS-II...** under *Import from another program*. The web app cannot import these files: import and save
 the project in the desktop app or in Python, then open the saved EasyDiffraction project in the web app. The import creates a new, unsaved
 project named after the file. Its description says where it came from. Save it with **Save project
 as**. The original files are not changed. If the open project has unsaved changes, you are asked
 to save them first. When the source uses something EasyDiffraction does not have, the import stops
 and names it. Where EasyDiffraction calculates an item differently from the source program, the
 import says so in a warning. Each program's design record lists what is not supported.
-Python's `edi.Project.load` and both command lines read the same `.rcif`, `.pcr`, `.EXP` and `.gpx` files through the same
+Python's `edi.Project.load` and both command lines read the same `.rcif`, `.pcr`, `.EXP`, `.par` and `.gpx` files through the same
 importers; there too the imported project is saved only when you save it, as the FullProf example below shows.
 
 ### cryspy
@@ -204,6 +204,14 @@ EXPGUI writes them: nuclear phases with isotropic or anisotropic atoms, and cons
 time-of-flight neutron powder histograms. Each phase becomes a structure and each histogram an experiment with its data,
 instrument, profile, background and excluded regions. The refinement flags become free parameters. GSAS background
 functions 1, 7 and 8 are read; the others, constraints, absorption and extinction stop the import, which names them.
+
+### MAUD
+
+Select the analysis's `.par` file, saved with its data. The import reads X-ray powder analyses: each phase with its
+cell, space group and atoms, each data set with its instrument, the points MAUD fitted, the polynomial background, the
+excluded regions and the isotropic Delft size and strain. Values MAUD refines become free parameters, and its
+`#equalTo` ties become constraints. Texture, planar defects, several layers, anisotropic displacements and the other
+models EasyDiffraction does not have stop the import, which names them.
 
 ### GSAS-II
 

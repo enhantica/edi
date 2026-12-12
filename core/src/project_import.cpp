@@ -26,6 +26,7 @@
 #include "edi/fullprof.hpp"
 #include "fullprof_project_io.hpp"
 #include "gsas_project.hpp"
+#include "maud_objects.hpp"
 
 namespace edi {
 namespace fs = std::filesystem;
@@ -53,6 +54,9 @@ std::vector<ProjectImporter>& importers() {
          }},
         {"GSAS", {".exp"}, [](const std::string& path, const WarningSink& on_warning) {
              return detail::import_gsas_exp_project(path, on_warning);
+         }},
+        {"MAUD", {".par"}, [](const std::string& path, const WarningSink& on_warning) {
+             return detail::import_maud_project(path, on_warning);
          }},
         {"GSAS-II", {".gpx", ".gsas.json"}, [](const std::string& path, const WarningSink& on_warning) {
              return load_gsas_project(path, on_warning);

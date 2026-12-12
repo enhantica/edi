@@ -164,7 +164,7 @@ in the same change — see `AGENTS.md` §ADRs.
 | [0136](0136-gsas-measured-data-files.md) | GSAS measured data files | Accepted | ✅ | High | Which GSAS layouts are read, what their x and intensity mean, and which files are refused; always copied, never linked |
 | [0137](0137-in-place-project-writes.md) | In-place project writes | Accepted | ✅ | High | Files of one command replaced together or not at all, one writer at a time, through a run folder of its own |
 | [0138](0138-bruker-measured-data-files.md) | Measured data files of diffractometers | Accepted | ✅ | High | Bruker RAW and BRML, PANalytical XRDML, Rigaku RAS and RASX, STOE RAW and ILL FullProf layouts, known by their content: 2θ, counts and the tube's wavelengths, copied into the project; processed data, maps and frames refused |
-| [0139](0139-projects-from-gsas-maud-topas-jana.md) | Projects from GSAS, MAUD, TOPAS and Jana2020 | Accepted | 🟡 | High | GSAS `.EXP` projects open through the shared import steps, read by the `.prm` and GSAS data readers; what edi cannot hold is refused by name |
+| [0139](0139-projects-from-gsas-maud-topas-jana.md) | Projects from GSAS, MAUD, TOPAS and Jana2020 | Accepted | 🟡 | High | GSAS `.EXP` and MAUD `.par` projects open through the shared import steps, read by edi's own instrument and data readers; what edi cannot hold is refused by name |
 
 New cross-cutting decisions that should also bind crysta are authored as **(shared)** and, once the
 Copier agent-OS template exists (ADR-0004), live in its shared-ADR range so `copier update`

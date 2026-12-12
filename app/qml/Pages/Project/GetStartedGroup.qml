@@ -425,6 +425,8 @@ SideBarGroup {
             return qsTr("Import a GSAS-II project from its .gpx file or a GSAS-II text bundle");
         case "gsasExp":
             return qsTr("Import a GSAS project from its .EXP file and the data files beside it");
+        case "maud":
+            return qsTr("Import a MAUD analysis from its .par file, saved with its data");
         default:
             return qsTr("Import a %1 project").arg(importer.program);
         }
