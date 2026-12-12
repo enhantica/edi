@@ -1285,6 +1285,12 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
 static void resave_archive(edi::Project& self) {
     const std::string stage = edi::fresh_archive_directory("save");
     try {
+        // The copy is one state of the folder: taken under its lock, after a stopped write or results publication
+        // is settled (ADR-0137).
+        const nb::gil_scoped_release unlocked;
+        const std::shared_ptr<void> held = edi::lock_project(self.path);
+        edi::recover_project_writes(self.path);
+        edi::recover_scan_publication(self.path);
         std::filesystem::copy(std::filesystem::path(self.path), std::filesystem::path(stage),
                               std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
     } catch (...) {
