@@ -527,6 +527,10 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
         } else if (running_ || waiting_for_data_ || (job_ && job_->running())) {
             // From Start to now: what the wait has been, a download, the solver and Finishing included.
             setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
+        } else {
+            // Refused or cancelled before admission: nothing runs, so the display clock stops.
+            clock_timer_.stop();
+            clock_from_start_ = false;
         }
     });
     stage_timer_.setInterval(200);
@@ -892,6 +896,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
             clock_.start();
             setElapsed(duration(0.0));
         }
+        run_clock_.start();  // the stored scan time counts from here; the shown wall time is the session's only
         scan_began_ = std::chrono::steady_clock::now();
         stage_timer_.start();
         clock_timer_.start();
@@ -1743,7 +1748,7 @@ void FitViewModel::ended(const edi::FitReport& report) {
     --fit_writing_;
     presenting_ = previous_presentation;
     if (scan_completion && visible && !owner_.retired_ && !failure) {
-        ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(clock_.elapsed()) / 1000.0,
+        ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(run_clock_.elapsed()) / 1000.0,
                           automatic_results, -1, attempt, 0, {}};
         const ScanSession* session = owner_.scanSession();
         const auto cannot_show = [] { return tr("The scan ended but its final dataset could not be shown"); };
