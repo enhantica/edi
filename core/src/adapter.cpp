@@ -14342,7 +14342,9 @@ void require_auto_background_for(const ExperimentBase& experiment, const std::ve
 // files carry. Nothing reads the record back as the model.
 // A project opened from a zip without a folder of its own (the web app's) works in the folder it was unpacked into;
 // the record goes there, where its Save reads the project from.
-void write_engine_fit_record(const Project& model, crysta::Project& engine, const crysta::FitResultBase& result) {
+// `quality` is the fit's agreement factors as measured on `engine`, which the record takes as they are.
+void write_engine_fit_record(const Project& model, crysta::Project& engine, const crysta::FitResultBase& result,
+                             const crysta::FitQuality& quality) {
     const std::string& root = model.path.empty() ? model.scan_data_root : model.path;
     if (root.empty() || model.sequential_fit.declared() || detail::WithoutFitRecord::active()) {
         return;
@@ -14350,7 +14352,7 @@ void write_engine_fit_record(const Project& model, crysta::Project& engine, cons
     engine.path = root;
     engine.fitting_mode = model.fitting_mode.empty() ? std::string("single") : model.fitting_mode;
     engine.minimizer_max_iterations = model.minimizer_max_iterations;
-    crysta::write_fit_record(engine, result);
+    crysta::write_fit_record(engine, result, &quality);
 }
 }  // namespace
 
@@ -14605,7 +14607,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             name_undefined_su(*this, project);
-            write_engine_fit_record(*this, calculated.value(), result);
+            write_engine_fit_record(*this, calculated.value(), result, quality);
             return outcome;
         };
         if (single_crystal) {
@@ -15782,7 +15784,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             name_undefined_su(*this, project);
-            write_engine_fit_record(*this, calculated.value(), result);
+            write_engine_fit_record(*this, calculated.value(), result, quality);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
             // up that way), so `experiment` never reports stale values after a joint refinement.
             // `experiment()` IS the first bank now, so nothing is copied back: that
