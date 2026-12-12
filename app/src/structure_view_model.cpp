@@ -1524,7 +1524,7 @@ void StructureViewModel::setBondRule(const QString& element1, const QString& ele
     const auto held = structure_.geom.bond_rules->find(pair);
     if (edi::bond_rule_refusal(pair, rule).empty() &&
         (held == structure_.geom.bond_rules->end() || !(held->second == rule))) {
-        editor_.apply(edi::Edit::bond_rule(structure_, pair, rule), true);
+        editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, rule));
     }
     emit bondsChanged();
 }
@@ -1532,7 +1532,7 @@ void StructureViewModel::setBondRule(const QString& element1, const QString& ele
 void StructureViewModel::resetBondRule(const QString& element1, const QString& element2) {
     const edi::ElementPair pair = edi::element_pair(element1.toStdString(), element2.toStdString());
     if (structure_.geom.bond_rules->contains(pair)) {
-        editor_.apply(edi::Edit::bond_rule(structure_, pair, std::nullopt), true);
+        editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, std::nullopt));
     }
     emit bondsChanged();
 }
