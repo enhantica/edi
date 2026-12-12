@@ -23,7 +23,12 @@ def rows():
 
 def previous_bytes(name, data):
     row = rows().get(repository_key(name))
-    return restore(data, row) if row is not None else data
+    if row is None:
+        return data
+    assert hashlib.sha256(data).hexdigest() in (row['before_sha256'], row['after_sha256']), (
+        f'{name}: the Auto descent receipt requires the exact merged source bytes'
+    )
+    return restore(data, row)
 
 
 @functools.cache
