@@ -23,13 +23,16 @@ proposals on the app's own pages and chose option D on 2026-12-11.
    |---|---|---|---|
    | primary and editable value | `#1a1a1a` | `#f2f2f2` | 14 px |
    | read-only value (a selector that cannot be written, Min, Max) | `#555555` | `#cccccc` | 14 px |
-   | field title, units, placeholder | `#858585` | `#8f8f8f` | 13 px |
+   | field title, units | `#858585` | `#8f8f8f` | 13 px |
+   | placeholder, at the size of the text typed in its field | `#858585` | `#8f8f8f` | 14 px |
    | s.u. and hints | `#696969` | `#b1b1b1` | 13 px |
    | status bar labels | `#696969` | `#b1b1b1` | 14 px |
    | disabled | `#c4c4c4` | `#5a5a5a` | |
    | fitted value (the one green) | `#4a7a1c` | `#c5e1a5` | |
    | link | `#0073ad` | `#4ec1ef` | |
    | text on a strong colour, on the accent, on a filled button | `#f5f5f5`, white, white | `#f5f5f5`, white, black | |
+   | text on the fit progress bar's fill | black | black | |
+   | an alert in the status bar (an update) | `#b52a2a` | `#ff9b9b` | |
    | highlight | `#FF5722` | `#FFAB91` | |
 
    The base's own text tokens (`themeForeground`, `themeForegroundMinor`, `themeForegroundDisabled`,
@@ -38,10 +41,11 @@ proposals on the app's own pages and chose option D on 2026-12-11.
    read-only role: the disabled colour is for a control with nothing to read (a button's text, an icon). Titles of
    fields wherever they are (popups, dialogs) take the title role, s.u. columns and hint notes the s.u. and hints role,
    both at the smaller size.
-3. **Built in edi.** `Colors.qml`, `ParamComboBox.qml` and `TextField.qml` join the base's files edi builds in their place
-   ([ADR-0015](0015-edi-app-stack.md)); `AppColors` and `FigureColors` take their text colours from the roles.
+3. **Built in edi.** `Colors.qml`, `ParamComboBox.qml`, `TextField.qml` and `TextArea.qml` join the base's files edi
+   builds in their place ([ADR-0015](0015-edi-app-stack.md)); `AppColors` and `FigureColors` take their text colours from the roles.
 4. **A check.** `tools/checks/text_colours.py` refuses a colour literal given to a Text's, Label's or text field's
-   colour, or to a colour property named as a foreground, `textColor` or `labelColor`, anywhere in `app/qml`; the roles' own values are written once,
+   colour, on its own line or after the brace, or to a property named as a foreground, `textColor`, `labelColor`,
+   `ink` or `fillInk`, declared or set, anywhere in `app/qml`; the roles' own values are written once,
    in the `lightText` and `darkText` maps of `Colors.qml`, and the app bar's and sidebar buttons' text follows them.
 
 ## Consequences

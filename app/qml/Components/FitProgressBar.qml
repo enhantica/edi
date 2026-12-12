@@ -65,7 +65,7 @@ Item {
 
     readonly property real fillWidth: striped ? width : width * (buffering ? fittedFraction : Math.max(0, Math.min(1, fraction)))
     readonly property color accent: EaStyle.Colors.themeAccent
-    readonly property color fillInk: "black"
+    readonly property color fillInk: EaStyle.Colors.textOnProgress
     readonly property color stripe: Qt.tint(EaStyle.Colors.themeAccent, Qt.rgba(1, 1, 1, 0.38))
     // The text's baseline, so that its digits sit in the bar's middle: the font's line box, with its taller ascent,
     // would set them high (the owner, 2026-10-13).

@@ -50,12 +50,14 @@ QtObject {
     readonly property var lightText: ({
             "primary": "#1a1a1a", "readOnly": "#555555", "title": "#858585", "secondary": "#696969",
             "status": "#696969", "disabled": "#c4c4c4", "fitted": "#4a7a1c", "link": "#0073ad", "onColour": "#f5f5f5",
-            "onAccent": "#ffffff", "onFill": "#ffffff", "highlight": "#FF5722"
+            "onAccent": "#ffffff", "onFill": "#ffffff", "onProgress": "#000000", "alert": "#b52a2a",
+            "highlight": "#FF5722"
         })
     readonly property var darkText: ({
             "primary": "#f2f2f2", "readOnly": "#cccccc", "title": "#8f8f8f", "secondary": "#b1b1b1",
             "status": "#b1b1b1", "disabled": "#5a5a5a", "fitted": "#c5e1a5", "link": "#4ec1ef", "onColour": "#f5f5f5",
-            "onAccent": "#ffffff", "onFill": "#000000", "highlight": "#FFAB91"
+            "onAccent": "#ffffff", "onFill": "#000000", "onProgress": "#000000", "alert": "#ff9b9b",
+            "highlight": "#FFAB91"
         })
     readonly property var textRoles: isDarkPalette ? darkText : lightText
     property color textPrimary: textRoles.primary
@@ -72,6 +74,8 @@ QtObject {
     property color textOnColour: textRoles.onColour
     property color textOnAccent: textRoles.onAccent
     property color textOnFill: textRoles.onFill
+    property color textOnProgress: textRoles.onProgress
+    property color textAlert: textRoles.alert
     // The roles' sizes are EaStyle.Sizes.textPixelSize and textMinorPixelSize.
 
     property color themeAccent: isDarkPalette ? "#4ec1ef": "#00a3e3"

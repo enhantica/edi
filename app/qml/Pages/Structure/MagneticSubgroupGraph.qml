@@ -566,7 +566,7 @@ Flickable {
                 width: parent.width
                 height: Math.ceil(implicitHeight)
                 font.family: EaStyle.Fonts.fontFamily
-                font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 elide: Text.ElideRight
                 color: EaStyle.Colors.textSecondary
                 text: graph.rootNode ? graph.lineOf(graph.rootNode) : ""
@@ -723,7 +723,7 @@ Flickable {
             Look {
                 data_: node.data_
                 color: EaStyle.Colors.themeAccent
-                ink: "white"
+                ink: EaStyle.Colors.textOnAccent
                 opacity: node.selectedShown
                 visible: opacity > 0
             }
