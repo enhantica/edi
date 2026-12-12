@@ -459,6 +459,7 @@ class FitViewModel : public QObject {
     bool candidate_ = false, stop_rollback_ = false, manual_since_accepted_ = false, restoring_ = false;
     int fit_writing_ = 0;
     int finishing_ = 0;
+    bool record_writing_ = false;  // a fit's results files are being written after it was shown
     bool assistant_busy_ = false;
     quint64 candidate_owner_ = 0, stop_owner_ = 0;
     // The project's Undo depth when the accepted fit was taken: a whole-project restore drops the trial's own Undo

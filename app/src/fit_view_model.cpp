@@ -563,6 +563,14 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
         const ProjectViewModel::PublicationScope publication(owner_);
         if (!owner_.retired_) startFitStep(FitStep::Finishing);
     };
+    // A save waits for the fit's results files (saveRefusal reads finishing()), so it never holds the fitted model with
+    // the files of the fit before.
+    hooks.record_writing = [this] {
+        if (!std::exchange(record_writing_, true)) ++finishing_;
+    };
+    hooks.record_written = [this] {
+        if (std::exchange(record_writing_, false)) --finishing_;
+    };
     preview_worker_ = std::make_unique<edi::work::Worker>([this](edi::work::Delivery delivery) {
         QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
     });
