@@ -31,9 +31,9 @@ AppDialog {
     }
     readonly property var shownDays: updateMode || showAll ? days : newDays
     readonly property var releaseSections: [
-        { name: "Added", heading: "➕ Added", icon: "ed:plus-circle" },
-        { name: "Changed", heading: "🔄 Changed", icon: "ed:sync" },
-        { name: "Fixed", heading: "🐞 Fixed", icon: "ed:bug" }
+        { name: "Added", heading: "➕ Added", icon: "fa-solid:plus-circle" },
+        { name: "Changed", heading: "🔄 Changed", icon: "fa-solid:sync" },
+        { name: "Fixed", heading: "🐞 Fixed", icon: "fa-solid:bug" }
     ]
 
     function noteSections(text) {
