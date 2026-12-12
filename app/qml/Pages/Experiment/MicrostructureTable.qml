@@ -176,7 +176,7 @@ DataTable {
                     visible: choice.token !== ""
                     // An import's law shows what it is, never a choice (owner, 2026-12-06).
                     readOnly: row.choices[`${choice.modelData}_readonly`] ?? false
-                    enabled: row.linkEnabled && !readOnly
+                    enabled: row.linkEnabled && !box.readOnly
                     horizontalAlignment: Text.AlignLeft
                     anchors.verticalCenter: parent.verticalCenter
                     model: choice.allowed !== null ? choice.allowed.map(token => ({
