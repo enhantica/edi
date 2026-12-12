@@ -14164,6 +14164,9 @@ std::optional<PublishedAgreement> published_agreement(const Project& project, co
     std::vector<std::pair<const crysta::ProfileFactors*, double>> banks;
     for (const crysta::ProfileFactors& bank : quality.experiments) {
         for (const auto& experiment : project.experiments) {
+            // A single crystal's fit counts only the reflections it selects (threshold sigma), so its own
+            // figures stay.
+            if (experiment->name == bank.experiment && experiment->reflections) return std::nullopt;
             if (experiment->name == bank.experiment && bank.n_points > 0) banks.emplace_back(&bank, experiment->dataset_weight);
         }
     }
