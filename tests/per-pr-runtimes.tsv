@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-12T20:57:01Z
+# measured_utc = 2026-12-12T23:20:50Z
 #
+# Recorded from: tests-seq12-py.log, isolated project-import replay at edi 8fd25e362
 # Recorded from: tests-seq11-codex-red.log, scoped project-import red-first replay
 # Recorded from: seq73-evidence/scoped.log on edi 2fe74aa16 with crysta 47566c4b
 # Recorded from: tests-seq70/final.log on edi daed2fcb5 and crysta 375eebde (publication witnesses and controls)
@@ -110,8 +111,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 316067
 # inventory_cpp = 71
-# inventory_measured = 222429
-# inventory_unmeasured = 93709
+# inventory_measured = 222447
+# inventory_unmeasured = 93691
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 119996
 
@@ -204291,28 +204292,28 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_notebook_execution_is_a_required_step_of_notebook_ci
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_sidebar_tab_order_in_the_workflow_page
 0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_instrument_controls_have_nonzero_gaussian_u[gsas-prm-0.0011090354888959124]
-0.210	tests/integration/py/test_legacy_powder_projects.py::test_legacy_instrument_controls_have_nonzero_gaussian_u[maud-par-0.002312246]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[gsas]
+0.200	tests/integration/py/test_legacy_powder_projects.py::test_legacy_instrument_controls_have_nonzero_gaussian_u[maud-par-0.002312246]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[gsas]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[jana]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[maud]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[topas]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_matches_paired_instrument_reader[gsas-prm]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_matches_paired_instrument_reader[maud-par]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_missing_observations[gsas-observed.fxye]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_missing_observations[jana-one.m90]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_missing_observations[topas-observed.xye]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[gsas]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[jana]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[maud]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[topas]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[gsas]
+0.020	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[maud]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[topas]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_matches_paired_instrument_reader[gsas-prm]
+0.200	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_matches_paired_instrument_reader[maud-par]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_missing_observations[gsas-observed.fxye]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_missing_observations[jana-one.m90]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_missing_observations[topas-observed.xye]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[gsas]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[jana]
+0.020	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[maud]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[topas]
+0.240	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[gsas]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[jana]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[maud]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[topas]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[gsas]
+0.310	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[maud]
+0.180	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[topas]
+0.140	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[gsas]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[jana]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[maud]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[topas]
+0.330	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[maud]
+0.130	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[topas]
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[chebyshev]
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[line-segment]
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[polynomial]

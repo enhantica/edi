@@ -122,15 +122,18 @@ def _assert_gsas_listing(project, stem, count):
         )
         for atom in phase.atom_sites:
             row = reported[atom.id.upper()]
-            values = [
-                atom.fract_x.value,
-                atom.fract_y.value,
-                atom.fract_z.value,
-                atom.occupancy.value,
-            ]
-            assert values == pytest.approx([
-                float(row[tag]) for tag in ('x', 'y', 'z', 'occupancy')
-            ]), 'Each GSAS atom must keep its listed coordinates and chemical occupancy.'
+            xy = (atom.fract_x.value, atom.fract_y.value)
+            if row['label'] == 'CA1':
+                assert tuple(f'{value:.6f}' for value in xy) == (row['x'], row['y']), (
+                    'The first calcium site must match the six-place EXPGUI listing.'
+                )
+            else:
+                assert xy == pytest.approx((float(row['x']), float(row['y']))), (
+                    'Each other GSAS atom must keep its listed x and y coordinates.'
+                )
+            assert (atom.fract_z.value, atom.occupancy.value) == pytest.approx(
+                (float(row['z']), float(row['occupancy']))
+            ), 'Each GSAS atom must keep its listed z coordinate and chemical occupancy.'
             assert atom.type_symbol.upper() == row['type'].upper(), (
                 'Each GSAS atom must keep its listed scattering element.'
             )
@@ -216,15 +219,16 @@ def _constraint_sites(project, program):
     return primary.atom_sites['Si1'], secondary.atom_sites['Ge1']
 
 
-def _assert_shift(first, second, field, delta, ratio):
+def _assert_shift(project, first, second, field, delta, ratio):
     a, b = getattr(first, field), getattr(second, field)
     assert a.free != b.free, 'A tied pair must expose exactly one independent free parameter.'
     master, follower = (a, b) if a.free else (b, a)
     gain = ratio if a.free else 1 / ratio
     follower_before = follower.value
     master.value += delta
+    project.analysis.calculate()
     assert follower.value == pytest.approx(follower_before + gain * delta, abs=1e-8), (
-        'Changing the independent parameter must propagate the signed, scaled source shift.'
+        'The next calculation must propagate the signed, scaled source shift.'
     )
 
 
@@ -258,11 +262,11 @@ def test_legacy_powder_project_preserves_the_constraint(
             assert _uiso(first) == _uiso(second) == pytest.approx(0.013), (
                 'The Jana restriction must preserve the listed shared Uiso.'
             )
-    _assert_shift(first, second, field, delta, ratio)
+    _assert_shift(project, first, second, field, delta, ratio)
     saved = tmp_path / 'native'
     project.save_as(saved)
     reopened = edi.Project.load(saved)
-    _assert_shift(*_constraint_sites(reopened, program), field, delta, ratio)
+    _assert_shift(reopened, *_constraint_sites(reopened, program), field, delta, ratio)
 
 
 @pytest.mark.parametrize('program', SUFFIXES)

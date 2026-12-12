@@ -25,7 +25,9 @@ EXPGUI_READEXP=/path/to/expgui/readexp.tcl tclsh gsas/listing.tcl gsas/two.exp
 Record layouts were checked against EXPGUI and the
 [GSAS-II phase importer](https://gsas-ii.readthedocs.io/en/latest/imports.html).
 See the [GSAS/EXPGUI constraints guide](https://subversion.xray.aps.anl.gov/EXPGUI/trunk/doc/expgui6.html)
-for the signed shift convention.
+for the signed shift convention. The fluoroapatite example in the
+[GSAS Training Manual](https://manuals.plus/m/4d64202272c7e5e5ccdf5f53ce1a7475d827e0b7425b2fdbf5074c19cbce0fd4)
+(p. 79) gives the first calcium site's exact x and y fractions as 1/3 and 2/3.
 
 ## MAUD
 
@@ -62,6 +64,8 @@ Its `.m40` holds isotropic displacements in Å², the `.m41` carries powder prof
 values and cell flags, and the `.m90` supplies the observations and radiation
 metadata. The Cookbook documents multiphase powder jobs. A licensed multiphase
 Jana2020 export and matching listing are still needed to check that case.
+The [Cookbook's restriction example](https://jana.fzu.cz/workshops/Jana2006%20Cookbook.pdf#page=639)
+uses code 12 to share ADPs with coordinates and occupancies independent (pp. 639, 647 and 699).
 
 The hand-written material is under this repository's licence. For TOPAS and Jana, the expected values come from the inputs and documented conventions.
 Same-model listings from those two programs are still needed.
