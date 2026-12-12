@@ -102,6 +102,9 @@ constexpr int kIdlePollMs = 5;
 constexpr int kUnsettledCaptureMs = 150;
 // A timed change whose frame has not been swapped within this counts as none.
 constexpr int kFrameWaitMs = 5000;
+// A selected tab whose content is still being read (a scan's map reads its datasets in the background) is waited for
+// this long before its incomplete view is recorded, so the step ends on the completed content.
+constexpr int kContentWaitMs = 60000;
 // A next or previous press that has not led to the next step by then fails the run instead of waiting for its timeout.
 constexpr int kNavigationStallMs = 60000;
 
@@ -3720,7 +3723,7 @@ std::optional<DemoDriver::ContentSelection> DemoDriver::trace_content_selection(
                              sample.binding.value("generation") == sample.source.value("generation");
         if (!available || !current || !settled_tab_render(observation) ||
             !same_tab_payload(observation, accepted)) {
-            if (ui_trace_ms() - pending.issued_ms < kFrameWaitMs) return false;
+            if (ui_trace_ms() - pending.issued_ms < kContentWaitMs) return false;
             // Leave the actual observation in the trace and allow the replay to diagnose this incomplete view.
             EDI_UI_TRACE("content-not-settled", {{"request", pending.request}, {"area", area}, {"kind", visit->kind},
                                                  {"observation", observation}, {"accepted", accepted},
@@ -5840,7 +5843,7 @@ void DemoDriver::next_action() {
     };
 #if EDI_UI_INSTRUMENTATION
     if (unsettled && ui_trace_on() && trace_scenario_ == QLatin1String("e58-tabs")) {
-        trace_wait_tab(request_id_, (kFrameWaitMs + 1000) / 16, [this, save] {
+        trace_wait_tab(request_id_, (kContentWaitMs + 1000) / 16, [this, save] {
             previous_frame_ = grab();
             save();
         });
