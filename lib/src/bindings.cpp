@@ -2962,6 +2962,26 @@ NB_MODULE(_edi, m) {
             edi::recover_project_writes(root.string());
         },
         "root"_a);
+    // A project's lock held by Python across several reads (ADR-0137), after any write a stopped writer left part way
+    // is settled. The thread holding it may take it again, as the loader and the writers do inside.
+    struct HeldProjectLock {
+        std::shared_ptr<void> held;
+    };
+    nb::class_<HeldProjectLock>(m, "_ProjectLock")
+        .def(
+            "__init__",
+            [](HeldProjectLock* self, const std::filesystem::path& root) {
+                std::shared_ptr<void> held;
+                {
+                    const nb::gil_scoped_release unlocked;  // the lock may wait for another writer
+                    held = edi::lock_project(core_path(root));
+                    edi::recover_project_writes(core_path(root));
+                }
+                new (self) HeldProjectLock{std::move(held)};
+            },
+            "root"_a)
+        .def("__enter__", [](HeldProjectLock& self) -> HeldProjectLock& { return self; }, nb::rv_policy::reference)
+        .def("__exit__", [](HeldProjectLock& self, nb::args) { self.held.reset(); });
     m.def(
         "_replace_project_files",
         [](const std::filesystem::path& root, const std::vector<std::pair<std::filesystem::path, std::string>>& files,

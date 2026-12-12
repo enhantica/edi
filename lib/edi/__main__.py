@@ -1343,6 +1343,26 @@ def _source_state(source: str) -> tuple:
     return tuple(state)
 
 
+def _cif_value(text: str) -> str:
+    """The value a CIF line gives after its name, as the loader reads it.
+
+    A quoted value runs to the quote that ends it (one followed by a blank or the line end), so it
+    may hold spaces; an unquoted one is its first word. A comment after the value is left out.
+    """
+    text = text.strip()
+    if not text or text[0] in '#;':
+        return ''
+    quote = text[0]
+    if quote not in '\'"':
+        return text.split()[0]
+    at = 1
+    while (end := text.find(quote, at)) >= 0:
+        if end + 1 == len(text) or text[end + 1].isspace():
+            return text[1:end]
+        at = end + 1
+    return text[1:]
+
+
 def _linked_data_files(root: Path, state: list) -> set[str]:
     """The data files a source state's documents link, resolved as the loader resolves them."""
     linked = set()
@@ -1356,7 +1376,7 @@ def _linked_data_files(root: Path, state: list) -> set[str]:
         for line in text.splitlines():
             fields = line.split(None, 1)
             if len(fields) == 2 and fields[0].lower() == '_data_source.path':
-                value = fields[1].strip().strip('\'"')
+                value = _cif_value(fields[1])
                 if value and value not in {'.', '?'}:
                     declared = Path(value)
                     path = declared if declared.is_absolute() else root.absolute() / declared
@@ -1377,6 +1397,19 @@ def run_calc(args: argparse.Namespace) -> int:
     # experiment's data.intensity_calc), never computed alongside, so the record and the
     # written series can only describe what the facade actually did.
     started = time.perf_counter()
+    folder = Path(_project_folder(args.project))
+    # The source's state, the load and the --output copy are taken under one hold of the project's
+    # lock, after a stopped writer's leftovers are settled (ADR-0137): no writer runs between them.
+    # It is let go before the calculation, which other writers need not wait for.
+    held = None if args.dry or not folder.is_dir() else edi._ProjectLock(str(folder))
+    try:
+        return _run_calc_held(args, started, held)
+    finally:
+        if held is not None:
+            held.__exit__()
+
+
+def _run_calc_held(args: argparse.Namespace, started: float, held) -> int:
     # The source as calc first saw it, before the load: whatever calc saves is built from it.
     state = () if args.dry else _source_state(args.project)
     texts = {} if args.dry else _document_texts(state)
@@ -1423,6 +1456,12 @@ def run_calc(args: argparse.Namespace) -> int:
             if _source_state(args.project) != state:
                 raise ValueError(f'{args.project} changed while calc read it: run calc again')
             copy._save_as_silent(str(staged))
+            # The copy carries the linked data as it is now; a linked file outside the project can
+            # change without the lock, so the source is checked once more after the copy.
+            if _source_state(args.project) != state:
+                raise ValueError(f'{args.project} changed while calc read it: run calc again')
+        if held is not None:
+            held.__exit__()
         code = _calc(
             args,
             project,
