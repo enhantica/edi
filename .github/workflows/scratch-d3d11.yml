@@ -24,7 +24,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api repos/${{ github.repository }}/actions/artifacts/16233885612/zip > art.zip
-          mkdir art && cd art && unzip -q ../art.zip && find . -name '*.exe'
+          mkdir art && tar -xf art.zip -C art && find art -name '*.exe'
       - name: Phases on Direct3D 11 (WARP)
         shell: bash
         env:
