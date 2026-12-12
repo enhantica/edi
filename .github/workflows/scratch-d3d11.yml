@@ -25,6 +25,12 @@ jobs:
         run: |
           gh api repos/${{ github.repository }}/actions/artifacts/16233885612/zip > art.zip
           mkdir art && /c/Windows/System32/tar.exe -xf art.zip -C art && find art -name '*.exe'
+      - name: Settings the Windows Qt reads for Direct3D
+        shell: bash
+        run: |
+          for f in $(find tools/installer/.pixi/envs/default -iname 'Qt6Gui.dll' -o -iname 'Qt6Quick3DRuntimeRender.dll' | head -4); do
+            echo "== $f"; grep -a -o 'QT_D3D[A-Z0-9_]*\|QSG_RHI[A-Z0-9_]*\|QT_RHI[A-Z0-9_]*' "$f" | sort -u
+          done
       - name: Phases on Direct3D 11 (WARP)
         shell: bash
         env:
