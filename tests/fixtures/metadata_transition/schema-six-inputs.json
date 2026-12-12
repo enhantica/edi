@@ -2004,5 +2004,92 @@
         ]
       ]
     }
+  },
+  "ceria_calibration_retake": {
+    "commits": [
+      "da6f282c9590dd61dd7be79ecd733c94bd50e892",
+      "6037d043928298a2a61f3e18491dd8a0e15f23e0"
+    ],
+    "files": {
+      "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/analysis/analysis.edi": {
+        "before_sha256": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9",
+        "after_sha256": "dc3fe65041e294eb03ad4d0d891b6ac1d0396a6c5b6aa12bdfdf8fd23623c8c1",
+        "spans": [
+          [
+            2,
+            13,
+            ""
+          ]
+        ]
+      },
+      "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/experiments/standard.edi": {
+        "before_sha256": "53d76b74b44f35c02fe64cecc8d7339f29b6039898b98a48f65c0be3e23f2d0a",
+        "after_sha256": "7bd6f1478c8f098e7723ad023a05322ca62657b92e810ffb9908fe3d1ea070a8",
+        "spans": [
+          [
+            8,
+            10,
+            "_instrument.calib_twotheta_offset 0()\n_instrument.calib_sample_displacement 0()\n"
+          ],
+          [
+            23,
+            29,
+            "1 0 100()\n2 1 0()\n3 2 0()\n4 3 0()\n5 4 0()\n6 5 0()\n"
+          ],
+          [
+            34,
+            38,
+            "annealed 1() 1.0\n"
+          ],
+          [
+            45,
+            46,
+            "_instrument_profile.asym_fcj_dl 0.02()\n_peak_profile.cutoff_widths 30\n_peak_profile.function cwl_tch_pseudo_voigt_fcj\n"
+          ]
+        ]
+      },
+      "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/structures/annealed.edi": {
+        "before_sha256": "0585e963838d29cad6d7e512135a4ea4d282b69a45e86c0519a4e660e3a6dac3",
+        "after_sha256": "bd9a8528d5ace30dc56c19ffacfc6d8d343f15c48a4a51adfb7073adb0ff467e",
+        "spans": [
+          [
+            5,
+            7,
+            ""
+          ]
+        ]
+      },
+      "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/experiments/sample.edi": {
+        "before_sha256": "09f82024173f3543d267d6b3cdd04940c41d1b739205d3c650c3869fffdebbbc",
+        "after_sha256": "c23e89fb1b23b4b4c37b052281d6033f3b619d18927e613f2c6fb2ae5ee96e3d",
+        "spans": [
+          [
+            16,
+            16,
+            "_instrument_file.locked yes\n"
+          ],
+          [
+            20,
+            25,
+            "\"_instrument_profile.broad_gauss_u\" -8.035329335546356e-05\n\"_instrument_profile.broad_gauss_v\" 0.0003758378077240593\n\"_instrument_profile.broad_gauss_w\" 0.0010158604744209291\n\"_instrument_profile.broad_lorentz_x\" 0.037578182061363576\n\"_instrument_profile.broad_lorentz_y\" 0.01162109559131829\n\"_instrument_profile.asym_fcj_sl\" 0.019882440547277325\n\"_instrument_profile.asym_fcj_dl\" 0.019882440547276073\n"
+          ],
+          [
+            26,
+            28,
+            ""
+          ],
+          [
+            55,
+            66,
+            ""
+          ],
+          [
+            73,
+            73,
+            "\n_instrument_profile.broad_gauss_u -0.0000803533\n_instrument_profile.broad_gauss_v 0.000375838\n_instrument_profile.broad_gauss_w 0.00101586\n_instrument_profile.broad_lorentz_x 0.0375782\n_instrument_profile.broad_lorentz_y 0.0116211\n_instrument_profile.asym_fcj_sl 0.0198824\n_instrument_profile.asym_fcj_dl 0.0198824\n_instrument_profile.broad_lorentz_z 0\n_peak_profile.cutoff_widths 30\n_peak_profile.function cwl_tch_pseudo_voigt_fcj\n"
+          ]
+        ]
+      }
+    }
   }
 }

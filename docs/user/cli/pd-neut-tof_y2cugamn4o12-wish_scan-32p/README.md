@@ -14,6 +14,13 @@ P4₂/nm′c′ holds the atoms and the moments.
 The data are measured. They are described in A. A. Belik, D. D. Khalyavin, Y. Matsushita and K. Yamaura, *Inorg. Chem.*
 **61**, 14428 (2022), [doi:10.1021/acs.inorgchem.2c02343](https://doi.org/10.1021/acs.inorgchem.2c02343).
 
+## The linked data
+
+The project holds none of the series' 128 files. It saves where they come from, an entry of the data collection, with
+one checksum of the file list ([ADR-0130](../../../dev/adrs/0130-copy-or-link-online-data.md)), and edi downloads them,
+22.6 MB, into its data cache: the app a few at a time, as a view or a fit needs them, the command line and Python all
+before the first fit. The first run needs the network.
+
 ## Open it
 
 In the app, open the folder `docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project`, or choose the example in the

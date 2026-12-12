@@ -45,11 +45,13 @@ struct GeneratedCell {
     Q_PROPERTY(QString name MEMBER name CONSTANT)
     Q_PROPERTY(int column MEMBER column CONSTANT)
     Q_PROPERTY(QString kind MEMBER kind CONSTANT)
+    Q_PROPERTY(QString uid MEMBER uid CONSTANT)
 
    public:
     QString name;
     int column = 0;
     QString kind;
+    QString uid;  // the dictionary item it is, for its label and number format
     bool operator==(const GeneratedCell&) const = default;
 };
 
@@ -127,7 +129,7 @@ class GeneratedCategory : public QObject {
     QString id_;
     bool loop_ = false;
     bool output_ = false;
-    QStringList names_, labels_, units_, descriptions_, set_by_program_, kinds_;
+    QStringList names_, uids_, labels_, units_, descriptions_, set_by_program_, kinds_;
     GeneratedRows* rows_ = new GeneratedRows(this);
     QList<OptionListModel*> options_;  // one per item, null but for a selector
     QHash<QString, OptionListModel*> options_by_uid_;  // every selector's options, made once per item

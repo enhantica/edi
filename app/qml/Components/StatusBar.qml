@@ -89,6 +89,13 @@ EaElements.StatusBar {
         }
     }
 
+    // The base bar's row lays out the items on the left; its gap between them is the fit area's too.
+    Binding {
+        target: warningsItem.parent
+        property: "spacing"
+        value: AppSizes.statusItemSpacing
+        when: warningsItem.parent !== null
+    }
     StatusBarItem {
         id: warningsItem
         objectName: "statusBar.warnings"
@@ -315,7 +322,7 @@ EaElements.StatusBar {
         anchors.right: assistantGroup.visible ? assistantGroup.left : tutorialStrip.visible ? tutorialStrip.left : parent.right
         anchors.rightMargin: assistantGroup.visible || tutorialStrip.visible ? spacing : EaStyle.Sizes.fontPixelSize
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Math.round(EaStyle.Sizes.fontPixelSize * 1.2)
+        spacing: AppSizes.statusItemSpacing
         // Shown whenever the Analysis page is, for its Fit button, and while a fit runs or after one; hidden while a
         // project opens. The download buffer can show before Analysis is available.
         visible: !bar.opening && (loading || !bar.onHome && (progress.buffering || (bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== ""))))

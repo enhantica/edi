@@ -95,13 +95,31 @@ Item {
         if (!rows)
             return ApplicationInfo.correlationNumbers();
         rows.shownGroups; // a Settings switch renumbers the rows
+        chart.rowsRevision; // as does a table filter, or a row added or removed
         return labels.map(name => {
             const row = project ? rows.rowOf(project.parameterNamed(name)) : -1;
             return row >= 0 ? String(row + 1) : "";
         });
     }
-    // The table's rows before its filters, so the numbers are those it shows.
-    property ParameterFilterModel rowModel: tableRows
+    // The rows the Analysis table shows, its filters applied, so each number is the one the table prints beside that
+    // parameter, and a parameter it hides has none. Before the table is made, its rows with the Settings groups only.
+    property ParameterFilterModel rowModel: AppState.analysisRows ?? tableRows
+    property int rowsRevision: 0
+    Connections {
+        target: chart.rowModel
+        function onRowsInserted() {
+            ++chart.rowsRevision;
+        }
+        function onRowsRemoved() {
+            ++chart.rowsRevision;
+        }
+        function onModelReset() {
+            ++chart.rowsRevision;
+        }
+        function onLayoutChanged() {
+            ++chart.rowsRevision;
+        }
+    }
     ParameterFilterModel {
         id: tableRows
         sourceModel: Session.project ? Session.project.parameters : null

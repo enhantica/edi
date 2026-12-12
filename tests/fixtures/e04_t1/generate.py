@@ -24,6 +24,7 @@ import gemmi
 import yaml
 
 from tests.fixtures.example_catalogue.current_selection import (
+    APP_ONLY_IDS,
     CERIA_ROUND_ROBIN,
     CERIA_ROUND_ROBIN_SAMPLE,
     NIO_TYPE_IV,
@@ -389,8 +390,8 @@ def report_cell(file):
 
 def app_only_ids(registry):
     identities = [row['id'] for row in registry if row.get('app-only')]
-    if identities != ['pd-neut-tof_y2cugamn4o12-wish_scan-32p']:
-        message = 'Only the declared series belongs exclusively to the app catalogue'
+    if identities != list(APP_ONLY_IDS):
+        message = 'Only the measured WISH series belongs exclusively to the app catalogue'
         raise ValueError(message)
     return identities
 
@@ -681,10 +682,7 @@ def generate(  # noqa: PLR0912, PLR0914, PLR0915 - one input capture retains old
         frozen_ids = {row['id'] for row in data['projects']}
         catalogue_ids = [identity for identity in public_case_ids() if identity in frozen_ids]
         data['catalogue_ids'] = catalogue_ids
-    data['app_only_ids'] = app_only
-    data['app_ids'] = [
-        entry['id'] for entry in registry if entry['id'] in {*catalogue_ids, *app_only}
-    ]
+    update_app_membership(data, registry, catalogue_ids, app_only)
     if catalogue:
         metadata = json.loads((ROOT / 'app/examples/metadata.json').read_text())
         if list(metadata['examples']) != data['app_ids']:
@@ -696,6 +694,24 @@ def generate(  # noqa: PLR0912, PLR0914, PLR0915 - one input capture retains old
         '// Independent category oracle. Regenerate only with generate.py.\nvar frozen = '
         + json.dumps(data, indent=2, ensure_ascii=current_catalogue and not new_ids)
         + ';\n'
+    )
+
+
+def update_app_membership(data, registry, catalogue_ids, app_only):
+    data['app_only_ids'] = list(app_only)
+    data['app_ids'] = [
+        entry['id'] for entry in registry if entry['id'] in {*catalogue_ids, *app_only}
+    ]
+
+
+def capture_app_membership():
+    output = Path(__file__).with_name('oracle.js')
+    header, payload = output.read_text().split('var frozen = ', 1)
+    data = json.loads(payload.removesuffix(';\n'))
+    registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
+    update_app_membership(data, registry, data['catalogue_ids'], app_only_ids(registry))
+    output.write_text(
+        header + 'var frozen = ' + json.dumps(data, indent=2, ensure_ascii=False) + ';\n'
     )
 
 
@@ -800,6 +816,7 @@ def loader_warning(analysis, experiments, metadata, project_id=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--catalogue', action='store_true')
+    parser.add_argument('--app-membership-only', action='store_true')
     parser.add_argument('--current-catalogue', action='store_true')
     parser.add_argument('--loader-warning-only', metavar='PROJECT_ID')
     parser.add_argument('--add-project', metavar='PROJECT_ID', nargs='+')
@@ -813,10 +830,13 @@ if __name__ == '__main__':
         > 1
     ):
         parser.error('warning adaptation and project addition are separate operations')
-    generate(
-        args.loader_warning_only,
-        args.add_project,
-        args.update_project,
-        catalogue=args.catalogue,
-        current_catalogue=args.current_catalogue,
-    )
+    if args.app_membership_only:
+        capture_app_membership()
+    else:
+        generate(
+            args.loader_warning_only,
+            args.add_project,
+            args.update_project,
+            catalogue=args.catalogue,
+            current_catalogue=args.current_catalogue,
+        )

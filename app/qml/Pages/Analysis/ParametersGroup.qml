@@ -26,6 +26,9 @@ SideBarGroup {
     // (the owner, 2026-11-02), and values stay editable. The disabled choice goes back to all parameters: one left from
     // a project with data showed one row under "Atomic displacement (4)" (the owner, 2026-10-27).
     readonly property bool measured: project !== null && project.fit.measured
+    // While a fit runs the table reads only: it scrolls and its rows are selected, but no value, Free or Shared box,
+    // header menu or the slider edits, until the fit ends or is stopped (the owner, 2026-12-11).
+    readonly property bool fitRunning: project !== null && project.fit.running
     onMeasuredChanged: ApplicationInfo.parameterMeasuredChanged(false)
     // The selected parameter's row, kept as the filters and the rows change; -1 when it is not shown.
     // The pickers' row with each picker wide enough for its default text whole ("All categories (58)", W6), with the
@@ -83,7 +86,6 @@ SideBarGroup {
 
     objectName: "group.parameters"
     collapsible: false
-    last: SideBarGroups.isLast(group)
 
     // A row is always selected while the table shows any (the owner, 2026-09-29; edi ADR-0017 §11): the first
     // shown row, when a project opens, when the experiment changes or when the filters hide the selected row;
@@ -416,7 +418,12 @@ SideBarGroup {
                     ApplicationInfo.parameterShownGroupsFollow();
                 }
                 onWantedChanged: follow()
-                Component.onCompleted: follow()
+                Component.onCompleted: {
+                    follow();
+                    AppState.analysisRows = parameterFilter;
+                }
+                Component.onDestruction: if (AppState.analysisRows === parameterFilter)
+                    AppState.analysisRows = null
             }
             marksCurrentRow: true
             currentRow: group.selectedRow
@@ -749,7 +756,7 @@ SideBarGroup {
                         y: sharedTitle.y
                         width: sharedTitle.width
                         height: sharedTitle.height
-                        enabled: group.sharedShown
+                        enabled: group.sharedShown && !group.fitRunning
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onContainsMouseChanged: group.sharedTitleHovered = containsMouse
@@ -802,7 +809,7 @@ SideBarGroup {
                         y: freeTitle.y
                         width: freeTitle.width
                         height: freeTitle.height
-                        enabled: group.measured
+                        enabled: group.measured && !group.fitRunning
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onContainsMouseChanged: group.freeTitleHovered = containsMouse
@@ -994,9 +1001,9 @@ SideBarGroup {
                         horizontalAlignment: Text.AlignRight
                         objectName: `parameters.shared.${row.index}`
                         color: AppColors.shared
-                        enabled: group.measured && row.parameter !== null && (row.parameter.shareReason === "" || row.parameter.shared)
+                        enabled: group.measured && !group.fitRunning && row.parameter !== null && (row.parameter.shareReason === "" || row.parameter.shared)
                         checked: row.parameter ? row.parameter.shared : false
-                        ToolTip.text: !enabled && row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
+                        ToolTip.text: !enabled && !group.fitRunning && row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
                         // The row Shared is ticked on stays and carries the group.
                         onToggled: {
                             row.parameter.shared = checked;
@@ -1020,7 +1027,7 @@ SideBarGroup {
                         objectName: `parameters.free.${row.index}`
                         // The free value's green.
                         color: EaStyle.Colors.green
-                        enabled: group.measured && row.parameter !== null && (row.parameter.fittable || row.parameter.free)
+                        enabled: group.measured && !group.fitRunning && row.parameter !== null && (row.parameter.fittable || row.parameter.free)
                         checked: row.parameter ? row.parameter.free : false
                         onToggled: row.parameter.free = checked
                         ToolTip.text: row.parameter && !row.parameter.fittable ? qsTr("Cannot be fitted: %1").arg(row.parameter.fitReason) : ""
@@ -1072,8 +1079,8 @@ SideBarGroup {
                 width: EaStyle.Sizes.sideBarContentWidth - EaStyle.Sizes.fontPixelSize * 14
                 anchors.verticalCenter: parent.verticalCenter
                 // A value symmetry holds and a descriptor row's value are not moved here (edi ADR-0019, ADR-0053).
-                enabled: sliderRow.selected !== null && !sliderRow.selected.estimated && sliderRow.selected.refinable
-                ToolTip.text: enabled ? "" : sliderRow.selected === null ? qsTr("Select a parameter in the table first") : sliderRow.selected.estimated ? qsTr("Set by the automatic background: choose Manual to change it") : qsTr("Fixed by the structure's symmetry or a constraint")
+                enabled: sliderRow.selected !== null && !sliderRow.selected.estimated && sliderRow.selected.refinable && !group.fitRunning
+                ToolTip.text: enabled ? "" : group.fitRunning ? qsTr("Read only while the fit runs") : sliderRow.selected === null ? qsTr("Select a parameter in the table first") : sliderRow.selected.estimated ? qsTr("Set by the automatic background: choose Manual to change it") : qsTr("Fixed by the structure's symmetry or a constraint")
                 from: sliderRow.lower
                 to: sliderRow.upper
                 // Clamped here to the limits, so the value is read again when they move: the slider clamps to the

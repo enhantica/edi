@@ -595,7 +595,7 @@ private slots:
 
         const QString examples = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/");
         const QDir linkedExample(examples +
-                                 QStringLiteral("pd-neut-cwl_cosio-d20_scan-linked/project"));
+                                 QStringLiteral("pd-xray-cwl_latp-bm01_scan/project"));
         const QByteArray pattern =
             bytes(examples +
                   QStringLiteral(
@@ -606,7 +606,7 @@ private slots:
         };
         const QByteArray patternDigest = sha256(pattern);
         const auto listing = std::make_shared<ScanFiles>();
-        const QString templateName = QStringLiteral("01_213_002p3440.dat");
+        const QString templateName = QStringLiteral("latp_312.dat");
         const int window = ScanDownloader::kAhead + 1;
         const int count = window + 3;
         QStringList names{templateName};
@@ -628,7 +628,8 @@ private slots:
                    out.open(QIODevice::WriteOnly) && out.write(content) == content.size();
         };
         for (const QString& relative :
-             {QStringLiteral("project.edi"), QStringLiteral("structures/cosio.edi")}) {
+             {QStringLiteral("project.edi"), QStringLiteral("structures/latp.edi"),
+              QStringLiteral("structures/alpo4_c2221.edi"), QStringLiteral("structures/alpo4_p63mc.edi")}) {
             QVERIFY(write(relative, bytes(linkedExample.filePath(relative))));
         }
         const QString analysis = QStringLiteral("analysis/analysis.edi");
@@ -636,7 +637,7 @@ private slots:
         QVERIFY(scan.contains("_sequential_fit.reverse true"));
         QVERIFY(write(analysis, scan.replace("_sequential_fit.reverse true",
                                              "_sequential_fit.reverse false")));
-        const QString experiment = QStringLiteral("experiments/d20.edi");
+        const QString experiment = QStringLiteral("experiments/bm01.edi");
         QByteArray model = bytes(linkedExample.filePath(experiment));
         const auto replaceField = [&model](const QByteArray& field, const QByteArray& value) {
             const qsizetype start = model.indexOf('\n' + field + ' ') + field.size() + 2;
@@ -766,7 +767,7 @@ private slots:
         const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
 
         const QString examples = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/");
-        const QDir linkedExample(examples + QStringLiteral("pd-neut-cwl_cosio-d20_scan-linked/project"));
+        const QDir linkedExample(examples + QStringLiteral("pd-xray-cwl_latp-bm01_scan/project"));
         const QByteArray pattern = bytes(
             examples + QStringLiteral("pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan/all594687.dat"));
         QVERIFY(!pattern.isEmpty());
@@ -774,7 +775,7 @@ private slots:
         const auto sha256 = [](const QByteArray& data) {
             return QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
         };
-        const QString templateName = QStringLiteral("01_213_002p3440.dat");
+        const QString templateName = QStringLiteral("latp_312.dat");
         const int count = 4;
         QStringList names{templateName};
         for (int i = 1; i < count; ++i) names << QStringLiteral("scan-%1.dat").arg(i, 2, 10, QLatin1Char('0'));
@@ -796,14 +797,15 @@ private slots:
             return !data.isEmpty() && QDir().mkpath(QFileInfo(path).absolutePath()) &&
                    out.open(QIODevice::WriteOnly) && out.write(data) == data.size();
         };
-        for (const QString& relative : {QStringLiteral("project.edi"), QStringLiteral("structures/cosio.edi")})
+        for (const QString& relative : {QStringLiteral("project.edi"), QStringLiteral("structures/latp.edi"),
+              QStringLiteral("structures/alpo4_c2221.edi"), QStringLiteral("structures/alpo4_p63mc.edi")})
             QVERIFY(write(relative, bytes(linkedExample.filePath(relative))));
         // Forward, so the scan opens on its template's dataset.
         const QString analysis = QStringLiteral("analysis/analysis.edi");
         QByteArray scan = bytes(linkedExample.filePath(analysis));
         QVERIFY(scan.contains("_sequential_fit.reverse true"));
         QVERIFY(write(analysis, scan.replace("_sequential_fit.reverse true", "_sequential_fit.reverse false")));
-        const QString experiment = QStringLiteral("experiments/d20.edi");
+        const QString experiment = QStringLiteral("experiments/bm01.edi");
         QByteArray model = bytes(linkedExample.filePath(experiment));
         const auto replaceField = [&model](const QByteArray& field, const QByteArray& value) {
             const qsizetype start = model.indexOf('\n' + field + ' ') + field.size() + 2;
@@ -1376,10 +1378,9 @@ private slots:
         QCOMPARE(intensities(project->project()), run2);
         QCOMPARE(intensities(*project->templateSnapshot()), run1);
 
-        const QVariantMap plan = project->planInstrumentLoad(instrument, {0, 1});
-        const QVariantList sources = plan.value(QStringLiteral("sources")).toList();
-        QVERIFY2(sources.size() == 1, qPrintable(plan.value(QStringLiteral("error")).toString()));
-        const QString bank = sources.constFirst().toMap().value(QStringLiteral("bank")).toString();
+        const edi_app::InstrumentLoadPlan plan = project->planInstrumentLoad(instrument, {0, 1});
+        QVERIFY2(plan.sources.size() == 1, qPrintable(plan.error));
+        const QString bank = plan.sources.constFirst().bank;
         QVERIFY2(project->loadInstrumentBanks(instrument, {0, 1}, {bank, bank}), qPrintable(project->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(calibration(project->project()), loaded);

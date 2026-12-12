@@ -238,7 +238,7 @@ steps:
   - title: Read the fit results
     expectChi2: 9.73
     text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.73 (it was 204.85 before
-      this fit). Then close the results with **OK** in the dialog.
+      this fit). A message in the status bar says that the B iso of Al1 fell below 0; a later card returns to it. Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed

@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include "edi/gsas_data.hpp"
+
 // The records of a GSAS data file as written, before any unit or normalisation: what read_gsas_data and the FullProf
 // import share, each with its own rules on top.
 namespace edi::detail {
@@ -37,6 +39,12 @@ GsasFileRecords gsas_records(std::istream& file, const std::string& where, bool 
 struct GsasColumns {
     std::vector<double> x, y, sigma;
 };
+
+// Writes one GSAS pattern as the plain columns a scan's fit reads: its title and comments, `TEMP <K>` and the detector
+// angle where the header gives them, then x, y and s.u. Refuses (IoError, naming `name`) when it cannot be written.
+void write_plain_copy(const std::string& path, const GsasHeader& header, const std::vector<std::string>& comments,
+                      const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& sigma,
+                      const std::string& name);
 
 // ALT records: x, y and the uncertainty in columns of 8, 7 and 5, four points to a line, the numbers as written.
 GsasColumns gsas_alt_columns(const GsasBankRecords& bank, const std::string& where);

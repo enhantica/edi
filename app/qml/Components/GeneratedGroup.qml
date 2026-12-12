@@ -276,7 +276,7 @@ Column {
                                     objectName: `generated.${group.categoryId}.${modelData.name}.${row.index}`
                                     horizontalAlignment: Text.AlignHCenter
                                     accepts: modelData.kind === "number" ? "number" : "text"
-                                    uid: isNumber ? `${group.categoryId}.${modelData.name}` : ""
+                                    uid: isNumber ? modelData.uid : ""
                                     displayed: categoryData.output
                                     value: isNumber ? Number(cellText) : cellText
                                     readOnly: categoryData.output || group.source === null || group.source.file === ""

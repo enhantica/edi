@@ -18,17 +18,11 @@ value.
 The case [Si on SEPD](../pd-neut-tof_si-sepd/index.md) fits the same data with the Jorgensen-Von Dreele profile, so the
 two results can be compared.
 
-The app lists it as **Silicon [Fd-3m] · SEPD @ Argonne**, with the profile named in its description.
+## Run it
 
-## Three ways to run it
-
-- **Command line:** `python -m edi fit docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project --dry` (fits
-  without writing back; drop `--dry` to save the result into the project).
-- **App:** open it from the Examples on the Home page.
-- **Python:** the tutorial [pd-neut-tof_si-sepd_ikeda-carpenter](../../tutorials/pd-neut-tof_si-sepd_ikeda-carpenter.ipynb)
-  builds the same project and fits it.
-
-All three read the same files, in `docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project`.
+`python -m edi fit docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project --dry` fits without writing back; drop
+`--dry` to save the result into the project. This project is FullProf's reference for the profile. In the app, lesson
+3.14 switches the [Si on SEPD](../pd-neut-tof_si-sepd/index.md) example to Ikeda-Carpenter and refits it.
 
 ## The start
 

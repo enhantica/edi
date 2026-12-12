@@ -232,12 +232,18 @@ def test_unsupported_layout_names_file_without_modifying_a_project(
 
 def refuse_layout(tmp_path, contents, beam):
     file = write_pattern(tmp_path, 'unsupported.gda', contents)
-    project = edi.Project()
+    project = edi.Project(name='gsas-refusal')
     original = write_pattern(tmp_path, 'original.xye', '2000 100 5\n2025 81 4\n2050 64 3\n')
     project.experiments.add_from_data_path(
         name='original', data_path=original, sample_form='powder', **options(beam)
     )
-    before = tuple((item.name, rows(item)) for item in project.experiments)
+    assert list(project.experiments.names) == ['original'], (
+        'The control project contains one measured experiment'
+    )
+    before = rows(project.experiments['original'])
+    assert before == ((2000, 100, 5), (2025, 81, 4), (2050, 64, 3)), (
+        'The control experiment contains all of the authored XYE measurements'
+    )
     with pytest.raises((ValueError, RuntimeError)) as caught:
         project.experiments.add_from_data_path(
             name='rejected', data_path=file, sample_form='powder', **options(beam)
@@ -246,8 +252,11 @@ def refuse_layout(tmp_path, contents, beam):
     assert file.name in message and 'gsas' in message.lower(), (
         'An unsupported GSAS layout is identified as such and names its source'
     )
-    assert tuple((item.name, rows(item)) for item in project.experiments) == before, (
-        'Refusing a GSAS layout preserves the project and its existing measurements'
+    assert list(project.experiments.names) == ['original'], (
+        'Refusing a GSAS layout leaves the experiment collection intact'
+    )
+    assert rows(project.experiments['original']) == before, (
+        'Refusing a GSAS layout preserves the existing measurements'
     )
 
 
@@ -330,8 +339,8 @@ def test_manual_alt_without_decimal_uses_four_implied_places(tmp_path):
     [
         (
             (
-                '1010 160 10\n1030 220 15\n1050 140 5\n1065 60 12\n'
-                '1090 480 20\n1130 400 28\n1170 520 36\n1210 560 40\n'
+                '1010.00000 160 10\n1030.00000 220 15\n1050.00000 140 5\n1065.00000 60 12\n'
+                '1090.00000 480 20\n1130.00000 400 28\n1170.00000 520 36\n1210.00000 560 40\n'
             ),
             (
                 (1010, 8, 0.5),
@@ -345,7 +354,7 @@ def test_manual_alt_without_decimal_uses_four_implied_places(tmp_path):
             ),
         ),
         (
-            '1010 160 10\n1025 110 7.5\n1040 140 5\n1055 60 12\n',
+            '1010.00000 160 10\n1025.00000 110 7.5\n1040.00000 140 5\n1055.00000 60 12\n',
             ((1010, 8, 0.5), (1025, 11, 0.75), (1040, 7, 0.25), (1055, 6, 1.2)),
         ),
     ],
@@ -354,7 +363,8 @@ def test_manual_alt_without_decimal_uses_four_implied_places(tmp_path):
 def test_ralf_centres_obey_header_edge_and_width_across_rebin_sections(
     tmp_path, records, expected
 ):
-    # Mantid Rebin parameters: 1000,20,1060,10,1070,40,1230 or
+    # Mantid SaveGSS writes RALF centres to five decimal places. Rebin parameters:
+    # 1000,20,1060,10,1070,40,1230 or
     # 1000,20,1020,10,1030,20,1050,10,1060.
     count = len(expected)
     contents = (

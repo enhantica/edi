@@ -99,6 +99,7 @@
 #include <private/qqmlcontextdata_p.h>
 #include <private/qqmlcontext_p.h>
 #include <private/qqmlimport_p.h>
+#include <private/qquickitem_p.h>
 #include <private/qquickrepeater_p.h>
 #include <private/qqmltypenamecache_p.h>
 #include <private/qqmllistwrapper_p.h>
@@ -8505,6 +8506,15 @@ bool ApplicationInfo::sidebarEdgeCached(QObject* group, bool last) const {
         for (QQuickItem* candidate : std::as_const(ordered)) {
             const QMetaObject* meta = candidate->metaObject();
             if (meta->indexOfProperty("collapsible") < 0) continue;
+            // A group its page hides (visible: false, such as a scan's own settings) is not shown. Its own flag, not
+            // the visibility it takes from the page, which changes as the page is shown.
+            const bool own = QQuickItemPrivate::get(candidate)->explicitVisible;
+            column.watches.append(QObject::connect(candidate, &QQuickItem::visibleChanged, this,
+                                                   [this, parent, candidate, own] {
+                                                       if (QQuickItemPrivate::get(candidate)->explicitVisible != own)
+                                                           sidebarColumnChanged(parent);
+                                                   }));
+            if (!own) continue;
             const int listed = meta->indexOfProperty("listed");
             if (listed >= 0) {
                 const QMetaProperty property = meta->property(listed);
@@ -8619,7 +8629,7 @@ QJSValue ApplicationInfo::statusKeysFit() const {
         if (panelUsageTruth(panelUsageRead(f, item, "shown"))) { width = panelUsageAdd(f, width, panelUsageRead(f, item, "labelledWidth")); ++shown; }
         return panelUsageReady(f);
     });
-    const auto spacing = viewArithmetic(f, controlStylePixel(f), QJSValue(1.2), 1); QJSValue fitWidth(0);
+    const auto spacing = assistantContextField(f, "fitArea", "spacing"); QJSValue fitWidth(0);
     if (panelUsageTruth(assistantContextField(f, "fitArea", "visible"))) fitWidth = panelUsageAdd(f, assistantContextField(f, "fitArea", "labelledWidth"), spacing);
     else if (panelUsageTruth(assistantContextField(f, "openingProgress", "visible"))) fitWidth = panelUsageAdd(f, assistantContextField(f, "openingProgress", "width"), spacing);
     const auto spaces = viewArithmetic(f, controlMath(f, "max", {QJSValue(0), QJSValue(shown - 1)}), spacing, 1);
@@ -8632,7 +8642,7 @@ QJSValue ApplicationInfo::statusKeysFit() const {
     return QJSValue(assistantRelation(f, total, viewArithmetic(f, barWidth, margin, 0), 3));
 }
 QJSValue ApplicationInfo::statusRoomFor() const {
-    const auto f = panelUsageEngine(this); const auto spacing = viewArithmetic(f, controlStylePixel(f), QJSValue(1.2), 1);
+    const auto f = panelUsageEngine(this); const auto spacing = assistantContextField(f, "fitArea", "spacing");
     const auto barWidth = assistantContextField(f, "bar", "width");
     const auto margin = viewArithmetic(f, QJSValue(2), controlStylePixel(f), 1); auto available = viewArithmetic(f, barWidth, margin, 0);
     QJSValue assistantWidth(0);

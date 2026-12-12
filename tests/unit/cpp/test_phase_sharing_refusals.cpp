@@ -32,11 +32,12 @@ TEST_CASE("The Parameters table gives the same sharing refusal as a single param
     edi::Structure beta;
     beta.name = "beta";
     project.structures.push_back(beta);
-    project.experiments.push_back(edi::BraggPdExperiment{});
+    project.experiments[0]->name = "north";
+    edi::BraggPdExperiment experiment;
+    experiment.name = "south";
+    project.experiments.push_back(experiment);
     auto& north = *project.experiments[0];
     auto& south = *project.experiments[1];
-    north.name = "north";
-    south.name = "south";
     for (auto* experiment : {&north, &south}) {
         experiment->experiment_type.beam_mode = edi::BeamModeEnum::TIME_OF_FLIGHT;
         experiment->peak.type = "tof_jorgensen_von_dreele";

@@ -7,7 +7,8 @@ import EasyApplication.Gui.Globals as EaGlobals
 import edi.app
 
 // The Project page stays when one project replaces another (edi ADR-0052): what the old project showed, or had under
-// way, goes, and the Load menu stays open.
+// way, goes, and the Load menu stays open. Its Main tab stays as the user left it: the groups open, the row and the
+// scroll; the other pages start over (the owner, 2026-12-11).
 TestCase {
     id: test
 
@@ -26,12 +27,24 @@ TestCase {
         verify(component.status === Component.Ready, component.errorString());
         window = component.createObject(null);
         verify(window);
+        // Wider than the sidebar's switch to the narrow layout (800): at the switch the sidebar is made anew.
+        window.width = 1400;
+        window.height = 900;
         window.visible = true;
         verify(Session.openProject(lbco), Session.lastError);
         tryVerify(() => find("project.load") !== null && find("project.name") !== null, 20000);
         tryCompare(find("project.name"), "text", Session.project.name);
         AppState.open(AppState.Page.Project);
         wait(500);
+    }
+    // Each test starts on Main once its groups are loaded: they load after a tab change or another project.
+    function init() {
+        const basic = tab("sideBar.tab.basic");
+        if (basic !== null && !basic.checked) {
+            basic.checked = true;
+            wait(300);
+        }
+        tryVerify(() => find("project.name") !== null && find("group.getStarted") !== null && find("group.examples") !== null, 20000, "Main's groups are loaded");
     }
     function cleanupTestCase() {
         Session.closeProject();
@@ -109,14 +122,19 @@ TestCase {
         tryVerify(() => !create.visible, 5000);
         verify(!EaGlobals.Vars.showProjectDescriptionDialog);
     }
-    function test_e_groups_start_as_on_a_new_page() {
+    // Before 2026-12-11 the groups started as on a new page (Project open, Examples and Recent projects folded); now
+    // each stays as the user left it.
+    function test_e_groups_stay_as_left() {
+        tab("sideBar.tab.basic").checked = true;
         const examples = find("group.examples"), recent = find("group.recentProjects"), started = find("group.getStarted");
         examples.collapsed = false;
         started.collapsed = true;
+        const recentFolded = recent.collapsed;
         replace();
-        verify(examples.collapsed);
-        verify(recent.collapsed);
-        verify(!started.collapsed);
+        verify(!examples.collapsed);
+        compare(recent.collapsed, recentFolded);
+        verify(started.collapsed);
+        started.collapsed = false;
     }
     function test_f_a_create_under_way_is_dropped() {
         const started = find("group.getStarted"), life = started.createLife;
@@ -197,5 +215,83 @@ TestCase {
         compare(find("project.description").text, "its own description");
         verify(Session.openProject(lbco), Session.lastError);
         compare(find("project.name").text, Session.project.name);
+    }
+    // The row's own click: its MouseArea, the pointing hand over the row.
+    function rowClick(row) {
+        for (const child of row.children) {
+            if (child.cursorShape === Qt.PointingHandCursor && child.clicked !== undefined)
+                return child;
+        }
+        return null;
+    }
+    // A project opened from a group's row: the group stays open at that row and the sidebar where it was.
+    function openFromRow(groupName, listName, index) {
+        tab("sideBar.tab.basic").checked = true;
+        let group;
+        tryVerify(() => {
+            group = find(groupName);
+            return group && group.visible;
+        }, 5000, "The active Project sidebar exposes the group before opening a row");
+        group.collapsed = false;
+        let list;
+        tryVerify(() => {
+            list = find(listName);
+            return list && typeof list.itemAtIndex === "function" && list.count > index;
+        }, 10000, "The visible group loads the live project list");
+        list.positionViewAtIndex(index, ListView.Contain);
+        tryVerify(() => list.itemAtIndex(index) !== null, 5000, "The chosen row is materialized in the live project list");
+        const area = rowClick(list.itemAtIndex(index));
+        verify(area, `${listName} row ${index} opens on a click`);
+        const before = Session.project;
+        let flick = group.parent;
+        while (flick && !(flick instanceof Flickable))
+            flick = flick.parent;
+        verify(flick && Number.isFinite(flick.contentY) && Number.isFinite(flick.contentHeight),
+               "The Project group belongs to the active sidebar's scroll viewport");
+        tryVerify(() => !group.folding && flick.height > 0 && Number.isFinite(flick.originY), 5000,
+                  "The group finishes opening in a laid-out sidebar");
+        if (groupName === "group.examples")
+            tryVerify(() => flick.contentHeight - flick.height > 1, 5000, "The open Examples group gives the Project sidebar room to scroll");
+        const origin = flick.originY;
+        const maxScroll = Math.max(0, flick.contentHeight - flick.height);
+        const requested = Math.min(24, maxScroll);
+        flick.contentY = origin + requested;
+        const scrolled = flick.contentY - origin;
+        fuzzyCompare(scrolled, requested, 0.5, "The sidebar has reached the requested position before opening the row");
+        // A press makes the row current (TableRow) and the click opens the current row.
+        list.currentIndex = index;
+        area.clicked(null);
+        tryVerify(() => Session.project !== null && Session.project !== before, 30000, "the row's project opens");
+        wait(300);
+        verify(!group.collapsed, `${groupName} stays open`);
+        // The scroll stays where it was, or as near as the new project's content allows.
+        compare(find(groupName), group, "Project Main keeps the same visible group after opening a project");
+        const expected = Math.min(scrolled, Math.max(0, flick.contentHeight - flick.height));
+        fuzzyCompare(flick.contentY - flick.originY, expected, 0.5, "The active sidebar keeps its scroll offset");
+        return list;
+    }
+    function test_j_an_example_keeps_its_group() {
+        const originalHeight = window.height;
+        window.height = 530;
+        try {
+            const shown = openFromRow("group.examples", "examples.list", 1);
+            compare(shown.currentIndex, 1, "The example opened stays current");
+        } finally {
+            window.height = originalHeight;
+        }
+    }
+    function test_k_a_recent_project_keeps_its_group() {
+        verify(Session.openProject(y2o3), Session.lastError);
+        verify(Session.openProject(lbco), Session.lastError);
+        const list = openFromRow("group.recentProjects", "recentProjects.list", 1);
+        compare(list.currentIndex, 1, "the row opened stays current");
+    }
+    function test_l_another_page_starts_over() {
+        AppState.open(AppState.Page.Structure);
+        tryVerify(() => find("workflow.structure.sidebarHost") !== null, 20000);
+        const host = find("workflow.structure.sidebarHost");
+        replace();
+        tryVerify(() => find("workflow.structure.sidebarHost") !== null && find("workflow.structure.sidebarHost") !== host, 20000, "the Structure page is made anew");
+        AppState.open(AppState.Page.Project);
     }
 }

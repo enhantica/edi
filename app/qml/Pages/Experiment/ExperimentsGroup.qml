@@ -53,7 +53,6 @@ SideBarGroup {
     objectName: "group.experiments"
     title: project && project.experimentGroups.count > 0 ? qsTr("Experiments (%1)").arg(project.experimentGroups.count) : qsTr("Experiments")
     icon: "ed:experiment"
-    last: SideBarGroups.isLast(group)
     // Open at the start, unlike the category groups (owner, 2026-10-05; edi ADR-0017 §3).
     collapsed: false
 
@@ -577,7 +576,7 @@ SideBarGroup {
         if (experiment === null || project === null)
             return;
         const plan = project.planInstrumentLoad(path, blocks);
-        if (plan.error !== undefined)
+        if (plan.error !== "")
             Session.reportRefusal(plan.error);
         else if (!plan.direct)
             banksDialog.openFor(path, plan);

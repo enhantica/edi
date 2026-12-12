@@ -252,8 +252,9 @@ void add_cubic_order(bool gamma) {
                     "The card also carries the disjoint A1g and A2g choice");
     const auto index = static_cast<std::size_t>(card - graph.nodes.begin());
     const auto choice = static_cast<std::size_t>(alternative - card->isotropy.begin());
-    const auto batch =
-        edi::prepare_magnetic_candidates(project, 0, graph, {index}, true, gamma, {choice});
+    const auto batch = edi::prepare_magnetic_candidates(
+        project, 0, graph, {index}, true, gamma, {choice}, {}, {},
+        edi::MagneticParameters::SymmetryModes);
     REQUIRE_MESSAGE(batch->size() == 1,
                     "The card's selected primary alternative stages one child");
     edi::Edit::add_magnetic_candidates(project, batch)();
@@ -303,7 +304,8 @@ void batch_with_different_primaries(bool restricted, bool fallback = false) {
     auto input = mixed_batch(fallback);
     auto& project = input.project;
     const auto batch = edi::prepare_magnetic_candidates(
-        project, input.parent, input.graph, input.cards, true, restricted, input.choices);
+        project, input.parent, input.graph, input.cards, true, restricted, input.choices, {}, {},
+        edi::MagneticParameters::SymmetryModes);
     REQUIRE_MESSAGE(batch->size() == input.cards.size(),
                     "The batch stages every selected magnetic structure");
     edi::Edit::add_magnetic_candidates(project, batch)();
@@ -461,7 +463,8 @@ TEST_CASE("The candidate transaction accepts three independently valid staged ro
         choices.pop_back();
         CHECK_THROWS_AS_MESSAGE(
             edi::prepare_magnetic_candidates(input.project, input.parent, input.graph, input.cards,
-                                             true, true, choices),
+                                             true, true, choices, {}, {},
+                                             edi::MagneticParameters::SymmetryModes),
             std::invalid_argument, "Every selected card needs one order choice when supplied");
     }
     SUBCASE("An extra order choice refuses before staging any card") {
@@ -470,7 +473,8 @@ TEST_CASE("The candidate transaction accepts three independently valid staged ro
         choices.push_back(0);
         CHECK_THROWS_AS_MESSAGE(
             edi::prepare_magnetic_candidates(input.project, input.parent, input.graph, input.cards,
-                                             true, true, choices),
+                                             true, true, choices, {}, {},
+                                             edi::MagneticParameters::SymmetryModes),
             std::invalid_argument, "The batch must not silently drop an extra order choice");
     }
     SUBCASE("Three valid staged rows use the normal transaction") {

@@ -18,7 +18,6 @@ SideBarGroup {
     objectName: "group.patternUpdates"
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
-    last: SideBarGroups.isLast(group)
     title: qsTr("Pattern updates during a scan")
     icon: "ed:pattern"
 

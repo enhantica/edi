@@ -19,7 +19,7 @@
         },
         {
           "title": "Open the silicon example",
-          "text": "The search shows two **Silicon [Fd-3m] · SEPD @ Argonne** examples. Click the one for the peak-shape fit, not the **Ikeda–Carpenter profile** one: it is the example of lesson 3.8.",
+          "text": "Click **Silicon [Fd-3m] · SEPD @ Argonne**, the example of lesson 3.8.",
           "page": "project",
           "target": "examples.open.pd-neut-tof_si-sepd",
           "check": "example:pd-neut-tof_si-sepd"

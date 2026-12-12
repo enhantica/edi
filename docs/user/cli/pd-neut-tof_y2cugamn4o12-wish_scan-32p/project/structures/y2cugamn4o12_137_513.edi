@@ -1,5 +1,9 @@
 data_y2cugamn4o12_137_513
 
+# Keep the family explicit for readers that do not infer magnetic settings.
+_space_group.name_h_m "P 42/n m c"
+_space_group.coord_system_code 2
+
 _space_group_magn.number_BNS 137.513
 _space_group_magn.name_BNS P4_2/nm'c'
 _space_group_magn.name_UNI P4_2/nm'c'

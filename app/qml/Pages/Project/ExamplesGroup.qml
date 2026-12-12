@@ -13,7 +13,6 @@ import edi.app
 SideBarGroup {
     id: group
     // The tab's last shown group draws no bottom border (edi ADR-0017 section 3).
-    last: SideBarGroups.isLast(group)
     objectName: "group.examples"
     title: qsTr("Examples")
     icon: "ed:examples"

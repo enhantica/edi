@@ -314,7 +314,7 @@ jobs:
   # every red of the platform (ADR-0121; the shard counts are tools/ci/ci-shards.json). audit, docs, notebooks and
   # the WebAssembly app restore the build job's native build; the system jobs its app.
   build-linux:
-    timeout-minutes: 69
+    timeout-minutes: 110
     name: build · Linux
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sdk-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -377,7 +377,7 @@ jobs:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: Build the native code once (core-build, then edi_tests in the same tree)
-        timeout-minutes: 31
+        timeout-minutes: 70
         id: build
         run: pixi run core-build
         env:

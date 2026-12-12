@@ -91,3 +91,59 @@ def write_project_file(root: Path, path: Path, text: str, newline: str | None = 
         if not temporary.is_dir():
             temporary.unlink(missing_ok=True)
         raise
+
+
+def write_project_files(files: list, newline: str | None = None) -> None:
+    """Replace every file of ``files``, or none of them.
+
+    ``files`` holds (root, path, text): a file and the project folder ``root`` it lies in. Each
+    text is written first as a new temporary, as write_project_file does. Then each file is moved
+    aside and its temporary takes its name; when one of them cannot be replaced (on Windows a
+    file another program holds open), the files already replaced get their old contents back, so
+    the project never mixes files of two runs.
+    """
+    staged: list[tuple[Path, Path]] = []
+    replaced: list[tuple[Path, Path | None]] = []
+    try:
+        _stage_files(files, staged, newline)
+        _swap_in(staged, replaced)
+    except BaseException:
+        _roll_back(staged, replaced)
+        raise
+    for _path, old in replaced:
+        if old is not None:
+            old.unlink(missing_ok=True)
+
+
+def _stage_files(files: list, staged: list, newline: str | None) -> None:
+    for given_root, given_path, text in files:
+        root, path = Path(given_root), Path(given_path)
+        linked = _through_link(path.parent, root)
+        temporary = root / f'.{path.name}.tmp' if linked else path.with_name(f'{path.name}.tmp')
+        if not linked:
+            own_folder(path.parent, root)
+        staged.append((path, temporary))
+        write_new(temporary, text, newline)
+        own_folder(path.parent, root)
+
+
+def _swap_in(staged: list, replaced: list) -> None:
+    for path, temporary in staged:
+        old = None
+        if path.exists() or path.is_symlink():
+            old = path.with_name(f'{path.name}.old')
+            old.unlink(missing_ok=True)
+            path.replace(old)
+        replaced.append((path, old))
+        temporary.replace(path)
+
+
+def _roll_back(staged: list, replaced: list) -> None:
+    for path, old in reversed(replaced):
+        if old is not None:
+            old.replace(path)
+        else:
+            path.unlink(missing_ok=True)
+    for _path, temporary in staged:
+        if not temporary.is_dir():
+            temporary.unlink(missing_ok=True)

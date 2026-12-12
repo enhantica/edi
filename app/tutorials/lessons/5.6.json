@@ -117,7 +117,7 @@
         },
         {
           "title": "Compare the dataset results",
-          "text": "In the **Dataset** table, compare **wR(F²)** for `heidi_2k5`, `heidi_55k` and `heidi_300k`. Expect about 3.77%, 3.79% and 6.15%, respectively.",
+          "text": "In the **Dataset** table, compare **wR(F²)** for `heidi_2k5`, `heidi_300k` and `heidi_55k`. Expect about 3.77%, 6.15% and 3.79%, respectively.",
           "page": "analysis",
           "target": "fit.results.agreement"
         },

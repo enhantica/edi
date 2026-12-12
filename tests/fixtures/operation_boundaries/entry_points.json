@@ -348,6 +348,11 @@
           "domain": "save-operation",
           "proof": "tests/system/py/test_linked_save_inventory.py",
           "overloads": 1
+        },
+        "tag": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
         }
       },
       "property_writers": {
@@ -844,6 +849,101 @@
           "domain": "query-generation",
           "proof": "tests/system/py/test_query_operation_ownership.py",
           "overloads": 1
+        },
+        "instrumentBlocks": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "planInstrumentLoad": {
+          "domain": "dataset-admission",
+          "proof": "tests/system/app/test_instrument_source_banks_app.py",
+          "overloads": 1
+        },
+        "loadInstrumentBanks": {
+          "domain": "model-publication",
+          "proof": "tests/system/app/test_instrument_source_banks_app.py",
+          "overloads": 1
+        },
+        "selectExperimentGroup": {
+          "domain": "synchronous model or presentation",
+          "proof": "tests/integration/py/test_scan_extended_contract.py",
+          "overloads": 1
+        },
+        "bankBlock": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "loadStructures": {
+          "domain": "dataset-admission",
+          "proof": "tests/system/py/test_linked_experiment_payloads.py",
+          "overloads": 1
+        },
+        "readDownloads": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "forgetReadDownloads": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "findMagneticIrreps": {
+          "domain": "query-generation",
+          "proof": "tests/system/py/test_query_operation_ownership.py",
+          "overloads": 1
+        },
+        "removeExperimentGroup": {
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_operation_contracts.py",
+          "overloads": 1
+        },
+        "removeDataset": {
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_operation_contracts.py",
+          "overloads": 1
+        },
+        "setDataJoin": {
+          "domain": "dataset-admission",
+          "proof": "tests/integration/py/test_plain_data_picker.py",
+          "overloads": 1
+        },
+        "joinsData": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "cancelFilePatterns": {
+          "domain": "dataset-admission",
+          "proof": "tests/integration/app/test_nexus_from_file.py",
+          "overloads": 1
+        },
+        "loadDataStored": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "holdRefusals": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "releaseRefusals": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "refuseStartedLoadInWindow": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "noteDownloaded": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
         }
       },
       "property_writers": {
@@ -936,6 +1036,11 @@
           "domain": "synchronous model or presentation",
           "proof": "tests/integration/py/test_scan_app_contract.py",
           "bindings": 1
+        },
+        "selectExperimentGroup": {
+          "bindings": 1,
+          "domain": "synchronous model or presentation",
+          "proof": "tests/integration/py/test_scan_extended_contract.py"
         }
       }
     },
@@ -1013,6 +1118,16 @@
           "overloads": 1
         },
         "fieldKeys": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "loadAddress": {
+          "domain": "query-generation",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "generation": {
           "domain": "read-only query",
           "proof": null,
           "overloads": 1

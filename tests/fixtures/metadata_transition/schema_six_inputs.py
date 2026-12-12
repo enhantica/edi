@@ -50,6 +50,13 @@ _PROFILE_TOKENS = {
 _COSIO_START = 'pd-neut-cwl_cosio-d20_start-1'
 _CERIA_STANDARD = 'pd-xray-cwl_ceo2-round-robin'
 _CERIA_SAMPLE = 'pd-xray-cwl_ceo2-round-robin_sample'
+_CERIA_INPUTS = (
+    f'docs/user/cli/{_CERIA_STANDARD}/project/analysis/analysis.edi',
+    f'docs/user/cli/{_CERIA_STANDARD}/project/experiments/standard.edi',
+    f'docs/user/cli/{_CERIA_STANDARD}/project/structures/annealed.edi',
+    f'docs/user/cli/{_CERIA_SAMPLE}/project/experiments/sample.edi',
+)
+_CERIA_RETAKE_REVISIONS = ('da6f282c9', '6037d0439')
 _APP_LIF = 'app/examples/pd-xray-cwl_lif/project/experiments/cu_ka.edi'
 _APP_LIF_REVISIONS = ('91d3ed43ac543d14b1ffd9fbf2263a7db12830cc', 'b6fbf15fe')
 _DORMANT_CW = {'pd-neut-cwl_y2o3_beta-adp', 'pd-neut-cwl_y2o3-spodi'}
@@ -260,13 +267,24 @@ def analysis_rewrite(name, case, before):
 
 
 @functools.cache
+def receipt():
+    return json.loads(RECEIPT.read_text())
+
+
 def rows():
-    return json.loads(RECEIPT.read_text())['files']
+    return receipt()['files']
 
 
 def previous_bytes(relative, data, *, require_current=False):
     key = repository_key(relative)
     row = rows().get(key)
+    if key in _CERIA_INPUTS:
+        retake = receipt()['ceria_calibration_retake']['files'][key]
+        if digest(data) == retake['after_sha256']:
+            assert row is None or retake['before_sha256'] == row['after_sha256'], (
+                'The Ceria calibration retake must lead back to the exact schema-six witness'
+            )
+            data = microstructure_inputs.restore(data, retake)
     if row is None:
         return data
     actual = digest(data)
@@ -314,6 +332,10 @@ def source_pair(name, before_ref, after_ref):
     assert expected_replacement(name, previous) == current, (
         f'{name}: the merged file must differ only by a declared schema-six edit'
     )
+    return reverse_spans(previous, current)
+
+
+def reverse_spans(previous, current):
     old = previous.decode().splitlines(keepends=True)
     new = current.decode().splitlines(keepends=True)
     spans = [
@@ -324,6 +346,16 @@ def source_pair(name, before_ref, after_ref):
         if kind != 'equal'
     ]
     return {'before_sha256': digest(previous), 'after_sha256': digest(current), 'spans': spans}
+
+
+def ceria_calibration_retake():
+    # The merged two-stage calibration also incorporates the removal of the file lock.
+    revisions = [git('rev-parse', rev).decode().strip() for rev in _CERIA_RETAKE_REVISIONS]
+    files = {
+        name: reverse_spans(*(git('show', f'{rev}:{name}') for rev in revisions))
+        for name in _CERIA_INPUTS
+    }
+    return {'commits': revisions, 'files': files}
 
 
 def generate(before_ref, after_ref):
@@ -381,6 +413,7 @@ def generate(before_ref, after_ref):
             git('rev-parse', ref).decode().strip() for ref in _APP_LIF_REVISIONS
         ],
         'files': {_APP_LIF: source_pair(_APP_LIF, *_APP_LIF_REVISIONS), **files},
+        'ceria_calibration_retake': ceria_calibration_retake(),
     }
 
 

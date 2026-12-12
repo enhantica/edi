@@ -46,7 +46,7 @@ TypeTagsCell {
                 checkable: cell.multiple
                 checked: on
                 indicator: null
-                readonly property var tag: Session.tag(cell.family, value)
+                readonly property tagChipData tag: Session.tag(cell.family, value)
                 objectName: cell.objectName !== "" ? `${cell.objectName}.option.${value}` : ""
                 enabled: cell.entries ? cell.entries[index].enabled !== false : cell.options !== null && cell.options.isEnabled(value)
                 // A combo box list's row, evenly spaced (the owner, 2026-12-08).
@@ -68,9 +68,9 @@ TypeTagsCell {
                     x: cell.multiple ? check.x + check.width + EaStyle.Sizes.fontPixelSize * 0.5 : EaStyle.Sizes.fontPixelSize
                     anchors.verticalCenter: parent.verticalCenter
                     ink: !item.enabled ? EaStyle.Colors.themeForegroundDisabled : (EaStyle.Colors.isDarkPalette ? item.tag.dark : item.tag.light) || EaStyle.Colors.themeForeground
-                    outlined: item.tag.outlined === true
-                    icon: item.tag.glyph ?? ""
-                    label: item.tag.label ?? ""
+                    outlined: item.tag.outlined
+                    icon: item.tag.glyph
+                    label: item.tag.label
                 }
                 // One toggle for a row of a multi-select menu, by pointer, keyboard or the item's action.
                 function toggle() {

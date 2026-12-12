@@ -90,9 +90,7 @@ A collection can publish a scan as one entry of its files, in name order. A proj
 entry's id, the number of files and one checksum of the whole file list (`_data_source.file_count`); its
 `_sequential_fit` declaration names the files as for a scan in a folder. Before the first fit edi downloads the files
 into the cache, checks each one and the list, and fits from there. The example
-[Co₂SiO₄ on D20, cooling scan linked from the data collection](../cli/pd-neut-cwl_cosio-d20_scan-linked/index.md)
-links the 213 D20 patterns that way; its [Python tutorial](../tutorials/pd-neut-cwl_cosio-d20_scan-linked.ipynb) walks
-through it.
+[LATP on BM01](../cli/pd-xray-cwl_latp-bm01_scan/index.md) links its 73 patterns that way.
 
 The app links such an entry when it loads it. Search the collection, load the entry's row, and in **Load N datasets
 as** choose **Sequential fit: one experiment for all datasets** and clear **Copy data into the project**. The files go

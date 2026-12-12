@@ -54,6 +54,7 @@
 #include "canonical_encoding.hpp"
 #include "assistant_project_io.hpp"  // edi-only logic: core/src-private, never installed
 #include "fullprof_project_io.hpp"
+#include "gsas_records.hpp"
 #include "crysta/broadening_bases.hpp"
 #include "crysta/normal_system.hpp"
 #include "import_symmetry.hpp"
@@ -6005,26 +6006,8 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
         throw IoError(name + " has an uncertainty below 0.0001 at x = " +
                       std::to_string(rows.x[static_cast<std::size_t>(small - rows.sigma.begin())]) +
                       ", which a scan cannot read. Load the files as separate experiments.");
-    std::ostringstream text;
-    text.imbue(std::locale::classic());
-    text.precision(std::numeric_limits<double>::max_digits10);
-    text << "# " << header.title << '\n';
-    for (const std::string& comment : comments) text << comment << '\n';
-    // In one form whatever the source's. The temperature's is the one a new extraction rule of a scan looks for; the scan's
-    // reader passes over a line with a word in it.
-    const auto plain = [&text](const char* label, std::optional<double> value) {
-        if (!value) return;
-        const auto digits = text.precision(10);
-        text << label << *value << '\n';
-        text.precision(digits);
-    };
-    plain("TEMP ", header.temperature);
-    plain("# detector_twotheta=", header.banks.front().twotheta);
-    for (std::size_t i = 0; i < rows.x.size(); ++i) text << rows.x[i] << ' ' << rows.y[i] << ' ' << rows.sigma[i] << '\n';
-    std::ofstream out(target, std::ios::binary);
-    out << text.str();
-    out.close();
-    if (!out) throw IoError(name + " could not be copied into the project");
+    // Written in series_files.cpp: this file reads a fit's results.csv, which only crysta writes.
+    detail::write_plain_copy(target.string(), header, comments, rows.x, rows.y, rows.sigma, name);
     return copied;
 }
 
@@ -8267,9 +8250,9 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     project.linked_scan_folder = view.path;
     project.linked_scan_folder_hold = view.lease;
     project.linked_scan_demand = demand;
-    const std::string chosen = project.sequential_fit.template_file;
+    const std::string chosen = linked_template_file(project);
     try {
-        if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked)) {
+        if (!chosen.empty()) {
             if (demand) {
                 // The checked list is the scan. The template's file is asked for by what shows or fits it, so a slow
                 // or unreadable one holds up none of the other files; one already here is read now.
@@ -8277,14 +8260,14 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
                     throw std::invalid_argument("'" + chosen + "' is not one of the linked scan's files");
                 if (demand->local(chosen)) {
                     try {
-                        set_scan_template_file(project, chosen);
+                        read_linked_template(project);
                     } catch (const std::exception&) {
                         // Left without data: the app reports why when it reads the file itself.
                     }
                 }
                 return view.path;
             }
-            set_scan_template_file(project, chosen);
+            read_linked_template(project);
         }
     } catch (...) {
         project.linked_scan_folder = before;
@@ -8348,6 +8331,28 @@ void set_scan_template_file(Project& project, const std::string& file) {
     project.experiment().data = std::move(data);
     project.experiment().calculation_only = false;
     project.sequential_fit.template_file = file;
+}
+
+std::string linked_template_file(const Project& project) {
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    if (linked == nullptr || holds_measured_data(*linked)) return {};
+    return project.experiments.size() == 1 ? project.sequential_fit.template_file : linked->data_file;
+}
+
+void read_linked_template(Project& project) {
+    const std::string file = linked_template_file(project);
+    if (file.empty()) return;
+    if (project.experiments.size() == 1) return set_scan_template_file(project, file);
+    if (!plain_file_name(file)) throw std::invalid_argument("_data_source.file_name '" + file + "' is not a file name");
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    for (const auto& experiment : project.experiments) {
+        if (experiment.get() != linked) continue;
+        PdDataBase data = read_scan_dataset(scan_runtime_config(project).data_dir, file, experiment->effective_beam_mode(),
+                                            experiment_calibration(*experiment));
+        refuse_ikeda_carpenter_grid(*experiment, data, file);
+        experiment->data = std::move(data);
+        experiment->calculation_only = false;
+    }
 }
 
 std::string scan_results_column(const std::string& unique_name) {

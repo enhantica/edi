@@ -2113,7 +2113,7 @@ Popup {
         case "adp-iso":
             return qsTr("Enter %1 as every site's displacement first.").arg(argument);
         case "zoomed":
-            return argument === "" ? qsTr("Click Reset axes first.") : qsTr("Drag a box from %1 to %2 first.").arg(...argument.split(","));
+            return argument === "" ? qsTr("Click Reset axes first.") : qsTr("Drag a box from %1 to %2 first.").arg(argument.split(",")[0]).arg(argument.split(",")[1]);
         case "report-saved":
             return qsTr("Click Save report first.");
         case "adp-type":
@@ -2741,12 +2741,13 @@ Popup {
             context = ItemLocator.find(window, "workflow.report.mainContent");
         if (context) {
             const rect = ItemLocator.visibleRect(context);
-            const inTable = context instanceof DataTable || context instanceof Grid;
+            const tab = name.startsWith("sideBar.tab.") || name.startsWith("mainArea.report.tab.");
+            const inTable = context instanceof DataTable || context instanceof Grid || name.startsWith("correlations.cell.");
             controls.push({
                 name: context.objectName,
                 rect,
-                yields: name.startsWith("sideBar.tab."),
-                yieldsLast: inTable
+                yields: tab,
+                yieldsLast: inTable || name === "correlations.grid"
             });
             // A card may lie over other rows of the table, never over the target's own.
             if (inTable) {
@@ -2811,6 +2812,8 @@ Popup {
             if (control && control !== item && panel.onCurrentTabs(control) && ItemLocator.shown(control))
                 controls.push({
                     name,
+                    // The next card moves off its own target.
+                    yieldsLast: !(panel.current.reads ?? []).includes(name) && !(next?.reads ?? []).includes(name),
                     rect: name === next?.target && next.check === `open:${name}` && !(panel.current.reads ?? []).includes(name) ? panel.groupHeaderRect(control) : ItemLocator.visibleRect(panel.visualTarget(control)),
                     popup: panel.popupOf(control)
                 });

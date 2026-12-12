@@ -17,7 +17,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+import edi
 import pytest
+from edi import __main__ as cli
 
 FIXTURE = Path(__file__).parent / 'fixtures' / 'fit_quality' / 'joint_fit_record_repro.py'
 OBSERVED = {'east': (8, 8, 12, 12), 'west': (17, 17, 23, 23)}
@@ -213,8 +215,9 @@ def test_calc_with_nothing_to_write_creates_no_output(tmp_path: Path) -> None:
 
 
 def test_a_refused_calc_creates_no_output(tmp_path: Path) -> None:
-    # A 40 40 40 reflection lies beyond the wavelength's reach: the single crystal cannot be
-    # calculated, after the powder was.
+    # A 40 40 40 reflection lies beyond the wavelength's reach. Reflection admission refuses it
+    # before any background is estimated or any bank calculated, so this is an early refusal; a
+    # refusal while the series are made is the next test's.
     source = tmp_path / 'mixed'
     shutil.copytree(MIXED, source)
     crystal = source / 'experiments/bank.edi'
@@ -225,6 +228,61 @@ def test_a_refused_calc_creates_no_output(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert not output.exists()
     assert _tree(source) == before
+
+
+def test_a_refusal_while_the_series_are_made_leaves_no_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    before = _tree(source)
+
+    def refuse(*_: object) -> str:
+        raise ValueError('refused while the series were made')
+
+    monkeypatch.setattr(edi, '_with_calculated_series', refuse)
+    output = tmp_path / 'kept'
+    assert cli.main(['calc', str(source), '--output', str(output)]) != 0
+    assert not output.exists()
+    # Nothing is left beside it either.
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['one']
+    assert _tree(source) == before
+
+
+def _saved_as_loaded(source: Path, copy: Path) -> Path:
+    """The project saved as it loads, before anything is calculated: what --output starts from."""
+    code = 'import sys, edi; edi.Project.load(sys.argv[1])._save_as_silent(sys.argv[2])'
+    subprocess.run(
+        [sys.executable, '-c', code, str(source), str(copy)],
+        env={**os.environ, 'OMP_NUM_THREADS': '2'},
+        check=True,
+        timeout=60,
+    )
+    return copy
+
+
+def test_calc_output_keeps_the_estimate_in_memory(tmp_path: Path) -> None:
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    path = source / 'experiments/east.edi'
+    path.write_text(_auto(path.read_text()))
+    expected = (_saved_as_loaded(source, tmp_path / 'loaded') / 'experiments/east.edi').read_text()
+    output = tmp_path / 'kept'
+    result = _calc_into(source, output)
+    assert result.returncode == 0, result.stderr[-500:]
+    written = (output / 'experiments/east.edi').read_text()
+    assert written.count('_data_calc.intensity_calc') == 1
+    # The series is the only change a calculation makes: the due estimate is not saved.
+    assert SERIES.sub('', written) == expected
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['kept', 'loaded', 'one']
+
+
+def test_calc_of_a_project_file_writes_into_its_folder(tmp_path: Path) -> None:
+    root = _project(tmp_path / 'one', ('east',), 'single')
+    path = root / 'experiments/east.edi'
+    before = path.read_text()
+    _edi('calc', root / 'project.edi')
+    written = path.read_text()
+    assert written.count('_data_calc.intensity_calc') == 1
+    assert SERIES.sub('', written) == before
 
 
 @pytest.mark.parametrize('banks', [('east',), ('east', 'west')])
@@ -281,3 +339,270 @@ def test_the_report_names_the_file_that_holds_a_bank(tmp_path: Path) -> None:
     text = page.read_text(encoding='utf-8')
     assert text.count('experiments/pair.edi') >= len(OBSERVED)
     assert not any(f'experiments/{bank}.edi' in text for bank in OBSERVED)
+
+
+CERIA = Path(__file__).parents[1] / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin/project'
+LINKED = '20 100 10\n21 121 11\n22 144 12\n'
+
+
+def _state(path: Path) -> object:
+    return path.read_bytes() if path.is_file() else _tree(path) if path.is_dir() else None
+
+
+@pytest.mark.parametrize(
+    'kind', ['itself', 'archive', 'file', 'folder', 'empty', 'project', 'inside']
+)
+def test_calc_writes_only_into_a_new_folder(tmp_path: Path, kind: str) -> None:
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    if kind == 'archive':
+        command = ['export', str(source), '-o', str(tmp_path / 'one.zip')]
+        subprocess.run([sys.executable, '-m', 'edi', *command], check=True, timeout=60)
+        source = output = tmp_path / 'one.zip'
+    elif kind == 'itself':
+        output = source
+    elif kind == 'file':
+        output = tmp_path / 'notes.txt'
+        output.write_text('kept\n')
+    elif kind == 'folder':
+        output = tmp_path / 'other'
+        output.mkdir()
+        (output / 'notes.txt').write_text('kept\n')
+    elif kind == 'empty':
+        output = tmp_path / 'other'
+        output.mkdir()
+    elif kind == 'project':
+        output = _saved_as_loaded(source, tmp_path / 'other')
+    else:
+        output = source / 'kept'
+    before = {path: _state(path) for path in (source, output)}
+    result = _calc_into(source, output)
+    assert result.returncode != 0
+    assert '--output' in result.stderr
+    assert {path: _state(path) for path in before} == before
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
+        {path.name for path in before if path.parent == tmp_path} | {'one'}
+    )
+
+
+def test_fit_output_writes_only_into_a_new_folder(tmp_path: Path) -> None:
+    # The saved copy is the folder the fit writes into, so it is refused before anything runs.
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    output = _saved_as_loaded(source, tmp_path / 'other')
+    before = {path: _state(path) for path in (source, output)}
+    assert cli.main(['fit', str(source), '--output', str(output)]) != 0
+    assert {path: _state(path) for path in before} == before
+
+
+def test_calc_output_in_new_folders_keeps_linked_data_readable(tmp_path: Path) -> None:
+    # The measurement is a sibling of the project, and --output names folders that do not exist
+    # yet: the copy must read it from where it is published, not from where it was prepared.
+    folder = shutil.copytree(CERIA, tmp_path / 'source/linked')
+    (tmp_path / 'source/standard.xye').write_text(LINKED)
+    native = folder / 'experiments/standard.edi'
+    setup = native.read_text().partition('\nloop_\n_data.two_theta\n')[0]
+    native.write_text(f'{setup}\n_data_source.path ../standard.xye\n')
+    output = tmp_path / 'runs/today/kept'
+    result = _calc_into(folder, output)
+    assert result.returncode == 0, result.stderr[-500:]
+    reread = edi.Project.load(output).experiments['standard'].data
+    assert list(reread.intensity_meas) == [100, 121, 144]
+    assert sorted(path.name for path in (tmp_path / 'runs/today').iterdir()) == ['kept']
+
+
+def test_calc_output_calculates_the_project_as_loaded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A save writes a value without an s.u. to six significant digits and the saved project takes
+    # it back; the model calc calculates must keep the eight digits it was given.
+    source = shutil.copytree(CERIA, tmp_path / 'ceria')
+    structure = source / 'structures/annealed.edi'
+    structure.write_text(structure.read_text().replace('5.41153', '5.4115317'))
+    seen = []
+    original = cli._write_series
+
+    def write_series(project, *rest):
+        # After the calculation: the model it calculated.
+        seen.append(project.structures['annealed'].cell.length_a.value)
+        return original(project, *rest)
+
+    monkeypatch.setattr(cli, '_write_series', write_series)
+    assert cli.main(['calc', str(source), '--output', str(tmp_path / 'kept')]) == 0
+    assert seen == [5.4115317]
+    assert '_data_calc' in (tmp_path / 'kept/experiments/standard.edi').read_text()
+
+
+@pytest.mark.parametrize('contents', [(), ('notes.txt',)])
+def test_calc_refuses_an_output_made_while_it_ran(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contents: tuple
+) -> None:
+    # Checked again as the copy is published: a folder made meanwhile is left as it is.
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    output = tmp_path / 'kept'
+    original = cli._write_series
+
+    def write_series(*arguments):
+        written = original(*arguments)
+        output.mkdir()
+        for name in contents:
+            (output / name).write_text('kept\n')
+        return written
+
+    monkeypatch.setattr(cli, '_write_series', write_series)
+    assert cli.main(['calc', str(source), '--output', str(output)]) != 0
+    assert sorted(path.name for path in output.iterdir()) == list(contents)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['kept', 'one']
+
+
+def test_calc_refuses_a_source_changed_between_its_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    original = edi.Project.load
+    reads = []
+
+    def load(path, *rest):
+        reads.append(path)
+        if len(reads) == 2:
+            note = source / 'analysis/analysis.edi'
+            note.write_text(note.read_text() + '# saved meanwhile\n')
+        return original(path, *rest)
+
+    monkeypatch.setattr(edi.Project, 'load', staticmethod(load))
+    assert cli.main(['calc', str(source), '--output', str(tmp_path / 'kept')]) != 0
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['one']
+
+
+@pytest.mark.parametrize('command', ['calc', 'fit'])
+@pytest.mark.parametrize('form', ['single', 'mixed', 'archive'])
+@pytest.mark.parametrize('kind', ['file', 'folder', 'empty', 'symlink'])
+def test_every_output_that_exists_is_refused_alike(
+    tmp_path: Path, command: str, form: str, kind: str
+) -> None:
+    # The same refusal and exit code whatever the project holds: a single crystal has no pattern
+    # to keep, but an --output it could not use is still an error.
+    source = shutil.copytree(SINGLE if form == 'single' else MIXED, tmp_path / 'source')
+    if form == 'archive':
+        archive = tmp_path / 'source.zip'
+        cli.main(['export', str(source), '-o', str(archive)])
+        source = archive
+    output = tmp_path / 'kept'
+    if kind == 'file':
+        output.write_text('kept\n')
+    elif kind == 'folder':
+        output.mkdir()
+        (output / 'notes.txt').write_text('kept\n')
+    elif kind == 'empty':
+        output.mkdir()
+    else:
+        output.symlink_to(tmp_path / 'elsewhere')
+    before = {path: _state(path) for path in (source, output)}
+    result = subprocess.run(
+        [sys.executable, '-m', 'edi', command, str(source), '--output', str(output)],
+        env={**os.environ, 'OMP_NUM_THREADS': '2'},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode != 0
+    assert f'--output {output} already exists: give a new folder' in result.stderr
+    assert {path: _state(path) for path in before} == before
+    assert output.is_symlink() == (kind == 'symlink')
+
+
+def _fit_that(monkeypatch: pytest.MonkeyPatch, during, code: int = 0) -> None:
+    """Stand in for the fit itself: run `during(project)` and end with `code`."""
+
+    def run(project, *_, **__):
+        during(project)
+        return code
+
+    monkeypatch.setattr(cli, '_run_machine', run)
+    monkeypatch.setattr(cli, '_run_human', run)
+
+
+@pytest.mark.parametrize('arrival', ['file', 'empty', 'project'])
+def test_fit_output_keeps_what_appears_while_it_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, arrival: str
+) -> None:
+    # The fit works in a private copy; the output path is only ever written by the final rename,
+    # which refuses whatever appeared there meanwhile and leaves it as it is.
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    output = tmp_path / 'run'
+
+    def arrive(project) -> None:
+        assert not output.exists()
+        assert Path(project.location).parent == tmp_path
+        if arrival == 'project':
+            _saved_as_loaded(source, output)
+        else:
+            output.mkdir()
+            if arrival == 'file':
+                (output / 'check.txt').write_text('kept\n')
+
+    _fit_that(monkeypatch, arrive)
+    expected_before = _tree(source)
+    assert cli.main(['fit', str(source), '--output', str(output)]) != 0
+    arrived = _tree(output)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['one', 'run']
+    assert _tree(source) == expected_before
+    if arrival == 'file':
+        assert arrived == {Path('check.txt'): b'kept\n'}
+    elif arrival == 'empty':
+        assert arrived == {}
+
+
+def test_fit_output_beside_a_recovery_folder_used_as_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A folder a save left as name.edi-save-previous opens as a project; fitting it into `name`
+    # must not touch it.
+    source = _project(tmp_path / 'run.edi-save-previous', ('east',), 'single')
+    before = _tree(source)
+    _fit_that(monkeypatch, lambda _: None)
+    assert cli.main(['fit', str(source), '--output', str(tmp_path / 'run')]) == 0
+    assert _tree(source) == before
+    assert (tmp_path / 'run/project.edi').is_file()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['run', 'run.edi-save-previous']
+
+
+@pytest.mark.parametrize('code', [0, 1, 130])
+def test_fit_output_appears_once_at_the_end_whatever_the_outcome(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    # The copy saved before the fit is published at the end: fitted, failed or cancelled (a
+    # cancelled scan resumes from it).
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    output = tmp_path / 'run'
+
+    def during(_) -> None:
+        assert not output.exists()
+
+    _fit_that(monkeypatch, during, code=code)
+    assert cli.main(['fit', str(source), '--output', str(output)]) == code
+    assert (output / 'project.edi').is_file()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['one', 'run']
+
+
+def test_two_calcs_into_one_output_leave_one_whole_project(tmp_path: Path) -> None:
+    source = _project(tmp_path / 'one', ('east',), 'single')
+    output = tmp_path / 'kept'
+    command = [sys.executable, '-m', 'edi', 'calc', str(source), '--output', str(output)]
+    runs = [
+        subprocess.Popen(
+            command,
+            env={**os.environ, 'OMP_NUM_THREADS': '1'},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for _ in range(2)
+    ]
+    results = [(run.wait(timeout=60), run.stderr.read()) for run in runs]
+    codes = sorted(code for code, _ in results)
+    assert codes[0] == 0
+    assert codes[1] != 0
+    assert any(f'--output {output} already exists' in error for _, error in results)
+    assert edi.Project.load(output).experiments['east'].data is not None
+    assert '_data_calc' in (output / 'experiments/east.edi').read_text()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['kept', 'one']

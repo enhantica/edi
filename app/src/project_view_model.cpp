@@ -3698,18 +3698,16 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
     watchScanDemand(prepared.scan_demand);
     // The scan was prepared on a copy: the template experiment here reads its dataset from the prepared folder, as
     // a copied scan's does.
-    if (const edi::BraggPdExperiment* scan = edi::linked_scan_experiment(target);
-        scan != nullptr && !prepared.scan_folder.empty() && target.experiments.size() == 1 &&
-        !target.sequential_fit.template_file.empty() && !edi::holds_measured_data(*scan)) {
+    if (!prepared.scan_folder.empty() && !edi::linked_template_file(target).empty()) {
         // Read on demand, the template's file is read ahead first, in the read-ahead slot so a view's request never
         // waits behind it, and taken when it comes (scanFilesArrived). One here that cannot be read is reported, and
         // the scan's other files stay open.
         const auto& demand = prepared.scan_demand;
-        if (demand && !demand->local(target.sequential_fit.template_file)) {
-            scan_downloader_->readFirst(target.sequential_fit.template_file);
+        if (demand && !demand->local(edi::linked_template_file(target))) {
+            scan_downloader_->readFirst(edi::linked_template_file(target));
         } else {
             try {
-                edi::set_scan_template_file(target, target.sequential_fit.template_file);
+                edi::read_linked_template(target);
             } catch (const std::exception& refusal) {
                 if (!demand) return QString::fromUtf8(refusal.what());
                 template_refused_ = demand;
@@ -6499,6 +6497,9 @@ void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QSt
     } else {
         settled.copy.release();
     }
+    // A load that applied and still waits for its first calculation ends with it (settleLoads).
+    if (settled.applied && edit_calculation_ && std::ranges::find(edit_calculation_->loads, id) != edit_calculation_->loads.end())
+        return;
     emit dataLoadSettled(id, settled.applied);
 }
 
@@ -8217,7 +8218,8 @@ void ProjectViewModel::loadScan() {
         const ParameterItem* item = find_column(column, bank);
         if (item == nullptr) return QString();
         const QString row = item->rowLabel().isEmpty() ? QString() : item->rowLabel() + QLatin1Char(' ');
-        return row + item->shortName() + QStringLiteral(" · ") + item->fullName();
+        const QString units = item->displayUnits().isEmpty() ? QString() : QStringLiteral(" (%1)").arg(item->displayUnits());
+        return row + item->shortName() + units + QStringLiteral(" · ") + item->fullName();
     });
     scan_views_ = new ScanViewModel(this);
     // A series' charts follow the chosen point and bank (the owner, 2026-11-16).
@@ -8534,17 +8536,21 @@ QList<int> ProjectViewModel::instrumentBlocks(int group) const {
     return blocks;
 }
 
-QVariantMap ProjectViewModel::planInstrumentLoad(const QString& path, const QList<int>& blocks) {
+InstrumentLoadPlan ProjectViewModel::planInstrumentLoad(const QString& path, const QList<int>& blocks) {
+    InstrumentLoadPlan plan;
     planned_instrument_.reset();
     const auto held = [this](int block) { return block >= 0 && block < static_cast<int>(project_->experiments.size()); };
-    if (blocks.isEmpty() || !std::ranges::all_of(blocks, held))
-        return {{QStringLiteral("error"), tr("The experiment is no longer in the project")}};
+    if (blocks.isEmpty() || !std::ranges::all_of(blocks, held)) {
+        plan.error = tr("The experiment is no longer in the project");
+        return plan;
+    }
     try {
         planned_instrument_ = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
     } catch (const std::exception& error) {
         const QString refusal = QString::fromUtf8(error.what());
         setLastError(refusal);
-        return {{QStringLiteral("error"), refusal}};
+        plan.error = refusal;
+        return plan;
     }
     planned_instrument_path_ = path;
     const edi::InstrumentFile& file = *planned_instrument_;
@@ -8554,7 +8560,6 @@ QVariantMap ProjectViewModel::planInstrumentLoad(const QString& path, const QLis
         (void)text.toInt(&numbered);
         return numbered ? tr("Bank %1").arg(text) : text.isEmpty() ? QString::fromStdString(file.name) : text;
     };
-    QVariantList sources;
     QStringList notes;
     std::vector<std::optional<double>> source_angles;
     for (const edi::InstrumentBank& bank : file.banks) {
@@ -8565,12 +8570,13 @@ QVariantMap ProjectViewModel::planInstrumentLoad(const QString& path, const QLis
         const auto angle = edi::detector_angle(bank);
         source_angles.push_back(angle);
         const QString label = bank_label(bank.name);
-        sources.append(QVariantMap{{QStringLiteral("bank"), QString::fromStdString(bank.name)},
-                                   {QStringLiteral("label"), angle ? label + QStringLiteral(" · ") + angle_text(angle) : label}});
+        plan.sources.append({.bank = QString::fromStdString(bank.name),
+                             .label = angle ? label + QStringLiteral(" · ") + angle_text(angle) : label});
     }
-    if (sources.isEmpty() && !notes.isEmpty()) {
+    if (plan.sources.isEmpty() && !notes.isEmpty()) {
         setLastError(notes.front());
-        return {{QStringLiteral("error"), notes.front()}};
+        plan.error = notes.front();
+        return plan;
     }
     // Each dataset's banks are matched among themselves: several datasets of one instrument share a file's banks.
     QList<QList<int>> datasets;
@@ -8586,7 +8592,6 @@ QVariantMap ProjectViewModel::planInstrumentLoad(const QString& path, const QLis
                 if (!members.isEmpty()) datasets.append(members);
             }
     }
-    QVariantList banks;
     for (const QList<int>& members : datasets) {
         std::vector<std::optional<double>> angles;
         for (const int block : members)
@@ -8600,11 +8605,11 @@ QVariantMap ProjectViewModel::planInstrumentLoad(const QString& path, const QLis
         for (qsizetype i = 0; i < members.size(); ++i) {
             const auto& match = matches[static_cast<std::size_t>(i)];
             const ExperimentViewModel* experiment = experiment_models_.value(members[i]);
-            banks.append(QVariantMap{{QStringLiteral("block"), members[i]},
-                                     {QStringLiteral("name"), experiment != nullptr ? experiment->name() : QString()},
-                                     {QStringLiteral("angle"), angle_text(angles[static_cast<std::size_t>(i)])},
-                                     {QStringLiteral("source"), match.source ? static_cast<int>(*match.source) : -1},
-                                     {QStringLiteral("unclear"), match.unclear}});
+            plan.banks.append({.block = members[i],
+                               .name = experiment != nullptr ? experiment->name() : QString(),
+                               .angle = angle_text(angles[static_cast<std::size_t>(i)]),
+                               .source = match.source ? static_cast<int>(*match.source) : -1,
+                               .unclear = match.unclear});
         }
     }
     if (const auto zero = edi::shared_zero(file)) {
@@ -8616,11 +8621,10 @@ QVariantMap ProjectViewModel::planInstrumentLoad(const QString& path, const QLis
                                  : tr("%1, so each bank keeps its own zero offset.").arg(stated));
     }
     setLastError({});
-    return {{QStringLiteral("direct"), blocks.size() == 1 && file.banks.size() == 1},
-            {QStringLiteral("file"), QString::fromStdString(file.name)},
-            {QStringLiteral("sources"), sources},
-            {QStringLiteral("banks"), banks},
-            {QStringLiteral("notes"), notes}};
+    plan.direct = blocks.size() == 1 && file.banks.size() == 1;
+    plan.file = QString::fromStdString(file.name);
+    plan.notes = notes;
+    return plan;
 }
 
 bool ProjectViewModel::loadInstrumentBanks(const QString& path, const QList<int>& blocks, const QStringList& banks) {
@@ -9338,14 +9342,13 @@ void ProjectViewModel::watchScanDemand(const std::shared_ptr<edi::ScanDemand>& d
 void ProjectViewModel::scanFilesArrived() {
     // A template file that could not be had when the scan opened is taken once it is here.
     edi::Project& target = scan_template_ ? *scan_template_ : *project_;
-    if (const edi::BraggPdExperiment* scan = edi::linked_scan_experiment(target);
-        scan != nullptr && target.linked_scan_demand && target.linked_scan_demand != template_refused_ &&
-        target.experiments.size() == 1 && !target.sequential_fit.template_file.empty() &&
-        !edi::holds_measured_data(*scan) && target.linked_scan_demand->local(target.sequential_fit.template_file)) {
+    if (const std::string file = edi::linked_template_file(target);
+        !file.empty() && target.linked_scan_demand && target.linked_scan_demand != template_refused_ &&
+        target.linked_scan_demand->local(file)) {
         const QPointer<ProjectViewModel> self(this);
         bool taken = true;
         try {
-            edi::set_scan_template_file(target, target.sequential_fit.template_file);
+            edi::read_linked_template(target);
         } catch (const std::exception& refusal) {
             // Reported once; a file that came in the same batch is still shown below.
             template_refused_ = target.linked_scan_demand;
@@ -11351,10 +11354,17 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
         if (result.applied && !restoring && !applying_view_ && !scan_projection && !calculation_refused_) {
             // A later edit of the same action, such as the switch to Joint after a load, keeps what the load holds.
-            EditCalculation next{action_undo_base_, preview_->newest_request(), load != 0, nullptr};
+            EditCalculation next{action_undo_base_, preview_->newest_request(), load != 0, nullptr, {}};
             if (edit_calculation_ && edit_calculation_->undo_base == action_undo_base_) {
                 next.load = next.load || edit_calculation_->load;
                 next.copy = std::move(edit_calculation_->copy);
+                next.loads = std::move(edit_calculation_->loads);
+            } else if (edit_calculation_ && !edit_calculation_->loads.empty()) {
+                // Another action followed before the load's calculation: nothing takes the load back now.
+                const QPointer<ProjectViewModel> owner(this);
+                QMetaObject::invokeMethod(
+                    this, [owner, loads = std::move(edit_calculation_->loads)] { if (owner) owner->settleLoads(loads, true); },
+                    Qt::QueuedConnection);
             }
             edit_calculation_ = std::move(next);
         }
@@ -12045,6 +12055,22 @@ void ProjectViewModel::undo() {
     // removed or renamed since) leaves it in place, with the refusal as the message. A fit's undo can drop
     // its own entry on the way (its start state is gone once restored), so only a record still there goes.
     const std::size_t depth = undo_history_.size();
+    // The change whose calculation is still due is the step going back: set aside, so the edit that puts the step
+    // back does not count it as an earlier action's, which would end its loads as loaded.
+    std::optional<EditCalculation> due;
+    bool refused = false;  // its calculation refused, and its reversal is queued
+    if (edit_calculation_ && depth == edit_calculation_->undo_base + 1) {
+        due = std::exchange(edit_calculation_, std::nullopt);
+    } else if (refused_edit_ && depth == refused_edit_->undo_base + 1) {
+        due = std::exchange(refused_edit_, std::nullopt);
+        refused = true;
+    }
+    // A refused Undo, whichever way it returns, leaves it waiting for its calculation or its reversal.
+    const auto keep_due = qScopeGuard([self, &due, refused] {
+        if (!self || !due) return;
+        auto& held = refused ? self->refused_edit_ : self->edit_calculation_;
+        if (!held) held = std::move(due);
+    });
     bool undone = false;
     QString edited;  // a Text-tab apply's file, when that is what goes back
     const auto restore = [this](const edi::Edit& edit, bool structural) {
@@ -12268,6 +12294,14 @@ void ProjectViewModel::undo() {
     if (retired_) return;
     if (undone && undo_history_.size() == depth) {
         undo_history_.pop_back();
+    }
+    // That change went back: its loads end here, not loaded, and a copied folder goes with them, so the calculation
+    // of the project put back answers none of them.
+    if (due && undone && undo_history_.size() < depth) {
+        if (due->copy) due->copy->copy.release();
+        QMetaObject::invokeMethod(
+            this, [self, loads = due->loads] { if (self) self->settleLoads(loads, false); }, Qt::QueuedConnection);
+        due.reset();
     }
     syncUndo();
     // A Text-tab edit taken back: the file's warnings are those of the state restored.
@@ -13215,8 +13249,13 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     if (view) refreshSpellingLater();
     // The calculation of a change the user just made, refused: the change goes back once this is published.
     std::optional<EditCalculation> refused_edit;
+    std::vector<int> calculated_loads;  // loads this calculation keeps
     if (edit_calculation_ && result.generation >= edit_calculation_->generation) {
-        if (!result.refusal.empty() && !finishing_scan) refused_edit = edit_calculation_;
+        if (!result.refusal.empty() && !finishing_scan) {
+            refused_edit = edit_calculation_;
+        } else {
+            calculated_loads = std::move(edit_calculation_->loads);
+        }
         edit_calculation_.reset();
     }
     calculation_refused_ = !result.refusal.empty();
@@ -13249,6 +13288,15 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     if (finishing_scan)
         fit_->finishScanProjection(view_request, projected_dataset_, error.isEmpty(), error);
     if (refused_edit) undoRefusedEdit(*refused_edit, error);
+    settleLoads(calculated_loads, true);
+}
+
+void ProjectViewModel::settleLoads(const std::vector<int>& loads, bool loaded) {
+    const QPointer<ProjectViewModel> self(this);
+    for (const int load : loads) {
+        if (!self || retired_) return;
+        emit dataLoadSettled(load, loaded);
+    }
 }
 
 void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QString& reason) {
@@ -13256,20 +13304,35 @@ void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QStrin
     // own goes back, and only if nothing changed the project since; otherwise the chart says why it is empty.
     const QPointer<ProjectViewModel> self(this);
     const quint64 revision = revision_;
+    refused_edit_ = edit;
+    const std::uint64_t serial = ++refused_serial_;
     QMetaObject::invokeMethod(
         this,
-        [self, edit, reason, revision] {
-            if (!self || self->retired_ || self->revision_ != revision) return;
-            if (self->undo_history_.size() != edit.undo_base + 1) return;
+        [self, edit, reason, revision, serial] {
+            if (!self || self->retired_) return;
+            // The user's Undo took the change back first and ended its loads.
+            if (self->refused_serial_ == serial && !self->refused_edit_) return;
+            if (self->refused_serial_ == serial) self->refused_edit_.reset();
+            // The project changed since, so the load stays: its data are in the project.
+            if (self->revision_ != revision || self->undo_history_.size() != edit.undo_base + 1) {
+                self->settleLoads(edit.loads, true);
+                return;
+            }
             const bool loaded = edit.load || std::holds_alternative<LoadedData>(self->undo_history_.back());
             self->undo();
-            if (!self || self->retired_ || self->undo_history_.size() != edit.undo_base) return;
+            if (!self || self->retired_) return;
+            if (self->undo_history_.size() != edit.undo_base) {
+                self->settleLoads(edit.loads, true);
+                return;
+            }
             if (edit.copy) edit.copy->copy.release();
             self->announceRefused(
                 loaded ? ProjectViewModel::tr("The data were not loaded, as the pattern cannot be calculated with them: %1")
                              .arg(reason)
                        : ProjectViewModel::tr("The change was undone, as the pattern cannot be calculated with it: %1")
                              .arg(reason));
+            // Each load ends here, on its own receipt: taken back, with its folder removed.
+            if (self) self->settleLoads(edit.loads, false);
         },
         Qt::QueuedConnection);
 }

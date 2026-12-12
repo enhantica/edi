@@ -11,9 +11,11 @@ from pathlib import Path
 NIO_TYPE_IV = 'pd-neut-cwl_nio-d20_synthetic'
 LAMN_3T2 = 'pd-neut-cwl_lamn-3t2'
 SEPD_IKEDA_CARPENTER = 'pd-neut-tof_si-sepd_ikeda-carpenter'
-D20_LINKED_SCAN = 'pd-neut-cwl_cosio-d20_scan-linked'
 LBCO_WEB = 'pd-neut-cwl_lbco-hrpt_web'
 WISH_MODE_FIT = 'pd-neut-tof_ho2bacuo5-wish'
+WISH_SERIES = 'pd-neut-tof_y2cugamn4o12-wish_scan-32p'
+SYNTHETIC_WISH_SERIES = 'pd-neut-tof_ncaf-wish-5bank_synthetic-100p'
+APP_ONLY_IDS = (WISH_SERIES,)
 CERIA_ROUND_ROBIN = 'pd-xray-cwl_ceo2-round-robin'
 CERIA_ROUND_ROBIN_SAMPLE = 'pd-xray-cwl_ceo2-round-robin_sample'
 CEB6 = 'pd-neut-cwl_ceb6-d20'
@@ -44,8 +46,6 @@ def public_case_ids():
     result = [row['id'] for row in current_cases()]
     insert = result.index('pd-neut-cwl_cosio-d20_2k') + 1
     result[insert:insert] = [NIO_TYPE_IV, *NEW_PROJECTS, LAMN_3T2]
-    result.insert(result.index('pd-neut-tof_si-sepd') + 1, SEPD_IKEDA_CARPENTER)
-    result.insert(result.index('pd-neut-cwl_cosio-d20_scan-213f') + 1, D20_LINKED_SCAN)
     result.insert(result.index('pd-neut-tof_ncaf-wish') + 1, WISH_MODE_FIT)
     # The split in 2d1e12f78 gives the calibration and sample consecutive public cases.
     ceria_start = result.index('pd-xray-cwl_pbso4-lab') + 1

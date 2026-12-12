@@ -52,7 +52,6 @@ SideBarGroup {
         if (!collapsed)
             made = true;
     }
-    last: SideBarGroups.isLast(group)
     title: extrasPart && model.extrasTitle !== "" ? model.extrasTitle : model.isLoop && model.itemCount > 0 ? `${model.title} (${model.itemCount})` : model.title
     icon: ParameterNames.categoryIcon(categoryId, model.icon)
 
