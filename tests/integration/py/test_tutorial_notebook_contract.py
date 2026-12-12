@@ -15,12 +15,10 @@ from defusedxml import ElementTree
 from tests.fixtures.example_catalogue.current_selection import (
     CERIA_ROUND_ROBIN,
     CERIA_ROUND_ROBIN_SAMPLE,
-    D20_LINKED_SCAN,
     HEXAFERRITE,
     LAMN_3T2,
     NEW_PROJECTS,
     NIO_TYPE_IV,
-    SEPD_IKEDA_CARPENTER,
     WISH_MODE_FIT,
 )
 from tests.fixtures.tutorial_cases.contract import CASES as ALL_CASES
@@ -63,12 +61,10 @@ def test_notebook_source_inventory_covers_its_declared_python_cases():
     authored_cases = {
         CERIA_ROUND_ROBIN,
         CERIA_ROUND_ROBIN_SAMPLE,
-        D20_LINKED_SCAN,
         HEXAFERRITE,
         LAMN_3T2,
         *NEW_PROJECTS,
         NIO_TYPE_IV,
-        SEPD_IKEDA_CARPENTER,
         WISH_MODE_FIT,
     }
     for suffix in ['.py', '.ipynb']:

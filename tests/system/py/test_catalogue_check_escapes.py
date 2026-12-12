@@ -39,7 +39,9 @@ def copy_fixture(source, destination):
 
 def clone(tmp_path):
     assert (ROOT / CHECKER).is_file(), 'The catalogue needs its executable consistency check'
-    for name in ['docs/user/cli', 'docs/user/tutorials', 'app/examples', 'tools']:
+    # The check also reads the lesson records, for the cases Python lessons prepare.
+    folders = ['docs/user/cli', 'docs/user/tutorials', 'docs/user/lessons/records', 'app/examples']
+    for name in [*folders, 'tools']:
         shutil.copytree(ROOT / name, tmp_path / name, copy_function=copy_fixture)
     for name in ['app/CMakeLists.txt', 'mkdocs.yml', 'pixi.toml']:
         target = tmp_path / name

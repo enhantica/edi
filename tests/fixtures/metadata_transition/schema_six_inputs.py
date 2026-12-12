@@ -9,7 +9,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from tests.fixtures.metadata_transition import microstructure_inputs
+from tests.fixtures.metadata_transition import microstructure_inputs, scan_links
 from tests.fixtures.path_keys import repository_key
 
 HERE = Path(__file__).parent
@@ -276,6 +276,7 @@ def rows():
 
 
 def previous_bytes(relative, data, *, require_current=False):
+    data = scan_links.previous_bytes(relative, data)
     key = repository_key(relative)
     row = rows().get(key)
     if key in _CERIA_INPUTS:
@@ -318,6 +319,7 @@ def by_content():
 
 
 def previous_content(data):
+    data = scan_links.previous_content(data)
     name = by_content().get(digest(data))
     return previous_bytes(name, data) if name is not None else data
 

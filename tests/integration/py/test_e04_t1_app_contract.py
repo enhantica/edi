@@ -1258,7 +1258,6 @@ def assert_nio_catalogue_input(nio, case):
 def registry_order_with_additions(oracle):
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         CEB6,
-        D20_LINKED_SCAN,
         HO_NI,
         LAMN_3T2,
         LBCO_WEB,
@@ -1277,7 +1276,6 @@ def registry_order_with_additions(oracle):
         ('pd-neut-cwl_lbco-hrpt', LBCO_WEB),
         (LBCO_WEB, 'pd-neut-cwl_lbco-hrpt_nexus'),
         ('pd-neut-cwl_lbco-hrpt_nexus', 'pd-neut-cwl_lbco-hrpt_h5'),
-        ('pd-neut-cwl_cosio-d20_scan-213f', D20_LINKED_SCAN),
         (SYNTHETIC_WISH_SERIES, WISH_SERIES),
     ]:
         expected_ids.insert(expected_ids.index(predecessor) + 1, addition)
@@ -1314,7 +1312,6 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     ids = [p['id'] for p in registry['projects']]
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         APP_ONLY_IDS,
-        D20_LINKED_SCAN,
         LAMN_3T2,
         NEW_PROJECTS,
         NIO_TYPE_IV,
@@ -1323,9 +1320,7 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
 
     expected_app_ids = public_case_ids()
     historic_app_ids = [
-        case
-        for case in expected_app_ids
-        if case not in {NIO_TYPE_IV, D20_LINKED_SCAN, LAMN_3T2, *NEW_PROJECTS}
+        case for case in expected_app_ids if case not in {NIO_TYPE_IV, LAMN_3T2, *NEW_PROJECTS}
     ]
     app_only_ids = list(APP_ONLY_IDS)
     assert oracle['app_only_ids'] == app_only_ids, (

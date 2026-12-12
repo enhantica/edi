@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -216,6 +217,25 @@ def assert_minimizer_unchanged(call, source):
     ], 'A project variant retains all minimizer conditions, including implicit defaults'
 
 
+def offline_template(project_id, expected, texts):
+    """A template fit of a linked scan reads its file from the case's `scan` folder, which is what
+    the data collection publishes for the entry, so the check runs without the network."""
+    if expected.get('template') is not True:
+        return texts
+    link = re.compile(
+        r'(?m)^_data_source\.file_name (\S+)\n_data_source\.collection_id '
+        + re.escape(project_id)
+        + r'-scan-files\n(?:_data_source\.(?:digest|bytes|file_count) \S+\n){3}'
+    )
+
+    def local(match):
+        path = CLI / project_id / 'scan' / match[1]
+        assert path.is_file(), 'A linked template names a file its case publishes'
+        return f'_data_source.file_name {match[1]}\n_data_source.path "{path.as_posix()}"\n'
+
+    return {name: link.sub(local, text) for name, text in texts.items()}
+
+
 def assert_launched_unit(call, selected, expected, project_id):
     assert call['argv'][3] == ('calc' if selected == 'calc' else 'fit'), (
         'Each declared unit must launch calculation or fitting according to its record'
@@ -232,7 +252,7 @@ def assert_launched_unit(call, selected, expected, project_id):
         )
     source = project_source(CLI / project_id)
     parsed = project_payload(source)
-    original = experiment_texts(parsed)
+    original = offline_template(project_id, expected, experiment_texts(parsed))
     if source.is_file():
         assert Path(call['argv'][4]).name == source.name and call['archive_digests'] == {
             name: hashlib.sha256(data).hexdigest() for name, data in parsed.items()

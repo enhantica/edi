@@ -161,10 +161,14 @@ def assert_case_downloads(stem, code, root):
     for path in (project / 'experiments').glob('*.edi'):
         data = path.read_bytes()
         blocks = experiment_blocks.unpack(data) if path == packed else {path.stem: data}
+        # A template that links its scan holds no points; the tutorial loads its case's data file.
+        linked = f'\n_data_source.collection_id {stem}-scan-files\n'.encode()
         required.update(
             f'{stem}-{name}-data'
             for name, block in blocks.items()
-            if b'_data.intensity_meas' in block or b'_refln.intensity_meas' in block
+            if b'_data.intensity_meas' in block
+            or b'_refln.intensity_meas' in block
+            or linked in block
         )
     if stem == CEB6:
         # The difference pattern fits the magnetic child. The CLI project also houses its parent.

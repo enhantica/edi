@@ -143,7 +143,7 @@ def stage_read_ahead_project(tmp_path, count, bank_names, example):
             for path in project.rglob('*.edi'):
                 bundle.write(path, path.relative_to(project))
         entries.append({
-            'id': 'pd-neut-cwl_cosio-d20_scan-linked',
+            'id': 'pd-xray-cwl_latp-bm01_scan',
             'kind': 'project',
             'name': 'Linked test scan example',
             'files': [
