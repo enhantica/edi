@@ -533,6 +533,9 @@ class FitViewModel : public QObject {
     bool waiting_for_data_ = false;
     void setWaitingForData(bool waiting);
     ProjectViewModel& owner_;
+    // The fit's frames are calculated here, off the fit's thread (FitJob::preview_on); it outlives the job, which
+    // cancels a frame on its way when it goes.
+    std::unique_ptr<edi::work::Worker> preview_worker_;
     std::unique_ptr<edi::FitJob> job_;
     FitResultListModel* results_;
     ScanSummary scan_;

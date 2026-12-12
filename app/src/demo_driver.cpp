@@ -196,8 +196,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // every host, whatever its appearance (a dark Mac rendered every capture dark); the dark and "System"
         // captures below switch through the same seam explicitly.
         {"01-home", {"platform:light"}},
-        // Every foldable group but Get started starts folded (edi ADR-0017 §3), so each capture opens what it
-        // shows; Get started is open already.
+        // Every foldable group but Project starts folded (edi ADR-0017 §3), so each capture opens what it
+        // shows; Project is open already.
         {"02-project-no-project", {"home.start"}},
         {"03-project-examples", {"group.examples"}},
         {"04-project-loaded", {"examples.open.pd-neut-cwl_cosio-d20"}},
@@ -298,7 +298,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                         + QStringList{"appBar.tab.structure", basic,
                                                                       "group.atom_site_aniso"}});
     steps_.push_back({"c13-02-adp-uani", {"atomSiteAdp.type.1", "choose:Uani"}});
-    steps_.push_back({"c13-03-adp-view", {settings, "expand:group.appearance", "structure.appearance.atomView", "choose:adp"}});
+    steps_.push_back({"c13-03-adp-view", {"structure.toolbar.atomView", "choose:Displacement"}});
     steps_.push_back({"c13-04-space-group-name", {basic, "group.space_group", "spaceGroup.nameHM"}});
     // A name typed into the search field: red while it matches nothing, then a whole space group, whose
     // structure the view redraws.
@@ -1484,6 +1484,17 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"examplecheck-2-experiment", {"appBar.tab.experiment", basic}});
         steps_.push_back({"examplecheck-3-stacked", {"mainArea.tab.stacked"}});
     }
+    // The Le Bail or the Pawley example, from a fresh start, in its mode and away from the optimum, so Fit lowers χ²
+    // (`--demo-only modecheck-le-bail-` or `modecheck-pawley-`).
+    if (only.startsWith(QLatin1String("modecheck-"))) {
+        const QString id = only.contains(QLatin1String("pawley")) ? QStringLiteral("pd-xray-cwl_pbso4-lab_pawley")
+                                                                   : QStringLiteral("pd-neut-cwl_lbco-hrpt_le-bail");
+        const QString step = QStringLiteral("modecheck-") + id.section(QLatin1Char('_'), -1) + QStringLiteral("-%1");
+        steps_.push_back({step.arg("1-structure"), QStringList{"resize:1480x800", "home.start", "expand:group.examples"} +
+                                                       open_example(id) + QStringList{"appBar.tab.structure", basic}});
+        steps_.push_back({step.arg("2-before-fit"), {analysis, basic}});
+        steps_.push_back({step.arg("3-fitted"), {"statusBar.fit.button", "wait-fit"}});
+    }
     // An experiment without data shows Load in its row: its menu, open, from a fresh start
     // (`--demo-only datamenu-`).
     if (only.startsWith(QLatin1String("datamenu-"))) {
@@ -2231,7 +2242,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         const QStringList projects = qEnvironmentVariable("EDI_SWEEP_PROJECTS").split(QLatin1Char(','), Qt::SkipEmptyParts);
         const QStringList sizes = qEnvironmentVariable("EDI_SWEEP_SIZES").split(QLatin1Char(','), Qt::SkipEmptyParts);
         int n = 0;
-        // Before any project: the Project page's Get started and Examples, the list at its top and at its end, at every
+        // Before any project: the Project page's Project and Examples groups, the list at its top and at its end, at every
         // size (the owner, 2026-11-22: rows whose tags wrap overlapped, and no frame showed the list).
         for (const QString& size : sizes) {
             // Not skip_unavailable: that test looks for the first action as a control, which a resize is not.
@@ -6087,18 +6098,27 @@ TutorialLayout tutorial_layout(QQuickWindow& window, const QObject& panel) {
     const auto* content = panel.property("contentItem").value<QQuickItem*>();
     const auto* popup = content ? content->parentItem() : nullptr;
     const auto* outline = panel.property("outlineBox").value<QQuickItem*>();
+    const QRectF page(0, 0, window.width(), window.height());
     TutorialLayout layout;
     const auto visit = [&](auto&& recurse, QQuickItem* item) -> void {
         if (item == popup || item == outline || !item->isVisible()) return;
-        if (item->width() > 0 && item->height() > 0) {
+        // The pages beside the one shown are laid out too, outside the window.
+        if (const QRectF rect = item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); rect.intersects(page)) {
             QString name = item->objectName();
             if (name.isEmpty()) name = QString::fromLatin1(item->metaObject()->className());
-            layout.insert(item, {name, item->mapRectToScene(QRectF(0, 0, item->width(), item->height()))});
+            layout.insert(item, {name, rect});
         }
         for (auto* child : item->childItems()) recurse(recurse, child);
     };
     visit(visit, window.contentItem());
     return layout;
+}
+
+size_t tutorial_layout_hash(const TutorialLayout& layout) {
+    size_t hash = 0;
+    for (auto it = layout.cbegin(); it != layout.cend(); ++it)
+        hash ^= qHashMulti(0, it.key(), it->rect.x(), it->rect.y(), it->rect.width(), it->rect.height());
+    return hash;
 }
 
 QString tutorial_layout_difference(const TutorialLayout& hidden, const TutorialLayout& shown) {
@@ -6207,6 +6227,15 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
                 return;
             }
             const auto without_card = tutorial_layout(window_, *panel);
+            // A page or column can still be sliding in; its own motion is not the card's.
+            const QString settled = card + u'/' + QString::number(tutorial_layout_hash(without_card));
+            if (settled != layout_settled_ && waited_ms < 10000) {
+                layout_settled_ = settled;
+                QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
+                    tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
+                });
+                return;
+            }
             panel->setProperty("inspectionCardHidden", false);
             QTimer::singleShot(kSettleIntervalMs, this, [this, next, step, waited_ms, clicked_ms, id, first, card,
                                                        without_card, guard = QPointer<QObject>(panel)] {
@@ -6349,8 +6378,11 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             }
             std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(text));
         }
-        if (check_results)
+        if (check_results) {
+            // What the status bar's Messages count stands for.
+            print_status_messages();
             std::fprintf(stderr, "edi_app --demo: tutorial-complete %s %d\n", qPrintable(id), count);
+        }
         qInfo().noquote() << QStringLiteral("edi_app --demo: tutorial %1: reached step %2 of %3 by Next alone")
                                  .arg(id).arg(now + 1 - first).arg(count);
         next();

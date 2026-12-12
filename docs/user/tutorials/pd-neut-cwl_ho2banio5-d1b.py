@@ -12,9 +12,8 @@ import easydiffraction as edi
 # %% [markdown]
 # ## Load the project
 #
-# The project includes the Immm parent and the P_a2_1/c magnetic child in the 2a x b x 2c
-# supercell. The experiment uses the child, which calculates both the nuclear and magnetic
-# contributions. The parent is available for exploring other magnetic candidates.
+# The project holds the P_a2_1/c magnetic structure in the 2a x b x 2c supercell of the Immm
+# parent. It calculates both the nuclear and the magnetic contributions.
 
 # %%
 project_path = edi.download_data('pd-neut-cwl_ho2banio5-d1b', destination='data')

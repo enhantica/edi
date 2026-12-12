@@ -202,8 +202,8 @@ The decisions it rests on, unchanged here:
   replacing "the first group of every tab" of 2026-10-25, which replaced "all foldable groups start folded" of
   2026-09-29): on every page the first group Main shows is open while nothing is remembered for it, every group on
   Main's other rows and on the other tabs (Extra, Tools, Settings and the rest) starts folded, and a group the user has
-  opened or folded keeps that state, by one rule (`SideBarGroups.isOpen`) every foldable group asks. Get started on
-  Project → Main and the block lists (Structures, Experiments) stay open at the start (owner, 2026-09-29,
+  opened or folded keeps that state, by one rule (`SideBarGroups.isOpen`) every foldable group asks. The Project group (Get started until
+  the owner renamed it on 2026-12-11, with the app bar's Project icon) on Project → Main and the block lists (Structures, Experiments) stay open at the start (owner, 2026-09-29,
   2026-10-05). Opening a group folds the others on its tab, except pinned ones: each foldable group has a pin at the
   right end of its title, grey, the accent colour when on, and a pinned group stays open when another opens (the owner,
   2026-11-10). Pins are remembered between sessions (`Preferences.pinnedGroups`); with no pin, every group folds as
@@ -262,8 +262,8 @@ disabled** rather than left out, so the layout is final:
   `magic` wand icon (idea 17; the owner, 2026-10-11, in place of `undo-alt`). Now implemented as **Estimate**,
   in the same place with the same icon: it opens the estimate dialog of
   [ADR-0040](0040-automatic-background-estimation.md).
-- **Open project from URL…** in Project → Basic → Get started, `link` icon (the owner, 2026-09-29, idea
-  27). Get started's four buttons sit two by two: *Create a new project*, *Open an existing project*; *Save
+- **Open project from URL…** in Project → Basic → Project, `link` icon (the owner, 2026-09-29, idea
+  27). The Project group's four buttons sit two by two: *Create a new project*, *Open an existing project*; *Save
   project as…* (§13), *Open project from URL…*.
 - **Set automatically** to the right of **cutoff (FWHM)** in Extras → Peak profile, on the same row, field and
   button half the row each with their bottoms aligned, `magic` icon, and the tooltip *Not available yet* (the
@@ -621,7 +621,7 @@ Saving is active:
 
 - **Save** (app bar, highlighted; Ctrl/Cmd+S) writes the project to its own directory; it is enabled while the
   project has unsaved changes. **Save as** (Ctrl/Cmd+Shift+S, and **Save project as…** in Project → Basic →
-  Get started, beside Create and Open, `file-export`) asks for a directory (a folder dialog) and writes the
+  Project, beside Create and Open, `file-export`) asks for a directory (a folder dialog) and writes the
   project there, which is its directory from then on. **The app bar has no Save as button** (the owner,
   2026-09-29): its left group stays Save, Undo, Redo, Reset, as easydiffractionbeta's. A project with no
   directory of its own — a bundled example, which lives in a temporary working copy — is saved as on its first
@@ -1012,6 +1012,11 @@ computes no geometry: it draws what `edi::present_structure` and `edi::scene_dra
   `SelectorField` and the base's `ParamTextField`). The elements whose radius was substituted are listed under
   them. The options are view state
   of the open project, shared by every structure's view, and not saved in the project file.
+  **No copies of the toolbar (the owner, 2026-11-16 and 2026-12-11):** a setting the structure view's toolbar
+  controls (the atom view, labels, bonds, polyhedra, moments, axes) has no control in the sidebar, so the atom view
+  is the toolbar's alone; Appearance keeps the atom scale (or the ADP probability), the cell switch the toolbar lacks,
+  the moment view and the moment scale, and the Polyhedra group shows while the toolbar draws polyhedra.
+  `tools/checks/structure_controls.py` refuses a sidebar control bound to a setting a view toolbar sets.
 - **Refresh and freshness.** The view is prepared only while it is shown, by the pattern chart's rule above
   (`StructureView.shown`, bound to `WorkflowPage.current` and the page's selected tab): a view not shown presents
   nothing, draws nothing and places no camera — a publication, another structure, an option, a theme or a size — and

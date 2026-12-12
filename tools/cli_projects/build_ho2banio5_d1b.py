@@ -119,6 +119,13 @@ def main() -> None:
         experiment.instrument.name = 'D1B'
         experiment.instrument.facility = 'ILL'
         experiment.linked_structures[name].scale.free = True
+        # Keep only the magnetic child: its record holds the parent group and k vectors.
+        experiment.linked_structures.remove(PARENT)
+        for constraint in [c.id for c in project.analysis.constraints]:
+            project.analysis.constraints.remove(constraint)
+        for alias in [a.id for a in project.analysis.aliases]:
+            project.analysis.aliases.remove(alias)
+        project.structures.remove(PARENT)
         output = working / 'project'
         project.save_as(str(output))
         # Save adds timestamps to the metadata, so write the catalogue record separately.

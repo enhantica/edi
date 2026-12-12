@@ -21,7 +21,6 @@ SideBarGroup {
     objectName: "group.save_data"
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
-    last: SideBarGroups.isLast(group)
     title: qsTr("Data on save")
     icon: "ed:data-on-save"
 

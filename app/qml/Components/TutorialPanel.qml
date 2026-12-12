@@ -2113,7 +2113,7 @@ Popup {
         case "adp-iso":
             return qsTr("Enter %1 as every site's displacement first.").arg(argument);
         case "zoomed":
-            return argument === "" ? qsTr("Click Reset axes first.") : qsTr("Drag a box from %1 to %2 first.").arg(...argument.split(","));
+            return argument === "" ? qsTr("Click Reset axes first.") : qsTr("Drag a box from %1 to %2 first.").arg(argument.split(",")[0]).arg(argument.split(",")[1]);
         case "report-saved":
             return qsTr("Click Save report first.");
         case "adp-type":
@@ -2484,7 +2484,8 @@ Popup {
                 found.push({
                     name: item.objectName || qsTr("a dialog control"),
                     rect: label && !occupied ? panel.labelInkRect(label) : ItemLocator.visibleRect(item),
-                    popup
+                    popup,
+                    yieldsLast: !occupied
                 });
                 return;
             }
@@ -2701,7 +2702,8 @@ Popup {
             controls.push({
                 name: qsTr("the open dialog"),
                 rect: ItemLocator.visibleRect(dialog),
-                popup: dialog
+                popup: dialog,
+                yieldsLast: true
             });
         const picker = item as T.ComboBox;
         if (picker?.popup?.visible) {
@@ -2737,12 +2739,25 @@ Popup {
             context = ItemLocator.find(window, `workflow.${panel.current.page}.sidebarHost`);
         else if (name.startsWith("mainArea.report.tab."))
             context = ItemLocator.find(window, "workflow.report.mainContent");
-        if (context)
+        if (context) {
+            const rect = ItemLocator.visibleRect(context);
+            const tab = name.startsWith("sideBar.tab.") || name.startsWith("mainArea.report.tab.");
+            const inTable = context instanceof DataTable || context instanceof Grid || name.startsWith("correlations.cell.");
             controls.push({
                 name: context.objectName,
-                rect: ItemLocator.visibleRect(context),
-                yields: name.startsWith("sideBar.tab.")
+                rect,
+                yields: tab,
+                yieldsLast: inTable || name === "correlations.grid"
             });
+            // A card may lie over other rows of the table, never over the target's own.
+            if (inTable) {
+                const cell = ItemLocator.visibleRect(panel.visualTarget(item));
+                controls.push({
+                    name: `${context.objectName} row`,
+                    rect: Qt.rect(rect.x, cell.y, rect.width, cell.height)
+                });
+            }
+        }
         // Protect the displayed project name. The editable metadata Title is protected when a step uses it.
         const heading = ItemLocator.find(window, "project.name") as TextInput;
         if (heading) {
@@ -2797,6 +2812,8 @@ Popup {
             if (control && control !== item && panel.onCurrentTabs(control) && ItemLocator.shown(control))
                 controls.push({
                     name,
+                    // The next card moves off its own target.
+                    yieldsLast: !(panel.current.reads ?? []).includes(name) && !(next?.reads ?? []).includes(name),
                     rect: name === next?.target && next.check === `open:${name}` && !(panel.current.reads ?? []).includes(name) ? panel.groupHeaderRect(control) : ItemLocator.visibleRect(panel.visualTarget(control)),
                     popup: panel.popupOf(control)
                 });
@@ -3070,6 +3087,8 @@ Popup {
     property bool targetMissing: false
     // The card lies over controls this step does not use, so that it can point at its target.
     property bool yielded: false
+    // It also lies over other rows of the target's table or over its dialog.
+    property bool yieldedLast: false
     property string inspectedControls: ""
     property string inspectedArrowClamp: ""
     property int draggedStep: -1
@@ -3120,7 +3139,7 @@ Popup {
         const outer = ItemLocator.sceneRect(pointer.parent);
         const window = Overlay.overlay.Window.window;
         const protectedRects = panel.introducing ? [] : panel.protectedControls(window, panel.placedTarget);
-        const covered = protectedRects.filter(entry => !(panel.yielded && entry.yields) && panel.intersects(entry.rect, outer)).map(entry => `the card covers ${entry.name}`);
+        const covered = protectedRects.filter(entry => !(panel.yielded && entry.yields) && !(panel.yieldedLast && entry.yieldsLast) && panel.intersects(entry.rect, outer)).map(entry => `the card covers ${entry.name}`);
         for (const name of panel.current.reads ?? []) {
             const control = panel.locate(name, false);
             const rect = control && panel.onCurrentTabs(control) && ItemLocator.shown(control) ? ItemLocator.visibleRect(panel.visualTarget(control)) : null;
@@ -3272,21 +3291,27 @@ Popup {
             }
         }
         panel.yielded = false;
+        panel.yieldedLast = false;
         if (item && !panel.introducing && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
             // Better over a toolbar, filter or label this step does not use than away from the target without an arrow.
-            const firm = keepClear.filter(entry => !entry.yields);
-            const yielding = controls.concat(keepClear.filter(entry => entry.yields).map(entry => entry.rect));
+            // As a last resort the card also lies over other rows of the target's table, or its dialog's empty space.
             let nearest = null;
-            for (const candidateWidth of [preferredWidth].concat([32, 20, 36, 16].map(size => size * em))) {
-                const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));
-                if (candidate?.side && candidate.covered === 0 && (!nearest || candidate.tier < nearest.tier || (candidate.tier === nearest.tier && candidate.overControls < nearest.overControls))) {
-                    nearest = candidate;
-                    cardWidth = candidateWidth;
+            for (const last of [false, true]) {
+                const firm = keepClear.filter(entry => !entry.yields && !(last && entry.yieldsLast));
+                const yielding = controls.concat(keepClear.filter(entry => entry.yields).map(entry => entry.rect));
+                for (const candidateWidth of [preferredWidth].concat([32, 20, 36, 16].map(size => size * em))) {
+                    const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));
+                    if (candidate?.side && candidate.covered === 0 && (!nearest || candidate.tier < nearest.tier || (candidate.tier === nearest.tier && candidate.overControls < nearest.overControls))) {
+                        nearest = candidate;
+                        cardWidth = candidateWidth;
+                    }
                 }
-            }
-            if (nearest) {
-                position = nearest;
-                panel.yielded = true;
+                if (nearest) {
+                    position = nearest;
+                    panel.yielded = true;
+                    panel.yieldedLast = last;
+                    break;
+                }
             }
         }
         const compact = item && !position ? panel.fitBesideTarget(r, width, height, preferredWidth) : null;

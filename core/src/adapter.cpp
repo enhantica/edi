@@ -8258,9 +8258,9 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     project.linked_scan_folder = view.path;
     project.linked_scan_folder_hold = view.lease;
     project.linked_scan_demand = demand;
-    const std::string chosen = project.sequential_fit.template_file;
+    const std::string chosen = linked_template_file(project);
     try {
-        if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked)) {
+        if (!chosen.empty()) {
             if (demand) {
                 // The checked list is the scan. The template's file is asked for by what shows or fits it, so a slow
                 // or unreadable one holds up none of the other files; one already here is read now.
@@ -8268,14 +8268,14 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
                     throw std::invalid_argument("'" + chosen + "' is not one of the linked scan's files");
                 if (demand->local(chosen)) {
                     try {
-                        set_scan_template_file(project, chosen);
+                        read_linked_template(project);
                     } catch (const std::exception&) {
                         // Left without data: the app reports why when it reads the file itself.
                     }
                 }
                 return view.path;
             }
-            set_scan_template_file(project, chosen);
+            read_linked_template(project);
         }
     } catch (...) {
         project.linked_scan_folder = before;
@@ -8339,6 +8339,28 @@ void set_scan_template_file(Project& project, const std::string& file) {
     project.experiment().data = std::move(data);
     project.experiment().calculation_only = false;
     project.sequential_fit.template_file = file;
+}
+
+std::string linked_template_file(const Project& project) {
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    if (linked == nullptr || holds_measured_data(*linked)) return {};
+    return project.experiments.size() == 1 ? project.sequential_fit.template_file : linked->data_file;
+}
+
+void read_linked_template(Project& project) {
+    const std::string file = linked_template_file(project);
+    if (file.empty()) return;
+    if (project.experiments.size() == 1) return set_scan_template_file(project, file);
+    if (!plain_file_name(file)) throw std::invalid_argument("_data_source.file_name '" + file + "' is not a file name");
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    for (const auto& experiment : project.experiments) {
+        if (experiment.get() != linked) continue;
+        PdDataBase data = read_scan_dataset(scan_runtime_config(project).data_dir, file, experiment->effective_beam_mode(),
+                                            experiment_calibration(*experiment));
+        refuse_ikeda_carpenter_grid(*experiment, data, file);
+        experiment->data = std::move(data);
+        experiment->calculation_only = false;
+    }
 }
 
 std::string scan_results_column(const std::string& unique_name) {
@@ -8913,6 +8935,21 @@ void remember_saved_scan_names(Project& model) {
                                                   : nullptr;
         });
     }
+}
+
+void replace_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
+                           const std::vector<std::string>& based_on,
+                           const std::function<std::string(std::size_t, const std::string&)>& rebase,
+                           const std::function<void()>& check) {
+    crysta::output::replace_files(root, files, based_on, rebase, check);
+}
+
+std::shared_ptr<void> lock_project(const std::string& root) {
+    return std::make_shared<crysta::output::ProjectLock>(std::filesystem::path(root));
+}
+
+void recover_project_writes(const std::string& root) {
+    crysta::output::recover_project_writes(std::filesystem::path(root));
 }
 
 bool write_staged_scan_file(const Project& model, const std::filesystem::path& path,

@@ -32,7 +32,7 @@ learn:
 - Check symmetry-tied positions and moments.
 - Reload a Type IV model.
 start:
-  note: The catalogue case is NiO in the Type IV group C_c2/c with a simulated D20 pattern. Its scale, Ni moment and Gaussian
+  note: The catalogue case is NiO in the Type IV group C_c 2/c with a simulated D20 pattern. Its scale, Ni moment and Gaussian
     width W start away from the values the pattern was calculated from, and only those four values are free.
   cases:
   - case: pd-neut-cwl_nio-d20_synthetic
@@ -109,7 +109,7 @@ steps:
     page: structure
     target: magneticSpaceGroup.nameBns
     tab: basic
-  explain: The magnetic group is C_c2/c, BNS number 15.90.
+  explain: The magnetic group is C_c 2/c, BNS number 15.90.
 - id: step-02
   action: Inspect the parent-to-magnetic cell transform.
   interfaces:
@@ -141,7 +141,7 @@ steps:
     tab: basic
   - title: Read the cubic-axis supercell
     text: '**a**, **b** and **c** are 8.35 Å, double the parent cubic cell along each axis. This file uses a cubic-axis supercell
-      for the magnetic model. The conventional setting of C_c2/c is monoclinic.'
+      for the magnetic model. The conventional setting of C_c 2/c is monoclinic.'
     page: structure
     target: cell.length_a
     tab: basic
@@ -159,7 +159,7 @@ steps:
     tab: text
   explain: The parent group Fm-3m (number 225) describes NiO above its ordering temperature. The transform `2a,2b,2c;0,0,0`
     gives the supplied 8.35 Å cubic-axis supercell from the 4.175 Å parent cell. The conventional setting of the magnetic
-    group C_c2/c is monoclinic. With k = 1/2,1/2,1/2, neighboring Ni planes along the cube diagonal have opposite moments.
+    group C_c 2/c is monoclinic. With k = 1/2,1/2,1/2, neighboring Ni planes along the cube diagonal have opposite moments.
 - id: step-03
   action: Locate the time-reversing translation.
   interfaces:
@@ -472,14 +472,14 @@ steps:
     page: structure
     target: generated.space_group_symop_magn_centering.list
     tab: info
-  explain: 'The reopened project keeps C_c2/c, BNS 15.90, the transform 2a,2b,2c;0,0,0, the 32 centring vectors and the 8.35
+  explain: 'The reopened project keeps C_c 2/c, BNS 15.90, the transform 2a,2b,2c;0,0,0, the 32 centring vectors and the 8.35
     Å cell. Its Ni moment still reads My,My,Mz, with Mx equal to My: 0.72 μB.'
 results:
 - 'The fit ends with reduced χ² 1.05 and Rwp 5.04 % after 4 iterations, with 4 free parameters: scale 0.0999(3), W 0.4093(7),
   Ni moment (0.72(12), 0.72(12), −1.60(6)) μB, about 1.9 μB in size.'
 - 'The pattern was calculated with scale 0.1, W 0.41 and the moment (0.78, 0.78, −1.56) μB, 1.91 μB in size: every fitted
   value is within one standard uncertainty of it.'
-- After the reopen, the magnetic group C_c2/c (BNS 15.90), the parent group Fm-3m, the transform 2a,2b,2c;0,0,0, the 32 centring
+- After the reopen, the magnetic group C_c 2/c (BNS 15.90), the parent group Fm-3m, the transform 2a,2b,2c;0,0,0, the 32 centring
   vectors, the 8.35 Å cell and the tie Mx = My are unchanged.
 - Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
   1 in the last digit shown.

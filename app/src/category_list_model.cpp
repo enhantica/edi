@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QMetaMethod>
 #include <QScopedValueRollback>
+#include <QSet>
 #include <algorithm>
 #include <string>
 #include <string_view>
@@ -13,6 +14,12 @@
 #include "edi/display.hpp"
 
 namespace edi_app {
+
+bool category_read_only(const QString& id) {
+    static const QSet<QString> bookkeeping{QStringLiteral("iso_magneticmodenorm"), QStringLiteral("iso_deltamoment"),
+                                           QStringLiteral("iso_moment"), QStringLiteral("iso_magneticmodematrix")};
+    return edi::category_is_output(id.toStdString()) || bookkeeping.contains(id);
+}
 
 CategoryPresentation category_presentation(const QString& id) {
     using T = CategoryListModel::Tier;
@@ -59,11 +66,53 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("sequential_fit"), {T::Extras, false, true}},
         {QStringLiteral("sequential_fit_extract"), {T::Extras, false, true}},
         {QStringLiteral("fit_parameter"), {T::Extras, false, true}},
+        // ISODISTORT's bookkeeping in a mode CIF, which the user only reads (category_read_only).
+        {QStringLiteral("iso_deltamoment"), {T::Info}}, {QStringLiteral("iso_magneticmodematrix"), {T::Info}},
+        {QStringLiteral("iso_magneticmodenorm"), {T::Info}}, {QStringLiteral("iso_moment"), {T::Info}},
+        // What the program writes (the dictionary marks it output, so category_read_only puts it on Info anyway).
+        {QStringLiteral("atom_sites_cartn_transform"), {T::Info}}, {QStringLiteral("data"), {T::Info}},
+        {QStringLiteral("data_source"), {T::Info}}, {QStringLiteral("edi"), {T::Info}},
+        {QStringLiteral("expanded_atom_site"), {T::Info}}, {QStringLiteral("expanded_atom_site_moment"), {T::Info}},
+        {QStringLiteral("fit_parameter_correlation"), {T::Info}}, {QStringLiteral("fit_result"), {T::Info}},
+        {QStringLiteral("fit_result_bank"), {T::Info}}, {QStringLiteral("fit_result_phase"), {T::Info}},
+        {QStringLiteral("geom_bond"), {T::Info}}, {QStringLiteral("pd_calc"), {T::Info}},
+        {QStringLiteral("pd_calc_overall"), {T::Info}}, {QStringLiteral("refln"), {T::Info}},
+        {QStringLiteral("report_file"), {T::Info}}, {QStringLiteral("space_group_symop"), {T::Info}},
+        {QStringLiteral("space_group_symop_magn_centering"), {T::Info}},
+        {QStringLiteral("space_group_symop_magn_operation"), {T::Info}},
+        // Every other category of the model, on Extra: settings, the program's records and blocks that show no group.
+        {QStringLiteral("absorption"), {T::Extras}}, {QStringLiteral("alias"), {T::Extras}},
+        {QStringLiteral("atom_type_scat"), {T::Extras}}, {QStringLiteral("calculator"), {T::Extras}},
+        {QStringLiteral("carried_refln"), {T::Extras}}, {QStringLiteral("constraint"), {T::Extras}},
+        {QStringLiteral("correlation_chart"), {T::Extras}}, {QStringLiteral("edi_crystal_identity"), {T::Extras}},
+        {QStringLiteral("edi_k_selection"), {T::Extras}}, {QStringLiteral("edi_parent_identity"), {T::Extras}},
+        {QStringLiteral("evolution_chart"), {T::Extras}}, {QStringLiteral("excluded_reflection"), {T::Extras}},
+        {QStringLiteral("experiment"), {T::Extras}}, {QStringLiteral("experiment_set"), {T::Extras}},
+        {QStringLiteral("experiment_set_member"), {T::Extras}}, {QStringLiteral("extracted_intensity"), {T::Extras}},
+        {QStringLiteral("geom"), {T::Extras}}, {QStringLiteral("instrument_correction"), {T::Extras}},
+        {QStringLiteral("instrument_file"), {T::Extras}}, {QStringLiteral("instrument_file_item"), {T::Extras}},
+        {QStringLiteral("instrument_profile"), {T::Extras}}, {QStringLiteral("instrument_profile_table"), {T::Extras}},
+        {QStringLiteral("irrep"), {T::Extras}}, {QStringLiteral("magnetic_form_factor"), {T::Extras}},
+        {QStringLiteral("microstructure"), {T::Extras}}, {QStringLiteral("microstructure_shape"), {T::Extras}},
+        {QStringLiteral("microstructure_size_coefficient"), {T::Extras}},
+        {QStringLiteral("microstructure_strain_coefficient"), {T::Extras}},
+        {QStringLiteral("parametric_fit_shared"), {T::Extras}}, {QStringLiteral("parametric_fit_start"), {T::Extras}},
+        {QStringLiteral("parent_space_group"), {T::Extras}}, {QStringLiteral("pattern_chart"), {T::Extras}},
+        {QStringLiteral("peak_correction"), {T::Extras}}, {QStringLiteral("preferred_orientation"), {T::Extras}},
+        {QStringLiteral("project"), {T::Extras}}, {QStringLiteral("project_structure_view"), {T::Extras}},
+        {QStringLiteral("reflns"), {T::Extras}}, {QStringLiteral("rendering_plot"), {T::Extras}},
+        {QStringLiteral("report"), {T::Extras}}, {QStringLiteral("scattering_length"), {T::Extras}},
+        {QStringLiteral("scattering_source"), {T::Extras}}, {QStringLiteral("sequential_fit_experiment"), {T::Extras}},
+        {QStringLiteral("space_group_magn_transforms"), {T::Extras}},
+        {QStringLiteral("special_reflection"), {T::Extras}}, {QStringLiteral("structure"), {T::Extras}},
+        {QStringLiteral("structure_view"), {T::Extras}}, {QStringLiteral("su_format"), {T::Extras}},
     };
     // What the program writes and the user only reads goes on Info (edi ADR-0118): the categories the dictionary marks
     // output, the ones the Text tab shows under Everything but not under Editable, and the magnetic group's derived
     // symbols. A single crystal's reflections keep their include and exclude control on Extra (ExperimentPage).
-    const bool info = edi::category_is_output(id.toStdString()) || id == QStringLiteral("space_group_magn_symbols");
+    const bool info = category_read_only(id) || id == QStringLiteral("space_group_magn_symbols");
+    // Every category of the model has its place above (tools/checks/category_tiers.py); one the dictionary adds later
+    // sits on Extra until it is given one.
     const Place place = info ? Place{T::Info} : places.value(id, {T::Extras});
     const std::string key = id.toStdString();
     const QString icon = QString::fromStdString(edi::category_icon(key));

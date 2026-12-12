@@ -68,7 +68,9 @@ they are needed.
    scan sorts them in. An index entry of several files must list them in that order, in one folder, with unique names
    and a digest each; the index reader and `tools/data/build_collection.py check` refuse one that does not. The
    collection publishes each recorded scan as such an entry beside its zip. A linked scan saves `_sequential_fit` as
-   before, with `data_dir scans/<name>`, the folder a copy would use. At use, `edi::online::prepare_files` makes the
+   before, with `data_dir scans/<name>`, the folder a copy would use. A series of several detector banks has one link
+   for the files of all its banks, saved by one bank's experiment; the patterns in `_sequential_fit_experiment` give
+   each bank its files, and that experiment's `file_name` is its file of the template point (2026-12-11). At use, `edi::online::prepare_files` makes the
    cache entry hold exactly the verified members and the scan runs with a runtime copy of the configuration whose
    `data_dir` is that cache folder; the saved project never holds a cache path.
 

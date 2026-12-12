@@ -1,14 +1,14 @@
 ---
 title: "Type IV magnetic structure: NiO, D20, simulated pattern"
 description: >-
-  The antiferromagnet NiO in the Type IV magnetic space group C_c2/c, fitted to a constant-wavelength neutron powder
+  The antiferromagnet NiO in the Type IV magnetic space group C_c 2/c, fitted to a constant-wavelength neutron powder
   pattern that edi simulated for a D20-like instrument, with counting noise added.
 ---
 
 # Type IV magnetic structure: NiO, D20, simulated pattern
 
 NiO orders antiferromagnetically below 523 K with the propagation vector k = (½, ½, ½) of its face-centred cubic cell.
-The magnetic cell doubles each cubic axis, and the magnetic space group is C_c2/c (BNS 15.90), a Type IV group: half
+The magnetic cell doubles each cubic axis, and the magnetic space group is C_c 2/c (BNS 15.90), a Type IV group: half
 of its centring translations are followed by time reversal. The Ni moment is tied to the form (My, My, Mz), so two
 components are free.
 

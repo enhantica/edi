@@ -288521,7 +288521,6 @@ var frozen = {
     "pd-neut-cwl_y2o3-spodi",
     "pd-neut-cwl_yalo3-al2o3-spodi",
     "pd-neut-tof_si-sepd",
-    "pd-neut-tof_si-sepd_ikeda-carpenter",
     "pd-neut-tof_cecoal-polaris",
     "pd-neut-tof_ceo2-pearl",
     "pd-neut-tof_lbco-si-mcstas",
@@ -288541,12 +288540,15 @@ var frozen = {
     "sc-neut-cwl_cosio-heidi"
   ],
   "app_only_ids": [
+    "pd-neut-cwl_lbco-hrpt_le-bail",
+    "pd-xray-cwl_pbso4-lab_pawley",
     "pd-neut-tof_y2cugamn4o12-wish_scan-32p"
   ],
   "app_ids": [
     "pd-neut-cwl_lbco_simulation",
     "sc-neut-cwl_tb2ti2o7-heidi_simulation",
     "pd-neut-cwl_lbco-hrpt",
+    "pd-neut-cwl_lbco-hrpt_le-bail",
     "pd-neut-cwl_hs-hrpt",
     "pd-neut-cwl_cosio-d20",
     "pd-neut-cwl_cosio-d20_2k",
@@ -288554,7 +288556,6 @@ var frozen = {
     "pd-neut-cwl_y2o3-spodi",
     "pd-neut-cwl_yalo3-al2o3-spodi",
     "pd-neut-tof_si-sepd",
-    "pd-neut-tof_si-sepd_ikeda-carpenter",
     "pd-neut-tof_cecoal-polaris",
     "pd-neut-tof_ceo2-pearl",
     "pd-neut-tof_lbco-si-mcstas",
@@ -288562,6 +288563,7 @@ var frozen = {
     "pd-neut-tof_ho2bacuo5-wish",
     "pd-neut-tof_ferrite-austenite-beer",
     "pd-xray-cwl_pbso4-lab",
+    "pd-xray-cwl_pbso4-lab_pawley",
     "pd-xray-cwl_ceo2-round-robin",
     "pd-xray-cwl_ceo2-round-robin_sample",
     "pd-xray-cwl_lam7o3-p021",

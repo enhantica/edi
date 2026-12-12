@@ -22,11 +22,12 @@ SideBarGroup {
     readonly property string openKey: "Extras:polyhedra"
 
     objectName: "group.polyhedra"
+    // Shown while the toolbar's button draws polyhedra, the one switch for them (the owner, 2026-12-11).
+    visible: options !== null && options.polyhedra
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     title: qsTr("Polyhedra")
     icon: "ed:polyhedra"
-    last: SideBarGroups.isLast(group)
 
     Grid {
         id: grid

@@ -293,6 +293,25 @@ def fit_template_only(project: Path) -> None:
     mode = 'joint' if '_sequential_fit_experiment.' in text else 'single'
     text = re.sub(r'(?m)^_fitting_mode\.type sequential$', f'_fitting_mode.type {mode}', text)
     analysis.write_text(text, encoding='utf-8')
+    for path in (project / 'experiments').glob('*.edi'):
+        path.write_text(_template_file_linked(path.read_text(encoding='utf-8')), encoding='utf-8')
+
+
+_SCAN_LINK = re.compile(
+    r'(?m)^_data_source\.file_name (\S+)\n_data_source\.collection_id (\S+)-scan-files\n'
+    r'(?:_data_source\.(?:digest|bytes|file_count) \S+\n)+'
+)
+
+
+def _template_file_linked(experiment: str) -> str:
+    """The experiment reading its template file from the case's `scan` folder."""
+    return _SCAN_LINK.sub(
+        lambda link: (
+            f'_data_source.file_name {link[1]}\n'
+            f'_data_source.path "{(ROOT / CLI_DIR / link[2] / "scan" / link[1]).as_posix()}"\n'
+        ),
+        experiment,
+    )
 
 
 def form_factor_j0(project: Path) -> None:

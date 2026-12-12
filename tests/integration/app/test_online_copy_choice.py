@@ -138,12 +138,13 @@ def stage_read_ahead_project(tmp_path, count, bank_names, example):
         }
     ]
     archive = tmp_path / 'scan.zip'
-    if example:
+    example_id = 'pd-xray-cwl_latp-bm01_scan' if example else None
+    if example_id:
         with zipfile.ZipFile(archive, 'w') as bundle:
             for path in project.rglob('*.edi'):
                 bundle.write(path, path.relative_to(project))
         entries.append({
-            'id': 'pd-neut-cwl_cosio-d20_scan-linked',
+            'id': example_id,
             'kind': 'project',
             'name': 'Linked test scan example',
             'files': [
@@ -159,7 +160,8 @@ def stage_read_ahead_project(tmp_path, count, bank_names, example):
     path.write_bytes(pattern)
     return {
         'project': project.as_uri(),
-        'archive': archive.as_uri() if example else None,
+        'archive': archive.as_uri() if example_id else None,
+        'exampleId': example_id,
         'index': {'schema': 'edi-data-index/1', 'entries': entries},
         'pattern': path.as_uri(),
         'count': count,

@@ -10,6 +10,10 @@ import EasyApplication.Gui.Style as EaStyle
 // tokens, colours from those and AppColors.
 QtObject {
     readonly property real unit: EaStyle.Sizes.fontPixelSize
+    // The status bar's two spacings, the same for every item on both sides (the owner, 2026-12-11): between an item's
+    // icon and its text, and between items, in whole pixels.
+    readonly property real statusIconSpacing: Math.round(unit * 0.5)
+    readonly property real statusItemSpacing: Math.round(unit * 1.2)
     readonly property real assistantDefaultWidth: unit * 30
     readonly property real assistantMinimumWidth: unit * 23
     readonly property real assistantMaximumWidth: unit * 48
