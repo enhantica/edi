@@ -1287,7 +1287,7 @@ def _document_texts(state: tuple) -> dict[str, str]:
     """Each .edi document of a source state's files, by resolved path, as it reads now."""
     texts = {}
     for _, real, *_ in state:
-        if real.endswith('.edi'):
+        if real.lower().endswith(('.edi', '.cif')):
             try:
                 texts[real] = Path(real).read_bytes().decode('utf-8')
             except (OSError, UnicodeDecodeError):
@@ -1325,7 +1325,40 @@ def _source_state(source: str) -> tuple:
     for path in files:
         info = path.stat()
         state.append((str(path), os.path.realpath(path), info.st_size, info.st_mtime_ns))
+    # A data file a document links (_data_source.path) is an input too, wherever it is; one that
+    # is gone is recorded as gone.
+    inside = {entry[1] for entry in state}
+    for linked in sorted(_linked_data_files(root if root.is_dir() else root.parent, state)):
+        real = os.path.realpath(linked)
+        if real in inside:
+            continue
+        try:
+            info = Path(linked).stat()
+            state.append((linked, real, info.st_size, info.st_mtime_ns))
+        except OSError:
+            state.append((linked, real, -1, -1))
     return tuple(state)
+
+
+def _linked_data_files(root: Path, state: list) -> set[str]:
+    """The data files a source state's documents link, resolved as the loader resolves them."""
+    linked = set()
+    for _, real, *_ in state:
+        if not real.lower().endswith(('.edi', '.cif')):
+            continue
+        try:
+            text = Path(real).read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            continue
+        for line in text.splitlines():
+            fields = line.split(None, 1)
+            if len(fields) == 2 and fields[0].lower() == '_data_source.path':
+                value = fields[1].strip().strip('\'"')
+                if value and value not in {'.', '?'}:
+                    declared = Path(value)
+                    path = declared if declared.is_absolute() else root.absolute() / declared
+                    linked.add(os.path.normpath(str(path)))
+    return linked
 
 
 def _calc_written(args: argparse.Namespace, documents: dict) -> str:
@@ -1491,6 +1524,7 @@ def _calc(
             pending.append((index, experiment.name, values))
     documents = _write_series(project, blocks, targets, pending, staged, source)
     if staged is not None:
+        source[2]()  # the copy is published only for the inputs it was calculated from
         _publish(staged, str(args.output))
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
