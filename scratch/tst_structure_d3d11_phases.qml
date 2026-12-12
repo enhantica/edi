@@ -23,6 +23,8 @@ Item {
         name: "StructureD3D11Phases"
         when: windowShown
 
+        property var base: null
+
         function phase(name, settings) {
             const options = Session.project.structureViewOptions;
             for (const key of ["bonds", "cell", "axes", "polyhedra", "showLabels", "showMoments"])
@@ -33,7 +35,16 @@ Item {
                 wait(50);
             }
             const image = grabImage(view);
-            console.log(`PHASE ${name} end atoms=${view.atomCount} bonds=${view.bondCount} edges=${view.cellEdgeCount} size=${image.width}x${image.height}`);
+            let differ = 0;
+            if (base) {
+                for (let x = 0; x < image.width; x += 3)
+                    for (let y = 0; y < image.height; y += 3)
+                        if (image.pixel(x, y) !== base.pixel(x, y))
+                            ++differ;
+            } else {
+                base = image;
+            }
+            console.log(`PHASE ${name} end differ=${differ} atoms=${view.atomCount} bonds=${view.bondCount} edges=${view.cellEdgeCount} size=${image.width}x${image.height}`);
         }
 
         function test_phases() {
