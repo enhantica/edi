@@ -17,6 +17,7 @@
 #include <QSet>
 #include <QVariant>
 #include <algorithm>
+#include <cstdio>
 #include <utility>
 
 #include "evolution_view_model.hpp"
@@ -780,7 +781,8 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
             (changed ? consumed_requested_input && wanted == view.input_generation && refreshes == 1 && uploads == 1
                      : refreshes == 0 && uploads == 0);
         if (!finished) {
-            // Why a shown view has not settled its catch-up yet, written once per change of state to the app log.
+            // Why a shown view has not settled its catch-up yet, written to stderr once per change of state (the app
+            // log keeps only warnings).
             const QString state = QStringLiteral("before %1 counters %2 settled %3 consumed %4 refreshes %5 uploads %6 "
                                                  "input %7 wanted %8")
                                       .arg(view.before_show).arg(complete_counters).arg(settled)
@@ -788,7 +790,8 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
                                       .arg(view.input_generation).arg(wanted);
             if (state != view.pending_state) {
                 view.pending_state = state;
-                qInfo("series check: %s (%s) waits: %s", qPrintable(view.id), qPrintable(view.type), qPrintable(state));
+                std::fprintf(stderr, "series check: %s (%s) waits: %s\n", qPrintable(view.id), qPrintable(view.type),
+                             qPrintable(state));
             }
         }
         if (view.observed_shown && !finished) continue;
@@ -804,8 +807,8 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
         if (finished && (presented_source.isEmpty() || presented_source != view.input_hash) &&
             view.pending_state != QLatin1String("source")) {
             view.pending_state = QStringLiteral("source");
-            qInfo("series check: %s (%s) waits: the shown input differs from the last sampled one", qPrintable(view.id),
-                  qPrintable(view.type));
+            std::fprintf(stderr, "series check: %s (%s) waits: the shown input differs from the last sampled one\n",
+                         qPrintable(view.id), qPrintable(view.type));
         }
         if (finished && !presented_source.isEmpty() && presented_source == view.input_hash) {
             row.insert("generation", view.input_generation);
