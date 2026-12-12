@@ -96,7 +96,8 @@ private slots:
         QCOMPARE(tokens(session->project()->structureAt(0)->text()->text()), expected);
     }
 
-    void fitProgressAndResultsUseSolverTime() {
+    // The time shown is the wait from Start until the results arrive; the results' Fitting time is the solver's own.
+    void fitShowsTheWaitAndResultsTheSolverTime() {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
@@ -136,9 +137,15 @@ private slots:
         QVERIFY(!runningTimes.isEmpty());
         const auto& result = session->project()->project().fit_result;
         const QString duration = QString::fromStdString(edi::duration_text(result.fitting_time));
-        QCOMPARE(fit->elapsed(), duration + "s");
         QCOMPARE(fit->results()->text(1, "value"), duration + " s");
-        for (const double time : runningTimes) QVERIFY(time <= duration.toDouble());
+        QString shown = fit->elapsed();
+        QVERIFY(shown.endsWith(QLatin1Char('s')));
+        shown.chop(1);
+        bool ok = false;
+        const double waited = shown.toDouble(&ok);
+        QVERIFY(ok);
+        QVERIFY2(waited >= duration.toDouble(), qPrintable(QStringLiteral("%1 s shown, %2 s solving").arg(waited).arg(duration)));
+        for (const double time : runningTimes) QVERIFY(time <= waited);
     }
     void nativeScanCompletesAfterResultsArePublished() {
         QTemporaryDir root;
