@@ -524,10 +524,9 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
         if (scanning_) {
             setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
             showTimeLeft();
-        } else if (job_) {
-            if (const auto elapsed = job_->solver_elapsed_ms()) {
-                setElapsed(duration(*elapsed / 1000.0));
-            }
+        } else if (job_ && job_->running()) {
+            // From Start to now: what the wait has been, the solver's own time included.
+            setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
         }
     });
     stage_timer_.setInterval(200);
@@ -1146,7 +1145,7 @@ void FitViewModel::started(const edi::FitPreamble& preamble) {
     for (const std::string& message : preamble.zero_starts) {
         qCInfo(lcCrysta, "%s", message.c_str());  // a free parameter the fit starts away from 0, in the run log
     }
-    if (preamble.joint && !scanning_) clock_timer_.start();
+    if (!scanning_) clock_timer_.start();
     if (fit_step_ == FitStep::Preparing) startFitStep(FitStep::Fitting);
     if (owner_.retired_) return;
     chi_before_ = preamble.pre_fit.reduced_chi_square;
@@ -1158,8 +1157,7 @@ void FitViewModel::iterated(const edi::IterationRecord& record) {
     const ProjectViewModel::PublicationScope publication(owner_);
     if (owner_.retired_) return;
     if (!scanning_) {
-        const auto elapsed = job_ ? job_->solver_elapsed_ms() : std::nullopt;
-        setElapsed(duration(elapsed.value_or(record.elapsed_ms) / 1000.0));
+        setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
     }
     if (owner_.retired_) return;
     if (fit_step_ == FitStep::Preparing) fit_step_ = FitStep::Fitting;
@@ -1827,12 +1825,17 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         }
         if (!report.result) return;
         const edi::FitResultBase& result = *report.result;
-        setProgress(QString::number(result.iterations),
+        // The trial steps the solver took before its counted iterations are steps too (crysta's descent probes).
+        const QString steps = result.multistart_probe_iterations > 0
+                                  ? tr("%1 + %2 trial").arg(result.iterations).arg(result.multistart_probe_iterations)
+                                  : QString::number(result.iterations);
+        setProgress(steps,
                     QStringLiteral("%1 → %2").arg(chi(result.pre_fit.reduced_chi_square), chi(result.reduced_chi_square)),
                     status_text(shown_status(report.status, result.stopping_rule)),
                     outcome_key(shown_status(report.status, result.stopping_rule)));
         if (owner_.retired_) return;
-        setElapsed(duration(project_.fit_result.fitting_time));
+        // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
+        setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
         if (owner_.retired_) return;
         results_->setRecord(project_);
         if (owner_.retired_) return;
@@ -1851,8 +1854,7 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     if (owner_.retired_) return;
     setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
     if (owner_.retired_) return;
-    const auto elapsed = job_ ? job_->solver_elapsed_ms() : std::nullopt;
-    setElapsed(duration(elapsed.value_or(static_cast<double>(clock_.elapsed())) / 1000.0));
+    setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;
