@@ -369,6 +369,17 @@ def test_rigaku_wave_type_decides_the_second_line(tmp_path, layout, wave):
         assert share > 0, 'A Ka beam carries its Kalpha2 line'
 
 
+@pytest.mark.parametrize('layout', ['ras', 'rasx'])
+def test_rigaku_values_that_are_not_whole_keep_the_square_root_estimate(tmp_path, layout):
+    # HyPix files store values that are not whole counts (the first of a real powder scan:
+    # 170.554, 170.542, 150.786). They load as given, with sigma = sqrt(y) as the usual
+    # estimate, not a counting statistic.
+    values = [(20.0, 170.554), (20.02, 170.542), (20.04, 150.786)]
+    contents = ras([{'rows': values}]) if layout == 'ras' else rasx([{'rows': values}])
+    loaded = experiment(write(tmp_path, f'hypix.{layout}', contents))
+    assert_rows(rows(loaded), tuple((x, y, math.sqrt(y)) for x, y in values))
+
+
 # Axis keys as a real RAS file writes them: the _INTERNAL name, then the name, then the position.
 def _ras_axes(omega):
     return {
