@@ -70,7 +70,7 @@ class ParameterItem : public QObject {
     // An ADP parameter's symbol and units follow its site's declared type (edi::adp_display).
     Q_PROPERTY(QString shortName READ shortName NOTIFY shortNameChanged)
     // The parameter's short name in the Analysis table, after its block, category and row (the owner's names).
-    Q_PROPERTY(QString tableName READ tableName NOTIFY shortNameChanged)
+    Q_PROPERTY(QString tableName READ tableName NOTIFY tableNameChanged)
     Q_PROPERTY(QString displayUnits READ displayUnits NOTIFY displayUnitsChanged)
     Q_PROPERTY(double minimum READ minimum CONSTANT)
     Q_PROPERTY(double maximum READ maximum CONSTANT)
@@ -182,10 +182,13 @@ class ParameterItem : public QObject {
             row_label_ = row;
             emit rowLabelChanged();
         }
-        if (short_name_ != name || table_name_ != name) {
+        if (short_name_ != name) {
             short_name_ = name;
-            table_name_ = name;
             emit shortNameChanged();
+        }
+        if (table_name_ != name) {
+            table_name_ = name;
+            emit tableNameChanged();
         }
         if (mode_label_ != label) {
             mode_label_ = label;
@@ -273,6 +276,7 @@ class ParameterItem : public QObject {
     void elementSymbolChanged();
     void phaseIndexChanged();
     void shortNameChanged();
+    void tableNameChanged();
     void rowLabelChanged();
     void modeLabelChanged();
     void displayUnitsChanged();

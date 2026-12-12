@@ -132,10 +132,13 @@ void ParameterItem::applyNames(const QString& base) {
         table = filled(names->table);
         full = filled(names->full);
     }
-    if (short_name_ != sidebar || table_name_ != table) {
+    if (short_name_ != sidebar) {
         short_name_ = sidebar;
-        table_name_ = table;
         emit shortNameChanged();
+    }
+    if (table_name_ != table) {
+        table_name_ = table;
+        emit tableNameChanged();
     }
     if (full_text_ != full) {
         full_text_ = full;
