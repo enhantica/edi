@@ -484,8 +484,17 @@ EaComponents.ApplicationWindow {
             // opened was thrown away and built again, with what the user had typed in it.
             property bool made: false
             active: wanted && !window.quitting && (made || window.pageTurn(projectLoader))
-            onActiveChanged: made = active
-            Component.onCompleted: made = active
+            // Set a moment later: `active` reads `made`, and a write while it is being worked out is a binding loop.
+            function noteStarted() {
+                Qt.callLater(() => made = active);
+            }
+            onActiveChanged: {
+                if (active)
+                    noteStarted();
+                else
+                    made = false;
+            }
+            Component.onCompleted: noteStarted()
             // In the browser built at once: a click on the page was lost while it was being built in the background.
             asynchronous: Qt.platform.os !== "wasm"
             sourceComponent: Component {

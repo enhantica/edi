@@ -62,6 +62,22 @@ SideBarGroup {
                     Qt.callLater(table.place);
                 }
             }
+            // The opened project moves to the top and the rows are written anew in place: the current row follows its
+            // path, not its old number, or another project would stay marked.
+            function markPath(path: string) {
+                for (let i = 0; i < RecentProjects.rows.count; ++i) {
+                    if (RecentProjects.rows.get(i).path === path) {
+                        currentIndex = i;
+                        return;
+                    }
+                }
+            }
+            Connections {
+                target: Session
+                function onProjectDirectoryUsed(path) {
+                    Qt.callLater(table.markPath, path);
+                }
+            }
             defaultInfoText: qsTr("No recent projects")
             sourceModel: RecentProjects.rows
             // The status is icons only, so it sits by the remove buttons (the owner, 2026-10-27).
