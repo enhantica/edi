@@ -54,7 +54,9 @@ QtObject {
         return ApplicationInfo.appColour(2, index, dark, undefined);
     }
 
-    readonly property color experimentGroupIcon: EaStyle.Colors.themeForegroundDisabled
+    // An experiment of several datasets: a grey flask that still reads as shown, at least 3:1 on the selector and
+    // table rows in both themes (the owner, 2026-12-12).
+    readonly property color experimentGroupIcon: EaStyle.Colors.textTitle
 
     // Scan files share a colour. Other dataset icons follow their measured curves.
     function dataset(index: int, project: ProjectViewModel): color {

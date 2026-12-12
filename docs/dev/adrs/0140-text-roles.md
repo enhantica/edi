@@ -45,6 +45,8 @@ proposals on the app's own pages and chose option D on 2026-12-11.
    of the text typed in its field (the owner, 2026-12-12). Every value on the Info tab, in its tables and fields, is
    read-only text in the read-only role, its headers and row numbers titles; a disabled field keeps the disabled
    colour (the owner, 2026-12-12).
+   The disabled grey is only for what is disabled: a page's empty-state message and the grey flask of an experiment
+   of several datasets take the title grey, at least 3:1 on their backgrounds in both themes (the owner, 2026-12-12).
 3. **Built in edi.** `Colors.qml`, `ParamComboBox.qml`, `TextField.qml`, `TextArea.qml` and `ListView.qml` (its
    empty-table note, a hint) join the base's files edi builds in their place ([ADR-0015](0015-edi-app-stack.md)); `AppColors` and `FigureColors` take their text colours from the roles.
 4. **A check.** `tools/checks/text_colours.py` refuses a colour literal given to a Text's, Label's or text field's
