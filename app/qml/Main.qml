@@ -479,15 +479,13 @@ EaComponents.ApplicationWindow {
             id: projectLoader
 
             readonly property bool wanted: AppState.projectPageEnabled
-            // Once made, the page stays while another project replaces the open one (edi ADR-0052): a press on it, or its
-            // open Load menu, would go with a page let go.
+            // Once started, the page stays while another project replaces the open one (edi ADR-0052): a press on it, or
+            // its open Load menu, would go with a page let go. Started, not loaded: a page still building when a project
+            // opened was thrown away and built again, with what the user had typed in it.
             property bool made: false
             active: wanted && !window.quitting && (made || window.pageTurn(projectLoader))
-            onLoaded: made = true
-            onActiveChanged: {
-                if (!active)
-                    made = false;
-            }
+            onActiveChanged: made = active
+            Component.onCompleted: made = active
             // In the browser built at once: a click on the page was lost while it was being built in the background.
             asynchronous: Qt.platform.os !== "wasm"
             sourceComponent: Component {
