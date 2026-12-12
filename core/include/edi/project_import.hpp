@@ -2,6 +2,7 @@
 #ifndef EDI_PROJECT_IMPORT_HPP
 #define EDI_PROJECT_IMPORT_HPP
 
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
@@ -57,6 +58,30 @@ namespace detail {
 std::string imported_name(std::string name, std::string_view fallback);
 // The steps every importer's result goes through (also run by import_project).
 void finish_imported_project(Project& project, const ProjectImporter& importer, const std::string& path);
+// A file a project names, beside the project file: the name as written, else the one file whose name matches it
+// without case. Empty when there is none; `on_several` is called when two match, and must not return.
+std::filesystem::path sibling_file(const std::filesystem::path& project, const std::filesystem::path& name,
+                                   const std::function<void()>& on_several);
+// Parameters whose shifts the source program refines together, each by its own factor (a FullProf codeword group, a
+// GSAS LNCN constraint): every member but the first becomes an alias tied to the first by
+// `value = start + direction / first direction × (first − first start)`, and leaves the fit. Each group's aliases are
+// named `<id>_<n>`. `refuse` gets the path of a member that has no name and must not return.
+struct SharedShiftMember {
+    Parameter* parameter = nullptr;
+    double direction = 0.;
+    std::string path;  // for a refusal
+};
+struct SharedShiftGroup {
+    std::string id;
+    std::vector<SharedShiftMember> members;
+};
+void add_shared_shift_relations(Project& project, const std::vector<SharedShiftGroup>& groups,
+                                const std::function<void(const std::string& path)>& refuse);
+// A number as the relations write it: every digit a double holds.
+std::string relation_number(double value);
+// A file name another program wrote with its folder, as on the machine that wrote it (`c:\gsas\fap.xra`): the name
+// alone, which is looked for beside the project.
+std::string referenced_basename(const std::string& reference);
 }  // namespace detail
 
 }  // namespace edi

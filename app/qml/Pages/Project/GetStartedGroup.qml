@@ -423,6 +423,8 @@ SideBarGroup {
             return qsTr("Import a FullProf project from its .pcr file and the data files beside it");
         case "gsas":
             return qsTr("Import a GSAS-II project from its .gpx file or a GSAS-II text bundle");
+        case "gsasExp":
+            return qsTr("Import a GSAS project from its .EXP file and the data files beside it");
         default:
             return qsTr("Import a %1 project").arg(importer.program);
         }

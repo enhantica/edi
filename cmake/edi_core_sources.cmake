@@ -74,6 +74,7 @@ function(edi_core_sources root out)
         ${root}/core/src/panalytical_data.cpp
         ${root}/core/src/rigaku_data.cpp
         ${root}/core/src/stoe_data.cpp
+        ${root}/core/src/gsas_exp_project.cpp
         ${root}/core/src/gsas_instrument.cpp
         ${root}/core/src/maud_instrument.cpp
         ${root}/core/src/unicode_text.cpp

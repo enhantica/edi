@@ -283,28 +283,13 @@ struct Pattern {
 };
 
 fs::path sibling_input(const PCR& pcr, const fs::path& name) {
-    const auto directory = pcr.path.parent_path();
-    if (fs::is_regular_file(directory / name)) {
-        return directory / name;
-    }
-    const auto key = lower(name.string());
-    fs::path match;
-    for (const auto& entry : fs::directory_iterator(directory.empty() ? fs::path(".") : directory)) {
-        if (entry.is_regular_file() && lower(entry.path().filename().string()) == key) {
-            if (!match.empty()) {
-                pcr.fail("Multiple FullProf companions match " + name.string());
-            }
-            match = entry.path();
-        }
-    }
-    return match;
+    return detail::sibling_file(pcr.path, name, [&] { pcr.fail("Multiple FullProf companions match " + name.string()); });
 }
 
 std::string companion_basename(const std::string& reference) {
     // Old FullProf files retain workstation paths. Resolve their basename
     // beside the control, as a portable project, without inspecting that path.
-    const auto separator = reference.find_last_of("/\\");
-    return separator == std::string::npos ? reference : reference.substr(separator + 1);
+    return detail::referenced_basename(reference);
 }
 
 fs::path companion(const PCR& pcr, const Pattern& pattern) {
@@ -879,12 +864,7 @@ std::vector<std::size_t> headers(const PCR& pcr, std::string_view prefix, std::s
     return result;
 }
 
-std::string number_text(double value) {
-    std::ostringstream text;
-    text.imbue(std::locale::classic());
-    text << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
-    return text.str();
-}
+std::string number_text(double value) { return detail::relation_number(value); }
 
 void refinement_flags(const PCR& pcr, Project& project, const Refinement& refinement, bool active) {
     if (!active) {
@@ -921,40 +901,20 @@ void refinement_flags(const PCR& pcr, Project& project, const Refinement& refine
             pcr.fail("Shared FullProf codewords combine two profile terms in one EDI parameter");
         }
     }
-    std::map<Parameter*, std::string> names;
-    for (const auto& slot : named_slots(project)) {
-        names.emplace(slot.parameter, slot.unique_name);
-    }
+    std::vector<detail::SharedShiftGroup> shared;
     for (const auto& [code, members] : groups) {
         if (members.size() == 1) {
             continue;
         }
-        const auto prefix = "fp" + std::to_string(code);
-        for (std::size_t i = 0; i < members.size(); ++i) {
-            const auto& member = members[i];
-            const auto& entry = member.entry;
-            auto alias = std::make_shared<ParameterAlias>();
-            alias->id = prefix + "_" + std::to_string(i);
-            const auto name = names.find(entry.parameter);
-            if (name == names.end()) {
-                pcr.fail("Cannot name a FullProf refinement relation member: " + entry.path);
-            }
-            alias->parameter_unique_name = name->second;
-            project.aliases.push_back(alias);
-            if (i == 0) {
-                continue;
-            }
-            const auto& leader = members.front();
-            auto constraint = std::make_shared<ParameterConstraint>();
-            constraint->id = alias->id.value();
-            constraint->expression = alias->id.value() + " = " + number_text(entry.parameter->value.get()) +
-                " + " + number_text(member.direction / leader.direction) + " * (" + prefix + "_0 - (" +
-                number_text(leader.entry.parameter->value.get()) + "))";
-            entry.parameter->free = false;
-            entry.parameter->uncertainty = 0.;
-            project.constraints.push_back(constraint);
+        detail::SharedShiftGroup group{"fp" + std::to_string(code), {}};
+        for (const auto& member : members) {
+            group.members.push_back({member.entry.parameter, member.direction, member.entry.path});
         }
+        shared.push_back(std::move(group));
     }
+    detail::add_shared_shift_relations(project, shared, [&](const std::string& path) {
+        pcr.fail("Cannot name a FullProf refinement relation member: " + path);
+    });
     if (!project.constraints.empty() && !apply_relations(project)) {
         pcr.fail("The FullProf refinement relations could not be represented in EDI");
     }

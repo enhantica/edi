@@ -8,12 +8,15 @@
 #include <cctype>
 #include <cmath>
 #include <filesystem>
+#include <iomanip>
 #include <iostream>
+#include <limits>
 #include <locale>
 #include <map>
 #include <mutex>
 #include <sstream>
 
+#include "edi/categories.hpp"
 #include "edi/edits.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
@@ -47,6 +50,9 @@ std::vector<ProjectImporter>& importers() {
          }},
         {"FullProf", {".pcr"}, [](const std::string& path, const WarningSink& on_warning) {
              return detail::import_fullprof_project(path, on_warning);
+         }},
+        {"GSAS", {".exp"}, [](const std::string& path, const WarningSink& on_warning) {
+             return detail::import_gsas_exp_project(path, on_warning);
          }},
         {"GSAS-II", {".gpx", ".gsas.json"}, [](const std::string& path, const WarningSink& on_warning) {
              return load_gsas_project(path, on_warning);
@@ -271,6 +277,66 @@ void finish_imported_project(Project& project, const ProjectImporter& importer, 
                           " without its metadata");
         }
     }
+}
+
+std::string relation_number(double value) {
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
+    return text.str();
+}
+
+void add_shared_shift_relations(Project& project, const std::vector<SharedShiftGroup>& groups,
+                                const std::function<void(const std::string& path)>& refuse) {
+    std::map<Parameter*, std::string> names;
+    for (const auto& slot : named_slots(project)) {
+        names.emplace(slot.parameter, slot.unique_name);
+    }
+    for (const auto& group : groups) {
+        const auto& members = group.members;
+        for (std::size_t i = 0; i < members.size(); ++i) {
+            const auto& member = members[i];
+            auto alias = std::make_shared<ParameterAlias>();
+            alias->id = group.id + "_" + std::to_string(i);
+            const auto name = names.find(member.parameter);
+            if (name == names.end()) refuse(member.path);
+            alias->parameter_unique_name = name->second;
+            project.aliases.push_back(alias);
+            if (i == 0) {
+                continue;
+            }
+            const auto& leader = members.front();
+            auto constraint = std::make_shared<ParameterConstraint>();
+            constraint->id = alias->id.value();
+            constraint->expression = alias->id.value() + " = " + relation_number(member.parameter->value.get()) +
+                " + " + relation_number(member.direction / leader.direction) + " * (" + group.id + "_0 - (" +
+                relation_number(leader.parameter->value.get()) + "))";
+            member.parameter->free = false;
+            member.parameter->uncertainty = 0.;
+            project.constraints.push_back(constraint);
+        }
+    }
+}
+
+fs::path sibling_file(const fs::path& project, const fs::path& name, const std::function<void()>& on_several) {
+    const auto directory = project.parent_path();
+    if (fs::is_regular_file(directory / name)) {
+        return directory / name;
+    }
+    const auto key = lowercase(name.string());
+    fs::path match;
+    for (const auto& entry : fs::directory_iterator(directory.empty() ? fs::path(".") : directory)) {
+        if (entry.is_regular_file() && lowercase(entry.path().filename().string()) == key) {
+            if (!match.empty()) on_several();
+            match = entry.path();
+        }
+    }
+    return match;
+}
+
+std::string referenced_basename(const std::string& reference) {
+    const auto separator = reference.find_last_of("/\\");
+    return separator == std::string::npos ? reference : reference.substr(separator + 1);
 }
 
 }  // namespace detail
