@@ -40,12 +40,20 @@ static int save_scan_prefix(const char* path) {
     return fclose(out) == 0 && good;
 }
 
+static int scan_saved;
+
 static void collide_after_row(const char* path) {
     static int fired = 0;
     const char* output = getenv("EDI_COMMAND_PUBLICATION_OUTPUT");
     if (fired || !output || !ends_with(path, "/analysis/results.csv")) return;
     fired = 1;
     if (!save_scan_prefix(path)) return;
+    const char* read_only = getenv("EDI_COMMAND_PUBLICATION_READ_ONLY");
+    if (read_only) {
+        scan_saved = 1;
+        record("first scan row committed\n");
+        return;
+    }
     int (*move)(const char*, const char*) = REAL(rename);
     struct stat state;
     if (lstat(output, &state) == 0) {
@@ -61,7 +69,24 @@ static void collide_after_row(const char* path) {
 
 int FAULT(rename)(const char* from, const char* to) {
     int (*original)(const char*, const char*) = REAL(rename);
-    static int fired = 0;
+    static int fired = 0, restore_failed = 0;
+    const char* save_parent = getenv("EDI_COMMAND_PUBLICATION_FIRST_SAVE_PARENT");
+    const char* archive = getenv("EDI_COMMAND_PUBLICATION_ARCHIVE");
+    const char* trace = getenv("EDI_COMMAND_PUBLICATION_TRACE");
+    if (trace && (strncmp(from, trace, strlen(trace)) == 0 ||
+                  strncmp(to, trace, strlen(trace)) == 0)) {
+        FILE* out = fopen(getenv("EDI_COMMAND_PUBLICATION_RECEIPT"), "a");
+        if (out) {
+            fprintf(out, "%s\t%s\n", from, to);
+            fclose(out);
+        }
+    }
+    if ((archive && strcmp(to, archive) == 0) ||
+        (save_parent && strncmp(to, save_parent, strlen(save_parent)) == 0)) {
+        record("project publication refused\n");
+        errno = EACCES;
+        return -1;
+    }
     const char* second = getenv("EDI_COMMAND_PUBLICATION_SECOND");
     if (!fired && second && ends_with(to, second)) {
         fired = 1;
@@ -69,7 +94,83 @@ int FAULT(rename)(const char* from, const char* to) {
         errno = EACCES;
         return -1;
     }
-    return original(from, to);
+    const char* restore = getenv("EDI_COMMAND_PUBLICATION_RESTORE");
+    if (fired && !restore_failed && restore && ends_with(to, restore)) {
+        restore_failed = 1;
+        record("earlier experiment restoration refused\n");
+        errno = EBUSY;
+        return -1;
+    }
+    static int paused = 0;
+    const char* pause = getenv("EDI_COMMAND_PUBLICATION_PAUSE_AT");
+    if (!paused && pause && strcmp(to, pause) == 0) {
+        paused = 1;
+        const int ready = atoi(getenv("EDI_COMMAND_PUBLICATION_READY_FD"));
+        const int resume = atoi(getenv("EDI_COMMAND_PUBLICATION_RESUME_FD"));
+        char token = 'w';
+        if (write(ready, &token, 1) == 1) (void)read(resume, &token, 1);
+    }
+    const int result = original(from, to);
+    const int saved_errno = errno;
+    const char* read_only = getenv("EDI_COMMAND_PUBLICATION_READ_ONLY");
+    if (result == 0 && scan_saved && read_only &&
+        strncmp(to, read_only, strlen(read_only)) == 0 &&
+        strncmp(to + strlen(read_only), "/.fit.", 6) == 0 &&
+        !strchr(to + strlen(read_only) + 1, '/') && !ends_with(to, ".edi-save-previous")) {
+        scan_saved = 0;
+        if (chmod(read_only, 0555) == 0)
+            record("results parent became read-only after stage save\n");
+    }
+    errno = saved_errno;
+    return result;
+}
+
+int FAULT(mkdir)(const char* path, mode_t mode) {
+    int (*original)(const char*, mode_t) = REAL(mkdir);
+    const char* other_parent = getenv("EDI_COMMAND_PUBLICATION_RIVAL_PARENT");
+    if (other_parent && strcmp(path, other_parent) == 0 && original(path, mode) == 0) {
+        record("rival created the empty parent\n");
+        errno = EEXIST;
+        return -1;
+    }
+    return original(path, mode);
+}
+
+static void replace_parent(const char* path) {
+    const char* replacement = getenv("EDI_COMMAND_PUBLICATION_REPLACEMENT_FILE");
+    int (*remove_directory)(const char*) = REAL(rmdir);
+    if (!replacement || strcmp(path, replacement) != 0 || remove_directory(path) != 0) return;
+    FILE* other = fopen(path, "wx");
+    if (other) {
+        fputs("Other writer saved here\n", other);
+        if (fclose(other) == 0) record("rival replaced the empty parent with a file\n");
+    }
+}
+
+int FAULT(remove)(const char* path) {
+    int (*original)(const char*) = REAL(remove);
+    replace_parent(path);
+    return original(path);
+}
+
+int FAULT(rmdir)(const char* path) {
+    int (*original)(const char*) = REAL(rmdir);
+    replace_parent(path);
+    return original(path);
+}
+
+char* FAULT(realpath)(const char* path, char* resolved) {
+    char* (*original)(const char*, char*) = REAL(realpath);
+    static int fired = 0;
+    const char* parent = getenv("EDI_COMMAND_PUBLICATION_DISAPPEARING_PARENT");
+    if (!fired && parent && strcmp(path, parent) == 0 && rmdir(path) == 0) {
+        fired = 1;
+        record("previous writer removed its empty parent\n");
+    }
+    if (resolved) return original(path, resolved);
+    // The historical libc realpath symbol requires a caller-owned buffer.
+    char result[PATH_MAX];
+    return original(path, result) ? strdup(result) : NULL;
 }
 
 int FAULT(close)(int fd) {
@@ -95,3 +196,7 @@ int FAULT(close)(int fd) {
 
 INTERPOSE(rename)
 INTERPOSE(close)
+INTERPOSE(mkdir)
+INTERPOSE(realpath)
+INTERPOSE(remove)
+INTERPOSE(rmdir)

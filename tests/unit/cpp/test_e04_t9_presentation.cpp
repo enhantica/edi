@@ -139,11 +139,12 @@ TEST_CASE("E04-T9 gate 1 every CLI presentation equals crysta's independently lo
     CHECK_MESSAGE((wish.experiment().collection_id == "pd-neut-tof_y2cugamn4o12-wish_scan-32p-scan-files" &&
                    wish.experiment().data_file_count == 128 && !wish.experiment().data),
                   "The linked WISH scan retains its declared remote members without opening measurements");
-    const auto paths = e04_t9::projects(true);
+    const auto paths = e04_t9::projects();
     REQUIRE_MESSAGE((!paths.empty()), " gate 1 committed CLI corpus is nonempty");
     for (const auto& path : paths) {
         INFO(path);
         auto reference = crysta::load_project(e04_t9::reference_project(path));
+        e04_t9::load_scan_observations(reference, path);
         auto project = e04_t9::load_calculation_input(path);
         project.calculate();
         REQUIRE_MESSAGE((project.experiments.size() == reference.experiments.size()),
@@ -255,14 +256,15 @@ TEST_CASE("E04-T9 gate 1 every CLI presentation equals crysta's independently lo
 }
 
 TEST_CASE("E04-T9 gate 2 independent pixel extrema over corpus and stress measurements") {
-    auto paths = e04_t9::projects(true);
+    auto paths = e04_t9::projects();
     paths.push_back("D3");
     for (const auto& path : paths) {
         INFO(path);
         auto project = path == "D3" ? e04_t9_fixture::stress() : e04_t9::load_calculation_input(path);
         project.calculate();
         const auto reference_path = path == "D3" ? e04_t9_fixture::echidna : path;
-        const auto reference = crysta::load_project(e04_t9::reference_project(reference_path));
+        auto reference = crysta::load_project(e04_t9::reference_project(reference_path));
+        e04_t9::load_scan_observations(reference, reference_path);
         REQUIRE_MESSAGE((project.experiments.size() == reference.experiments.size()),
                         " gate 2 independently loaded experiment modes cover every bank");
         for (std::size_t b = 0; b < project.experiments.size(); ++b) {

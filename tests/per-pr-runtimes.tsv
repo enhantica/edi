@@ -10,8 +10,12 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-12T01:42:41Z
+# measured_utc = 2026-12-12T02:34:43Z
 #
+# Recorded from: seq65-final-baseline.log on edi 1c3c27c8b (publication gates)
+# Collected tests: 316011; with a reported duration: 117089
+# Module-scoped fixture costs recorded: 253
+# Recorded from: seq65-cpp-final.log on edi 1c3c27c8b (scoped linked-scan replay)
 # Recorded from: tests-seq64/publication-final.log on edi 70a4e7a09 (3 changed fit nodes)
 # Collected tests: 315969; with a reported duration: 117086
 # Module-scoped fixture costs recorded: 253
@@ -97,12 +101,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315969
-# inventory_cpp = 68
-# inventory_measured = 222400
-# inventory_unmeasured = 93637
+# inventory_python = 316011
+# inventory_cpp = 71
+# inventory_measured = 222403
+# inventory_unmeasured = 93679
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119901
+# inventory_pr_python = 119943
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -301251,6 +301255,19 @@ UNMEASURED:expected red on exact pre-F7 ScanLayer component; full repaired-host 
 UNMEASURED:expected red on exact pre-F7 ScanLayer component; full repaired-host replay pending	tests/system/py/test_hidden_scan_redraws.py::test_hidden_scan_views_build_once_with_latest_data[request-experiment-stacked-painter-queued]
 UNMEASURED:expected red on exact pre-F7 ScanLayer component; full repaired-host replay pending	tests/system/py/test_hidden_scan_redraws.py::test_hidden_scan_views_build_once_with_latest_data[request-experiment-stacked-painter-renderer]
 UNMEASURED:expected red on exact pre-F7 ScanLayer component; full repaired-host replay pending	tests/system/py/test_hidden_scan_redraws.py::test_hidden_scan_views_build_once_with_latest_data[request-experiment-stacked-painter-resize]
+UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_calc_copy_keeps_the_inputs_used_for_its_series[experiments]
+UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_calc_copy_keeps_the_inputs_used_for_its_series[structures]
+UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_calc_filesystem_refusal_names_calc
+UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_cancel_before_first_descent_of_repeat_scan[in-place-independent]
+UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_cancel_before_first_descent_of_repeat_scan[in-place-sequential]
+UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_cancel_before_first_descent_of_repeat_scan[output-copy-independent]
+UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_cancel_before_first_descent_of_repeat_scan[output-copy-sequential]
+UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_output_retries_when_a_nested_parent_disappears[calc]
+UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_output_retries_when_a_nested_parent_disappears[fit]
+UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_output_retries_when_a_nested_parent_disappears[magnetic]
+UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_output_retries_when_a_nested_parent_disappears[scan]
+UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_refused_python_calc_preserves_the_whole_project[linked]
+UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_refused_python_calc_preserves_the_whole_project[ordinary]
 UNMEASURED:failed-in-this-run	tests/system/py/test_independent_experiments_app.py::test_actual_app_independent_value_and_su_match_each_dataset[amber]
 UNMEASURED:failed-in-this-run	tests/system/py/test_independent_experiments_app.py::test_actual_app_independent_value_and_su_match_each_dataset[copper]
 UNMEASURED:failed-in-this-run	tests/system/py/test_independent_experiments_app.py::test_actual_app_independent_value_and_su_match_each_dataset[violet]
@@ -303631,9 +303648,38 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_phase_sum
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_texture_is_local_to_phase_and_invariant_under_axis_sign
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_two_free_scales_recover_unequal_independent_contributions
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_two_named_phases_load_and_roundtrip
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_engine_cli_in_place_calc_does_not_leave_one_updated_experiment
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_installed_fit_publishes_only_after_scan_and_keeps_late_rival[shared.edi-save-previous]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_installed_fit_publishes_only_after_scan_and_keeps_late_rival[source]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[fit-h5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[magnetic-h5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[save-as-h5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[save-as-zip]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[save-h5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[save-zip]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_preserves_competing_drafts_and_backups[linked-crysta]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_preserves_competing_drafts_and_backups[linked-edi]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_preserves_competing_drafts_and_backups[ordinary-crysta]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_preserves_competing_drafts_and_backups[ordinary-edi]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_restores_other_documents_after_a_rollback_refusal[crysta]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_restores_other_documents_after_a_rollback_refusal[edi]
+0.330	tests/system/py/test_native_command_publication.py::test_engine_cli_in_place_calc_does_not_leave_one_updated_experiment
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_fresh_archive_retries_after_its_parent_disappears[h5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_fresh_archive_retries_after_its_parent_disappears[zip]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-crysta-crysta]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-crysta-edi]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-edi-crysta]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-edi-edi]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-crysta-crysta]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-crysta-edi]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-edi-crysta]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-edi-edi]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_installed_fit_keeps_parent_entry_owned_by_a_rival[directory]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_installed_fit_keeps_parent_entry_owned_by_a_rival[replacement-file]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_installed_fit_names_permission_refusal_and_retains_stage
+0.370	tests/system/py/test_native_command_publication.py::test_installed_fit_publishes_only_after_scan_and_keeps_late_rival[shared.edi-save-previous]
+0.393	tests/system/py/test_native_command_publication.py::test_installed_fit_publishes_only_after_scan_and_keeps_late_rival[source]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_installed_fit_refuses_output_inside_its_source[aliased]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_installed_fit_refuses_output_inside_its_source[direct]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_overlapping_archive_save_and_save_as_use_private_drafts[h5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_overlapping_archive_save_and_save_as_use_private_drafts[zip]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_native_download_transport_reference.py::test_missing_libcurl_has_a_clear_message_and_preserves_local_commands
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_native_download_transport_reference.py::test_native_answered_missing_file_does_not_become_an_outage
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_native_download_transport_reference.py::test_native_dead_primary_falls_back_to_the_recorded_mirror
@@ -312766,6 +312812,9 @@ UNMEASURED:not-measured-in-this-join	tests/test_linked_bank_series.py::test_a_li
 0.160	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[True]
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
+UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_presentation.cpp::E04-T9 gate 1 every CLI presentation equals crysta's independently loaded categories
+UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_presentation.cpp::E04-T9 gate 2 independent pixel extrema over corpus and stress measurements
+UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_worker.cpp::E04-T9 I13a publication is byte-equivalent to the retained direct calculation
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::GitHub file and folder links pin the resolved commit
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::HTTP folder listing supplies only direct members when no index exists
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::Online block table must bind both saved digests
@@ -316308,7 +316357,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 15.301	tests/system/py/test_load_project_native_controls.py
 # module-cost: 1.504	tests/system/py/test_magnetic_token_consumer_inventory.py
 # module-cost: 24.655	tests/system/py/test_maintenance_update_macos.py
-# module-cost: 0.094	tests/system/py/test_native_command_publication.py
+# module-cost: 0.107	tests/system/py/test_native_command_publication.py
 # module-cost: 28.190	tests/system/py/test_onboarding_extra_tables.py
 # module-cost: 1.011	tests/system/py/test_online_collection.py
 # module-cost: 2.041	tests/system/py/test_online_file_loading.py
