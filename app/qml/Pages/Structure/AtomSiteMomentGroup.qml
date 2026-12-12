@@ -97,6 +97,13 @@ Column {
     function componentTip(parts, k) {
         return group.undetermined(parts, k) ? group.undeterminedTip(parts) : group.suTip(parts, parts[k + 3]);
     }
+    // A spherical value's tooltip: its full name (app/data/parameter_names.tsv), then its s.u. or why it has none.
+    function namedTip(uid, tip) {
+        if (uid === "")
+            return tip;
+        const name = Session.tooltip(uid);
+        return tip !== "" ? `${name}\n${tip}` : name;
+    }
 
     spacing: AppSizes.groupContentSpacing
 
@@ -205,21 +212,18 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 uid: "atom_site_moment.crystalaxis_z"
             }
-            EaComponents.ListViewLabel {
-                elide: Text.ElideRight
+            HeaderLabel {
                 horizontalAlignment: Text.AlignRight
-                text: Session.label("atom_site_moment.spherical_modulus")
+                uid: "atom_site_moment.spherical_modulus"
             }
-            EaComponents.ListViewLabel {
-                elide: Text.ElideRight
+            // The angles without units, which the cells show, so the title is never cut (the owner, 2026-11-23).
+            HeaderLabel {
                 horizontalAlignment: Text.AlignRight
-                // The angle alone, its unit in the cells, so the title is never cut (the owner, 2026-11-23).
-                text: qsTr("θ")
+                uid: "atom_site_moment.spherical_polar"
             }
-            EaComponents.ListViewLabel {
-                elide: Text.ElideRight
+            HeaderLabel {
                 horizontalAlignment: Text.AlignRight
-                text: qsTr("φ")
+                uid: "atom_site_moment.spherical_azimuthal"
             }
             HeaderLabel {
                 horizontalAlignment: Text.AlignRight
@@ -320,10 +324,10 @@ Column {
                 shownValue: group.modulusText(parts)
                 fullValue: parts.length > 7 ? NumberText.plainFull(parts[6]) : ""
                 uncertainty: parts.length > 7 ? group.suText(parts, parts[6], parts[7]) : ""
-                ToolTip.text: group.suTip(parts, parts[7])
+                ToolTip.text: group.namedTip(uid, group.suTip(parts, parts[7]))
                 uid: "atom_site_moment.spherical_modulus"
                 derivedName: group.itemName(row.mx, "spherical_modulus")
-                shortName: Session.label(uid)
+                shortName: Session.parameterTitle(uid)
                 sourceItem: row.mx ?? null
                 derivedUnits: row.mx ? row.mx.displayUnits : ""
             }
@@ -334,10 +338,10 @@ Column {
                 shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 1)) : ""
                 fullValue: parts.length > 5 && !group.undetermined(parts, 1) ? NumberText.plainFull(parts[1]) : ""
                 uncertainty: parts.length > 5 && !group.undetermined(parts, 1) ? group.suText(parts, parts[1], parts[4]) : ""
-                ToolTip.text: group.componentTip(parts, 1)
+                ToolTip.text: group.namedTip(uid, group.componentTip(parts, 1))
                 uid: "atom_site_moment.spherical_polar"
                 derivedName: group.itemName(row.mx, "spherical_polar")
-                shortName: Session.label(uid)
+                shortName: Session.parameterTitle(uid)
                 sourceItem: row.mx ?? null
                 derivedUnits: "\u00b0"
             }
@@ -347,10 +351,10 @@ Column {
                 shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 2)) : ""
                 fullValue: parts.length > 5 && !group.undetermined(parts, 2) ? NumberText.plainFull(parts[2]) : ""
                 uncertainty: parts.length > 5 && !group.undetermined(parts, 2) ? group.suText(parts, parts[2], parts[5]) : ""
-                ToolTip.text: group.componentTip(parts, 2)
+                ToolTip.text: group.namedTip(uid, group.componentTip(parts, 2))
                 uid: "atom_site_moment.spherical_azimuthal"
                 derivedName: group.itemName(row.mx, "spherical_azimuthal")
-                shortName: Session.label(uid)
+                shortName: Session.parameterTitle(uid)
                 sourceItem: row.mx ?? null
                 derivedUnits: "\u00b0"
             }
@@ -377,7 +381,8 @@ Column {
         sourceModel: group.moments
 
         readonly property bool spherical: group.form === "spherical"
-        readonly property var titles: spherical ? [Session.label("atom_site_moment.spherical_modulus"), qsTr("θ (deg)"), qsTr("φ (deg)")] : [qsTr("Mx (x ‖ a)"), qsTr("My"), qsTr("Mz (z ‖ c*)")]
+        // The Cartesian titles; the spherical ones are the parameters' own (app/data/parameter_names.tsv).
+        readonly property var titles: [qsTr("Mx (x ‖ a)"), qsTr("My"), qsTr("Mz (z ‖ c*)")]
 
         // In spherical form the modulus is the first component, so the |M| column takes no width and is hidden.
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
@@ -399,20 +404,29 @@ Column {
                 // "Ion": the group's title already says magnetic (no title repeats its group's, N10).
                 longText: qsTr("Ion")
             }
-            EaComponents.ListViewLabel {
-                elide: Text.ElideRight
+            HeaderLabel {
+                id: formTitle0
                 horizontalAlignment: Text.AlignHCenter
-                text: converted.titles[0]
+                uid: converted.spherical ? "atom_site_moment." + group.sphericalItems[0] : ""
+                withUnits: false
+                longText: formTitle0.uid !== "" ? (formTitle0.parameterTitle || formTitle0.registryLong) + formTitle0.unitsText : converted.titles[0]
+                shortText: formTitle0.uid !== "" && formTitle0.registryShort !== "" ? formTitle0.registryShort + formTitle0.unitsText : ""
             }
-            EaComponents.ListViewLabel {
-                elide: Text.ElideRight
+            HeaderLabel {
+                id: formTitle1
                 horizontalAlignment: Text.AlignHCenter
-                text: converted.titles[1]
+                uid: converted.spherical ? "atom_site_moment." + group.sphericalItems[1] : ""
+                withUnits: true
+                longText: formTitle1.uid !== "" ? (formTitle1.parameterTitle || formTitle1.registryLong) + formTitle1.unitsText : converted.titles[1]
+                shortText: formTitle1.uid !== "" && formTitle1.registryShort !== "" ? formTitle1.registryShort + formTitle1.unitsText : ""
             }
-            EaComponents.ListViewLabel {
-                elide: Text.ElideRight
+            HeaderLabel {
+                id: formTitle2
                 horizontalAlignment: Text.AlignHCenter
-                text: converted.titles[2]
+                uid: converted.spherical ? "atom_site_moment." + group.sphericalItems[2] : ""
+                withUnits: true
+                longText: formTitle2.uid !== "" ? (formTitle2.parameterTitle || formTitle2.registryLong) + formTitle2.unitsText : converted.titles[2]
+                shortText: formTitle2.uid !== "" && formTitle2.registryShort !== "" ? formTitle2.registryShort + formTitle2.unitsText : ""
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -461,7 +475,7 @@ Column {
                 return converted.spherical ? group.itemName(mx, group.sphericalItems[k]) : qsTr("%1 of %2").arg(["Mx", "My", "Mz"][k]).arg(label);
             }
             function short(k): string {
-                return converted.spherical ? Session.label(uid(k)) : ["Mx", "My", "Mz"][k];
+                return converted.spherical ? Session.parameterTitle(uid(k)) : ["Mx", "My", "Mz"][k];
             }
             function unit(k): string {
                 return converted.spherical && k > 0 ? "\u00b0" : mx ? mx.displayUnits : "";
@@ -497,7 +511,7 @@ Column {
                 editable: formRow.magnetic && !group.derivedFromModes
                 enabled: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 0)
-                ToolTip.text: group.componentTip(formRow.parts, 0)
+                ToolTip.text: group.namedTip(formRow.uid(0), group.componentTip(formRow.parts, 0))
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 0, number)
             }
             DerivedCell {
@@ -513,7 +527,7 @@ Column {
                 editable: formRow.magnetic && !group.derivedFromModes
                 enabled: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 1)
-                ToolTip.text: group.componentTip(formRow.parts, 1)
+                ToolTip.text: group.namedTip(formRow.uid(1), group.componentTip(formRow.parts, 1))
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 1, number)
             }
             DerivedCell {
@@ -529,7 +543,7 @@ Column {
                 editable: formRow.magnetic && !group.derivedFromModes
                 enabled: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 2)
-                ToolTip.text: group.componentTip(formRow.parts, 2)
+                ToolTip.text: group.namedTip(formRow.uid(2), group.componentTip(formRow.parts, 2))
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 2, number)
             }
             // Derived, as |M| in the crystal-axes table: its value alone, its s.u. in the popup a click opens (F3a).
