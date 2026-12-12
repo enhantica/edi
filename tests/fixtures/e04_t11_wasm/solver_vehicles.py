@@ -11,7 +11,7 @@ import gemmi
 
 from tests.fixtures.e04_t11_wasm import iteration_domains
 from tests.fixtures.e04_t11_wasm.cli_domains import fields
-from tests.fixtures.metadata_transition import pin_sources
+from tests.fixtures.metadata_transition import fast_descent_pins, pin_sources
 from tests.fixtures.stop_defaults import retention
 from tests.fixtures.web_parallel import numeric
 from tools.checks import cli_projects
@@ -70,6 +70,7 @@ def reference_binding(fixture):
 
 
 def before_bank_layout(name, data):
+    data = fast_descent_pins.previous_bytes(name, data)
     row = NCAF_BANK_DOCUMENTS.get(name)
     if row is not None and hashlib.sha256(data).hexdigest() == row[0]:
         if data.count(row[1]) != 1:

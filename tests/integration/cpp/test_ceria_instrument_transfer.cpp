@@ -235,7 +235,7 @@ void check_calibration_editability(
     }
 }
 
-void check_transfer(Measurement measurement) {
+void check_transfer(Measurement measurement, const std::string& calibration_descent = {}) {
     const TemporaryProjects temporary;
     const bool tof = measurement.wavelength == 0;
     auto standard = load_measurement(temporary.root / "sharp", measurement, "sharp");
@@ -255,6 +255,7 @@ void check_transfer(Measurement measurement) {
     REQUIRE_MESSAGE(
         edi::apply_common_scale(standard, 0, false).applied,
         "The sharp calibration must start from a calculated peak with measured overlap");
+    edi::set_descent(standard, calibration_descent);
     const auto fit = standard.fit();
     REQUIRE_MESSAGE(fit.status == edi::FitStatus::DONE,
                     "The sharp specimen fit must determine the instrument widths");
@@ -362,7 +363,8 @@ void check_transfer(Measurement measurement) {
 }  // namespace
 
 TEST_CASE("The Birmingham ceria calibration transfers to the broadened measurement") {
-    check_transfer({"birmingham", "xray", 1.5406, 227});
+    // The Auto calibration transfers a profile that reproduces the tabulated size.
+    check_transfer({"birmingham", "xray", 1.5406, 227}, "auto");
 }
 
 TEST_CASE("The ILL ceria calibration transfers to the broadened measurement") {

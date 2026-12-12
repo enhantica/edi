@@ -181,7 +181,8 @@ def sha256(path: Path) -> str:
 # of the file Qt published. The checksum, not the host, proves the archive.
 IFW_SOURCES = (
     'https://download.qt.io/',
-    'https://github.com/enhantica/edi-download/releases/download/qt-ifw-',
+    # macOS: Qt publishes no arm64 4.11.1, so third-party-builds compiles it from Qt's sources.
+    'https://github.com/enhantica/third-party-builds/releases/download/qt-ifw-',
 )
 
 

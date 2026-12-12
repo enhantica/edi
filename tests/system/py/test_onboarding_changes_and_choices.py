@@ -39,17 +39,24 @@ def test_changes_and_choices_in_the_real_host(actor, suite, case):
 
 
 def test_each_shipped_changes_entry_has_unique_feature_titles():
-    text = (host.ROOT / 'website/surfaces/docs/changelog.md').read_text()
+    text = (host.ROOT / 'website/surfaces/docs/changelog.md').read_text(encoding='utf-8')
     entries = re.findall(
-        r'^## (\d{4}-\d{2}-\d{2})\s*\n(.*?)(?=^## |\Z)', text, re.MULTILINE | re.DOTALL
+        r'^\*\*<span class="ed-icon" aria-hidden="true">&#(\d+);</span> (\w+)\*\*\n'
+        r'(.*?)(?=^\*\*<span|\Z)',
+        text,
+        re.MULTILINE | re.DOTALL,
     )
-    assert entries, 'The shipped changes page must contain dated entries to inspect'
-    for date, body in entries:
-        titles = re.findall(r'^- \*\*(.+?)\*\*', body, re.MULTILINE)
-        assert titles, f'Each changes entry exposes feature titles: {date}'
+    assert [(glyph, label) for glyph, label, _ in entries] == [
+        ('61525', 'Added'),
+        ('61473', 'Changed'),
+        ('61832', 'Fixed'),
+    ]
+    for _, label, body in entries:
+        titles = re.findall(r'^- (.+?)(?: \*\*|$)', body, re.MULTILINE)
+        assert titles, f'Each change section exposes feature titles: {label}'
         normalized = [' '.join(title.strip().rstrip('.:').casefold().split()) for title in titles]
         duplicates = sorted({title for title in normalized if normalized.count(title) > 1})
         assert not duplicates, (
             f'One changes entry must not repeat a feature title, including punctuation variants: '
-            f'{date}: {duplicates}'
+            f'{label}: {duplicates}'
         )

@@ -68,14 +68,25 @@ def test_generated_notes_start_at_the_first_change_section_without_an_inner_titl
         },
     })
     assert notes == (
-        '## Fixed\n\n- Keep zoom during reload\n\n## Changed\n\n- Show parameter names clearly\n'
+        '## 🔄 Changed\n\n- Show parameter names clearly\n\n'
+        '## 🐞 Fixed\n\n- Keep zoom during reload\n'
     ), 'Notes preserve nonempty change sections and items without an inner release title'
 
 
 @pytest.mark.parametrize('preview', [False, True])
 @pytest.mark.parametrize('recorded', [False, True])
-def test_whats_new_links_the_release_title_directly_to_its_change_sections(preview, recorded):
-    body = '# EasyDiffraction 2026.11.14\n\n## Fixed\n\n- Keep zoom\n'
+@pytest.mark.parametrize('emoji', [False, True])
+def test_whats_new_links_the_release_title_directly_to_its_change_sections(
+    preview, recorded, emoji
+):
+    body = (
+        '# EasyDiffraction 2026.11.14\n\n'
+        '## \u2795 Added\n\n- Add a plot action\n\n'
+        '## 🔄 Changed\n\n- Label the plot actions\n\n'
+        '## 🐞 Fixed\n\n- Keep zoom\n'
+    )
+    if not emoji:
+        body = body.replace('\u2795 ', '').replace('🔄 ', '').replace('🐞 ', '')
     if recorded:
         body += '\n<!-- edi release date 2026-11-13 -->\n'
     current = release(body=body, preview=preview)
@@ -86,12 +97,28 @@ def test_whats_new_links_the_release_title_directly_to_its_change_sections(previ
     assert [line for line in page.splitlines() if line.startswith('## ')] == [heading], (
         'The linked release heading shows the full recorded date or the publication date'
     )
-    assert page.partition(heading + '\n')[2].lstrip('\n').startswith('**Fixed**\n\n- Keep zoom'), (
+    expected = (
+        '**<span class="ed-icon" aria-hidden="true">&#61525;</span> Added**\n\n'
+        '- Add a plot action\n\n'
+        '**<span class="ed-icon" aria-hidden="true">&#61473;</span> Changed**\n\n'
+        '- Label the plot actions\n\n'
+        '**<span class="ed-icon" aria-hidden="true">&#61832;</span> Fixed**\n\n'
+        '- Keep zoom\n'
+    )
+    assert page.partition(heading + '\n')[2].lstrip('\n').startswith(expected), (
         'Change sections directly follow release headings, without extra channel/date/link lines'
     )
     assert (
         '# EasyDiffraction' not in page and 'Stable' not in page and 'Private draft' not in page
     ), 'Inner version headings, channel titles and unpublished drafts stay out of published notes'
+
+
+def test_unrecognized_sections_are_refused():
+    body = '## 🐞 Fixed\n\n- Keep zoom\n\n## Known issues\n\n- A known issue\n'
+    with pytest.raises(ValueError, match='Known issues'):
+        DOCS.render([[release(body=body)]])
+    with pytest.raises(ValueError, match='Known issues'):
+        PLAN.release_body(body, '2026-11-13')
 
 
 def test_interface_pills_and_legend_use_short_labels_and_the_public_label_descriptions():

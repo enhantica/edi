@@ -74,3 +74,21 @@ The saved-byte comparison checks all three exclusion rows in the emitted loop
 before removing the new row from the historical comparison.
 The release pin generator records the matching reduced χ² retake from the same
 commits and preserves the earlier source bytes and independent references.
+
+Run `python -m tests.fixtures.metadata_transition.descent_sources` to archive the
+two Auto declarations from `37bfe73bc`. Previously the FullProf inputs were
+compared with the complete earlier analysis bytes. The gate now binds both
+live analysis and provenance files to that commit, then reverses the archived
+analysis edit before comparing with the same FullProf inputs and outputs.
+
+Run `python -m tests.fixtures.metadata_transition.latp_scan` to archive the
+linked LATP source from `175b52ece`. The earlier gates read an embedded template
+and an in-project scan folder. The catalogue gate now checks the selected
+collection member against every observation and uncertainty in the separate
+template and verifies the collection digest, count and size. The description
+gate checks the same scientific source bytes and the same saved descriptions.
+The standalone reader supplies a sequential directory before saving a linked
+experiment and compares its retained model fields with the original reader
+pin. Both saved-byte rules require the writer to retain the exact link without
+copying the scan into the project. The historical byte comparison still checks
+the archived template and every scan member against their original pins.

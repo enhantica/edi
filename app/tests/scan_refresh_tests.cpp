@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "edi/linked_data.hpp"
 #include "edi/io.hpp"
 #include "edi/online_link.hpp"
 #include "edi/scan.hpp"
@@ -182,8 +183,11 @@ class ScanRefreshTests : public QObject {
             ++fetched;
             return edi::online::MemberReply{true, std::move(content), {}, false};
         };
+        edi::online::CollectionReader reader;
+        reader.members = [&](const std::string&) { return listing; };
+        reader.member = [&](const std::string&, const edi::online::ListedFile& member) { return fetch(member); };
         edi::set_linked_scans_on_demand(true);
-        edi::prepare_scan(project, [&] { return listing; }, fetch);
+        const edi::online::PreparedData prepared = edi::online::prepare_linked_data(project, reader, {});
         edi::set_linked_scans_on_demand(false);
         QVERIFY(project.linked_scan_demand);
         // Only the template's file may be here before the fit.

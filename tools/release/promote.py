@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 
 from assistants import DISTRIBUTION_SETTINGS, TESTING_WITHHELD_ASSISTANTS, distributed_assistants
 from legacy_feed import write_feeds
+from note_sections import canonical_headings
 from plan import installer_stem, markdown_notes, validate_history, version_key
 from versions import TEST_BUILDS, is_version
 
@@ -830,6 +831,8 @@ def stage(repo: str, identity: int, output: Path) -> None:  # noqa: PLR0914 - on
     history = json.loads((plan / 'release-history.json').read_text())
     prepared = json.loads((plan / 'plan.json').read_text())
     validate_history(history)
+    qualified_notes = canonical_headings((plan / 'notes.md').read_text(encoding='utf-8'))
+    notes = markdown_notes(release)
     if (
         prepared != {'version': release['version'], 'commit': run['head_sha'], 'reused': False}
         or release['version']
@@ -837,7 +840,7 @@ def stage(repo: str, identity: int, output: Path) -> None:  # noqa: PLR0914 - on
         or release['commit'] != run['head_sha']
         or [item for item in history['releases'] if item['version'] == release['version']]
         != [release]
-        or (plan / 'notes.md').read_text() != markdown_notes(release)
+        or qualified_notes not in {notes, markdown_notes(release, legacy_order=True)}
     ):
         raise ValueError('Qualified history does not describe the exact source and user notes')
     assets, incoming = output / 'assets', output / 'incoming'
@@ -879,7 +882,7 @@ def stage(repo: str, identity: int, output: Path) -> None:  # noqa: PLR0914 - on
         raise ValueError('All qualified platforms must build the same exact engine source')
     for name in ['release.json', 'release-history.json']:
         shutil.copy2(plan / name, assets / name)
-    shutil.copy2(plan / 'notes.md', output / 'notes.md')
+    (output / 'notes.md').write_text(notes, encoding='utf-8')
     # stable-v2.json for current apps, and stable.json for apps up to v2026.11.31, which drop a
     # feed holding any YY.N version (edi ADR-0106); refused if their parser would drop it too.
     write_feeds(plan / 'release-history.json', incoming / 'releases')

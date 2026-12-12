@@ -524,7 +524,9 @@ class Session : public QObject {
     // After a Save as: the project is no longer an example's, an archive's or a read-only tree's temporary copy.
     void leaveTemporaryOrigin();
     bool saveCopy(const SaveOperation& operation, const QString& target, bool zip);
-    bool saveProjectAsFresh(const QUrl& target,bool zip,bool copy,bool notify = true);
+    // `replace`: Create over a project folder the user chose to replace; it is swapped for the new one only once that
+    // is staged whole (publishStaged), so a refused save leaves it as it was.
+    bool saveProjectAsFresh(const QUrl& target,bool zip,bool copy,bool notify = true,bool replace = false);
 
     const AssistantWorkReportOptions work_report_options_;
     void initializeSession();
@@ -668,7 +670,7 @@ class Session : public QObject {
     // `untitled`: an untitled operation's write (ADR-0100), which may replace the folder it approved and leaves naming
     // the project to the operation.
     bool saveProjectAsFreshWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy, bool notify,
-                                const std::shared_ptr<UntitledOperation>& untitled = nullptr);
+                                const std::shared_ptr<UntitledOperation>& untitled = nullptr, bool replace = false);
     void saveWebProjectAsWith(const SaveOperation& operation, const QString& kind, bool copy, const QJSValue& tutorialOwnsSave);
     void downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
                                 const QString& tutorialDownloadName, bool h5);
