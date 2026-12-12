@@ -118,7 +118,7 @@ def test_python_reads_and_saves_rows(tmp_path):
     assert nickel(project) == pytest.approx([1.877] * 2 + [2.190] * 4, abs=2e-3), (
         'A Ni-O row up to 2.3 Å bonds Ni to all six O in Python'
     )
-    assert len(project.structure.geom_bond_rule) == 1, 'Python reaches the one pair row'
+    assert len(project.structure.geom.bond_rules) == 1, 'Python reaches the one pair row'
     project.save_as(tmp_path / 'saved')
     saved = (tmp_path / 'saved/structures/structure.edi').read_text()
     assert re.search(r'(?m)^Ni\s+O\s+0\S*\s+2\.30*\s+true\s*$', saved), (

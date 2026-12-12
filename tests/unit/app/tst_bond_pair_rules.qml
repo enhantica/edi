@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -79,21 +80,20 @@ Item {
         function pairRow(first, second) {
             click(findChild(page, "sideBar.tab.extras"));
             const group = expand("geom");
-            const labels = Render.descendants(group).filter(item => item.visible && /^geom_bond_rule\.pair\.\d+$/.test(item.objectName));
-            compare(labels.length, 10, "Bond settings list one row per element pair of Ba, Ho, Ni and O, the same element twice included");
-            const label = labels.find(item => {
-                const tokens = String(item.text).split(/[^A-Za-z]+/).filter(token => token.length > 0);
-                return tokens.length === 2 && tokens.slice().sort().join("|") === [first, second].sort().join("|");
+            const firsts = Render.descendants(group).filter(item => item.visible && /^geom\.bondRules\.element1\.\d+$/.test(item.objectName));
+            compare(firsts.length, 10, "Bond settings list one row per element pair of Ba, Ho, Ni and O, the same element twice included");
+            const get = (name, index) => findChild(group, "geom.bondRules." + name + "." + index);
+            const cell = firsts.find(item => {
+                const other = get("element2", item.objectName.split(".").pop());
+                return other !== null && [String(item.text), String(other.text)].sort().join("|") === [first, second].sort().join("|");
             });
-            verify(label !== undefined, "Bond settings show a row for the " + first + "-" + second + " pair");
-            const index = label.objectName.split(".").pop();
-            const get = name => findChild(group, "geom_bond_rule." + name + "." + index);
+            verify(cell !== undefined, "Bond settings show a row for the " + first + "-" + second + " pair");
+            const index = cell.objectName.split(".").pop();
             return {
-                min: get("min_distance"),
-                max: get("max_distance"),
-                enabled: get("enabled"),
-                reset: get("reset"),
-                overridden: get("overridden")
+                min: get("minDistance", index),
+                max: get("maxDistance", index),
+                enabled: get("enabled", index),
+                reset: get("reset", index)
             };
         }
         function number(field) {
@@ -115,11 +115,12 @@ Item {
         function automatic(row, why) {
             verify(Math.abs(number(row.min)) < 1e-4, "The automatic Ni-O minimum is the 0 Å cutoff: " + why);
             verify(Math.abs(number(row.max) - automaticMax) < 1e-4, "The automatic Ni-O maximum is 1.24 + 0.66 + 0.25 Å: " + why);
-            verify(row.enabled.checked, "An automatic pair bonds: " + why);
-            verify(!row.overridden || !row.overridden.visible, "An automatic pair is not marked overridden: " + why);
+            verify(row.enabled.on, "An automatic pair bonds: " + why);
+            verify(row.min.minored && row.max.minored, "An automatic pair shows its range dimmed, not marked overridden: " + why);
+            verify(row.reset !== null && !row.reset.enabled, "An automatic pair has nothing to reset: " + why);
         }
         function overridden(row, why) {
-            verify(row.overridden !== null && row.overridden.visible, "An edited pair is marked overridden: " + why);
+            verify(!row.min.minored && !row.max.minored, "An edited pair is marked overridden, its range no longer dimmed: " + why);
             verify(row.reset !== null && row.reset.enabled, "An edited pair offers its reset to automatic: " + why);
         }
         // The Ni-O distances Info > Bonds lists.
@@ -146,7 +147,11 @@ Item {
         function test_margin_is_named_bond_length_margin() {
             compare(Session.label("geom.bond_distance_inc").toLowerCase(), "bond length margin", "The global margin is labelled Bond length margin");
             compare(Session.units("geom.bond_distance_inc"), "Å", "The bond length margin is in angstrom");
-            const tip = Session.tooltip("geom.bond_distance_inc");
+            open();
+            click(findChild(page, "sideBar.tab.extras"));
+            const field = findChild(expand("geom"), "geom.bond_distance_inc");
+            verify(field !== null && field.visible, "Bond settings show the bond length margin field");
+            const tip = String(field.ToolTip.text);
             verify(/covalent/i.test(tip) && /1\.3/.test(tip), "The margin's tooltip gives the bond rule: the covalent radii plus the margin, capped at 1.3 times the nearer neighbour");
         }
         function test_project_without_rows_opens_on_the_automatic_rule() {
@@ -183,7 +188,7 @@ Item {
             const row = pairRow("Ni", "O");
             click(row.enabled);
             tryCompare(Session.project, "calculating", false, 10000, "Switching a pair off completes its geometry update");
-            verify(!pairRow("Ni", "O").enabled.checked, "The switched-off pair shows off");
+            verify(!pairRow("Ni", "O").enabled.on, "The switched-off pair shows off");
             overridden(pairRow("Ni", "O"), "a pair switched off");
             compare(nickelOxygen().length, 0, "A switched-off Ni-O pair lists no Ni-O bond on Info");
             Session.project.undo();
