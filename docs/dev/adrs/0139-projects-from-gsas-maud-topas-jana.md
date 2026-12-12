@@ -147,8 +147,10 @@ refinement*, Uberlândia).
    `sysin` have no unit in the notes and are refused when not zero.
 5. **Data and radiation.** The `.m90` points are 2θ, I and σ; a point with no σ is one Jana does not use and is left
    out. X-rays (`radtype 1`), with `kalpha1`, `kalpha2` and their ratio `kalphar`.
-6. **Restrictions.** `restric` code 2 keeps the ADPs equal and the `ai` sum fixed (the Cookbook's split atom); it
-   becomes the shared step of GSAS's item 10. Other codes, `equation`, `keep` and `fixed` are refused.
+6. **Restrictions.** `restric` code 2 keeps the ADPs equal and the `ai` sum fixed (the Cookbook's split atom); code
+   12 keeps only the ADPs equal, with coordinates and occupancies free (Cookbook pp. 639, 647, 699). Both become the
+   shared step of GSAS's item 10, and `O*` or `*` names every atom whose label starts so. Other codes, `equation`,
+   `keep` and `fixed` are refused.
 7. **Not yet read.** No source reached defines the `lpfactor` codes, the monochromator's perfectness (`perfmono`)
    in the polarisation factor, the background type codes and their scaling, or how Jana's scale enters the intensity.
    A job with `lpfactor` or a background function is refused until one does; the scale is taken as written, with a

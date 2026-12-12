@@ -107,7 +107,8 @@ Keyed keyed(const Source& file, std::size_t n) {
 // ---- .m50 -------------------------------------------------------------------------------------------------------
 
 struct Restriction {
-    std::vector<std::string> atoms;
+    std::vector<std::string> atoms;  // labels, or `O*` and `*` for every atom whose label starts so
+    bool occupancy = false;          // the occupancies keep their sum too
     std::size_t line = 0;
 };
 
@@ -129,7 +130,8 @@ Job job(const Source& file) {
                 refine = false;
             } else if (key == "restric") {
                 // `restric <atoms> <code> <atoms>`: code 2 keeps the ADPs equal and the occupancies complementary
-                // (Cookbook, split atoms). Other codes are not defined by a source this reader follows.
+                // (Cookbook, split atoms); code 12 keeps only the ADPs equal, coordinates and occupancies free
+                // (Cookbook pp. 639, 647, 699). Other codes are not defined by a source this reader follows.
                 Restriction r;
                 r.line = n;
                 std::string code;
@@ -137,7 +139,8 @@ Job job(const Source& file) {
                     if (!parts[i].empty() && std::isdigit(static_cast<unsigned char>(parts[i][0]))) code = parts[i];
                     else r.atoms.push_back(parts[i]);
                 }
-                if (code != "2") file.fail("the restriction code '" + code + "' of '" + file.lines[n] + "' is not read", n);
+                if (code != "2" && code != "12") file.fail("the restriction code '" + code + "' of '" + file.lines[n] + "' is not read", n);
+                r.occupancy = code == "2";
                 out.restrictions.push_back(r);
             } else if (key == "dolebail" && parts.size() > 1 && parts[1] != "0") {
                 file.fail("a Le Bail refinement (dolebail) is not read; edi imports Rietveld models", n);
@@ -458,23 +461,39 @@ Project convert(const std::string& path, const WarningSink& warn) {
     add_loaded_structure(project, jana.structure);
     add_loaded_experiment(project, std::move(experiment));
 
-    // restric code 2: the ADPs follow the first atom and the occupancies keep their sum.
+    // A restriction's ADPs follow its first atom; with code 2 the occupancies also keep their sum.
     std::vector<detail::SharedShiftGroup> groups;
     auto& held = *project.structures.front();
-    const auto site = [&](const std::string& label, std::size_t line) -> AtomSite& {
-        for (auto& atom : held.atom_sites) {
-            if (atom->id.value() == label) return *atom;
+    const auto sites = [&](const Restriction& r) {
+        std::vector<AtomSite*> out;
+        for (const std::string& name : r.atoms) {
+            const bool prefix = name.ends_with('*');
+            const std::string start = prefix ? name.substr(0, name.size() - 1) : name;
+            const std::size_t before = out.size();
+            for (auto& atom : held.atom_sites) {
+                const std::string& label = atom->id.value();
+                if ((prefix ? label.starts_with(start) : label == name) &&
+                    std::find(out.begin(), out.end(), atom.get()) == out.end()) {
+                    out.push_back(atom.get());
+                }
+            }
+            if (out.size() == before) m50.fail("the restriction names " + name + ", which no atom of the .m40 matches", r.line);
         }
-        m50.fail("the restriction names the atom " + label + ", which the .m40 does not hold", line);
+        return out;
     };
     for (const auto& r : jana.restrictions) {
-        if (r.atoms.size() < 2) m50.fail("a restriction needs two atoms", r.line);
-        AtomSite& first = site(r.atoms[0], r.line);
+        const std::vector<AtomSite*> atoms = sites(r);
+        if (atoms.size() < 2) {
+            // `restric * 12` on a one-atom structure ties nothing.
+            if (std::any_of(r.atoms.begin(), r.atoms.end(), [](const std::string& a) { return a.ends_with('*'); })) continue;
+            m50.fail("a restriction needs two atoms", r.line);
+        }
+        AtomSite& first = *atoms.front();
         detail::SharedShiftGroup adp{"jana_adp_" + first.id.value(), {}};
         detail::SharedShiftGroup occupancy{"jana_occ_" + first.id.value(), {}};
         double leader_factor = 1.;
-        for (std::size_t i = 0; i < r.atoms.size(); ++i) {
-            AtomSite& atom = site(r.atoms[i], r.line);
+        for (std::size_t i = 0; i < atoms.size(); ++i) {
+            AtomSite& atom = *atoms[i];
             if (atom.adp_type.value() != "Uiso") m50.fail("a restriction of anisotropic atoms is not read", r.line);
             if (i > 0) atom.adp_iso.value = first.adp_iso.value.get();
             adp.members.push_back({&atom.adp_iso, 1., atom.id.value() + ".adp_iso"});
@@ -483,14 +502,14 @@ Project convert(const std::string& path, const WarningSink& warn) {
             const double factor = static_cast<double>(geometry.general_multiplicity) / geometry.site_multiplicity;
             if (i == 0) leader_factor = factor;
             occupancy.members.push_back({&atom.occupancy,
-                                         i == 0 ? 1. : -factor / leader_factor / static_cast<double>(r.atoms.size() - 1),
+                                         i == 0 ? 1. : -factor / leader_factor / static_cast<double>(atoms.size() - 1),
                                          atom.id.value() + ".occupancy"});
         }
         if (first.adp_iso.free.get()) {
             for (auto& member : adp.members) member.parameter->free = true;
             groups.push_back(adp);
         }
-        if (first.occupancy.free.get()) {
+        if (r.occupancy && first.occupancy.free.get()) {
             for (auto& member : occupancy.members) member.parameter->free = true;
             groups.push_back(occupancy);
         }
