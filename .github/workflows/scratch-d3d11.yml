@@ -1,0 +1,44 @@
+name: scratch d3d11 structure
+on:
+  push:
+    branches: [scratch-e04-t79-d3d11]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: prefix-dev/setup-pixi@v0.9.6
+        with:
+          pixi-version: v0.76.2
+          manifest-path: tools/installer/pixi.toml
+          frozen: true
+          cache: false
+          run-install: true
+      - name: Fetch the Windows app executables (dev 6f9c5b492)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/artifacts/16233885612/zip > art.zip
+          mkdir art && cd art && unzip -q ../art.zip && find . -name '*.exe'
+      - name: Phases on Direct3D 11 (WARP)
+        shell: bash
+        env:
+          QSG_RHI_BACKEND: d3d11
+          QSG_RHI_PREFER_SOFTWARE_RENDERER: '1'
+          QSG_INFO: '1'
+        run: |
+          set +e
+          pixi run --manifest-path tools/installer/pixi.toml art/app/edi_app_tests.exe -nocrashhandler -maxwarnings 0 \
+            -input scratch/tst_structure_d3d11_phases.qml > d3d11.log 2>&1
+          echo "exit $?"
+          grep -n "PHASE\|input layout\|pipeline\|rhi\|Totals\|FAIL" d3d11.log | head -200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d3d11-log
+          path: d3d11.log
