@@ -6063,17 +6063,12 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     const bool whole=policy==ProjectLoadPolicy::Complete;
     // ADR-0137: the folder is read under the project's lock, after any write a stopped writer left part way is
     // settled; one that cannot be settled refuses the load.
-    std::shared_ptr<void> project_lock;
-    if (std::error_code status; fs::is_directory(directory, status)) {
-        project_lock = lock_project(directory);
-        recover_project_writes(directory);
-    }
-    // A parametric fit's publication a crash interrupted is settled before the results are read; a folder that
-    // cannot be written is read as it is.
-    try {
-        recover_scan_publication(directory);
-    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch)
-    }
+    // The lock comes before any look at the folder: a save swapping it leaves the path empty for a moment.
+    const std::shared_ptr<void> project_lock = lock_project(directory);
+    recover_project_writes(directory);
+    // A fit's publication a crash interrupted is settled before the results are read; one that cannot be settled
+    // refuses the load rather than reading half of it.
+    recover_scan_publication(directory);
     // The project file being read, for a sourced sink (relative to the project; empty between files).
     std::string source;
     // One exit for the loader's warnings — the sourced sink while a file's text is applied, else the sink when given,
@@ -7342,7 +7337,9 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         };
         return import_project(path, notes);
     }
-    if (given.filename() == "project.edi" && fs::is_regular_file(given, error)) {
+    // project.edi names its folder; looked at only under the folder's lock (load_project_folder), as a save may be
+    // swapping the folder in this moment.
+    if (given.filename() == "project.edi" && !fs::is_directory(given, error)) {
         const fs::path folder = given.has_parent_path() ? given.parent_path() : fs::path(".");
         return load_project_folder(folder.string(), on_warning,policy);
     }

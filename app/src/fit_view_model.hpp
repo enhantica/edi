@@ -577,6 +577,8 @@ class FitViewModel : public QObject {
     bool viewReady() const;
     // The running fit's clock, shown once a second.
     QElapsedTimer clock_;
+    bool clock_from_start_ = false;  // clock_ runs from the user's Start, a data download included
+    QElapsedTimer run_clock_;        // from the fit's admission: the scan time a scan stores, as before
     int fit_iteration_ = 0;     // the running fit's last iteration, of a run of several fits
     int past_iterations_ = 0;   // and all those of the run's fits before it
     std::chrono::steady_clock::time_point scan_began_;  // the files' end times are told on this clock

@@ -475,11 +475,33 @@ void replace_project_files(const std::string& root, const std::vector<std::pair<
 /// folder swap at that path keeps it. Held until the last copy of the result goes; a thread holding it takes it again
 /// at once. Throws when it cannot be taken.
 std::shared_ptr<void> lock_project(const std::string& root);
+/// ADR-0137: the locks of several project folders, taken in the one order every saver uses, so two writers each
+/// needing two projects never wait on each other.
+std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots);
+/// ADR-0137: puts the folder `staged` (beside `root`, on the same disk) in place of the project folder `root` through
+/// crysta's journalled folder swap, the project's lock held by the caller: until the new folder is in place the
+/// earlier one stays under the swap's journal, so a stop leaves it where the next lock holder puts it back.
+/// `check_previous` runs on the earlier folder once it is aside and throws to put it back. Throws.
+void publish_folder(const std::string& staged, const std::string& root,
+                    const std::function<void(const std::string&)>& check_previous = {});
+/// ADR-0137: replaces every (file, text) of `files` and takes away every file of `removed` that is there, inside the
+/// project folder `root`, as one journalled write set under the project's lock: all of it or none, and a stop leaves
+/// what the next load settles. Throws.
+void change_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
+                          const std::vector<std::string>& removed);
+/// ADR-0137: moves the project folder at `root` aside under crysta's folder-swap journal, for a caller that then puts
+/// a new folder at `root` in one move, the lock held by the caller. Dropping the result before finish_project_aside
+/// puts the earlier folder back when nothing is at `root`; a stop leaves it for the next lock holder. Throws.
+std::shared_ptr<void> set_project_aside(const std::string& root);
+/// The new folder is in place at the root given to set_project_aside: the earlier one goes.
+void finish_project_aside(const std::shared_ptr<void>& aside);
 /// ADR-0137: settles, under the project's lock, a write set a stopped writer left part way in `root`; throws, keeping
 /// its record, when it cannot.
 void recover_project_writes(const std::string& root);
 bool write_staged_scan_file(const Project& project, const std::filesystem::path& path,
                             const std::string& text, SavedScanFile kind);
+/// The bytes write_staged_scan_file writes for `text`, for a writer putting them through a write set.
+std::string scan_file_text(const Project& project, const std::string& text, SavedScanFile kind);
 // The fit's agreement records (each bank's, its phases' and every bank's together) recomputed by crysta from the
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
 // holding no fit result, or one crysta cannot calculate, is left as it is.

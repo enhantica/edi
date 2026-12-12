@@ -193,6 +193,9 @@ void fit(const std::string& source, const std::string& output, bool dry,
     if (!output.empty()) {
         target = std::filesystem::absolute(output).lexically_normal();
         if (!target.has_filename()) target = target.parent_path();
+        // A stopped save of that folder leaves its path empty with the earlier project beside it: that project comes
+        // back first, so it is never taken for a free path (ADR-0137).
+        edi::recover_project_writes(target.string());
         if (std::filesystem::exists(std::filesystem::symlink_status(target))) {
             throw std::invalid_argument("--output must name a new project directory");
         }

@@ -2950,6 +2950,13 @@ NB_MODULE(_edi, m) {
     m.def("_entity_path", &edi::entity_path, "directory"_a, "kind"_a, "name"_a);
     m.def("_experiment_file", &edi::experiment_file, "project"_a, "block"_a);
     m.def(
+        "_recover_project_writes",
+        [](const std::filesystem::path& root) {
+            const nb::gil_scoped_release unlocked;  // no callback: the lock wait holds no other thread
+            edi::recover_project_writes(root.string());
+        },
+        "root"_a);
+    m.def(
         "_replace_project_files",
         [](const std::filesystem::path& root, const std::vector<std::pair<std::filesystem::path, std::string>>& files,
            const std::vector<std::string>& based_on, nb::object rebase, nb::object check) {

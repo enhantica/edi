@@ -11,17 +11,24 @@ import edi
 def main():
     operation, project_path, destination = sys.argv[1:]
     ready = int(os.environ['EDI_COMMAND_PUBLICATION_CONTENDER_FD'])
-    project = edi.Project.load(project_path) if operation == 'save' else None
+    lock_file = os.environ.pop('EDI_COMMAND_PUBLICATION_CONTENDER_LOCK')
+    project = edi.Project.load(project_path) if operation in {'save', 'report'} else None
     os.write(ready, b'r')
     sys.stdin.readline()
+    os.environ['EDI_COMMAND_PUBLICATION_CONTENDER_LOCK'] = lock_file
     try:
         if project is None:
-            project = edi.Project.load(project_path)
+            path = Path(project_path)
+            project = edi.Project.load(
+                path / 'project.edi' if operation == 'reopen-file' else path
+            )
         if operation == 'save':
             project.metadata.name = 'Saved while calc was running'
             project.save()
         elif operation == 'save-as':
             project.save_as(Path(destination))
+        elif operation == 'report':
+            project.report.save_cif(Path(destination))
         else:
             series = {
                 experiment.name: list(experiment.data.intensity_calc)
