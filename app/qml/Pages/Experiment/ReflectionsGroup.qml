@@ -33,6 +33,9 @@ DataTable {
 
     objectName: "reflections.list"
     readOnly: true
+    // Its size and strain columns pass the panel's width: it scrolls sideways, its row numbers kept in view (edi
+    // ADR-0103, as Measured data).
+    scrollsInSidebar: true
     defaultInfoText: qsTr("No reflections yet")
     sourceModel: experiment ? experiment.reflections : null
 
