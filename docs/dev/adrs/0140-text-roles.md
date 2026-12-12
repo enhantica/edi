@@ -34,16 +34,21 @@ proposals on the app's own pages and chose option D on 2026-12-11.
 
    The base's own text tokens (`themeForeground`, `themeForegroundMinor`, `themeForegroundDisabled`,
    `statusBarTextForeground`, `link`, `green`) are bound to the roles, so every component of the base follows them.
-2. **Built in edi.** `Colors.qml` and `ParamComboBox.qml` join the base's files edi builds in their place
+2. **Which role.** A value the user reads but cannot write, in a disabled or read-only field, cell or popup, takes the
+   read-only role: the disabled colour is for a control with nothing to read (a button's text, an icon). Titles of
+   fields wherever they are (popups, dialogs) take the title role, s.u. columns and hint notes the s.u. and hints role,
+   both at the smaller size.
+3. **Built in edi.** `Colors.qml`, `ParamComboBox.qml` and `TextField.qml` join the base's files edi builds in their place
    ([ADR-0015](0015-edi-app-stack.md)); `AppColors` and `FigureColors` take their text colours from the roles.
-3. **A check.** `tools/checks/text_colours.py` refuses a colour literal given to a Text's, Label's or text field's
-   colour, or to a colour property named as a foreground, anywhere in `app/qml`; the roles' own values are written once,
+4. **A check.** `tools/checks/text_colours.py` refuses a colour literal given to a Text's, Label's or text field's
+   colour, or to a colour property named as a foreground, `textColor` or `labelColor`, anywhere in `app/qml`; the roles' own values are written once,
    in the `lightText` and `darkText` maps of `Colors.qml`, and the app bar's and sidebar buttons' text follows them.
 
 ## Consequences
 
 - Each kind of text has one colour and size in each theme, and changing one is one line.
-- Chart colours are not text roles and are unchanged.
+- Chart colours are not text roles and are unchanged; nor are the Text tab's syntax colours, the tutorial callout
+  header and the shared marker in `AppColors`, which option D has no role for.
 - The base's Colors file is now edi's; a later base change to it is merged by hand.
 
 ## Alternatives considered

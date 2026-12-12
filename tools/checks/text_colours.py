@@ -4,8 +4,9 @@
 Refused: a colour literal ("#1a1a1a", Qt.rgba(0.1, ...), "white") given to a text's colour, that
 is the `color`, `placeholderTextColor`, `selectedTextColor` or `linkColor` of a Text, Label,
 TextField, TextInput, TextArea or TextEdit (any element whose type ends so), or to a colour
-property named as a text colour (`...Foreground...`). The roles' own values are set in one place,
-the `lightText` and `darkText` maps of app/qml/Base/Gui/Style/Colors.qml.
+property named as a text colour (`...Foreground...`, `textColor`, `labelColor`). The roles' own
+values are set in one place, the `lightText` and `darkText` maps of
+app/qml/Base/Gui/Style/Colors.qml.
 
     python tools/checks/text_colours.py [--self-test]
 
@@ -33,9 +34,12 @@ TEXT_ELEMENT = re.compile(r'\b([\w.]*(?:Text|Label|TextField|TextInput|TextArea|
 TEXT_COLOUR = re.compile(
     r'^\s*(color|placeholderTextColor|selectedTextColor|linkColor)\s*:(.*)$', re.MULTILINE
 )
-# An icon's colour (statusBarIconForeground) is not a text's.
+# A colour property named for text: ...Foreground..., textColor, labelColor. An icon's colour
+# (statusBarIconForeground) is not a text's.
 FOREGROUND = re.compile(
-    r'^\s*(?:readonly\s+)?property\s+color\s+((?!\w*Icon)\w*Foreground\w*)\s*:(.*)$', re.MULTILINE
+    r'^\s*(?:readonly\s+)?property\s+color\s+'
+    r'((?!\w*Icon)\w*Foreground\w*|\w*[tT]extColou?r|\w*[lL]abelColou?r)\s*:(.*)$',
+    re.MULTILINE,
 )
 
 
@@ -87,7 +91,8 @@ def findings(root: Path = ROOT) -> list[str]:
 def self_test() -> int:
     bad = (
         'import QtQuick\nItem {\n    Text {\n        color: "#1a1a1a"\n    }\n'
-        '    property color fooForeground: Qt.rgba(0, 0, 0, 1)\n}\n'
+        '    property color fooForeground: Qt.rgba(0, 0, 0, 1)\n'
+        '    readonly property color labelColor: on ? "white" : EaStyle.Colors.textDisabled\n}\n'
     )
     good = (
         'import QtQuick\nItem {\n    Text {\n        color: EaStyle.Colors.textPrimary\n'
@@ -99,7 +104,7 @@ def self_test() -> int:
         caught = scan(path, 'Made.qml')
         path.write_text(good, encoding='utf-8')
         clean = scan(path, 'Made.qml')
-    if len(caught) != 2 or clean:
+    if len(caught) != 3 or clean:
         print(
             f'text_colours self-test failed: with literals {caught}, without {clean}',
             file=sys.stderr,
