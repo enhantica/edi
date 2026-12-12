@@ -23,6 +23,7 @@
 #include "edi/nexus.hpp"
 #include "edi/safe_names.hpp"
 #include "miniz.h"
+#include "whole_file.hpp"
 
 #if defined(_WIN32)
 #include <process.h>
@@ -53,13 +54,9 @@ bool excluded(const fs::path& relative) {
 }
 
 std::string read_bytes(const fs::path& path) {
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream) {
-        throw IoError("cannot read " + path.string());
-    }
-    std::ostringstream buffer;
-    buffer << stream.rdbuf();
-    return buffer.str();
+    std::optional<std::string> bytes = detail::whole_file(path);
+    if (!bytes) throw IoError("cannot read " + path.string());
+    return std::move(*bytes);
 }
 
 MZ_TIME_T modification_time(const fs::path& path) {
@@ -535,13 +532,9 @@ std::string unpack_project_file(const std::string& path, const std::string& targ
             throw;
         }
     }
-    std::ifstream in(path, std::ios::binary);
-    if (!in) throw IoError("cannot read " + path);
-    // Through rdbuf rather than istreambuf_iterator, which GCC 14 reports as a null dereference once inlined.
-    std::ostringstream bytes;
-    bytes << in.rdbuf();
-    if (in.bad()) throw IoError("cannot read " + path);
-    return unpack_project_archive(std::move(bytes).str(), target);
+    std::optional<std::string> bytes = detail::whole_file(path);
+    if (!bytes) throw IoError("cannot read " + path);
+    return unpack_project_archive(std::move(*bytes), target);
 }
 
 namespace {

@@ -23,6 +23,7 @@
 #include "cif_lexer.hpp"
 #include "identity_bridge.hpp"
 #include "unicode_text.hpp"
+#include "whole_file.hpp"
 
 namespace edi::instrument_text {
 
@@ -305,11 +306,9 @@ struct Source {
     Grammar grammar = Grammar::cif;  // the format's number grammar, which every numeric field is read by
 
     explicit Source(std::string file) : path(std::move(file)) {
-        std::ifstream in(path, std::ios::binary);
-        if (!in) throw IoError("cannot read the instrument file " + path);
-        std::ostringstream text;
-        text << in.rdbuf();
-        split(text.str());
+        const std::optional<std::string> text = detail::whole_file(path);
+        if (!text) throw IoError("cannot read the instrument file " + path);
+        split(*text);
     }
 
     Source(std::string file, const std::string& text) : path(std::move(file)) { split(text); }

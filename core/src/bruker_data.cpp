@@ -14,13 +14,13 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <sstream>
 #include <string_view>
 #include <utility>
 
 #include "edi/io.hpp"
 #include "miniz.h"
 #include "pugixml.hpp"
+#include "whole_file.hpp"
 
 namespace edi {
 namespace {
@@ -30,16 +30,12 @@ std::string file_name_of(const std::string& path, const std::string& name) {
 }
 
 std::string whole_file(const std::string& path, const std::string& where) {
+    // A folder opens as a stream on some systems, so only a file is read.
     std::error_code error;
-    std::ifstream file;
-    if (std::filesystem::is_regular_file(path, error)) file.open(path, std::ios::binary);
-    if (!file.is_open()) throw IoError("cannot read data file '" + where + "'");
-    // Through rdbuf, as the core's other readers, rather than istreambuf_iterator, which GCC 14 reports as a null
-    // dereference once inlined.
-    std::ostringstream bytes;
-    bytes << file.rdbuf();
-    if (file.bad()) throw IoError("cannot read data file '" + where + "'");
-    return std::move(bytes).str();
+    std::optional<std::string> bytes;
+    if (std::filesystem::is_regular_file(path, error)) bytes = detail::whole_file(path);
+    if (!bytes) throw IoError("cannot read data file '" + where + "'");
+    return std::move(*bytes);
 }
 
 // The bytes of a binary RAW file, read little-endian. Every read past the end says the range is truncated.
