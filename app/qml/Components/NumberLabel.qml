@@ -26,7 +26,7 @@ CellLabel {
     function refit() {
         if (Math.abs(width - implicitWidth) >= 0.5)
             sized = true;
-        displayedPixelSize = sized ? NumberText.fittedPixelSize(number, width - leftPadding - rightPadding, metrics) : basePixelSize;
+        displayedPixelSize = sized ? NumberText.fittedPixelSize(number, width - leftPadding - rightPadding, metrics) : metrics.font.pixelSize;
     }
     onWidthChanged: refit()
     onLeftPaddingChanged: refit()
@@ -39,7 +39,7 @@ CellLabel {
     font.pixelSize: displayedPixelSize
     // The base's tooltip shows the number in full while the cell shows it smaller.
     fullText: full
-    shortened: displayedPixelSize < basePixelSize || truncated
+    shortened: displayedPixelSize < metrics.font.pixelSize || truncated
 
     FontMetrics {
         id: metrics
