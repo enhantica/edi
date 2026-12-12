@@ -190,12 +190,12 @@ steps:
     page: experiment
     target: instrument_profile.broad_gauss_w
     tab: basic
-  - title: Read Eta0
-    text: '**Eta0**, 0.3974, sets the Lorentzian share of the peak shape: 0 is purely Gaussian, 1 purely Lorentzian.'
+  - title: Read Mixing η₀
+    text: '**Mixing η₀**, 0.3974, sets the Lorentzian share of the peak shape: 0 is purely Gaussian, 1 purely Lorentzian.'
     page: experiment
     target: peak_profile.mixing_eta_0
     tab: basic
-  explain: 'U, V and W, in deg², set the Gaussian width and how it changes with 2θ. Eta0 has no unit: it is the Lorentzian
+  explain: 'U, V and W, in deg², set the Gaussian width and how it changes with 2θ. η₀ has no unit: it is the Lorentzian
     share of the pseudo-Voigt shape, not a width. None of the four makes a peak asymmetric.'
 - id: step-04
   action: Inspect low-angle peak asymmetry.

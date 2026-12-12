@@ -5886,7 +5886,7 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
                 dotted.replace(bracket, QStringLiteral(".\\1"));
                 if (dotted != tick.captured(3)) continue;
                 const QObject* item = table->data(table->index(row, 0), parameter_role).value<QObject*>();
-                const QString label = item->property("rowLabel").toString(), name = item->property("shortName").toString();
+                const QString label = item->property("rowLabel").toString(), name = item->property("tableName").toString();
                 const QString shown = label.isEmpty() ? name : label + u' ' + name;
                 if (!current.text.contains(QStringLiteral("**%1**").arg(shown)))
                     problems << QStringLiteral("it names the row otherwise than the table's \"%1\"").arg(shown);

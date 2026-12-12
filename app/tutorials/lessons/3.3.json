@@ -210,8 +210,8 @@
           "tab": "basic"
         },
         {
-          "title": "Free Lₛ",
-          "text": "Tick **Free** for **lbco Lₛ**. It widens the long-tailed (Lorentzian) part of the peaks, the broadening that small crystallites give; keep it fixed when the pattern shows no such tails or the fit becomes unstable.",
+          "title": "Free Size L",
+          "text": "Tick **Free** for **lbco Size L**. It widens the long-tailed (Lorentzian) part of the peaks, the broadening that small crystallites give; keep it fixed when the pattern shows no such tails or the fit becomes unstable.",
           "page": "analysis",
           "target": "parameters.free@experiment.microstructure.lbco.size_lorentz",
           "check": "tick:experiment.microstructure.lbco.size_lorentz",
@@ -227,7 +227,7 @@
         {
           "title": "Read the peak-width result",
           "expectChi2": 2.86,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. It was 2.95: the peak widths U, V, W and Lₛ improve the peak shapes, a smaller gain.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. It was 2.95: the peak widths U, V, W and Size L improve the peak shapes, a smaller gain.",
           "page": "analysis",
           "target": "fit.results.list"
         },
