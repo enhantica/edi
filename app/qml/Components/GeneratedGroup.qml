@@ -217,7 +217,7 @@ Column {
                                         inTable: true
                                         horizontalAlignment: Text.AlignLeft
                                         anchors.verticalCenter: parent.verticalCenter
-                                        enabled: choice.editable
+                                        readOnly: !choice.editable
                                         ToolTip.text: choice.editable ? "" : categoryData.output ? qsTr("Calculated by the program, so shown, not edited") : qsTr("This block is written to no project file, so shown, not edited")
                                         model: options
                                         textRole: "label"

@@ -271,7 +271,8 @@ Column {
                 SearchableComboBox {
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSiteMoment.ion.${row.index}`
-                    enabled: !group.derivedFromModes
+                    // Set by the magnetic modes: shown, not chosen here.
+                    readOnly: group.derivedFromModes
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
                     model: group.moments ? group.moments.ions(row.index, row.type) : []

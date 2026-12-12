@@ -112,7 +112,8 @@ Column {
                     id: typeBox
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSite.typeSymbol.${row.index}`
-                    enabled: !group.hasModeRows
+                    // Set by the modes: shown, not chosen here.
+                    readOnly: group.hasModeRows
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
                     searchThreshold: 0
@@ -211,7 +212,8 @@ Column {
 
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSite.wyckoffLetter.${row.index}`
-                    enabled: !group.hasModeRows
+                    // Set by the modes: shown, not chosen here.
+                    readOnly: group.hasModeRows
                     visible: wyckoffCell.listed
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
