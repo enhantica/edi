@@ -1,7 +1,9 @@
-"""Read-only linked-structure wiring and actual display-binding execution."""
+"""Linked-structure wiring and live weight-fraction display behavior."""
 
 import hashlib
+import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -9,7 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.multiphase import support
 from tests.fixtures.native_process import native_executable, native_static_library
+from tests.fixtures.native_ui_script.runner import require_runner
 from tests.fixtures.table_display import gui_base
 from tests.integration.py.test_scan_app_contract import (
     block,
@@ -230,62 +234,55 @@ def test_linked_structure_table_displays_weight_fraction_without_an_editor(fract
             check_cell(cell, derived.replace(old, new, 1))
 
 
-def check_fraction_routing(model):
-    direct = re.search(
-        r'static_cast<int>\(names.indexOf\(id\)\),\s*weight_fraction_cell\(\*link\)', model
-    )
-    fast_single = (
-        re.search(
-            r'if\s*\(enabled_links\s*>\s*1\)\s*\{\s*'
-            r'return weight_fraction_cell\(link\);\s*\}',
-            model,
-        )
-        and re.search(r'return QVariantMap\(\);\s*\};', model)
-        and (
-            re.search(
-                r'if\s*\(link.enabled.get\(\)\)\s*\{\s*return QVariantMap\{\{'
-                r'QStringLiteral\("value"\), 1.0\}',
-                model,
-            )
-            and re.search(r'QStringLiteral\("uncertainty"\), 0.0', model)
-            and re.search(r'static_cast<int>\(names.indexOf\(id\)\),\s*fraction\(\*link\)', model)
+def check_live_fraction_role_and_menu(tmp_path):
+    runner = Path(
+        os.environ.get(
+            'EDI_APP_TEST_RUNNER', native_executable(ROOT / 'build/app/app/edi_app_tests')
         )
     )
-    assert direct or fast_single, (
-        'Enabled rows supply their live fraction or exact single-phase unity without s.u.'
+    require_runner(runner)
+    project = support.write_project(
+        tmp_path / 'project', scales={'alpha': '3.0(1)', 'beta': '5.00(19)'}
+    )
+    # Equal cell volumes and masses reduce the Hill-Howard fractions to scale ratios.
+    alpha = (project / 'structures/alpha.edi').read_text()
+    (project / 'structures/beta.edi').write_text(alpha.replace('data_alpha', 'data_beta', 1))
+    (project / 'project.edi').write_text('_edi.schema_version 3\n_su_format.rule iucr_19\n')
+    witness = tmp_path / 'tst_weight_fraction_role.qml'
+    shutil.copyfile(ROOT / 'tests/fixtures/fraction_display_native' / witness.name, witness)
+    observed = subprocess.run(
+        [str(runner), '-input', str(witness), '-o', '-,txt'],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+        env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
+    )
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        head = os.environ.get('GITHUB_SHA')
+        assert head and f'edi_app_tests: built at {head}\n' in observed.stdout, (
+            'CI exercises the actual same-head clean Qt runner'
+        )
+    assert (
+        observed.returncode == 0
+        and 'PASS   : edi_app::WeightFractionRole::test_live_fraction_and_uncertainty()'
+        in observed.stdout
+    ), (
+        'The actual linked role and its menu preserve live uncertainty and single-phase unity:\n'
+        + (observed.stdout + observed.stderr)
     )
 
 
 def test_weight_fraction_role_and_menu_preserve_live_uncertainty_and_single_phase_unity(
+    tmp_path,
     fraction_bridge,
 ):
-    model = source('app/src/experiment_models.cpp')
-    assert re.search(r'fraction\s*=\s*edi::weight_fraction\(link\)', model), (
-        'The app role must obtain the live derived linked-structure result'
-    )
-    assert re.search(r'QStringLiteral\("value"\)\s*,\s*fraction->value', model), (
-        'The weight-fraction role must carry the live derived value'
-    )
-    assert re.search(r'QStringLiteral\("uncertainty"\)\s*,\s*fraction->uncertainty', model), (
-        'The weight-fraction role must carry the live derived uncertainty'
-    )
-    check_fraction_routing(model)
     value = subprocess.check_output(
         [str(fraction_bridge), 'linked_structure.weight_fraction', '0.375', '0.012'], text=True
     )
     assert value == '0.375\t0.012', (
         'The real bridge rounds a nontrivial fraction by IUCr and retains the separate uncertainty'
     )
-    if 'fraction(*link)' in model:
-        for old, new in (
-            ('enabled_links > 1', 'enabled_links > 0'),
-            ('link.enabled.get()', 'true'),
-            ('QStringLiteral("value"), 1.0', 'QStringLiteral("value"), 0.5'),
-            ('QStringLiteral("uncertainty"), 0.0', 'QStringLiteral("uncertainty"), 0.1'),
-        ):
-            assert old in model, 'Fraction routing escapes must reach their actual model branch'
-            with pytest.raises(AssertionError):
-                check_fraction_routing(model.replace(old, new))
     cmake = source('cmake/EdiGuiBase.cmake')
     components = cmake[cmake.index('edi_gui_base_module(edi_gui_components') :]
     assert re.search(r'\bListViewParameter\b', components.split('REPLACED')[0]), (
@@ -318,6 +315,8 @@ def test_weight_fraction_role_and_menu_preserve_live_uncertainty_and_single_phas
     assert re.search(r'visible:\s*control.fittable\s*&&\s*!control.readOnly', control), (
         'A read-only value must hide the menu free checkbox'
     )
+
+    check_live_fraction_role_and_menu(tmp_path)
 
 
 @pytest.fixture(scope='module')
