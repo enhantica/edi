@@ -297,8 +297,11 @@ def assert_launched_unit(call, selected, expected, project_id):
         ), 'The j0 variant fixes the unused coefficient and retains every other structure byte'
         assert_minimizer_unchanged(call, parsed)
     if expected.get('template') is True:
-        assert '_fitting_mode.type single' in call['analysis'].splitlines(), (
-            'A declared scan template comparison must launch a single fit'
+        # A scan of several banks fits each point jointly, so its template fit is joint too.
+        banks = '_sequential_fit_experiment.' in parsed['analysis/analysis.edi'].decode()
+        mode = '_fitting_mode.type ' + ('joint' if banks else 'single')
+        assert mode in call['analysis'].splitlines(), (
+            'A declared scan template comparison must launch one fit of the template point'
         )
         assert not any(
             line.startswith('_sequential_fit.') for line in call['analysis'].splitlines()
