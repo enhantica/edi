@@ -1177,7 +1177,12 @@ def _save_as_new(project: edi.Project, output: Path) -> None:
     """
     if output.suffix.lower() in {'.zip', '.h5'}:
         print(f"Saving project to '{output}'")
-        project._save_as_new_archive(output)
+        try:
+            project._save_as_new_archive(output)
+        except edi.IoError:
+            if output.exists() or output.is_symlink():
+                raise ValueError(_EXISTS.format(output=output)) from None
+            raise
         return
     print(f"Saving project to '{output}'")
     made: list[Path] = []
