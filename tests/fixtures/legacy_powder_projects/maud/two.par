@@ -1,0 +1,231 @@
+data_global
+_audit_creation_method 'Maud version 2.996'
+_maud_analysis_name 'Two line powder'
+_pd_spec_description 'Two line powder'
+data_sample
+_pd_spec_description 'Two line powder'
+_pd_spec_phase_number 2
+#subordinateObject_lab
+_pd_meas_dataset_id 'lab'
+_pd_proc_ls_background_function polinomial
+_riet_meas_dataset_compute true
+loop_
+_riet_par_background_pol
+  10.1
+#subordinateObject_Diffraction Instrument
+
+_diffrn_measurement_device 'Diffraction Instrument'
+
+_diffrn_measurement_device_type 'Diffraction Instrument'
+_maud_optional_intensity_factor 1.0
+_pd_proc_intensity_incident 80.50761048226708 #positive #min 0.0 #max 10000.0
+
+
+#subordinateObject_none cal
+
+_inst_intensity_calibration 'none cal'
+
+
+#end_subordinateObject_none cal
+
+
+#subordinateObject_Instrument disalignment
+
+_inst_angular_calibration 'Instrument disalignment'
+
+
+loop_
+_riet_par_2-theta_offset
+  -0.01233059 #min -5.679102 #max 0.1
+
+
+#end_subordinateObject_Instrument disalignment
+
+
+#subordinateObject_Bragg-Brentano
+
+_pd_instr_geometry 'Bragg-Brentano'
+
+_diffrn_radiation_monochromator Monochromator
+_pd_instr_2theta_monochr_post 26.57
+_pd_instr_dist_src/samp 185.0
+_pd_instr_monochr_pre_spec none
+_pd_instr_2theta_monochr_pre 0
+_pd_instr_divg_eq_src/samp 0.0
+_pd_instr_divg_slit_auto false
+_pd_instr_divg_ax_src/samp 0.5
+_diffrn_radiation_polarisn_norm 0 #min 0.0 #max 360.0
+_diffrn_radiation_polarisn_ratio 0 #min 0.0 #max 1.0
+
+#end_subordinateObject_Bragg-Brentano
+
+
+#subordinateObject_Theta-2Theta
+
+_diffrn_measurement_method 'Theta-2Theta'
+
+
+#end_subordinateObject_Theta-2Theta
+
+
+#subordinateObject_X-ray tube
+
+_diffrn_radiation_type 'X-ray tube'
+
+_diffrn_dynamical_scattering_correction true
+_diffrn_dynamical_scattering_correction_crystallite false
+
+#subordinateObject_1
+
+_diffrn_radiation_wavelength_id '1'
+
+_diffrn_radiation_wavelength 1.5405981 #min 0.1 #max 10.0
+_diffrn_radiation_wavelength_wt 1.0 #min 0.0 #max 1.01
+
+#end_subordinateObject_1
+
+
+#subordinateObject_2
+
+_diffrn_radiation_wavelength_id '2'
+
+_diffrn_radiation_wavelength 1.544497 #min 0.1 #max 10.0
+_diffrn_radiation_wavelength_wt 0.5 #min 0.0 #max 1.01
+
+#end_subordinateObject_2
+
+
+#end_subordinateObject_X-ray tube
+
+
+#subordinateObject_Scintillation
+
+_diffrn_radiation_detector 'Scintillation'
+
+
+#end_subordinateObject_Scintillation
+
+
+#subordinateObject_Caglioti PV
+
+_diffrn_inst_broadening 'Caglioti PV'
+
+_riet_caglioti_d_dep true
+_riet_asymmetry_tan_dep true
+_riet_omega/chi_broadening_convoluted false
+_riet_par_asymmetry_truncation 0.4
+_riet_par_asymmetry_reciprocal false
+
+loop_
+_riet_par_asymmetry_value
+  72.17134 #min 5.0 #max 1000.0
+  -.229337 #min -1.6177785 #max 2.064033
+
+loop_
+_riet_par_caglioti_value
+  0.00252935 #min -0.1 #max 0.1
+  0.002716717 #min -12.053001 #max 2.6195843
+  0.002312246 #min -12.053001 #max 2.6195843
+
+loop_
+_riet_par_gaussian_value
+  0 #min -1.0 #max 2.0
+  0.012 #min -0.108 #max 0.132
+
+
+#end_subordinateObject_Caglioti PV
+
+
+#subordinateObject_none abs
+
+_exptl_absorpt_correction_type 'none abs'
+
+
+#end_subordinateObject_none abs
+
+
+#end_subordinateObject_Diffraction Instrument
+
+#subordinateObject_observed.xye
+_riet_meas_datafile_name 'observed.xye'
+_riet_meas_datafile_compute true
+_riet_meas_datafile_save_custom true
+#custom_object_intensity_data
+_pd_meas_number_of_points 8
+_riet_meas_datafile_calibrated false
+_riet_meas_datafile_dspacing_based false
+_riet_meas_datafile_energy_dispersive false
+_riet_meas_datafile_constant_step true
+loop_
+_pd_meas_position _pd_meas_intensity_total _pd_meas_intensity_sigma
+18.25 121 0.285714285714
+18.5 90 0.166666666667
+18.75 104 0.125
+19 110 0.2
+19.25 144 0.111111111111
+19.5 100 0.25
+19.75 101 0.5
+20 85 0.142857142857
+#end_custom_object_intensity_data
+#end_subordinateObject_observed.xye
+#end_subordinateObject_lab
+
+#subordinateObject_Silicon
+_pd_phase_name 'Silicon'
+_symmetry_cell_setting triclinic
+_symmetry_space_group_name_H-M 'P1'
+_cell_length_a 5.4(1)
+_cell_length_b 6.1
+_cell_length_c 7.2
+_cell_angle_alpha 86
+_cell_angle_beta 92
+_cell_angle_gamma 95
+_riet_par_phase_scale_factor 0.6
+#subordinateObject_Atomic Structure
+_atom_site_label ?
+#subordinateObject_Si1
+_atom_site_label 'Si1'
+_atom_site_type_symbol dummy
+_atom_site_fract_x 0.19(1)
+_atom_site_fract_y 0.27
+_atom_site_fract_z 0.31
+_atom_site_occupancy .71
+_atom_site_B_iso_or_equiv 0.24(2) #ref0
+#subordinateObject_Si
+_rg_site_scatterer 'Si'
+_atom_type_symbol 'Si'
+_atom_site_occupancy 1
+#end_subordinateObject_Si
+#end_subordinateObject_Si1
+#end_subordinateObject_Atomic Structure
+#end_subordinateObject_Silicon
+
+#subordinateObject_Germanium
+_pd_phase_name 'Germanium'
+_symmetry_cell_setting triclinic
+_symmetry_space_group_name_H-M 'P1'
+_cell_length_a 5.7
+_cell_length_b 6.1
+_cell_length_c 7.2
+_cell_angle_alpha 86
+_cell_angle_beta 92
+_cell_angle_gamma 95
+_riet_par_phase_scale_factor 0.6
+#subordinateObject_Atomic Structure
+_atom_site_label ?
+#subordinateObject_Ge1
+_atom_site_label 'Ge1'
+_atom_site_type_symbol dummy
+_atom_site_fract_x .37
+_atom_site_fract_y 0.27
+_atom_site_fract_z 0.31
+_atom_site_occupancy .85
+_atom_site_B_iso_or_equiv 0.58 #equalTo 0.1 + 2 * #ref0
+#subordinateObject_Ge
+_rg_site_scatterer 'Ge'
+_atom_type_symbol 'Ge'
+_atom_site_occupancy 1
+#end_subordinateObject_Ge
+#end_subordinateObject_Ge1
+#end_subordinateObject_Atomic Structure
+#end_subordinateObject_Germanium

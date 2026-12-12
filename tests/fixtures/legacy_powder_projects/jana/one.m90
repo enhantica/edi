@@ -1,0 +1,16 @@
+datblock Block1
+nref 8
+radtype 1 dattype 2 pwdmethod 0
+lambda 1.54178 lpfactor 2 monangle 13.2881 perfmono 0.5
+nalpha 2 kalpha1 1.54051 kalpha2 1.54433 kalphar 0.497
+datcolltemp 293
+end
+Data Block1
+18.25 121 3.5
+18.5 90 6
+18.75 104 8
+19 110 5
+19.25 144 9
+19.5 100 4
+19.75 101 2
+20 85 7
