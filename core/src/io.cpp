@@ -6066,12 +6066,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // The lock comes before any look at the folder: a save swapping it leaves the path empty for a moment.
     const std::shared_ptr<void> project_lock = lock_project(directory);
     recover_project_writes(directory);
-    // A parametric fit's publication a crash interrupted is settled before the results are read; a folder that
-    // cannot be written is read as it is.
-    try {
-        recover_scan_publication(directory);
-    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch)
-    }
+    // A fit's publication a crash interrupted is settled before the results are read; one that cannot be settled
+    // refuses the load rather than reading half of it.
+    recover_scan_publication(directory);
     // The project file being read, for a sourced sink (relative to the project; empty between files).
     std::string source;
     // One exit for the loader's warnings — the sourced sink while a file's text is applied, else the sink when given,
