@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-12T02:34:43Z
+# measured_utc = 2026-12-12T03:26:07Z
 #
+# Recorded from: tests-seq66/prebuilt.log (scoped product publication replay)
 # Recorded from: seq65-final-baseline.log on edi 1c3c27c8b (publication gates)
 # Collected tests: 316011; with a reported duration: 117089
 # Module-scoped fixture costs recorded: 253
@@ -103,8 +104,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 316011
 # inventory_cpp = 71
-# inventory_measured = 222403
-# inventory_unmeasured = 93679
+# inventory_measured = 222409
+# inventory_unmeasured = 93673
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 119943
 
@@ -297474,7 +297475,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_collection_validation_boundar
 0.070	tests/system/py/test_command_publication.py::test_failed_run_keeps_a_parent_already_observed_by_another_run[calc]
 0.080	tests/system/py/test_command_publication.py::test_failed_run_keeps_a_parent_already_observed_by_another_run[fit]
 2.290	tests/system/py/test_command_publication.py::test_failed_run_keeps_a_parent_already_observed_by_another_run[magnetic]
-0.040	tests/system/py/test_command_publication.py::test_in_place_calc_does_not_leave_one_updated_experiment
+1.166	tests/system/py/test_command_publication.py::test_in_place_calc_does_not_leave_one_updated_experiment
 2.240	tests/system/py/test_command_publication.py::test_magnetic_add_preserves_a_project_arriving_before_save[folder]
 UNMEASURED:failed-in-this-run	tests/system/py/test_command_publication.py::test_magnetic_add_preserves_a_project_arriving_before_save[nexus]
 UNMEASURED:failed-in-this-run	tests/system/py/test_command_publication.py::test_magnetic_add_preserves_a_project_arriving_before_save[zip]
@@ -301266,8 +301267,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_output_retries_when_a_nested_parent_disappears[fit]
 UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_output_retries_when_a_nested_parent_disappears[magnetic]
 UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_output_retries_when_a_nested_parent_disappears[scan]
-UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_refused_python_calc_preserves_the_whole_project[linked]
-UNMEASURED:failed-in-this-run	tests/system/py/test_in_place_publication.py::test_refused_python_calc_preserves_the_whole_project[ordinary]
+0.690	tests/system/py/test_in_place_publication.py::test_refused_python_calc_preserves_the_whole_project[linked]
+1.084	tests/system/py/test_in_place_publication.py::test_refused_python_calc_preserves_the_whole_project[ordinary]
 UNMEASURED:failed-in-this-run	tests/system/py/test_independent_experiments_app.py::test_actual_app_independent_value_and_su_match_each_dataset[amber]
 UNMEASURED:failed-in-this-run	tests/system/py/test_independent_experiments_app.py::test_actual_app_independent_value_and_su_match_each_dataset[copper]
 UNMEASURED:failed-in-this-run	tests/system/py/test_independent_experiments_app.py::test_actual_app_independent_value_and_su_match_each_dataset[violet]
@@ -303663,10 +303664,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py
 0.330	tests/system/py/test_native_command_publication.py::test_engine_cli_in_place_calc_does_not_leave_one_updated_experiment
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_fresh_archive_retries_after_its_parent_disappears[h5]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_fresh_archive_retries_after_its_parent_disappears[zip]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-crysta-crysta]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-crysta-edi]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-edi-crysta]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-edi-edi]
+0.130	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-crysta-crysta]
+0.390	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-crysta-edi]
+0.340	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-edi-crysta]
+0.620	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[grouped-document-edi-edi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-crysta-crysta]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-crysta-edi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_in_place_calc_draft_paths_belong_to_one_run[separate-documents-edi-crysta]
@@ -305159,18 +305160,18 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_profile_schema_history.py::te
 UNMEASURED:failed-in-this-run	tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v3]
 UNMEASURED:failed-in-this-run	tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v4]
 UNMEASURED:failed-in-this-run	tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v5]
-0.320	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-calculate-pd-neut-cwl_cosio-d20_scan-3f]
-0.260	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-calculate-sc-neut-cwl_tb2ti2o7-heidi_basic]
-0.420	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-calculate-sc-neut-tof_taurine-senju]
-0.230	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-dry-pd-neut-cwl_cosio-d20_scan-3f]
-0.390	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-dry-sc-neut-cwl_tb2ti2o7-heidi_basic]
-0.400	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-dry-sc-neut-tof_taurine-senju]
-0.230	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[no-output-calculate-pd-neut-cwl_cosio-d20_scan-3f]
-0.230	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[no-output-calculate-sc-neut-cwl_tb2ti2o7-heidi_basic]
-0.470	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[no-output-calculate-sc-neut-tof_taurine-senju]
-0.280	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[no-output-dry-pd-neut-cwl_cosio-d20_scan-3f]
-0.260	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[no-output-dry-sc-neut-cwl_tb2ti2o7-heidi_basic]
-0.290	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[no-output-dry-sc-neut-tof_taurine-senju]
+0.450	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-calculate-pd-neut-cwl_cosio-d20_scan-3f]
+0.270	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-calculate-sc-neut-cwl_tb2ti2o7-heidi_basic]
+0.340	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-calculate-sc-neut-tof_taurine-senju]
+0.290	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-dry-pd-neut-cwl_cosio-d20_scan-3f]
+0.280	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-dry-sc-neut-cwl_tb2ti2o7-heidi_basic]
+0.330	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[folder-output-dry-sc-neut-tof_taurine-senju]
+0.320	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[no-output-calculate-pd-neut-cwl_cosio-d20_scan-3f]
+0.300	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[no-output-calculate-sc-neut-cwl_tb2ti2o7-heidi_basic]
+0.350	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[no-output-calculate-sc-neut-tof_taurine-senju]
+0.310	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[no-output-dry-pd-neut-cwl_cosio-d20_scan-3f]
+0.300	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[no-output-dry-sc-neut-cwl_tb2ti2o7-heidi_basic]
+0.420	tests/system/py/test_project_archive.py::test_cli_calculation_opens_an_independently_created_zip_without_overwriting_it[no-output-dry-sc-neut-tof_taurine-senju]
 0.280	tests/system/py/test_project_archive.py::test_every_archive_reader_refuses_a_member_outside_its_project[cli-../escaped.edi]
 0.220	tests/system/py/test_project_archive.py::test_every_archive_reader_refuses_a_member_outside_its_project[cli-..\\escaped.edi]
 0.230	tests/system/py/test_project_archive.py::test_every_archive_reader_refuses_a_member_outside_its_project[cli-/escaped.edi]
@@ -316318,6 +316319,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 2.940	tests/system/py/test_collection_target_receipts.py
 # module-cost: 5.069	tests/system/py/test_collection_tutorial_inputs.py
 # module-cost: 2.505	tests/system/py/test_collection_validation_boundaries.py
+# module-cost: 0.104	tests/system/py/test_command_publication.py
 # module-cost: 1.201	tests/system/py/test_correlation_selection.py
 # module-cost: 24.143	tests/system/py/test_current_row_input.py
 # module-cost: 1.269	tests/system/py/test_cwl_live_parameter_count.py
@@ -316343,6 +316345,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 18.585	tests/system/py/test_held_edit_native_guards.py
 # module-cost: 2.574	tests/system/py/test_held_edit_settlement_truth.py
 # module-cost: 119.403	tests/system/py/test_hidden_scan_redraws.py
+# module-cost: 0.096	tests/system/py/test_in_place_publication.py
 # module-cost: 0.745	tests/system/py/test_independent_experiments_app.py
 # module-cost: 0.455	tests/system/py/test_independent_experiments_cli.py
 # module-cost: 0.219	tests/system/py/test_joint_series_seeded.py
@@ -316357,7 +316360,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 15.301	tests/system/py/test_load_project_native_controls.py
 # module-cost: 1.504	tests/system/py/test_magnetic_token_consumer_inventory.py
 # module-cost: 24.655	tests/system/py/test_maintenance_update_macos.py
-# module-cost: 0.107	tests/system/py/test_native_command_publication.py
+# module-cost: 0.104	tests/system/py/test_native_command_publication.py
 # module-cost: 28.190	tests/system/py/test_onboarding_extra_tables.py
 # module-cost: 1.011	tests/system/py/test_online_collection.py
 # module-cost: 2.041	tests/system/py/test_online_file_loading.py

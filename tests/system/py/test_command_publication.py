@@ -14,6 +14,12 @@ import pytest
 from edi import __main__ as cli
 
 from conftest import corpus_case_dir
+from tests.fixtures.project_output import command_publication
+from tests.fixtures.project_output.command_publication import (
+    invoke,
+    python_calc,
+    refuse_second_calc_document,
+)
 from tests.system.py import test_calc_output_snapshot
 from tests.system.py.test_calc_output_snapshot import (
     _powder,  # noqa: PLC2701
@@ -21,6 +27,7 @@ from tests.system.py.test_calc_output_snapshot import (
 )
 from tests.test_magnetic_child_reflections import _write  # noqa: PLC2701
 
+command_fault = command_publication.command_fault
 SCAN_ROWS = ('results.csv', 'results-provenance.csv')
 publication_move = test_calc_output_snapshot.interpose_output_move
 
@@ -376,32 +383,19 @@ def test_magnetic_add_preserves_a_project_arriving_before_save(
     )
 
 
-def test_in_place_calc_does_not_leave_one_updated_experiment(tmp_path, publication_move, capsys):
+def test_in_place_calc_does_not_leave_one_updated_experiment(tmp_path, command_fault):
     source = _powder(tmp_path / 'source', banks=('east', 'west'))
     control = shutil.copytree(source, tmp_path / 'control')
     before = _snapshot(source)
-    args = ['calc', str(source), '--report', 'machine']
-    assert cli.main(['calc', str(control)]) == 0 and all(
-        b'_data_calc.' in path.read_bytes() for path in (control / 'experiments').glob('*.edi')
+    result = invoke(python_calc(control))
+    assert result.returncode == 0 and all(
+        b'_data_calc.' in (control / f'experiments/{name}.edi').read_bytes()
+        for name in ('east', 'west')
     ), 'The control must write the calculated data to both independent experiment documents'
-    capsys.readouterr()
-    refused = []
-
-    def refuse_second_experiment(destination):
-        if destination.name == 'west.edi' and not refused:
-            refused.append(destination)
-            raise PermissionError(errno.EACCES, 'test second experiment refused', str(destination))
-
-    publication_move(refuse_second_experiment)
-    try:
-        code = cli.main(args)
-    except PermissionError:
-        code = None
-    capture = capsys.readouterr()
-    assert refused, 'The fault must reach the second experiment replacement'
+    result = refuse_second_calc_document(source, command_fault, tmp_path / 'receipt')
     assert _snapshot(source) == before, (
         'Refused in-place calc must leave both documents byte intact'
     )
-    assert code not in {0, None} and machine_records(capture.out) == ['error'], (
+    assert result.returncode != 0 and machine_records(result.stdout) == ['error'], (
         'Refused in-place calc must return failure with one terminal machine error'
     )
