@@ -6667,6 +6667,8 @@ bool DemoDriver::perform(const QString& action) {
         QObject* item = window_.contentItem()->findChild<QObject*>(rest.section(QLatin1Char(':'), 0, 0));
         if (item == nullptr && window_.contentItem()->parentItem() != nullptr)
             item = window_.contentItem()->parentItem()->findChild<QObject*>(rest.section(QLatin1Char(':'), 0, 0));
+        // An item a view or a loader made is not a child object of the window's: found as the other actions find it.
+        if (item == nullptr) item = find(rest.section(QLatin1Char(':'), 0, 0), false);
         const QString assignment = rest.section(QLatin1Char(':'), 1);
         if (item == nullptr || !assignment.contains(QLatin1Char('=')) ||
             !item->setProperty(qPrintable(assignment.section(QLatin1Char('='), 0, 0)), assignment.section(QLatin1Char('='), 1))) {
