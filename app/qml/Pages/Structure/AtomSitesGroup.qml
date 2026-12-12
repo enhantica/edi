@@ -134,6 +134,8 @@ Column {
                         IconLine {
                             id: typeLine
                             objectName: `atomSite.icon.${row.index}`
+                            // The box's own text colour: editable, or read only under modes.
+                            textColor: typeBox.foregroundColor
                             anchors.verticalCenter: parent.verticalCenter
                             segments: [
                                 {
