@@ -49,17 +49,19 @@ def source_reader_values(row, original, data, expected):
 def saved_reader_model(tmp_path, row, original, data):
     api = importlib.import_module(case.API)
     factory = api.StructureFactory if row['kind'] == 'structure' else api.ExperimentFactory
-    source = original
-    if not original.is_file():
+    linked_latp = Path(row['path']) == latp_scan.EXPERIMENT
+    source = case.ROOT / latp_scan.EXPERIMENT if linked_latp else original
+    if not source.is_file():
         # The single-entity reader takes one file. Use the actual named block,
         # without reserializing it or changing its historical marker key.
         source = tmp_path / original.name
         source.write_bytes(data)
     obj = factory.from_cif_path(source)
     project = case.attach(api, row['kind'], obj)
-    linked_latp = Path(row['path']) == latp_scan.EXPERIMENT
     if linked_latp:
-        latp_scan.archived_experiment(data)
+        assert latp_scan.archived_experiment(source.read_bytes()) == data, (
+            'The linked LATP input recovers the complete held reader fixture'
+        )
         project.analysis.sequential_fit.data_dir = latp_scan.SCAN_DIR.as_posix()
     project.save_as(tmp_path / 'saved')
     folder = tmp_path / 'saved' / ('structures' if row['kind'] == 'structure' else 'experiments')

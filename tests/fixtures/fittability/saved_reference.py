@@ -15,7 +15,12 @@ import warnings
 from pathlib import Path
 
 from tests.fixtures import experiment_blocks
-from tests.fixtures.metadata_transition import latp_scan, scan_links, schema_six_inputs
+from tests.fixtures.metadata_transition import (
+    descent_sources,
+    latp_scan,
+    scan_links,
+    schema_six_inputs,
+)
 from tests.fixtures.metadata_transition.retired_source_fields import saved_absorption
 from tests.fixtures.metadata_transition.source_bytes import previous_example_description
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved_experiment
@@ -168,6 +173,11 @@ def fingerprints(root, *, order_reference=None, source=None):
             if order_reference is not None:
                 assert source is not None, 'Saved-byte stop-rule checks require the original input'
                 content = saved_analysis(content, source)
+                source_path = Path(source) / relative
+                if source_path.is_relative_to(ROOT):
+                    content = descent_sources.saved_analysis(
+                        source_path.relative_to(ROOT), content
+                    )
                 content = historical_fit_profile(content)
             content = re.sub(
                 rb'(?m)^(_fit_result.fitting_time[ \t]+)[^\r\n]+', rb'\1<CLOCK>', content

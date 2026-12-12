@@ -9,7 +9,12 @@ import re
 import subprocess
 from pathlib import Path
 
-from tests.fixtures.metadata_transition import latp_scan, microstructure_inputs, scan_links
+from tests.fixtures.metadata_transition import (
+    descent_sources,
+    latp_scan,
+    microstructure_inputs,
+    scan_links,
+)
 from tests.fixtures.path_keys import repository_key
 
 HERE = Path(__file__).parent
@@ -277,6 +282,7 @@ def rows():
 
 def previous_bytes(relative, data, *, require_current=False):
     key = repository_key(relative)
+    data = descent_sources.previous_bytes(key, data)
     previous = latp_scan.previous_bytes(key, data)
     if previous != data:
         assert previous == scan_links.previous_bytes(key, data), (
@@ -324,6 +330,7 @@ def by_content():
 
 
 def previous_content(data):
+    data = descent_sources.previous_content(data)
     if scan_links.previous_content(data) != data:
         return previous_bytes(latp_scan.EXPERIMENT, data)
     name = by_content().get(digest(data))
