@@ -117,7 +117,7 @@ def test_first_frame_gate_refuses_each_observation_escape(escape):
 
 
 def view_trace():
-    def snapshot(view, shown, count, generation):
+    def snapshot(view, shown, count, generation, input_generation=0):
         return {
             'view': view,
             'kind': 'V1',
@@ -125,6 +125,8 @@ def view_trace():
             'refreshes': count,
             'uploads': count,
             'generation': generation,
+            'input_generation': input_generation,
+            'input_hash': f'view-input-{input_generation}',
         }
 
     return enrich_views([
@@ -143,11 +145,16 @@ def view_trace():
         {
             'event': 'hidden-after',
             't_ms': 5,
-            'views': [snapshot('hidden', False, 0, 0), snapshot('visible', True, 4, 3)],
+            'views': [snapshot('hidden', False, 0, 0, 2), snapshot('visible', True, 4, 3, 3)],
         },
         {'event': 'step', 'name': 'fit-ended', 't_ms': 6},
         {'event': 'shown-before', **snapshot('hidden', False, 0, 0)},
-        {'event': 'shown-after', **snapshot('hidden', True, 1, 3), 'wanted_generation': 3},
+        {
+            'event': 'shown-after',
+            **snapshot('hidden', True, 1, 2, 2),
+            'wanted_generation': 2,
+            'shown_input_hash': 'view-input-2',
+        },
         {'event': 'lazy-created', 'view': 'hidden'},
         {'event': 'build', 'view': 'visible', 'scales': True, 'thread': 'worker'},
         {'event': 'supersede', 'view': 'visible', 't_ms': 2, 'generation': 1, 'replacement': 3},

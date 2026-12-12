@@ -74,13 +74,21 @@ def consumed_payload(trace, selected, rendered, spec):
     )
     if selected['key'] in {'stacked', 'map'}:
         patterns = unique(trace, 'input').get('patterns')
+        demanded = published.get('demanded')
         need(
             type(patterns) is int
-            and patterns > 0
-            and published.get('loaded') == published.get('covered') == patterns
-            and consumed.get('loaded') == consumed.get('covered') == patterns
-            and published.get('failed') == consumed.get('failed') == 0,
-            'scan completion covers every supplied dataset rather than a partly read/drawn view',
+            and type(demanded) is int
+            and 0 < demanded <= patterns
+            and all(
+                item.get('demanded')
+                == item.get('loaded')
+                == item.get('covered')
+                == item['count']
+                == demanded
+                and item.get('failed') == 0
+                for item in (published, consumed)
+            ),
+            'scan completion loads and draws every dataset in the selected view demand',
         )
     return published, consumed
 

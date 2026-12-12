@@ -53,6 +53,7 @@ def activate(trace, state, expectations, active, publications):
             field: source[field] for field in ('data', 'generation')
         }
         if root not in publications:
+            demanded = {'stacked': 12, 'map': 200}.get(key[2])
             publications[root] = {
                 'event': 'content-publication',
                 't_ms': state['t_ms'] + 0.2,
@@ -62,14 +63,15 @@ def activate(trace, state, expectations, active, publications):
                 'kind': spec['kind'],
                 'mode': spec['mode'],
                 'unit': spec['unit'],
-                'count': 0 if spec['mode'] == 'empty' else 2,
+                'count': demanded or (0 if spec['mode'] == 'empty' else 2),
                 'digest': hashlib.sha256(root.encode()).hexdigest(),
                 'reason': spec.get('reason', ''),
                 'thread': 'gui',
-                'loaded': 4000,
-                'covered': 4000,
-                'failed': 0,
             }
+            if demanded:
+                publications[root].update(
+                    demanded=demanded, loaded=demanded, covered=demanded, failed=0
+                )
             trace.append(publications[root])
 
 
@@ -121,9 +123,11 @@ def populate_frame(trace, state, target, inventory, expectations, active, public
             'loading': 0,
             'pending': 0,
             'visual_count': 1,
-            'loaded': 4000,
-            'covered': 4000,
-            'failed': 0,
+            **{
+                field: published[field]
+                for field in ('demanded', 'loaded', 'covered', 'failed')
+                if field in published
+            },
             'witness': 'native-render-consumer',
         })
     publication = next(
