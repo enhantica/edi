@@ -10,6 +10,7 @@
 
 #include "edi/gsas_data.hpp"
 #include "edi/instrument_file.hpp"
+#include "instrument_text.hpp"
 
 // The records of a GSAS data file as written, before any unit or normalisation: what read_gsas_data and the FullProf
 // import share, each with its own rules on top.
@@ -56,6 +57,10 @@ GsasColumns gsas_free_columns(const GsasBankRecords& bank, bool with_sigma, cons
 // `.prm` keys them (`INS  1 ICONS`), read by the `.prm` reader. A CW profile's trns and shft are read as the sample's
 // line shifts. `path` names the project in a refusal, with the line of the text.
 InstrumentFile read_gsas_prm_text(const std::string& path, const std::string& text);
+// The GSAS constant-wavelength TCH widths, written to an instrument bank: Gaussian variances in centidegrees²,
+// Lorentzian X (1/cos θ), Y (tan θ) and Z in centidegrees, and the two FCJ apertures. Jana writes the same terms.
+void cw_widths(instrument_text::Bank& bank, double u, double v, double w, double x, double y, double z, double s_l,
+               double h_l, bool z_given);
 
 }  // namespace edi::detail
 

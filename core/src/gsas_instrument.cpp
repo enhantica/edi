@@ -57,10 +57,13 @@ void tof_lines(Bank& bank, const std::string& peak_type) {
     bank.line("_peak_profile.function " + peak_type);
 }
 
+}  // namespace
+
+namespace detail {
 // A TCH bank: Gaussian variances (centidegrees²), Lorentzian X (1/cos θ) and Y (tan θ) and Z (centidegrees), the two
 // FCJ apertures.
 // A Z the file does not give is held at zero, never counted as given (`z_given`).
-void cw_widths(Bank& bank, double u, double v, double w, double x, double y, double z, double s_l, double h_l,
+void cw_widths(instrument_text::Bank& bank, double u, double v, double w, double x, double y, double z, double s_l, double h_l,
                bool z_given) {
     const bool fcj = s_l != 0. || h_l != 0.;
     bank.line(std::string("_peak_profile.function ") + (fcj ? "cwl_tch_pseudo_voigt_fcj" : "cwl_tch_pseudo_voigt"));
@@ -77,6 +80,10 @@ void cw_widths(Bank& bank, double u, double v, double w, double x, double y, dou
         bank.item("_instrument_profile.asym_fcj_dl", h_l);
     }
 }
+}  // namespace detail
+
+namespace {
+using detail::cw_widths;
 
 // ---- GSAS-II `.instprm` -----------------------------------------------------------------------------------------
 

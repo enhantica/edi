@@ -427,6 +427,8 @@ SideBarGroup {
             return qsTr("Import a GSAS project from its .EXP file and the data files beside it");
         case "maud":
             return qsTr("Import a MAUD analysis from its .par file, saved with its data");
+        case "jana":
+            return qsTr("Import a Jana2006 or Jana2020 powder job from its .m50, .m40 and .m41 files and the .m90 beside them");
         case "topas":
             return qsTr("Import a TOPAS refinement from its .inp file and the pattern file beside it");
         default:

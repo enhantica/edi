@@ -3,7 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-12
 - **Implementation:** 🟡 GSAS `.EXP` in `core/src/gsas_exp_project.cpp`, MAUD `.par` in `core/src/maud_project.cpp`, TOPAS
-  `.inp` in `core/src/topas_project.cpp`; Jana2020 to follow
+  `.inp` in `core/src/topas_project.cpp`, Jana in `core/src/jana_project.cpp` (its
+  polarisation, background and scale are open, item 7)
 - **Priority:** High
 - **Forward constraint (binding on new features):** each importer goes through ADR-0098's shared steps and reads what
   edi already reads with the reader that reads it: instrument records with the instrument file readers (ADR-0129), data
@@ -123,6 +124,35 @@ section 5.2. No edi code read TOPAS's language, so it has its own small reader.
 8. **Background and range.** `bkg` is a Chebyshev series. The Reference does not state its range, so it is taken over the
    fitted range, `start_X` to `finish_X` or the data's. Outside that range, and `exclude` regions, become excluded
    regions.
+
+### Jana2006 and Jana2020 jobs
+
+A job is four files with one stem; opening the `.m50`, `.m40` or `.m41` finds the others beside it. The record layouts
+follow GSAS-II's Jana phase reader (the `.m50` cell, symmetry and atom types, the `.m40` atom columns) and the files Jana
+writes. The meanings come from the Jana2006 Cookbook and M. Dušek's Jana powder notes (*Le Bail and Rietveld
+refinement*, Uberlândia).
+
+1. **Versions.** `Version Jana2006` and `Version Jana2020`. A job without the line (Jana2000, B and β units) is
+   refused. Modulated, composite, magnetic, multiphase and Le Bail (`dolebail`) jobs are refused, and so are molecules,
+   ADP orders above 2 and atoms with modulation, anharmonic or multipole lines.
+2. **Structure.** The `.m50` symbol resolves as MAUD's and must have the number written after it. Each `.m40` atom
+   has a type from the `.m50` list, x y z, `ai` and Uiso or six Uij in Å². `ai` is the occupancy reduced by the site's
+   multiplicity (the Cookbook halves it on a mirror plane), so the occupancy is `ai` times the general over the site
+   multiplicity. The refine keys (a 1 refines) sit from column 61 of the atom line, or ahead of the ADP keys on the next
+   line. The `.m41` cell, with its keys, replaces the `.m50` one.
+3. **Profile.** Pseudo-Voigt (`proffun 3`), with GU GV GW as Gaussian variances in 0.0001 deg² and LX (1/cos θ) and LY
+   (tan θ) in 0.01 deg: GSAS's terms, converted by the GSAS `.prm` reader's step. P, LXe, LYe, asymmetry, anisotropic
+   strain, roughness and the focusing corrections are refused when not zero.
+4. **Corrections.** `shift` is the zero in 0.01 deg, added to the calculated position as edi's zero is. `sycos` and
+   `sysin` have no unit in the notes and are refused when not zero.
+5. **Data and radiation.** The `.m90` points are 2θ, I and σ; a point with no σ is one Jana does not use and is left
+   out. X-rays (`radtype 1`), with `kalpha1`, `kalpha2` and their ratio `kalphar`.
+6. **Restrictions.** `restric` code 2 keeps the ADPs equal and the `ai` sum fixed (the Cookbook's split atom); it
+   becomes the shared step of GSAS's item 10. Other codes, `equation`, `keep` and `fixed` are refused.
+7. **Not yet read.** No source reached defines the `lpfactor` codes, the monochromator's perfectness (`perfmono`)
+   in the polarisation factor, the background type codes and their scaling, or how Jana's scale enters the intensity.
+   A job with `lpfactor` or a background function is refused until one does; the scale is taken as written, with a
+   warning to refine it.
 
 ## What EasyDiffraction does not have
 

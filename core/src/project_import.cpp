@@ -26,6 +26,7 @@
 #include "edi/fullprof.hpp"
 #include "fullprof_project_io.hpp"
 #include "gsas_project.hpp"
+#include "jana_project.hpp"
 #include "maud_objects.hpp"
 #include "topas_project.hpp"
 
@@ -61,6 +62,9 @@ std::vector<ProjectImporter>& importers() {
          }},
         {"TOPAS", {".inp"}, [](const std::string& path, const WarningSink& on_warning) {
              return detail::import_topas_project(path, on_warning);
+         }},
+        {"Jana", {".m50", ".m40", ".m41"}, [](const std::string& path, const WarningSink& on_warning) {
+             return detail::import_jana_project(path, on_warning);
          }},
         {"GSAS-II", {".gpx", ".gsas.json"}, [](const std::string& path, const WarningSink& on_warning) {
              return load_gsas_project(path, on_warning);
