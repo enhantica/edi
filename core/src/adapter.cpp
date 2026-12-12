@@ -8990,6 +8990,14 @@ void recover_project_writes(const std::string& root) {
     crysta::output::recover_project_writes(std::filesystem::path(root));
 }
 
+void settle_project(const std::string& root) {
+    const std::filesystem::path folder(root);
+    const crysta::output::ProjectLock lock{folder};
+    crysta::output::recover_project_writes(folder);
+    std::error_code error;
+    if (std::filesystem::is_directory(folder / "analysis", error)) crysta::recover_publication(folder / "analysis");
+}
+
 bool write_staged_scan_file(const Project& model, const std::filesystem::path& path,
                             const std::string& text, SavedScanFile kind) {
     const auto& saved = model.link()->saved_scan_names;

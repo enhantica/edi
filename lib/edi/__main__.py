@@ -1377,6 +1377,10 @@ def run_calc(args: argparse.Namespace) -> int:
     # experiment's data.intensity_calc), never computed alongside, so the record and the
     # written series can only describe what the facade actually did.
     started = time.perf_counter()
+    # A write a stop left part way is settled first, as the load settles it, so the state taken below
+    # is the one the load reads.
+    if not args.dry:
+        _native._settle_project(_project_folder(args.project))
     # The source as calc first saw it, before the load: whatever calc saves is built from it.
     state = () if args.dry else _source_state(args.project)
     texts = {} if args.dry else _document_texts(state)

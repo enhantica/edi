@@ -490,6 +490,15 @@ bool Session::openProject(const QUrl& location) {
     const auto binding=replacement_generation_;
     QString source;
     if (location.isLocalFile()) {
+        // A save stopped between its two moves left the folder absent with the project beside it: it comes back
+        // before the folder is looked at (ADR-0137). One that cannot be settled is refused by the load, which says why.
+        const QString path = QDir::cleanPath(location.toLocalFile());
+        if (!QFileInfo::exists(path) && !QFileInfo(path).isSymLink()) {
+            try {
+                edi::recover_project_writes(path.toStdString());
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the load refuses it with its reason
+            }
+        }
         const QFileInfo given(QDir::cleanPath(location.toLocalFile()));
         source = given.isFile() && given.fileName() == QStringLiteral("project.edi")
             ? QFileInfo(given.absolutePath()).canonicalFilePath() : given.canonicalFilePath();
@@ -2818,6 +2827,15 @@ bool Session::projectDirectoryExists(const QString& path) const {
     try {
         const QFileInfo location(path);
         const auto source = path.toStdString();
+        if (!path.isEmpty() && !location.exists() && !location.isSymLink()) {
+            // A save stopped between its two moves leaves the folder absent and the project in its holder beside it
+            // (ADR-0137), where opening it puts it back.
+            const QString name = QFileInfo(QDir::cleanPath(path)).fileName();
+            return !name.isEmpty() && !location.absoluteDir()
+                                           .entryList({QLatin1Char('.') + name + QStringLiteral(".crysta-save-*")},
+                                                      QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot)
+                                           .isEmpty();
+        }
         return !path.isEmpty() && (location.isDir() || edi::is_project_archive(source) ||
                                    (location.isFile() && edi::is_imported_project_path(source)));
     } catch (...) {
