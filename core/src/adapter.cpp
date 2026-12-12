@@ -8931,8 +8931,60 @@ void remember_saved_scan_names(Project& model) {
 
 void replace_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
                            const std::vector<std::string>& based_on,
-                           const std::function<std::string(std::size_t, const std::string&)>& rebase) {
-    crysta::output::replace_files(root, files, based_on, rebase);
+                           const std::function<std::string(std::size_t, const std::string&)>& rebase,
+                           const std::function<void()>& check) {
+    crysta::output::replace_files(root, files, based_on, rebase, check);
+}
+
+std::shared_ptr<void> lock_project(const std::string& root) {
+    return std::make_shared<crysta::output::ProjectLock>(std::filesystem::path(root));
+}
+
+std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots) {
+    std::vector<std::string> keys;
+    std::vector<std::filesystem::path> ordered;
+    for (const std::string& root : roots) {
+        if (root.empty()) continue;
+        const std::string key = crysta::output::ProjectLock::key(root);
+        if (std::find(keys.begin(), keys.end(), key) != keys.end()) continue;
+        keys.push_back(key);
+        ordered.emplace_back(root);
+    }
+    std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {
+        return crysta::output::ProjectLock::key(a) < crysta::output::ProjectLock::key(b);
+    });
+    auto held = std::make_shared<std::vector<std::unique_ptr<crysta::output::ProjectLock>>>();
+    held->reserve(ordered.size());
+    for (const auto& root : ordered) held->push_back(std::make_unique<crysta::output::ProjectLock>(root));
+    return held;
+}
+
+void publish_folder(const std::string& staged, const std::string& root,
+                    const std::function<void(const std::string&)>& check_previous) {
+    crysta::output::FolderSwap swap{std::filesystem::path(root)};
+    swap.adopt(std::filesystem::path(staged));
+    swap.publish([&check_previous](const std::filesystem::path& previous) {
+        if (check_previous) check_previous(previous.string());
+    });
+}
+
+void change_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
+                          const std::vector<std::string>& removed) {
+    crysta::output::change_files(root, files, removed);
+}
+
+std::shared_ptr<void> set_project_aside(const std::string& root) {
+    auto swap = std::make_shared<crysta::output::FolderSwap>(std::filesystem::path(root));
+    swap->set_aside();
+    return swap;
+}
+
+void finish_project_aside(const std::shared_ptr<void>& aside) {
+    if (aside) static_cast<crysta::output::FolderSwap*>(aside.get())->finish();
+}
+
+void recover_project_writes(const std::string& root) {
+    crysta::output::recover_project_writes(std::filesystem::path(root));
 }
 
 bool write_staged_scan_file(const Project& model, const std::filesystem::path& path,
@@ -8943,6 +8995,14 @@ bool write_staged_scan_file(const Project& model, const std::filesystem::path& p
             path, crysta::canonical_saved_scan_csv(*saved->native, kind == SavedScanFile::BankResults, text));
     }
     return crysta::output::write_temporary_file(path, text);
+}
+
+std::string scan_file_text(const Project& model, const std::string& text, SavedScanFile kind) {
+    const auto& saved = model.link()->saved_scan_names;
+    if (saved && kind != SavedScanFile::Other) {
+        return crysta::canonical_saved_scan_csv(*saved->native, kind == SavedScanFile::BankResults, text);
+    }
+    return text;
 }
 
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,

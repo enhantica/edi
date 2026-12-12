@@ -4,17 +4,27 @@ import errno
 import re
 import shutil
 import signal
+import sys
 from pathlib import Path
 
 import edi
 import pytest
 from edi import __main__ as cli
 
+from tests.fixtures.project_output import command_publication
+from tests.fixtures.project_output.command_publication import (
+    invoke,
+    python_calc,
+    refuse_second_calc_document,
+)
+from tests.fixtures.read_access import deny_windows_replacement
 from tests.system.py.test_calc_output_snapshot import (
     BANK,
     CELL,
     GRID,
+    OBSERVED,
     _cell_a,  # noqa: PLC2701
+    _link_measurements,  # noqa: PLC2701
     _powder,  # noqa: PLC2701
     _series,  # noqa: PLC2701
     _snapshot,  # noqa: PLC2701
@@ -27,6 +37,7 @@ from tests.system.py.test_command_publication import (
     magnetic_command,
 )
 
+command_fault = command_publication.command_fault
 PUBLICATION_ERROR = 'test publication refused'
 
 
@@ -184,7 +195,7 @@ def test_calc_copy_keeps_the_inputs_used_for_its_series(tmp_path, monkeypatch, c
 
 
 @pytest.mark.parametrize('linked', [False, True], ids=['ordinary', 'linked'])
-def test_refused_python_calc_preserves_the_whole_project(tmp_path, monkeypatch, capsys, linked):
+def test_refused_python_calc_preserves_the_whole_project(tmp_path, command_fault, linked):
     source = _powder(tmp_path / 'source', banks=('east', 'west'))
     control = shutil.copytree(source, tmp_path / 'control')
     external = tmp_path / 'shared'
@@ -196,28 +207,145 @@ def test_refused_python_calc_preserves_the_whole_project(tmp_path, monkeypatch, 
     backup = (external if linked else source / 'experiments') / 'east.edi.old'
     backup.write_bytes(b'Another calculation still owns this recovery copy\n')
     before, external_before = _snapshot(source), _snapshot(external)
-    assert cli.main(['calc', str(control)]) == 0 and all(
+    result = invoke(python_calc(control))
+    assert result.returncode == 0 and all(
         _series(control / f'experiments/{name}.edi') == [(i, x, 5) for i, x in enumerate(GRID, 1)]
         for name in ('east', 'west')
     ), 'The authored powder control must calculate both documents'
-    capsys.readouterr()
-    replace = Path.replace
-    refused = []
-
-    def reject_second(path, destination):
-        destination = Path(destination)
-        if destination == source / 'experiments/west.edi' and not refused:
-            refused.append(path)
-            raise PermissionError(errno.EACCES, PUBLICATION_ERROR, str(destination))
-        return replace(path, destination)
-
-    monkeypatch.setattr(Path, 'replace', reject_second)
-    code = cli.main(['calc', str(source), '--report', 'machine'])
-    report = capsys.readouterr()
-    assert refused, 'The second experiment update must reach its filesystem refusal'
-    assert code != 0 and machine_records(report.out) == ['error'], (
+    result = refuse_second_calc_document(source, command_fault, tmp_path / 'receipt')
+    assert result.returncode != 0 and machine_records(result.stdout) == ['error'], (
         'A refused batch must produce exactly one failed terminal record'
     )
     assert (_snapshot(source), _snapshot(external)) == (before, external_before), (
         'The failed batch must restore all files and links and preserve rival drafts and backups'
     )
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='Requires Windows handle sharing')
+def test_windows_calc_rolls_back_after_refused_second_document(tmp_path):
+    source = _powder(tmp_path / 'source', banks=('east', 'west'))
+    control = shutil.copytree(source, tmp_path / 'control')
+    result = invoke(python_calc(control))
+    assert result.returncode == 0 and all(
+        _series(control / f'experiments/{name}.edi') == [(i, x, 5) for i, x in enumerate(GRID, 1)]
+        for name in ('east', 'west')
+    ), 'The unheld Windows control must publish both experiment series'
+    before = _snapshot(source)
+    held = source / 'experiments/west.edi'
+    with deny_windows_replacement(held):
+        assert held.read_bytes() == before[Path('experiments')][Path('west.edi')], (
+            'The held document must remain readable so calc reaches publication'
+        )
+        with pytest.raises(OSError, match=r'west[.]edi'):
+            held.replace(held.with_suffix('.probe'))
+        result = invoke(python_calc(source))
+    assert result.returncode != 0 and machine_records(result.stdout) == ['error'], (
+        'The held document must cause one terminal publication error'
+    )
+    assert held.name in result.stderr, 'The publication error must identify the held document'
+    assert _snapshot(source) == before, (
+        'Windows sharing refusal must leave both documents byte intact and remove private drafts'
+    )
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='Requires Windows handle sharing')
+def test_windows_retries_recovery_of_linked_project_after_held_destination(tmp_path):
+    source = _powder(tmp_path / 'source', banks=('east', 'west'))
+    folder = source / 'experiments'
+    external = folder.rename(tmp_path / 'shared-experiments')
+    _symlink(external, folder)
+    link_target = folder.readlink()
+    held = source / 'analysis/beam-monitor.txt'
+    held.parent.mkdir(exist_ok=True)
+    held.write_bytes(b'earlier monitor counts: 28 31 27\n')
+    before, linked_before = _snapshot(source), _snapshot(external)
+
+    # A stopped file-set publication reached its linked folder and replaced a regular member.
+    folder.unlink()
+    shutil.copytree(external, folder)
+    east = folder / 'east.edi'
+    east.write_bytes(east.read_bytes() + b'\n# half-published experiment\n')
+    run = source / '.crysta-write-held-recovery'
+    run.mkdir()
+    recovery = held.rename(run / 'old-1')
+    later = b'uncommitted monitor counts: 91 97 93\n'
+    held.write_bytes(later)
+    (run / 'journal').write_bytes(
+        (
+            'prepared\nfile\t0\t1\texperiments/east.edi\n'
+            'file\t1\t1\tanalysis/beam-monitor.txt\n'
+            f'link\texperiments\t{link_target}\n'
+        ).encode()
+    )
+    with deny_windows_replacement(held):
+        with pytest.raises(OSError, match=r'beam-monitor[.]txt'):
+            held.replace(held.with_suffix('.probe'))
+        with pytest.raises((OSError, RuntimeError, ValueError)) as error:
+            edi.Project.load(source)
+        assert held.name in str(error.value) and run.name in str(error.value), (
+            'A held restoration must name its refused destination and retained earlier copy'
+        )
+        assert (
+            held.read_bytes() == later
+            and recovery.read_bytes() == before[Path('analysis')][Path(held.name)]
+        ), 'The held destination stays complete and the earlier contents stay available for retry'
+        assert folder.is_symlink() and _snapshot(external) == linked_before, (
+            'The first recovery must restore the link and preserve its external target'
+        )
+    project = edi.Project.load(source)
+    assert project.experiments.names == ['east', 'west'] and _snapshot(source) == before, (
+        'A load after release must restore the earlier project and clear the journal'
+    )
+
+
+@pytest.mark.parametrize('external', [True, False], ids=['external-grid-copy', 'cif-in-place'])
+def test_calc_detects_a_changed_input_after_load(tmp_path, monkeypatch, capsys, external):
+    source = _powder(tmp_path / 'source')
+    output = tmp_path / 'copy'
+    args = ['calc', str(source), '--report', 'machine']
+    if external:
+        field = tmp_path / 'measurements' / 'east.xye'
+        _link_measurements(source, field)
+        grid = tuple(value + 200 for value in GRID)
+        revision = ''.join(f'{x} {y} 1\n' for x, y in zip(grid, OBSERVED, strict=True))
+        background = 5
+        args += ['--output', str(output)]
+    else:
+        member = source / BANK
+        field = member.rename(member.with_suffix('.cif'))
+        grid = GRID
+        background = 11
+        revision = field.read_text().replace('c0 0 5', 'c0 0 11')
+    original = field.read_text()
+    assert original != revision, 'The two fixture generations must carry different authored inputs'
+    load = edi.Project.load
+    mutations = []
+
+    def edit_after_load(path):
+        project = load(path)
+        if Path(path) == source and not mutations:
+            field.write_text(revision)
+            mutations.append(_snapshot(source))
+        return project
+
+    monkeypatch.setattr(edi.Project, 'load', edit_after_load)
+    status = cli.main(args)
+    report = capsys.readouterr()
+    assert len(mutations) == 1, 'Calc must load the original project before the authored edit'
+    if status:
+        assert field.read_text() == revision and _snapshot(source) == mutations[0], (
+            'A refused calc must preserve the later authored edit without publishing series'
+        )
+        assert machine_records(report.out) == ['error'] and not output.exists(), (
+            'The refused calculation must leave one terminal error and no output copy'
+        )
+    else:
+        series_path = output / BANK if external else field
+        expected = [(i, x, background) for i, x in enumerate(grid, 1)]
+        assert _series(series_path) == expected, (
+            'Successful publication must use the observation grid and background it saves'
+        )
+        if external:
+            assert _snapshot(source) == mutations[0] and field.read_text() == revision, (
+                'A calc copy must preserve the edited observation and original project'
+            )

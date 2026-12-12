@@ -2,53 +2,45 @@
 
 import csv
 import importlib
+import json
 import os
 import re
 import select
+import shlex
 import shutil
 import subprocess
 import sys
+import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import edi
 import pytest
 
 from conftest import corpus_case_dir, crysta_reference_prefix
+from tests.fixtures.project_output import command_publication
+from tests.fixtures.project_output.command_publication import (
+    invoke,
+    project_lock_file,
+    python_calc,
+)
 from tests.system.py.test_calc_output_snapshot import (
+    BANK,
+    CELL,
+    GRID,
+    OBSERVED,
+    _link_measurements,  # noqa: PLC2701
     _powder,  # noqa: PLC2701
+    _series,  # noqa: PLC2701
     _snapshot,  # noqa: PLC2701
     _symlink,  # noqa: PLC2701
 )
 from tests.system.py.test_command_publication import fit_source, machine_records, magnetic_command
 
-ROOT = Path(__file__).resolve().parents[3]
+command_fault = command_publication.command_fault
 pytestmark = pytest.mark.skipif(
     os.name == 'nt', reason='The deterministic native rename observer uses POSIX library loading'
 )
-
-
-@pytest.fixture(scope='module')
-def command_fault(tmp_path_factory):
-    directory = tmp_path_factory.mktemp('command-publication')
-    library = directory / ('publication.dylib' if sys.platform == 'darwin' else 'publication.so')
-    cc = shutil.which('cc') or shutil.which('x86_64-conda-linux-gnu-cc')
-    assert cc, 'The pinned toolchain must have a C compiler for the native rename witness'
-    subprocess.run(
-        [
-            cc,
-            '-shared',
-            '-fPIC',
-            str(ROOT / 'tests/fixtures/project_output/command_publication.c'),
-            '-o',
-            str(library),
-            *([] if sys.platform == 'darwin' else ['-ldl']),
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=20,
-    )
-    return {'DYLD_INSERT_LIBRARIES' if sys.platform == 'darwin' else 'LD_PRELOAD': str(library)}
 
 
 def native_cli():
@@ -61,17 +53,6 @@ def native_cli():
 
 def installed_fit_command(source, output):
     return [native_cli(), 'fit', source, '--output', output, '--report', 'machine', '--threads', 1]
-
-
-def invoke(args, **environment):
-    return subprocess.run(
-        list(map(str, args)),
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=20,
-        env={**os.environ, 'OMP_NUM_THREADS': '1', **environment},
-    )
 
 
 @pytest.mark.parametrize('source_name', ['source', 'shared.edi-save-previous'])
@@ -164,7 +145,7 @@ def powder_for_both_engines(root, banks):
 
 def calc_command(writer, source):
     if writer == 'edi':
-        return [sys.executable, '-m', 'edi', 'calc', source, '--report', 'machine']
+        return python_calc(source)
     return [engine_cli(), source, 'calc', '--verbosity', 'compact']
 
 
@@ -177,19 +158,46 @@ def finish(process):
         raise
 
 
-def overlap_at_move(first, second, path, command_fault, receipts):
+def assert_project_lock_held(project):
+    import fcntl  # noqa: PLC0415 - Windows has no POSIX flock
+
+    path = project_lock_file(project)
+    assert path.is_file(), f'The native publisher must open the lock file for {project}'
+    with path.open('rb') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+    pytest.fail(f'The publisher must hold the project lock while placing files in {project}')
+
+
+def receive_token(fd, expected):
+    readable, _, _ = select.select([fd], [], [], 10)
+    return bool(readable) and os.read(fd, 1) in expected
+
+
+def overlap_at_move(first, second, path, command_fault, receipts, *, project=None):
     ready, ready_write = os.pipe()
     resume, resume_write = os.pipe()
-    env = {**os.environ, 'OMP_NUM_THREADS': '1', **command_fault}
-    trace = {'EDI_COMMAND_PUBLICATION_TRACE': str(path.parent)}
+    env = {
+        **os.environ,
+        'OMP_NUM_THREADS': '1',
+        'EDI_COMMAND_PUBLICATION_TRACE': str(path.parent),
+        **command_fault,
+    }
     first_env = {
         **env,
-        **trace,
         'EDI_COMMAND_PUBLICATION_RECEIPT': str(receipts[0]),
         'EDI_COMMAND_PUBLICATION_PAUSE_AT': str(path),
         'EDI_COMMAND_PUBLICATION_READY_FD': str(ready_write),
         'EDI_COMMAND_PUBLICATION_RESUME_FD': str(resume),
     }
+    second_env = {**env, 'EDI_COMMAND_PUBLICATION_RECEIPT': str(receipts[1])}
+    if project is not None:
+        second_env.update(
+            EDI_COMMAND_PUBLICATION_CONTENDER_LOCK=str(project_lock_file(project)),
+            EDI_COMMAND_PUBLICATION_CONTENDER_FD=str(ready_write),
+        )
     with subprocess.Popen(
         list(map(str, first)),
         stdout=subprocess.PIPE,
@@ -198,33 +206,46 @@ def overlap_at_move(first, second, path, command_fault, receipts):
         env=first_env,
         pass_fds=(ready_write, resume),
     ) as parked:
-        os.close(ready_write)
         os.close(resume)
         try:
-            readable, _, _ = select.select([ready], [], [], 5)
-            assert readable and os.read(ready, 1) == b'w', (
+            assert receive_token(ready, b'w'), (
                 'The first command must reach its public placement with a complete draft'
             )
+            if project is not None:
+                assert_project_lock_held(project)
             contender = subprocess.Popen(
                 list(map(str, second)),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
-                env={**env, **trace, 'EDI_COMMAND_PUBLICATION_RECEIPT': str(receipts[1])},
+                env=second_env,
+                pass_fds=(ready_write,) if project is not None else (),
             )
+            contention_seen = project is None or receive_token(ready, b'c')
         finally:
             os.close(ready)
+            os.close(ready_write)
             os.close(resume_write)
         with contender:
             out, err = finish(contender)
+        assert contention_seen, (
+            'The contender must request the project lock while the first calc is parked'
+        )
         first_out, first_err = finish(parked)
     assert parked.returncode == 0, f'The first command must finish its publication: {first_err}'
-    if contender.returncode != 0:
+    if project is not None:
+        assert contender.returncode == 0, (
+            f'The contending calc must publish on its first try: {err}'
+        )
+    elif contender.returncode != 0:
         assert re.search(r'busy|locked|another (?:run|writer)', err, re.IGNORECASE), (
             f'A competing command may refuse only with an explicit ownership diagnostic: {err}'
         )
         retry = invoke(
-            second, **command_fault, **trace, EDI_COMMAND_PUBLICATION_RECEIPT=str(receipts[1])
+            second,
+            **command_fault,
+            EDI_COMMAND_PUBLICATION_TRACE=str(path.parent),
+            EDI_COMMAND_PUBLICATION_RECEIPT=str(receipts[1]),
         )
         assert retry.returncode == 0, (
             f'The second command must publish after release: {retry.stderr}'
@@ -261,25 +282,449 @@ def test_in_place_calc_draft_paths_belong_to_one_run(
         public_paths.remove(west)
     receipts = [tmp_path / f'moves-{index}' for index in range(2)]
     records = overlap_at_move(
-        calc_command(first, source), calc_command(second, source), east, command_fault, receipts
+        calc_command(first, source),
+        calc_command(second, source),
+        east,
+        command_fault,
+        receipts,
+        project=source,
     )
     assert all(machine_records(record) == ['calc'] for record in records), (
         'Each run must report exactly one calculation after publication'
+    )
+    expected_points = f'n_points={2 * len(GRID)}'
+    assert all(expected_points in record.splitlines() for record in records), (
+        f'Both commands must report the complete project ({expected_points}): {records}'
     )
     first_drafts, second_drafts = [draft_paths(receipt, public_paths) for receipt in receipts]
     assert first_drafts.isdisjoint(second_drafts), (
         'Overlapping calculations must publish from independently owned drafts'
     )
     reopened = edi.Project.load(source)
-    assert set(reopened.experiments) == {'east', 'west'}, (
-        'The completed publication must retain both authored banks'
+    expected_experiments = ['east'] if grouped else ['east', 'west']
+    assert reopened.experiments.names == expected_experiments, (
+        'The completed publication must preserve the authored experiment grouping'
     )
-    series_count = sum(
-        path.read_text().count('_data_calc.intensity_calc\n') for path in public_paths
+    if grouped:
+        assert [dataset.name for dataset in reopened.experiments['east'].datasets] == [
+            'east',
+            'west',
+        ], 'The grouped experiment must retain both authored datasets'
+    series_per_block = {}
+    for path in sorted(public_paths):
+        for block in re.split(r'^data_', path.read_text(), flags=re.MULTILINE)[1:]:
+            name, _, body = block.partition('\n')
+            series_per_block.setdefault(name, []).append(body.count('_data_calc.intensity_calc\n'))
+    assert series_per_block == {'east': [1], 'west': [1]}, (
+        'Each authored block must contain exactly one calculated series'
     )
-    assert series_count == 2, (
-        'The completed publication must contain a series for each authored bank'
+
+
+@contextmanager
+def park_before_move(arguments, destination, command_fault, **witness):
+    ready, ready_write = os.pipe()
+    resume, resume_write = os.pipe()
+    environment = {
+        **os.environ,
+        'OMP_NUM_THREADS': '1',
+        **command_fault,
+        **witness,
+        'EDI_COMMAND_PUBLICATION_PAUSE_AT': str(destination),
+        'EDI_COMMAND_PUBLICATION_READY_FD': str(ready_write),
+        'EDI_COMMAND_PUBLICATION_RESUME_FD': str(resume),
+    }
+    with (
+        os.fdopen(ready, 'rb') as signal,
+        os.fdopen(ready_write, 'wb') as signal_child,
+        os.fdopen(resume, 'rb') as release_child,
+        os.fdopen(resume_write, 'wb') as release,
+        subprocess.Popen(
+            list(map(str, arguments)),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=environment,
+            pass_fds=(signal_child.fileno(), release_child.fileno()),
+        ) as process,
+    ):
+        try:
+            signal_child.close()
+            release_child.close()
+            assert receive_token(signal.fileno(), b'w'), (
+                f'The writer must reach native placement at {destination} before the follow-up'
+            )
+            yield process, release
+        finally:
+            release.close()
+            if process.returncode is None:
+                finish(process)
+
+
+def park_project_writer(source, writer, command_fault, *, linked=False):
+    experiments = source / 'experiments'
+    witness = {'EDI_COMMAND_PUBLICATION_PAUSE_LINK_FOLDER': str(experiments)} if linked else {}
+    return park_before_move(
+        calc_command(writer, source), experiments / 'east.edi', command_fault, **witness
     )
+
+
+@pytest.mark.parametrize('follow_up', ['retry', 'load'])
+def test_interrupted_folder_save_keeps_the_complete_earlier_project(
+    tmp_path, command_fault, follow_up
+):
+    source = powder_for_both_engines(tmp_path, ('east', 'west'))
+    monitor = source / 'analysis/beam-monitor.txt'
+    monitor.write_bytes(b'beam monitor counts: 28 31 27\n')
+    still_open = edi.Project.load(source)
+    still_open.save()
+    assert monitor.is_file(), 'An ordinary Save carries the authored beam monitor file forward'
+    before = _snapshot(source)
+    worker = Path(command_publication.__file__).with_name('save_worker.py')
+    args = [sys.executable, worker, 'edi', 'save', source]
+
+    with park_before_move(args, source, command_fault) as (writer, _):
+        assert_project_lock_held(source)
+        assert not source.exists(), 'Stop the folder Save after it moves its earlier tree aside'
+        assert any(_snapshot(path.parent) == before for path in tmp_path.rglob('project.edi')), (
+            'At the interruption the complete original project must exist beside its public path'
+        )
+        writer.kill()
+        finish(writer)
+
+    if follow_up == 'retry':
+        still_open.metadata.name = 'Saved again after interruption'
+        still_open.save()
+        project = edi.Project.load(source)
+        assert project.name == 'Saved again after interruption', (
+            'Retrying from the still-open project must commit its intended metadata change'
+        )
+        after = _snapshot(source)
+        assert {k: v for k, v in after.items() if k != Path('project.edi')} == {
+            k: v for k, v in before.items() if k != Path('project.edi')
+        }, 'Retrying Save must carry forward every earlier member outside the edited metadata'
+    else:
+        project = edi.Project.load(source)
+        assert _snapshot(source) == before, (
+            'Loading the original path after interruption must recover the earlier project bytes'
+        )
+    assert project.experiments.names == ['east', 'west'], (
+        'The recovered project must reopen with both authored experiments'
+    )
+
+
+def compete_with_writer(source, output, operation, command_fault, parked_writer):
+    ready, ready_write = os.pipe()
+    resume, resume_write = os.pipe()
+    worker = Path(command_publication.__file__).with_name('publication_reader.py')
+    args = [sys.executable, worker, operation, source, output]
+    environment = {
+        **os.environ,
+        **command_fault,
+        'EDI_COMMAND_PUBLICATION_CONTENDER_LOCK': str(project_lock_file(source)),
+        'EDI_COMMAND_PUBLICATION_CONTENDER_FD': str(ready_write),
+        'EDI_COMMAND_PUBLICATION_READY_FD': str(ready_write),
+        'EDI_COMMAND_PUBLICATION_RESUME_FD': str(resume),
+    }
+    if operation == 'save':
+        environment['EDI_COMMAND_PUBLICATION_PAUSE_FROM'] = str(source)
+    with (
+        os.fdopen(ready, 'rb') as observed,
+        os.fdopen(ready_write, 'wb') as observed_child,
+        os.fdopen(resume, 'rb') as resume_child,
+        os.fdopen(resume_write, 'wb') as resume_save,
+        subprocess.Popen(
+            list(map(str, args)),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=environment,
+            pass_fds=(observed_child.fileno(), resume_child.fileno()),
+        ) as contender,
+    ):
+        observed_child.close()
+        resume_child.close()
+        try:
+            assert receive_token(observed.fileno(), b'r'), (
+                'The competing process must be ready before starting the calc writer'
+            )
+            with parked_writer as (writer, release):
+                assert_project_lock_held(source)
+                contender.stdin.write('start\n')
+                contender.stdin.flush()
+                lock_requested = receive_token(observed.fileno(), b'c')
+                release.close()
+                _, writer_error = finish(writer)
+                resume_save.close()
+                out, err = finish(contender)
+            assert lock_requested, (
+                f'The competing {operation} must request the project lock during the move: {err}'
+            )
+            return writer.returncode, writer_error, contender.returncode, out, err
+        finally:
+            if contender.returncode is None:
+                contender.kill()
+                finish(contender)
+
+
+@pytest.mark.parametrize('operation', ['save', 'save-as', 'reopen'])
+def test_project_operations_during_calc_keep_a_complete_generation(
+    tmp_path, command_fault, operation
+):
+    source = powder_for_both_engines(tmp_path, ('east', 'west'))
+    control = invoke(calc_command('crysta', source))
+    assert control.returncode == 0, 'The fixture must have a complete earlier calculation'
+    for name in ('east', 'west'):
+        path = source / f'experiments/{name}.edi'
+        text = path.read_text()
+        assert 'c0 0 5' in text, 'The fixture must start with an authored constant background'
+        path.write_text(text.replace('c0 0 5', 'c0 0 11'))
+    monitor = Path('analysis/beam-monitor.txt')
+    monitor_bytes = b'Measured monitor counts: 28 31 27\n'
+    (source / monitor).write_bytes(monitor_bytes)
+    output = tmp_path / 'copy'
+    code, writer_error, status, result, reader_error = compete_with_writer(
+        source,
+        output,
+        operation,
+        command_fault,
+        park_project_writer(source, 'crysta', command_fault),
+    )
+    assert code == 0 and status == 0, (
+        f'Calc and the competing project operation must complete: {writer_error}, {reader_error}'
+    )
+    if operation != 'save':
+        expected = [(i, x, 11) for i, x in enumerate(GRID, 1)]
+        assert all(
+            _series(source / f'experiments/{name}.edi') == expected for name in ('east', 'west')
+        ), 'A competing read or copy must leave the complete published generation in its source'
+    if operation == 'reopen':
+        assert json.loads(result) == {name: [11] * len(GRID) for name in ('east', 'west')}, (
+            'The competing reopen must see both experiments with the authored background'
+        )
+        return
+
+    saved = source if operation == 'save' else output
+    assert not list(saved.glob('.crysta-write-*')), (
+        'A concurrent save must leave the completed project free of the calc recovery data'
+    )
+    assert (saved / monitor).is_file() and (saved / monitor).read_bytes() == monitor_bytes, (
+        'A concurrent save must preserve files carried forward from the complete source'
+    )
+    project = edi.Project.load(saved)
+    assert project.experiments.names == ['east', 'west'], (
+        'A concurrent save must preserve both authored experiments'
+    )
+    if operation == 'save':
+        assert project.name == 'Saved while calc was running', (
+            'The ordinary Save must preserve its authored project change'
+        )
+    for experiment in project.experiments:
+        assert experiment.background_terms[0].coef.value == 11, (
+            'A concurrent save must preserve the authored input used for the calculation'
+        )
+
+
+@pytest.mark.parametrize('operation', ['reopen', 'reopen-file', 'report'])
+def test_public_operation_waits_through_folder_swap(tmp_path, command_fault, operation):
+    source = powder_for_both_engines(tmp_path, ('east', 'west'))
+    worker = Path(command_publication.__file__).with_name('save_worker.py')
+    args = [sys.executable, worker, 'edi', 'save', source]
+    output = source / 'reports/observed.cif'
+    parked = park_before_move(args, source, command_fault)
+    code, writer_error, status, result, reader_error = compete_with_writer(
+        source, output, operation, command_fault, parked
+    )
+    assert code == 0 and status == 0, (
+        f'Folder Save and the competing operation must complete: {writer_error}, {reader_error}'
+    )
+    if operation == 'report':
+        assert output.is_file() and 'data_' in output.read_text(), (
+            'The report must publish inside the complete replacement project'
+        )
+    else:
+        assert json.loads(result) == {name: [5] * len(GRID) for name in ('east', 'west')}, (
+            'Loading after the swap must see every authored experiment in the replacement folder'
+        )
+
+
+def test_engine_nested_fit_report_uses_the_project_lock(tmp_path, command_fault):
+    source = fit_source(tmp_path / 'source', 'lif-xray-s1')
+    reports = source / 'reports'
+    reports.mkdir(exist_ok=True)
+    output = reports / 'fitted.json'
+    args = [engine_cli(), source, 'fit', '--dry', '--out', output, '--verbosity', 'compact']
+    with park_before_move(args, output, command_fault) as (writer, release):
+        assert_project_lock_held(source)
+        release.close()
+        stdout, stderr = finish(writer)
+    assert writer.returncode == 0 and machine_records(stdout) == ['fit'], (
+        f'The native fit must finish a real nested report publication: {stderr}'
+    )
+    assert json.loads(output.read_text())['parameters'], (
+        'A completed fit report must contain its parameter records'
+    )
+
+
+@pytest.mark.parametrize('grouped', [False, True], ids=['separate-documents', 'grouped-document'])
+def test_reopen_after_interrupted_link_materialisation(tmp_path, command_fault, grouped):
+    source = powder_for_both_engines(tmp_path, ('east', 'west'))
+    folder = source / 'experiments'
+    external = tmp_path / 'linked'
+    if grouped:
+        east, west = folder / 'east.edi', folder / 'west.edi'
+        east.write_bytes(east.read_bytes() + b'\n' + west.read_bytes())
+        west.unlink()
+    folder.rename(external)
+    _symlink(external, folder)
+    before = _snapshot(external)
+    with park_project_writer(source, 'crysta', command_fault, linked=True) as (process, _):
+        process.kill()
+        finish(process)
+    try:
+        project = edi.Project.load(source)
+    except (OSError, RuntimeError, ValueError) as error:
+        pytest.fail(f'Reopening after interruption must recover the linked project: {error}')
+    expected_names = ['east'] if grouped else ['east', 'west']
+    assert project.experiments.names == expected_names, (
+        'Reopening after interruption must recover the original experiment roster'
+    )
+    assert _snapshot(external) == before and {
+        path.name: path.read_bytes() for path in folder.glob('*.edi')
+    } == {name.name: body for name, body in before.items()}, (
+        'Recovery must restore the complete original input without modifying the linked source'
+    )
+
+
+def serialized_measurement_link(tmp_path, source, *, comment):
+    initial_file = tmp_path / 'measurements' / 'east.xye'
+    _link_measurements(source, initial_file)
+    measurements = tmp_path / 'Beam measurements'
+    initial_file.parent.rename(measurements)
+    linked = measurements / initial_file.name
+    member = source / BANK
+    old_link = '../measurements/east.xye'
+    member.write_text(member.read_text().replace(old_link, "'../Beam measurements/east.xye'"))
+    saved = tmp_path / 'saved'
+    edi.Project.load(source).save_as(saved)
+    member = saved / BANK
+    text = member.read_text()
+    line = next(line for line in text.splitlines() if line.startswith('_data_source.path '))
+    assert (saved / shlex.split(line)[1]).resolve() == linked.resolve(), (
+        'A normally saved quoted path must resolve to the actual linked observation file'
+    )
+    if comment:
+        member.write_text(text.replace(line + '\n', line + ' # authored observation\n'))
+    assert tuple(edi.Project.load(saved).experiments['east'].data.axis()) == GRID, (
+        'The loader must resolve the quoted path with the actual linked grid before calc'
+    )
+    return saved, linked
+
+
+@pytest.mark.parametrize(
+    ('dependency', 'driver'),
+    [
+        *(
+            pytest.param(dep, driver, id=f'{dep}-{driver}')
+            for dep in ('external-grid', 'structure', 'quoted-grid')
+            for driver in ('edi', 'crysta')
+        ),
+        pytest.param('quoted-grid-comment', 'edi', id='quoted-grid-comment-edi'),
+    ],
+)
+def test_calc_rechecks_inputs_before_publication(tmp_path, command_fault, driver, dependency):
+    source = powder_for_both_engines(tmp_path, ('east',))
+    changed_grid = tuple(value + 200 for value in GRID)
+    expected_source = _snapshot(source)
+    if dependency != 'structure':
+        if dependency.startswith('quoted-grid'):
+            source, changed_input = serialized_measurement_link(
+                tmp_path, source, comment=dependency.endswith('comment')
+            )
+        else:
+            changed_input = tmp_path / 'measurements' / 'east.xye'
+            _link_measurements(source, changed_input)
+        expected_source = _snapshot(source)
+        after = ''.join(f'{x} {y} 1\n' for x, y in zip(changed_grid, OBSERVED, strict=True))
+    else:
+        changed_input = source / CELL
+        after = '# The structure was removed from this project after calculation.\n'
+        expected_source[CELL.parent][Path(CELL.name)] = after.encode()
+    revision = tmp_path / 'new-input'
+    revision.write_text(after)
+    if dependency == 'external-grid':
+        # A same-size edit can retain its timestamp on a coarse-grained filesystem.
+        original = changed_input.stat()
+        os.utime(revision, ns=(original.st_atime_ns, original.st_mtime_ns))
+    elif dependency.startswith('quoted-grid'):
+        original = changed_input.stat()
+        os.utime(revision, ns=(original.st_atime_ns, original.st_mtime_ns + 2_000_000_000))
+    receipt = tmp_path / 'receipt'
+    result = invoke(
+        calc_command(driver, source),
+        **command_fault,
+        EDI_COMMAND_PUBLICATION_CONTENDER_LOCK=str(project_lock_file(source)),
+        EDI_COMMAND_PUBLICATION_EDIT_INPUT=str(changed_input),
+        EDI_COMMAND_PUBLICATION_INPUT_REVISION=str(revision),
+        EDI_COMMAND_PUBLICATION_RECEIPT=str(receipt),
+    )
+    assert receipt.is_file() and receipt.read_text() == 'input replaced at publication lock\n', (
+        f'The input must change at the native project publication lock: {result.stderr}'
+    )
+    assert changed_input.read_text() == after, 'Calc must leave the later authored input intact'
+    if result.returncode:
+        assert machine_records(result.stdout) == ['error'], (
+            'Refusing a changed input must report one terminal failure'
+        )
+        assert _snapshot(source) == expected_source, (
+            'A calc refusing a changed input must keep the authored edit and publish no series'
+        )
+    else:
+        assert dependency != 'structure', (
+            'Calc must refuse publication when the structure it calculated is no longer available'
+        )
+        expected = [(i, x, 5) for i, x in enumerate(changed_grid, 1)]
+        assert _series(source / BANK) == expected, (
+            'A successful calc must publish series on the grid of the current linked measurement'
+        )
+
+
+def test_fresh_calc_copy_carries_the_input_generation_used_for_output(tmp_path, command_fault):
+    source = powder_for_both_engines(tmp_path, ('east',))
+    measurements = tmp_path / 'measurements/east.xye'
+    _link_measurements(source, measurements)
+    output = tmp_path / 'copy'
+    changed = tuple(value + 200 for value in GRID)
+    revision = tmp_path / 'new-input'
+    revision.write_text(''.join(f'{x} {y} 1\n' for x, y in zip(changed, OBSERVED, strict=True)))
+    stamp = measurements.stat()
+    os.utime(revision, ns=(stamp.st_atime_ns, stamp.st_mtime_ns + 2_000_000_000))
+    receipt = tmp_path / 'receipt'
+    before = _snapshot(source)
+    result = invoke(
+        [*python_calc(source), '--output', output],
+        **command_fault,
+        EDI_COMMAND_PUBLICATION_CONTENDER_LOCK=str(project_lock_file(source)),
+        EDI_COMMAND_PUBLICATION_EDIT_AT_LOCK='3',
+        EDI_COMMAND_PUBLICATION_EDIT_INPUT=str(measurements),
+        EDI_COMMAND_PUBLICATION_INPUT_REVISION=str(revision),
+        EDI_COMMAND_PUBLICATION_RECEIPT=str(receipt),
+    )
+    assert receipt.is_file() and receipt.read_text() == 'input replaced at publication lock\n', (
+        f'The dependency must change as the fresh copy requests its source lock: {result.stderr}'
+    )
+    assert _snapshot(source) == before and not revision.exists(), (
+        'The fresh calc must leave the later linked edit and its source project intact'
+    )
+    if result.returncode:
+        assert machine_records(result.stdout) == ['error'] and not output.exists(), (
+            'A refused fresh calc must leave no output and report one terminal error'
+        )
+    else:
+        grid = tuple(edi.Project.load(output).experiments['east'].data.axis())
+        assert grid in {GRID, changed} and _series(output / BANK) == [
+            (index, point, 5) for index, point in enumerate(grid, 1)
+        ], 'The fresh output must carry the same linked grid it used for its published series'
 
 
 @pytest.mark.parametrize('driver', ['edi', 'crysta'])
@@ -519,6 +964,92 @@ def test_archive_writers_keep_the_competing_draft_on_refusal(
     )
     assert rival.is_file() and rival.read_bytes() == rival_bytes, (
         'An archive writer must preserve the draft already owned by another run'
+    )
+
+
+def prepare_interrupted_results(analysis):
+    # The prepared result-set journal is the on-disk recovery contract in Crysta ADR-0136.
+    older = {
+        'scan-notes.csv': b'point,note\n1,Earlier complete generation\n',
+        'results-provenance.csv': b'point,source\n1,original-observation.edi\n',
+    }
+    aside = analysis / '.publish-old'
+    aside.mkdir()
+    for name, body in older.items():
+        (aside / name).write_bytes(body)
+    (analysis / 'scan-notes.csv').write_bytes(b'point,note\n1,Uncommitted generation\n')
+    journal_lines = [
+        'prepared',
+        *(f'old {name}' for name in older),
+        *(f'new {name}' for name in older),
+    ]
+    (analysis / '.publishing').write_bytes(('\n'.join(journal_lines) + '\n').encode())
+    return older
+
+
+@pytest.mark.parametrize('driver', ['edi', 'crysta'])
+@pytest.mark.parametrize('linked', [False, True], ids=['ordinary', 'linked-analysis'])
+def test_load_refuses_unsettled_results_and_recovers_on_retry(
+    tmp_path, command_fault, driver, linked
+):
+    source = powder_for_both_engines(tmp_path, ('east',))
+    analysis = source / 'analysis'
+    if linked:
+        external = analysis.rename(tmp_path / 'shared-analysis')
+        _symlink(external, analysis)
+    earlier = prepare_interrupted_results(analysis)
+    retained = analysis / '.publish-old/scan-notes.csv'
+    receipt = tmp_path / 'receipt'
+    args = [*calc_command(driver, source), '--dry']
+    denied = invoke(
+        args,
+        **command_fault,
+        EDI_COMMAND_PUBLICATION_REFUSE_RECOVERY_FROM=str(retained),
+        EDI_COMMAND_PUBLICATION_RECEIPT=str(receipt),
+    )
+    assert receipt.is_file() and receipt.read_text() == 'result restoration refused\n', (
+        'The ordinary read must reach the native restoration of an interrupted results publication'
+    )
+    assert retained.is_file() and retained.read_bytes() == earlier['scan-notes.csv'], (
+        'Refused restoration must retain the earlier result needed for a retry'
+    )
+    retry = invoke(args)
+    assert retry.returncode == 0, (
+        f'The next ordinary read must recover the results: {retry.stderr}'
+    )
+    assert all((analysis / name).read_bytes() == body for name, body in earlier.items()), (
+        'Retrying recovery must restore every member of the earlier result generation'
+    )
+    assert (not linked or analysis.is_symlink()) and not (analysis / '.publishing').exists(), (
+        'Successful recovery must settle the journal and preserve the linked analysis layout'
+    )
+    assert denied.returncode != 0 and machine_records(denied.stdout) != ['calc'], (
+        'An ordinary read must refuse while a result generation cannot be settled'
+    )
+
+
+@pytest.mark.parametrize('suffix', ['zip', 'h5'])
+def test_direct_archive_export_settles_interrupted_results(tmp_path, suffix):
+    source = powder_for_both_engines(tmp_path, ('east',))
+    project = edi.Project.load(source)
+    earlier = prepare_interrupted_results(source / 'analysis')
+    archive = tmp_path / f'results.{suffix}'
+    project.export_zip(archive)
+    members = {f'analysis/{name}' for name in earlier}
+    inspected = archive
+    if suffix == 'h5':
+        # Inspect the project unpacked by the supported reader without re-saving its model.
+        inspected = tmp_path / 'reopened.zip'
+        edi.Project.load(archive).export_zip(inspected)
+    with zipfile.ZipFile(inspected) as project_zip:
+        actual = {
+            name: project_zip.read(name) for name in members.intersection(project_zip.namelist())
+        }
+    assert actual == {f'analysis/{name}': body for name, body in earlier.items()}, (
+        'A direct archive must contain the complete earlier result generation after recovery'
+    )
+    assert not (source / 'analysis/.publishing').exists(), (
+        'Export must settle the source results before packing the project'
     )
 
 

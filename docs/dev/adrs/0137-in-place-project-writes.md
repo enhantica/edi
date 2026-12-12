@@ -2,12 +2,15 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-12
-- **Implementation:** ✅ crysta `output::replace_files` (`crysta/project_output.hpp`), called by crysta's calc, edi's
-  `replace_project_files` (core) and `edi._project_output` (Python); archive saves in `core/src/project_archive.cpp`
+- **Implementation:** ✅ crysta `output::replace_files`, `output::ProjectLock` and `output::recover_project_writes`
+  (`crysta/project_output.hpp`), called by crysta's calc, folder save, load and results publication, edi's
+  `replace_project_files`, `lock_project` and `recover_project_writes` (core), `edi._project_output` (Python) and the
+  app's Save; archive saves in `core/src/project_archive.cpp`
 - **Priority:** High
 - **Forward constraint (binding on new features):** a command that replaces files of an existing project writes them
-  as one set through `replace_files` (Python: `edi._project_output.write_project_files`). It never stages a file
-  under a fixed name of its own, and never keeps a backup where another writer could reach it.
+  as one set through `replace_files` (Python: `edi._project_output.write_project_files`), and any other writer of a
+  project folder (a save, a publication, an append) holds the project's lock for its whole change. It never stages a
+  file under a fixed name of its own, and never keeps a backup where another writer could reach it.
 
 ## Context
 
@@ -20,18 +23,33 @@ file is written, and follows crysta's results publication, which already writes 
 
 ## Decision
 
-1. **One writer at a time.** A write set holds the project's write lock from its first file to its last. The lock
-   is kept outside the project, as crysta's results publication lock is: the project folder itself on POSIX, a file
-   named by the folder's path in the user's local application data on Windows. Nothing is written into the project
-   to hold it.
+1. **One writer at a time, one lock.** Every writer of a project folder holds the project's lock for its whole change,
+   and every load holds it while it reads. The lock is a file outside the project, named by the folder's resolved
+   path, in a folder of the user's own (`/tmp/crysta-locks-<uid>` on POSIX, the local application data on Windows),
+   so it stays the same lock when a save swaps a new folder in at that path. A thread that holds it takes it again at
+   once, so a writer inside another (a save writing its report settings) does not wait on itself. Nothing is written
+   into the project to hold it. The writers, each under this lock:
+   - a write set (`replace_files`, `replace_file`, `copy_into`), an append (`append_file`) and a removal
+     (`remove_file`), so scan rows and notes too;
+   - crysta's results publication (`PublicationWriteLock`, `publish_result_files`, a scan clearing its results,
+     record retirement), whose readers (`PublicationReadLock`) hold the same lock, and whose record stages in a
+     folder of its own name;
+   - a folder save and save as (crysta `save_project`), from before it copies the source to after the new folder is
+     in place, holding the lock of the destination and of the source in one order, the source's even when it is
+     missing for a moment;
+   - the app's folder Save, from its stage to its swap, and every swap of a staged folder into place.
 2. **Private to the run.** The new texts, and the files they replace, live in a run folder of this writer's own
    (`.crysta-write-<random>`) inside the project, so they are on the same disk as their destinations and no other
    run can reach them.
 3. **All or nothing.** A journal in the run folder says the set is `prepared` while files move and `committed` once
    every file is in place. A refusal puts every file back, carrying on past a step that fails, and the message names
    any file it could not put back and the run folder that keeps its earlier contents. A link the set made a folder
-   of its own is put back as a link. The next writer, holding the lock, settles a run folder a crash left: before
-   the commit every file goes back, after it the folder only goes.
+   of its own is put back as a link: the journal records each link the set may replace, and an append or removal
+   that replaces one writes a journal of its own first. Journal paths are relative to the project, so a record that
+   reached another folder can never touch this one. The next writer or load, holding the lock, settles a run folder
+   a crash left: before the commit every file goes back and every link is a link again, after it the folder only
+   goes. Anything it cannot put back, or a record it cannot read, keeps the run folder and refuses, so nothing reads
+   or writes over half a write.
 4. **What it saves is what it calculated.** Calc reads the project's documents before it loads the project and
    builds each new text from those bytes; another file that changes during the load refuses the run. When it
    writes, the set compares each document with the bytes it was built from (`based_on`). A document that changed
@@ -39,9 +57,34 @@ file is written, and follows crysta's results publication, which already writes 
    change was all in the calculated series this calc rewrites, as when two calcs overlap. Any other change refuses,
    so one run's results never land on a document another writer has edited. A fresh `--output` copy compares the
    source as both of its reads saw it, following linked folders. A writer's run folder is never counted as a change.
-5. **One file is a set of one.** `replace_file` writes through the same set, so every writer of project files,
-   Save included, takes the lock and uses private names.
-6. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
+   At publication, under the lock and before anything moves, calc checks again that every other file of the project
+   is still as it first saw it, so no series is published for a different or older authored input; a change refuses
+   and the user runs calc again.
+5. **A set may take files away.** `change_files` replaces some files and removes others in one journalled set.
+   The app's scan Reset fits removes the result files and writes their copies into a set-aside folder in one set,
+   and its Undo writes the wanted files and removes the others and those copies in one set, so a stop leaves the
+   results before or after, never a mix; the run record's swap and its restore are sets too. A results
+   publication journal that is there but cannot be read refuses the load or archive, as a missing one does not.
+6. **One file is a set of one.** `replace_file` writes through the same set, so every writer of project files takes
+   the lock and uses private names.
+7. **Saves carry no writer's record.** A save settles what a stopped writer left in the source before it copies it,
+   and leaves out of the new tree any write set's run folder, publication journal or record staging folder, so a
+   record never reaches a project it was not written in. Load, Save As and reopen all settle first, so none of them
+   reads an unfinished write.
+8. **A folder swap keeps the earlier project under a journal.** A save that puts a whole new folder at a project's
+   path (crysta `save_project`, the app's Save over an existing folder) builds it in a holder of its own beside the
+   project (`.<name>.crysta-save-<random>`) whose journal names the project and says `staging`, then `swapping`.
+   The swap moves the earlier folder into the holder and the new one to the path; until the new one is in place
+   the earlier one stays in the holder. The next lock holder (a load, a save, a calc) settles holders first, the
+   path empty included: when the journal says `swapping` and the path is empty, the earlier folder goes back; when
+   the new folder is in place, or nothing was swapped, the holder goes. A holder is removed only when its journal
+   names this project, never by its name alone, and one it cannot settle is kept and named. Every command looks
+   at a project folder, whether it exists included, only under its lock, after settling: every Save, Save As,
+   Create over a folder and command `--output` settles its destination before it decides the destination is free,
+   so a retry never places a second project beside a kept one. A caller that places the new folder itself (Create
+   over a folder) moves the earlier one aside under the same journal in an `aside` state; a stop with nothing at
+   the path puts it back, and a stop with a folder there keeps both and names them.
+9. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
    place; only the last rename differs between replacing an archive and making a new one.
 
 ## Consequences
@@ -49,4 +92,7 @@ file is written, and follows crysta's results publication, which already writes 
 - Two calcs on one project run one after the other instead of mixing. A command waits while another holds the lock.
 - A crash leaves a run folder that the next write of the project settles. Until then the project may hold the new
   files of a set that had committed, or the old ones of one that had not, never a mix.
-- A link the set turned into a folder of its own stays a folder after a crash; the project reads the same files.
+- A link the set turned into a folder of its own is a link again after a crash before the commit.
+- A load waits while a writer holds the lock, and readers of results no longer read side by side; both are short.
+- A project with a write that cannot be settled does not open until the kept run folder is dealt with; the message
+  names it.

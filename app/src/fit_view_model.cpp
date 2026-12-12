@@ -524,10 +524,13 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
         if (scanning_) {
             setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
             showTimeLeft();
-        } else if (job_) {
-            if (const auto elapsed = job_->solver_elapsed_ms()) {
-                setElapsed(duration(*elapsed / 1000.0));
-            }
+        } else if (running_ || waiting_for_data_ || (job_ && job_->running())) {
+            // From Start to now: what the wait has been, a download, the solver and Finishing included.
+            setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
+        } else {
+            // Refused or cancelled before admission: nothing runs, so the display clock stops.
+            clock_timer_.stop();
+            clock_from_start_ = false;
         }
     });
     stage_timer_.setInterval(200);
@@ -560,7 +563,11 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
         const ProjectViewModel::PublicationScope publication(owner_);
         if (!owner_.retired_) startFitStep(FitStep::Finishing);
     };
+    preview_worker_ = std::make_unique<edi::work::Worker>([this](edi::work::Delivery delivery) {
+        QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
+    });
     job_ = std::make_unique<edi::FitJob>(project_, worker, std::move(hooks));
+    job_->preview_on(preview_worker_.get());
     job_->wait_for_patterns(waitsForView(pattern_updates_));
     job_->send_every_pattern(pattern_updates_ == kCatchUp);
     showRecord();
@@ -710,6 +717,13 @@ void FitViewModel::start() {
 
 void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     if (waiting_for_data_ || nativeRunning()) return;
+    // The wall time runs from Start: a download of linked data and the preparation are part of the wait.
+    if (!running_) {
+        clock_.start();
+        clock_from_start_ = true;
+        setElapsed(duration(0.0));
+        clock_timer_.start();
+    }
     if (!owner_.hasOnlineLinks()) {
         startPrepared(attempt, std::move(sequence));
         return;
@@ -878,12 +892,14 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         if (owner_.retired_) return;
         startFitStep(FitStep::Preparing);
         if (owner_.retired_) return;
-        clock_.start();
+        if (!std::exchange(clock_from_start_, false)) {
+            clock_.start();
+            setElapsed(duration(0.0));
+        }
+        run_clock_.start();  // the stored scan time counts from here; the shown wall time is the session's only
         scan_began_ = std::chrono::steady_clock::now();
         stage_timer_.start();
-        if (scan) clock_timer_.start();
-        else clock_timer_.stop();
-        setElapsed(duration(0.0));
+        clock_timer_.start();
         if (owner_.retired_) return;
         setRunning(true);
         if (owner_.retired_) return;
@@ -1142,7 +1158,7 @@ void FitViewModel::started(const edi::FitPreamble& preamble) {
     for (const std::string& message : preamble.zero_starts) {
         qCInfo(lcCrysta, "%s", message.c_str());  // a free parameter the fit starts away from 0, in the run log
     }
-    if (preamble.joint && !scanning_) clock_timer_.start();
+    if (!scanning_) clock_timer_.start();
     if (fit_step_ == FitStep::Preparing) startFitStep(FitStep::Fitting);
     if (owner_.retired_) return;
     chi_before_ = preamble.pre_fit.reduced_chi_square;
@@ -1154,8 +1170,7 @@ void FitViewModel::iterated(const edi::IterationRecord& record) {
     const ProjectViewModel::PublicationScope publication(owner_);
     if (owner_.retired_) return;
     if (!scanning_) {
-        const auto elapsed = job_ ? job_->solver_elapsed_ms() : std::nullopt;
-        setElapsed(duration(elapsed.value_or(record.elapsed_ms) / 1000.0));
+        setElapsed(duration(static_cast<double>(clock_.elapsed()) / 1000.0));
     }
     if (owner_.retired_) return;
     if (fit_step_ == FitStep::Preparing) fit_step_ = FitStep::Fitting;
@@ -1733,7 +1748,7 @@ void FitViewModel::ended(const edi::FitReport& report) {
     --fit_writing_;
     presenting_ = previous_presentation;
     if (scan_completion && visible && !owner_.retired_ && !failure) {
-        ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(clock_.elapsed()) / 1000.0,
+        ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(run_clock_.elapsed()) / 1000.0,
                           automatic_results, -1, attempt, 0, {}};
         const ScanSession* session = owner_.scanSession();
         const auto cannot_show = [] { return tr("The scan ended but its final dataset could not be shown"); };
@@ -1789,6 +1804,9 @@ void FitViewModel::ended(const edi::FitReport& report) {
 }
 
 void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt) {
+    // The wait ends as the results arrive: the value shown is taken now, not after they are presented.
+    const double waited = static_cast<double>(clock_.elapsed()) / 1000.0;
+    clock_from_start_ = false;
     // The last delivery: a frame still waiting is older than what follows, and is dropped.
     frame_timer_.stop();
     follow_timer_.stop();
@@ -1823,12 +1841,17 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         }
         if (!report.result) return;
         const edi::FitResultBase& result = *report.result;
-        setProgress(QString::number(result.iterations),
+        // The trial steps the solver took before its counted iterations are steps too (crysta's descent probes).
+        const QString steps = result.multistart_probe_iterations > 0
+                                  ? tr("%1 + %2 trial").arg(result.iterations).arg(result.multistart_probe_iterations)
+                                  : QString::number(result.iterations);
+        setProgress(steps,
                     QStringLiteral("%1 → %2").arg(chi(result.pre_fit.reduced_chi_square), chi(result.reduced_chi_square)),
                     status_text(shown_status(report.status, result.stopping_rule)),
                     outcome_key(shown_status(report.status, result.stopping_rule)));
         if (owner_.retired_) return;
-        setElapsed(duration(project_.fit_result.fitting_time));
+        // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
+        setElapsed(duration(waited));
         if (owner_.retired_) return;
         results_->setRecord(project_);
         if (owner_.retired_) return;
@@ -1847,8 +1870,7 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     if (owner_.retired_) return;
     setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
     if (owner_.retired_) return;
-    const auto elapsed = job_ ? job_->solver_elapsed_ms() : std::nullopt;
-    setElapsed(duration(elapsed.value_or(static_cast<double>(clock_.elapsed())) / 1000.0));
+    setElapsed(duration(waited));
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;
