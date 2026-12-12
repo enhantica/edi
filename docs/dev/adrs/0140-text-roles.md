@@ -43,8 +43,8 @@ proposals on the app's own pages and chose option D on 2026-12-11.
    both at the smaller size. A table's column headers and row numbers are titles too, in every table; its data columns,
    atom labels included, keep their value roles (the owner, 2026-12-12). A placeholder is in the title grey at the size
    of the text typed in its field (the owner, 2026-12-12).
-3. **Built in edi.** `Colors.qml`, `ParamComboBox.qml`, `TextField.qml` and `TextArea.qml` join the base's files edi
-   builds in their place ([ADR-0015](0015-edi-app-stack.md)); `AppColors` and `FigureColors` take their text colours from the roles.
+3. **Built in edi.** `Colors.qml`, `ParamComboBox.qml`, `TextField.qml`, `TextArea.qml` and `ListView.qml` (its
+   empty-table note, a hint) join the base's files edi builds in their place ([ADR-0015](0015-edi-app-stack.md)); `AppColors` and `FigureColors` take their text colours from the roles.
 4. **A check.** `tools/checks/text_colours.py` refuses a colour literal given to a Text's, Label's or text field's
    colour, on its own line or after the brace, or to a property named as a foreground, `textColor`, `labelColor`,
    `ink` or `fillInk`, declared or set, anywhere in `app/qml`; the roles' own values are written once,
