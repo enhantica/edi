@@ -975,7 +975,6 @@ StructureScene present_structure(const SceneSource& source, const SceneOptions& 
             return corner_element(scene.atoms[atom].parts[scene.atoms[atom].major].element);
         };
         const auto site = [&](std::size_t row) { return (*source.atom_site_id)[row]; };
-        std::map<std::string, std::string> type_of_site(source.site_types.begin(), source.site_types.end());
         const auto row_type = [&](std::size_t row) {
             const auto found = type_of_site.find(site(row));
             return found == type_of_site.end() ? std::string() : found->second;
