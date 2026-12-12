@@ -42,7 +42,7 @@ import tempfile
 import zipfile
 import zlib
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -312,39 +312,132 @@ def analyse(
 
 
 def judge(
-    files: Iterable[tuple[str, bytes]], *, strict: Callable[[str], bool] | None = None
+    files: Iterable[tuple[str, bytes]],
+    *,
+    strict: Callable[[str], bool] | None = None,
+    reuse: EntryCache | None = None,
 ) -> Report:
     """Judge each ``(name, bytes)`` and its archive members, as ``analyse`` judges a tree's files.
 
     Lines are those of ``str.splitlines``, and each line is tested exactly as before. A pattern
     that matches a line matches the whole text, so a text it does not match has no matching line;
-    the byte-level test (``_possible``) spares decoding a text no pattern can match.
+    the byte-level test (``_possible``) spares decoding a text no pattern can match. A cache can
+    reuse findings from identical sections of successive versions of a large entry.
     """
     report = Report([], {name: Counter() for name in RESIDUE}, [])
     for rel, content in files:
         for name, data in _entries(rel, content):
-            # Binary content too: a key pasted into one is as public as one in a text file.
-            rules, possible = _possible(data)
-            if not rules and not possible:
-                continue
-            text = data.decode('utf-8', errors='replace')
-            credentials = {r: CREDENTIALS[r] for r in rules if CREDENTIALS[r].search(text)}
-            classes = {c: RESIDUE[c] for c in possible if RESIDUE[c].search(text)}
-            if not credentials and not classes:
-                continue
             member = '!' in name or (strict is not None and strict(name))
-            for n, line in enumerate(text.splitlines(), 1):
-                report.credentials.extend(
-                    (name, n, rule) for rule, rx in credentials.items() if rx.search(line)
-                )
-                for cls, rx in classes.items():
-                    if not rx.search(line):
-                        continue
-                    report.residue[cls][name] += 1
-                    if member and not (cls == 'process reference' and _names_a_test(rx, line)):
-                        # The scrub rewrites no archive, so a member must already be clean.
-                        report.members.append((name, n, cls))
+            if reuse is None:
+                _judge_entry(report, name, data, member=member)
+            else:
+                reuse.add_findings(report, name, data, member=member)
     return report
+
+
+def _judge_entry(report: Report, name: str, data: bytes, *, member: bool) -> None:
+    # Binary content too: a key pasted into one is as public as one in a text file.
+    rules, possible = _possible(data)
+    if not rules and not possible:
+        return
+    text = data.decode('utf-8', errors='replace')
+    credentials = {r: CREDENTIALS[r] for r in rules if CREDENTIALS[r].search(text)}
+    classes = {c: RESIDUE[c] for c in possible if RESIDUE[c].search(text)}
+    if not credentials and not classes:
+        return
+    for n, line in enumerate(text.splitlines(), 1):
+        report.credentials.extend(
+            (name, n, rule) for rule, rx in credentials.items() if rx.search(line)
+        )
+        for cls, rx in classes.items():
+            if not rx.search(line):
+                continue
+            report.residue[cls][name] += 1
+            if member and not (cls == 'process reference' and _names_a_test(rx, line)):
+                # The scrub rewrites no archive, so a member must already be clean.
+                report.members.append((name, n, cls))
+
+
+_CHUNK_SIZE = 128 * 1024
+_MIN_CACHED_SIZE = 4 * 1024**2
+_MAX_CACHED_SIZE = 64 * 1024**2
+
+
+class _CheckedChunk(NamedTuple):
+    data: bytes
+    lines: int
+    report: Report
+
+
+class EntryCache:
+    """Reuse exact whole-line chunks from one large entry, with a fixed byte budget."""
+
+    def __init__(self) -> None:
+        self._entry: tuple[str, bool] | None = None
+        self._chunks: list[_CheckedChunk] = []
+        self._size = 0
+
+    def add_findings(self, report: Report, name: str, data: bytes, *, member: bool) -> None:
+        """Judge an already unpacked entry and append its findings in line order."""
+        key = name, member
+        size = len(data)
+        # A smaller file between two versions can be judged without evicting their cache.
+        if not _MIN_CACHED_SIZE <= size <= _MAX_CACHED_SIZE or (
+            self._entry != key and size < self._size
+        ):
+            _judge_entry(report, name, data, member=member)
+            return
+        previous = self._chunks if self._entry == key else []
+        self._entry = key
+        self._size = size
+        self._chunks = []
+        offset = 0
+        for chunk in _checked_chunks(name, data, previous, member=member):
+            self._chunks.append(chunk)
+            report.credentials.extend((p, offset + n, r) for p, n, r in chunk.report.credentials)
+            report.members.extend((p, offset + n, c) for p, n, c in chunk.report.members)
+            for cls, counts in chunk.report.residue.items():
+                report.residue[cls].update(counts)
+            offset += chunk.lines
+
+
+def _checked_chunks(
+    name: str, data: bytes, previous: list[_CheckedChunk], *, member: bool
+) -> Iterator[_CheckedChunk]:
+    at = expected = 0
+    for chunk in previous:
+        size = len(chunk.data)
+        # Look near the previous offset after an edit shifts a chunk. Reuse also requires a
+        # line boundary at both ends, including for a file with no final newline.
+        start = expected
+        if not data.startswith(chunk.data, start):
+            start = data.find(
+                chunk.data, max(at, expected - _CHUNK_SIZE), expected + _CHUNK_SIZE + size
+            )
+        expected += size
+        end = start + size
+        if start < at or (start > 0 and data[start - 1] != 10):
+            continue
+        if end != len(data) and not chunk.data.endswith(b'\n'):
+            continue
+        yield from _new_chunks(name, data, at, start, member=member)
+        yield chunk
+        at = expected = end
+    yield from _new_chunks(name, data, at, len(data), member=member)
+
+
+def _new_chunks(
+    name: str, data: bytes, start: int, end: int, *, member: bool
+) -> Iterator[_CheckedChunk]:
+    while start < end:
+        newline = data.find(b'\n', start + _CHUNK_SIZE, end)
+        stop = end if newline == -1 else newline + 1
+        part = data[start:stop]
+        report = Report([], {cls: Counter() for cls in RESIDUE}, [])
+        _judge_entry(report, name, part, member=member)
+        lines = len(part.decode('utf-8', errors='replace').splitlines())
+        yield _CheckedChunk(part, lines, report)
+        start = stop
 
 
 def _names_a_test(rx: re.Pattern[str], line: str) -> bool:
