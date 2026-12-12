@@ -11,13 +11,13 @@
 namespace edi_app {
 
 // The file types measured data is loaded from, with their dots: From file… and From web… both read these two lists.
-// Patterns and, for .int and .hkl, reflections: text files, GSAS data files among them, and Bruker data files.
+// Patterns and, for .int and .hkl, reflections: text files, GSAS data files among them, and diffractometer data files.
 inline QStringList text_data_types() {
     QStringList types;
     for (const std::string& extension : edi::text_data_extensions()) types.append(QString::fromStdString(extension));
     for (const std::string& extension : edi::gsas_data_extensions()) types.append(QString::fromStdString(extension));
-    // .raw is both GSAS's and Bruker's.
-    for (const std::string& extension : edi::bruker_data_extensions())
+    // .raw is GSAS's, Bruker's and STOE's.
+    for (const std::string& extension : edi::instrument_data_extensions())
         if (!types.contains(QString::fromStdString(extension))) types.append(QString::fromStdString(extension));
     return types;
 }

@@ -4421,7 +4421,8 @@ struct AssistantViewModel::State {
         const auto suffix=QFileInfo(name).suffix().toLower();
         if(suffix=="cif" || suffix=="mcif" || suffix=="edi")return "structure";
         const auto type=edi::measured_file_type(name.toStdString());
-        if(type==edi::MeasuredFileType::Text || type==edi::MeasuredFileType::Gsas || type==edi::MeasuredFileType::Bruker)return "measurement";
+        if(type==edi::MeasuredFileType::Text || type==edi::MeasuredFileType::Gsas || type==edi::MeasuredFileType::Bruker
+           || type==edi::MeasuredFileType::Panalytical || type==edi::MeasuredFileType::Rigaku)return "measurement";
         return "unknown";
     }
 
