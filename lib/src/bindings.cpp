@@ -2949,6 +2949,18 @@ NB_MODULE(_edi, m) {
     // of its own and no public name.
     m.def("_entity_path", &edi::entity_path, "directory"_a, "kind"_a, "name"_a);
     m.def("_experiment_file", &edi::experiment_file, "project"_a, "block"_a);
+    m.def(
+        "_replace_project_files",
+        [](const std::filesystem::path& root, const std::vector<std::pair<std::filesystem::path, std::string>>& files,
+           const std::vector<std::string>& based_on) {
+            std::vector<std::pair<std::string, std::string>> named;
+            named.reserve(files.size());
+            for (const auto& [path, text] : files) named.emplace_back(core_path(path), text);
+            const nb::gil_scoped_release unlocked;  // the write lock may wait for another writer
+            edi::replace_project_files(core_path(root), named, based_on);
+        },
+        "root"_a, "files"_a, "based_on"_a = std::vector<std::string>{},
+        "Internal: replace every (path, text) inside the project folder `root`, or none of them (edi ADR-0137).");
     // The private hooks of the crysta-vs-edi parity checks, named as crysta's own are.
     m.def("_model_dump", &edi::engine_model_dump, "project"_a);
     // A dict-built experiment's TCH X and Y become its phase's Isotropic Lorentzian terms, as a loaded file's do.

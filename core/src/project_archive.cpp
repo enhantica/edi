@@ -292,9 +292,12 @@ static void write_project_archive_impl(const std::string& directory, const std::
     }
     const bool h5 = h5_name(target);
     const std::string bytes = h5 ? std::string() : project_archive_bytes(directory);
-    const std::string private_root=replace?std::string{}:detail::fresh_archive_directory_at("publish",target.parent_path().string());
+    // Every save writes its draft in a folder of its own beside the archive (ADR-0137): a draft two saves of the
+    // same archive shared could be renamed into place while the other still writes it. Replacing or fresh, only
+    // the last rename differs.
+    const std::string private_root=detail::fresh_archive_directory_at("publish",target.parent_path().string());
     struct Release {std::string root;~Release() noexcept {try{if(!root.empty())remove_archive_directory(root);}catch(...){}}} release{private_root};
-    const fs::path staged = replace?target.parent_path()/(target.filename().string()+".edi-staged"):fs::path(private_root)/"archive";
+    const fs::path staged = fs::path(private_root)/"archive";
     if (h5) {
         // The same members a .zip holds, each a dataset of the HDF5 project.
         try {
@@ -614,15 +617,15 @@ std::string fresh_archive_directory(const std::string& kind) {
 std::string detail::fresh_archive_directory_at(const std::string& kind,const std::string& parent) {
     static std::atomic<unsigned> counter{0};
     std::error_code error;
-    fs::create_directories(fs::path(parent),error);
-    if(error)throw IoError("cannot create the native save parent");
-    const fs::path base=fs::canonical(fs::path(parent));
     std::random_device seed;
+    // The parent is made and resolved again on every attempt: another writer may remove a parent it made meanwhile.
     for (int attempt = 0; attempt < 100; ++attempt) {
+        fs::create_directories(fs::path(parent), error);
+        const fs::path base = fs::canonical(fs::path(parent), error);
+        if (error) continue;
         const fs::path path =
             base / (kind + "-" + std::to_string(this_process()) + "-" + std::to_string(seed()) +
                     "-" + std::to_string(counter.fetch_add(1)));
-        fs::create_directories(base, error);
         if (fs::create_directory(path, error) && !error) {
             fs::permissions(path,fs::perms::owner_all,fs::perm_options::replace,error);
             if(error){std::error_code ignored;fs::remove(path,ignored);throw IoError("cannot protect the native staging directory");}
@@ -664,12 +667,22 @@ void rename_directory_no_replace(const std::string& from_path,const std::string&
     const fs::path to=fs::absolute(fs::path(to_path)).lexically_normal();
     if(from.filename().empty() || to.filename().empty())throw IoError("invalid folder to publish");
 #if defined(_WIN32)
-    if(!::MoveFileW(from.c_str(),to.c_str()))throw IoError("cannot publish "+to.string()+" without replacing an existing entry");
+    if(!::MoveFileW(from.c_str(),to.c_str())) {
+        const DWORD code=::GetLastError();
+        throw IoError(code==ERROR_ALREADY_EXISTS||code==ERROR_FILE_EXISTS
+                          ?"cannot publish "+to.string()+" without replacing an existing entry"
+                          :"cannot publish "+to.string()+": "+std::system_category().message(static_cast<int>(code)));
+    }
 #elif !defined(__EMSCRIPTEN__)
     struct Directory {int fd;explicit Directory(const fs::path& path):fd(::open(path.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC)){}
         ~Directory(){if(fd>=0)::close(fd);}} source(from.parent_path()),output(to.parent_path());
-    if(source.fd<0 || output.fd<0 || atomic_publish(source.fd,from.filename().c_str(),output.fd,to.filename().c_str(),false))
-        throw IoError("cannot publish "+to.string()+" without replacing an existing entry");
+    if(source.fd<0 || output.fd<0 || atomic_publish(source.fd,from.filename().c_str(),output.fd,to.filename().c_str(),false)) {
+        const int code=errno;
+        // The reason, so a folder made read-only is not reported as another writer.
+        throw IoError(code==EEXIST||code==ENOTEMPTY
+                          ?"cannot publish "+to.string()+" without replacing an existing entry"
+                          :"cannot publish "+to.string()+": "+std::generic_category().message(code));
+    }
 #else
     throw IoError("atomic folder publication is unavailable on this platform");
 #endif
