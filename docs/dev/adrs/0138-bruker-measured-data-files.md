@@ -23,7 +23,8 @@ specification. The sources for the rules below are the open readers, read as doc
 1. **Versions.** The first bytes decide: `RAW ` is version 1, `RAW2` version 2, `RAW1.01` version 3 and `RAW4.00` version 4.
    Each header holds zero bytes, so a text file titled `RAW` is never taken for one. Another version string after `RAW` and
    a digit is refused by name. A `.raw` file with none of these, such as a STOE or GSAS file, is not a Bruker file. BRML is a
-   zip archive with `Experiment0/DataContainer.xml`.
+   zip archive with `Experiment0/DataContainer.xml`. A `.brml` zip without it is still read as BRML, so it is refused as
+   one, naming what is missing.
 2. **x.** Degrees of 2θ: a start and a constant step in every RAW version, or, in a version 3 range whose mask sets bit 0,
    the 2θ measured at each point. In BRML each point's `TwoTheta` column. Only scans that move 2θ are read: version 3
    types 0 to 2 and version 4's `Locked Coupled`, `Unlocked Coupled` and `Detector Scan`. Another scan is refused by name.
@@ -32,8 +33,9 @@ specification. The sources for the rules below are the open readers, read as doc
    refused. A version 4 range is read only with 4-byte records; another record size is refused. In BRML the stored value
    is the counts times the point's absorber factor `f`, so it divides back to whole counts and its uncertainty is
    `f·√(y/f)`. When the counting time differs between the points of a scan, the intensity and its uncertainty are divided
-   by it, giving counts per second. Otherwise they stay counts. A BRML scan recording more than one channel per point is a
-   detector frame and is refused.
+   by it, giving counts per second. Otherwise, or when a BRML scan gives no counting time, they stay counts. A BRML scan
+   recording more than one channel per point is a detector frame and is refused. Every refusal names the file and its
+   format, such as `Bruker RAW version 3` or `Bruker BRML`.
 4. **Wavelengths.** Kα1, Kα2 and their ratio, from the file header (versions 2 and 3, version 4's tube record, BRML's tube).
    They preset the experiment's wavelength fields, which stay editable. A Kα2 or ratio of 0 means one wavelength: an X-ray
    experiment then takes 0 for both. A version 1 file gives Kα1 without a ratio, so only the wavelength is preset.

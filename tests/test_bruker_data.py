@@ -174,7 +174,12 @@ COLUMNS = """
 
 
 def _brml(
-    path: Path, scans: list[list[str]], *, listed: int | None = None, channels: int = 1
+    path: Path,
+    scans: list[list[str]],
+    *,
+    listed: int | None = None,
+    channels: int = 1,
+    timed: bool = True,
 ) -> Path:
     members = [f'Experiment0/RawData{k}.xml' for k in range(len(scans))]
     references = ''.join(
@@ -190,7 +195,10 @@ def _brml(
         )
         for member, rows in zip(members, scans, strict=True):
             datum = ''.join(f'<Datum>{row}</Datum>' for row in rows)
-            archive.writestr(member, _raw_data(datum, COLUMNS.format(x=channels), len(rows)))
+            columns = COLUMNS.format(x=channels)
+            if not timed:
+                columns = columns.replace('LogicName="MeasuredTime"', 'LogicName="Unused"')
+            archive.writestr(member, _raw_data(datum, columns, len(rows)))
     return path
 
 
@@ -273,14 +281,25 @@ def test_a_brml_file_takes_counts_times_the_absorber_factor_and_the_time_of_each
     assert first.instrument.setup_wavelength_2.value == 1.75
 
 
+def test_a_brml_scan_without_a_counting_time_keeps_its_counts(tmp_path: Path) -> None:
+    # The first column is no longer the time, so 2 and 4 must not divide the counts.
+    (scan,) = _banks(
+        _brml(tmp_path / 'untimed.brml', [['2,1,10.0,5.0,25', '4,1,10.5,5.25,36']], timed=False)
+    )
+    assert _points(scan) == [(10.0, 25.0, 5.0), (10.5, 36.0, 6.0)]
+
+
 @pytest.mark.parametrize(
     ('content', 'reason'),
     [
-        (_raw3([4.0, 9.0], 5.0, 0.1, drop=2), 'truncated'),
-        (_raw3([4.0, 9.0], 5.0, 0.1, scan_type=3), 'does not move 2θ'),
-        (_raw3([4.0, 9.5], 5.0, 0.1), 'not a number of counts'),
-        (_raw4([4.0], 15.0, 0.5, record=8, two_lines=True), 'records of 8 bytes'),
-        (_pad(b'RAW3.00', 300), "version 'RAW3.00'"),
+        (_raw3([4.0, 9.0], 5.0, 0.1, drop=2), r'Bruker RAW version 3\).*truncated'),
+        (_raw3([4.0, 9.0], 5.0, 0.1, scan_type=3), r'Bruker RAW version 3\).*does not move 2θ'),
+        (_raw3([4.0, 9.5], 5.0, 0.1), r'Bruker RAW version 3\).*not a number of counts'),
+        (
+            _raw4([4.0], 15.0, 0.5, record=8, two_lines=True),
+            r'Bruker RAW version 4\).*records of 8 bytes',
+        ),
+        (_pad(b'RAW3.00', 300), "Bruker RAW file of version 'RAW3.00'"),
     ],
 )
 def test_a_raw_file_that_cannot_be_decided_is_refused(
@@ -303,9 +322,12 @@ def test_a_raw_file_of_another_maker_is_not_read_as_bruker(tmp_path: Path) -> No
 @pytest.mark.parametrize(
     ('build', 'reason'),
     [
-        (lambda p: _brml(p, [['1,1,10,5,4']], listed=1), 'incomplete'),
-        (lambda p: _brml(p, [['1,1,10,5,4']], channels=1280), 'detector frame'),
-        (lambda p: _brml(p, [['1,1,10,5,4', '1,1,10.1,5.05,9.5']]), 'not a number of counts'),
+        (lambda p: _brml(p, [['1,1,10,5,4']], listed=1), r'Bruker BRML\).*incomplete'),
+        (lambda p: _brml(p, [['1,1,10,5,4']], channels=1280), r'Bruker BRML\).*detector frame'),
+        (
+            lambda p: _brml(p, [['1,1,10,5,4', '1,1,10.1,5.05,9.5']]),
+            r'Bruker BRML\).*not a number of counts',
+        ),
     ],
 )
 def test_a_brml_file_that_cannot_be_decided_is_refused(tmp_path: Path, build, reason: str) -> None:

@@ -363,7 +363,6 @@ Columns columns_of(const pugi::xml_node& route, const std::string& where) {
     }
     if (counters > 1) throw IoError(where + " holds " + std::to_string(counters) + " counters, and does not say which is the pattern");
     if (!columns.counts) throw IoError(where + " holds no counts");
-    if (!columns.time) throw IoError(where + " does not give the counting time of its points");
     return columns;
 }
 
@@ -400,7 +399,8 @@ BrukerScan read_brml_scan(const pugi::xml_document& document, const std::string&
             if (column >= fields.size()) throw IoError(point + " has " + std::to_string(fields.size()) + " values, too few");
             return xml_number(fields[column], point);
         };
-        const double time = field(*columns.time);
+        // Without a counting time the values stay counts.
+        const double time = columns.time ? field(*columns.time) : 1.0;
         const double factor = columns.factor ? field(*columns.factor) : 1.0;
         const double x = field(*columns.two_theta);
         const double y = field(*columns.counts);
@@ -413,7 +413,7 @@ BrukerScan read_brml_scan(const pugi::xml_document& document, const std::string&
         scan.x.push_back(x);
         scan.y.push_back(y);
         scan.sigma.push_back(factor * std::sqrt(std::round(counts)));
-        times.push_back(time);
+        if (columns.time) times.push_back(time);
     }
     if (static_cast<double>(scan.x.size()) != declared)
         throw IoError(where + " holds " + std::to_string(scan.x.size()) + " points of the " +
@@ -432,7 +432,8 @@ BrukerScan read_brml_scan(const pugi::xml_document& document, const std::string&
     return scan;
 }
 
-BrukerData read_brml(const std::string& bytes, const std::string& where) {
+BrukerData read_brml(const std::string& bytes, const std::string& file_name) {
+    const std::string where = file_name + " (Bruker BRML)";
     Archive archive(bytes);
     if (!archive.open()) throw IoError(where + " is not a zip archive");
     if (!archive.has(kDataContainer)) throw IoError(where + " has no " + std::string(kDataContainer) + ": it is not a BRML file");
@@ -477,6 +478,8 @@ bool is_bruker_data_file(const std::string& path) {
     head.resize(static_cast<std::size_t>(input.gcount()));
     if (raw_version(head) >= 0) return true;
     if (!is_zip(head)) return false;
+    // A .brml archive is read as one even without its data container, so the refusal says what is missing.
+    if (measured_file_type(path) == MeasuredFileType::Bruker) return true;
     std::error_code error;
     if (!std::filesystem::is_regular_file(path, error)) return false;
     const std::string bytes = whole_file(path, path);
@@ -488,8 +491,10 @@ BrukerData read_bruker_data(const std::string& path, const std::string& name) {
     const std::string where = file_name_of(path, name);
     const std::string bytes = whole_file(path, where);
     if (is_zip(bytes)) return read_brml(bytes, where);
-    const Bytes raw(bytes, where);
-    switch (raw_version(std::string_view(bytes).substr(0, std::min<std::size_t>(bytes.size(), 256)))) {
+    // Every refusal names the format and version as well as the file.
+    const int version = raw_version(std::string_view(bytes).substr(0, std::min<std::size_t>(bytes.size(), 256)));
+    const Bytes raw(bytes, version > 0 ? where + " (Bruker RAW version " + std::to_string(version) + ")" : where);
+    switch (version) {
         case 1:
             return read_raw_1(raw);
         case 2:
