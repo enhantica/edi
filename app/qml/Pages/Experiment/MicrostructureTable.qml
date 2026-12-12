@@ -102,7 +102,7 @@ DataTable {
             elide: Text.ElideRight
             horizontalAlignment: Text.AlignLeft
             text: row.structureId
-            color: row.linkEnabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
+            color: row.linkEnabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.textReadOnly
             ToolTip.text: row.disabledHint
         }
         // A refused choice keeps the old one and says why, as the other selectors do.

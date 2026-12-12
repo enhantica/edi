@@ -351,7 +351,8 @@ EaElements.ComboBox {
                     padding: field.leftPadding
                     visible: control.searchable && !control.anyMatch
                     wrapMode: Text.WordWrap
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textSecondary
+                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                     text: control.noMatchText
                 }
             }

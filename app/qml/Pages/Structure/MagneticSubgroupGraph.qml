@@ -557,9 +557,9 @@ Flickable {
                 width: parent.width
                 height: Math.ceil(implicitHeight)
                 font.family: EaStyle.Fonts.fontFamily
-                font.pixelSize: EaStyle.Sizes.fontPixelSize
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 elide: Text.ElideRight
-                color: EaStyle.Colors.themeForegroundDisabled
+                color: EaStyle.Colors.textSecondary
                 text: graph.rootNode ? graph.nameOf(graph.rootNode) : ""
             }
             Text {
@@ -568,7 +568,7 @@ Flickable {
                 font.family: EaStyle.Fonts.fontFamily
                 font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
                 elide: Text.ElideRight
-                color: EaStyle.Colors.themeForegroundDisabled
+                color: EaStyle.Colors.textSecondary
                 text: graph.rootNode ? graph.lineOf(graph.rootNode) : ""
             }
         }
@@ -655,7 +655,8 @@ Flickable {
             y: (graph.levelTops[index] ?? 0) + graph.headerHeight
             width: noteMeasure.width
             wrapMode: Text.WordWrap
-            color: EaStyle.Colors.themeForegroundDisabled
+            color: EaStyle.Colors.textSecondary
+            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
             text: graph.emptyLevelNote
         }
     }
@@ -700,7 +701,7 @@ Flickable {
             Behavior on hoverTextColor {
                 EaAnimations.ThemeChange {}
             }
-            readonly property color textColor: !selectable ? EaStyle.Colors.themeForegroundDisabled : chosen ? "white" : hoverTextColor
+            readonly property color textColor: !selectable ? EaStyle.Colors.themeForegroundDisabled : chosen ? EaStyle.Colors.textOnAccent : hoverTextColor
             color: chosen ? EaStyle.Colors.themeAccent : EaStyle.Colors.chartBackground
             property real selectedShown: chosen ? 1 : 0
             Behavior on selectedShown {
@@ -786,7 +787,7 @@ Flickable {
                     x: parent.width - width - cardArea.iconGap
                     y: Math.round(graph.capMiddle - height / 2)
                     rotation: on ? 0 : 45
-                    color: node.chosen ? "white" : on ? EaStyle.Colors.themeAccent : pinArea.containsMouse ? EaStyle.Colors.themeForegroundHovered : node.textColor
+                    color: node.chosen ? EaStyle.Colors.textOnAccent : on ? EaStyle.Colors.themeAccent : pinArea.containsMouse ? EaStyle.Colors.themeForegroundHovered : node.textColor
                     text: "thumbtack"
                     // A mouse area inside the card's own: the pointer stays on the card while it presses the pin, so
                     // the pin stays shown and the click pins.
@@ -830,7 +831,7 @@ Flickable {
                     visible: opacity > 0
                     x: pin.x - width - Math.round(cardArea.iconGap * 0.5)
                     y: Math.round(graph.capMiddle - height / 2)
-                    color: node.chosen ? "white" : eyeArea.containsMouse ? EaStyle.Colors.themeForegroundHovered : node.textColor
+                    color: node.chosen ? EaStyle.Colors.textOnAccent : eyeArea.containsMouse ? EaStyle.Colors.themeForegroundHovered : node.textColor
                     text: "eye"
                     MouseArea {
                         id: eyeArea

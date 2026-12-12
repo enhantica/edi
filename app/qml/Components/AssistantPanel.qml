@@ -406,7 +406,7 @@ Popup {
                         rightPadding: leftPadding
                         // Signed in, it is a pill like Sessions and Usage that names the provider; otherwise the filled
                         // Connect button.
-                        readonly property color labelColor: accountView ? foregroundColor() : !enabled ? EaStyle.Colors.themeForegroundDisabled : "white"
+                        readonly property color labelColor: accountView ? foregroundColor() : !enabled ? EaStyle.Colors.themeForegroundDisabled : EaStyle.Colors.textOnAccent
                         // The filled Connect button takes the theme's accent, as edi's primary actions do; the dark
                         // theme's accent is too light under white text, so it keeps the light one there.
                         readonly property color fillColor: EaStyle.Colors.isDarkPalette ? "#00a3e3" : EaStyle.Colors.themeAccent

@@ -184,6 +184,8 @@ DataTable {
             objectName: `reflection.fSquaredMeasSu.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.extractedSu
+            color: EaStyle.Colors.textSecondary
+            basePixelSize: EaStyle.Sizes.textMinorPixelSize
             number: table.shown("refln.f_squared_meas_su", row.model.fSquaredMeasSu)
             full: NumberText.plainFull(row.model.fSquaredMeasSu)
         }

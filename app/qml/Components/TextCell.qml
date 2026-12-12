@@ -122,7 +122,7 @@ EaComponents.ListViewTextInput {
     onParentChanged: Qt.callLater(placeInfo)
     onReadOnlyChanged: Qt.callLater(placeInfo)
     // The base's colours, with a locked cell or an Info value kept in the normal colour rather than the read-only grey.
-    readonly property color inkColor: enterFlash ? EaStyle.Colors.themeForeground : warned ? EaStyle.Colors.red : !enabled || (readOnly && !locked && !infoValue) || minored ? EaStyle.Colors.themeForegroundMinor : activeFocus || selected || hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+    readonly property color inkColor: enterFlash ? EaStyle.Colors.themeForeground : warned ? EaStyle.Colors.red : !enabled || (readOnly && !locked && !infoValue) || minored ? EaStyle.Colors.textReadOnly : activeFocus || selected || hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
     // A text too long for its cell (a name in a narrow table) keeps both its ends and a middle ellipsis while it is not
     // edited; the input, which can only cut it, then shows nothing.
     readonly property bool cut: !scaled && !activeFocus && shown !== "" && metrics.advanceWidth(shown) > room + 0.5

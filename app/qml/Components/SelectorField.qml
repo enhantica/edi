@@ -69,7 +69,7 @@ EaElements.ParamComboBox {
     // Without a short form of its own, a name with abbreviations in brackets ("... (TCH) + ... (FCJ)") shortens to them.
     readonly property string bracketForm: (currentText.match(/\(([^()]+)\)/g) ?? []).map(part => part.slice(1, -1)).join(" + ")
     readonly property string shortForm: (shortForms[token] ?? "") !== "" ? shortForms[token] : registryShortForm !== "" ? registryShortForm : bracketForm
-    displayText: showsResolved ? `${currentText} <font color="${EaStyle.Colors.themeForegroundDisabled}">· ${greyText}</font>` : choiceMetrics.advanceWidth > textRoom && shortForm !== "" ? shortForm : currentText
+    displayText: showsResolved ? `${currentText} <font color="${EaStyle.Colors.textSecondary}">· ${greyText}</font>` : choiceMetrics.advanceWidth > textRoom && shortForm !== "" ? shortForm : currentText
     // Plain text elides at the box's end; rich text (the resolved choice in grey) cannot, and ran into the next box.
     textFormat: showsResolved ? Text.RichText : Text.PlainText
     elide: Text.ElideRight

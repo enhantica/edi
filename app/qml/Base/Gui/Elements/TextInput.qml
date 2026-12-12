@@ -30,8 +30,8 @@ T.TextField {
     font.pixelSize: EaStyle.Sizes.fontPixelSize
     font.bold: control.activeFocus ? true : false
 
-    // The text roles (ADR-0140): an editable value, a read-only one, disabled text.
-    color: enterFlash ? EaStyle.Colors.textEditable : warned ? EaStyle.Colors.red : !enabled ? EaStyle.Colors.textDisabled : readOnly || minored ? EaStyle.Colors.textReadOnly : activeFocus || selected || mouseHoverHandler.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.textEditable
+    // The text roles (ADR-0140): an editable value, and a value read but not written (disabled or read-only).
+    color: enterFlash ? EaStyle.Colors.textEditable : warned ? EaStyle.Colors.red : !enabled || readOnly || minored ? EaStyle.Colors.textReadOnly : activeFocus || selected || mouseHoverHandler.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.textEditable
     Behavior on color {
         EaAnimations.ThemeChange {}
     }

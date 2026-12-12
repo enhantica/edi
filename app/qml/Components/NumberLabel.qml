@@ -20,11 +20,13 @@ CellLabel {
     // Set from the changes it follows rather than bound, and only once a table has sized the cell: until then the cell is
     // as wide as its own text, and following that width back to the font would loop.
     property bool sized: false
-    property real displayedPixelSize: EaStyle.Sizes.fontPixelSize
+    // The size the number is drawn at with room: the font's, or the hint size for an s.u. column (ADR-0140).
+    property real basePixelSize: EaStyle.Sizes.fontPixelSize
+    property real displayedPixelSize: basePixelSize
     function refit() {
         if (Math.abs(width - implicitWidth) >= 0.5)
             sized = true;
-        displayedPixelSize = sized ? NumberText.fittedPixelSize(number, width - leftPadding - rightPadding, metrics) : EaStyle.Sizes.fontPixelSize;
+        displayedPixelSize = sized ? NumberText.fittedPixelSize(number, width - leftPadding - rightPadding, metrics) : basePixelSize;
     }
     onWidthChanged: refit()
     onLeftPaddingChanged: refit()
@@ -37,13 +39,13 @@ CellLabel {
     font.pixelSize: displayedPixelSize
     // The base's tooltip shows the number in full while the cell shows it smaller.
     fullText: full
-    shortened: displayedPixelSize < EaStyle.Sizes.fontPixelSize || truncated
+    shortened: displayedPixelSize < basePixelSize || truncated
 
     FontMetrics {
         id: metrics
         font.family: label.font.family
         font.bold: label.font.bold
-        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        font.pixelSize: label.basePixelSize
         onFontChanged: Qt.callLater(label.refit)
     }
 }

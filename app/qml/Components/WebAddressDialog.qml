@@ -168,7 +168,8 @@ AppDialog {
             visible: !dialog.showWork
             width: parent.width
             wrapMode: Text.Wrap
-            color: dialog.error !== "" ? EaStyle.Colors.red : EaStyle.Colors.themeForegroundDisabled
+            color: dialog.error !== "" ? EaStyle.Colors.red : EaStyle.Colors.textSecondary
+            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
             text: dialog.error !== "" ? dialog.error : dialog.kind === "structure" ? qsTr("A link to a structure file, or to a folder with structure files") : dialog.kind === "experiment" ? qsTr("A link to an experiment file, or to a folder with experiment files") : qsTr("A link to a data file, or to a folder with data files")
             HoverHandler {
                 id: noteHover

@@ -882,7 +882,7 @@ SideBarGroup {
                     objectName: `parameters.start.${row.index}`
                     visible: table.shows(2)
                     horizontalAlignment: Text.AlignRight
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textReadOnly
                     number: row.parameter ? row.parameter.startText : ""
                 }
                 ParameterCell {
@@ -903,7 +903,7 @@ SideBarGroup {
                 EaComponents.ListViewLabel {
                     objectName: `parameters.units.${row.index}`
                     visible: table.shows(4)
-                    color: EaStyle.Colors.sideBarButtonForeground
+                    color: EaStyle.Colors.textUnits
                     // The value's family and size, one space after it, but never bold, whatever the value's weight (the
                     // owner, 2026-11-23).
                     font.family: EaStyle.Fonts.fontFamily
@@ -929,7 +929,8 @@ SideBarGroup {
                     full: row.parameter && row.parameter.hasUncertainty && !row.parameter.suUndefined ? NumberText.plainFull(row.parameter.uncertainty) : ""
                     // Red after a fit for a poorly determined or strongly correlated parameter, its reasons on hover
                     // (edi ADR-0085); an undefined s.u. in the warning colour with its icon (owner record 2026-11-29).
-                    color: row.parameter && row.parameter.suUndefined ? EaStyle.Colors.orange : row.parameter && row.parameter.suFlagged ? EaStyle.Colors.red : EaStyle.Colors.themeForeground
+                    color: row.parameter && row.parameter.suUndefined ? EaStyle.Colors.orange : row.parameter && row.parameter.suFlagged ? EaStyle.Colors.red : EaStyle.Colors.textSecondary
+                    basePixelSize: EaStyle.Sizes.textMinorPixelSize
 
                     EaElements.Label {
                         objectName: `parameters.suUndefined.${row.index}`
@@ -974,7 +975,7 @@ SideBarGroup {
                 NumberLabel {
                     visible: table.shows(7)
                     horizontalAlignment: Text.AlignRight
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textReadOnly
                     number: ParameterNames.boundText(row.parameter, row.minimum)
                     full: number !== "" ? NumberText.plainFull(row.minimum) : ""
                 }
@@ -982,7 +983,7 @@ SideBarGroup {
                 NumberLabel {
                     visible: table.shows(8)
                     horizontalAlignment: Text.AlignRight
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textReadOnly
                     number: ParameterNames.boundText(row.parameter, row.maximum)
                     full: number !== "" ? NumberText.plainFull(row.maximum) : ""
                 }

@@ -50,7 +50,7 @@ EaElements.Label {
     elide: Text.ElideMiddle
 
     font.bold: currentRow
-    color: currentRow ? EaStyle.Colors.themeAccent : !enabled ? EaStyle.Colors.themeForegroundDisabled : marksCurrentRow ? EaStyle.Colors.themeForegroundMinor : selected ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+    color: currentRow ? EaStyle.Colors.themeAccent : !enabled ? EaStyle.Colors.textReadOnly : marksCurrentRow ? EaStyle.Colors.themeForegroundMinor : selected ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
 
     // The tool tip exists only while it can show. A table has a cell for every
     // row in view, and making a tool tip for each of them took a large share

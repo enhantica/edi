@@ -182,7 +182,8 @@ Column {
         visible: text !== ""
         width: EaStyle.Sizes.sideBarContentWidth
         wrapMode: Text.Wrap
-        color: EaStyle.Colors.themeForegroundMinor
+        color: EaStyle.Colors.textSecondary
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
 
         Connections {
             target: group.regions

@@ -74,7 +74,7 @@ EaComponents.ListViewParameter {
     clickOpensMenu: shownValue !== "" && (editable || shownValue !== "—")
     // Nothing is typed into the cell itself.
     readOnly: true
-    color: !enabled ? EaStyle.Colors.themeForegroundMinor : hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+    color: !enabled ? EaStyle.Colors.textReadOnly : hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
     activeFocusOnPress: false
     activeFocusOnTab: editable
     Keys.onReturnPressed: if (clickOpensMenu)

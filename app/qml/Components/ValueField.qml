@@ -76,10 +76,10 @@ EaElements.ParamTextField {
     }
     onParentChanged: Qt.callLater(placeInfo)
     onEditableChanged: Qt.callLater(placeInfo)
-    // A value the program derived, not one the file states (a table's symbol for one the file leaves out): grey, and
+    // A value the program derived, not one the file states (a table's symbol for one the file leaves out): read-only, and
     // still text to select and copy.
     property bool derived: false
-    readonly property color valueColor: derived ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.themeForeground
+    readonly property color valueColor: derived ? EaStyle.Colors.textReadOnly : EaStyle.Colors.textEditable
     Binding {
         target: field
         property: "color"
