@@ -288,7 +288,7 @@ jobs:
       - name: Check engine compiler portability before the full build
         run: pixi run --manifest-path tools/installer/pixi.toml python "${{ github.workspace }}/tools/installer/build.py" --check-compiler --crysta-source "${{ github.workspace }}/.crysta" --work "${{ github.workspace }}/build/installer"
       - name: Fetch the data collection for the offline copy
-        run: git clone --depth 1 https://github.com/enhantica/edi-data "${{ github.workspace }}/.edi-data"
+        run: git -c core.autocrlf=false clone --depth 1 https://github.com/enhantica/edi-data "${{ github.workspace }}/.edi-data"
       - name: Import the macOS signing certificate
         if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && env.EDI_CODESIGN == '1' && runner.os == 'macOS'
         uses: apple-actions/import-codesign-certs@v7
