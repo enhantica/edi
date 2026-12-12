@@ -361,11 +361,18 @@ def test_output_refuses_a_destination_created_during_the_run(
     assert len(created) == 1, 'The destination must remain absent until the competing write'
     assert _snapshot(output) == created[0], 'The destination created during the run must survive'
     assert result != 0, 'Publication must refuse a destination created during the run'
-    assert str(output) in capsys.readouterr().err, 'The late refusal must name the output path'
+    diagnostic = capsys.readouterr().err
+    assert str(output) in diagnostic, 'The late refusal must name the output path'
     assert _snapshot(source) == before_source, 'The late refusal must preserve all source inputs'
-    assert {path.name for path in tmp_path.iterdir()} == {'source', 'output'}, (
-        'The late refusal must remove private staging files'
-    )
+    private = set(tmp_path.iterdir()) - {source, output}
+    if command == 'calc':
+        assert not private, 'A refused calc must remove its private staging files'
+    else:
+        assert len(private) == 1, 'A refused fit must retain its initial project save'
+        (recovery,) = private
+        assert str(recovery) in diagnostic and edi.Project.load(recovery).experiments, (
+            'The fit refusal must name the reopenable copy it kept'
+        )
 
 
 @pytest.fixture
@@ -417,12 +424,7 @@ def test_calc_output_cleans_staging_on_failed_publication(tmp_path, interpose_ou
 
     interpose_output_move(reject_output_move)
 
-    try:
-        result = _calc(source, output)
-    except PermissionError as failure:
-        if not refused or failure is not refused[0]:
-            raise
-        result = 1
+    result = _calc(source, output)
     assert refused, 'The injected failure must reach publication into the new destination'
     assert result != 0, 'Calc must report the publication failure'
     assert not output.exists(), 'A failed publish must leave no partial output'
@@ -448,7 +450,11 @@ def test_fit_output_retains_a_write_during_initial_save(tmp_path, monkeypatch, c
         return save_as(project, destination)
 
     monkeypatch.setattr(edi.Project, '_save_as_silent', write_measurement_before_save)
-    monkeypatch.setattr(cli, '_run_human', lambda *_args: 1)
+
+    def refuse_solver(*_args, **_kwargs):
+        raise ValueError('controlled solver refusal')
+
+    monkeypatch.setattr(cli, '_fit', refuse_solver)
 
     result = _run('fit', source, output)
     assert len(writes) == 1, 'The competing writer must run inside initial native Save As'
@@ -456,12 +462,14 @@ def test_fit_output_retains_a_write_during_initial_save(tmp_path, monkeypatch, c
         'Initial Save As must preserve the measurement and every entry at the competing path'
     )
     assert result != 0, 'Fit must refuse to publish over the competing measurement'
-    assert str(output) in capsys.readouterr().err, (
-        'Fit refusal must name the competing destination'
-    )
+    diagnostic = capsys.readouterr().err
+    assert str(output) in diagnostic, 'Fit refusal must name the competing destination'
     assert _snapshot(source) == before_source, 'Initial Save As must preserve the source inputs'
-    assert {path.name for path in tmp_path.iterdir()} == {'source', 'output'}, (
-        'Refused fit publication must clean its private copy'
+    private = set(tmp_path.iterdir()) - {source, output}
+    assert len(private) == 1, 'Refused fit publication must leave exactly one private copy'
+    (recovery,) = private
+    assert str(recovery) in diagnostic and edi.Project.load(recovery).experiments, (
+        'Fit refusal must name the private project saved before the solver'
     )
 
 
@@ -525,12 +533,16 @@ def test_fit_output_preserves_a_project_arriving_before_final_save(tmp_path, mon
         'Final fit persistence must write the private sibling copy'
     )
     assert result != 0, 'Fit must refuse to publish over the newly arrived project'
-    assert str(output) in capsys.readouterr().err, (
-        'Fit refusal must name the competing project path'
-    )
+    diagnostic = capsys.readouterr().err
+    assert str(output) in diagnostic, 'Fit refusal must name the competing project path'
     assert _snapshot(source) == before_source, 'Final fit persistence must keep the source inputs'
-    assert {path.name for path in tmp_path.iterdir()} == {'source', 'output'}, (
-        'Fit must keep the destination private and clean its refused stage'
+    assert set(tmp_path.iterdir()) == {source, output, persisted[0]}, (
+        'Fit must retain the fitted private project as its only recovery copy'
+    )
+    assert str(persisted[0]) in diagnostic, 'Fit refusal must report the actual recovery location'
+    bank = edi.Project.load(persisted[0]).experiments['east']
+    assert bank.background_terms[0].coef.value == 13.25, (
+        'The recovery copy must include the working model from the final fit save'
     )
 
 
