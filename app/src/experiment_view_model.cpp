@@ -182,7 +182,16 @@ std::pair<QString, QString> coefficient_label(const std::string& model, const st
         }
     }
     if (model == "harmonic") return {name, QStringLiteral("10⁻³ Å⁻¹")};
-    if (model == "stephens") return {name, QStringLiteral("10⁻¹² Å⁻⁴")};
+    if (model == "stephens") {
+        // Stephens's S_hkl with its indices as subscripts (S₄₀₀), as the ellipsoid's S₁₁.
+        QString shown = name;
+        static const QString digits = QStringLiteral("₀₁₂₃₄₅₆₇₈₉");
+        if (shown.size() > 1 && shown.startsWith(QLatin1Char('S')) &&
+            std::all_of(shown.cbegin() + 1, shown.cend(), [](QChar c) { return c.isDigit(); })) {
+            for (qsizetype i = 1; i < shown.size(); ++i) shown[i] = digits.at(shown.at(i).digitValue());
+        }
+        return {shown, QStringLiteral("10⁻¹² Å⁻⁴")};
+    }
     return {name, QString()};
 }
 

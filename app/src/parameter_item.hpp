@@ -69,6 +69,8 @@ class ParameterItem : public QObject {
     Q_PROPERTY(QString displayName READ displayName CONSTANT)
     // An ADP parameter's symbol and units follow its site's declared type (edi::adp_display).
     Q_PROPERTY(QString shortName READ shortName NOTIFY shortNameChanged)
+    // The parameter's short name in the Analysis table, after its block, category and row (the owner's names).
+    Q_PROPERTY(QString tableName READ tableName NOTIFY shortNameChanged)
     Q_PROPERTY(QString displayUnits READ displayUnits NOTIFY displayUnitsChanged)
     Q_PROPERTY(double minimum READ minimum CONSTANT)
     Q_PROPERTY(double maximum READ maximum CONSTANT)
@@ -180,8 +182,9 @@ class ParameterItem : public QObject {
             row_label_ = row;
             emit rowLabelChanged();
         }
-        if (short_name_ != name) {
+        if (short_name_ != name || table_name_ != name) {
             short_name_ = name;
+            table_name_ = name;
             emit shortNameChanged();
         }
         if (mode_label_ != label) {
@@ -191,9 +194,10 @@ class ParameterItem : public QObject {
     }
     QString name() const { return name_; }
     QString displayName() const { return display_name_; }
-    // The symbol a field label shows (σ₁, α₀, U), read from the spec's LaTeX name; the display name
-    // when the spec has none this can spell.
+    // The title of the parameter's sidebar field (Length a, Gauss U), from app/data/parameter_names.tsv; the
+    // dictionary's name for a parameter with no row there.
     QString shortName() const { return short_name_; }
+    QString tableName() const { return table_name_; }
     QString displayUnits() const { return display_units_; }
     double minimum() const { return minimum_; }
     double maximum() const { return maximum_; }
@@ -311,9 +315,12 @@ class ParameterItem : public QObject {
     QString domain_warning_;
     QString last_error_;
     QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, mode_label_, name_, coefficient_label_, display_name_, display_units_,
-        short_name_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_, file_saved_value_,
+        short_name_, table_name_, base_name_, full_text_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_, file_saved_value_,
         start_text_, change_text_, su_reason_;
     std::string su_rule_;
+    // Sets the sidebar title, the Analysis name and the tooltip's full name from the parameter's row, with `base`
+    // (its variant's or basis's name) in place of a `%1`; `base` alone where there is no row.
+    void applyNames(const QString& base);
     bool exact_ = false;
     double minimum_, maximum_;
     int block_index_ = -1;

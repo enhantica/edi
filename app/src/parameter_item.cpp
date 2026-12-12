@@ -23,19 +23,6 @@
 
 namespace edi_app {
 
-namespace {
-// A field's title: the dictionary's name, except that a phase's isotropic terms and Lorentzian fractions take the label
-// registry's short symbol, in the style of the instrument's U and σ₀² beside them (owner records, 2026-12-06).
-QString field_title(const QString& uid, const QString& title) {
-    if (uid.startsWith(QLatin1String("microstructure."))) {
-        if (const LabelForms* forms = find_label_forms(uid); forms != nullptr && !forms->short_text.isEmpty()) {
-            return forms->short_text;
-        }
-    }
-    return title;
-}
-}  // namespace
-
 ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& editor, QObject* parent)
     : QObject(parent),
       editor_(editor),
@@ -57,12 +44,10 @@ ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& ed
     // Every name the parameter shows comes from crysta's dictionary through the core's bridge.
     display_name_ = spec != nullptr ? QString::fromStdString(edi::label(uid_.toStdString())) : name_;
     display_units_ = spec != nullptr ? QString::fromStdString(edi::units_label(uid_.toStdString())) : QString();
-    // The short name is the field's title, so it follows the label rule; the display name stays as the dictionary writes it.
-    short_name_ = spec != nullptr ? label_case(QString::fromStdString(edi::label(uid_.toStdString()))) : name_;
-    short_name_ = field_title(uid_, short_name_);
-    if (!coefficient_label_.isEmpty()) {
-        short_name_ = coefficient_label_;
-    }
+    // The field's title follows the label rule; the display name stays as the dictionary writes it.
+    applyNames(!coefficient_label_.isEmpty() ? coefficient_label_
+               : spec != nullptr             ? label_case(QString::fromStdString(edi::label(uid_.toStdString())))
+                                             : name_);
     minimum_ = spec != nullptr ? spec->range.min : -std::numeric_limits<double>::infinity();
     maximum_ = spec != nullptr ? spec->range.max : std::numeric_limits<double>::infinity();
     category_icon_ = category_presentation(category_).icon;
@@ -90,7 +75,7 @@ ParameterItem::ParameterItem(const edi::DescriptorEntry& entry, ProjectEditor& e
       name_(QString::fromStdString(entry.name)),
       display_name_(QString::fromStdString(edi::label(entry.uid))),
       display_units_(QString::fromStdString(edi::units_label(entry.uid))) {
-    short_name_ = field_title(uid_, label_case(display_name_));
+    applyNames(label_case(display_name_));
     minimum_ = -std::numeric_limits<double>::infinity();
     maximum_ = std::numeric_limits<double>::infinity();
     category_icon_ = category_presentation(category_).icon;
@@ -136,12 +121,30 @@ void ParameterItem::setElementSymbol(const QString& symbol) {
     }
 }
 
-void ParameterItem::setLabel(const QString& name, const QString& units) {
-    const QString short_name = field_title(uid_, label_case(name));
-    if (short_name_ != short_name) {
-        short_name_ = short_name;
+void ParameterItem::applyNames(const QString& base) {
+    base_name_ = base;
+    QString sidebar = base;
+    QString table = base;
+    QString full;
+    if (const ParameterNames* names = find_parameter_names(uid_, variant_); names != nullptr) {
+        const auto filled = [&base](QString text) { return text.replace(QLatin1String("%1"), base); };
+        sidebar = filled(names->sidebar);
+        table = filled(names->table);
+        full = filled(names->full);
+    }
+    if (short_name_ != sidebar || table_name_ != table) {
+        short_name_ = sidebar;
+        table_name_ = table;
         emit shortNameChanged();
     }
+    if (full_text_ != full) {
+        full_text_ = full;
+        emit toolTipChanged();
+    }
+}
+
+void ParameterItem::setLabel(const QString& name, const QString& units) {
+    applyNames(label_case(name));
     if (display_units_ != units) {
         display_units_ = units;
         emit displayUnitsChanged();
@@ -151,12 +154,14 @@ void ParameterItem::setLabel(const QString& name, const QString& units) {
 void ParameterItem::setVariant(const QString& variant) {
     if (variant_ != variant) {
         variant_ = variant;
+        applyNames(base_name_);
         emit sliderStepChanged();
         emit toolTipChanged();
     }
 }
 
 QString ParameterItem::toolTip() const {
+    if (!full_text_.isEmpty()) return full_text_;
     if (parameter_->spec == nullptr && own_ == nullptr) {
         return {};
     }

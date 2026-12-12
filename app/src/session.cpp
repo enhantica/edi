@@ -3765,7 +3765,15 @@ QString Session::units(const QString& uid, const QString& variant) const {
 }
 
 QString Session::tooltip(const QString& uid, const QString& variant) const {
+    if (const ParameterNames* names = find_parameter_names(uid, variant); names != nullptr) {
+        return QString(names->full).replace(QLatin1String("%1"), label(uid, variant));
+    }
     return from_bridge([&] { return edi::shown_label(uid.toStdString(), variant.toStdString()) + ": " + edi::edi_name(uid.toStdString()); });
+}
+
+QString Session::parameterTitle(const QString& uid, const QString& variant) const {
+    const ParameterNames* names = find_parameter_names(uid, variant);
+    return names != nullptr ? QString(names->sidebar).replace(QLatin1String("%1"), label(uid, variant)) : QString();
 }
 
 QString Session::optionLabel(const QString& uid, const QString& token) const {

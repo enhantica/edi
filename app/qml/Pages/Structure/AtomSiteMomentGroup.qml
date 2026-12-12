@@ -125,7 +125,7 @@ Column {
                 enabled: axisCell.magnetic && !!item && refinable && !group.derivedFromModes
                 muteDisabledValue: group.derivedFromModes
                 item: axisCell.momentParameter ?? null
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_" + item.uid) : ""
+                ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits) : ""
                 helpToolTip: true
             }
         }
@@ -141,7 +141,7 @@ Column {
                 fullValue: componentItem ? NumberText.plainFull(componentItem.value) : ""
                 uid: componentItem ? componentItem.uid : ""
                 derivedName: componentItem ? componentItem.fullName : ""
-                shortName: componentItem ? componentItem.shortName : ""
+                shortName: componentItem ? componentItem.tableName : ""
                 sourceItem: componentItem ?? null
                 derivedUnits: componentItem ? componentItem.displayUnits : ""
                 editText: fullValue
