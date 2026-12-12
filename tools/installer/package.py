@@ -177,14 +177,25 @@ def sha256(path: Path) -> str:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+# Qt's 4.11.1 macOS archive holds x86_64 binaries only, so macOS keeps 4.11.0 from our own copy
+# of the file Qt published. The checksum, not the host, proves the archive.
+IFW_SOURCES = (
+    'https://download.qt.io/',
+    'https://github.com/enhantica/edi-download/releases/download/qt-ifw-',
+)
+
+
+def ifw_pin() -> dict:
+    pins = json.loads((ROOT / 'tools/installer/ifw.json').read_text(encoding='utf-8'))
+    return {'version': pins['version'], **pins['platforms'][SYSTEM]}
+
+
 def fetch_tools(destination: Path) -> Path:
-    pin = json.loads((ROOT / 'tools/installer/ifw.json').read_text(encoding='utf-8'))['platforms'][
-        SYSTEM
-    ]
+    pin = ifw_pin()
     destination.mkdir(parents=True, exist_ok=True)
     archive = destination / 'ifw.7z'
     if not archive.exists() or sha256(archive) != pin['sha256']:
-        if not pin['url'].startswith('https://download.qt.io/'):
+        if not pin['url'].startswith(IFW_SOURCES):
             raise RuntimeError('Installer tools must come from the official HTTPS feed')
         with (
             urllib.request.urlopen(pin['url'], timeout=30) as response,  # noqa: S310
@@ -1798,7 +1809,7 @@ def package_app(  # noqa: PLR0913, PLR0914 - the stage's identity and how it shi
                 'installer': installer.name,
                 'download': download.name,
                 'download_sha256': sha256(download),
-                'ifw': '4.11.0',
+                'ifw': ifw_pin()['version'],
                 'platform': PLATFORM_ID,
                 'version': version,
                 'kind': kind,

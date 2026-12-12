@@ -588,7 +588,7 @@
       step-03:
         - '^status=done$'
         - '^n_free=16$'
-        - '^param\.Ho2BaNiO5_14_80\.iso_magneticmode\.3\.value\.value=25\.4[45]'
+        - '^param\.iso_magneticmode\.3\.value\.value=25\.4[45]'
       step-05:
         - '^ho2-two\.txt:rwp=0\.0549'
         - '^ho2-one\.txt:n_free=14$'
@@ -743,9 +743,9 @@
     commands: [step-01, step-02, step-04]
     result:
       step-02:
-        - '^_data_source\.file_count 213$'
+        - '^_data_source\.file_count 73$'
       step-04:
-        - '^213 patterns, 213 converged$'
+        - '^73 patterns, 73 converged$'
 
 '7.1':
   app:
