@@ -1464,6 +1464,10 @@ def run_calc(args: argparse.Namespace) -> int:
     # written series can only describe what the facade actually did.
     started = time.perf_counter()
     folder = Path(_project_folder(args.project))
+    # A stopped save leaves the folder's path empty, the project beside it: it comes back before
+    # calc takes the source's state, so the load finds what that state describes (ADR-0137).
+    if not args.dry:
+        _native._recover_project_writes(str(folder))
     # The source's state, the load and the --output copy are taken under one hold of the project's
     # lock, after a stopped writer's leftovers are settled (ADR-0137): no writer runs between them.
     # It is let go before the calculation, which other writers need not wait for.
