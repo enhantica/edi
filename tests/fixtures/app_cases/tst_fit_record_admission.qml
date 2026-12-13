@@ -7,9 +7,9 @@ import edi.app.test
 
 // A single crystal's fit record counts the reflections its fit admitted. The HEiDi exclusions example leaves out
 // reflections with d between 0.85 and 0.90 Å, so which reflections a fit uses follows from the cell. After the app's
-// Fit, Save writes the fit's count as the record's points and as the experiment's fitted set. A cell edit then moves
-// reflections across that range: the admission shown for the next fit follows the edited cell, while a second Save
-// still writes the completed fit's count in both.
+// Fit, Save writes the fit's count as the record's points and as the experiment's fitted set. Excluding a Used
+// reflection, then a cell edit moving reflections across that range, each change the admission shown for the next fit,
+// while every later Save still writes the completed fit's count in both.
 Item {
     id: root
 
@@ -34,6 +34,28 @@ Item {
             verify(found !== null, "the saved experiment records its fitted set");
             return Number(found[1]);
         }
+        // The measured reflection with the largest I/su, as h, k, l, of those the example excludes neither by indices nor
+        // by its d range (0.85 to 0.90 Å at the 10.13 Å cubic cell).
+        function strongestReflection(copy, experiment) {
+            const text = TestFiles.readText(copy + "/experiments/heidi.edi");
+            const rows = text.slice(text.indexOf("_refln.intensity_meas_su")).split("\n").slice(1);
+            let best = null;
+            let ratio = -1;
+            for (const line of rows) {
+                const cells = line.trim().split(/\s+/);
+                if (cells.length < 6 || !/^\d+$/.test(cells[0]))
+                    break;
+                const [h, k, l] = [Number(cells[1]), Number(cells[2]), Number(cells[3])];
+                const d = 10.13 / Math.sqrt(h * h + k * k + l * l);
+                const value = Number(cells[4]) / Number(cells[5].replace(/[()]/g, ""));
+                if (value > ratio && !experiment.reflectionExcluded(h, k, l) && !(d >= 0.85 && d <= 0.9)) {
+                    ratio = value;
+                    best = [h, k, l];
+                }
+            }
+            verify(best !== null, "the example's measured reflections");
+            return best;
+        }
         function test_the_record_keeps_the_fit_admission_after_a_cell_edit() {
             const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_exclusions/project"));
             verify(copy !== "", "a scratch copy of the example");
@@ -52,6 +74,19 @@ Item {
             tryVerify(() => Session.save(), 30000, Session.lastError);
             compare(recorded(copy), admitted, "the record counts the reflections the fit admitted");
             compare(refined(copy), admitted, "so does the experiment's fitted set");
+
+            // A Used reflection excluded from the table, as a click on its icon does, then Save without fitting again:
+            // the next fit leaves it out, while the completed fit's records keep the reflections that fit used.
+            const strongest = strongestReflection(copy, experiment);
+            verify(!experiment.reflectionExcluded(strongest[0], strongest[1], strongest[2]), strongest.join(" "));
+            const usedBefore = experiment.reflectionAdmission.used;
+            experiment.toggleExcludedReflection(strongest[0], strongest[1], strongest[2]);
+            verify(experiment.reflectionExcluded(strongest[0], strongest[1], strongest[2]));
+            tryCompare(experiment.reflectionAdmission, "used", usedBefore - 1, 30000, "the next fit's admission leaves it out");
+            tryVerify(() => !project.calculating, 30000);
+            verify(Session.save(), Session.lastError);
+            compare(recorded(copy), admitted, "the record keeps the fit's reflections after the exclusion");
+            compare(refined(copy), admitted, "and so does the experiment's fitted set");
 
             const cell = project.parameterNamed("tb2ti2o7.cell.length_a");
             verify(cell !== null);

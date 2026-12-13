@@ -10427,7 +10427,7 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
             omitted.back().id = row->id.value();
         }
         built.excluded_reflections = omitted;
-        built.admission_cell = e.admission_cell;
+        built.admission = e.admission;
     }
     // A linked reflection file crosses as a powder's linked file does, so a save writes the link, not the rows.
     built.data_file = e.data_file;
@@ -11116,27 +11116,20 @@ const Structure* linked_structure_of(const LinkedStructure& link) {
     return nullptr;
 }
 
-// The cell each experiment's fit admits single-crystal reflections with: the engine's as the fit starts.
-using AdmissionCells = std::vector<std::optional<std::array<double, 6>>>;
-AdmissionCells starting_admission(const crysta::Project& engine) {
-    AdmissionCells cells;
-    cells.reserve(engine.experiments.size());
-    for (const crysta::BraggPdExperiment& experiment : engine.experiments)
-        cells.push_back(crysta::current_admission_cell(engine, experiment));
-    return cells;
-}
+// The reflections each experiment's fit admits: the engine's admission as the fit starts.
+using Admissions = std::vector<std::shared_ptr<const crysta::SingleCrystalReduction>>;
 
 // The fit's record counts the reflections the fit admitted, at whatever cell the fit ended on.
-void admit_for_record(crysta::Project& engine, const AdmissionCells& cells) {
-    for (std::size_t i = 0; i < engine.experiments.size() && i < cells.size(); ++i)
-        engine.experiments[i].admission_cell = cells[i];
+void admit_for_record(crysta::Project& engine, const Admissions& admitted) {
+    for (std::size_t i = 0; i < engine.experiments.size() && i < admitted.size(); ++i)
+        engine.experiments[i].admission = admitted[i];
 }
 
-// After the record is written: each experiment keeps its fit's cell with its share of the record.
-void keep_admission(Project& project, const crysta::Project& engine, const AdmissionCells& cells) {
+// After the record is written: each experiment keeps its fit's population with its share of the record.
+void keep_admission(Project& project, const crysta::Project& engine, const Admissions& admitted) {
     for (const auto& experiment : project.experiments) {
-        for (std::size_t i = 0; i < engine.experiments.size() && i < cells.size(); ++i) {
-            if (engine.experiments[i].name == experiment->name.value()) experiment->admission_cell = cells[i];
+        for (std::size_t i = 0; i < engine.experiments.size() && i < admitted.size(); ++i) {
+            if (engine.experiments[i].name == experiment->name.value()) experiment->admission = admitted[i];
         }
     }
 }
@@ -14806,7 +14799,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
-        const AdmissionCells admitted = starting_admission(project);
+        const Admissions admitted = crysta::starting_admissions(project);
         // The atom-site rule on exactly this fit's participants: the selected bank's enabled phases.
         detail::require_populated_participants(project, "edi fit");
         if (!single_crystal) {
@@ -16000,7 +15993,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
-        const AdmissionCells admitted = starting_admission(project);
+        const Admissions admitted = crysta::starting_admissions(project);
         append_shared_ties(*this, project);  // ADR-0116: shared across the experiments, for this fit only
         // The atom-site rule on exactly this fit's participants: every bank's enabled phases.
         detail::require_populated_participants(project, "edi fit_joint");
