@@ -25,6 +25,7 @@
 #include <set>
 
 #include "edi/assistant.hpp"
+#include "edi/fit_sequence.hpp"
 #include "edi/gsas_data.hpp"
 #include "edi/io.hpp"
 #include "edi/linked_data.hpp"
@@ -571,6 +572,32 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 15000);
         QVERIFY(!model.needsCollectionData());
         QVERIFY(!host.requests.isEmpty());
+    }
+
+    // A new project has nothing free. Fit waits for a freed parameter, but the assistant's staged fit frees its own
+    // stages, so it starts.
+    void stagedFitStartsWithNothingFree() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode.clear();
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        project.minimizer_max_iterations = 1;
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
+        QVERIFY(!model.fit()->available());
+        QCOMPARE(model.fit()->unavailableReason(), QStringLiteral("Select at least one free parameter"));
+        QVERIFY(model.fit()->stagedReady());
+
+        int completions = 0;
+        model.fit()->startNativeSequence(edi::FitSequenceOptions{}, [&](const edi::FitReport& report, bool) {
+            ++completions;
+            QVERIFY2(report.refusal.empty(), report.refusal.c_str());
+        });
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 60000);
+        QVERIFY(!model.fit()->running());
     }
 
     void boundedLinkedScanSaveAs_data() {
