@@ -1628,13 +1628,13 @@ def _calc(
         documents = _write_series(project, blocks, targets, pending, staged, source)
     else:
         # The copy keeps its link to a measurement outside the project, which can be replaced
-        # while calc runs: the source is checked once more under its lock while the series are
-        # written and the copy is published, so a copy never pairs these series with another
-        # measurement.
+        # while calc runs, out of reach of the project's lock: the source is checked once more
+        # after the staged series are written, just before the copy is published, so a copy never
+        # pairs these series with another measurement.
         _, root, unchanged = source
         with _native._ProjectLock(str(root)) if root.is_dir() else contextlib.nullcontext():
-            unchanged()
             documents = _write_series(project, blocks, targets, pending, staged, source)
+            unchanged()
             _publish(staged, str(args.output))
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]

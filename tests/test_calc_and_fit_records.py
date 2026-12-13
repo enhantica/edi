@@ -8,6 +8,7 @@ The calculated value is that constant, and the fit's answer is the mean of the o
 from __future__ import annotations
 
 import csv
+import json
 import math
 import os
 import re
@@ -448,6 +449,32 @@ def test_calc_output_refuses_a_linked_measurement_replaced_while_it_ran(
         return original(*arguments)
 
     monkeypatch.setattr(cli, '_calc', calc)
+    output = tmp_path / 'kept'
+    assert cli.main(['calc', str(folder), '--output', str(output)]) != 0
+    assert not output.exists()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['source']
+    assert _tree(folder) == before
+
+
+def test_calc_output_refuses_a_linked_measurement_replaced_while_it_stages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Replaced while the copy's documents are made, after the series were calculated: the copy is
+    # checked as it is published, not only before it is written.
+    folder = shutil.copytree(CERIA, tmp_path / 'source/linked')
+    measurement = tmp_path / 'source/standard.xye'
+    measurement.write_text(LINKED)
+    native = folder / 'experiments/standard.edi'
+    setup = native.read_text().partition('\nloop_\n_data.two_theta\n')[0]
+    native.write_text(f'{setup}\n_data_source.path ../standard.xye\n')
+    before = _tree(folder)
+    original = edi._with_calculated_series
+
+    def staged(*arguments):
+        measurement.write_text(LINKED.replace('121', '125'))
+        return original(*arguments)
+
+    monkeypatch.setattr(edi, '_with_calculated_series', staged)
     output = tmp_path / 'kept'
     assert cli.main(['calc', str(folder), '--output', str(output)]) != 0
     assert not output.exists()
