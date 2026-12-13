@@ -334,6 +334,17 @@ def test_a_joint_fit_pools_a_bank_that_matches_exactly(tmp_path: Path) -> None:
     )
 
 
+def test_a_single_crystal_fit_keeps_the_reflections_it_fitted(tmp_path: Path) -> None:
+    # The sigma cutoff and merging leave fewer reflections than were measured: the fit's record
+    # counts those it fitted, never every measured one.
+    source = Path(__file__).parent / 'fixtures/fitting_correctness/admission_project'
+    root = shutil.copytree(source, tmp_path / 'crystal', ignore=shutil.ignore_patterns('*.json'))
+    used = json.loads((source / 'reference.json').read_text())['bank']['used']
+    report = _edi('fit', root, '--report', 'machine')
+    assert report['n_points_loaded'] == '13'
+    assert int(report['n_points_fitted']) == used
+
+
 def test_independent_fits_leave_no_record_of_one_of_them(tmp_path: Path) -> None:
     root = _project(tmp_path / 'independent', ('east', 'west'), 'independent')
     structure = (root / 'structures/crystal.edi').read_text()
