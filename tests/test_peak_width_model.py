@@ -7,6 +7,7 @@ The exact fold, old files, the instrument load and the round trip.
 from __future__ import annotations
 
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -23,6 +24,8 @@ TOF = DOCS / 'pd-neut-tof_fe_pseudo-voigt/project'  # TOF pseudo-Voigt, one phas
 # Berar-Baldinozzi pseudo-Voigt, no microstructure
 FREE_MIXING = DOCS / 'pd-neut-cwl_hs-hrpt/project'
 TWO_PHASES = DOCS / 'pd-neut-tof_ferrite-austenite-beer/project'
+# One of the few examples whose sample broadening is kept apart from the instrument
+SEPARATE = DOCS / 'pd-neut-cwl_lamn-3t2/project'
 
 # Size and strain terms with no common factor, so each lands in its own width.
 GS, GE, LS, LE = 0.0123, 0.0456, 0.0789, 0.0321
@@ -201,7 +204,8 @@ def test_tof_fold_adds_size_and_strain_to_sigma_and_gamma(tmp_path):
 def test_a_refined_term_leaves_its_width_refined(tmp_path):
     project = edi.Project.load(str(_copy(tmp_path, CW)))
     experiment = _only(project.experiments)
-    assert _only(experiment.microstructure).size_lorentz.free
+    _set_isotropic(experiment)
+    _only(experiment.microstructure).size_lorentz.free = True
     experiment.instrument_profile.broad_lorentz_y.free = False
     experiment.peak_profile.width_model = 'combined'
     assert experiment.instrument_profile.broad_lorentz_y.free
@@ -212,7 +216,10 @@ def test_a_refined_term_leaves_its_width_refined(tmp_path):
     [
         (
             CW,
-            lambda e: setattr(_only(e.microstructure), 'strain_model', 'stephens'),
+            lambda e: (
+                _set_isotropic(e, (0, 0, 0, 0)),
+                setattr(_only(e.microstructure), 'strain_model', 'stephens'),
+            ),
             'stephens strain model',
         ),
         (FREE_MIXING, None, 'own mixing'),
@@ -250,10 +257,26 @@ def test_a_fold_that_cannot_be_exact_is_refused_and_changes_nothing(
 
 
 def test_old_files_read_separate_with_a_microstructure_else_combined(tmp_path):
-    with_microstructure = edi.Project.load(str(_copy(tmp_path, CW)))
+    with_microstructure = edi.Project.load(str(_copy(tmp_path, SEPARATE)))
     assert _only(with_microstructure.experiments).peak_profile.width_model == 'separate'
     without = edi.Project.load(str(_copy(tmp_path, FREE_MIXING)))
     assert _only(without.experiments).peak_profile.width_model == 'combined'
+
+
+def _older(text, x, y):
+    """An experiment file as saved below schema 5: no microstructure loop, these TCH X and Y."""
+    text = re.sub(r'(?ms)^loop_\n_microstructure\..*?\n\n', '', text)
+    text = text.replace('_edi.schema_version 6', '_edi.schema_version 4')
+    text = re.sub(
+        r'(?m)^_instrument_profile\.broad_lorentz_x .*$',
+        f'_instrument_profile.broad_lorentz_x {x}',
+        text,
+    )
+    return re.sub(
+        r'(?m)^_instrument_profile\.broad_lorentz_y .*$',
+        f'_instrument_profile.broad_lorentz_y {y}',
+        text,
+    )
 
 
 @pytest.mark.parametrize('stated', ['', 'combined', 'separate'])
@@ -262,18 +285,7 @@ def test_an_older_file_without_a_microstructure_keeps_its_tch_x_and_y(tmp_path, 
     # the combined widths, and move to the phase only in a file that states separate widths.
     folder = _copy(tmp_path, CW)
     path = _experiment_file(folder)
-    lines = path.read_text(encoding='utf-8').splitlines()
-    start = lines.index('_microstructure.structure_id') - 1
-    end = next(i for i in range(start + 1, len(lines)) if not lines[i])
-    del lines[start:end]
-    text = '\n'.join(lines) + '\n'
-    text = text.replace('_edi.schema_version 6', '_edi.schema_version 4')
-    text = text.replace(
-        '_instrument_profile.broad_lorentz_x 0\n', '_instrument_profile.broad_lorentz_x 0.03\n'
-    )
-    text = text.replace(
-        '_instrument_profile.broad_lorentz_y 0\n', '_instrument_profile.broad_lorentz_y 0.07\n'
-    )
+    text = _older(path.read_text(encoding='utf-8'), x='0.03', y='0.07')
     if stated:
         text = text.replace(
             '_peak_profile.cutoff_widths',
@@ -342,7 +354,7 @@ def test_a_file_that_implies_its_model_writes_nothing(tmp_path):
 
 
 def test_combined_with_a_microstructure_row_is_refused_at_load(tmp_path):
-    folder = _copy(tmp_path, CW)
+    folder = _copy(tmp_path, SEPARATE)
     path = _experiment_file(folder)
     text = path.read_text(encoding='utf-8').replace(
         '_peak_profile.function', '_peak_profile.width_model combined\n_peak_profile.function', 1
@@ -451,14 +463,7 @@ def test_an_older_file_keeps_an_alias_on_its_tch_x(tmp_path):
     # The X an older file fitted stays its combined width, and so does an alias naming it.
     folder = _copy(tmp_path, CW)
     path = _experiment_file(folder)
-    lines = path.read_text(encoding='utf-8').splitlines()
-    start = lines.index('_microstructure.structure_id') - 1
-    end = next(i for i in range(start + 1, len(lines)) if not lines[i])
-    del lines[start:end]
-    text = '\n'.join(lines) + '\n'
-    path.write_text(
-        text.replace('_edi.schema_version 6', '_edi.schema_version 4'), encoding='utf-8'
-    )
+    path.write_text(_older(path.read_text(encoding='utf-8'), x='0', y='0'), encoding='utf-8')
     analysis = folder / 'analysis/analysis.edi'
     analysis.write_text(
         analysis.read_text(encoding='utf-8').replace(
