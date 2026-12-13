@@ -2800,8 +2800,8 @@ private slots:
         };
         QTRY_VERIFY_WITH_TIMEOUT(datasets() == points.size() && project->readyForEdit() && !project->calculating(),
                                  120000);
-        const auto a_of = [&structures](const edi::Project& model) {
-            for (const auto& structure : model.structures)
+        const auto a_of = [&structures](const edi::Project& shown) {
+            for (const auto& structure : shown.structures)
                 if (structure->name.value() == structures.front().toStdString())
                     return structure->cell.length_a.value.get();
             return std::numeric_limits<double>::quiet_NaN();
