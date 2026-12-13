@@ -22,7 +22,7 @@
 - Open and fit FullProf projects with symmetry-mode amplitudes, including the four-bank Ho2BaCuO5 example from WISH. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Open and start fitting linked scans while files download, with progress in the fit bar. `desktop` <!-- interfaces: desktop -->
 - Model size and strain per powder phase using isotropic broadening, Stephens strain, crystallite shapes or Laue-class size. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Choose combined peak widths for instrument and sample, or separate instrument resolution and microstructure, per experiment. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Choose Combined or Separate Peak widths in the Peak profile row: Combined fits one set of widths for instrument and sample, Separate keeps the instrument’s widths from its file and fits each phase’s size and strain; older projects without size and strain open as Combined. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - See peak widths from size and strain for each reflection in the reflection table. `desktop` `web` <!-- interfaces: desktop,web -->
 - Learn to fit crystallite size and strain with the LaMnO₃ lesson. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 - Load FullProf, GSAS-II, GSAS, MAUD or CIF instrument resolution files with values fixed until freed. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
@@ -50,6 +50,8 @@
 - Parameters have new names: a sidebar field shows a word and a symbol (Length a, Gauss U, Size G), the Analysis table a short name without program codes (μR/λ for ABSCOR1, η₀ for Eta0), and a tooltip the full name; every text takes its colour and size from one set of text roles, darker and easier to read in both themes `desktop` `web` <!-- interfaces: desktop,web -->
 - Polyhedra are drawn only around cations with 4 to 6 nearest anions, so a perovskite’s A site stays a sphere. `desktop` `web` <!-- interfaces: desktop,web -->
 - Tolerance in Bond settings is now called Bond length margin. `desktop` `web` <!-- interfaces: desktop,web -->
+- A staged fit frees U, V, W and one Lorentzian width, the non-zero one or else Y, then X or Z one at a time, the same in the Fit panel, Python and the assistant. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- The Ho₂BaNiO₅ D1B and Ho₂BaCuO₅ WISH examples start away from their fitted values, so a fit has something to do. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## 🐞 Fixed
 
