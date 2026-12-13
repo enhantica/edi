@@ -412,12 +412,11 @@ SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& 
 /// list is full before any point is fitted; then those recorded that are no longer free, read point by point as
 /// evolution_experiment_point reads them from the caller's checked index (an open session's), so a column is listed
 /// exactly when its curve has a point. Empty for a scan of one experiment.
-std::vector<std::string> evolution_experiment_parameters(const Project& project, const ScanPlaces& places,
-                                                         const ScanResultIndex& index, const ScanDatasets& datasets);
+std::vector<std::string> evolution_experiment_parameters(const Project& project, const ScanResultIndex& index,
+                                                         const ScanDatasets& datasets);
 /// The same columns for each experiment of the series, in project order: those its rows write a value in (planned) or
 /// hold one in (recorded), so each has a curve there. Each list starts with the point's chi-square.
 std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project,
-                                                                           const ScanPlaces& places,
                                                                            const ScanResultIndex& index,
                                                                            const ScanDatasets& datasets);
 
