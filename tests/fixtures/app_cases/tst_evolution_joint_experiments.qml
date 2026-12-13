@@ -53,13 +53,6 @@ Item {
         function cleanupTestCase() {
             Session.closeProject();
         }
-        // The points' results.csv rows, as the series writes them: a point is done once its row exists, and a refused
-        // point's row has nan where its fit produced nothing.
-        function writeResults(copy, rows) {
-            const lines = ["point,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations"].concat(rows);
-            verify(TestFiles.writeText(copy + "/analysis/results.csv", lines.join("\n") + "\n"));
-        }
-
         function test_a_before_any_point() {
             open(Qt.resolvedUrl("evolution_joint"));
             verify(!evolution.fitted, "no point is fitted yet");
@@ -107,10 +100,9 @@ Item {
             compare(evolution.yTitle, picked.slice("wish_2_9.".length));
         }
 
-        // The banks of one experiment (the five-bank example, in a scratch copy): the same list before any point, then
-        // once the series records its points, with a column recorded while that parameter was free. Only the bank whose
-        // rows hold a value in it lists it.
-        function test_b_once_the_series_records_its_columns() {
+        // The banks of one experiment (the five-bank example, in a scratch copy): before any point is fitted, each
+        // bank lists the free parameters its own rows will write.
+        function test_b_the_banks_of_one_experiment_before_any_point() {
             const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project"));
             verify(copy !== "", "a scratch copy of the five-bank example");
             open(TestFiles.url(copy));
@@ -118,124 +110,131 @@ Item {
             verify(!evolution.fitted, "no point is fitted yet");
             evolution.perExperiment = true;
             tryVerify(() => own(names()).length > 0, 5000, "the free bank parameters are listed before any fit");
-            const planned = names();
+            const planned = own(names());
             const banks = Array.from(evolution.experiments);
-            const ownLists = [];
+            compare(banks.length, 5);
             for (let e = 0; e < banks.length; ++e) {
                 evolution.currentExperiment = e;
-                ownLists.push(own(names()));
+                const listed = own(names());
+                verify(listed.length > 0, banks[e]);
+                for (const name of listed)
+                    verify(planned.indexOf(name) >= 0, `${banks[e]}: ${name}`);
             }
             evolution.currentExperiment = -1;
+        }
 
-            const extra = "absorption.no_longer_free";
-            const recorded = own(planned).concat([extra]);
-            const columns = ["point", "experiment", "file_path", "file_size", "file_modified", "fit_result.chi_square", "fit_result.n_data_points"];
-            for (const name of recorded)
-                columns.push(name, name + ".uncertainty");
-            const lines = [columns.join(",")];
-            for (let e = 0; e < banks.length; ++e) {
-                const row = ["1", banks[e], "data/x_" + banks[e] + ".xye", "1", "1", "1", "10"];
-                for (const name of recorded) {
-                    const held = name === extra ? e === 0 : ownLists[e].indexOf(name) >= 0;
-                    row.push(held ? "1.5" : "", held ? "0.1" : "");
+        // A real series of one point, then the results files as an interrupted or refused run leaves them. A column the
+        // series recorded and the template no longer frees lists where a completed point holds a value in it, with that
+        // point on its curve; never for a refused point (its bank rows hold the values its fit started from), an
+        // interrupted write (the point row has no line break), a missing value, or a phase link the bank disables.
+        function curveCount(name) {
+            const index = names().indexOf(name);
+            verify(index >= 0, name);
+            evolution.currentParameter = index;
+            return evolution.count;
+        }
+        function experimentNames(e) {
+            evolution.perExperiment = true;
+            evolution.currentExperiment = e;
+            const listed = own(names());
+            evolution.currentExperiment = -1;
+            return listed;
+        }
+        function test_c_recorded_columns_follow_accepted_points() {
+            const copy = TestFiles.copyFolder(Qt.resolvedUrl("evolution_joint"));
+            verify(copy !== "", "a scratch copy of the fixture");
+            const data = decodeURIComponent(String(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data")).replace(/^file:\/\//, ""));
+            const analysis = copy + "/analysis/analysis.edi";
+            const plan = TestFiles.readText(analysis);
+            const onePoint = plan.replace(/^_sequential_fit\.data_dir .*$/m, `_sequential_fit.data_dir "${data}"`).replace('"*_wish_1_10.xye"', '"p000_wish_1_10.xye"').replace('"*_wish_2_9.xye"', '"p000_wish_2_9.xye"');
+            verify(onePoint.indexOf("p000_wish_2_9") > 0 && onePoint.indexOf(data) > 0, "the series reads one point from the example");
+            verify(TestFiles.writeText(analysis, onePoint));
+            open(TestFiles.url(copy));
+            const fit = Session.project.fit;
+            tryVerify(() => fit.available, 30000, fit.unavailableReason);
+            fit.start();
+            tryVerify(() => !fit.running && evolution.fitted, 300000, "the series fits its point");
+
+            // Every parameter an experiment lists has its curve.
+            for (let e = 0; e < 2; ++e) {
+                for (const name of experimentNames(e)) {
+                    evolution.perExperiment = true;
+                    evolution.currentExperiment = e;
+                    verify(curveCount(name) > 0, `${evolution.experiments[e]}: ${name}`);
                 }
-                lines.push(row.join(","));
             }
-            verify(TestFiles.writeText(copy + "/analysis/results_experiments.csv", lines.join("\n") + "\n"));
-            writeResults(copy, ["1,1.2,true,3"]);
-            open(TestFiles.url(copy));
-
-            evolution.perExperiment = true;
-            tryVerify(() => names().indexOf(extra) >= 0, 5000, names().join(", "));
-            const listed = names();
-            for (const name of planned)
-                verify(listed.indexOf(name) >= 0, name);
-            verify(listed.indexOf(extra) > listed.indexOf(own(planned)[0]), "after the free ones");
-            evolution.currentExperiment = 1;
-            verify(names().indexOf(extra) < 0, `${banks[1]} holds no ${extra}`);
-            evolution.currentExperiment = 0;
-            verify(names().indexOf(extra) >= 0, `${banks[0]} holds ${extra}`);
             evolution.currentExperiment = -1;
 
-            evolution.perExperiment = false;
-            const common = names();
-            verify(common.indexOf(banks[0] + "." + extra) >= 0, common.join(", "));
-            compare(groupOf(banks[0] + "." + extra), banks[0]);
-            verify(common.indexOf(banks[1] + "." + extra) < 0, `no ${banks[1]}.${extra}`);
-        }
-
-        // Recorded rows kept after the phase's link is disabled in one experiment: that experiment has no curve of the
-        // phase's scale, though the other still enables the phase. A column holding only a missing value lists nowhere.
-        function test_c_retained_rows_after_a_phase_toggle() {
-            const copy = TestFiles.copyFolder(Qt.resolvedUrl("evolution_joint"));
-            verify(copy !== "", "a scratch copy of the fixture");
+            // The template fixes one recorded experiment parameter: it stays listed by its recorded values.
+            const recorded = "absorption.abscor1";
+            const file = copy + "/experiments/wish_2_9.edi";
+            const template = TestFiles.readText(file);
+            const fixed = template.replace("_absorption.abscor1 -0.00400()", "_absorption.abscor1 -0.00400");
+            verify(fixed !== template, "the fixture's free absorption");
+            verify(TestFiles.writeText(file, fixed));
             open(TestFiles.url(copy));
-            evolution.perExperiment = true;
-            tryVerify(() => own(names()).length > 0, 5000);
-            const scale = names().find(name => name.startsWith("linked_structure.") && name.endsWith(".scale"));
-            verify(scale !== undefined, names().join(", "));
-            const missing = "absorption.missing_only";
-            const columns = ["point", "experiment", "file_path", "file_size", "file_modified", "fit_result.chi_square", "fit_result.n_data_points", scale, scale + ".uncertainty", missing, missing + ".uncertainty"];
-            const lines = [columns.join(",")];
-            lines.push(["1", "wish_1_10", "a_wish_1_10.xye", "1", "1", "1", "10", "37.0", "0.1", "", ""].join(","));
-            lines.push(["1", "wish_2_9", "a_wish_2_9.xye", "1", "1", "1", "10", "36.1", "0.1", "nan", "nan"].join(","));
-            verify(TestFiles.writeText(copy + "/analysis/results_experiments.csv", lines.join("\n") + "\n"));
-            writeResults(copy, ["1,1.2,true,3"]);
-            // The link of wish_2_9 disabled, as the Experiment page's switch saves it.
-            const path = copy + "/experiments/wish_2_9.edi";
-            const text = TestFiles.readText(path);
-            const edited = text.replace("_linked_structure.scale\nncaf 36.15453()", "_linked_structure.scale\n_linked_structure.enabled\nncaf 36.15453 false");
-            verify(edited !== text, "the fixture's link loop");
-            verify(TestFiles.writeText(path, edited));
-            open(TestFiles.url(copy));
-
+            verify(experimentNames(1).indexOf(recorded) >= 0, experimentNames(1).join(", "));
             evolution.perExperiment = true;
             evolution.currentExperiment = 1;
-            verify(names().indexOf(scale) < 0, `wish_2_9 has no curve of ${scale}`);
-            verify(names().indexOf(missing) < 0, `no curve of ${missing}`);
-            evolution.currentExperiment = 0;
-            verify(names().indexOf(scale) >= 0, `wish_1_10 keeps ${scale}`);
-            verify(names().indexOf(missing) < 0, `no curve of ${missing}`);
+            verify(curveCount(recorded) > 0, `the ${recorded} curve has the point`);
             evolution.currentExperiment = -1;
+            verify(experimentNames(0).indexOf(recorded) < 0, `wish_1_10 records no ${recorded}`);
             evolution.perExperiment = false;
-            const common = names();
-            verify(common.indexOf("wish_2_9." + scale) < 0, common.join(", "));
-            verify(common.indexOf("wish_1_10." + scale) >= 0, common.join(", "));
-            verify(common.indexOf("wish_2_9." + missing) < 0 && common.indexOf("wish_1_10." + missing) < 0, missing);
-        }
+            verify(names().indexOf("wish_2_9." + recorded) >= 0 && names().indexOf("wish_1_10." + recorded) < 0, names().join(", "));
 
-        // A point refused after its fit stepped: its bank rows hold the finite values its fit started from, its
-        // results.csv row nan. A column only that point holds has no curve and lists nowhere; one the successful point
-        // holds lists, for each experiment holding it.
-        function test_d_a_refused_point_with_finite_bank_values() {
-            const copy = TestFiles.copyFolder(Qt.resolvedUrl("evolution_joint"));
-            verify(copy !== "", "a scratch copy of the fixture");
-            const fitted = "absorption.fitted_once";
-            const refused = "absorption.refused_only";
-            const columns = ["point", "experiment", "file_path", "file_size", "file_modified", "fit_result.chi_square", "fit_result.n_data_points", fitted, fitted + ".uncertainty", refused, refused + ".uncertainty"];
-            const lines = [columns.join(",")];
-            lines.push(["1", "wish_1_10", "a_wish_1_10.xye", "1", "1", "1.1", "10", "0.5", "0.1", "", ""].join(","));
-            lines.push(["1", "wish_2_9", "a_wish_2_9.xye", "1", "1", "1.3", "10", "", "", "", ""].join(","));
-            lines.push(["2", "wish_1_10", "b_wish_1_10.xye", "1", "1", "nan", "0", "0.6", "nan", "0.7", "nan"].join(","));
-            lines.push(["2", "wish_2_9", "b_wish_2_9.xye", "1", "1", "nan", "0", "0.6", "nan", "0.7", "nan"].join(","));
-            verify(TestFiles.writeText(copy + "/analysis/results_experiments.csv", lines.join("\n") + "\n"));
-            writeResults(copy, ["1,1.2,true,3", "2,nan,false,2"]);
+            const resultsPath = copy + "/analysis/results.csv";
+            const results = TestFiles.readText(resultsPath);
+            const rows = results.split("\n");
+            const header = rows[0].split(",");
+            const chi = header.indexOf("fit_result.reduced_chi_square");
+            const success = header.indexOf("fit_result.success");
+            verify(chi >= 0 && success >= 0 && rows.length === 3 && rows[2] === "", rows.join(" | "));
+            const absent = () => experimentNames(0).indexOf(recorded) < 0 && experimentNames(1).indexOf(recorded) < 0;
+
+            // Refused: the point's row as the series writes a refusal, its bank rows unchanged.
+            const cells = rows[1].split(",");
+            cells[chi] = "nan";
+            cells[success] = "False";
+            verify(TestFiles.writeText(resultsPath, [rows[0], cells.join(","), ""].join("\n")));
             open(TestFiles.url(copy));
+            verify(absent(), `a refused point gives ${recorded} no curve`);
 
-            evolution.perExperiment = true;
-            evolution.currentExperiment = 0;
-            tryVerify(() => names().indexOf(fitted) >= 0, 5000, names().join(", "));
-            verify(names().indexOf(refused) < 0, `wish_1_10 has no curve of ${refused}`);
-            evolution.currentExperiment = 1;
-            verify(names().indexOf(fitted) < 0, `wish_2_9 has only a refused value of ${fitted}`);
-            verify(names().indexOf(refused) < 0, `wish_2_9 has no curve of ${refused}`);
-            evolution.currentExperiment = -1;
-            verify(names().indexOf(refused) < 0, names().join(", "));
+            // Interrupted: the point's row written without its line break.
+            verify(TestFiles.writeText(resultsPath, rows[0] + "\n" + rows[1]));
+            open(TestFiles.url(copy));
+            verify(absent(), `an unfinished point row gives ${recorded} no curve`);
+
+            // A missing value in the completed point's bank row.
+            verify(TestFiles.writeText(resultsPath, results));
+            const banksPath = copy + "/analysis/results_experiments.csv";
+            const banks = TestFiles.readText(banksPath);
+            const bankRows = banks.split("\n");
+            const column = bankRows[0].split(",").indexOf(recorded);
+            verify(column >= 0, bankRows[0]);
+            const marked = bankRows.map(line => {
+                const row = line.split(",");
+                if (row[1] !== "wish_2_9")
+                    return line;
+                row[column] = "nan";
+                return row.join(",");
+            });
+            verify(TestFiles.writeText(banksPath, marked.join("\n")));
+            open(TestFiles.url(copy));
+            verify(absent(), `a missing ${recorded} value has no curve`);
+
+            // The phase link wish_2_9 disables: its scale has no curve there, though its rows hold one.
+            verify(TestFiles.writeText(banksPath, banks));
+            open(TestFiles.url(copy));
+            const scale = experimentNames(1).find(name => name.startsWith("linked_structure.") && name.endsWith(".scale"));
+            verify(scale !== undefined, experimentNames(1).join(", "));
+            const linked = TestFiles.readText(file);
+            const disabled = linked.replace("_linked_structure.scale\nncaf 36.15453()", "_linked_structure.scale\n_linked_structure.enabled\nncaf 36.15453 false");
+            verify(disabled !== linked, "the fixture's link loop");
+            verify(TestFiles.writeText(file, disabled));
+            open(TestFiles.url(copy));
+            verify(experimentNames(1).indexOf(scale) < 0, `wish_2_9 has no curve of ${scale}`);
             evolution.perExperiment = false;
-            const common = names();
-            verify(common.indexOf("wish_1_10." + fitted) >= 0, common.join(", "));
-            verify(common.indexOf("wish_2_9." + fitted) < 0, common.join(", "));
-            verify(common.indexOf("wish_1_10." + refused) < 0 && common.indexOf("wish_2_9." + refused) < 0, common.join(", "));
+            verify(names().indexOf("wish_2_9." + scale) < 0, names().join(", "));
         }
     }
 }

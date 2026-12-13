@@ -7961,6 +7961,20 @@ ExperimentColumns experiment_columns(const Project& project) {
     } catch (const std::exception&) {
         // A project the series cannot run yet lists only what is recorded.
     }
+    // The points a curve draws, from the index the curve reader reads: a point whose results.csv row is complete
+    // and not refused. A refused point's bank rows hold the values its fit started from, and an interrupted write
+    // leaves bank rows with no accepted point row.
+    std::set<std::string> drawn;
+    {
+        const ScanDatasets datasets = scan_datasets(project);
+        const ScanPlaces places = scan_places(datasets);
+        const ScanResultIndex index = index_scan_results(project, datasets, places, false);
+        for (const auto& [key, place] : places) {
+            if (!index.error.empty() || place >= index.rows.size()) break;
+            const ScanResultIndex::Row& row = index.rows[place];
+            if (row.offset >= 0 && !std::isnan(row.reduced_chi_square)) drawn.insert(key);
+        }
+    }
     // Then what the file records that is no longer free, for each experiment whose rows hold a value in it.
     std::optional<crysta::PublicationReadLock> reading;
     lock_results_for_reading(project, reading);
@@ -7977,26 +7991,6 @@ ExperimentColumns experiment_columns(const Project& project) {
     const auto recorded = recorded_banks(project, stored);
     std::map<std::string, std::size_t> experiment_of;
     for (std::size_t e = 0; e < n; ++e) experiment_of.emplace(datablock_key(project.experiments[e]->name, "experiment"), e);
-    // The points a curve draws, as the curve reader takes them: done (results.csv has the point's row) and not
-    // refused. A refused point's bank rows hold the values its fit started from, not results.
-    std::set<std::string> drawn;
-    {
-        std::ifstream results(scan_results_path(project), std::ios::binary);
-        std::string row;
-        if (std::getline(results, row)) {
-            const std::vector<std::string> header = split_scan_row(row);
-            const auto key = std::find(header.begin(), header.end(), "point");
-            const auto chi = std::find(header.begin(), header.end(), "fit_result.reduced_chi_square");
-            const auto point = static_cast<std::size_t>(key - header.begin());
-            const auto at = static_cast<std::size_t>(chi - header.begin());
-            while (key != header.end() && chi != header.end() && std::getline(results, row)) {
-                const std::vector<std::string> cells = split_scan_row(row);
-                double value = 0.0;
-                if (cells.size() == header.size() && parse_scan_number(cells[at], value) && !std::isnan(value))
-                    drawn.insert(cells[point]);
-            }
-        }
-    }
     std::vector<std::vector<bool>> held(n, std::vector<bool>(stored.size(), false));
     while (std::getline(input, line)) {
         const std::vector<std::string> cells = split_scan_row(line);
