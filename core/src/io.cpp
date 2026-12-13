@@ -7855,6 +7855,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
     to.fit_prof_cr_factor = from.fit_prof_cr_factor;
     to.fit_prof_cwr_factor = from.fit_prof_cwr_factor;
     to.fit_chi_square = from.fit_chi_square;
+    to.admission_cell = from.admission_cell;  // the cell that fit admitted reflections with
     for (const auto& link : to.linked_structures) {
         link->fit_bragg_r_factor.reset();
         link->fit_f_r_factor.reset();
@@ -7871,6 +7872,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
 
 void clear_fit_share(ExperimentBase& experiment) {
     experiment.fit_n_data_points.reset();
+    experiment.admission_cell.reset();
     for (std::optional<double>* field :
          {&experiment.fit_prof_r_factor, &experiment.fit_prof_wr_factor, &experiment.fit_prof_wr_expected,
           &experiment.fit_prof_cr_factor, &experiment.fit_prof_cwr_factor, &experiment.fit_chi_square}) {
