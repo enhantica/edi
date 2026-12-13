@@ -230,7 +230,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit result
-    text: '**Overall status** reads **Success**, **Goodness-of-fit (reduced χ²)** is about 3.51 and Rwp about 6.85 %. The
+    text: '**Overall status** reads **Success**, **Goodness-of-fit (reduced χ²)** is about 3.52 and Rwp about 6.85 %. The
       Jorgensen-Von Dreele fit of lesson 3.8 ended at 3.61 and 6.94 %, with two more free parameters.'
     page: analysis
     target: fit.results.list
@@ -240,10 +240,10 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit ends with a reduced χ² of 3.51 and Rwp 6.85 %, against 3.61 and 6.94 % for the Jorgensen–Von Dreele fit
+  explain: The fit ends with a reduced χ² of 3.52 and Rwp 6.85 %, against 3.61 and 6.94 % for the Jorgensen–Von Dreele fit
     with 23 free parameters. FullProf finds the same order on these data.
 results:
-- The Ikeda–Carpenter fit ends at reduced χ² 3.51 and Rwp 6.85 % with 21 free parameters. The Jorgensen–Von Dreele fit of
+- The Ikeda–Carpenter fit ends at reduced χ² 3.52 and Rwp 6.85 % with 21 free parameters. The Jorgensen–Von Dreele fit of
   lesson 3.8 ends at 3.61 and 6.94 % with 23.
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
