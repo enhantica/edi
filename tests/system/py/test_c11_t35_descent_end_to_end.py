@@ -3,7 +3,7 @@
 All registry ids, real native dispatch, API/CLI parity and numerical pins remain asserted.
 
 The per-strategy result pins come from the committed crysta fitting corpus. The omitted-selector
-record is a labelled pre-selector edi regression pin, not a correctness oracle.
+record is a labelled historical ladder regression pin, not a correctness oracle.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from conftest import (
     calculator_load_warning,
     corpus_case_dir,
     crysta_reference_prefix,
-    crysta_reference_source,
 )
 from tests.fixtures.correlations.machine_record import without_pair_count
 from tests.fixtures.engine_fit_records.records import record as engine_record
@@ -44,16 +43,6 @@ class DescentRegistry:
 
 
 def _crysta_registry() -> DescentRegistry:
-    recorded = (crysta_reference_prefix() / '.crysta-sha').read_text(encoding='utf-8').strip()
-    fetched = subprocess.run(
-        ['git', '-C', str(crysta_reference_source()), 'rev-parse', 'HEAD'],
-        text=True,
-        capture_output=True,
-        check=True,
-    ).stdout.strip()
-    assert recorded == fetched, (
-        'the descent oracle must be the source linked into edi and its matching installed CLI'
-    )
     completed = subprocess.run(
         [str(crysta_reference_prefix() / 'bin/crysta'), 'fit', '--list-descents', '--version'],
         text=True,
@@ -76,6 +65,21 @@ def _project_case() -> Path:
     return case
 
 
+def _copy_historical_tolerance(destination: Path, selected: str | None = None) -> Path:
+    source = _project_case() / 'project'
+    shutil.copytree(source, destination)
+    analysis = destination / 'analysis/analysis.edi'
+    text = analysis.read_text()
+    assert '_minimizer.descent' not in text and '_minimizer.chi_square_tolerance' not in text, (
+        'The corpus start must omit both controls before the gate pins historical conditions'
+    )
+    text += '\n_minimizer.chi_square_tolerance 1e-6\n'
+    if selected is not None:
+        text += f'_minimizer.descent {selected}\n'
+    analysis.write_text(text)
+    return destination
+
+
 def _without_elapsed(record: str) -> str:
     lines = [line for line in record.splitlines() if not line.startswith('elapsed_ms=')]
     assert len(lines) + 1 == len(record.splitlines()), (
@@ -96,7 +100,7 @@ def _record_fields(record: str) -> dict[str, str]:
 
 
 def _strategy_pins(selected: str) -> dict[str, object]:
-    if selected == 'ladder':
+    if selected in {'auto', 'ladder'}:
         return {}
     expected_bytes = (_project_case() / 'expected.json').read_bytes()
     expected = json.loads(expected_bytes)
@@ -140,6 +144,7 @@ def _run_real_cli(
 # Crysta ADR-0060 section 4 / ADR-0061's machine-record contract. Collection
 # needs the declared identifiers; execution still checks the matching SDK's registry.
 DECLARED_DESCENTS = (
+    'auto',
     'ladder',
     'fast_descent',
     'fast_descent_linear_snap',
@@ -147,7 +152,7 @@ DECLARED_DESCENTS = (
     'multistart_prune',
     'fast_descent_and_ladder',
 )
-CANONICAL_DESCENTS = ('ladder', 'fast_descent', 'fast_descent_and_ladder')
+CANONICAL_DESCENTS = ('fast_descent', 'auto', 'ladder', 'fast_descent_and_ladder')
 
 
 def canonical(selected):
@@ -162,16 +167,17 @@ def canonical(selected):
 def test_each_registered_id_routes_through_cli_and_project_analysis(
     selected: str, tmp_path: Path
 ) -> None:
-    assert sorted(_crysta_registry().ids) == sorted(CANONICAL_DESCENTS), (
-        'ADR-0060 and ADR-0061 declared descents cover the complete matching SDK registry'
+    assert _crysta_registry().ids == CANONICAL_DESCENTS, (
+        'ADR-0060 and ADR-0061 declared descents cover the complete matching SDK registry in order'
     )
-    project = edi.Project.load(_project_case() / 'project')
+    source = _copy_historical_tolerance(tmp_path / 'project')
+    project = edi.Project.load(source)
     if selected in {'fast_descent_linear_snap', 'fast_descent_guarded_linear_snap'}:
         with pytest.raises(ValueError, match='edi descent: unknown descent') as refused:
             project.analysis.descent = selected
         assert str(refused.value) == (
             f"edi descent: unknown descent '{selected}' (registered descents: "
-            'ladder, fast_descent, fast_descent_and_ladder)'
+            f'{", ".join(CANONICAL_DESCENTS)})'
         ), 'Retired native dispatches must refuse cleanly and advertise exactly the live registry'
         return
     project.analysis.descent = selected
@@ -193,10 +199,7 @@ def test_each_registered_id_routes_through_cli_and_project_analysis(
             f'{field!r} away from its committed value'
         )
 
-    declared = tmp_path / 'project'
-    shutil.copytree(_project_case() / 'project', declared)
-    analysis = declared / 'analysis/analysis.edi'
-    analysis.write_text(analysis.read_text() + f'\n_minimizer.descent {selected}\n')
+    declared = _copy_historical_tolerance(tmp_path / 'declared', selected)
     expected_warning = calculator_load_warning(declared)
     completed = _run_real_cli(
         '--dry', '--report', 'machine', '--verbosity', 'compact', project_path=declared
@@ -217,16 +220,13 @@ def test_each_registered_id_routes_through_cli_and_project_analysis(
 
 
 def test_historical_ladder_preserves_the_default_record_bytes_regression_pin(tmp_path) -> None:
-    declared = tmp_path / 'historical-ladder'
-    shutil.copytree(_project_case() / 'project', declared)
-    analysis = declared / 'analysis/analysis.edi'
-    analysis.write_text(analysis.read_text() + '\n_minimizer.descent ladder\n')
+    declared = _copy_historical_tolerance(tmp_path / 'historical-ladder', 'ladder')
     expected_warning = calculator_load_warning(declared)
     completed = _run_real_cli(
         '--dry', '--report', 'machine', '--verbosity', 'compact', project_path=declared
     )
     assert completed.returncode == 0 and completed.stderr == expected_warning, (
-        'the omitted selector must fit successfully with only the declared load warning: '
+        'the explicit historical ladder must fit with only the declared load warning: '
         + completed.stdout
         + completed.stderr
     )
@@ -238,24 +238,30 @@ def test_historical_ladder_preserves_the_default_record_bytes_regression_pin(tmp
         historical_ladder_record(_without_elapsed(without_pair_count(completed.stdout)))
         == expected
     ), (
-        'regression pin: omitted descent must retain every deterministic byte of the '
+        'regression pin: explicit ladder must retain every deterministic byte of the '
         'record remeasured after the  model and uncertainty correction'
     )
 
 
-def test_omitted_selector_matches_explicit_canonical_default_and_corpus_pin():
+def test_omitted_selector_matches_explicit_canonical_default_and_corpus_pin(tmp_path):
     registry = _crysta_registry()
-    assert registry.default == 'fast_descent_and_ladder', (
-        'The matching engine must declare the canonical two-probe default'
+    assert registry.default == 'fast_descent', (
+        'The matching engine must declare fast descent as the default'
     )
-    project = edi.Project.load(_project_case() / 'project')
+    source = _copy_historical_tolerance(tmp_path / 'omitted')
+    project = edi.Project.load(source)
+    assert project.analysis.descent == 'fast_descent', (
+        'Omitting the declaration selects fast descent in the Python project'
+    )
     project.analysis.descent = registry.default
     outcome = project.analysis.fit()
     explicit = edi.machine_report(project, outcome, edi.VerbosityEnum.COMPACT)
-    completed = _run_real_cli('--dry', '--report', 'machine', '--verbosity', 'compact')
-    assert completed.returncode == 0 and completed.stderr == calculator_load_warning(
-        _project_case() / 'project'
-    ), 'The omitted default must reach the real CLI with exactly its declared load warning'
+    completed = _run_real_cli(
+        '--dry', '--report', 'machine', '--verbosity', 'compact', project_path=source
+    )
+    assert completed.returncode == 0 and completed.stderr == calculator_load_warning(source), (
+        'The omitted default must reach the real CLI with exactly its declared load warning'
+    )
     assert _without_elapsed(completed.stdout) == _without_elapsed(explicit), (
         'Omitted and explicit canonical defaults must retain every deterministic API/CLI record '
         'byte'

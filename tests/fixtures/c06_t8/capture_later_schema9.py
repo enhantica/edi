@@ -79,10 +79,43 @@ def append_cases(case_ids):
     path.write_text(json.dumps(receipt, indent=2) + '\n')
 
 
+def regenerate_ho2banio5_receipt():
+    path = HERE / 'later-schema9.json'
+    receipt = json.loads(path.read_text())
+    source = '8db1db016'
+    native = 'tests/fixtures/e05_t1/pd-neut-cwl_ho2banio5-d1b.record'
+    prior = {**receipt['appended_cases']['sha256'], native: receipt['native_records'][native]}
+    payloads, current_hashes = {}, {}
+    for name, old_digest in prior.items():
+        before, after = (
+            subprocess.check_output(['git', 'show', ref + ':' + name], cwd=ROOT)
+            for ref in (source + '^', source)
+        )
+        assert hashlib.sha256(before).hexdigest() == old_digest, (
+            'The capture regeneration must start from the exact previous fixture bytes'
+        )
+        assert (ROOT / name).read_bytes() == after, (
+            'The receipt must bind the exact committed regenerated capture'
+        )
+        payloads[old_digest] = before
+        current_hashes[name] = hashlib.sha256(after).hexdigest()
+    with zipfile.ZipFile(HERE / 'later-schema9.zip', 'a', zipfile.ZIP_DEFLATED) as archive:
+        for digest, data in sorted(payloads.items()):
+            if digest not in archive.namelist():
+                info = zipfile.ZipInfo(digest, (1980, 1, 1, 0, 0, 0))
+                archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+    receipt['ho2banio5_regeneration'] = {'source_commit': source, 'sha256': current_hashes}
+    path.write_text(json.dumps(receipt, indent=2) + '\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--append', nargs='+', metavar='CASE')
+    parser.add_argument('--regenerated-ho2banio5', action='store_true')
     args = parser.parse_args()
+    if args.regenerated_ho2banio5:
+        regenerate_ho2banio5_receipt()
+        return
     if args.append:
         append_cases(args.append)
         return

@@ -160,22 +160,26 @@ def test_retirement_prose_does_not_advertise_an_active_choice(tmp_path):
 
 def test_python_registry_and_default_match_the_owner_decision():
     engine = module()
-    assert set(engine._descent_ids()) == VALID, (
-        'The live Python registry contains Auto and exactly the three retained explicit descents'
+    ids = list(engine._descent_ids())
+    assert len(ids) == len(VALID) and set(ids) == VALID, (
+        'The live Python registry contains each of the four retained descents exactly once'
     )
-    assert engine._default_descent() == 'auto', 'The engine-advertised default must be Auto'
+    assert ids[0] == engine._default_descent() == 'fast_descent', (
+        'Fast descent must be first and be advertised as the engine default'
+    )
     project = engine.Project()
-    assert project.descent == project.analysis.descent == 'auto', (
-        'Both public Python selectors must resolve an absent declaration to Auto'
+    assert project.descent == project.analysis.descent == 'fast_descent', (
+        'Both public Python selectors must resolve an absent declaration to fast descent'
     )
-    for explicit in ('ladder', 'fast_descent', 'fast_descent_and_ladder'):
+    for explicit in ('auto', 'ladder', 'fast_descent_and_ladder', 'fast_descent'):
         project.analysis.descent = explicit
         assert project.descent == project.analysis.descent == explicit, (
-            'Every explicit descent keeps its identity independently of the Auto default'
+            'Every explicit descent keeps its identity independently of the fast descent default'
         )
+    project.analysis.descent = 'auto'
     project.analysis.descent = None
-    assert project.analysis.descent == 'auto', (
-        'Clearing an explicit choice must restore the Auto effective default'
+    assert project.descent == project.analysis.descent == 'fast_descent', (
+        'Clearing explicit Auto must restore fast descent through both public selectors'
     )
 
 

@@ -11,9 +11,13 @@ from tests.integration.py.test_phase_scan import csv_rows, scales
 
 
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])
-def test_phase_scan_equals_single_fits_and_recovers_linear_coefficients(tmp_path, mode):
+@pytest.mark.parametrize('descent', [None, 'auto'], ids=['default', 'explicit-auto'])
+def test_phase_scan_equals_single_fits_and_recovers_linear_coefficients(tmp_path, mode, descent):
     directory = phase_scan.materialize(tmp_path / 'scan', mode)
     project = engine.Project.load(directory)
+    if descent is not None:
+        project.analysis.descent = descent
+    expected_descent = 'auto' if descent == 'auto' and mode == 'independent' else 'fast_descent'
     events = []
     project._minimizer_chi_square_tolerance = project._minimizer_chi_square_tolerance or 1e-6
     project._minimizer_max_iterations = project._minimizer_max_iterations or 50
@@ -36,13 +40,12 @@ def test_phase_scan_equals_single_fits_and_recovers_linear_coefficients(tmp_path
         control = engine.Project.load(
             phase_scan.single(tmp_path / f'control-{index}', start, points[:, 1])
         )
-        point_descent = 'fast_descent' if mode == 'sequential' else 'auto'
-        control.analysis.descent = point_descent
+        control.analysis.descent = expected_descent
         control._minimizer_chi_square_tolerance = control._minimizer_chi_square_tolerance or 1e-6
         control._minimizer_max_iterations = control._minimizer_max_iterations or 50
         outcome = control.analysis.fit()
-        assert row['fit_result.descent'] == point_descent, (
-            'Auto sequential points execute fast descent while independent points retain Auto'
+        assert row['fit_result.descent'] == expected_descent, (
+            'Only independent points with explicit Auto execute Auto'
         )
         assert outcome.converged and row['fit_result.success'] == 'True', (
             'Each scan file and its single multiphase control must converge'

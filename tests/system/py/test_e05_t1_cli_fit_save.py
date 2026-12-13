@@ -80,7 +80,14 @@ def run_cli_fit_save_reopen_and_undo(case, tmp_path, *, completion='reopen'):
     authority_before = {
         p.relative_to(authority): p.read_bytes() for p in authority.rglob('*') if p.is_file()
     }
-    pin_declared_descent(source / 'analysis/analysis.edi', case['record']['descent'])
+    analysis = source / 'analysis/analysis.edi'
+    pin_declared_descent(analysis, case['record']['descent'])
+    if case in SELECTED:
+        text = analysis.read_text()
+        assert not any(
+            row.startswith('_minimizer.chi_square_tolerance ') for row in text.splitlines()
+        ), 'The frozen LBCO fixture must own its historical tolerance on the private copy'
+        analysis.write_text(text + '\n_minimizer.chi_square_tolerance 1e-6\n')
     run = subprocess.run(
         [
             sys.executable,
