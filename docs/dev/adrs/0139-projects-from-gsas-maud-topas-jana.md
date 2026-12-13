@@ -41,9 +41,10 @@ functions) and EXPGUI's `readexp.tcl`, which reads each record and flag in the c
    displacement: GSAS moves a peak by `Ss cos θ + Ts sin 2θ` the other way (centidegrees), so edi's displacement is
    `−shft / 100` and its transparency `−trns / 100`. Each refinement flag frees the term it belongs to; a refined term
    edi has no place for is refused.
-6. **Phases with their own profile.** The first phase's profile is the experiment's. Another phase whose values differ
-   keeps them fixed on its link, as FullProf's import does. A differing value that phase refines, or its own sample
-   shifts, is refused.
+6. **Phases with their own profile.** The first phase's profile is the experiment's. GSAS flags each phase's terms on
+   their own, so another phase's term follows the experiment's only when both are fixed at one value; otherwise the
+   phase keeps its value fixed on its link, as FullProf's import does, even when it starts equal. A term that phase
+   refines, or its own differing sample shifts, is refused.
 7. **Scale.** GSAS's histogram scale times the phase fraction, over the cell volume and over 100 at constant wavelength,
    as the GSAS-II import converts it (ADR-0097). A refined histogram scale moves the scales of all its phases by one
    shift, each in proportion to its value, so the phases' scales share one shift as item 10's constraints do. A
@@ -71,14 +72,19 @@ points.
 
 1. **File.** One walk of MAUD's object markers serves the instrument reader (ADR-0129) and this importer: every object
    keeps its parent and its own items. A block without an instrument is kept, since an analysis writes its phases after
-   its `data_phase_` blocks. Each data set's instrument is the bank the instrument reader gives it.
+   its `data_phase_` blocks. Each data set's instrument is the bank the instrument reader gives it. The custom objects
+   MAUD saves with a data file's results (texture and structure factors) are skipped, all but its measured points; a
+   refined value's uncertainty, written as a whole number in parentheses, is dropped.
 2. **Phases.** Each object with `_pd_phase_name`: its cell, its space group and its atoms. A bare symbol is the first
    setting in the International Tables, as MAUD lists it; `:1`, `:2`, `:H` and `:R` name the setting.
 3. **Atoms.** One scatterer per site, its type, position, Biso and the occupancy times the scatterer's share. A
    nonzero anisotropic B, a refined share or several scatterers on one site is refused by name.
 4. **Free values and ties.** A value written `v(e)` is free. `#ref<n>` names a value and `#equalTo c + r * #ref<n>`
    makes another follow it: the follower starts at `c + r × leader` and becomes a relation through the shared step of
-   GSAS's item 10. Another `#equalTo` and a `#boundEquation` are refused.
+   GSAS's item 10. The tie holds in MAUD's units, so a value edi holds converted (an occupancy times its scatterer
+   share, a phase scale) carries its factor into the relation's offset and slope. A tied phase scale whose factor
+   moves with refined values (the cell, the quantity, the incident intensity) is refused. Another `#equalTo` and a
+   `#boundEquation` are refused.
 5. **Scale.** MAUD's intensity is the incident intensity times the phase scale times the layer's phase quantity over
    the cell volume squared (`Sample`, `Instrument`), so that product is edi's phase scale. A refined incident intensity
    is one shift of every phase's scale, as GSAS's histogram scale is; refined with a phase quantity it is refused.
@@ -88,8 +94,10 @@ points.
 7. **Background.** MAUD's polynomial Σ aₖ (2θ)ᵏ becomes edi's polynomial about the middle of the data, each term the
    sum of MAUD's terms by the binomial theorem. Refining all its terms spans the same curves; refining only some is
    refused. MAUD's Chebyshev background on the raw 2θ, the interpolated background and background peaks are refused.
-8. **Data.** The points MAUD fitted, stored in the analysis; `_pd_meas_intensity_sigma` holds the weight 1/σ. The
-   computed range and the excluded regions become excluded regions. An analysis saved without its points is refused.
+8. **Data.** The points MAUD fitted, stored in the analysis; `_pd_meas_intensity_sigma` holds the weight 1/σ. Every
+   point is kept. The fitted range is the data set's (`DataFileSet`; 0 to 0 is the whole pattern) and its `Region`
+   objects exclude the points strictly inside them (`DiffrDataFile.getWeight`), so both become edi's excluded regions,
+   which Calculate and Fit apply. An analysis saved without its points is refused.
 9. **Refused by name.** Texture, planar defects, antiphase boundaries, magnetic and residual stress models,
    microabsorption, a force field, an intensity calibration, d-spacing and energy-dispersive data, and for now any
    radiation but X-rays.
@@ -103,8 +111,12 @@ section 5.2. No edi code read TOPAS's language, so it has its own small reader.
    it is expanded in TOPAS first. Any keyword or macro outside the list below is refused by name. Results and output
    (`r_wp`, `gof`, `Out_*`, `Create_*`) are passed over.
 2. **Values.** `@` or a name refines a value; `!name` or a bare number keeps it. One name in several places is one value:
-   the first place leads and the others follow it through the shared step of GSAS's item 10. A value given by an
-   equation is refused. Limits (`min`, `max`) are dropped: edi's limits are its own.
+   the first place leads and the others follow it through the shared step of GSAS's item 10. Every place a value can
+   be read from is in the name table: positions, occupancies, B, the cell, the phase scale, the TCHZ widths, the zero,
+   the displacement, sizes and strains. edi holds some of them converted, so a name keeps one TOPAS value through each
+   place's factor (the scale is four times TOPAS's, the displacement −(360/π)/Rs times it); a size or strain shares a
+   name only with places converted the same way, and otherwise the name is refused. A value given by an equation is
+   refused. Limits (`min`, `max`) are dropped: edi's limits are its own.
 3. **One pattern.** One `xdd` file, found beside the input by its name and read by the measured-data readers. Its
    `str` phases, each with `phase_name`, `space_group` (resolved as MAUD's), the cell or `Cubic`, `Tetragonal` and
    `Hexagonal`, and `site` lines with one atom type, `x y z occ beq`. Several patterns, `hkl_Is`, `xo_Is` and `d_Is`
@@ -113,7 +125,9 @@ section 5.2. No edi code read TOPAS's language, so it has its own small reader.
    other area over it the ratio. Line widths (`lh`, `lg`) are refused, and so are the Cu macros that carry them.
 5. **Profile.** `TCHZ_Peak_Type(pku, u, pkv, v, pkw, w, pkz, z, pkx, x, pky, y)`, in the order `topas.inc` takes and
    TOPAS files write: FWHM_G² = U tan²θ + V tanθ + W + Z/cos²θ and FWHM_L = X tanθ + Y/cosθ in degrees, edi's TCH
-   widths. A nonzero Z is refused. A second phase whose widths differ keeps them fixed on its link.
+   widths. A nonzero Z is refused. A second phase uses the pattern's width only when it names the same parameter or
+   both are fixed at one value; a fixed width of its own stays fixed on its link even when it starts equal, and a
+   refined one of its own is refused.
 6. **Corrections.** `Zero_Error` is edi's zero. `Specimen_Displacement` moves a peak by −2 c cosθ / Rs radians, so edi's
    displacement is −(360/π) c / Rs, with Rs 217.5 mm unless given. `LP_Factor(c)` is
    (1 + cos²c cos²2θ) / (sin²θ cosθ); edi's factor with K = 1/2 and monochromator angle c is a quarter of it, so the
