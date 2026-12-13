@@ -18,6 +18,8 @@ The original neutron study describes the low-temperature Ho and Ni order.
 child for the two propagation vectors, then sets the six magnetic mode amplitudes through edi's parameter handles.
 The experiment uses the child for both nuclear and magnetic scattering. Its starting scale is the FullProf value
 of 59.24050 divided by 4², since the child's cell contains four conventional Immm cells.
+The example then starts the scale 15 % lower, the three background coefficients 10 % lower and U, V and W
+40 % larger than these values, so that Fit visibly changes the pattern. The fit returns to the same minimum.
 
 FullProf's arm 1 coefficients give the a and c components and its arm 2 coefficient gives the b component.
 The mirror perpendicular to parent a exchanges the conjugate domains. In the chosen domain, the Ho representative

@@ -1,4 +1,4 @@
-_minimizer.max_iterations 5
+_minimizer.max_iterations 10
 
 _fitting_mode.type joint
 
