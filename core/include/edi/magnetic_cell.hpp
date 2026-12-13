@@ -249,7 +249,7 @@ std::vector<std::string> magnetic_candidates_without_intensity(const Project& pr
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent, const MagneticCandidateGraph& graph,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only = false,
-    const std::vector<std::size_t>& primary_choices = {}, crysta::SearchStop stop = {},
+    const std::vector<std::size_t>& primary_choices = {}, const crysta::SearchStop& stop = {},
     const std::function<void(std::size_t)>& progress = {},
     MagneticParameters parameters = MagneticParameters::Moments);
 

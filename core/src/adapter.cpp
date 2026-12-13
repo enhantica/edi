@@ -17801,7 +17801,7 @@ void check_magnetic_add_stop(const crysta::SearchStop& stop) {
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent_index, const MagneticCandidateGraph& candidates,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only,
-    const std::vector<std::size_t>& primary_choices, crysta::SearchStop stop,
+    const std::vector<std::size_t>& primary_choices, const crysta::SearchStop& stop,
     const std::function<void(std::size_t)>& progress, MagneticParameters parameters) {
     check_magnetic_add_stop(stop);
     const bool modes = parameters == MagneticParameters::SymmetryModes;
