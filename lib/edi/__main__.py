@@ -1172,8 +1172,14 @@ def _calc_target(directory: str, project, experiment) -> Path:
 
 
 def _project_folder(project: str) -> str:
-    """The folder calc writes into: a project.edi names its folder, as Project.load reads it."""
+    """The folder calc writes into: a project.edi names its folder, as Project.load reads it.
+
+    A project.edi names its folder even while it is missing, as the loader takes it: a stopped
+    folder save leaves it so until the folder is recovered.
+    """
     path = Path(project)
+    if path.name == 'project.edi' and not path.is_dir():
+        return str(path.parent)
     return str(path.parent) if path.is_file() and path.suffix.lower() == '.edi' else project
 
 

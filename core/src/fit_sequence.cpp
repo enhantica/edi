@@ -911,6 +911,8 @@ struct SequenceAdoption {
         for (std::size_t i = 0; i < image.experiments.size(); ++i) {
             if (source.experiments[i]->calculation_only) clear_fit_share(*image.experiments[i]);
             else copy_fit_share(*image.experiments[i], *source.experiments[i]);
+            // The cell the fit admitted a single crystal's reflections with, for its records (Save).
+            image.experiments[i]->admission_cell = source.experiments[i]->admission_cell;
             if (live.experiments[i]->background.size() != image.experiments[i]->background.size())
                 background_points.push_back(i);
             if (live.experiments[i]->background_terms.size() != image.experiments[i]->background_terms.size())
@@ -968,6 +970,7 @@ struct SequenceAdoption {
             auto& target = *live.experiments[i];
             auto& staged = *image.experiments[i];
             exchange_columns(target, staged, FitResultBankCategory::columns);
+            std::swap(target.admission_cell, staged.admission_cell);
             // The prepared image keeps the live phase links in the same order.
             for (std::size_t phase = 0; phase < staged.linked_structures.size(); ++phase)
                 exchange_columns(*target.linked_structures[phase], *staged.linked_structures[phase],

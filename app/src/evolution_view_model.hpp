@@ -81,7 +81,7 @@ class EvolutionViewModel : public QObject {
     Q_PROPERTY(QStringList experiments READ experiments NOTIFY experimentsChanged)
     // The series' experiments are the banks of one measurement (one experiment, ADR-0134): its scope box reads
     // Common / Per bank; several experiments read All experiments / One experiment (the owner, 2026-12-12).
-    Q_PROPERTY(bool banks READ banks NOTIFY experimentsChanged)
+    Q_PROPERTY(bool banks READ banks NOTIFY banksChanged)
     Q_PROPERTY(int currentExperiment READ currentExperiment WRITE setCurrentExperiment NOTIFY currentExperimentChanged)
     // The layer the points are drawn on (the chart's).
     Q_PROPERTY(edi_app::MeasuredLayer* layer READ layer WRITE setLayer NOTIFY layerChanged)
@@ -208,6 +208,7 @@ class EvolutionViewModel : public QObject {
     void fittedChanged();
     void seriesChanged();
     void experimentsChanged();
+    void banksChanged();
     void perExperimentChanged();
     void currentExperimentChanged();
     void layerChanged();
