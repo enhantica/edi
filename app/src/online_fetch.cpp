@@ -52,9 +52,9 @@ bool read_some(QIODevice& device, qint64 most, QByteArray& out) {
     while (most > 0) {
         const qint64 chunk = std::min(most, kChunkBytes);
         const qsizetype at = out.size();
-        out.resize(at + chunk);
+        out.resize(at + static_cast<qsizetype>(chunk));  // a chunk is small; qsizetype is 32-bit in WebAssembly
         const qint64 got = device.read(out.data() + at, chunk);
-        out.resize(at + std::max<qint64>(got, 0));
+        out.resize(at + static_cast<qsizetype>(std::max<qint64>(got, 0)));
         if (got < 0) return false;
         if (got == 0) return true;  // nothing more now (a file at its end, a reply waiting for more)
         most -= got;
@@ -372,7 +372,7 @@ void fetch_url(QObject* owner, QNetworkAccessManager*& manager, const QUrl& url,
         QByteArray piece;
         read_some(*reply, keep + 1 - body->bytes.size(), piece);  // an error ends the reply, reported in finished
         if (body->bytes.size() + piece.size() > keep) {
-            body->bytes.append(piece.left(keep - body->bytes.size()));
+            body->bytes.append(piece.left(static_cast<qsizetype>(keep - body->bytes.size())));
             (ok ? body->over : body->cut) = true;
             reply->abort();
             return;
