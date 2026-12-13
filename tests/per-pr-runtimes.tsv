@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-13T02:04:54Z
+# measured_utc = 2026-12-13T02:55:08Z
 #
+# Recorded from: tests-seq17-measured.log, MAUD project masks and joint fit
 # Recorded from: tests-seq16-red.log, review-five project import gates
 # Recorded from: tests-seq15-after.log, renamed MAUD mask case
 # Recorded from: tests-seq14-final-measured.log, powder project regression cases
@@ -113,12 +114,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316083
+# inventory_python = 316092
 # inventory_cpp = 71
-# inventory_measured = 222456
-# inventory_unmeasured = 93698
+# inventory_measured = 222466
+# inventory_unmeasured = 93697
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120012
+# inventory_pr_python = 120021
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -204325,10 +204326,16 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.p
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[jana]
 0.330	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[maud]
 0.130	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[topas]
+0.020	tests/integration/py/test_legacy_powder_projects.py::test_maud_datafile_shift_is_applied_to_mask_or_named
 0.190	tests/integration/py/test_legacy_powder_projects.py::test_maud_dataset_range_and_region_limit_calculated_residuals
+0.570	tests/integration/py/test_legacy_powder_projects.py::test_maud_delft_term_is_one_variable_for_one_phase[size]
+0.420	tests/integration/py/test_legacy_powder_projects.py::test_maud_delft_term_is_one_variable_for_one_phase[strain]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_mask_preserves_source_index_boundaries[range-on-lower-row]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_mask_preserves_source_index_boundaries[region-on-rows]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_phase_scale_tie_has_one_fit_variable_across_datasets
+0.600	tests/integration/py/test_legacy_powder_projects.py::test_maud_no_ang_masks_on_instrument_corrected_axis
+0.740	tests/integration/py/test_legacy_powder_projects.py::test_maud_phase_scale_tie_has_one_fit_variable_across_datasets
+0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_equality_tracks_bound_factor_or_names_it[incident]
+0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_equality_tracks_bound_factor_or_names_it[quantity]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_tie_names_or_preserves_a_moving_cell_factor
 0.370	tests/integration/py/test_legacy_powder_projects.py::test_maud_ties_preserve_chemical_occupancy_and_phase_scale
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_topas_mask_preserves_source_index_boundaries[limits-on-rows]
@@ -302777,6 +302784,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inven
 0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[protected-current]
 0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[writable-2026.11.27]
 0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[writable-current]
+1.370	tests/system/py/test_maud_joint_fit.py::test_maud_normal_fit_includes_both_datasets_after_reopen[native-cli]
+2.280	tests/system/py/test_maud_joint_fit.py::test_maud_normal_fit_includes_both_datasets_after_reopen[python-cli]
+1.860	tests/system/py/test_maud_joint_fit.py::test_maud_normal_fit_includes_both_datasets_after_reopen[python]
 0.030	tests/system/py/test_metadata_build_policy.py::test_an_innocently_named_target_cannot_hide_app_compilation[cmake]
 0.020	tests/system/py/test_metadata_build_policy.py::test_an_innocently_named_target_cannot_hide_app_compilation[ninja]
 0.090	tests/system/py/test_metadata_build_policy.py::test_metadata_permission_follows_commands_even_with_an_app_target_name[cmake-edi_app]

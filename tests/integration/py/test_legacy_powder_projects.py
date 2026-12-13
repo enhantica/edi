@@ -12,6 +12,8 @@ import edi
 import numpy as np
 import pytest
 
+from tests.fixtures.legacy_powder_projects.maud import joint_fit
+
 FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures' / 'legacy_powder_projects'
 SUFFIXES = {'maud': 'par', 'topas': 'inp', 'gsas': 'exp', 'jana': 'm50'}
 OBSERVATIONS = (
@@ -658,12 +660,7 @@ def test_maud_phase_scale_tie_has_one_fit_variable_across_datasets(tmp_path):
     source = _edited_source(
         tmp_path, 'maud', 'two', [('_cell_length_a 5.4(1)', '_cell_length_a 5.4')]
     )
-    contents = source.read_text(encoding='ascii')
-    first = '#subordinateObject_lab\n'
-    last = '#end_subordinateObject_lab\n'
-    dataset = first + contents.split(first, 1)[1].split(last, 1)[0] + last
-    repeat = dataset.replace('Object_lab', 'Object_repeat').replace("'lab'", "'repeat'")
-    repeat = repeat.replace('observed.xye', 'repeat.xye')
+    dataset, repeat = joint_fit.repeated_dataset(source.read_text(encoding='ascii'))
     repeat = repeat.replace('80.50761048226708', '161.01522096453416')
     _edit_records(source, [(dataset, dataset + repeat)])
     _maud_scale_tie(source)
@@ -905,3 +902,170 @@ def test_jana_nonconstant_legendre_background_after_import_and_reopen(tmp_path):
             atol=2e-5,
             err_msg='The powder background must follow the orthonormal Jana Legendre series.',
         )
+
+
+def test_maud_no_ang_masks_on_instrument_corrected_axis(tmp_path):
+    # MAUD 3.09 Calibration.calibrateX calls Instrument.getCorrectedCoordinate for no ang.
+    angular = (
+        '#subordinateObject_Instrument disalignment\n\n'
+        "_inst_angular_calibration 'Instrument disalignment'\n\n\n"
+        'loop_\n_riet_par_2-theta_offset\n  -0.01233059 #min -5.679102 #max 0.1\n\n\n'
+        '#end_subordinateObject_Instrument disalignment'
+    )
+    corrected = (
+        'loop_\n_riet_par_2-theta_offset\n  0.01233059\n'
+        "#subordinateObject_no ang\n_inst_angular_calibration 'no ang'\n"
+        '#end_subordinateObject_no ang'
+    )
+    dataset = "_pd_meas_dataset_id 'lab'"
+    limits = f'{dataset}\n_pd_proc_2theta_range_min 18.5\n_pd_proc_2theta_range_max 19.875'
+    observation = '#subordinateObject_observed.xye'
+    region = (
+        "#subordinateObject_Region 1\n_pd_proc_info_excluded_regions 'Region 1'\n"
+        '_riet_excl_2theta_range_min 19.125\n_riet_excl_2theta_range_max 19.25\n'
+        '#end_subordinateObject_Region 1\n'
+    )
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'one',
+        [(angular, corrected), (dataset, limits), (observation, region + observation)],
+    )
+    _assert_source_mask(source, tmp_path, OBSERVATIONS, (2, 3, 5))
+
+
+def test_maud_datafile_shift_is_applied_to_mask_or_named(tmp_path):
+    # DiffrDataFile.getXDataForCalibration adds its own polynomial before instrument calibration.
+    datafile = "_riet_meas_datafile_name 'observed.xye'"
+    dataset = "_pd_meas_dataset_id 'lab'"
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'one',
+        [
+            ('  -0.01233059 #min', '  0 #min'),
+            (datafile, f'{datafile}\nloop_\n_riet_par_2-theta_offset\n  0.125'),
+            (
+                dataset,
+                f'{dataset}\n_pd_proc_2theta_range_min 18.625\n_pd_proc_2theta_range_max 20.25',
+            ),
+        ],
+    )
+    try:
+        edi.Project.load(source)
+    except edi.IoError as error:
+        diagnostic = str(error).lower()
+        assert re.search(r'data[ -]?file|per[ -]?file|observed\.xye', diagnostic) and re.search(
+            r'shift|offset|displacement|_riet_par_2-theta_offset', diagnostic
+        ), 'The import refusal must identify the per-file 2θ shift.'
+        return
+    _assert_source_mask(source, tmp_path, OBSERVATIONS, (1, 2, 3, 4, 5, 6))
+
+
+@pytest.mark.parametrize(
+    ('size', 'strain', 'field', 'diagnostic_pattern'),
+    [
+        ('600(10)', '0.001', 'size_lorentz', r'delft|crystallite|\bsize\b'),
+        ('600', '0.001(1)', 'strain_gauss', r'delft|strain'),
+    ],
+    ids=['size', 'strain'],
+)
+def test_maud_delft_term_is_one_variable_for_one_phase(
+    size, strain, field, diagnostic_pattern, tmp_path
+):
+    # SizeStrainSymIso stores one pair of parameters beneath the phase.
+    end = '#end_subordinateObject_Silicon'
+    contents = (
+        '#subordinateObject_Delft\n_riet_size_strain_model Delft\n#end_subordinateObject_Delft\n'
+        '#subordinateObject_Isotropic\n_riet_sizestrain_sym_model Isotropic\n'
+        f'_riet_par_cryst_size {size}\n_riet_par_rs_microstrain {strain}\n'
+        '#end_subordinateObject_Isotropic\n'
+    )
+    source = _edited_source(tmp_path, 'maud', 'one', [(end, contents + end)])
+    dataset, repeat = joint_fit.repeated_dataset(source.read_text(encoding='ascii'))
+    _edit_records(source, [(dataset, dataset + repeat)])
+    try:
+        edi.Project.load(source)
+    except edi.IoError as error:
+        diagnostic = str(error).lower()
+        assert re.search(diagnostic_pattern, diagnostic), (
+            'The import refusal must identify the shared Delft parameter.'
+        )
+        return
+
+    for project in _import_and_reopen(source, tmp_path):
+        terms = [
+            getattr(project.experiments[name].microstructure['Silicon'], field)
+            for name in ('lab', 'repeat')
+        ]
+        free = [term for term in terms if term.free]
+        assert len(free) == 1, 'A Delft term in one MAUD phase must supply one free variable.'
+        free[0].value *= 1.25
+        project.analysis.calculate()
+        assert [term.value for term in terms] == pytest.approx([free[0].value] * 2), (
+            'Editing that variable must change the Delft term in both datasets.'
+        )
+
+
+@pytest.mark.parametrize('factor', ['incident', 'quantity'])
+def test_maud_scale_equality_tracks_bound_factor_or_names_it(tmp_path, factor):
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'two',
+        [
+            ('_cell_length_a 5.4(1)', '_cell_length_a 5.4'),
+            ('_atom_site_fract_x 0.19(1)', '_atom_site_fract_x 0.19(1) #ref3'),
+        ],
+    )
+    _maud_scale_tie(source)
+    original, repeat = joint_fit.repeated_dataset(source.read_text(encoding='ascii'))
+    second_incident = 160.0
+    bound_incident = '_pd_proc_intensity_incident 160'
+    if factor == 'incident':
+        bound_incident += ' #equalTo 122 + 200 * #ref3'
+    repeat = re.sub(r'_pd_proc_intensity_incident [^\n]+', bound_incident, repeat)
+    edits = [(original, original + repeat)]
+    if factor == 'quantity':
+        # The bulk Layer.getPhaseScaleFactor reads the unnormalised quantity in phase order.
+        layer = (
+            '#subordinateObject_layer1\n_riet_spec_layer_id layer1\n'
+            '_riet_par_spec_layer_thickness 1.0E7\nloop_\n_pd_phase_atom_%\n'
+            '  0.6 #equalTo 0.22 + 2 * #ref3\n  0.4\n#end_subordinateObject_layer1\n'
+        )
+        edits.append(('_pd_spec_phase_number 2\n', '_pd_spec_phase_number 2\n' + layer))
+    _edit_records(source, edits)
+
+    diagnostic_pattern = r'incident|_pd_proc_intensity_incident'
+    if factor == 'quantity':
+        diagnostic_pattern = r'quantit|_pd_phase_atom_%'
+    try:
+        edi.Project.load(source)
+    except edi.IoError as error:
+        diagnostic = str(error).lower()
+        assert re.search(diagnostic_pattern, diagnostic), (
+            f'The import refusal must identify the bound MAUD {factor}.'
+        )
+        return
+
+    for project in _import_and_reopen(source, tmp_path):
+        phases = sorted(project.structures, key=lambda phase: phase.cell.length_a.value)
+        leader = phases[0].atom_sites['Si1'].fract_x
+        assert leader.free, 'The leader of the MAUD factor relation must remain free.'
+        for x, scale in [(0.19, 0.6), (0.21, 0.6), (0.21, 0.7)]:
+            leader.value = x
+            quantities = [0.22 + 2 * x, 0.4] if factor == 'quantity' else [1.0, 1.0]
+            if scale == 0.7:
+                _move_source_parameter(
+                    _maud_scales(project.experiments['lab'], phases), 0.1 * quantities[0]
+                )
+            project.analysis.calculate()
+            repeat_incident = 122 + 200 * x if factor == 'incident' else second_incident
+            for name, incident in [('lab', 80.50761048226708), ('repeat', repeat_incident)]:
+                scales = _maud_scales(project.experiments[name], phases, incident)
+                np.testing.assert_allclose(
+                    np.asarray(_source_values(scales)) / quantities,
+                    [scale, 0.2 + scale],
+                    atol=3e-6,
+                    err_msg=f'MAUD scales must stay tied with the moving {factor} in {name}.',
+                )
