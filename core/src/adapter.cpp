@@ -11102,21 +11102,28 @@ const Structure* linked_structure_of(const LinkedStructure& link) {
     return nullptr;
 }
 
-// Each single crystal's cell as its fit starts, the one the fit admits its reflections with (crysta's
-// admission_cell), so the fit's records count the reflections it fitted.
-void hold_admission_cells(Project& project) {
+// The cell each experiment's fit admits single-crystal reflections with: the engine's as the fit starts.
+using AdmissionCells = std::vector<std::optional<std::array<double, 6>>>;
+AdmissionCells starting_admission(const crysta::Project& engine) {
+    AdmissionCells cells;
+    cells.reserve(engine.experiments.size());
+    for (const crysta::BraggPdExperiment& experiment : engine.experiments)
+        cells.push_back(crysta::current_admission_cell(engine, experiment));
+    return cells;
+}
+
+// The fit's record counts the reflections the fit admitted, at whatever cell the fit ended on.
+void admit_for_record(crysta::Project& engine, const AdmissionCells& cells) {
+    for (std::size_t i = 0; i < engine.experiments.size() && i < cells.size(); ++i)
+        engine.experiments[i].admission_cell = cells[i];
+}
+
+// After the record is written: each experiment keeps its fit's cell with its share of the record.
+void keep_admission(Project& project, const crysta::Project& engine, const AdmissionCells& cells) {
     for (const auto& experiment : project.experiments) {
-        if (!experiment->reflections) continue;
-        const Structure* structure =
-            experiment->linked_structures.empty() ? nullptr : linked_structure_of(experiment->linked_structure());
-        if (structure == nullptr) {
-            experiment->admission_cell.reset();
-            continue;
+        for (std::size_t i = 0; i < engine.experiments.size() && i < cells.size(); ++i) {
+            if (engine.experiments[i].name == experiment->name.value()) experiment->admission_cell = cells[i];
         }
-        const Cell& cell = structure->cell;
-        experiment->admission_cell = std::array<double, 6>{cell.length_a.value, cell.length_b.value,
-                                                           cell.length_c.value, cell.angle_alpha.value,
-                                                           cell.angle_beta.value, cell.angle_gamma.value};
     }
 }
 
@@ -14792,7 +14799,6 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         // single-structure residual, as before.
         const bool phases = structures.size() > 1 || experiment().linked_structures.size() != 1 ||
                             !experiment().linked_structure().enabled.get();
-        hold_admission_cells(*this);
         crysta::Project project = [&]() -> crysta::Project {
             if (phases) {
                 return crysta::Project(to_crysta_structures(*this),
@@ -14802,6 +14808,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
+        const AdmissionCells admitted = starting_admission(project);
         // The atom-site rule on exactly this fit's participants: the selected bank's enabled phases.
         detail::require_populated_participants(project, "edi fit");
         if (!single_crystal) {
@@ -15007,15 +15014,18 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 // The quality describes the pattern the fit publishes (published_calculation), else a recalculation.
                 if (const crysta::Project* published = published_calculation(fitted_patterns)) {
                     calculated.emplace(*published);
+                    admit_for_record(*calculated, admitted);
                     return std::make_pair(crysta_correlations(project, result),
                                           crysta::fit_quality(*calculated, fitted_columns(outcome)));
                 }
                 crysta::Project& engine_copy = calculated.emplace(project);  // `project` stays as the trial left it
+                admit_for_record(engine_copy, admitted);
                 return std::make_pair(crysta_correlations(project, result),
                                       fitted_quality(engine_copy, fitted_patterns, fitted_columns(outcome)));
             };
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
+            keep_admission(*this, *calculated, admitted);
             name_undefined_su(*this, project);
             write_engine_fit_record(*this, calculated.value(), result);
             return outcome;
@@ -15968,7 +15978,6 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         // the shared structure and EVERY loaded bank, so crysta's own free_from_model dispatches to
         // its joint builder and derives the column layout ([shared structural | per-bank instrument]).
         // edi never composes a free vector; it only marshals each Parameter's free flag.
-        hold_admission_cells(*this);
         BuiltExperiments built;
         built.reserve(experiments.size());
         for (const auto& experiment_item : experiments) {
@@ -15993,6 +16002,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
+        const AdmissionCells admitted = starting_admission(project);
         append_shared_ties(*this, project);  // ADR-0116: shared across the experiments, for this fit only
         // The atom-site rule on exactly this fit's participants: every bank's enabled phases.
         detail::require_populated_participants(project, "edi fit_joint");
@@ -16196,15 +16206,18 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 // values, when it holds every pattern the fit read. Otherwise the fitted project is calculated again.
                 if (const crysta::Project* published = published_calculation(fitted_patterns)) {
                     calculated.emplace(*published);
+                    admit_for_record(*calculated, admitted);
                     return std::make_pair(crysta_correlations(project, result),
                                           crysta::fit_quality(*calculated, fitted_columns(outcome)));
                 }
                 crysta::Project& engine_copy = calculated.emplace(project);  // `project` stays as the trial left it
+                admit_for_record(engine_copy, admitted);
                 return std::make_pair(crysta_correlations(project, result),
                                       fitted_quality(engine_copy, fitted_patterns, fitted_columns(outcome)));
             };
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
+            keep_admission(*this, *calculated, admitted);
             name_undefined_su(*this, project);
             write_engine_fit_record(*this, calculated.value(), result);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
