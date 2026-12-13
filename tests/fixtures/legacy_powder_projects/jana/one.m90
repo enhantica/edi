@@ -1,7 +1,7 @@
 datblock Block1
 nref 8
 radtype 1 dattype 2 pwdmethod 0
-lambda 1.54178 lpfactor 2 monangle 13.2881 perfmono 0.5
+lambda 1.54178
 nalpha 2 kalpha1 1.54051 kalpha2 1.54433 kalphar 0.497
 datcolltemp 293
 end

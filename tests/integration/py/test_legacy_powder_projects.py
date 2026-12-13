@@ -386,3 +386,17 @@ def test_legacy_powder_project_names_missing_observations(program, companion, tm
     (tmp_path / program / companion).unlink()
     with pytest.raises(edi.IoError, match=rf'(?i){re.escape(companion)}'):
         edi.Project.load(_entry(program, directory=tmp_path))
+
+
+def test_jana_project_names_unsupported_polarization_setting(tmp_path):
+    shutil.copytree(FIXTURES / 'jana', tmp_path / 'jana')
+    pattern = tmp_path / 'jana' / 'one.m90'
+    original = pattern.read_text(encoding='ascii')
+    wavelength = 'lambda 1.54178\n'
+    assert original.count(wavelength) == 1, (
+        'The polarization case must extend the sole wavelength record.'
+    )
+    polarized = 'lambda 1.54178 lpfactor 2 monangle 13.2881 perfmono 0.5\n'
+    pattern.write_text(original.replace(wavelength, polarized), encoding='ascii')
+    with pytest.raises(edi.IoError, match=r'(?i)\bone\.m90:4:.*\blpfactor\s+2\b'):
+        edi.Project.load(_entry('jana', directory=tmp_path))

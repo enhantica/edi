@@ -67,5 +67,14 @@ Jana2020 export and matching listing are still needed to check that case.
 The [Cookbook's restriction example](https://jana.fzu.cz/workshops/Jana2006%20Cookbook.pdf#page=639)
 uses code 12 to share ADPs with coordinates and occupancies independent (pp. 639, 647 and 699).
 
+The synthetic job omits the explicit polarization settings from its original
+`.m90` header (`lpfactor 2 monangle 13.2881 perfmono 0.5`). The
+[Cookbook](https://jana.fzu.cz/workshops/Jana2006%20Cookbook.pdf#page=72)
+illustrates parallel setting and monochromator perfectness, and its
+[CaTeO3 project files](https://jana.fzu.cz/workshops/cookbook.zip) demonstrate
+the corresponding header fields. Neither source gives the correction formula.
+A separate case restores the original settings and requires a diagnostic
+that names `lpfactor 2`.
+
 The hand-written material is under this repository's licence. For TOPAS and Jana, the expected values come from the inputs and documented conventions.
 Same-model listings from those two programs are still needed.

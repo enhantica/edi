@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-12T23:20:50Z
+# measured_utc = 2026-12-13T00:19:04Z
 #
+# Recorded from: tests-seq13-py.log, focused Jana polarization refusal replay
 # Recorded from: tests-seq12-py.log, isolated project-import replay at edi 8fd25e362
 # Recorded from: tests-seq11-codex-red.log, scoped project-import red-first replay
 # Recorded from: seq73-evidence/scoped.log on edi 2fe74aa16 with crysta 47566c4b
@@ -109,12 +110,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316067
+# inventory_python = 316068
 # inventory_cpp = 71
-# inventory_measured = 222447
+# inventory_measured = 222448
 # inventory_unmeasured = 93691
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119996
+# inventory_pr_python = 119997
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -204291,6 +204292,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 0.000	tests/integration/py/test_latp_reference.py::test_latp_reference_quantities_are_fullprof_values_not_scan_regression_pins
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_notebook_execution_is_a_required_step_of_notebook_ci
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_sidebar_tab_order_in_the_workflow_page
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_jana_project_names_unsupported_polarization_setting
 0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_instrument_controls_have_nonzero_gaussian_u[gsas-prm-0.0011090354888959124]
 0.200	tests/integration/py/test_legacy_powder_projects.py::test_legacy_instrument_controls_have_nonzero_gaussian_u[maud-par-0.002312246]
 0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[gsas]
