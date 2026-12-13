@@ -595,7 +595,7 @@ private slots:
         model.fit()->startNativeSequence(edi::FitSequenceOptions{}, [&](const edi::FitReport& report, bool) {
             ++completions;
             QVERIFY2(report.refusal.empty(), report.refusal.c_str());
-        });
+        }, 0);
         QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 60000);
         QVERIFY(!model.fit()->running());
     }
