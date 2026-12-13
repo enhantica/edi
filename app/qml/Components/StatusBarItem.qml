@@ -53,7 +53,7 @@ Control {
 
     contentItem: Row {
         id: contentRow
-        spacing: control.font.pixelSize * 0.5
+        spacing: AppSizes.statusIconSpacing
 
         // Medium, as before the inline sizes were reduced, its ink centred on the capital height of the value beside it,
         // as a tag chip centres its icon (the owner, 2026-12-08).

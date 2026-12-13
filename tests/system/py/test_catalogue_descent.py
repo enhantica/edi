@@ -14,8 +14,8 @@ PROJECT = ROOT / 'docs/user/cli/pd-xray-cwl_lam7o3-p021/project'
 def fitted(tmp_path):
     project = edi.Project.load(shutil.copytree(PROJECT, tmp_path / PROJECT.name))
     project.analysis.descent = None
-    assert project.analysis.descent == 'auto', (
-        'Clearing the selector must exercise the declared Auto default'
+    assert project.analysis.descent == 'fast_descent', (
+        'Clearing the selector must exercise the declared fast descent default'
     )
     outcome = project.analysis.fit()
     record = edi.machine_report(project, outcome, edi.VerbosityEnum.FULL)

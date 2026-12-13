@@ -1,0 +1,704 @@
+{
+  "base": "9c405aa0c7c3161731ecd774845d5e04d685c6fd",
+  "files": {
+    "docs/user/cli/pd-neut-cwl_cosio-d20_2k/expected.json": {
+      "before_sha256": "86692a48e1af9f23d4928d9f5e36a66a55fa44b0691d63006cad600e47c19eeb",
+      "after_sha256": "78552299abca57558ec87301cb6615ac2fd5964c63f8eb92f12cf5b5e7704dbe",
+      "spans": [
+        [
+          17,
+          23,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          32,
+          33,
+          "      \"value\": 6.685546513,\n"
+        ],
+        [
+          38,
+          39,
+          "      \"value\": 10.0,\n"
+        ],
+        [
+          44,
+          45,
+          "      \"value\": 0.6948959347,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan/expected.json": {
+      "before_sha256": "de6a1af3d7897d2de1e7e6246feec753be7f825a0ff29548978a10e8f1c7cbd3",
+      "after_sha256": "aafd18160593940da8dca8e91f8c200174354a0da6669f533d3fe7e3f6645dd2",
+      "spans": [
+        [
+          5,
+          11,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          141,
+          142,
+          "      \"value\": 5.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_hs-hrpt/expected.json": {
+      "before_sha256": "846af44f763b94375ab103d8e2ab8d3cc4bcb0e5774062d5c62a7d3510b25bd1",
+      "after_sha256": "360fd3b82c21115bec32c04def45c576a9343049616677aa1bb8def375550fdb",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          32,
+          33,
+          "      \"value\": 4.0,\n"
+        ],
+        [
+          126,
+          127,
+          "          \"value\": 3.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/expected.json": {
+      "before_sha256": "dfdc81f19bff65271d76159b2451cabb4799edec4e4815bd37fe0bca1a082e21",
+      "after_sha256": "d863b7f8618dcd3f265669e19e8e5872a8032a2a7928ba6476e84fee5d0705ea",
+      "spans": [
+        [
+          5,
+          11,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          26,
+          27,
+          "      \"value\": 3.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/expected.json": {
+      "before_sha256": "ba44d15331aee6998fa2d22f7b9f79db071d5ea38b1fb2c93f6c26fe6a70b56e",
+      "after_sha256": "ef976f13060fd4e30420bfbe527b1d8ed94f9cc309d634aa52b222aa8877c6b9",
+      "spans": [
+        [
+          5,
+          11,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          122,
+          123,
+          "      \"value\": 1.0,\n"
+        ]
+      ],
+      "combined_width": {
+        "before_sha256": "ef976f13060fd4e30420bfbe527b1d8ed94f9cc309d634aa52b222aa8877c6b9",
+        "after_sha256": "f4eff203795b98d1dc26d95c205169b3d0ff57e9c5c6f451a51475a6c04ef8d3",
+        "spans": [
+          [
+            67,
+            68,
+            "    \"param.microstructure.size_lorentz.value\": {\n"
+          ]
+        ]
+      }
+    },
+    "docs/user/cli/pd-neut-cwl_lamn-3t2/expected.json": {
+      "before_sha256": "f8ac791ed5a1a0a54b961241227c697e4d64d44517280ac6747cec413a0e1ab8",
+      "after_sha256": "5335e976c035378cc16a3855b3d206b7f7c6c982f2ded37de84c86b2468ac5a5",
+      "spans": [
+        [
+          10,
+          16,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          31,
+          32,
+          "      \"value\": 1.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt/expected.json": {
+      "before_sha256": "23adfeac289c3d995646b616c7095e07db9effa5c3bd7fe9004176bfeaa14470",
+      "after_sha256": "ef2f14a9fbc80c4c3cd1c6ebaa877d80e040c6c6c3637157742d335fc3ea1a88",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          56,
+          57,
+          "      \"value\": 4.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt_h5/expected.json": {
+      "before_sha256": "e59dfa95cf42293e2ae7be2af3c7eee29120e9180e68f9d6aec172e5bc0b1f77",
+      "after_sha256": "e814ab7e9b451f549435ad2954f04ed7f00d8f0bed49f44ce2ed06a6e3af452e",
+      "spans": [
+        [
+          10,
+          16,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          55,
+          56,
+          "      \"value\": 4.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/expected.json": {
+      "before_sha256": "a7733218645169ff634cab37ada09b6d3b6adad8e29bbf654c7d5faf2e275a21",
+      "after_sha256": "87a4a270b38d80891153a37a077641044991e25038c1f1d6b96061b9234f4d51",
+      "spans": [
+        [
+          10,
+          16,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          55,
+          56,
+          "      \"value\": 4.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lmo-echidna/expected.json": {
+      "before_sha256": "9bacfb6aa027603fa97d0c85bcb61fff3239f53ea48ef92a6cd8b06ffdad36a9",
+      "after_sha256": "fc00dbd5d3cfba3927afefc02122c8648100f8d25f7bc12c4240d47c39735cba",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          32,
+          33,
+          "      \"value\": 2.0,\n"
+        ],
+        [
+          90,
+          91,
+          "          \"value\": 9.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/expected.json": {
+      "before_sha256": "a2cffcaba925245e947d17cb48935bb24da0a8ce62924b43802cd5a1991ec8c8",
+      "after_sha256": "2ad2a4cac3ff9402f5a4894637ba6f9240c7644e839b884860894dfff50aa86f",
+      "spans": [
+        [
+          10,
+          16,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          49,
+          50,
+          "      \"value\": 4.0,\n"
+        ],
+        [
+          55,
+          56,
+          "      \"value\": 1.049359238,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_y2o3-spodi/expected.json": {
+      "before_sha256": "8aef9dd4f0374c95fc1539555894db3694cac7facdfa60da2446b591f6a50a97",
+      "after_sha256": "246e200ad48884e0efb7e3e0a3e57af7d0fdaab9fadda3cec8c6d73b7285900b",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          62,
+          63,
+          "      \"value\": 1.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_y2o3_beta-adp/expected.json": {
+      "before_sha256": "b781d0303475083945e5ac49f1c77e5208f24b229872b9b62b0835def8c10ee2",
+      "after_sha256": "a0726f1c9252e19dad797e2558f963c7bbcbda4d6026ea38b70af9e243aa5765",
+      "spans": [
+        [
+          5,
+          11,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          32,
+          33,
+          "      \"value\": 1.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/expected.json": {
+      "before_sha256": "f9340dc1300940468be9889ab47571975a5991c241f6151520acae46887464e6",
+      "after_sha256": "8c9212a18591b61ee7a4054c603b19d5adc414e25d32753c9a1db50cfb4a2495",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          32,
+          33,
+          "      \"value\": 10.0,\n"
+        ],
+        [
+          38,
+          39,
+          "      \"value\": 9.732474646,\n"
+        ],
+        [
+          174,
+          175,
+          "          \"value\": 3.0,\n"
+        ],
+        [
+          180,
+          181,
+          "          \"value\": 12.88880706,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_yap-spodi_3k/expected.json": {
+      "before_sha256": "75c3feddbae99aaedf5b7f7e90ea2456050cd6cca36cb17adbf178bf9a336201",
+      "after_sha256": "07146dbc67a934943d7c1c4950679eb0bf9e5d0ff5632fa7a6f6507d5c17760b",
+      "spans": [
+        [
+          5,
+          11,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          32,
+          33,
+          "      \"value\": 8.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_cecoal-polaris/expected.json": {
+      "before_sha256": "d904528651cf6e165ab1a6df3b9032b273d8226307714e9d6fc3d705dcdf5fc6",
+      "after_sha256": "5bb3eda1dcf9bfbcf47722531b6f940b4653c3206b61d6dcc4c1621075f116ca",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          110,
+          111,
+          "      \"value\": 2.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_cecoal-polaris_chebyshev/expected.json": {
+      "before_sha256": "fa25d79fe1079e7808fd16a8295e61b523783789747600684e839bb6a9a302dd",
+      "after_sha256": "56afeb6bb5f6960385d290554cc355389699844be18700121d04842faf2b1ccc",
+      "spans": [
+        [
+          5,
+          11,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          182,
+          183,
+          "      \"value\": 1.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ceo2-pearl/expected.json": {
+      "before_sha256": "f83160d1da2e2ff565a3ace4b7474ad806816fe9a2b0505353dbefa16106faa6",
+      "after_sha256": "2e5b34b4c662ab61c3b6f22cd06e360c5aca4e0ce4e8694270f4e8e56d75f7b8",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          44,
+          45,
+          "      \"value\": 2.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ceo2-pearl_polynomial/expected.json": {
+      "before_sha256": "7e96afd30d559ca4a773ead0ef9cb596781da1569d1718d790bf7641b1493d23",
+      "after_sha256": "04999c3b378d436979f4be50045965a30ef606aceac1d8ac0904cd72e9a55c20",
+      "spans": [
+        [
+          5,
+          11,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          128,
+          129,
+          "      \"value\": 1.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_diamond-dream_mcstas/expected.json": {
+      "before_sha256": "38b3eba857d77ba61a40b40c4fe0548e864e31330f43dfd8384b3cad11588847",
+      "after_sha256": "5ffb732061eba612ff23b47c9fcf91b6d1a67a3fce48453bd78f7dac7fd017dd",
+      "spans": [
+        [
+          5,
+          11,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          20,
+          21,
+          "      \"value\": 0.1674739669,\n"
+        ],
+        [
+          26,
+          27,
+          "      \"value\": 5.0,\n"
+        ],
+        [
+          32,
+          33,
+          "      \"value\": 17.91671077,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/expected.json": {
+      "before_sha256": "f1d8667cd6dde7e474d71820469866d4ae45dd5a68c96d900341498e81f80a29",
+      "after_sha256": "67fec449c93d33c4975716c11a556181f7445842d6cd87889125013b8cf3fe15",
+      "spans": [
+        [
+          12,
+          18,
+          "    \"bank_blocks\": \"project/experiments/beer.edi\"\n"
+        ],
+        [
+          39,
+          40,
+          "      \"value\": 2.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/expected.json": {
+      "before_sha256": "ceb1e1f4679e2e7ad5487e140c38e46fde41cdd427a67259efd758ede69dab48",
+      "after_sha256": "6664954e550d375bad00ee5e7dd9d900cf049ada7d7d9ba2e5c1f6e2cc447c0f",
+      "spans": [
+        [
+          6,
+          12,
+          "    \"bank_blocks\": \"project/experiments/beer.edi\"\n"
+        ],
+        [
+          21,
+          22,
+          "      \"value\": 1.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/expected.json": {
+      "before_sha256": "86b57d98c19afd9dc50c476ad5a4e455a89d7cf994b58b5e6cb9bf3fd9dcb082",
+      "after_sha256": "37907b7365d2fb566a6f654149b1ccd82506ff2107fd4fa0a5d758ee8d30ba54",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"bank_blocks\": \"project/experiments/wish.edi\"\n"
+        ],
+        [
+          110,
+          111,
+          "      \"value\": 1.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_lamn-pol-str/expected.json": {
+      "before_sha256": "1cc918618d4cb01eb08c363abe7c3fb0f0b37a506a5667708880411f7eea8535",
+      "after_sha256": "4134b56afe1002d6d1d482af1382e20e118e277ac3fb6be6d90a1ea660e5a2ee",
+      "spans": [
+        [
+          5,
+          11,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          26,
+          27,
+          "      \"value\": 3.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_lbco-si-mcstas/expected.json": {
+      "before_sha256": "8cebec7637fd470cc2a1a1b3b3320fde168a08199c3558e4e5433d016e66bb2f",
+      "after_sha256": "b3fb947be5763b8a4aaa6ab8111f0dedc2aba5a3ac02692089d8f66a77b707b7",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          56,
+          57,
+          "      \"value\": 13.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/expected.json": {
+      "before_sha256": "7e2583133594c65417cb28d61de3a3734b8836be2359b0e9700ece42770240be",
+      "after_sha256": "cca00c307766f01779c576501f690afb6b9bd6f2f79a7ba1b7dae14b0c7e88e0",
+      "spans": [
+        [
+          6,
+          12,
+          "    \"bank_blocks\": \"project/experiments/wish.edi\"\n"
+        ],
+        [
+          209,
+          210,
+          "        \"value\": 4.0,\n"
+        ],
+        [
+          215,
+          216,
+          "        \"value\": 14.13451059,\n"
+        ],
+        [
+          221,
+          222,
+          "        \"value\": 0.07257054917,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/expected.json": {
+      "before_sha256": "742a95ed984169c0ff7441049c0c56d54273395e3e46de592cd13363f4591e8e",
+      "after_sha256": "d09c4381d63d49695f9c6bc6f55844c2062ea2ada7662b7e90b874a643562dea",
+      "spans": [
+        [
+          5,
+          11,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          20,
+          21,
+          "      \"value\": 4.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/expected.json": {
+      "before_sha256": "c31fe3e8140dd0768c5b38e42dc6a2b844ce689fff26dcff09973bab43aa4d40",
+      "after_sha256": "ba1096ebdc1c8a865244247046d05c788c775c919aeea72328afc7d0dd037427",
+      "spans": [
+        [
+          6,
+          12,
+          "    \"bank_blocks\": \"project/experiments/wish.edi\"\n"
+        ],
+        [
+          21,
+          22,
+          "      \"value\": 1.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish/expected.json": {
+      "before_sha256": "a3a886821a50d483235ca810d5f9a37c9a012eccdc874ff12ce7054927fd301a",
+      "after_sha256": "c5fea7161a01eff071718e58d5ed897049338aa7e2c962440e65206becda58bd",
+      "spans": [
+        [
+          12,
+          18,
+          "    \"bank_blocks\": \"project/experiments/wish.edi\"\n"
+        ],
+        [
+          129,
+          130,
+          "      \"value\": 10.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_si-sepd/expected.json": {
+      "before_sha256": "2f3b02023bd55e33261222902ca4d3e57fe65fc988abe4e679f263236b24f810",
+      "after_sha256": "74543b1e3c6be0ac768913c5bf3e97d46c1f59fd70e039f7e09275c041feaf88",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          44,
+          45,
+          "      \"value\": 6.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/expected.json": {
+      "before_sha256": "e83cf26e4e9d1a0d1c0bbd4594870c335d384cec64188948546f32e62d402292",
+      "after_sha256": "0c9476988c964ba22b7b230d76422f760e876bf7102ff741b0f98f8aa0a570de",
+      "spans": [
+        [
+          10,
+          16,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          25,
+          26,
+          "      \"value\": 0.0684810918,\n"
+        ],
+        [
+          31,
+          32,
+          "      \"value\": 5.0,\n"
+        ],
+        [
+          37,
+          38,
+          "      \"value\": 3.513673106,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/expected.json": {
+      "before_sha256": "52d60ecedfb15e9eddc320be3d886a9f0d8f7eec480aed7c2fe47ec0512e5217",
+      "after_sha256": "792ade3f4bc4ae73f9887fca190d3e77bb424155a7ffe2f12d8a9d4f1645e3f8",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          32,
+          33,
+          "      \"value\": 9.0,\n"
+        ],
+        [
+          168,
+          169,
+          "          \"value\": 9.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin/expected.json": {
+      "before_sha256": "2718ebaec6ee0d93bcd71b77403088f27c51a5218dfb59cc0610fa9e5d0c2cd0",
+      "after_sha256": "72aa1dc547651d3d608e0ae7817770a08aeb2c6f87d7cf20e504a22db34d77c8",
+      "spans": [
+        [
+          10,
+          16,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          31,
+          32,
+          "      \"value\": 3.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/expected.json": {
+      "before_sha256": "b1859cd990eea491639f401bdf901c3f4602f5966b28aa18ec8d73811f8b98f1",
+      "after_sha256": "4cad1edeef7868ce66998c50278b083e7fcf299f277e7d19cd09aeaceb6a641c",
+      "spans": [
+        [
+          10,
+          16,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          31,
+          32,
+          "      \"value\": 3.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-xray-cwl_pbso4-lab_round-robin/expected.json": {
+      "before_sha256": "c89cc042d96ed87636438dad1f92b867bb0d8a5bb3b83a7c3b79145c94addf12",
+      "after_sha256": "7a236c542700a0d34b2af513b5bc0399c350d592641948d8b020841394c65c80",
+      "spans": [
+        [
+          5,
+          11,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          26,
+          27,
+          "      \"value\": 2.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/sc-neut-cwl_cosio-heidi/expected.json": {
+      "before_sha256": "ecdcf1d2052955933e0bcfc84cc8ab749dd037776984bfa511a49793202902c4",
+      "after_sha256": "b7901bb93e49df7e0a630ce1a695b66902d489b1e9b848cac60f6736ccf5402c",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          32,
+          33,
+          "      \"value\": 5.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/sc-neut-cwl_pr2nio4-5c2/expected.json": {
+      "before_sha256": "6fd9d4e34ca121f37b136d0a6c669029ae94f44cfd7278ee8ba6c54ff5821719",
+      "after_sha256": "e2a8a2a8876f7201ec77e8d7aef3c53b714ad831cd2527eb1b3720954df2833e",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          170,
+          171,
+          "      \"value\": 4.0,\n"
+        ]
+      ]
+    },
+    "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/expected.json": {
+      "before_sha256": "08d95c5720bf185c1d53ec3e99b11094795342984b3ec9a44f484c3b8916072a",
+      "after_sha256": "6deee25be29ec085054489cb53b1ad711e93fcc6357a606f034c7ecb42d3814f",
+      "spans": [
+        [
+          11,
+          17,
+          "    \"provenance\": \"PROVENANCE.md\"\n"
+        ],
+        [
+          26,
+          27,
+          "      \"value\": 0.02876650832,\n"
+        ],
+        [
+          38,
+          39,
+          "      \"value\": 1.333279243,\n"
+        ]
+      ]
+    }
+  }
+}

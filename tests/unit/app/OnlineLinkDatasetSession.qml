@@ -180,7 +180,7 @@ DatasetLoadSession {
         }
 
         if (input.archive)
-            verify(Session.openExample("pd-neut-cwl_cosio-d20_scan-linked"),
+            verify(Session.openExample(input.exampleId),
                    "The linked example opens through its published Examples entry: " + Session.lastError);
         else
             verify(Session.openProject(input.project), "The linked scan opens through the ordinary Project entry point");

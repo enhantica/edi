@@ -111,7 +111,8 @@ AppDialog {
 
         Column {
             EaElements.Label {
-                enabled: false
+                color: EaStyle.Colors.textTitle
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 text: qsTr("Short name · Folder")
             }
 
@@ -136,7 +137,8 @@ AppDialog {
 
         Column {
             EaElements.Label {
-                enabled: false
+                color: EaStyle.Colors.textTitle
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 text: qsTr("Title")
             }
 
@@ -158,7 +160,8 @@ AppDialog {
 
         Column {
             EaElements.Label {
-                enabled: false
+                color: EaStyle.Colors.textTitle
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 text: qsTr("Authors")
             }
 
@@ -180,7 +183,8 @@ AppDialog {
 
         Column {
             EaElements.Label {
-                enabled: false
+                color: EaStyle.Colors.textTitle
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 text: qsTr("Description")
             }
 
@@ -199,7 +203,8 @@ AppDialog {
         Column {
             visible: dialog.showsLocation
             EaElements.Label {
-                enabled: false
+                color: EaStyle.Colors.textTitle
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 text: qsTr("Location")
             }
 

@@ -11,6 +11,8 @@ import edi
 import numpy as np
 import pytest
 
+from tests.fixtures.metadata_transition import latp_scan
+
 ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'docs/user/cli'
 
@@ -100,7 +102,6 @@ def test_embedding_preserves_stated_uncertainties_and_missing_sigma_rule(case, r
     ('case', 'experiment', 'filename'),
     [
         ('pd-neut-cwl_cosio-d20_scan', 'd20', '01_001_497p3790.dat'),
-        ('pd-xray-cwl_latp-bm01_scan', 'bm01', 'latp_312.dat'),
     ],
 )
 def test_scan_template_names_the_file_whose_observations_are_embedded(case, experiment, filename):
@@ -127,6 +128,48 @@ def test_scan_template_names_the_file_whose_observations_are_embedded(case, expe
         rtol=5e-6,
         atol=1e-7,
         err_msg='The template filename must identify the actual embedded values',
+    )
+
+
+def test_latp_scan_link_names_the_collection_and_selected_template():
+    project = ROOT / latp_scan.CASE / 'project'
+    data = (ROOT / latp_scan.EXPERIMENT).read_bytes()
+    latp_scan.archived_experiment(data)
+    descriptor = dict(
+        shlex.split(line)
+        for line in data.decode().splitlines()
+        if line.startswith('_data_source.')
+    )
+    analysis = dict(
+        shlex.split(line)
+        for line in (project / 'analysis/analysis.edi').read_text().splitlines()
+        if line.startswith('_sequential_fit.')
+    )
+    members = latp_scan.members()
+    manifest = b''.join(
+        f'{member.name}\t{latp_scan.digest(member.read_bytes())}\n'.encode() for member in members
+    )
+    assert descriptor['_data_source.digest'] == latp_scan.digest(manifest), (
+        'The collection digest binds the names and complete bytes of all linked scan members'
+    )
+    assert int(descriptor['_data_source.file_count']) == len(members), (
+        'The scan link declares the complete collection member count'
+    )
+    assert int(descriptor['_data_source.bytes']) == sum(
+        member.stat().st_size for member in members
+    ), 'The scan link declares the complete size of its collection members'
+    assert (
+        analysis['_sequential_fit.data_dir'] == latp_scan.SCAN_DIR.as_posix()
+        and not (project / latp_scan.SCAN_DIR).exists()
+    ), 'The configured scan directory stays absent in the source linked project'
+    filename = descriptor['_data_source.file_name']
+    assert analysis['_sequential_fit.template_file'] == filename, (
+        'The linked experiment and scan settings must select the same template member'
+    )
+    np.testing.assert_array_equal(
+        raw_points(ROOT / latp_scan.TEMPLATE),
+        raw_points(ROOT / latp_scan.CASE / 'scan' / filename),
+        err_msg='The selected collection member preserves every template observation and sigma',
     )
 
 

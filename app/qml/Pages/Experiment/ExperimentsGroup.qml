@@ -53,7 +53,6 @@ SideBarGroup {
     objectName: "group.experiments"
     title: project && project.experimentGroups.count > 0 ? qsTr("Experiments (%1)").arg(project.experimentGroups.count) : qsTr("Experiments")
     icon: "ed:experiment"
-    last: SideBarGroups.isLast(group)
     // Open at the start, unlike the category groups (owner, 2026-10-05; edi ADR-0017 §3).
     collapsed: false
 

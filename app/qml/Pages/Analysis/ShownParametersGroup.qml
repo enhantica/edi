@@ -24,7 +24,6 @@ SideBarGroup {
     objectName: "group.shownParameters"
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
-    last: SideBarGroups.isLast(group)
     title: qsTr("Parameters shown")
     icon: "ed:observed-reflections"
 

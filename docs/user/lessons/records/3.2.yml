@@ -353,7 +353,8 @@ steps:
     EOF'
   callouts:
   - title: Set the wavelength to 1.494 Å
-    text: 'Enter `1.494` as **Wavelength**, in Å: the wavelength of HRPT for this measurement.'
+    text: 'Enter `1.494` as **Wavelength**, in Å: the wavelength of HRPT for this measurement.
+      The app started it at 1 Å, so a message in the status bar warns that the peaks do not line up.'
     page: experiment
     target: instrument.setup_wavelength
     tab: basic

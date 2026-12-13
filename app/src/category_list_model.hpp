@@ -152,6 +152,9 @@ struct CategoryPresentation {
     QString extras_title;  // the Extras part's own title, when it differs from the category's
 };
 CategoryPresentation category_presentation(const QString& id);
+// What the user only reads, so it is on Info and shown, not edited (edi ADR-0118): what the program writes, and the
+// bookkeeping a mode CIF carries for ISODISTORT (its mode norms, deltamoments, moment formulas and mode matrix).
+bool category_read_only(const QString& id);
 std::vector<const edi::Category*> category_presentation_order(const std::vector<edi::Category>&);
 
 }  // namespace edi_app

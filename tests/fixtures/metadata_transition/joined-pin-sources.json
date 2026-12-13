@@ -3,6 +3,32 @@
   "before_revision": "42491216b12ea0d676a680e2606e513835c8f42d",
   "intermediate_revision": "9d4162bb35cc1f361daf5e1e2fc0860b0def62cd",
   "after_revision": "b2c6d9b1547ed6506d2bc36cae5f9a43b748895a",
+  "lam7o3_combined_widths": {
+    "before_sha256": "47b0cf07b98c352428faceb47a2bf4028c820b6f0fccf9b61489d2928d2219bf",
+    "after_sha256": "835f2cd3e23d335df25d0b197b2aa8d8227b91e913ccf5080f53b4949fab0911",
+    "spans": [
+      [
+        11,
+        17,
+        "    \"provenance\": \"PROVENANCE.md\"\n"
+      ],
+      [
+        116,
+        117,
+        "      \"value\": 0.1867480157,\n"
+      ],
+      [
+        126,
+        127,
+        "          \"value\": 0.01643599302,\n"
+      ],
+      [
+        132,
+        133,
+        "          \"value\": 0.5077733775,\n"
+      ]
+    ]
+  },
   "files": {
     "docs/user/cli/pd-neut-cwl_cosio-d20/expected.json": {
       "before_sha256": "12e45149be7ad5e2557cd524ce61774dcdae3ec1d7cf05e09871474c9afff37b",

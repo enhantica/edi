@@ -30,13 +30,13 @@ learn:
 - Run sequential fits.
 - Read a parameter's evolution.
 start:
-  note: Use the LATP catalogue start and its scan asset.
+  note: Use the LATP catalogue start. It links its 73 scan files, `latp_240.dat` to `latp_312.dat`, which are downloaded when
+    they are needed, 11.3 MB in all.
   cases:
   - case: pd-xray-cwl_latp-bm01_scan
     files:
     - analysis/analysis.edi
     - experiments/bm01.edi
-    - experiments/bm01_scan/latp_{240..312}.dat (73 consecutive files)
     - project.edi
     - structures/alpo4_c2221.edi
     - structures/alpo4_p63mc.edi
@@ -100,17 +100,18 @@ steps:
     check: example:pd-xray-cwl_latp-bm01_scan
 - id: step-02
   action: Load the supplied scan folder.
-  explain: 'The example comes with its scan loaded, so this step shows where the scan is declared: a folder and a file pattern.'
-  python: '# The scan comes loaded: 73 files in experiments/bm01_scan, read by this pattern
+  explain: 'The example comes with its scan declared: a link to 73 files in the data collection, and a file pattern. The first
+    fit downloads the files.'
+  python: '# The scan comes declared: a link to 73 files, read by this pattern
 
     scan = project.analysis.sequential_fit
 
-    files = sorted(Path(project.location, scan.data_dir).glob(scan.file_pattern))
+    lines = Path(project.location, ''experiments/bm01.edi'').read_text().splitlines()
 
-    print(scan.data_dir, scan.file_pattern, len(files), ''files'')'
-  cli: '# the scan comes loaded: 73 files in experiments/bm01_scan, read by the file pattern
+    print(scan.file_pattern, *[line for line in lines if line.startswith(''_data_source'')], sep=''\n'')'
+  cli: '# the scan comes declared: a link to 73 files, read by the file pattern
 
-    ls latp/experiments/bm01_scan | wc -l
+    grep ''^_data_source'' latp/experiments/bm01.edi
 
     grep ''^_sequential_fit.data_dir\|^_sequential_fit.file_pattern'' latp/analysis/analysis.edi'
   interfaces:
@@ -124,7 +125,7 @@ steps:
     target: appBar.tab.analysis
     check: page:analysis
   - title: Find the scan selector
-    text: 'The example comes with its scan loaded: the selector above the chart picks one of its 73 files. For your own scan,
+    text: 'The example comes with its scan: the selector above the chart picks one of its 73 files. For your own scan,
       click **Load experiment** and choose **Folder as a series…** in **Experiments** on the Experiment page.'
     page: analysis
     target: mainArea.datasets.box

@@ -8,6 +8,8 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+from tests.fixtures.metadata_transition import example_starts
+
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).parent
 CASE = 'sc-neut-cwl_tb2ti2o7-heidi_exclusions'
@@ -15,6 +17,11 @@ WARNING_FILE = 'tests/fixtures/e05_t1/cli.json'
 WARNING_SOURCE = 'a6f0c1dd'
 OLD_WARNING_NAME = 'structures[Al2O3].atom_sites[Al1].adp_iso'
 SAVED_WARNING_NAME = 'Al2O3.atom_site.Al1.adp_iso'
+START_CAPTURE_BASE = '0b68397b34e5eb1d032e303815c5f612b88a8e32'
+START_CAPTURE_RECORDS = {
+    f'tests/fixtures/e05_t1/{case}.record'
+    for case in (example_starts.NICKEL, example_starts.COPPER)
+}
 
 
 def remove_appended_cases(name, data, case_ids):
@@ -79,10 +86,89 @@ def append_cases(case_ids):
     path.write_text(json.dumps(receipt, indent=2) + '\n')
 
 
+def regenerate_ho2banio5_receipt():
+    path = HERE / 'later-schema9.json'
+    receipt = json.loads(path.read_text())
+    source = '8db1db016'
+    native = 'tests/fixtures/e05_t1/pd-neut-cwl_ho2banio5-d1b.record'
+    prior = {**receipt['appended_cases']['sha256'], native: receipt['native_records'][native]}
+    payloads, current_hashes = {}, {}
+    for name, old_digest in prior.items():
+        before, after = (
+            subprocess.check_output(['git', 'show', ref + ':' + name], cwd=ROOT)
+            for ref in (source + '^', source)
+        )
+        assert hashlib.sha256(before).hexdigest() == old_digest, (
+            'The capture regeneration must start from the exact previous fixture bytes'
+        )
+        assert (ROOT / name).read_bytes() == after, (
+            'The receipt must bind the exact committed regenerated capture'
+        )
+        payloads[old_digest] = before
+        current_hashes[name] = hashlib.sha256(after).hexdigest()
+    with zipfile.ZipFile(HERE / 'later-schema9.zip', 'a', zipfile.ZIP_DEFLATED) as archive:
+        for digest, data in sorted(payloads.items()):
+            if digest not in archive.namelist():
+                info = zipfile.ZipInfo(digest, (1980, 1, 1, 0, 0, 0))
+                archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+    receipt['ho2banio5_regeneration'] = {'source_commit': source, 'sha256': current_hashes}
+    path.write_text(json.dumps(receipt, indent=2) + '\n')
+
+
+def regenerate_example_start_receipt():
+    path = HERE / 'later-schema9.json'
+    receipt = json.loads(path.read_text())
+    old_hashes = receipt['native_records'] | receipt['ho2banio5_regeneration']['sha256']
+    names = START_CAPTURE_RECORDS | {WARNING_FILE, 'tests/fixtures/e05_t1/cli.hpp'}
+    payloads, current_hashes = {}, {}
+    for name in sorted(names):
+        before = subprocess.check_output(
+            ['git', 'show', START_CAPTURE_BASE + ':' + name], cwd=ROOT
+        )
+        after = (ROOT / name).read_bytes()
+        digest = hashlib.sha256(before).hexdigest()
+        assert digest == old_hashes[name] and before != after, (
+            'Each shifted example capture must start at its exact previous report bytes'
+        )
+        if name == WARNING_FILE:
+            old, new = json.loads(before), json.loads(after)
+            before_cases, after_cases = old.pop('cases'), new.pop('cases')
+            assert new == old and [row['id'] for row in before_cases] == [
+                row['id'] for row in after_cases
+            ], 'The retake preserves the full CLI inventory and manifest provenance'
+            assert {
+                previous['id']
+                for previous, current in zip(before_cases, after_cases, strict=True)
+                if previous != current
+            } == {example_starts.NICKEL, example_starts.COPPER}, (
+                'Only the two examples with changed inputs may replace their CLI capture'
+            )
+        payloads[digest] = before
+        current_hashes[name] = hashlib.sha256(after).hexdigest()
+    with zipfile.ZipFile(HERE / 'later-schema9.zip', 'a', zipfile.ZIP_DEFLATED) as archive:
+        for digest, data in sorted(payloads.items()):
+            if digest not in archive.namelist():
+                info = zipfile.ZipInfo(digest, (1980, 1, 1, 0, 0, 0))
+                archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+    receipt['example_start_recapture'] = {
+        'source_commit': example_starts.REVISION,
+        'sha256': current_hashes,
+    }
+    path.write_text(json.dumps(receipt, indent=2) + '\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--append', nargs='+', metavar='CASE')
+    parser.add_argument('--regenerated-ho2banio5', action='store_true')
+    parser.add_argument('--example-starts', action='store_true')
     args = parser.parse_args()
+    if args.example_starts:
+        regenerate_example_start_receipt()
+        return
+    if args.regenerated_ho2banio5:
+        regenerate_ho2banio5_receipt()
+        return
     if args.append:
         append_cases(args.append)
         return

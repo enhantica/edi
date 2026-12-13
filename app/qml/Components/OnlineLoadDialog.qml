@@ -200,7 +200,7 @@ AppDialog {
     function countText() {
         if (search.total < 0)
             return "";
-        const total = Number(search.total).toLocaleString(Qt.locale(), "f", 0);
+        const total = String(search.total);
         if (search.results.count < search.total)
             return qsTr("%1 entries, %2 loaded").arg(total).arg(search.results.count);
         return search.total === 1 ? qsTr("1 entry") : qsTr("%1 entries").arg(total);

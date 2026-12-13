@@ -48,7 +48,8 @@ var callers = [
         "owner": "experiment",
         "names": [
             "background_estimate.use_model",
-            "background_estimate.method"
+            "background_estimate.method",
+            "background_estimate.mode"
         ]
     },
     {
@@ -56,8 +57,7 @@ var callers = [
         "path": "app/qml/Pages/Experiment/BackgroundGroup.qml",
         "owner": "experiment",
         "names": [
-            "background.type",
-            "background_estimate.mode"
+            "background.type"
         ]
     },
     {
@@ -104,7 +104,7 @@ var callers = [
         "path": "app/qml/Pages/Experiment/PeakGroup.qml",
         "owner": "experiment",
         "names": [
-            "peak.type"
+            "peak_profile.function"
         ]
     },
     {
@@ -131,7 +131,6 @@ var callers = [
         "owner": "appearance",
         "magnetic": true,
         "names": [
-            "structure.appearance.atomView",
             "structure.appearance.momentView"
         ],
         "choices": {

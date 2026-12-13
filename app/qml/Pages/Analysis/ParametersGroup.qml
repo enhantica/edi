@@ -26,6 +26,9 @@ SideBarGroup {
     // (the owner, 2026-11-02), and values stay editable. The disabled choice goes back to all parameters: one left from
     // a project with data showed one row under "Atomic displacement (4)" (the owner, 2026-10-27).
     readonly property bool measured: project !== null && project.fit.measured
+    // While a fit runs the table reads only: it scrolls and its rows are selected, but no value, Free or Shared box,
+    // header menu or the slider edits, until the fit ends or is stopped (the owner, 2026-12-11).
+    readonly property bool fitRunning: project !== null && project.fit.running
     onMeasuredChanged: ApplicationInfo.parameterMeasuredChanged(false)
     // The selected parameter's row, kept as the filters and the rows change; -1 when it is not shown.
     // The pickers' row with each picker wide enough for its default text whole ("All categories (58)", W6), with the
@@ -47,7 +50,7 @@ SideBarGroup {
 
     // The free title's word and arrow share one colour, each with the labels' own colour transition.
     property bool freeTitleHovered: false
-    readonly property color freeTitleColor: !measured ? EaStyle.Colors.themeForegroundMinor : freeTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
+    readonly property color freeTitleColor: !measured ? EaStyle.Colors.textDisabled : freeTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.textTitle
     readonly property real freeColumnWidth: checkColumnWidth(freeTitleText.advanceWidth)
     // Shared (edi ADR-0116): one value for every dataset of the scan or for every experiment, in a Joint fit.
     // Shown in that mode only, beside Free, and independent of it: a shared parameter has one value for every dataset,
@@ -55,7 +58,7 @@ SideBarGroup {
     readonly property bool sharedShown: measured && project !== null && project.analysis !== null && project.analysis.fittingMode === "joint"
     readonly property real sharedColumnWidth: sharedShown ? checkColumnWidth(sharedTitleText.advanceWidth) : 0
     property bool sharedTitleHovered: false
-    readonly property color sharedTitleColor: !measured ? EaStyle.Colors.themeForegroundMinor : sharedTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
+    readonly property color sharedTitleColor: !measured ? EaStyle.Colors.textDisabled : sharedTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.textTitle
     // Read again whenever the relation rows change.
     readonly property int relationRows: project && project.analysis ? project.analysis.constraints.count + project.analysis.aliases.count : 0
 
@@ -83,7 +86,6 @@ SideBarGroup {
 
     objectName: "group.parameters"
     collapsible: false
-    last: SideBarGroups.isLast(group)
 
     // A row is always selected while the table shows any (the owner, 2026-09-29; edi ADR-0017 §11): the first
     // shown row, when a project opens, when the experiment changes or when the filters hide the selected row;
@@ -754,7 +756,7 @@ SideBarGroup {
                         y: sharedTitle.y
                         width: sharedTitle.width
                         height: sharedTitle.height
-                        enabled: group.sharedShown
+                        enabled: group.sharedShown && !group.fitRunning
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onContainsMouseChanged: group.sharedTitleHovered = containsMouse
@@ -807,7 +809,7 @@ SideBarGroup {
                         y: freeTitle.y
                         width: freeTitle.width
                         height: freeTitle.height
-                        enabled: group.measured
+                        enabled: group.measured && !group.fitRunning
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onContainsMouseChanged: group.freeTitleHovered = containsMouse
@@ -880,7 +882,7 @@ SideBarGroup {
                     objectName: `parameters.start.${row.index}`
                     visible: table.shows(2)
                     horizontalAlignment: Text.AlignRight
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textReadOnly
                     number: row.parameter ? row.parameter.startText : ""
                 }
                 ParameterCell {
@@ -901,7 +903,7 @@ SideBarGroup {
                 EaComponents.ListViewLabel {
                     objectName: `parameters.units.${row.index}`
                     visible: table.shows(4)
-                    color: EaStyle.Colors.sideBarButtonForeground
+                    color: EaStyle.Colors.textUnits
                     // The value's family and size, one space after it, but never bold, whatever the value's weight (the
                     // owner, 2026-11-23).
                     font.family: EaStyle.Fonts.fontFamily
@@ -927,7 +929,8 @@ SideBarGroup {
                     full: row.parameter && row.parameter.hasUncertainty && !row.parameter.suUndefined ? NumberText.plainFull(row.parameter.uncertainty) : ""
                     // Red after a fit for a poorly determined or strongly correlated parameter, its reasons on hover
                     // (edi ADR-0085); an undefined s.u. in the warning colour with its icon (owner record 2026-11-29).
-                    color: row.parameter && row.parameter.suUndefined ? EaStyle.Colors.orange : row.parameter && row.parameter.suFlagged ? EaStyle.Colors.red : EaStyle.Colors.themeForeground
+                    color: row.parameter && row.parameter.suUndefined ? EaStyle.Colors.orange : row.parameter && row.parameter.suFlagged ? EaStyle.Colors.red : EaStyle.Colors.textSecondary
+                    basePixelSize: EaStyle.Sizes.textMinorPixelSize
 
                     EaElements.Label {
                         objectName: `parameters.suUndefined.${row.index}`
@@ -972,7 +975,7 @@ SideBarGroup {
                 NumberLabel {
                     visible: table.shows(7)
                     horizontalAlignment: Text.AlignRight
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textReadOnly
                     number: ParameterNames.boundText(row.parameter, row.minimum)
                     full: number !== "" ? NumberText.plainFull(row.minimum) : ""
                 }
@@ -980,7 +983,7 @@ SideBarGroup {
                 NumberLabel {
                     visible: table.shows(8)
                     horizontalAlignment: Text.AlignRight
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textReadOnly
                     number: ParameterNames.boundText(row.parameter, row.maximum)
                     full: number !== "" ? NumberText.plainFull(row.maximum) : ""
                 }
@@ -999,9 +1002,9 @@ SideBarGroup {
                         horizontalAlignment: Text.AlignRight
                         objectName: `parameters.shared.${row.index}`
                         color: AppColors.shared
-                        enabled: group.measured && row.parameter !== null && (row.parameter.shareReason === "" || row.parameter.shared)
+                        enabled: group.measured && !group.fitRunning && row.parameter !== null && (row.parameter.shareReason === "" || row.parameter.shared)
                         checked: row.parameter ? row.parameter.shared : false
-                        ToolTip.text: !enabled && row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
+                        ToolTip.text: !enabled && !group.fitRunning && row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
                         // The row Shared is ticked on stays and carries the group.
                         onToggled: {
                             row.parameter.shared = checked;
@@ -1025,7 +1028,7 @@ SideBarGroup {
                         objectName: `parameters.free.${row.index}`
                         // The free value's green.
                         color: EaStyle.Colors.green
-                        enabled: group.measured && row.parameter !== null && (row.parameter.fittable || row.parameter.free)
+                        enabled: group.measured && !group.fitRunning && row.parameter !== null && (row.parameter.fittable || row.parameter.free)
                         checked: row.parameter ? row.parameter.free : false
                         onToggled: row.parameter.free = checked
                         ToolTip.text: row.parameter && !row.parameter.fittable ? qsTr("Cannot be fitted: %1").arg(row.parameter.fitReason) : ""
@@ -1077,8 +1080,8 @@ SideBarGroup {
                 width: EaStyle.Sizes.sideBarContentWidth - EaStyle.Sizes.fontPixelSize * 14
                 anchors.verticalCenter: parent.verticalCenter
                 // A value symmetry holds and a descriptor row's value are not moved here (edi ADR-0019, ADR-0053).
-                enabled: sliderRow.selected !== null && !sliderRow.selected.estimated && sliderRow.selected.refinable
-                ToolTip.text: enabled ? "" : sliderRow.selected === null ? qsTr("Select a parameter in the table first") : sliderRow.selected.estimated ? qsTr("Set by the automatic background: choose Manual to change it") : qsTr("Fixed by the structure's symmetry or a constraint")
+                enabled: sliderRow.selected !== null && !sliderRow.selected.estimated && sliderRow.selected.refinable && !group.fitRunning
+                ToolTip.text: enabled ? "" : group.fitRunning ? qsTr("Read only while the fit runs") : sliderRow.selected === null ? qsTr("Select a parameter in the table first") : sliderRow.selected.estimated ? qsTr("Set by the automatic background: choose Manual to change it") : qsTr("Fixed by the structure's symmetry or a constraint")
                 from: sliderRow.lower
                 to: sliderRow.upper
                 // Clamped here to the limits, so the value is read again when they move: the slider clamps to the

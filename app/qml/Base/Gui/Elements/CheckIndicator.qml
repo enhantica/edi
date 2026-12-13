@@ -81,7 +81,7 @@ Rectangle {
             }
         }
 
-        color: indicatorItem.control.enabled ? "white" ://EaStyle.Colors.checkSymbol :
+        color: indicatorItem.control.enabled ? EaStyle.Colors.textOnAccent ://EaStyle.Colors.checkSymbol :
         EaStyle.Colors.checkBoxBorderDisabled
         Behavior on color {
             EaAnimations.ThemeChange {}
@@ -94,7 +94,7 @@ Rectangle {
         width: 12
         height: 3
 
-        color: indicatorItem.control.enabled ? "white" : EaStyle.Colors.checkBoxBorderDisabled
+        color: indicatorItem.control.enabled ? EaStyle.Colors.textOnAccent : EaStyle.Colors.checkBoxBorderDisabled
 
         scale: indicatorItem.checkState === Qt.PartiallyChecked ? 1 : 0
         Behavior on scale {

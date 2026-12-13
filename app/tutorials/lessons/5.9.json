@@ -26,17 +26,16 @@
         },
         {
           "title": "Open Structure",
-          "text": "Click **Structure** to see the Immm parent and the magnetic supercell.",
+          "text": "Click **Structure** to see the magnetic supercell.",
           "page": "project",
           "target": "appBar.tab.structure",
           "check": "page:structure"
         },
         {
-          "title": "Select the magnetic supercell",
-          "text": "In **Structures**, select **Ho2BaNiO5_14_80**.",
+          "title": "Find the magnetic supercell",
+          "text": "**Structures** lists one structure, **Ho2BaNiO5_14_80**: the magnetic supercell.",
           "page": "structure",
-          "target": "structures.row.1",
-          "check": "magnetic-group:14.80",
+          "target": "structures.row.0",
           "tab": "basic"
         },
         {
@@ -82,11 +81,11 @@
         },
         {
           "title": "Read the two-arm result",
-          "text": "**Overall status** shows **Success** and the fit stops after 1 iteration with Rwp about 5.49%. FullProf gives 5.52%. Close the results with **OK**.",
+          "text": "**Overall status** shows **Success** and Rwp is about 5.49%. FullProf gives 5.52%. Close the results with **OK**.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed",
-          "expectChi2": 45.62
+          "expectChi2": 45.6
         },
         {
           "title": "Show the mode parameters",

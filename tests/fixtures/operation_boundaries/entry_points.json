@@ -89,12 +89,22 @@
           "proof": null,
           "overloads": 1
         },
+        "parameterTitle": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "units": {
           "domain": "read-only query",
           "proof": null,
           "overloads": 1
         },
         "tooltip": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "description": {
           "domain": "read-only query",
           "proof": null,
           "overloads": 1

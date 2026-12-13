@@ -130,11 +130,21 @@ void exercise_decimator(const std::vector<double>& x, const std::vector<double>&
 }  // namespace
 
 TEST_CASE("E04-T9 gate 1 every CLI presentation equals crysta's independently loaded categories") {
+    auto latp = edi::load_project(e04_t9::linked_latp_scan);
+    CHECK_MESSAGE((latp.sequential_fit.template_file == "latp_312.dat" &&
+                   latp.experiment().collection_id == "pd-xray-cwl_latp-bm01_scan-scan-files" &&
+                   latp.experiment().data_file_count == 73 && !latp.experiment().data),
+                  "The linked LATP scan retains its declared template and remote members without opening measurements");
+    auto wish = edi::load_project(e04_t9::linked_wish_scan);
+    CHECK_MESSAGE((wish.experiment().collection_id == "pd-neut-tof_y2cugamn4o12-wish_scan-32p-scan-files" &&
+                   wish.experiment().data_file_count == 128 && !wish.experiment().data),
+                  "The linked WISH scan retains its declared remote members without opening measurements");
     const auto paths = e04_t9::projects();
     REQUIRE_MESSAGE((!paths.empty()), " gate 1 committed CLI corpus is nonempty");
     for (const auto& path : paths) {
         INFO(path);
         auto reference = crysta::load_project(e04_t9::reference_project(path));
+        e04_t9::load_scan_observations(reference, path);
         auto project = e04_t9::load_calculation_input(path);
         project.calculate();
         REQUIRE_MESSAGE((project.experiments.size() == reference.experiments.size()),
@@ -253,7 +263,8 @@ TEST_CASE("E04-T9 gate 2 independent pixel extrema over corpus and stress measur
         auto project = path == "D3" ? e04_t9_fixture::stress() : e04_t9::load_calculation_input(path);
         project.calculate();
         const auto reference_path = path == "D3" ? e04_t9_fixture::echidna : path;
-        const auto reference = crysta::load_project(e04_t9::reference_project(reference_path));
+        auto reference = crysta::load_project(e04_t9::reference_project(reference_path));
+        e04_t9::load_scan_observations(reference, reference_path);
         REQUIRE_MESSAGE((project.experiments.size() == reference.experiments.size()),
                         " gate 2 independently loaded experiment modes cover every bank");
         for (std::size_t b = 0; b < project.experiments.size(); ++b) {

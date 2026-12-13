@@ -208,7 +208,7 @@ steps:
     target: absorption.type
     tab: extras
   - title: Read μR
-    text: '**μR** is fixed at 0.0221. It is the absorption coefficient times the radius of the sample.'
+    text: '**Absorption μR** is fixed at 0.0221. It is the absorption coefficient times the radius of the sample.'
     page: experiment
     target: absorption.mu_r
     tab: extras
@@ -238,7 +238,7 @@ steps:
   - title: Read the fit results
     expectChi2: 9.73
     text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.73 (it was 204.85 before
-      this fit). Then close the results with **OK** in the dialog.
+      this fit). A message in the status bar says that the B iso of Al1 fell below 0; a later card returns to it. Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
@@ -367,7 +367,7 @@ steps:
     target: sideBar.tab.extras
     check: open:sideBar.tab.extras
   - title: Turn off the correction
-    text: Choose **None** as the **Type** under **Absorption**. The **μR** field disappears.
+    text: Choose **None** as the **Type** under **Absorption**. The **Absorption μR** field disappears.
     page: experiment
     target: absorption.type
     tab: extras

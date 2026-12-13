@@ -23,6 +23,7 @@
 
 #include "background.hpp"
 #include "edi/categories.hpp"
+#include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "edi/scan.hpp"
 #include "edi/sharing.hpp"
@@ -379,8 +380,18 @@ void EvolutionViewModel::syncFitted() {
 
 void EvolutionViewModel::syncExperiments() {
     QStringList names;
+    // The banks of one measurement are the datasets of one experiment, saved in one file (ADR-0134).
+    std::set<std::string> files;
     if (project_ != nullptr && project_->sequential_fit.joint()) {
-        for (const auto& experiment : project_->experiments) names.append(QString::fromStdString(experiment->name));
+        for (const auto& experiment : project_->experiments) {
+            names.append(QString::fromStdString(experiment->name));
+            files.insert(edi::experiment_file(*project_, experiment->name));
+        }
+    }
+    const bool banks = files.size() == 1;
+    if (banks != banks_) {
+        banks_ = banks;
+        emit banksChanged();
     }
     if (names != experiments_) {
         experiments_ = names;
@@ -408,7 +419,10 @@ void EvolutionViewModel::setCurrentExperiment(int index) {
     if (index == current_experiment_ || index < -1 || index >= experiments_.size()) return;
     current_experiment_ = index;
     emit currentExperimentChanged();
-    if (per_experiment_) rebuild();
+    if (per_experiment_) {
+        syncNames();
+        rebuild();
+    }
 }
 
 QStringList EvolutionViewModel::ordered(const QStringList& columns, QStringList& groups) const {
@@ -465,30 +479,58 @@ bool EvolutionViewModel::syncNames() {
     // ADR-0089 point 1: an experiment parameter tied equal across experiments is listed once, under Shared, and read
     // from its leader's rows; Per experiment leaves it out.
     shared_paths_.clear();
+    experiment_entries_.clear();
     if (project_ != nullptr && series()) {
         for (const auto& [path, leader] : edi::experiment_shared_paths(*project_)) {
             shared_paths_.insert(QString::fromStdString(path), static_cast<int>(leader));
         }
     }
+    // The recorded choices come from the session's checked index, the one the curve is read from; without a session
+    // (or with its listing refused) only the planned ones.
+    static const edi::ScanResultIndex kNoResults;
+    static const edi::ScanDatasets kNoDatasets;
+    const edi::ScanResultIndex& results = session_ != nullptr ? session_->index() : kNoResults;
+    const edi::ScanDatasets& datasets = session_ != nullptr ? session_->datasets() : kNoDatasets;
     if (project_ != nullptr && per_experiment_) {
-        for (const std::string& name : edi::evolution_experiment_parameters(*project_)) {
+        // One experiment shown lists only the columns it has a curve in; every experiment shown, any of theirs.
+        const std::vector<std::vector<std::string>> lists =
+            edi::evolution_experiment_parameter_lists(*project_, results, datasets);
+        const bool one = current_experiment_ >= 0 && static_cast<std::size_t>(current_experiment_) < lists.size();
+        for (const std::string& name :
+             one ? lists[static_cast<std::size_t>(current_experiment_)]
+                 : edi::evolution_experiment_parameters(*project_, results, datasets)) {
             if (!shared_paths_.contains(QString::fromStdString(name))) columns.append(QString::fromStdString(name));
         }
     } else if (project_ != nullptr) {
-        static const edi::ScanResultIndex kNoResults;
         // ADR-0116: a parameter shared across the series has one value, so it is no curve.
         std::set<std::string> series_shared;
         if (edi::fit_kind(*project_) == "parametric") {
             for (const auto& row : project_->sequential_fit.shared) series_shared.insert(row->parameter_unique_name.value());
         }
         for (const std::string& name :
-             edi::evolution_parameters(*project_, session_ != nullptr ? session_->index() : kNoResults)) {
+             edi::evolution_parameters(*project_, results)) {
             if (!series_shared.contains(name)) columns.append(QString::fromStdString(name));
         }
-        const std::vector<std::string> recorded = edi::evolution_experiment_parameters(*project_);
+        const std::vector<std::string> recorded =
+            edi::evolution_experiment_parameters(*project_, results, datasets);
         for (auto shared = shared_paths_.cbegin(); shared != shared_paths_.cend(); ++shared) {
             if (std::find(recorded.begin(), recorded.end(), shared.key().toStdString()) != recorded.end()) {
                 columns.append(shared.key());
+            }
+        }
+        // Each experiment's own parameters too, by their full names, one group per experiment (the owner,
+        // 2026-12-12): picking one shows that experiment's curve (setCurrentParameter).
+        if (series()) {
+            const std::vector<std::vector<std::string>> lists =
+                edi::evolution_experiment_parameter_lists(*project_, results, datasets);
+            for (std::size_t e = 0; e < lists.size() && e < static_cast<std::size_t>(experiments_.size()); ++e) {
+                for (const std::string& column : lists[e]) {
+                    const QString name = QString::fromStdString(column);
+                    if (name.startsWith(QLatin1String("fit_result.")) || shared_paths_.contains(name)) continue;
+                    const QString full = experiments_[static_cast<qsizetype>(e)] + QLatin1Char('.') + name;
+                    columns.append(full);
+                    experiment_entries_.insert(full, {static_cast<int>(e), name});
+                }
             }
         }
     }
@@ -650,6 +692,26 @@ void EvolutionViewModel::setOutOfDate(bool out_of_date) {
 }
 
 void EvolutionViewModel::setCurrentParameter(int index) {
+    // An experiment's own parameter listed under Common: its experiment's view, on that parameter.
+    const auto entry = !per_experiment_ && index >= 0 && index < names_.size() ? experiment_entries_.constFind(names_[index])
+                                                                                  : experiment_entries_.constEnd();
+    if (entry != experiment_entries_.constEnd()) {
+        const auto [experiment, column] = entry.value();
+        current_experiment_ = experiment;
+        emit currentExperimentChanged();
+        per_experiment_ = true;
+        emit perExperimentChanged();
+        syncNames();
+        const int at = static_cast<int>(names_.indexOf(column));
+        if (at >= 0 && at != current_) {
+            current_ = at;
+            emit currentParameterChanged();
+            emit yTitleChanged();
+            emit yLabelChanged();
+        }
+        rebuild();
+        return;
+    }
     if (index != current_ && index >= 0 && index < names_.size()) {
         current_ = index;
         emit currentParameterChanged();
@@ -703,6 +765,11 @@ void EvolutionViewModel::rebuild() {
     // the read waits until one does, so a series' runs and a fit's end cost nothing here while it is hidden
     // (ADR-0102 rule 1).
     if (!layer_) {
+        const std::tuple input{session_ ? static_cast<qint64>(session_->index().end) : qint64{-1}, current_,
+                               current_experiment_, per_experiment_};
+        // Already owed for this same input: a repeat notice changes nothing the shown chart will read.
+        if (rebuild_owed_ && !rebuilding_ && input == owed_input_) return;
+        owed_input_ = input;
 #if EDI_UI_INSTRUMENTATION
         traceWithdrawRebuild();
 #endif

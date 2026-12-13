@@ -95,7 +95,7 @@ steps:
     target: examples.search
     check: examples-search:sc-neut-cwl_tb2ti2o7-heidi_simulation
   - title: Open the HEiDi simulation example
-    text: 'Click the **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** row tagged **Simulation** to open it: the structure and the
+    text: 'Click the **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** row tagged **simulation** to open it: the structure and the
       HEiDi experiment settings, with no measured reflections yet.'
     page: project
     target: examples.open.sc-neut-cwl_tb2ti2o7-heidi_simulation

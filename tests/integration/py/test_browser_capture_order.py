@@ -33,7 +33,7 @@ def test_capture_uses_two_fresh_projects_and_never_carries_historical_settings_i
     class Analysis:
         def __init__(self):
             object.__setattr__(self, 'edits', [])
-            object.__setattr__(self, 'descent', 'auto')
+            object.__setattr__(self, 'descent', 'fast_descent')
             object.__setattr__(self, 'stop_rules', 'chi_square_change shift_su')
             object.__setattr__(self, 'fitting_mode', 'joint')
 
@@ -70,7 +70,9 @@ def test_capture_uses_two_fresh_projects_and_never_carries_historical_settings_i
                 'The default run cannot reuse the fitted historical model'
             )
             assert project.analysis.edits == [], 'The current default receives no setter overrides'
-            assert loaded['descent'] == 'auto', 'The fresh default keeps its actual descent'
+            assert loaded['descent'] == 'fast_descent', (
+                'The fresh default keeps its actual descent'
+            )
             events.append('current-start')
             raise StopBeforeCurrentFitError
         assert dict(project.analysis.edits) == solver_vehicles.HISTORICAL, (

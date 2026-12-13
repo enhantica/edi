@@ -95,6 +95,8 @@ class StructureViewController : public QObject {
     // Whether the structure carries magnetic moments, so the toolbar offers to show them.
     Q_PROPERTY(bool hasMoments READ hasMoments NOTIFY hasMomentsChanged)
     Q_PROPERTY(QString substitutedElements READ substitutedElements NOTIFY substitutedElementsChanged)
+    // The polyhedron centre elements the scene used, declared or chosen by the first-shell rule ("Co, Si").
+    Q_PROPERTY(QString polyhedraCentres READ polyhedraCentres NOTIFY polyhedraCentresChanged)
     // The mesh detail (ADR-0017 §16): chosen by the number of drawn atoms.
     Q_PROPERTY(QString detail READ detail NOTIFY detailChanged)
     Q_PROPERTY(int sphereSegments READ sphereSegments NOTIFY sphereSegmentsChanged)
@@ -173,6 +175,7 @@ class StructureViewController : public QObject {
     }
     bool hasMoments() const { return source_.moment_site_id && !source_.moment_site_id->empty(); }
     QString substitutedElements() const;
+    QString polyhedraCentres() const;
     QString detail() const;
     int sphereSegments() const { return sphere_segments_; }
     int sphereRings() const { return sphere_rings_; }
@@ -257,6 +260,7 @@ class StructureViewController : public QObject {
     void hasBondsChanged();
     void hasMomentsChanged();
     void substitutedElementsChanged();
+    void polyhedraCentresChanged();
     void sphereSegmentsChanged();
     void sphereRingsChanged();
     void cylinderSegmentsChanged();
@@ -284,6 +288,7 @@ class StructureViewController : public QObject {
     void draw();           // scene_drawing into the tables; one revision
     void resized();        // a new viewport size: draw when H moves, else only the camera
     void scheduleDraw();   // one draw after the changes arriving together (a theme switch)
+    void nextLayoutPass();  // the first drawing after the view is shown waits for the next frame
     void animateTo(const edi::SceneView& target);  // a button's view: turned and fitted over the duration
     void stopAnimation();  // the pointer takes over from where the view is
     void setColor(QColor& field, const QColor& color, void (StructureViewController::*notify)());
@@ -332,6 +337,13 @@ class StructureViewController : public QObject {
     QColor edge_color_, label_color_, halo_color_;
     QColor axis_colors_[3];
     bool draw_scheduled_ = false;
+    // The first drawing after the view is shown waits for the page's layout (draw): whether it is waiting, the
+    // viewport the last pass found, and the passes taken.
+    bool laying_out_ = false;
+    bool frame_wait_ = false;  // a layout pass waits for the window's next frame (nextLayoutPass)
+    edi::Viewport laid_out_;
+    int layout_passes_ = 0;
+    static constexpr int kFirstLayoutPasses = 4;
     QVariantAnimation* view_animation_;
     edi::SceneView animation_from_, animation_to_;
     int view_animation_duration_ = 1000;

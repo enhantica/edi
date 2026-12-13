@@ -1,4 +1,4 @@
-"""The real Minimizer selector exposes only retained descents and the new default."""
+"""The live Minimizer offers retained descents and marks Fast descent as the default."""
 
 from tests.integration.app import native_actor
 

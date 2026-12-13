@@ -7,35 +7,59 @@
 #include <functional>
 #include <mutex>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
+
+#include <crysta/model.hpp>
 
 #include "../../fixtures/e04_t9/stress.hpp"
 
 namespace e04_t9 {
-inline constexpr auto linked_scan = "docs/user/cli/pd-neut-cwl_cosio-d20_scan-linked/project";
-inline constexpr auto copied_scan = "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project";
+inline constexpr auto linked_latp_scan = "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project";
+inline constexpr auto linked_wish_scan = "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project";
 inline constexpr auto linked_pattern = "docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project";
 inline constexpr auto nexus_pattern = "docs/user/cli/pd-neut-cwl_lbco-hrpt_nexus/project";
 inline constexpr auto copied_pattern = "docs/user/cli/pd-neut-cwl_lbco-hrpt/project";
 
 inline std::string reference_project(const std::string& path) {
-    if (path == linked_scan) return copied_scan;
     // The NeXus case PROVENANCE.md identifies the copied project as its source.
     if (path == linked_pattern || path == nexus_pattern) return copied_pattern;
     return path;
 }
 
+// The linked examples keep these measured scan inputs in the documentation corpus.
+inline std::string scan_observation(const std::string& path, std::string_view experiment) {
+    const auto example = std::filesystem::path(path).parent_path();
+    if (path == linked_latp_scan) return (example / "data/bm01.xye").string();
+    if (path == linked_wish_scan) {
+        if (!experiment.starts_with("wish_"))
+            throw std::runtime_error("The linked WISH experiment must name its detector bank");
+        return (example / "scan" / ("45350-" + std::string(experiment.substr(5)) + "raw.xye")).string();
+    }
+    return {};
+}
+
+inline void load_scan_observations(crysta::Project& reference, const std::string& path) {
+    for (auto& experiment : reference.experiments) {
+        const auto observation = scan_observation(path, experiment.name.value());
+        if (!observation.empty()) crysta::read_ascii_data_into(experiment, observation);
+    }
+}
+
 inline edi::Project load_calculation_input(const std::string& path) {
     auto project = edi::load_project(path);
-    if (path == linked_scan || path == linked_pattern) {
+    if (path == linked_pattern) {
         if (project.experiment().data)
             throw std::runtime_error("A linked project must open without measured data");
-        if (path == linked_scan && project.sequential_fit.template_file != "01_213_002p3440.dat")
-            throw std::runtime_error("The linked scan template must select the 2.3 K pattern");
         const auto copied = edi::load_project(reference_project(path));
         if (!copied.experiment().data)
             throw std::runtime_error("The copied project must supply the independent measured pattern");
         project.experiment().data = copied.experiment().data;
+    }
+    for (auto& experiment : project.experiments) {
+        const auto observation = scan_observation(path, experiment->name.value());
+        if (!observation.empty())
+            experiment->data = edi::experiment_with_plain_data(*experiment, observation, false).experiment.data;
     }
     return project;
 }
@@ -44,7 +68,8 @@ inline std::vector<std::string> projects() {
     std::vector<std::string> paths;
     for (const auto& entry : std::filesystem::directory_iterator("docs/user/cli")) {
         const auto path = entry.path() / "project";
-        if (std::filesystem::exists(path / "project.edi")) paths.push_back(path.string());
+        const auto relative = path.generic_string();
+        if (std::filesystem::exists(path / "project.edi")) paths.push_back(relative);
     }
     std::sort(paths.begin(), paths.end());
     return paths;

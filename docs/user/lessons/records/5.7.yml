@@ -190,7 +190,7 @@ steps:
     page: analysis
     target: fit.results.list
     check: results-closed
-  explain: The four patterns are fitted together with 248 free parameters. The fit starts at FullProf's values and stops after 1 iteration with reduced χ² about 22.93 and Rwp about 3.16 %.
+  explain: The four patterns are fitted together with 248 free parameters. The fit starts a little away from FullProf's minimum and ends with reduced χ² about 22.93 and Rwp about 3.16 %.
 - id: step-05
   action: Compare a fitted amplitude with FullProf's.
   interfaces:
@@ -220,8 +220,8 @@ steps:
     an s.u. of 0.85 μB. Every refined magnetic amplitude stays within FullProf''s s.u. of FullProf''s value. The case''s PROVENANCE.md
     lists all of them.'
 results:
-- 'The fit uses 13,426 points of four patterns and 248 free parameters. It ends after 1 iteration with reduced χ² about
-  22.93 and Rwp about 3.16 %.'
+- 'The fit uses 13,426 points of four patterns and 248 free parameters. It ends with reduced χ² about 22.93 and Rwp
+  about 3.16 %.'
 - The amplitude of magnetic mode 2 is about 14.23 μB, against FullProf's 14.21 μB with an s.u. of 0.85 μB.
 - On the command line, `hbco/structures/Ho2BaCuO5.edi` holds the mode amplitudes; `hbco/analysis/analysis.edi` holds `_fit_result.reduced_chi_square`.
 - Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within

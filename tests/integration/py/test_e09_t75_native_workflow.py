@@ -121,10 +121,12 @@ def require_public_job(job, name, platform, data):
     needs = [needs] if isinstance(needs, str) else needs
     producer = SDK_JOBS[platform] if name in DESKTOP else APP_JOBS[platform]
     expected_needs = {'changes', producer}
+    if name in DESKTOP:
+        expected_needs.add('lint')
     if name == 'audit':
         expected_needs.add(SDK_JOBS[platform])
     assert set(needs or []) == expected_needs, (
-        'Native jobs depend only on source and their own build or SDK prerequisites'
+        'Native jobs require their own producer and declared source and lint checks'
     )
     for core_only in (False, True):
         assert not active(
@@ -597,8 +599,8 @@ def test_d6_one_unfiltered_native_matrix_uploads_the_prescribed_artifacts():
             assert not ready.get('continue-on-error'), (
                 'An SDK readiness failure must prevent native runner allocation'
             )
-            assert ready.get('needs') in ('changes', ['changes']), (
-                'Readiness waits independently of sibling SDK or native jobs'
+            assert set(ready.get('needs', ())) == {'changes', 'lint'}, (
+                'SDK readiness waits for source selection and lint alone'
             )
             assert ready.get('env', {}).get('SDK_PLATFORM') == platform, (
                 'Each Linux wait observes its own platform SDK'
@@ -629,6 +631,19 @@ def test_d6_one_unfiltered_native_matrix_uploads_the_prescribed_artifacts():
                 ready, 'pull_request', fork=True, **ci_route(data, 'pull_request', 'main')
             ), 'SDK waiters refuse fork pull requests'
             job = data[APP_JOBS[platform]]
+            lint_gated = [ready, job]
+            if platform != 'win-64':
+                moc = data[key.replace('sdk-', 'moc-', 1)]
+                assert set(moc.get('needs', ())) == {'changes', key, 'lint'}, (
+                    'MOC generation waits for lint and its own SDK'
+                )
+                lint_gated.append(moc)
+            route = ci_route(data, 'push')
+            for gated in lint_gated:
+                for lint in ('success', 'skipped', 'failure', 'cancelled'):
+                    assert active(gated, 'push', **route, states={'lint': lint}) == (
+                        lint in {'success', 'skipped'}
+                    ), 'A failed or cancelled lint blocks work and a skipped lint permits it'
             producer = key
             for state in ('failure', 'skipped', 'cancelled'):
                 assert not active(

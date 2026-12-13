@@ -74,7 +74,8 @@ EaComponents.ListViewParameter {
     clickOpensMenu: shownValue !== "" && (editable || shownValue !== "—")
     // Nothing is typed into the cell itself.
     readOnly: true
-    color: !enabled ? EaStyle.Colors.themeForegroundMinor : hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+    // A value the popup cannot change is read-only text, as in every other read-only cell (ADR-0140).
+    color: !enabled || !editable ? EaStyle.Colors.textReadOnly : hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.textEditable
     activeFocusOnPress: false
     activeFocusOnTab: editable
     Keys.onReturnPressed: if (clickOpensMenu)
@@ -141,15 +142,16 @@ EaComponents.ListViewParameter {
                     cell.committed(Number(text));
                 text = cell.editText;
             }
+            // The unit one size smaller, on the value's baseline, as in a parameter's own field.
             PlaceholderText {
                 id: unit
                 x: field.width - width
-                topPadding: field.topPadding
+                y: field.baselineOffset - baselineOffset
                 leftPadding: text !== "" ? EaStyle.Sizes.fontPixelSize * 0.5 : 0
                 rightPadding: EaStyle.Sizes.fontPixelSize * 0.75
                 font.family: field.font.family
-                font.pixelSize: EaStyle.Sizes.fontPixelSize
-                color: field.placeholderTextColor
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+                color: EaStyle.Colors.textUnits
                 text: cell.units
                 textFormat: Text.RichText
             }

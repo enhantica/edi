@@ -180,7 +180,7 @@ std::string block_copy(const std::string& digest, const std::string& name, std::
 /// nothing.
 std::optional<std::string> adopt_legacy(const std::string& sha256, const std::string& name);
 
-/// The cache's size in bytes, every entry counted.
+/// The cache's size in bytes, every entry counted, the older collection/ folder included.
 std::uint64_t cache_size();
 
 /// Delete least-recently-used entries until the cache holds at most `limit` bytes; the entries `keep` names (the
@@ -221,10 +221,10 @@ struct VerifiedView {
 /// A private view of the verified cache entry `folder` of a linked source of several files: a folder holding exactly
 /// the members its file list (hashing to `link.digest`) names, each a read-only copy checked against the list. What
 /// reads a linked scan's files reads this view, never the shared entry, so an entry later changed in place, replaced
-/// or removed cannot reach it. Views belong to this process (`views/<process>/<digest>`, made once per digest) and
-/// live until it ends, or until evict or clear_cache find them kept by nothing and leased by no reader; the views of
-/// ended processes are removed whatever their age, a live process's never. Throws std::invalid_argument when a member
-/// does not match its list.
+/// or removed cannot reach it. A view is made once per digest (`views/<digest>`) and shared by every process, so its
+/// files keep their paths from one process to the next; it lives while a process uses it, until that process ends or
+/// evict or clear_cache find it kept by nothing and leased by no reader, and goes when no process holds it, whatever
+/// its age. Throws std::invalid_argument when a member does not match its list.
 VerifiedView verified_view(const DataLink& link, const std::string& folder);
 /// The same for one verified cache file `path` of content `digest` (a linked series read whole): a read-only copy
 /// checked against `digest`, under the file's own name, so links to the same bytes under different names each read
@@ -259,8 +259,9 @@ std::string prepare_files(const DataLink& link, std::vector<ListedFile> members,
 /// Sort `members` and refuse them unless they are the link's files: their number, a digest of each one's own, and the
 /// list's digest. Nothing is fetched.
 void check_member_list(const DataLink& link, std::vector<ListedFile>& members);
-/// This process's demand view of `link`: a folder holding the members made local so far, each a read-only copy
-/// checked against its own digest, growing as demand_member adds them. Made empty the first time; the lease keeps it.
+/// The view of `link` read on demand: the folder verified_view names, holding the members made local so far, each a
+/// read-only copy checked against its own digest, growing as demand_member adds them. Made empty the first time; the
+/// lease keeps it.
 VerifiedView demand_view(const DataLink& link);
 /// Make one member of `link` local in its demand view: from the cache entry when that holds it unchanged, else read
 /// through `fetch`, checked against its digest and kept in the entry. The network read holds no lock. Throws

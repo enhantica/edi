@@ -21,8 +21,9 @@ import yaml
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.e04_t1.project_actor import ORACLE, REGISTRY, is_verification
+from tests.fixtures.e04_t1.wish_start_inputs import previous_wish_start
 from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
-from tests.fixtures.metadata_transition import d20_background, schema_six_inputs
+from tests.fixtures.metadata_transition import d20_background, example_starts, schema_six_inputs
 from tests.fixtures.metadata_transition.source_bytes import (
     previous_example_description,
     read_previous,
@@ -1146,15 +1147,17 @@ def test_adr_records_the_decision_and_comparison_plan():
 
 
 def oracle_input_bytes(path):
-    # The two magnetic additions were first captured at their contemporary input
-    # epoch. Earlier witnesses keep the exact archived metadata/stop-rule bridge.
+    # The magnetic additions and the WISH retake bind their current input epochs.
+    # Earlier witnesses keep the exact archived metadata and stop-rule bridge.
     name = path.relative_to(ROOT)
+    if name.as_posix() in example_starts.rows():
+        return experiment_blocks.read_source(path)
     relative = name.parts
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
         'pd-neut-tof_ferrite-austenite-beer',
         'pd-neut-tof_ho2bacuo5-wish',
     }:
-        data = experiment_blocks.read_source(path)
+        data = previous_wish_start(name, experiment_blocks.read_source(path))
         if name.as_posix() in schema_six_inputs.rows():
             data = schema_six_inputs.previous_bytes(name, data, require_current=True)
         return previous_example_description(data)
@@ -1175,8 +1178,7 @@ def test_frozen_oracle_inputs_are_the_committed_fixture_bytes():
     # the original numerical/display expectations retained by adapt_oracles.py.
     # Before: fixed zero-radius/mosaicity Becker-Coppens (deb6c159). After:
     # explicit none (f46766cc); adapt_single_crystal_inputs.py retains all reflection bytes.
-    text = (ROOT / 'tests/fixtures/e04_t1/oracle.js').read_text()
-    oracle = json.loads(text.split('var frozen = ', 1)[1].removesuffix(';\n'))
+    oracle = ORACLE
     assert oracle['corpus'], 'I7: the independent frozen category corpus cannot be empty'
     for case in oracle['corpus']:
         file = ROOT / case['project'] / 'experiments' / (case['experiment'] + '.edi')
@@ -1258,16 +1260,21 @@ def assert_nio_catalogue_input(nio, case):
 def registry_order_with_additions(oracle):
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         CEB6,
-        D20_LINKED_SCAN,
         HO_NI,
         LAMN_3T2,
         LBCO_WEB,
+        LE_BAIL_APP,
         NIO_TYPE_IV,
+        PAWLEY_APP,
         SYNTHETIC_WISH_SERIES,
         WISH_SERIES,
     )
 
-    expected_ids = [project['id'] for project in oracle['projects']]
+    expected_ids = [
+        project['id']
+        for project in oracle['projects']
+        if project['id'] not in {LE_BAIL_APP, PAWLEY_APP}
+    ]
     for predecessor, addition in [
         ('pd-neut-cwl_cosio-d20_2k', NIO_TYPE_IV),
         (NIO_TYPE_IV, CEB6),
@@ -1277,7 +1284,8 @@ def registry_order_with_additions(oracle):
         ('pd-neut-cwl_lbco-hrpt', LBCO_WEB),
         (LBCO_WEB, 'pd-neut-cwl_lbco-hrpt_nexus'),
         ('pd-neut-cwl_lbco-hrpt_nexus', 'pd-neut-cwl_lbco-hrpt_h5'),
-        ('pd-neut-cwl_cosio-d20_scan-213f', D20_LINKED_SCAN),
+        ('pd-neut-cwl_lbco-hrpt_h5', LE_BAIL_APP),
+        ('pd-xray-cwl_pbso4-lab', PAWLEY_APP),
         (SYNTHETIC_WISH_SERIES, WISH_SERIES),
     ]:
         expected_ids.insert(expected_ids.index(predecessor) + 1, addition)
@@ -1314,7 +1322,6 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     ids = [p['id'] for p in registry['projects']]
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         APP_ONLY_IDS,
-        D20_LINKED_SCAN,
         LAMN_3T2,
         NEW_PROJECTS,
         NIO_TYPE_IV,
@@ -1323,13 +1330,11 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
 
     expected_app_ids = public_case_ids()
     historic_app_ids = [
-        case
-        for case in expected_app_ids
-        if case not in {NIO_TYPE_IV, D20_LINKED_SCAN, LAMN_3T2, *NEW_PROJECTS}
+        case for case in expected_app_ids if case not in {NIO_TYPE_IV, LAMN_3T2, *NEW_PROJECTS}
     ]
     app_only_ids = list(APP_ONLY_IDS)
     assert oracle['app_only_ids'] == app_only_ids, (
-        'The measured WISH series is the sole app-only example beside the shared catalogue'
+        'The oracle retains the declared app-only cases beside the shared catalogue'
     )
     assert [row['id'] for row in registry['projects'] if row.get('app-only')] == app_only_ids, (
         'The registry must refuse every app-only entry outside the declared list'
@@ -1391,8 +1396,12 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
         if project.get('series'):
             assert_series_oracle_sources(project)
         for dataset in project.get('datasets', []):
-            directory = project['analysis']['_sequential_fit.data_dir']
-            source = ROOT / project['path'] / directory / dataset['file']
+            folder = ROOT / project['path']
+            if project['id'] == 'pd-xray-cwl_latp-bm01_scan':
+                folder = folder.parent / 'scan'
+            else:
+                folder /= project['analysis']['_sequential_fit.data_dir']
+            source = folder / dataset['file']
             assert hashlib.sha256(source.read_bytes()).hexdigest() == dataset['sha256'], (
                 'Dataset catalogue and ranges retain independent measured ASCII provenance'
             )

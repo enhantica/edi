@@ -1418,7 +1418,7 @@ _EXPERIMENT_TYPE_KEYS = frozenset({
     'radiation_probe',
     'scattering_type',
 })
-_PEAK_PROFILE_KEYS = frozenset({'function', 'cutoff_widths'})
+_PEAK_PROFILE_KEYS = frozenset({'function', 'cutoff_widths', 'width_model'})
 
 _IKEDA_CARPENTER_PEAK_KEYS = (_TOF_PEAK_PARAM_KEYS - {'decay_beta_1'}) | {'storage_kappa'}
 _TOF_INSTRUMENT_KEYS = frozenset({
@@ -1729,6 +1729,8 @@ def _apply_peak_profile(experiment, peak_type, peak_spec):
         experiment.peak_profile.cutoff_widths = float(peak_spec['cutoff_widths'])
     for name in sorted(_MIXING_KEYS & peak_spec.keys()):
         setattr(experiment.peak_profile, name, _parameter(peak_spec[name]))
+    if 'width_model' in peak_spec:
+        experiment.peak_profile.width_model = str(peak_spec['width_model'])
 
 
 def _apply_background(experiment, points):

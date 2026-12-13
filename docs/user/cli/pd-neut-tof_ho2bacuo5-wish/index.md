@@ -13,8 +13,10 @@ P112<sub>1</sub>'/a, so the fit refines mode amplitudes instead of coordinates a
 impurity is the second phase.
 
 The project is FullProf's own example, opened from its `.pcr` with the banks and instrument files beside it
-(`fullprof/`). It starts at FullProf's minimum and keeps FullProf's free set: per bank the scale, extinction,
-special reflections, peak shape and background, and the mode amplitudes the `.pcr` refines.
+(`fullprof/`). It keeps FullProf's free set: per bank the scale, extinction, special reflections, peak shape and
+background, and the mode amplitudes the `.pcr` refines. The scales start 15 % below FullProf's minimum, the free
+background points 10 % below, the Gaussian widths 40 % above and the Ho₂O₃ cell 0.3 % short, so that Fit visibly
+changes the pattern. The fit returns to the same minimum.
 
 The app lists it as **Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS**.
 

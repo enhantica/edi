@@ -68,19 +68,22 @@
         shot("09-profile-" + name.replace(/_/g,"-"), "experiment", "Set a starting profile coefficient",
             setParameter("instrument_profile." + name, capture.profileStart[name]), ["instrument_profile." + name]);
     });
+    // A new region starts with no width at the end of the data, so its end is typed first: a low start typed first
+    // would exclude every point, and the change is undone (as in lesson 3.2).
     capture.excludedRegions.forEach(function (region, index) {
         shot("09-exclusion-" + index, "experiment", "Exclude the measured regions outside the fitting range",
             ["reveal:group.excluded_region", "expand:group.excluded_region", "reveal:excludedRegions.append",
              "excludedRegions.append", "wait-settled"].concat(
-              setValue("excludedRegion.start." + index, region.start), setValue("excludedRegion.end." + index, region.end)),
+              setValue("excludedRegion.end." + index, region.end), setValue("excludedRegion.start." + index, region.start)),
             ["excludedRegions.list"]);
     });
     shot("09-background-settings", "experiment", "Choose enough background anchors for this measurement",
         ["sideBar.tab.tools", "reveal:group.background_estimate", "expand:group.background_estimate"].concat(
           setValue("background_estimate.n_points", capture.backgroundPoints)), ["background_estimate.n_points"]);
     shot("09-background-estimate", "experiment", "Switch to Manual and estimate a starting background from the measured pattern",
-        ["sideBar.tab.basic", "reveal:group.background", "expand:group.background", "reveal:background_estimate.mode"].concat(
-          select("background_estimate.mode", "manual"), ["reveal:background.estimate", "background.estimate"]),
+        ["sideBar.tab.tools", "reveal:group.background_estimate", "expand:group.background_estimate",
+         "reveal:background_estimate.mode"].concat(select("background_estimate.mode", "manual"),
+          ["sideBar.tab.basic", "reveal:group.background", "expand:group.background", "reveal:background.estimate", "background.estimate"]),
         ["background.rows", "background.estimate"]);
     shot("10-experiment-loaded", "experiment", "Inspect the starting pattern before choosing free parameters", [],
         ["workflow.experiment.mainContent", "workflow.experiment.manualSidebar"]);
@@ -144,7 +147,7 @@
     panel("guide-analysis-minimizer", "analysis", "extras", "group.minimizer", "Inspect minimizer settings", ["group.minimizer"]);
     panel("guide-analysis-constraints", "analysis", "extras", "group.constraint", "Inspect parameter constraints", ["group.constraint"]);
     panel("guide-report-contents", "report", "basic", "group.reportContents", "Choose which sections appear in the report", ["group.reportContents"]);
-    panel("guide-report-export", "report", "tools", "group.reportExport", "Choose report formats and export", ["report.writesHtml", "report.writesPdf", "report.writesCif", "report.save"]);
+    panel("guide-report-export", "report", "basic", "group.reportExport", "Choose report formats and export", ["report.writesHtml", "report.writesPdf", "report.writesCif", "report.save"]);
     shot("guide-report-saved", "report", "Review the saved report status", ["report.save"], ["group.reportExport"]);
     panel("guide-structure-appearance", "structure", "settings", "group.appearance", "Choose the structure display", ["group.appearance"]);
     panel("guide-structure-scattering", "structure", "extras", "group.scattering_length", "Inspect scattering-length settings", ["group.scattering_length"]);

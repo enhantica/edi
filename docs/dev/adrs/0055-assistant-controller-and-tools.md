@@ -2472,9 +2472,9 @@ with no duplicated selector list, science change or SDK pin substitution.
 ### Ordinary current-session Create and picker presentation
 
 The FIRST normal Create owner is Session::createProjectWithOutcome, also used by
-the current Get started form. Native create_project exposes that same method with
+the current Project group's form. Native create_project exposes that same method with
 optional name/description and actual Preferences defaults through the existing
-Get started form (default native basename `project`). Its remembered parent or
+Project group form (default native basename `project`). Its remembered parent or
 Documents, title/authors, uncertainty policy and report-library policy are the
 same normal form owners. It accepts only the original empty current Session and preserves
 selected inputs/conversation via the existing prepared attachment/commit handoff.

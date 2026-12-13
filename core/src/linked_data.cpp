@@ -79,10 +79,11 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
                         [copy, table, no_ranges, ranges, to_file, where, locate, label, digest, name,
                          who = experiment.name](std::uint64_t index) -> std::string {
         if (index >= table->blocks.size()) throw std::invalid_argument(label + ": block " + std::to_string(index) + " is past the file");
+        const auto at = static_cast<std::size_t>(index);  // in range, so it fits a 32-bit (WebAssembly) size_t
         const BlockRange asked{index, index * table->block, std::min(index * table->block + table->block, table->bytes) - 1};
         const std::uint64_t count = asked.last - asked.first + 1;
         std::string bytes = file_bytes(copy, asked.first, count);
-        if (bytes.size() == count && sha256_hex(bytes) == table->blocks[index]) return bytes;
+        if (bytes.size() == count && sha256_hex(bytes) == table->blocks[at]) return bytes;
         // No ranges from this host (now, or at any block later than the first): the file whole, once, written to a
         // staging file as it arrives (never more than the link's size) and checked against the link before any of it
         // is used, fills the copy, which serves every block after it.
@@ -153,7 +154,7 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
             // matches its own line of the table as a ranged block does.
             std::string block = file_bytes(staged, asked.first, count);
             drop();
-            if (block.size() != count || sha256_hex(block) != table->blocks[index])
+            if (block.size() != count || sha256_hex(block) != table->blocks[at])
                 throw std::invalid_argument("experiment '" + who + "': block " + std::to_string(index) + " of " + label +
                                             " does not match the SHA-256 checksum of its block table");
             return block;
@@ -170,7 +171,7 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
         }
         if (!serves_range(answer.status, answer.content_range, asked, table->bytes) || answer.reply.bytes.size() != count)
             return whole("did not serve the range asked");
-        if (sha256_hex(answer.reply.bytes) != table->blocks[index])
+        if (sha256_hex(answer.reply.bytes) != table->blocks[at])
             throw std::invalid_argument("experiment '" + who + "': block " + std::to_string(index) + " of " + label +
                                         " does not match the SHA-256 checksum of its block table");
         // Kept in the sparse copy for the next session, which checks it against the table again before using it.

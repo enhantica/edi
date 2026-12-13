@@ -14,6 +14,7 @@
 #include <QPointer>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <cstdint>
@@ -128,6 +129,7 @@ class DemoDriver : public QObject {
     bool on_screen(QQuickItem* item) const;  // any part of it shown: inside the window and every clip
     // Visible and on the tab shown: no ancestor at opacity 0 (a sidebar or main-area tab not shown).
     bool drawn_on_tab(QQuickItem* item) const;
+    void scroll_into_view(QQuickItem* item);
     bool click_item(QQuickItem* item, std::optional<QPointF> scene_position = std::nullopt);
     void park_pointer();
     QImage grab();  // window_.grabWindow(), bracketed in the UI trace as the driver's own work
@@ -152,7 +154,7 @@ class DemoDriver : public QObject {
     // The tutorial and step whose card the replay has checked for covering what it names ("<id>/<step>").
     QString coverage_checked_;
     QString target_checked_;  // the card whose control was found on screen
-    QString layout_checked_, layout_problem_;
+    QString layout_checked_, layout_problem_, layout_settled_;
     bool fit_seen_running_ = false;
     void fail(const QString& message);
     void print_status_messages();
@@ -349,6 +351,7 @@ class DemoDriver : public QObject {
     QPointer<QQuickItem> navigation_tab_;
     QQuickItem* navigation_item(const QString& object_name, bool must_be_usable);
     QElapsedTimer nav_clock_;  // the 100 ms schedule of next and previous presses
+    QTimer navigation_stall_;  // ends a next or previous press that never completes
     QHash<QString, QPointer<QQuickItem>> app_bar_tabs_;  // the settle poll's tabs, found once
     // find(), reusing the item found last for the name while it is still visible, usable and on screen: for the
     // presses of a held key.

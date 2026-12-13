@@ -8,7 +8,12 @@
     },
     "engine": "edi (regression pins; the references are the values the synthetic pattern was calculated from, in PROVENANCE.md)",
     "artifact": "machine record (python -m edi fit --report machine)",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "fast_descent": {
+      "kind": "fit-rerun",
+      "engine": "edi (fast descent regression pins)",
+      "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    }
   },
   "quantities": {
     "n_free": {
@@ -42,13 +47,13 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 4.0,
+      "value": 8.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 1.049359238,
+      "value": 1.049316675,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null

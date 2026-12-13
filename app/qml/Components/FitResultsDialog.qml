@@ -63,23 +63,23 @@ AppDialog {
     readonly property FitAgreementModel agreement: dialog.results ? dialog.results.agreement : null
     readonly property var factorColumns: dialog.agreement ? dialog.agreement.columns : []
     property int valuesRevision: 0
-    // Each factor column as wide as its own header (the factor, and under a phase factor its structure with the icon)
-    // and its widest value, with the cell margins (owner, 2026-11-27): no column takes another's width.
-    readonly property var columnWidths: {
+    // Every factor column one width, the widest of their headers (the factor, after a phase factor's structure icon)
+    // and values, with the cell margins (the owner, 2026-12-12).
+    readonly property real naturalFactorWidth: {
         const plain = text => valueMetrics.advanceWidth(String(text).replace(/<[^>]*>/g, ""));
-        return dialog.factorColumns.map((column, index) => {
-            let widest = plain(column.factor);
-            if (column.structure !== "")
-                widest = Math.max(widest, dialog.structureIconWidth + dialog.structureIconSpacing + plain(column.structure));
+        let widest = EaStyle.Sizes.fontPixelSize * 3;
+        dialog.factorColumns.forEach((column, index) => {
+            widest = Math.max(widest, plain(column.factor) + (column.structure !== "" ? dialog.structureIconWidth + dialog.structureIconSpacing : 0));
             for (let row = 0; dialog.valuesRevision >= 0 && row < factorValues.count; ++row) {
                 const texts = factorValues.objectAt(row) as FactorTexts;
                 if (texts && index < texts.values.length)
                     widest = Math.max(widest, plain(texts.values[index]));
             }
-            return Math.ceil(Math.max(EaStyle.Sizes.fontPixelSize * 3, widest) + 2 * AppSizes.tableCellMargin);
         });
+        return Math.ceil(widest + 2 * AppSizes.tableCellMargin);
     }
-    // A phase factor's structure header: its icon and the gap before the name.
+    readonly property var columnWidths: dialog.factorColumns.map(() => agreementArea.factorWidth)
+    // A phase factor's header: its structure's icon and the gap before the factor.
     readonly property real structureIconWidth: EaStyle.Sizes.mediumIconPixelSize
     readonly property real structureIconSpacing: EaStyle.Sizes.fontPixelSize * 0.25
     function columnWidth(index) {
@@ -101,8 +101,6 @@ AppDialog {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
-
-    readonly property bool structureHeaders: ApplicationInfo.fitResultProjection(1)
 
     // The summary table is as wide as its content (the owner, 2026-10-21): each text column its widest entry.
     property int resultsRevision: 0
@@ -246,7 +244,7 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignHCenter
-                    color: EaStyle.Colors.themeForegroundMinor
+                    marksCurrentRow: true
                     text: row.index + 1
                 }
                 IconCell {
@@ -281,12 +279,13 @@ AppDialog {
         readonly property int maxRows: 8
         readonly property real tableHeight: Math.min(agreementTable.contentHeight, agreementTable.headerItem ? agreementTable.headerItem.height + EaStyle.Sizes.tableRowHeight * maxRows : agreementTable.contentHeight)
 
-        // The table at its full width: the dataset column sized as a text (ADR-0103 rule 4), each factor its own
-        // width.
-        readonly property real datasetWidth: Math.max(EaStyle.Sizes.fontPixelSize * 6, agreementTable.typeColumnWidth("text", qsTr("Dataset")) + agreementTable.autoColumnPadding)
-        // Any room beyond the natural table width belongs to the dataset column.
-        readonly property real datasetColumnWidth: datasetWidth + Math.max(0, width - naturalWidth)
-        readonly property real naturalWidth: AppSizes.iconOnlyColumnWidth + datasetWidth + dialog.columnWidths.reduce((sum, w) => sum + w, 0) + (dialog.factorColumns.length + 1) * EaStyle.Sizes.tableColumnSpacing + 2 * agreementTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
+        // The table at its full width: the dataset column as wide as its title or longest name, every factor column
+        // one width (the owner, 2026-12-12).
+        readonly property real datasetWidth: dialog.valuesRevision >= 0 ? agreementTable.naturalTextColumnWidth("label", qsTr("Dataset")) : 0
+        readonly property real datasetColumnWidth: datasetWidth
+        // Any room beyond the natural table width is shared by the factor columns, which stay one width.
+        readonly property real factorWidth: dialog.naturalFactorWidth + (dialog.factorColumns.length > 0 ? Math.floor(Math.max(0, width - naturalWidth) / dialog.factorColumns.length) : 0)
+        readonly property real naturalWidth: AppSizes.iconOnlyColumnWidth + datasetWidth + dialog.factorColumns.length * dialog.naturalFactorWidth + (dialog.factorColumns.length + 1) * EaStyle.Sizes.tableColumnSpacing + 2 * agreementTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
         // Scroll wider agreement tables.
         readonly property real widthCap: {
             if (!Window.window)
@@ -337,7 +336,7 @@ AppDialog {
                 columns: [AppSizes.iconOnlyColumnWidth, agreementArea.datasetColumnWidth].concat(dialog.columnWidths)
 
                 header: EaComponents.ListViewHeader {
-                    height: (dialog.structureHeaders ? 2 : 1) * EaStyle.Sizes.tableRowHeight
+                    height: EaStyle.Sizes.tableRowHeight
 
                     EaComponents.ListViewLabel {
                         elide: Text.ElideRight
@@ -360,58 +359,51 @@ AppDialog {
 
                             required property var modelData
                             required property int index
-                            // Why the column's cells show "—": a Le Bail or Pawley structure has no R factor (edi
-                            // ADR-0114). The rows take no hover, so the header carries it.
+                            // A phase factor's structure by its coloured icon before the factor, its name in the
+                            // tooltip, so the header is one line (the owner, 2026-12-11); with why the column's cells
+                            // show "—" where a Le Bail or Pawley structure has no R factor (edi ADR-0114). The rows take
+                            // no hover, so the header carries it.
                             readonly property string reason: modelData.reason ?? ""
+                            readonly property string toolTip: [modelData.structure, reason].filter(text => text !== "").join("\n")
 
                             width: dialog.columnWidth(factorHeader.index)
                             height: datasetHeader.height
 
                             HoverHandler {
                                 id: factorHover
-                                enabled: factorHeader.reason !== ""
+                                enabled: factorHeader.toolTip !== ""
                             }
                             Loader {
-                                active: factorHover.hovered && factorHeader.reason !== ""
+                                active: factorHover.hovered && factorHeader.toolTip !== ""
                                 sourceComponent: EaElements.ToolTip {
                                     parent: factorHeader
-                                    text: factorHeader.reason
+                                    text: factorHeader.toolTip
                                     requested: factorHover.hovered
                                 }
                             }
 
-                            EaComponents.ListViewLabel {
-                                elide: Text.ElideRight
-                                objectName: `fit.results.agreement.header.${factorHeader.index}`
-                                width: parent.width
-                                height: EaStyle.Sizes.tableRowHeight
-                                // A number column's header to the right, as its values (owner, 2026-11-27).
-                                horizontalAlignment: Text.AlignRight
-                                rightPadding: AppSizes.tableCellMargin
-                                textFormat: Text.RichText
-                                text: factorHeader.modelData.factor
-                            }
-                            // The structure a phase factor belongs to, under its header, with its coloured icon.
+                            // A number column's header to the right, as its values (owner, 2026-11-27).
                             Row {
-                                visible: factorHeader.modelData.structure !== ""
-                                y: EaStyle.Sizes.tableRowHeight
                                 anchors.right: parent.right
-                                anchors.rightMargin: AppSizes.tableCellMargin
                                 height: EaStyle.Sizes.tableRowHeight
                                 spacing: dialog.structureIconSpacing
 
                                 IconCell {
+                                    objectName: `fit.results.agreement.structure.${factorHeader.index}`
+                                    visible: factorHeader.modelData.structure !== ""
                                     width: dialog.structureIconWidth
                                     icon: ParameterNames.blockIcon("structure", factorHeader.modelData.place)
+                                    // The structure's chart colour (the owner, 2026-10-21).
                                     iconColor: factorHeader.modelData.place >= 0 ? AppColors.structure(factorHeader.modelData.place) : ""
                                 }
                                 EaComponents.ListViewLabel {
-                                    objectName: `fit.results.agreement.structure.${factorHeader.index}`
+                                    objectName: `fit.results.agreement.header.${factorHeader.index}`
                                     height: parent.height
-                                    width: implicitWidth  // its column is as wide as the name, so it is never cut
-                                    // The structure's chart colour, as its icon (the owner, 2026-10-21).
-                                    color: factorHeader.modelData.place >= 0 ? AppColors.structure(factorHeader.modelData.place) : EaStyle.Colors.themeForeground
-                                    text: factorHeader.modelData.structure
+                                    width: implicitWidth
+                                    horizontalAlignment: Text.AlignRight
+                                    rightPadding: AppSizes.tableCellMargin
+                                    textFormat: Text.RichText
+                                    text: factorHeader.modelData.factor
                                 }
                             }
                         }

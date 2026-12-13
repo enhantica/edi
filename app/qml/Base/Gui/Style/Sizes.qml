@@ -88,6 +88,10 @@ QtObject {
     }
     property int fontPointSize: _text.font.pointSize
     property int fontPixelSize: _text.font.pixelSize
+    // The text roles' sizes (ADR-0140, beside their colours in Colors): primary, editable, read-only and status text at
+    // the font's size (14 px); titles, units, placeholders, s.u. and hints one size smaller (13 px).
+    readonly property int textPixelSize: fontPixelSize
+    readonly property int textMinorPixelSize: Math.round(fontPixelSize * 0.9)
     readonly property int smallIconPixelSize: Math.round(fontPixelSize * 0.85)
     readonly property int mediumIconPixelSize: Math.round(fontPixelSize * 1.375)
     readonly property int largeIconPixelSize: Math.round(fontPixelSize * 1.8)

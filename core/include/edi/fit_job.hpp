@@ -173,6 +173,11 @@ class FitJob {
         std::function<void(const FitWorkProgress&)> work_progress;
         // Once, when the last descent is done and the uncertainties, the results or a scan's rows remain.
         std::function<void()> finishing;
+        // A fit's record (its results files) is written after the fit is shown: `record_writing` comes before the
+        // fit's `finished`, `record_written` once the files are in place. A save between them would hold the fitted
+        // model with an earlier fit's files.
+        std::function<void()> record_writing;
+        std::function<void()> record_written;
     };
     // Test instrumentation: production constructs a FitJob without it.
     struct Seams {
@@ -200,6 +205,11 @@ class FitJob {
     void cancel();
     // The owner has shown the last frame: the job may calculate the next.
     void frame_shown();
+    // Calculates a single or joint fit's frames on `worker`, a worker of their own, so the fit's thread only sends
+    // each iteration's values: the newest values wait while a frame is calculated, older ones are dropped, and a
+    // cancel or the fit's end drops what waits. Null (the default), and the single-thread build, calculate each frame
+    // on the fit's thread between iterations. Set it while no fit runs.
+    void preview_on(work::Worker* worker);
     // Whether a running scan draws each file it fits (Follow).
     void follow(bool on);
     // Whether a followed scan draws every file ("every pattern", edi ADR-0029): each file's pattern waits, once the

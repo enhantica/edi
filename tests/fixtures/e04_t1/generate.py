@@ -391,7 +391,7 @@ def report_cell(file):
 def app_only_ids(registry):
     identities = [row['id'] for row in registry if row.get('app-only')]
     if identities != list(APP_ONLY_IDS):
-        message = 'Only the measured WISH series belongs exclusively to the app catalogue'
+        message = 'Only the declared Le Bail, Pawley and WISH cases are app-only'
         raise ValueError(message)
     return identities
 
@@ -709,6 +709,9 @@ def capture_app_membership():
     header, payload = output.read_text().split('var frozen = ', 1)
     data = json.loads(payload.removesuffix(';\n'))
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
+    data['catalogue_ids'] = [
+        identity for identity in data['catalogue_ids'] if identity in public_case_ids()
+    ]
     update_app_membership(data, registry, data['catalogue_ids'], app_only_ids(registry))
     output.write_text(
         header + 'var frozen = ' + json.dumps(data, indent=2, ensure_ascii=False) + ';\n'

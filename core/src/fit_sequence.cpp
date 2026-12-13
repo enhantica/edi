@@ -968,6 +968,7 @@ struct SequenceAdoption {
             auto& target = *live.experiments[i];
             auto& staged = *image.experiments[i];
             exchange_columns(target, staged, FitResultBankCategory::columns);
+            std::swap(target.admission, staged.admission);
             // The prepared image keeps the live phase links in the same order.
             for (std::size_t phase = 0; phase < staged.linked_structures.size(); ++phase)
                 exchange_columns(*target.linked_structures[phase], *staged.linked_structures[phase],

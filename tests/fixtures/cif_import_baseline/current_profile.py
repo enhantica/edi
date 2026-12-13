@@ -21,7 +21,7 @@ def _zero(tokens):
     return len(tokens) == 1 and _FIXED_ZERO.fullmatch(tokens[0]) is not None
 
 
-def _phase_widths(columns, function):
+def _phase_widths(columns, function, *, separate):
     moved = {}
     for model in ('size', 'strain'):
         width = {}
@@ -29,7 +29,7 @@ def _phase_widths(columns, function):
             old = f'_peak_broad_{component}_{model}'
             if old in columns:
                 width[component] = columns.pop(old)
-        if function in _CWL_PHASE_FAMILIES:
+        if separate and function in _CWL_PHASE_FAMILIES:
             instrument = '_peak_broad_lorentz_' + ('y' if model == 'size' else 'x')
             value = columns[instrument]
             if not _zero(value):
@@ -70,7 +70,7 @@ def _reflection_widths(columns, moved):
     }
 
 
-def schema_six(columns):
+def schema_six(columns, *, separate):
     """Keep the original column values and move each archived width to its current owner."""
     columns = dict(columns)
     assert columns['_edi_schema_version'] in (['3'], ['4']), (
@@ -78,7 +78,7 @@ def schema_six(columns):
     )
     columns['_edi_schema_version'] = ['6']
     function = columns.get('_peak_type', [''])[0]
-    moved = _phase_widths(columns, function)
+    moved = _phase_widths(columns, function, separate=separate)
     if function in _CWL_PHASE_FAMILIES:
         moved.update(_reflection_widths(columns, moved))
     for name in tuple(columns):

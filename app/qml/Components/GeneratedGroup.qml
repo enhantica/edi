@@ -217,7 +217,7 @@ Column {
                                         inTable: true
                                         horizontalAlignment: Text.AlignLeft
                                         anchors.verticalCenter: parent.verticalCenter
-                                        enabled: choice.editable
+                                        readOnly: !choice.editable
                                         ToolTip.text: choice.editable ? "" : categoryData.output ? qsTr("Calculated by the program, so shown, not edited") : qsTr("This block is written to no project file, so shown, not edited")
                                         model: options
                                         textRole: "label"
@@ -251,7 +251,7 @@ Column {
                                         anchors.verticalCenter: parent.verticalCenter
                                         maximumWidth: Math.max(1, parent.width)
                                         minimumTextWidth: EaStyle.Sizes.fontPixelSize * 3
-                                        textColor: EaStyle.Colors.themeForegroundMinor
+                                        textColor: EaStyle.Colors.textReadOnly
                                         segments: reference.parameter !== null ? ParameterNames.segments(reference.parameter) : [
                                             {
                                                 "text": reference.name
@@ -276,7 +276,7 @@ Column {
                                     objectName: `generated.${group.categoryId}.${modelData.name}.${row.index}`
                                     horizontalAlignment: Text.AlignHCenter
                                     accepts: modelData.kind === "number" ? "number" : "text"
-                                    uid: isNumber ? `${group.categoryId}.${modelData.name}` : ""
+                                    uid: isNumber ? modelData.uid : ""
                                     displayed: categoryData.output
                                     value: isNumber ? Number(cellText) : cellText
                                     readOnly: categoryData.output || group.source === null || group.source.file === ""

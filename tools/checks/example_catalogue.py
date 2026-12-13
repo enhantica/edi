@@ -55,9 +55,11 @@ CMAKE_CASE = re.compile(r'^    user-facing: *true$|^    app-only: ')
 # App examples that have no catalogue form yet (ADR-0048). The list only shrinks: each leaves it
 # when it becomes a catalogue case, and no other project may be app-only.
 APP_ONLY: dict[str, str] = {
+    'pd-neut-cwl_lbco-hrpt_le-bail': 'a Le Bail fit to open in the app, without its tutorials yet',
     'pd-neut-tof_y2cugamn4o12-wish_scan-32p': (
         'a measured series of joint fits on detector banks, without its tutorials yet'
     ),
+    'pd-xray-cwl_pbso4-lab_pawley': 'a Pawley fit to open in the app, without its tutorials yet',
 }
 SOURCES = re.compile(r'^## Sources\s*$(?P<body>.*?)(?=^## |\Z)', re.MULTILINE | re.DOTALL)
 # Files in the tutorials folder that are not tutorials.

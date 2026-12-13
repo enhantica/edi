@@ -119,6 +119,18 @@ sites:
     case: cosio-d20-scan-3f
   - file: tests/system/py/test_c11_t62_cli_cancel.py
     case: cosio-d20-scan-3f
+  - file: tests/system/py/test_command_publication.py
+    case: cosio-d20-scan-3f
+    why: The CLI runs disposable scan and LiF inputs with an iteration cap to exercise publication and recovery.
+    assertion_feed: The engine's committed scan prefix and the real CLI terminal records.
+  - file: tests/system/py/test_in_place_publication.py
+    case: cosio-d20-scan-3f
+    why: The CLI repeats a completed scan and checks cancellation before the first solver step.
+    assertion_feed: The prior pass's persisted rows and the CLI cancellation contract.
+  - file: tests/system/py/test_native_command_publication.py
+    case: cosio-d20-scan-3f
+    why: The installed CLI runs a disposable scan to exercise the destination during a real file commit.
+    assertion_feed: The engine's committed first scan row and the authored competing project bytes.
   - file: tests/system/py/test_c11_t62_native_scan_io.py
     case: cosio-d20-scan-3f
   - file: tests/system/py/test_c11_t57_minimizer_type.py

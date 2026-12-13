@@ -85,15 +85,15 @@ QtObject {
     readonly property bool analysisPageEnabled: analysisPageReached && hasStructure && hasExperiment
     readonly property bool reportPageEnabled: reportPageReached && hasStructure && hasExperiment
 
-    // Save as, asked for from a page (Get started); the window's folder dialog answers (Main.qml; edi
+    // Save as, asked for from a page (the Project group); the window's folder dialog answers (Main.qml; edi
     // ADR-0017 §13).
     signal saveAsRequested
-    // Save as with the format already chosen from Get started's Save menu: the EasyDiffraction folder or a .zip, and
+    // Save as with the format already chosen from the Project group's Save menu: the EasyDiffraction folder or a .zip, and
     // whether to write a copy and keep working where the project is.
     signal saveAsFormatRequested(bool zip, bool copy)
-    // Save as a NeXus file (.h5, edi ADR-0130), from Get started's Save menu.
+    // Save as a NeXus file (.h5, edi ADR-0130), from the Project group's Save menu.
     signal saveAsNexusRequested(bool copy)
-    // Open project (a folder, or a .zip with `zip`) and Import, asked for from Get started's Load menu. The window
+    // Open project (a folder, or a .zip with `zip`) and Import, asked for from the Project group's Load menu. The window
     // answers them: dealing with unsaved changes can close the project and rebuild that page, so the page cannot.
     signal openProjectRequested(bool zip)
     signal importProjectRequested(var importer)

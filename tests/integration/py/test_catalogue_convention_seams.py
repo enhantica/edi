@@ -100,18 +100,14 @@ def test_tch_widths_and_fcj_lengths_retain_the_independent_units():
         'broad_gauss_v',
         'broad_gauss_w',
         'broad_lorentz_x',
+        'broad_lorentz_y',
     ]
-    assert [getattr(peak, name).value for name in names] == pytest.approx(expected[:4]), (
-        'TCH instrument U, V, W and X retain the independent degree units'
+    assert [getattr(peak, name).value for name in names] == pytest.approx(expected), (
+        'Combined TCH U, V, W, X and Y retain the independent degree units'
     )
-    phase = experiment.linked_structures[0].structure_id
-    sample = experiment.microstructure[phase]
-    assert sample.size_model == 'isotropic' and peak.broad_lorentz_y.value == 0, (
-        'FullProf TCH Y is a phase size and the instrument Y stays at zero'
-    )
-    assert sample.size_lorentz.value == pytest.approx(expected[4]), (
-        'The phase size retains the independent nonzero FullProf Y in degrees'
-    )
+    assert (
+        experiment.peak_profile.width_model == 'combined' and len(experiment.microstructure) == 0
+    ), 'The combined LaB6 project owns Y in its profile and has no phase size row'
     assert [peak.asym_fcj_sl.value, peak.asym_fcj_dl.value] == [0.08, 0.08], (
         'The two FCJ length ratios must retain their separate nonzero meanings'
     )

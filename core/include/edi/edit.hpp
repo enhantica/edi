@@ -1016,6 +1016,10 @@ class Edit {
     static Edit peak_profile(ExperimentBase& experiment, std::string token) {
         return Edit([&experiment, token = std::move(token)] { select_peak_profile(experiment, token); });
     }
+    // edi ADR-0143: combined or separate widths (set_width_model, which refuses what it cannot add exactly).
+    static Edit width_model(ExperimentBase& experiment, std::string token) {
+        return Edit([&experiment, token = std::move(token)] { set_width_model(experiment, token); });
+    }
     // ADR-0129: a linked structure's size model, strain model and crystallite shape
     // (select_sample_broadening, which refuses what the structure's Laue class does not offer).
     static Edit size_model(ExperimentBase& experiment, Structure& structure, std::string token) {
@@ -1707,6 +1711,26 @@ class Edit {
     static Edit erase_scattering_length(Structure& structure, std::string symbol) {
         return Edit([&structure, symbol = std::move(symbol)] {
             structure.scattering_lengths_fm.modify([&symbol](Lengths& lengths) { lengths.erase(symbol); });
+        });
+    }
+
+    // A structure's bond rule for one element pair: declared, replacing any rule the pair had, or removed (`rule`
+    // empty), which returns the pair to the automatic rule. Declaring refuses, before any change, a rule crysta
+    // refuses; removing cannot refuse.
+    static Edit bond_rule(Structure& structure, ElementPair pair, std::optional<BondRule> rule) {
+        return Edit([&structure, pair = std::move(pair), rule] {
+            if (rule) {
+                if (const std::string why = bond_rule_refusal(pair, *rule); !why.empty()) {
+                    throw std::invalid_argument("bond rule: " + why);
+                }
+            }
+            structure.geom.bond_rules.modify([&pair, &rule](std::map<ElementPair, BondRule>& rules) {
+                if (rule) {
+                    rules[pair] = *rule;
+                } else {
+                    rules.erase(pair);
+                }
+            });
         });
     }
 

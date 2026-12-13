@@ -1028,6 +1028,8 @@ constexpr std::array kSiteTargetUncertainties{
 
 const std::set<std::string>& known_covered_tags() {
     static const std::set<std::string> tags{
+        // ADR-0143: combined or separate widths
+        "_peak_profile.width_model",
         // ADR-0129: the instrument resolution's laws, table and file record
         "_instrument_profile.broad_gauss_law", "_instrument_profile.broad_lorentz_law", "_instrument_profile.kind", "_instrument.calib_d_to_tof_law",
         "_instrument_profile_table.id", "_instrument_profile_table.two_theta", "_instrument_profile_table.d_spacing", "_instrument_profile_table.broad_gauss_fwhm",
@@ -1114,7 +1116,7 @@ const std::set<std::string>& known_covered_tags() {
         "_background_estimate.width",
         // _linked_structure
         "_linked_structure.enabled", "_linked_structure.extinction", "_linked_structure.fixed_peak_profile",
-        "_linked_structure.scale",
+        "_linked_structure.magnetic_d_min", "_linked_structure.magnetic_d_min_mode", "_linked_structure.scale",
         "_linked_structure.structure_id",
         // The derived Hill-Howard weight fraction crysta's writer adds: never read back.
         "_linked_structure.weight_fraction",
@@ -1713,6 +1715,30 @@ Structure structure_from_block(const Block& block, const std::string& where,
             structure.geom.*field = value;
         }
     }
+    // The per-pair bond rules, each pair once.
+    if (const Loop* rules = block.loop_with("_geom_bond_rule.element_1")) {
+        std::map<ElementPair, BondRule> declared;
+        for (const auto& row : rules->rows) {
+            const auto cell = [&](const char* item) {
+                return loop_cell(*rules, row, std::string("_geom_bond_rule.") + item, where);
+            };
+            const std::string enabled = cell("enabled");
+            if (enabled != "true" && enabled != "false") {
+                fail_schema(where, "bad-bond-rule", "_geom_bond_rule.enabled is '" + enabled + "', expected true or false");
+            }
+            ElementPair pair = element_pair(cell("element_1"), cell("element_2"));
+            const BondRule rule{to_double(cell("min_distance"), where), to_double(cell("max_distance"), where),
+                                enabled == "true"};
+            if (const std::string why = bond_rule_refusal(pair, rule); !why.empty()) {
+                fail_domain(where, "out-of-range", "_geom_bond_rule: " + why);
+            }
+            if (!declared.emplace(pair, rule).second) {
+                fail_schema(where, "duplicate-bond-rule",
+                            "_geom_bond_rule declares the pair " + pair.first + "-" + pair.second + " more than once");
+            }
+        }
+        structure.geom.bond_rules = std::move(declared);
+    }
 
     // How the structure's intensities are calculated (edi ADR-0114), absent for Rietveld. Its CIF name is read
     // too; crysta decides which tokens there are.
@@ -2008,7 +2034,8 @@ const std::array<const char*, 3> kLorentzTags{{spec::peak_broad_lorentz_gamma_0.
 const std::array<const char*, 4> kLegacyIsotropicTags{
     {"_microstructure.size_gauss", "_microstructure.strain_gauss", "_microstructure.size_lorentz", "_microstructure.strain_lorentz"}};
 
-// The TCH X and Y reading `block` moved into the phases: set in the file, and 0 and fixed after reading.
+// The TCH X and Y reading `block` moved into the phases: set in the file, and 0 and fixed after reading. Only a
+// file that states separate widths moves them (edi ADR-0143).
 std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& block, const ExperimentBase& experiment,
                                                                  const std::string& where) {
     std::vector<std::pair<std::string, std::string>> out;
@@ -2018,6 +2045,7 @@ std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& bl
         {terms[1].first, &experiment.peak.broad_lorentz_y, terms[1].second},
     }};
     if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
+        !detail::moves_legacy_tch_widths(experiment.peak.width_model) ||
         experiment.sample_broadening.empty() ||
         !detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) ||
         block.loop_with(detail::microstructure_structure_id_tag()) != nullptr) {
@@ -2959,6 +2987,30 @@ std::vector<std::shared_ptr<LinkedStructure>> read_linked_structures(const Block
                 fail_schema(where, "invalid-fixed-peak-profile", error.what());
             }
         }
+        // The magnetic d limit: automatic unless the row says manual, with its d in Å, or full, with no limit.
+        if (linked->column("_linked_structure.magnetic_d_min_mode") >= 0) {
+            const std::string mode = loop_cell(*linked, row, "_linked_structure.magnetic_d_min_mode", where);
+            if (mode != "auto" && mode != "manual" && mode != "full" && mode != "." && mode != "?") {
+                fail_schema(where, "invalid-magnetic-d-min-mode",
+                            "_linked_structure.magnetic_d_min_mode is '" + mode + "', expected auto, manual or full");
+            }
+            link->magnetic_d_min_mode = std::string(mode == "." || mode == "?" ? "auto" : mode);
+        }
+        if (linked->column("_linked_structure.magnetic_d_min") >= 0) {
+            const std::string token = loop_cell(*linked, row, "_linked_structure.magnetic_d_min", where);
+            if (token != "." && token != "?") {
+                const double d = parse_parameter(token, where).value;
+                if (!std::isfinite(d) || d <= 0.0) {
+                    fail_schema(where, "invalid-magnetic-d-min",
+                                "_linked_structure.magnetic_d_min is '" + token + "', expected a positive d in Å");
+                }
+                link->magnetic_d_min = d;
+            }
+        }
+        if (link->magnetic_d_min_mode.value() == "manual" && !link->magnetic_d_min.get()) {
+            fail_schema(where, "invalid-magnetic-d-min",
+                        "a manual _linked_structure.magnetic_d_min_mode needs _linked_structure.magnetic_d_min");
+        }
         // A time-of-flight phase's Sabine extinction; `.` or `?` declares none.
         if (linked->column(spec::linked_structure_extinction.edi_names[0]) >= 0) {
             const std::string token =
@@ -3175,6 +3227,13 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
     } catch (const std::invalid_argument& error) {
         fail_domain(where, "duplicate-id", error.what());
     }
+    // The magnetic d limit is a powder pattern's: a single crystal lists its measured reflections.
+    for (const auto& link : experiment.linked_structures) {
+        if (link->magnetic_d_min_mode.value() != "auto") {
+            fail_schema(where, "invalid-magnetic-d-min-mode",
+                        "_linked_structure.magnetic_d_min_mode applies to powder patterns, not to a single crystal");
+        }
+    }
     // A single crystal without reflection rows (no `_refln` loop, or one without rows) is data-free, as a powder
     // one that declares no measured column is; loading its reflections makes it measured. A data-free
     // constant-wavelength single crystal may declare its resolution limit; it then calculates the reflections
@@ -3356,6 +3415,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     read_background_estimate(block, experiment, where);
     validate_experiment_selectors(block, resolved.peak_type, resolved.mode, where);
     experiment.peak.cutoff_fwhm = to_double(block.require("_peak_profile.cutoff_widths", where), where);
+    read_token(block, "peak_profile.width_model", "_peak_profile.width_model", experiment.peak.width_model, where);
 
     // The size and strain terms an older TOF file declares for the whole experiment, moved to
     // each linked phase below.
@@ -3898,10 +3958,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         };
         read_coefficients(experiment.size_coefficients, detail::size_coefficient_loop());
         read_coefficients(experiment.strain_coefficients, detail::strain_coefficient_loop());
-        // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample, so
-        // they become the phases' isotropic Lorentzian terms. A schema-5 file's X and Y are instrument terms and
-        // stay, whether or not a phase has a model. An instrument file's are the instrument's, whatever its schema.
+        // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample. They
+        // stay its combined widths (edi ADR-0143), and move to the phases' isotropic Lorentzian terms only when the
+        // file says its widths are separate (crysta's rule, which its reader shares). A schema-5 file's X and Y are instrument terms and stay, whether or not a
+        // phase has a model. An instrument file's are the instrument's, whatever its schema.
         if (detail::DeferInstrumentCheck::current() == nullptr &&
+            detail::moves_legacy_tch_widths(experiment.peak.width_model) &&
             detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) &&
             block.loop_with(sb + "structure_id") == nullptr) {
             move_tch_lorentz(experiment, nullptr, [](const std::string&) {}, true);
@@ -3910,6 +3972,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             settle_isotropic_models(experiment);
         } catch (const std::invalid_argument& error) {
             fail_domain(where, "sample-broadening-isotropic", error.what());
+        }
+        if (experiment.peak.width_model == "combined" &&
+            std::ranges::any_of(experiment.sample_broadening, [](const auto& row) { return row_written(*row); })) {
+            fail_domain(where, "width-model-combined",
+                        "_peak_profile.width_model is combined, but a phase has a _microstructure row; combined widths "
+                        "have no microstructure");
         }
     }
 
@@ -6061,12 +6129,14 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                                    ProjectLoadPolicy policy=ProjectLoadPolicy::Complete, bool assistant_result=false,
                                    const std::string& data_root = {}, const PreparedTextEdit* prepared = nullptr) {
     const bool whole=policy==ProjectLoadPolicy::Complete;
-    // A parametric fit's publication a crash interrupted is settled before the results are read; a folder that
-    // cannot be written is read as it is.
-    try {
-        recover_scan_publication(directory);
-    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch)
-    }
+    // ADR-0137: the folder is read under the project's lock, after any write a stopped writer left part way is
+    // settled; one that cannot be settled refuses the load.
+    // The lock comes before any look at the folder: a save swapping it leaves the path empty for a moment.
+    const std::shared_ptr<void> project_lock = lock_project(directory);
+    recover_project_writes(directory);
+    // A fit's publication a crash interrupted is settled before the results are read; one that cannot be settled
+    // refuses the load rather than reading half of it.
+    recover_scan_publication(directory);
     // The project file being read, for a sourced sink (relative to the project; empty between files).
     std::string source;
     // One exit for the loader's warnings — the sourced sink while a file's text is applied, else the sink when given,
@@ -7335,7 +7405,9 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         };
         return import_project(path, notes);
     }
-    if (given.filename() == "project.edi" && fs::is_regular_file(given, error)) {
+    // project.edi names its folder; looked at only under the folder's lock (load_project_folder), as a save may be
+    // swapping the folder in this moment.
+    if (given.filename() == "project.edi" && !fs::is_directory(given, error)) {
         const fs::path folder = given.has_parent_path() ? given.parent_path() : fs::path(".");
         return load_project_folder(folder.string(), on_warning,policy);
     }
@@ -7796,6 +7868,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
     to.fit_prof_cr_factor = from.fit_prof_cr_factor;
     to.fit_prof_cwr_factor = from.fit_prof_cwr_factor;
     to.fit_chi_square = from.fit_chi_square;
+    to.admission = from.admission;  // the reflections that fit admitted
     for (const auto& link : to.linked_structures) {
         link->fit_bragg_r_factor.reset();
         link->fit_f_r_factor.reset();
@@ -7812,6 +7885,7 @@ void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept {
 
 void clear_fit_share(ExperimentBase& experiment) {
     experiment.fit_n_data_points.reset();
+    experiment.admission.reset();
     for (std::optional<double>* field :
          {&experiment.fit_prof_r_factor, &experiment.fit_prof_wr_factor, &experiment.fit_prof_wr_expected,
           &experiment.fit_prof_cr_factor, &experiment.fit_prof_cwr_factor, &experiment.fit_chi_square}) {

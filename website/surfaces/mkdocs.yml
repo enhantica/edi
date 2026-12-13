@@ -121,7 +121,7 @@ nav:
     - application/analysis-workflow/index.md
     - Project:
       - application/project/index.md
-      - Get started: application/project/get-started.md
+      - Project: application/project/get-started.md
       - Examples: application/project/examples.md
       - Recent projects: application/project/recent-projects.md
       - Standard uncertainties: application/project/standard-uncertainties.md

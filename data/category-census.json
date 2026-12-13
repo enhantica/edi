@@ -1039,6 +1039,26 @@
           "storage": [
             "crysta::Column<std::string>"
           ]
+        },
+        {
+          "member": "LinkedStructure::magnetic_d_min_mode",
+          "type": "detail::WrittenText",
+          "items": [
+            "magnetic_d_min_mode"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "LinkedStructure::magnetic_d_min",
+          "type": "detail::Written<std::optional<double>>",
+          "items": [
+            "magnetic_d_min"
+          ],
+          "storage": [
+            "crysta::Column<std::optional<double>>"
+          ]
         }
       ],
       "row": "LinkedStructure",
@@ -2021,6 +2041,23 @@
       "owner": "Geom"
     },
     {
+      "name": "_geom_bond_rule",
+      "form": "aggregate",
+      "columns": [
+        {
+          "member": "Geom::bond_rules",
+          "type": "detail::Written<std::map<ElementPair, BondRule>>",
+          "items": [
+            "element_1",
+            "element_2",
+            "min_distance",
+            "max_distance",
+            "enabled"
+          ]
+        }
+      ]
+    },
+    {
       "name": "_structure",
       "form": "one row",
       "columns": [
@@ -2169,6 +2206,13 @@
           "type": "OptionalParameter",
           "items": [
             "mixing_eta_1"
+          ]
+        },
+        {
+          "member": "PeakBase::width_model",
+          "type": "std::string",
+          "items": [
+            "width_model"
           ]
         }
       ],
@@ -5384,6 +5428,11 @@
       "category": "_geom"
     },
     {
+      "member": "Geom::bond_rules",
+      "type": "detail::Written<std::map<ElementPair, BondRule>>",
+      "category": "_geom_bond_rule"
+    },
+    {
       "member": "Geom::table_row",
       "type": "detail::CategoryRow",
       "part": "the row token of the object's non-loop categories"
@@ -5661,7 +5710,8 @@
       "member": "Structure::geom",
       "type": "Geom",
       "holds": [
-        "_geom"
+        "_geom",
+        "_geom_bond_rule"
       ]
     },
     {
@@ -6426,6 +6476,11 @@
       "category": "_instrument_profile"
     },
     {
+      "member": "PeakBase::width_model",
+      "type": "std::string",
+      "category": "_peak_profile"
+    },
+    {
       "member": "PeakBase::storage_kappa",
       "type": "OptionalParameter",
       "category": "_instrument_profile"
@@ -6653,6 +6708,16 @@
     {
       "member": "LinkedStructure::fixed_peak_profile",
       "type": "detail::Written<std::string>",
+      "category": "_linked_structure"
+    },
+    {
+      "member": "LinkedStructure::magnetic_d_min_mode",
+      "type": "detail::WrittenText",
+      "category": "_linked_structure"
+    },
+    {
+      "member": "LinkedStructure::magnetic_d_min",
+      "type": "detail::Written<std::optional<double>>",
       "category": "_linked_structure"
     },
     {
@@ -7625,6 +7690,11 @@
       ]
     },
     {
+      "member": "ExperimentBase::admission",
+      "type": "std::shared_ptr<const crysta::SingleCrystalReduction>",
+      "not_storage": "the reflections its last fit admitted, never saved"
+    },
+    {
       "member": "ExperimentBase::peak_table",
       "type": "ItemVec<PeakTableRow>",
       "holds": [
@@ -8210,6 +8280,16 @@
       "member": "WeightFraction::uncertainty",
       "type": "std::optional<double>",
       "not_storage": "a linked structure's weight fraction, derived from the model on each read"
+    },
+    {
+      "member": "MagneticReflectionCount::kept",
+      "type": "std::size_t",
+      "not_storage": "a linked structure's magnetic reflections, counted on each read"
+    },
+    {
+      "member": "MagneticReflectionCount::all",
+      "type": "std::size_t",
+      "not_storage": "a linked structure's magnetic reflections, counted on each read"
     },
     {
       "member": "CrystalliteQuantity::item",
@@ -9111,6 +9191,9 @@
     ],
     "_geom": [
       "_geom"
+    ],
+    "_geom_bond_rule": [
+      "_geom_bond_rule"
     ],
     "_instr": [
       "_instrument"

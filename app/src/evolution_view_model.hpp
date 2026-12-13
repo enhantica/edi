@@ -19,6 +19,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "edi/scan.hpp"
@@ -78,6 +79,9 @@ class EvolutionViewModel : public QObject {
     Q_PROPERTY(bool series READ series NOTIFY seriesChanged)
     Q_PROPERTY(bool perExperiment READ perExperiment WRITE setPerExperiment NOTIFY perExperimentChanged)
     Q_PROPERTY(QStringList experiments READ experiments NOTIFY experimentsChanged)
+    // The series' experiments are the banks of one measurement (one experiment, ADR-0134): its scope box reads
+    // Common / Per bank; several experiments read All experiments / One experiment (the owner, 2026-12-12).
+    Q_PROPERTY(bool banks READ banks NOTIFY banksChanged)
     Q_PROPERTY(int currentExperiment READ currentExperiment WRITE setCurrentExperiment NOTIFY currentExperimentChanged)
     // The layer the points are drawn on (the chart's).
     Q_PROPERTY(edi_app::MeasuredLayer* layer READ layer WRITE setLayer NOTIFY layerChanged)
@@ -125,6 +129,7 @@ class EvolutionViewModel : public QObject {
     bool perExperiment() const { return per_experiment_; }
     void setPerExperiment(bool on);
     QStringList experiments() const { return experiments_; }
+    bool banks() const { return banks_; }
     int currentExperiment() const { return current_experiment_; }
     void setCurrentExperiment(int index);
     int currentParameter() const { return current_; }
@@ -203,6 +208,7 @@ class EvolutionViewModel : public QObject {
     void fittedChanged();
     void seriesChanged();
     void experimentsChanged();
+    void banksChanged();
     void perExperimentChanged();
     void currentExperimentChanged();
     void layerChanged();
@@ -290,6 +296,8 @@ class EvolutionViewModel : public QObject {
     bool tracePending() const { return rebuild_owed_ || rebuilding_ || row_redraw_due_; }
 #endif
     bool rebuild_owed_ = false;  // a rebuild asked for while no chart showed the points (ADR-0102 rule 1)
+    // What the owed rebuild reads: the results index's end, the parameter, the dataset and the per-dataset switch.
+    std::tuple<qint64, int, int, bool> owed_input_{-1, -1, 0, false};
     void draw();
 
     QHash<QString, int> shared_paths_;  // ADR-0089 point 1: path -> leader experiment
@@ -304,6 +312,9 @@ class EvolutionViewModel : public QObject {
     std::function<QObject*(const QString&, bool)> finder_, sibling_;
     std::function<std::vector<Place>(const QStringList&, bool)> placer_;
     QStringList experiments_;  // a series of joint fits' experiments, in project order; empty otherwise
+    bool banks_ = false;
+    // Common's entries for an experiment's own parameter: the experiment's place and its column there.
+    QHash<QString, QPair<int, QString>> experiment_entries_;
     bool per_experiment_ = false;
     int current_experiment_ = 0;
     void syncExperiments();

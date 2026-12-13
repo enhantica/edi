@@ -15,7 +15,7 @@ from edi import verification
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.example_catalogue.fullprof_profile import read_profile
-from tests.fixtures.metadata_transition import schema_six_inputs, task_inputs
+from tests.fixtures.metadata_transition import descent_sources, schema_six_inputs, task_inputs
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.integration.py.test_example_catalogue import REFERENCE_SELECTED as SELECTED
 
@@ -74,6 +74,7 @@ def test_fullprof_reference_binds_all_committed_start_inputs_and_outputs(case):
         'Reference provenance must name FullProf and the exact unmodified start'
     )
     project = ROOT / record['start_project']
+    descent_sources.check_current(case, ROOT)
     inputs = {
         p.relative_to(project).as_posix(): sha256(p)
         for p in experiment_blocks.source_files(project)
@@ -365,11 +366,9 @@ def _assert_cosio_hold_y(case):
     raw = (ROOT / name).read_bytes()
     task_inputs.previous_bytes(name, schema_six_inputs.previous_profile_bytes(name, raw))
     project = edi.Project.load((ROOT / name).parent.parent)
-    experiment = project.experiment
-    phase = experiment.linked_structures[0].structure_id
-    width = experiment.microstructure[phase].size_lorentz
+    width = project.experiment.instrument_profile.broad_lorentz_y
     assert width.value == 0.0114 and not width.free, (
-        'The declared fixed scan width stays fixed as the phase Lorentzian size'
+        'The declared fixed scan Y stays fixed on the instrument'
     )
 
 

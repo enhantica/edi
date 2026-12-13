@@ -466,11 +466,11 @@ ReportSingleCrystal single_crystal_of(const Project& project, std::size_t index,
     if (experiment.computed_current() && calc.size() == reflections.size()) {
         out.calc = calc;
     }
-    // Which reflections the fit uses and why, from the same admission the fit reads; a project crysta cannot take
-    // reports every reflection as used.
+    // Which reflections the recorded fit used and why (the next fit's admission when none is held); a project crysta
+    // cannot take reports every reflection as used.
     std::optional<ReflectionAdmission> admitted;
     try {
-        admitted = reflection_admission(project, index);
+        admitted = fitted_reflection_admission(project, index);
     } catch (const std::exception&) {
         admitted.reset();
     }

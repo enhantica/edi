@@ -37,6 +37,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "edi/constants.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/online_link.hpp"
@@ -469,6 +470,14 @@ crysta::Structure converted_structure(const Structure& s, StructureModes modes, 
                                  built.geom.min_bond_distance_cutoff =
                                      s.geom.min_bond_distance_cutoff.get();
                                  built.geom.bond_distance_inc = s.geom.bond_distance_inc.get();
+                                 {
+                                     std::map<crysta::ElementPair, crysta::GeomBondRule> rules;
+                                     for (const auto& [pair, rule] : s.geom.bond_rules.get()) {
+                                         rules.emplace(pair, crysta::GeomBondRule{rule.min_distance,
+                                                                                  rule.max_distance, rule.enabled});
+                                     }
+                                     built.geom.bond_rules = std::move(rules);
+                                 }
                                  built.atom_site_aniso = detail::to_crysta_atom_site_aniso(s);
                                  detail::to_crysta_magnetic(s, built);
                                  const auto kept_mode = [](const crysta::KeptDeclaration& item) {
@@ -788,7 +797,11 @@ std::string mode_amplitude_refusal(const Project* project, const Project& trial)
         baseline.emplace(*project);
         if (apply_relations(*baseline)) before = &*baseline;
     }
-    BlockTexts trial_texts(trial);
+    // A copy is never calculated, so its save writes no computed column: whether the mode family reopens reads the
+    // structure as written, and the calculated patterns made this save seconds long.
+    // NOLINTNEXTLINE(performance-unnecessary-copy-initialization): the copy drops the calculated patterns
+    const Project uncalculated(trial);
+    BlockTexts trial_texts(uncalculated);
     std::optional<BlockTexts> before_texts;
     for (const auto& structure : trial.structures) {
         const Structure* previous = nullptr;
@@ -5241,7 +5254,6 @@ InstrumentPreset known_calibration(const nexus::Metadata& file, const Instrument
 void to_experiment_axis(const nexus::Layout& layout, const InstrumentPreset& known, BeamModeEnum beam_mode,
                         nexus::Rows& rows) {
     const bool cw = beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
-    const double pi = std::acos(-1.0);
     using nexus::Axis;
     if (layout.kind == (cw ? Axis::TwoTheta : Axis::TimeOfFlight)) return;
     if (layout.kind == Axis::TwoTheta || layout.kind == Axis::TimeOfFlight)
@@ -5258,19 +5270,19 @@ void to_experiment_axis(const nexus::Layout& layout, const InstrumentPreset& kno
                                     "; turning it into time of flight needs the d-to-TOF conversion, which neither "
                                     "the file nor the experiment gives");
     for (double& x : rows.x) {
-        const double q = layout.kind == Axis::Q ? x : 2.0 * pi / x;
+        const double q = layout.kind == Axis::Q ? x : 2.0 * kPi / x;
         if (cw) {
             const double lambda = *known.wavelength;
-            const double sine = q * lambda / (4.0 * pi);
+            const double sine = q * lambda / (4.0 * kPi);
             if (!(sine <= 1.0 && sine > 0.0)) {
                 std::ostringstream text;
                 text << layout.axis << ": " << what << " = " << x << " " << layout.units
                      << " is unreachable at wavelength " << lambda << " Å (past Bragg's 2θ = 180°)";
                 throw std::invalid_argument(text.str());
             }
-            x = 2.0 * std::asin(sine) * 180.0 / pi;
+            x = 2.0 * std::asin(sine) * 180.0 / kPi;
         } else {
-            const double d = layout.kind == Axis::Q ? 2.0 * pi / x : x;
+            const double d = layout.kind == Axis::Q ? 2.0 * kPi / x : x;
             if (!(d > 0.0)) throw std::invalid_argument(layout.axis + ": a d of zero or below has no time of flight");
             x = known.d_to_tof_offset.value_or(0.0) + *known.d_to_tof_linear * d +
                 known.d_to_tof_quadratic.value_or(0.0) * d * d;
@@ -6474,6 +6486,31 @@ std::string scan_rows_directory(const Project& project) {
     return (linked ? project.linked_scan_folder : project.sequential_fit.data_dir) + "/";
 }
 
+namespace {
+// A Windows folder is written natively and joined to its file with '/': either separator ends a folder name.
+constexpr std::string_view kPathSeparators = "/\\";
+
+std::string_view last_folder(std::string_view path) {
+    while (!path.empty() && kPathSeparators.find(path.back()) != std::string_view::npos) path.remove_suffix(1);
+    const std::size_t slash = path.find_last_of(kPathSeparators);
+    return slash == std::string_view::npos ? path : path.substr(slash + 1);
+}
+
+// The name a saved row gives one of the scan's files in `directory` (which ends with '/'), or the cell as it is when
+// it names none. A linked scan's folder is named by the digest of its file list, so a row written while that folder
+// lay elsewhere (another cache, a folder per process, `<digest>.demand` while its files were downloading) names the
+// same file. crysta reads its rows by the same rule (current_scan_cell).
+std::string recorded_scan_name(const std::string& cell, const std::string& directory) {
+    if (cell.starts_with(directory)) return cell.substr(directory.size());
+    const std::size_t slash = cell.find_last_of(kPathSeparators);
+    if (slash == std::string::npos) return cell;
+    std::string_view folder = last_folder(std::string_view(cell).substr(0, slash));
+    if (folder.ends_with(".demand")) folder.remove_suffix(std::string_view(".demand").size());
+    const std::string_view current = last_folder(directory);
+    return folder == current && online::is_digest(current) ? cell.substr(slash + 1) : cell;
+}
+}  // namespace
+
 void check_scan_header(const Project& project, ScanResultIndex& index) {
     const auto refuse = [](const std::string& why) {
         throw std::invalid_argument("analysis/results.csv: " + why);
@@ -6618,12 +6655,8 @@ bool scan_derived_column(const std::string& name) {
 }
 
 std::string scan_row_file(const ScanResultIndex& index, const std::vector<std::string>& cells) {
-    const std::string& path = cells.at(index.file);
-    std::string_view name(path);
-    if (!index.directory.empty() && name.starts_with(index.directory)) {
-        name.remove_prefix(index.directory.size());
-    }
-    return name.find('/') == std::string_view::npos ? std::string(name) : std::string();
+    const std::string name = recorded_scan_name(cells.at(index.file), index.directory);
+    return name.find('/') == std::string::npos ? name : std::string();
 }
 
 std::pair<std::size_t, ScanResultIndex::Row> scan_row_facts(const Project& /*project*/, const ScanPlaces& places,
@@ -6793,11 +6826,7 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
         if (cells.size() != 4) {
             refuse("a line has " + std::to_string(cells.size()) + " cells, not 4");
         }
-        std::string_view name(cells[0]);
-        if (name.starts_with(directory)) {
-            name.remove_prefix(directory.size());
-        }
-        const auto found = places.find(std::string(name));
+        const auto found = places.find(recorded_scan_name(cells[0], directory));
         if (found == places.end()) {
             if (joint) {
                 end = input.tellg();
@@ -6911,7 +6940,8 @@ RecordedBanks recorded_banks(const Project& project, const std::vector<std::stri
 std::string recorded_bank_refusal(const std::vector<std::string>& names,
                                   const std::vector<std::string>& cells,
                                   const std::string& file, bool succeeded) {
-    if (cells[2] != file) {
+    const std::size_t slash = file.rfind('/');
+    if (cells[2] != file && recorded_scan_name(cells[2], file.substr(0, slash + 1)) != file.substr(slash + 1)) {
         return "records file '" + cells[2] + "', which is not that point's file of experiment '" + cells[1] + "'";
     }
     const auto number = [](const std::string& token, double& value) {
@@ -7021,7 +7051,7 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
             if (e >= datasets.point_files[place->second].size()) {
                 refuse(where + " has no file for its experiment");
             }
-            const auto filename = project.sequential_fit.data_dir + "/" + datasets.point_files[place->second][e];
+            const auto filename = scan_rows_directory(project) + datasets.point_files[place->second][e];
             if (const std::string why = recorded_bank_refusal(recorded_header.names.at(cells[1]), cells, filename,
                                                              index.rows[place->second].converged);
                 !why.empty()) {
@@ -7183,9 +7213,9 @@ std::uint64_t scan_row_digest(const std::vector<std::string>& cells) noexcept {
     return hash;
 }
 
-std::vector<std::string> read_scan_row(const Project& project, std::int64_t offset) {
-    std::optional<crysta::PublicationReadLock> reading;
-    lock_results_for_reading(project, reading);
+namespace {
+// read_scan_row's read, the publication lock held by the caller.
+std::vector<std::string> read_scan_row_locked(const Project& project, std::int64_t offset) {
     if (!scan_state_present(scan_results_path(project), "analysis/results.csv")) {
         throw std::invalid_argument("analysis/results.csv is not there; it has no row at byte " +
                                     std::to_string(offset));
@@ -7196,6 +7226,13 @@ std::vector<std::string> read_scan_row(const Project& project, std::int64_t offs
         throw std::invalid_argument("analysis/results.csv has no complete row at byte " + std::to_string(offset));
     }
     return split_scan_row(line);
+}
+}  // namespace
+
+std::vector<std::string> read_scan_row(const Project& project, std::int64_t offset) {
+    std::optional<crysta::PublicationReadLock> reading;
+    lock_results_for_reading(project, reading);
+    return read_scan_row_locked(project, offset);
 }
 
 namespace {
@@ -7453,9 +7490,24 @@ bool point_line_starts(const std::filesystem::path& path, const std::string& poi
 // The rows of `point` in analysis/results_experiments.csv, by experiment key, and the file's header: one row for every
 // experiment of the project, or none. Refuses a malformed, foreign or repeated row, or rows for some experiments only.
 std::map<std::string, std::vector<std::string>> point_experiment_rows(const Project& project, const std::string& point,
-                                                                      std::vector<std::string>& header_out) {
+                                                                      std::vector<std::string>& header_out,
+                                                                      const SeriesPointCheck* accepted = nullptr) {
     std::optional<crysta::PublicationReadLock> reading;
     lock_results_for_reading(project, reading);
+    // The point's results row and its bank rows from one publication: the row the caller's index accepted must still
+    // be the one on disk while the bank rows are read under this lock.
+    if (accepted != nullptr && accepted->offset >= 0) {
+        bool same = false;
+        try {
+            same = scan_row_digest(read_scan_row_locked(project, accepted->offset)) == accepted->digest;
+        } catch (const std::invalid_argument&) {
+            same = false;
+        }
+        if (!same) {
+            throw std::invalid_argument("analysis/results_experiments.csv: point " + point +
+                                        " was published again since its results were read: read them again");
+        }
+    }
     std::map<std::string, std::vector<std::string>> cells_of;
     const std::filesystem::path path = scan_experiments_path(project);
     if (!project.sequential_fit.joint() || !scan_state_present(path, "analysis/results_experiments.csv")) {
@@ -7540,7 +7592,7 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
         refuse("is recorded in results.csv, but the file of its experiments' rows is missing");
     }
     std::vector<std::string> header;
-    const auto rows = point_experiment_rows(project, point, header);
+    const auto rows = point_experiment_rows(project, point, header, &check);
     if (rows.size() != project.experiments.size()) {
         refuse("is recorded in results.csv but has rows for " + std::to_string(rows.size()) + " of its " +
                std::to_string(project.experiments.size()) + " experiments");
@@ -7553,7 +7605,7 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
         if (e >= check.files.size()) {
             refuse("has no file for experiment '" + bank + "'");
         }
-        const auto file = project.sequential_fit.data_dir + "/" + check.files[e];
+        const auto file = scan_rows_directory(project) + check.files[e];
         if (const std::string why = recorded_bank_refusal(names, cells, file, check.succeeded); !why.empty()) {
             refuse("'s row for " + bank + " " + why);
         }
@@ -7595,6 +7647,8 @@ SeriesPointCheck series_point_check(const SeriesBankRule& rule, const ScanDatase
     if (place < index.rows.size() && index.rows[place].offset >= 0) {
         check.recorded = true;
         check.succeeded = index.rows[place].converged;
+        check.offset = index.rows[place].offset;
+        check.digest = index.rows[place].digest;
     }
     return check;
 }
@@ -7912,36 +7966,91 @@ SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& 
     return row;
 }
 
-std::vector<std::string> evolution_experiment_parameters(const Project& project) {
-    std::optional<crysta::PublicationReadLock> reading;
-    lock_results_for_reading(project, reading);
+namespace {
+
+// The experiment columns of a series of joint fits: all of them in `names`, each experiment's in `own` (project order).
+struct ExperimentColumns {
     std::vector<std::string> names;
-    const std::filesystem::path path = scan_experiments_path(project);
-    if (!project.sequential_fit.joint() || !scan_state_present(path, "analysis/results_experiments.csv")) {
-        return names;
+    std::vector<std::vector<std::string>> own;
+};
+
+ExperimentColumns experiment_columns(const Project& project, const ScanResultIndex& index,
+                                     const ScanDatasets& datasets) {
+    ExperimentColumns columns;
+    if (!project.sequential_fit.joint()) {
+        return columns;
     }
-    std::ifstream input(path, std::ios::binary);
-    std::string line;
-    if (!std::getline(input, line)) {
-        return names;
-    }
-    const auto stored = split_scan_row(line);
-    const auto recorded = recorded_banks(project, stored);
+    const std::size_t n = project.experiments.size();
+    std::vector<std::string>& names = columns.names;
     names.emplace_back("fit_result.chi_square");
-    std::set<std::string> seen;
-    for (std::size_t i = RecordedBanks::first_parameter; i < stored.size(); ++i) {
-        if (stored[i].ends_with(".uncertainty")) {
-            continue;
+    columns.own.assign(n, {"fit_result.chi_square"});
+    std::set<std::string> seen{"fit_result.chi_square"};
+    std::vector<std::set<std::string>> seen_own(n, seen);
+    // An experiment lists a column only for a phase its own link enables, as the curve reader draws it.
+    const auto add = [&](std::size_t e, const std::string& name) {
+        if (name.empty() || names_hidden_structure(project, name) ||
+            !bank_enables(project, *project.experiments[e], name)) return;
+        if (seen.insert(name).second) names.push_back(name);
+        if (seen_own[e].insert(name).second) columns.own[e].push_back(name);
+    };
+    // Every free experiment parameter first, from the columns the series will write, so the list is full before
+    // any point is fitted (as evolution_parameters is); an experiment lists only the columns its rows write a value
+    // in, since another experiment's parameter leaves its cell empty and so has no curve there.
+    try {
+        const SeriesBankRule rule(project);
+        const auto owned = rule.owned_columns();
+        for (std::size_t e = 0; e < n && e < owned.size(); ++e) {
+            for (const std::string& name : owned[e]) add(e, name);
         }
-        for (const auto& experiment : project.experiments) {
-            const auto& header = recorded.names.at(datablock_key(experiment->name, "experiment"));
-            const std::string& name = header[i];
-            if (!name.empty() && !names_hidden_structure(project, name) && seen.insert(name).second) {
-                names.push_back(name);
+    } catch (const std::exception&) {
+        // A project the series cannot run yet lists only what is recorded.
+    }
+    // Then what is recorded that is no longer free: each point the curve draws (complete, not refused, in the same
+    // index), through the same checked read of its bank rows, so the list and the curve never disagree.
+    if (!index.error.empty()) return columns;
+    std::optional<SeriesBankRule> rule;
+    try {
+        rule.emplace(project);
+    } catch (const std::exception&) {
+        return columns;
+    }
+    // A refused read (a point published again elsewhere, a damaged row) leaves the planned list, as the curve reader
+    // then draws nothing of the series.
+    std::vector<std::set<std::string>> recorded(n);
+    try {
+        // Point by point as evolution_experiment_series reads them (the places also name each bank's own file).
+        for (std::size_t place = 0; place < index.rows.size() && place < datasets.files.size(); ++place) {
+            if (index.rows[place].offset < 0 || std::isnan(index.rows[place].reduced_chi_square)) continue;
+            const auto cells_of = point_experiment_cells(project, datasets.files[place],
+                                                         series_point_check(*rule, datasets, index, place));
+            for (std::size_t e = 0; e < n; ++e) {
+                const auto found = cells_of.find(datablock_key(project.experiments[e]->name, "experiment"));
+                if (found == cells_of.end()) continue;
+                for (const auto& [name, value] : found->second) {
+                    if (!name.ends_with(".uncertainty") && std::isfinite(value)) recorded[e].insert(name);
+                }
             }
         }
+    } catch (const std::exception&) {
+        return columns;
     }
-    return names;
+    for (std::size_t e = 0; e < n; ++e) {
+        for (const std::string& name : recorded[e]) add(e, name);
+    }
+    return columns;
+}
+
+}  // namespace
+
+std::vector<std::string> evolution_experiment_parameters(const Project& project, const ScanResultIndex& index,
+                                                         const ScanDatasets& datasets) {
+    return experiment_columns(project, index, datasets).names;
+}
+
+std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project,
+                                                                           const ScanResultIndex& index,
+                                                                           const ScanDatasets& datasets) {
+    return experiment_columns(project, index, datasets).own;
 }
 
 void evolution_experiment_series(const Project& project, const ScanPlaces& places, const ScanResultIndex& index,
@@ -8250,9 +8359,9 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     project.linked_scan_folder = view.path;
     project.linked_scan_folder_hold = view.lease;
     project.linked_scan_demand = demand;
-    const std::string chosen = project.sequential_fit.template_file;
+    const std::string chosen = linked_template_file(project);
     try {
-        if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked)) {
+        if (!chosen.empty()) {
             if (demand) {
                 // The checked list is the scan. The template's file is asked for by what shows or fits it, so a slow
                 // or unreadable one holds up none of the other files; one already here is read now.
@@ -8260,14 +8369,14 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
                     throw std::invalid_argument("'" + chosen + "' is not one of the linked scan's files");
                 if (demand->local(chosen)) {
                     try {
-                        set_scan_template_file(project, chosen);
+                        read_linked_template(project);
                     } catch (const std::exception&) {
                         // Left without data: the app reports why when it reads the file itself.
                     }
                 }
                 return view.path;
             }
-            set_scan_template_file(project, chosen);
+            read_linked_template(project);
         }
     } catch (...) {
         project.linked_scan_folder = before;
@@ -8331,6 +8440,28 @@ void set_scan_template_file(Project& project, const std::string& file) {
     project.experiment().data = std::move(data);
     project.experiment().calculation_only = false;
     project.sequential_fit.template_file = file;
+}
+
+std::string linked_template_file(const Project& project) {
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    if (linked == nullptr || holds_measured_data(*linked)) return {};
+    return project.experiments.size() == 1 ? project.sequential_fit.template_file : linked->data_file;
+}
+
+void read_linked_template(Project& project) {
+    const std::string file = linked_template_file(project);
+    if (file.empty()) return;
+    if (project.experiments.size() == 1) return set_scan_template_file(project, file);
+    if (!plain_file_name(file)) throw std::invalid_argument("_data_source.file_name '" + file + "' is not a file name");
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    for (const auto& experiment : project.experiments) {
+        if (experiment.get() != linked) continue;
+        PdDataBase data = read_scan_dataset(scan_runtime_config(project).data_dir, file, experiment->effective_beam_mode(),
+                                            experiment_calibration(*experiment));
+        refuse_ikeda_carpenter_grid(*experiment, data, file);
+        experiment->data = std::move(data);
+        experiment->calculation_only = false;
+    }
 }
 
 std::string scan_results_column(const std::string& unique_name) {
@@ -8907,6 +9038,72 @@ void remember_saved_scan_names(Project& model) {
     }
 }
 
+void replace_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
+                           const std::vector<std::string>& based_on,
+                           const std::function<std::string(std::size_t, const std::string&)>& rebase,
+                           const std::function<void()>& check) {
+    crysta::output::replace_files(root, files, based_on, rebase, check);
+}
+
+std::shared_ptr<void> lock_project(const std::string& root) {
+    return std::make_shared<crysta::output::ProjectLock>(std::filesystem::path(root));
+}
+
+std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots) {
+    std::vector<std::string> keys;
+    std::vector<std::filesystem::path> ordered;
+    for (const std::string& root : roots) {
+        if (root.empty()) continue;
+        const std::string key = crysta::output::ProjectLock::key(root);
+        if (std::find(keys.begin(), keys.end(), key) != keys.end()) continue;
+        keys.push_back(key);
+        ordered.emplace_back(root);
+    }
+    std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {
+        return crysta::output::ProjectLock::key(a) < crysta::output::ProjectLock::key(b);
+    });
+    auto held = std::make_shared<std::vector<std::unique_ptr<crysta::output::ProjectLock>>>();
+    held->reserve(ordered.size());
+    for (const auto& root : ordered) held->push_back(std::make_unique<crysta::output::ProjectLock>(root));
+    return held;
+}
+
+void publish_folder(const std::string& staged, const std::string& root,
+                    const std::function<void(const std::string&)>& check_previous) {
+    crysta::output::FolderSwap swap{std::filesystem::path(root)};
+    swap.adopt(std::filesystem::path(staged));
+    swap.publish([&check_previous](const std::filesystem::path& previous) {
+        if (check_previous) check_previous(previous.string());
+    });
+}
+
+void change_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
+                          const std::vector<std::string>& removed) {
+    crysta::output::change_files(root, files, removed);
+}
+
+std::shared_ptr<void> set_project_aside(const std::string& root) {
+    auto swap = std::make_shared<crysta::output::FolderSwap>(std::filesystem::path(root));
+    swap->set_aside();
+    return swap;
+}
+
+void finish_project_aside(const std::shared_ptr<void>& aside) {
+    if (aside) static_cast<crysta::output::FolderSwap*>(aside.get())->finish();
+}
+
+void recover_project_writes(const std::string& root) {
+    crysta::output::recover_project_writes(std::filesystem::path(root));
+}
+
+void settle_project(const std::string& root) {
+    const std::filesystem::path folder(root);
+    const crysta::output::ProjectLock lock{folder};
+    crysta::output::recover_project_writes(folder);
+    std::error_code error;
+    if (std::filesystem::is_directory(folder / "analysis", error)) crysta::recover_publication(folder / "analysis");
+}
+
 bool write_staged_scan_file(const Project& model, const std::filesystem::path& path,
                             const std::string& text, SavedScanFile kind) {
     const auto& saved = model.link()->saved_scan_names;
@@ -8915,6 +9112,14 @@ bool write_staged_scan_file(const Project& model, const std::filesystem::path& p
             path, crysta::canonical_saved_scan_csv(*saved->native, kind == SavedScanFile::BankResults, text));
     }
     return crysta::output::write_temporary_file(path, text);
+}
+
+std::string scan_file_text(const Project& model, const std::string& text, SavedScanFile kind) {
+    const auto& saved = model.link()->saved_scan_names;
+    if (saved && kind != SavedScanFile::Other) {
+        return crysta::canonical_saved_scan_csv(*saved->native, kind == SavedScanFile::BankResults, text);
+    }
+    return text;
 }
 
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
@@ -9181,6 +9386,10 @@ std::array<std::pair<std::string, std::string>, 2> legacy_tch_terms() {
         out[i] = {crysta::kLegacyTchTerms[i].first, crysta::kIsotropicBroadening[crysta::kLegacyTchTerms[i].second]};
     }
     return out;
+}
+
+bool moves_legacy_tch_widths(std::string_view stated_width_model) {
+    return crysta::microstructure::moves_legacy_tch_widths(stated_width_model);
 }
 
 std::optional<std::string> legacy_isotropic_conflict(const std::function<bool(const std::string&)>& in_loop) {
@@ -9668,6 +9877,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     built.gauss_law = e.peak.gauss_law;
     built.lorentz_law = e.peak.lorentz_law;
     built.resolution_kind = e.peak.resolution_kind;
+    built.width_model = e.peak.width_model;
     built.tof_calibration_law = e.instrument.calib_d_to_tof_law;
     // ADR-0129: the crossover items and the corrections, by their dictionary tags in crysta's order. A correction
     // category crosses as its family's whole list (an item the model never engaged is 0 and fixed) when it holds
@@ -9851,6 +10061,8 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
                                param(link->scale, crysta::SCALE, "scale"), link->enabled.get());
         }
         links.back().fixed_peak_profile = parse_fixed_peak_profile(link->fixed_peak_profile.get());
+        links.back().magnetic_d_min_mode = link->magnetic_d_min_mode.value();
+        links.back().magnetic_d_min = link->magnetic_d_min.get();
         // A time-of-flight phase's Sabine extinction crosses with its link.
         links.back().extinction.set_free(false);
         links.back().extinction.set_value(0.0);
@@ -10251,6 +10463,7 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
             omitted.back().id = row->id.value();
         }
         built.excluded_reflections = omitted;
+        built.admission = e.admission;
     }
     // A linked reflection file crosses as a powder's linked file does, so a save writes the link, not the rows.
     built.data_file = e.data_file;
@@ -10601,6 +10814,47 @@ double default_bond_distance_inc() {
     return crysta::Geom::kDefaultBondDistanceInc;
 }
 
+ElementPair element_pair(std::string a, std::string b) {
+    return crysta::element_pair(std::move(a), std::move(b));
+}
+std::string bond_element(const std::string& type_symbol) {
+    return crysta::bond_element(type_symbol);
+}
+std::string bond_rule_refusal(const ElementPair& pair, const BondRule& rule) {
+    return crysta::geom_bond_rule_refusal(pair, {rule.min_distance, rule.max_distance, rule.enabled});
+}
+std::pair<double, double> automatic_bond_range(const Geom& geom, const ElementPair& pair) {
+    return crysta::automatic_bond_range(geom.min_bond_distance_cutoff->value_or(default_min_bond_distance_cutoff()),
+                                        geom.bond_distance_inc->value_or(default_bond_distance_inc()), pair.first,
+                                        pair.second);
+}
+std::vector<ElementPair> structure_element_pairs(const Structure& structure) {
+    std::vector<std::string> types;
+    for (const auto& site : structure.atom_sites) {
+        types.push_back(site->type_symbol.value());
+    }
+    return crysta::element_pairs(types);
+}
+std::vector<BondPairRow> bond_pair_rows(const Structure& structure) {
+    std::vector<BondPairRow> rows;
+    std::set<ElementPair> listed;
+    const auto add = [&](const ElementPair& pair) {
+        BondPairRow row;
+        row.pair = pair;
+        std::tie(row.automatic_min, row.automatic_max) = automatic_bond_range(structure.geom, pair);
+        const auto declared = structure.geom.bond_rules->find(pair);
+        row.overridden = declared != structure.geom.bond_rules->end();
+        row.rule = row.overridden ? declared->second : BondRule{row.automatic_min, row.automatic_max, true};
+        rows.push_back(row);
+        listed.insert(pair);
+    };
+    for (const ElementPair& pair : structure_element_pairs(structure)) add(pair);
+    for (const auto& [pair, rule] : structure.geom.bond_rules.get()) {
+        if (!listed.contains(pair)) add(pair);
+    }
+    return rows;
+}
+
 // crysta reads the method token: it is never compared as text here.
 std::string calc_method_token(const Structure& structure) {
     return crysta::calc_method_token(crysta::calc_method_of(structure.calc_method.value()));
@@ -10879,6 +11133,197 @@ RelationProject relation_project(const Project& model, const SetAside& aside = {
 
 }  // namespace
 
+namespace {
+
+// The structure `link` names in the project that holds it, or null.
+const Structure* linked_structure_of(const LinkedStructure& link) {
+    const detail::Membership* membership = link.row.record();
+    const detail::KeyedBase* owner = membership != nullptr ? membership->owner : nullptr;
+    const Project* model = owner != nullptr ? owner->host() : nullptr;
+    if (model == nullptr) {
+        return nullptr;
+    }
+    for (const auto& structure : model->structures) {
+        if (structure->name.value() == link.structure_id.value() ||
+            (link.structure_id.value().empty() && model->structures.size() == 1)) {
+            return structure.get();
+        }
+    }
+    return nullptr;
+}
+
+// The reflections each experiment's fit admits: the engine's admission as the fit starts.
+using Admissions = std::vector<std::shared_ptr<const crysta::SingleCrystalReduction>>;
+
+// The reflections the single-crystal residual just admitted on the engine, one entry per experiment.
+Admissions residual_admissions(const crysta::Project& engine) {
+    Admissions admitted;
+    for (const auto& experiment : engine.experiments) admitted.push_back(experiment.admission.get());
+    return admitted;
+}
+
+// The fit's record counts the reflections the fit admitted, at whatever cell the fit ended on.
+void admit_for_record(crysta::Project& engine, const Admissions& admitted) {
+    for (std::size_t i = 0; i < engine.experiments.size() && i < admitted.size(); ++i)
+        engine.experiments[i].admission = admitted[i];
+}
+
+// After the record is written: each experiment keeps its fit's population with its share of the record.
+void keep_admission(Project& project, const crysta::Project& engine, const Admissions& admitted) {
+    for (const auto& experiment : project.experiments) {
+        for (std::size_t i = 0; i < engine.experiments.size() && i < admitted.size(); ++i) {
+            if (engine.experiments[i].name == experiment->name.value()) experiment->admission = admitted[i];
+        }
+    }
+}
+
+}  // namespace
+
+bool links_magnetic_structure(const LinkedStructure& link) {
+    const Structure* structure = linked_structure_of(link);
+    return structure != nullptr && structure->atom_site_moment.size() != 0;
+}
+
+namespace {
+// The experiment holding `link`, or null when no project holds it.
+const ExperimentBase* experiment_of(const LinkedStructure& link) {
+    const detail::Membership* membership = link.row.record();
+    const detail::KeyedBase* owner = membership != nullptr ? membership->owner : nullptr;
+    const Project* model = owner != nullptr ? owner->host() : nullptr;
+    if (model == nullptr) {
+        return nullptr;
+    }
+    for (const auto& item : model->experiments) {
+        if (static_cast<const detail::KeyedBase*>(&item->linked_structures) == owner) {
+            return item.get();
+        }
+    }
+    return nullptr;
+}
+
+bool single_crystal(const ExperimentBase& experiment) {
+    return experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER;
+}
+}  // namespace
+
+std::optional<std::string> magnetic_d_limit_refusal(const LinkedStructure& link) {
+    const ExperimentBase* experiment = experiment_of(link);
+    if (experiment != nullptr && single_crystal(*experiment)) {
+        return "the magnetic d limit applies to powder patterns, not to a single crystal";
+    }
+    return std::nullopt;
+}
+
+bool takes_magnetic_d_limit(const LinkedStructure& link) {
+    const ExperimentBase* experiment = experiment_of(link);
+    return experiment != nullptr && !single_crystal(*experiment) && links_magnetic_structure(link);
+}
+
+namespace {
+// A d crysta reads from `link`'s structure and measured powder pattern; absent without them.
+template <typename Read>
+std::optional<double> measured_range_d(const LinkedStructure& link, Read read) {
+    const ExperimentBase* experiment = experiment_of(link);
+    if (experiment == nullptr || single_crystal(*experiment) || !experiment->data || !links_magnetic_structure(link)) {
+        return std::nullopt;
+    }
+    try {
+        crysta::BraggPdExperiment converted = detail::to_crysta_experiment(*experiment, false);
+        converted.data = crysta::PdDataBase(experiment->data->axis(), experiment->data->intensity_meas.get(),
+                                            experiment->data->intensity_meas_su.get());
+        return read(to_crysta_structure(*linked_structure_of(link)), converted);
+    } catch (const std::exception&) {  // an experiment crysta refuses has no range
+        return std::nullopt;
+    }
+}
+}  // namespace
+
+std::optional<double> smallest_measured_d(const LinkedStructure& link) {
+    // crysta's own generator span: a manual d there keeps every reflection the pattern paints.
+    return measured_range_d(link, [](const crysta::Structure& structure, const crysta::BraggPdExperiment& experiment) {
+        return crysta::smallest_measured_d(structure, experiment);
+    });
+}
+
+std::optional<double> measured_d_min(const LinkedStructure& link) {
+    return measured_range_d(link, [](const crysta::Structure& structure, const crysta::BraggPdExperiment& experiment) {
+        return crysta::measured_d_min(structure, experiment);
+    });
+}
+
+std::optional<MagneticReflectionCount> magnetic_reflection_count(const LinkedStructure& link) {
+    const ExperimentBase* experiment = experiment_of(link);
+    if (experiment == nullptr || single_crystal(*experiment) || !experiment->data || !links_magnetic_structure(link)) {
+        return std::nullopt;
+    }
+    try {
+        crysta::BraggPdExperiment converted = detail::to_crysta_experiment(*experiment, false);
+        converted.data = crysta::PdDataBase(experiment->data->axis(), experiment->data->intensity_meas.get(),
+                                            experiment->data->intensity_meas_su.get());
+        const std::optional<crysta::MagneticReflectionCount> count =
+            crysta::magnetic_reflection_count(to_crysta_structure(*linked_structure_of(link)), converted);
+        if (!count) {
+            return std::nullopt;
+        }
+        return MagneticReflectionCount{count->kept, count->all};
+    } catch (const std::exception&) {  // an experiment crysta refuses has no count
+        return std::nullopt;
+    }
+}
+
+std::optional<double> manual_start_d(const LinkedStructure& link) {
+    if (const std::optional<double> derived = derived_magnetic_d_min(link)) {
+        return derived;
+    }
+    return smallest_measured_d(link);
+}
+
+std::optional<double> magnetic_d_min_in_use(const LinkedStructure& link) {
+    // A single crystal lists its measured reflections: no limit applies.
+    if (const ExperimentBase* experiment = experiment_of(link); experiment != nullptr && single_crystal(*experiment)) {
+        return std::nullopt;
+    }
+    // A typed d is the link's own, so it reads also when the link is no longer held by its project.
+    if (link.magnetic_d_min_mode.value() == "manual") {
+        return link.magnetic_d_min.get();
+    }
+    if (link.magnetic_d_min_mode.value() == "full") {
+        return std::nullopt;  // every reflection
+    }
+    return derived_magnetic_d_min(link);
+}
+
+std::optional<double> derived_magnetic_d_min(const LinkedStructure& link) {
+    if (!links_magnetic_structure(link)) {
+        return std::nullopt;
+    }
+    try {
+        const double d = crysta::automatic_magnetic_d_min(to_crysta_structure(*linked_structure_of(link)));
+        return d > 0.0 ? std::optional<double>(d) : std::nullopt;
+    } catch (const std::exception&) {  // a structure crysta refuses derives nothing
+        return std::nullopt;
+    }
+}
+
+// The model's relations as crysta's project with the correlations between scales the last fit stored, by the unique
+// names crysta resolves.
+namespace {
+RelationProject fraction_project(const Project& model) {
+    RelationProject converted = relation_project(model);
+    std::vector<crysta::FitParameterCorrelation> rows;
+    for (const auto& row : model.fit_result.correlations) {
+        crysta::FitParameterCorrelation& copy = rows.emplace_back();
+        copy.id = row->id.value();
+        copy.parameter_unique_name_i = row->parameter_unique_name_i.value();
+        copy.parameter_unique_name_j = row->parameter_unique_name_j.value();
+        copy.correlation = row->correlation.get();
+        copy.file_path = row->file_path.value();
+    }
+    converted.project->fit_result.correlations.assign(rows);
+    return converted;
+}
+}  // namespace
+
 std::optional<WeightFraction> weight_fraction(const LinkedStructure& link) {
     const detail::Membership* membership = link.row.record();
     const detail::KeyedBase* owner = membership != nullptr ? membership->owner : nullptr;
@@ -10898,24 +11343,33 @@ std::optional<WeightFraction> weight_fraction(const LinkedStructure& link) {
     if (!found) {
         return std::nullopt;
     }
-    RelationProject converted = relation_project(*model);
-    // The correlations between scales the last fit stored, by the unique names crysta resolves.
-    std::vector<crysta::FitParameterCorrelation> rows;
-    for (const auto& row : model->fit_result.correlations) {
-        crysta::FitParameterCorrelation& copy = rows.emplace_back();
-        copy.id = row->id.value();
-        copy.parameter_unique_name_i = row->parameter_unique_name_i.value();
-        copy.parameter_unique_name_j = row->parameter_unique_name_j.value();
-        copy.correlation = row->correlation.get();
-        copy.file_path = row->file_path.value();
-    }
-    converted.project->fit_result.correlations.assign(rows);
+    RelationProject converted = fraction_project(*model);
     const std::optional<crysta::WeightFraction> fraction = crysta::weight_fraction(
         *converted.project, converted.project->experiments[index], link.structure_id.value());
     if (!fraction) {
         return std::nullopt;
     }
     return WeightFraction{fraction->value, fraction->uncertainty};
+}
+
+std::vector<std::optional<WeightFraction>> weight_fractions(const Project& model, std::size_t experiment) {
+    if (experiment >= model.experiments.size()) throw std::invalid_argument("the project has no such experiment");
+    const auto& links = model.experiments[experiment]->linked_structures;
+    std::vector<std::optional<WeightFraction>> out(links.size());
+    RelationProject converted = fraction_project(model);
+    crysta::Project& project = *converted.project;
+    // The seeds' covariance once for every link, not once per link.
+    std::optional<crysta::SeedCovariance> sigma;
+    for (std::size_t i = 0; i < links.size(); ++i) {
+        try {
+            if (!sigma) sigma = crysta::seed_covariance(project);
+            const std::optional<crysta::WeightFraction> fraction = crysta::weight_fraction(
+                project, project.experiments[experiment], links[i]->structure_id.value(), *sigma);
+            if (fraction) out[i] = WeightFraction{fraction->value, fraction->uncertainty};
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — that link shows no fraction
+        }
+    }
+    return out;
 }
 
 namespace {
@@ -11856,6 +12310,10 @@ std::string check_excluded_region_axis(const ExperimentBase& experiment, const s
     return crysta::read_region_axis(axis);
 }
 
+namespace {
+ReflectionAdmission admission_of(const crysta::SingleCrystalReduction& reduced);
+}  // namespace
+
 std::optional<ReflectionAdmission> reflection_admission(const Project& project, std::size_t experiment) {
     if (experiment >= project.experiments.size()) {
         return std::nullopt;
@@ -11867,7 +12325,22 @@ std::optional<ReflectionAdmission> reflection_admission(const Project& project, 
     const BuiltExperiments banks = calculation_banks(project.experiments);
     crysta::Project engine(to_crysta_structures(project), experiment_list(banks));
     engine.refine_ls_threshold_sigma = project.refine_ls_threshold_sigma;
-    const crysta::SingleCrystalReduction reduced = crysta::reduce_reflections(engine, experiment);
+    return admission_of(crysta::reduce_reflections(engine, experiment));
+}
+
+std::optional<ReflectionAdmission> fitted_reflection_admission(const Project& project, std::size_t experiment) {
+    if (experiment < project.experiments.size()) {
+        const ExperimentBase& held = *project.experiments[experiment];
+        if (held.admission != nullptr && held.reflections.has_value() &&
+            held.admission->status.size() == held.reflections->index_h.get().size()) {
+            return admission_of(*held.admission);
+        }
+    }
+    return reflection_admission(project, experiment);
+}
+
+namespace {
+ReflectionAdmission admission_of(const crysta::SingleCrystalReduction& reduced) {
     ReflectionAdmission out;
     out.status.reserve(reduced.status.size());
     for (const crysta::ReflectionStatus status : reduced.status) {
@@ -11889,6 +12362,7 @@ std::optional<ReflectionAdmission> reflection_admission(const Project& project, 
     out.absent_mean_i_over_sigma = reduced.absent_mean_i_over_sigma;
     return out;
 }
+}  // namespace
 
 std::array<int, 3> reflection_class(const Project& project, std::size_t experiment, const std::array<int, 3>& hkl) {
     if (experiment >= project.experiments.size()) {
@@ -13888,6 +14362,23 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
 // The R factors of the fit that ran on `fitted` (its engine project, at the fitted values), over the measured
 // patterns the fit read, one per bank: the caller's, which need not be the model's embedded data. A deque, because
 // crysta's data node can't be moved and a vector may relocate its elements.
+// The project a fit's trial publication calculated (publish_fit_transaction), when its banks hold the patterns the fit
+// read, point for point, and each has its calculation: null otherwise.
+const crysta::Project* published_calculation(const std::deque<crysta::PdDataBase>& measured) {
+    if (kept_engine == nullptr || !kept_engine->engine) return nullptr;
+    const crysta::Project& engine = *kept_engine->engine;
+    if (engine.experiments.size() != measured.size()) return nullptr;
+    for (std::size_t bank = 0; bank < measured.size(); ++bank) {
+        const crysta::BraggPdExperiment& experiment = engine.experiments[bank];
+        if (!experiment.data.has_value() || !experiment.computed().present()) return nullptr;
+        if (experiment.data->grid.values() != measured[bank].grid.values() ||
+            experiment.data->intensity.values() != measured[bank].intensity.values() ||
+            experiment.data->sigma.values() != measured[bank].sigma.values())
+            return nullptr;
+    }
+    return &engine;
+}
+
 crysta::FitQuality fitted_quality(crysta::Project& fitted, const std::deque<crysta::PdDataBase>& measured,
                                   std::size_t n_free) {
     for (std::size_t bank = 0; bank < fitted.experiments.size() && bank < measured.size(); ++bank) {
@@ -14007,8 +14498,49 @@ std::optional<double> factor_over(std::size_t points, double value) {
 // each phase's), from what the fit returned — the same numbers the reports print — with the R factors and the
 // parameter correlations crysta computed. The status label is crysta's machine-record spelling; the profile function
 // is the peak type the experiments share (left out when they differ), the background edi's only one.
+// The fit's pooled Rwp and chi-square on the calculation it publishes (`quality`): crysta's pooled factors, each
+// bank's sums weighted as the fit weighted it (crysta PhaseSumResidual), so a bank that matches exactly still counts
+// its observed intensity. Empty when the calculation holds no pattern of the project (a single crystal), so the fit's
+// own figures stay.
+struct PublishedAgreement {
+    double rwp = 0.0;
+    double chi_square = 0.0;
+    std::size_t n_points = 0;
+};
+std::optional<PublishedAgreement> published_agreement(const Project& project, const crysta::FitQuality& quality) {
+    std::size_t banks = 0;
+    for (const crysta::ProfileFactors& bank : quality.experiments) {
+        for (const auto& experiment : project.experiments) {
+            // A single crystal's fit counts only the reflections it selects (threshold sigma), so its own
+            // figures stay.
+            if (experiment->name == bank.experiment && experiment->reflections) return std::nullopt;
+            if (experiment->name == bank.experiment && bank.n_points > 0) ++banks;
+        }
+    }
+    if (banks == 0 || banks != quality.experiments.size()) return std::nullopt;
+    return PublishedAgreement{quality.pooled.rwp, quality.pooled.chi_square, quality.pooled.n_points};
+}
+
 void record_fit_result(Project& project, FitResultBase& outcome, std::size_t considered,
                        const std::vector<FitParameterCorrelation>& correlations, const crysta::FitQuality& quality) {
+    // The fit's Rwp and chi-square describe the calculation it publishes, the one the user sees; the
+    // fit's result takes them too, so its status, the command line and Python report the same.
+    if (const std::optional<PublishedAgreement> agreement = published_agreement(project, quality)) {
+        const std::size_t free = outcome.n_free > 0 ? outcome.n_free : fitted_columns(outcome);
+        const double dof = detail::reduced_chi_square_dof(agreement->n_points, free);
+        outcome.rwp = agreement->rwp;
+        outcome.reduced_chi_square = dof > 0.0 ? agreement->chi_square / dof : 0.0;
+        outcome.n_points_fitted = agreement->n_points;
+        for (BankMetric& bank : outcome.banks) {
+            for (const crysta::ProfileFactors& factors : quality.experiments) {
+                if (factors.experiment == bank.name) {
+                    bank.n_points = factors.n_points;
+                    bank.rwp = factors.rwp;
+                    bank.chi_square = factors.chi_square;
+                }
+            }
+        }
+    }
     FitResultRecord record;
     record.result_kind = "deterministic";
     record.success = outcome.status == FitStatus::DONE;
@@ -14279,6 +14811,11 @@ void write_engine_fit_record(const Project& model, crysta::Project& engine, cons
     engine.path = root;
     engine.fitting_mode = model.fitting_mode.empty() ? std::string("single") : model.fitting_mode;
     engine.minimizer_max_iterations = model.minimizer_max_iterations;
+    if (detail::FitRecordLater::active()) {
+        auto kept = std::make_shared<std::pair<crysta::Project, crysta::FitResultBase>>(std::move(engine), result);
+        detail::FitRecordLater::keep([kept] { crysta::write_fit_record(kept->first, kept->second); });
+        return;
+    }
     crysta::write_fit_record(engine, result);
 }
 }  // namespace
@@ -14325,6 +14862,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
+        Admissions admitted;  // what the single-crystal residual admits, read once it is built
         // The atom-site rule on exactly this fit's participants: the selected bank's enabled phases.
         detail::require_populated_participants(project, "edi fit");
         if (!single_crystal) {
@@ -14524,15 +15062,24 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             };
             std::optional<crysta::Project> calculated;  // the fitted project with its patterns, for the record
             const auto measure = [&] {
+                const std::deque<crysta::PdDataBase> fitted_patterns =
+                    single_crystal ? std::deque<crysta::PdDataBase>{}
+                                   : std::deque<crysta::PdDataBase>{crysta::PdDataBase(grid, observed, sigma)};
+                // The quality describes the pattern the fit publishes (published_calculation), else a recalculation.
+                if (const crysta::Project* published = published_calculation(fitted_patterns)) {
+                    calculated.emplace(*published);
+                    admit_for_record(*calculated, admitted);
+                    return std::make_pair(crysta_correlations(project, result),
+                                          crysta::fit_quality(*calculated, fitted_columns(outcome)));
+                }
                 crysta::Project& engine_copy = calculated.emplace(project);  // `project` stays as the trial left it
+                admit_for_record(engine_copy, admitted);
                 return std::make_pair(crysta_correlations(project, result),
-                                      fitted_quality(engine_copy,
-                                                     single_crystal ? std::deque<crysta::PdDataBase>{}
-                                                                    : std::deque<crysta::PdDataBase>{crysta::PdDataBase(grid, observed, sigma)},
-                                                     fitted_columns(outcome)));
+                                      fitted_quality(engine_copy, fitted_patterns, fitted_columns(outcome)));
             };
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
+            keep_admission(*this, *calculated, admitted);
             name_undefined_su(*this, project);
             write_engine_fit_record(*this, calculated.value(), result);
             return outcome;
@@ -14540,6 +15087,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         if (single_crystal) {
             project.refine_ls_threshold_sigma = refine_ls_threshold_sigma;  // the fit's cutoff (edi ADR-0050)
             crysta::SingleCrystalResidual provider(project, std::move(free));
+            admitted = residual_admissions(project);
             return finish(provider);
         }
         if (phases) {
@@ -14899,6 +15447,10 @@ SeriesBankRule::SeriesBankRule(const Project& project) {
 const std::vector<std::string>& SeriesBankRule::header() const {
     static const std::vector<std::string> none;
     return rule_ ? rule_->rule.header() : none;
+}
+
+std::vector<std::vector<std::string>> SeriesBankRule::owned_columns() const {
+    return rule_ ? rule_->rule.owned_columns() : std::vector<std::vector<std::string>>{};
 }
 
 std::vector<std::vector<std::string>> SeriesBankRule::recorded_columns(
@@ -15505,6 +16057,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
+        Admissions admitted;  // what the single-crystal residual admits, read once it is built
         append_shared_ties(*this, project);  // ADR-0116: shared across the experiments, for this fit only
         // The atom-site rule on exactly this fit's participants: every bank's enabled phases.
         detail::require_populated_participants(project, "edi fit_joint");
@@ -15704,12 +16257,22 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             };
             std::optional<crysta::Project> calculated;  // the fitted project with its patterns, for the record
             const auto measure = [&] {
+                // The quality describes the pattern the fit publishes: the trial's calculation at the published
+                // values, when it holds every pattern the fit read. Otherwise the fitted project is calculated again.
+                if (const crysta::Project* published = published_calculation(fitted_patterns)) {
+                    calculated.emplace(*published);
+                    admit_for_record(*calculated, admitted);
+                    return std::make_pair(crysta_correlations(project, result),
+                                          crysta::fit_quality(*calculated, fitted_columns(outcome)));
+                }
                 crysta::Project& engine_copy = calculated.emplace(project);  // `project` stays as the trial left it
+                admit_for_record(engine_copy, admitted);
                 return std::make_pair(crysta_correlations(project, result),
                                       fitted_quality(engine_copy, fitted_patterns, fitted_columns(outcome)));
             };
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
+            keep_admission(*this, *calculated, admitted);
             name_undefined_su(*this, project);
             write_engine_fit_record(*this, calculated.value(), result);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
@@ -15722,6 +16285,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             project.refine_ls_threshold_sigma = refine_ls_threshold_sigma;  // the fit's cutoff (edi ADR-0050)
             std::vector<crysta::FreeParameter> free = crysta::free_from_model(project);
             crysta::SingleCrystalResidual provider(project, std::move(free));
+            admitted = residual_admissions(project);
             return finish(provider);
         }
         if (phases) {
@@ -17234,7 +17798,7 @@ crysta::OrderChoice order_choice(const std::vector<std::vector<crysta::IsotropyE
     if (chosen_order_only) out.admits = "listed";
     return out;
 }
-void check_magnetic_add_stop(std::stop_token stop) {
+void check_magnetic_add_stop(const crysta::SearchStop& stop) {
     if (stop.stop_requested()) throw std::invalid_argument("magnetic candidate preparation cancelled");
 }
 }  // namespace
@@ -17242,7 +17806,7 @@ void check_magnetic_add_stop(std::stop_token stop) {
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent_index, const MagneticCandidateGraph& candidates,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only,
-    const std::vector<std::size_t>& primary_choices, std::stop_token stop,
+    const std::vector<std::size_t>& primary_choices, const crysta::SearchStop& stop,
     const std::function<void(std::size_t)>& progress, MagneticParameters parameters) {
     check_magnetic_add_stop(stop);
     const bool modes = parameters == MagneticParameters::SymmetryModes;
@@ -17736,7 +18300,7 @@ std::vector<MagneticPeak> magnetic_unexplained_peaks(const Project& project, std
 
 std::vector<std::string> magnetic_candidates_without_intensity(const Project& project,
                                                                const PreparedMagneticCandidates& prepared,
-                                                               std::stop_token stop) {
+                                                               const crysta::SearchStop& stop) {
     check_magnetic_add_stop(stop);
     const std::vector<std::shared_ptr<const Structure>> children = prepared.children();
     std::vector<std::size_t> experiments;
@@ -17984,10 +18548,10 @@ MagneticPeak magnetic_peak_near(const Project& project, std::size_t experiment, 
 
 std::vector<MagneticKRow> magnetic_k_search(
     const Project& project, std::size_t experiment, std::size_t parent,
-    const std::vector<MagneticPeak>& peaks, bool multi, std::stop_token stop,
+    const std::vector<MagneticPeak>& peaks, bool multi, crysta::SearchStop stop,
     const std::function<void(MagneticKProgress)>& progress, std::size_t multi_display_limit) {
     crysta::PropagationSearchControl control{
-        .stop = stop,
+        .stop = std::move(stop),
         .progress =
             [&progress](const crysta::PropagationSearchProgress& update) {
                 if (progress) progress({update.considered, update.members, update.sets});

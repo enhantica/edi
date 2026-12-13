@@ -32,10 +32,10 @@ EaElements.ParamTextField {
     readonly property bool outsideRange: item !== null && item.outsideRange
     readonly property string warningText: refusal !== "" ? refusal : outsideRange ? qsTr("Outside its range, %1 to %2").arg(item.minimum).arg(item.maximum) : item !== null ? item.domainWarning : ""
 
-    // A free value is in the status bar's green, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
+    // A free value is in the fitted text role, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
     // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
     // ADR-0116; the owner, 2026-12-08).
-    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+    color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
 
     // The badge after a constrained or shared value: a glyph after the idle text, before the units (ValueBadge).
     readonly property ValueBadge valueBadge: ValueBadge {
@@ -127,6 +127,8 @@ EaElements.ParamTextField {
     // 2026-11-22, "a click on a parameter cell opens the full parameter popup, in every table"; 2026-11-23 for field
     // rows). The popup's own editor sets this false.
     property bool opensPopup: true
+    // While a fit runs the field reads only, as a parameter cell does (the owner, 2026-12-11).
+    readonly property bool fitRunning: Session.project !== null && Session.project.fit !== null && Session.project.fit.running
     activeFocusOnPress: !opensPopup
     // Loaded by its file, not its type: the cell's popup edits in a ParameterField, and naming each other's types
     // is a cycle the engine refuses.
@@ -212,6 +214,10 @@ EaElements.ParamTextField {
     // Return's second signal and cannot acquire a successor draft.
     onEditingFinished: commit()
     function commit() {
+        if (field.fitRunning) {
+            resetEditorText();
+            return;
+        }
         ApplicationInfo.editorCommit(ApplicationInfo.ParameterFieldEditor);
     }
 }

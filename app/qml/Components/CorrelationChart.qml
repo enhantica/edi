@@ -73,6 +73,9 @@ Item {
     // new accessible element, and that rebuild held the window for most of a second.
     property var labels: []
     property var values: []
+    // How many times the drawn cells took the model's values, for the UI checks.
+    property int refreshes: 0
+    onValuesChanged: ++refreshes
     Binding {
         target: chart
         property: "values"
@@ -370,7 +373,7 @@ Item {
                     EaElements.Label {
                         anchors.centerIn: parent
                         visible: !isNaN(parent.value) && area.cell >= chart.em * 2.6
-                        color: Math.abs(parent.value) >= 0.5 ? "#f5f5f5" : EaStyle.Colors.chartLabels
+                        color: Math.abs(parent.value) >= 0.5 ? EaStyle.Colors.textOnColour : EaStyle.Colors.chartLabels
                         text: isNaN(parent.value) ? "" : Session.display("fit_parameter_correlation.correlation", parent.value)
                     }
                 }

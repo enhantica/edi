@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "87167fffc195324b13357f126250418311260118"
+CRYSTA_COMMIT = "8ef703aee6a1725348dcb98f30c6990a6987e994"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -527,7 +527,7 @@ notebook-lint-check = "ruff check docs/dev/verification/"
 # chains AND in CI's pull-request `cli-projects` job (a gate never lives in only one of the two).
 # The whole set, never a subset — subsetting on runtime is the owner's call. First, every catalogue case
 # must have all its forms (ADR-0048) and the app's example index must match the registry's records (ADR-0031).
-cli-projects = { cmd = "python tools/checks/example_catalogue.py --check && python tools/docs/feature_applicability.py --check && python tools/dev/example_metadata.py --check && python tools/comparison/fit_quality.py --check && python tools/checks/cli_projects.py && python tools/checks/save_round_trip.py && python -m pytest tests/fixtures/magnetic_family_loading/check_loader.py tests/fixtures/long_cell_fit/check_long_cell.py --noconftest -o addopts= -q", depends-on = ["core-build"] }
+cli-projects = { cmd = "python tools/checks/example_catalogue.py --check && python tools/docs/feature_applicability.py --check && python tools/dev/example_metadata.py --check && python tools/comparison/fit_quality.py --check && python tools/checks/cli_projects.py && python tools/checks/save_round_trip.py && python -m pytest tests/fixtures/magnetic_family_loading/check_loader.py tests/fixtures/long_cell_fit/check_long_cell.py tests/fixtures/calc_recovery/check_project_edi_alias.py tests/fixtures/sc_fit_record/check_selected_population.py tests/fixtures/sc_fit_record/check_admission_cell.py --noconftest -o addopts= -q", depends-on = ["core-build"] }
 # --- the fast per-PR physics signal ----------------------------------------- The
 # independent-reference signal a crysta pull request runs against edi, rehomed: the retired
 # `tests/simulation` page-executing tier is replaced by cross-engine parity at system level, which
@@ -581,12 +581,14 @@ category-census-check = { cmd = ["python", "tools/checks/category_census.py"] }
 linked-data-owner-check = "python tools/checks/linked_data_owner.py && python tools/checks/linked_data_owner.py --self-test"
 # Only the shared code measures a table's rows, so a long table's widths cost no more than a short one's (ADR-0103 T5).
 table-widths-check = "python tools/checks/table_widths.py && python tools/checks/table_widths.py --self-test"
+category-tiers-check = "python tools/checks/category_tiers.py && python tools/checks/category_tiers.py --self-test"
+structure-controls-check = "python tools/checks/structure_controls.py && python tools/checks/structure_controls.py --self-test"
 parameter-links-check = { cmd = ["python", "tools/checks/parameter_links.py"] }
 docs-links-check = { cmd = ["python", "tools/docs/docs_links.py"] }
 docs-links-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/docs/test_docs_links.py"] }
 # ADR-0104: every visible label has a registry row, and the rows match their sources, crysta's dictionary among them,
 # which core-build fetches at the pinned commit — in verify-quick, verify-full and CI's checks after the native build.
-label-registry-check = { cmd = "python tools/checks/label_registry.py && python tools/data/build_labels.py --check", depends-on = ["core-build"] }
+label-registry-check = { cmd = "python tools/checks/label_registry.py && python tools/data/build_labels.py --check && python tools/checks/parameter_names.py", depends-on = ["core-build"] }
 # ADR-0051: every name and number a surface shows comes from crysta's dictionary through the display bridge. It reads
 # the dictionary from the pinned crysta source, which core-build fetches.
 display-sources-check = { cmd = ["python", "tools/checks/display_sources.py"], depends-on = ["core-build"] }

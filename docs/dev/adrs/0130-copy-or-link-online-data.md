@@ -68,7 +68,9 @@ they are needed.
    scan sorts them in. An index entry of several files must list them in that order, in one folder, with unique names
    and a digest each; the index reader and `tools/data/build_collection.py check` refuse one that does not. The
    collection publishes each recorded scan as such an entry beside its zip. A linked scan saves `_sequential_fit` as
-   before, with `data_dir scans/<name>`, the folder a copy would use. At use, `edi::online::prepare_files` makes the
+   before, with `data_dir scans/<name>`, the folder a copy would use. A series of several detector banks has one link
+   for the files of all its banks, saved by one bank's experiment; the patterns in `_sequential_fit_experiment` give
+   each bank its files, and that experiment's `file_name` is its file of the template point (2026-12-11). At use, `edi::online::prepare_files` makes the
    cache entry hold exactly the verified members and the scan runs with a runtime copy of the configuration whose
    `data_dir` is that cache folder; the saved project never holds a cache path.
 
@@ -112,9 +114,10 @@ they are needed.
    What reads linked data reads a private view of what was checked, never the shared cache entry (amended
    2026-12-08): a read-only copy, checked as it is made, of a linked folder's members (exactly those its checked list
    names) or of a series read whole. A cache entry later changed in place, replaced or removed cannot reach a reader.
-   Views belong to the process that made them, under `views/` in the cache, one per digest; a lock the process holds
-   while it runs keeps them, and they go when it ends or when eviction or Clear find their digest kept by nothing.
-   They count toward the cache's size.
+   Views are under `views/` in the cache, one per digest, shared by every process (amended 2026-12-13), so a scan's
+   results name the same files in the next session; each process using a view holds a lock on it, and a view goes
+   when no process holds it: at the end of the last process using it, or when eviction or Clear find its digest kept
+   by nothing. They count toward the cache's size.
 
 6. **One cache for every interface.** The cache root is the folder the app's `QStandardPaths::CacheLocation` names,
    or `EDI_CACHE_DIR`; the command line and Python use the same folder. An entry is `data/<digest>/`, published only

@@ -144,6 +144,7 @@ def record(root: Path, row: dict, order: int) -> dict:
             for f in sorted((project / 'experiments').glob('*.edi'))
             for name, text in experiment_blocks(f)
             if any(tag in text for tag in ('_data.intensity_meas', '_refln.intensity_meas'))
+            or (project.parent / 'data' / f'{name}.xye').is_file()  # a linked scan's template
         ],
         # How every interface's tutorial gets its inputs (the owner, 2026-11-08): the structure
         # built by hand or loaded from the collection's CIF; the data from the collection, and for

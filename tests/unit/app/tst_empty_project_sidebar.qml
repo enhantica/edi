@@ -101,7 +101,7 @@ TestCase {
         for (const receiver of [tabHosts[0], groupHosts[0]])
             verify(shown(receiver), "Missing decorative members cannot hide real sidebar controls");
         compare(Ui.groupNames(sidebar).sort().join("|"), names.slice().sort().join("|"),
-                "Recursive current-pane discovery retains Get started, Examples and Recent projects");
+                "Recursive current-pane discovery retains Project, Examples and Recent projects");
         for (const group of groups) {
             verify(group.visible && group.width > 0 && group.height > 0,
                    "The production group is visible before any viewport positioning: " + group.objectName);

@@ -54,7 +54,7 @@
         },
         {
           "title": "Main tab",
-          "text": "Main holds Get started, Examples and Recent projects.",
+          "text": "Main holds Project, Examples and Recent projects.",
           "page": "project",
           "target": "sideBar.tab.basic",
           "open": true

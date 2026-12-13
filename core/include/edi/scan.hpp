@@ -327,6 +327,9 @@ class SeriesBankRule {
     explicit SeriesBankRule(const Project& project);
     bool empty() const { return rule_ == nullptr; }
     const std::vector<std::string>& header() const;
+    /// Each experiment's parameter columns of header() its rows write a value in (names without the datablock), project
+    /// order; empty when there is no rule.
+    std::vector<std::vector<std::string>> owned_columns() const;
     std::vector<std::vector<std::string>> recorded_columns(const std::vector<std::string>& stored_header) const;
     std::vector<std::string> recorded_point_columns(const std::vector<std::string>& stored_header) const;
     /// Why `row` is refused, empty when it is admitted; `point_files`: the point's file of each experiment, project
@@ -345,6 +348,11 @@ struct SeriesPointCheck {
     std::vector<std::string> files;
     bool recorded = false;
     bool succeeded = false;
+    /// The point's results.csv row as the caller's index accepted it (its offset and scan_row_digest; -1: not
+    /// checked). Its bank rows are read only while that row is still there, under the same publication lock, so a
+    /// set published again since (a fit elsewhere) is refused rather than mixed with the accepted one.
+    std::int64_t offset = -1;
+    std::uint64_t digest = 0;
 };
 SeriesPointCheck series_point_check(const SeriesBankRule& rule, const ScanDatasets& datasets,
                                     const ScanResultIndex& index, std::size_t place);
@@ -400,8 +408,17 @@ SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& 
                                     const SeriesPointCheck& check);
 
 /// A series of joint fits' per-experiment parameters (ADR-0089): the value columns of `analysis/results_experiments.csv`,
-/// by their names without the datablock, in the file's order; empty for a scan of one experiment or without the file.
-std::vector<std::string> evolution_experiment_parameters(const Project& project);
+/// by their names without the datablock. Every free experiment parameter first, as the series will write them, so the
+/// list is full before any point is fitted; then those recorded that are no longer free, read point by point as
+/// evolution_experiment_point reads them from the caller's checked index (an open session's), so a column is listed
+/// exactly when its curve has a point. Empty for a scan of one experiment.
+std::vector<std::string> evolution_experiment_parameters(const Project& project, const ScanResultIndex& index,
+                                                         const ScanDatasets& datasets);
+/// The same columns for each experiment of the series, in project order: those its rows write a value in (planned) or
+/// hold one in (recorded), so each has a curve there. Each list starts with the point's chi-square.
+std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project,
+                                                                           const ScanResultIndex& index,
+                                                                           const ScanDatasets& datasets);
 
 /// Visits each point of a per-experiment parameter of a series of joint fits, read from
 /// `analysis/results_experiments.csv`: the experiment's place in project order and the point, its x as
@@ -478,6 +495,14 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
 /// Makes `file` the template dataset: the template experiment's data becomes that file's, read as the driver reads
 /// it, and `_sequential_fit.template_file` names it. No parameter changes; a refusal changes nothing.
 void set_scan_template_file(Project& project, const std::string& file);
+
+/// The scan file a linked scan's experiment takes its data from: the template file, or with several experiments, of
+/// which one links the files of all, the file its own `_data_source.file_name` names. Empty when it holds data already
+/// or names no file.
+std::string linked_template_file(const Project& project);
+
+/// Makes the linked experiment hold `linked_template_file`'s data, read from the prepared folder.
+void read_linked_template(Project& project);
 
 /// The `analysis/results.csv` column of a parameter's unique name: the same name, except that an instrument
 /// parameter drops its `calib_` or `setup_` prefix, as diffraction-lib's results name it (`d20.instrument.twotheta_offset`).

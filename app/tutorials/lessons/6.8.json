@@ -12,17 +12,17 @@
         },
         {
           "title": "Search the examples",
-          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20_scan-linked**.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_latp-bm01_scan**.",
           "page": "project",
           "target": "examples.search",
-          "check": "examples-search:pd-neut-cwl_cosio-d20_scan-linked"
+          "check": "examples-search:pd-xray-cwl_latp-bm01_scan"
         },
         {
-          "title": "Open the linked D20 example",
-          "text": "Click the Co₂SiO₄ row to open it: the D20 cooling scan of lesson 6.7, 213 patterns, with none of the files in the project.",
+          "title": "Open the linked LATP example",
+          "text": "Click the LATP row to open it: the BM01 scan of lesson 6.5, 73 patterns, with none of the files in the project.",
           "page": "project",
-          "target": "examples.open.pd-neut-cwl_cosio-d20_scan-linked",
-          "check": "example:pd-neut-cwl_cosio-d20_scan-linked"
+          "target": "examples.open.pd-xray-cwl_latp-bm01_scan",
+          "check": "example:pd-xray-cwl_latp-bm01_scan"
         },
         {
           "title": "Open the Experiment page",
@@ -33,13 +33,13 @@
         },
         {
           "title": "Read what is here",
-          "text": "The status bar counts the scan files already on your computer, out of 213. The app downloads a few at a time, as a view or a fit needs them, so the project opens at once. Each file is checked and kept in edi's data cache, which the app, the command line and Python share.",
+          "text": "The status bar counts the scan files already on your computer, out of 73. The app downloads a few at a time, as a view or a fit needs them, so the project opens at once. Each file is checked and kept in edi's data cache, which the app, the command line and Python share.",
           "page": "experiment",
           "target": "statusBar.fit.progress"
         },
         {
           "title": "Read the link",
-          "text": "Open the **Text** tab of the sidebar. The experiment holds `_data_source` lines where the data would be: the collection entry, the template file, the number of files (213), their total size and one SHA-256 checksum of the file list.",
+          "text": "Open the **Text** tab of the sidebar. The experiment holds `_data_source` lines where the data would be: the collection entry, the template file, the number of files (73), their total size and one SHA-256 checksum of the file list.",
           "page": "experiment",
           "target": "sideBar.tab.text",
           "check": "open:sideBar.tab.text"
@@ -53,7 +53,7 @@
         },
         {
           "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page. The selector above the chart lists the 213 patterns.",
+          "text": "Open the **Analysis** page. The selector above the chart lists the 73 patterns.",
           "page": "experiment",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
@@ -67,7 +67,7 @@
         },
         {
           "title": "Read the scan results",
-          "text": "The scan results open. **Files fitted** reads 213/213 and **Failed** 0, as for the same scan held in the project in lesson 6.7. Next: lesson **7.1. Connect the built-in assistant**, in **Home › Tutorials**.",
+          "text": "The scan results open. **Files fitted** reads 73/73 and **Failed** 0, as in lesson 6.5. Next: lesson **7.1. Connect the built-in assistant**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "fit.results.list"
         },

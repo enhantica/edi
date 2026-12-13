@@ -45,7 +45,6 @@ SideBarGroup {
     visible: project !== null && project.datasets.count > 1
     title: project && project.datasets.count > 0 ? qsTr("Datasets (%1)").arg(project.datasets.count) : qsTr("Datasets")
     icon: "ed:measured-data"
-    last: SideBarGroups.isLast(group)
 
     TextMetrics {
         id: startTitle

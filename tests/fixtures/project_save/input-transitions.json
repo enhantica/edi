@@ -868,14 +868,6 @@
         "structures/cosio.edi": "cbc2ba0b5d6242ea14082ddc0d96cd3a81c6b6ef5fec7b1fe04b3542b0a21269"
       }
     },
-    "repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan-linked/project": {
-      "input_sha256": {
-        "analysis/analysis.edi": "9b0a4272f87c14c9c6d72e99f9bbb509ae3d3c95a73df0fb49d11c8871c7b8b3",
-        "experiments/d20.edi": "972ed0363f263318484b836ff6c6321adc9f09d8d31c36459bfd497a1f4a5272",
-        "project.edi": "455fa3f3ad71c502e41bd782695bfa84f600ad9ccb3e1684fec8b3d03b5eafac",
-        "structures/cosio.edi": "cbc2ba0b5d6242ea14082ddc0d96cd3a81c6b6ef5fec7b1fe04b3542b0a21269"
-      }
-    },
     "repo:docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project": {
       "input_sha256": {
         "analysis/analysis.edi": "4ffd28ae8a6543f1651520f5195f1614a0eaa4438ff84babbdc5a3345b95c8ba",

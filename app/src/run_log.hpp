@@ -169,7 +169,8 @@ class RunLog : public QObject {
 QString run_log_directory();
 /// Ctrl+C and SIGTERM quit the app as closing its window does, so the next start does not report a crash.
 void quit_on_termination_signals();
-/// The header of a run's log: app, crysta, Qt, OS, graphics backend and the main preferences.
+/// The header of a run's log: app, crysta, Qt, OS, graphics backend (on Direct3D also its adapter, driver and
+/// feature level) and the main preferences.
 RunLog::Header run_log_header();
 
 }  // namespace edi_app

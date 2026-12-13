@@ -1233,8 +1233,12 @@ static void save_project_advancing_last_modified(edi::Project& self,
     // the files hold their final bytes, so a refusal anywhere in it leaves the project as it was.
     edi::Project candidate = self;
     candidate.metadata.update_last_modified();
-    edi::save_project(candidate, directory);
-    edi::adopt_saved_project(candidate, directory);
+    {
+        // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
+        const nb::gil_scoped_release unlocked;
+        edi::save_project(candidate, directory);
+        edi::adopt_saved_project(candidate, directory);
+    }
     self.metadata.last_modified = candidate.metadata.last_modified;
     edi::adopt_settled_project(self, candidate);
 }
@@ -1243,18 +1247,26 @@ static void save_project_advancing_last_modified(edi::Project& self,
 // read back, recalculated and written again as the save sequence does (edi ADR-0052), so `stage` holds the final
 // bytes; only those are published. Any refusal before that removes the stage and leaves the project and the archive
 // as they were. The project then takes the copy's settled state, with no file read or written, and works from
-// `stage`. Python holds references into the project, so it is never replaced by the copy.
-static void save_archive_then_adopt(edi::Project& self, const std::string& stage, const std::string& archive) {
+// `stage`. Python holds references into the project, so it is never replaced by the copy. `fresh` publishes only to a
+// name nothing holds, never replacing what another writer put there meanwhile.
+static void save_archive_then_adopt(edi::Project& self, const std::string& stage, const std::string& archive,
+                                    bool fresh = false) {
     std::string modified;
     std::optional<edi::Project> settled;
     try {
         settled.emplace(self);
         edi::Project& candidate = *settled;
         candidate.metadata.update_last_modified();
+        // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
+        const nb::gil_scoped_release unlocked;
         edi::save_project(candidate, stage);
         edi::adopt_saved_project(candidate, stage);
         modified = candidate.metadata.last_modified;
-        edi::write_project_archive(stage, archive);
+        if (fresh) {
+            edi::detail::write_project_archive_fresh(stage, archive);
+        } else {
+            edi::write_project_archive(stage, archive);
+        }
     } catch (...) {
         edi::remove_archive_directory(stage);
         throw;
@@ -1273,6 +1285,12 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
 static void resave_archive(edi::Project& self) {
     const std::string stage = edi::fresh_archive_directory("save");
     try {
+        // The copy is one state of the folder: taken under its lock, after a stopped write or results publication
+        // is settled (ADR-0137).
+        const nb::gil_scoped_release unlocked;
+        const std::shared_ptr<void> held = edi::lock_project(self.path);
+        edi::recover_project_writes(self.path);
+        edi::recover_scan_publication(self.path);
         std::filesystem::copy(std::filesystem::path(self.path), std::filesystem::path(stage),
                               std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
     } catch (...) {
@@ -2788,6 +2806,19 @@ void def_magnetic_analysis(nb::module_& m) {
             for (const auto& node : graph.nodes) rows.append(magnetic_node_row(node));
             return rows;
         });
+    // The rows of the Bond settings table, for `python -m edi bonds list`: (element_1, element_2, min, max, enabled,
+    // declared).
+    m.def(
+        "_bond_pair_rows",
+        [](const edi::Structure& structure) {
+            nb::list rows;
+            for (const edi::BondPairRow& row : edi::bond_pair_rows(structure)) {
+                rows.append(nb::make_tuple(row.pair.first, row.pair.second, row.rule.min_distance,
+                                           row.rule.max_distance, row.rule.enabled, row.overridden));
+            }
+            return rows;
+        },
+        "structure"_a);
     m.def(
         "_prepare_magnetic_bank",
         [](edi::Project& project, const std::string& experiment, const std::string& parent, bool require_residual) {
@@ -2943,6 +2974,67 @@ NB_MODULE(_edi, m) {
     // of its own and no public name.
     m.def("_entity_path", &edi::entity_path, "directory"_a, "kind"_a, "name"_a);
     m.def("_experiment_file", &edi::experiment_file, "project"_a, "block"_a);
+    m.def(
+        "_recover_project_writes",
+        [](const std::filesystem::path& root) {
+            const nb::gil_scoped_release unlocked;  // no callback: the lock wait holds no other thread
+            edi::recover_project_writes(root.string());
+        },
+        "root"_a);
+    // A project's lock held by Python across several reads (ADR-0137), after any write or publication a stopped writer
+    // left part way is settled. The thread holding it may take it again, as the loader and the writers do inside.
+    struct HeldProjectLock {
+        std::shared_ptr<void> held;
+    };
+    nb::class_<HeldProjectLock>(m, "_ProjectLock")
+        .def(
+            "__init__",
+            [](HeldProjectLock* self, const std::filesystem::path& root) {
+                std::shared_ptr<void> held;
+                {
+                    const nb::gil_scoped_release unlocked;  // the lock may wait for another writer
+                    held = edi::lock_project(core_path(root));
+                    edi::settle_project(core_path(root));
+                }
+                new (self) HeldProjectLock{std::move(held)};
+            },
+            "root"_a)
+        .def("__enter__", [](HeldProjectLock& self) -> HeldProjectLock& { return self; }, nb::rv_policy::reference)
+        .def("__exit__", [](HeldProjectLock& self, nb::args) { self.held.reset(); });
+    m.def(
+        "_settle_project",
+        [](const std::filesystem::path& root) {
+            const nb::gil_scoped_release unlocked;  // no callback: the lock wait holds no other thread
+            edi::settle_project(root.string());
+        },
+        "root"_a);
+    m.def(
+        "_replace_project_files",
+        [](const std::filesystem::path& root, const std::vector<std::pair<std::filesystem::path, std::string>>& files,
+           const std::vector<std::string>& based_on, nb::object rebase, nb::object check) {
+            std::vector<std::pair<std::string, std::string>> named;
+            named.reserve(files.size());
+            for (const auto& [path, text] : files) named.emplace_back(core_path(path), text);
+            std::function<std::string(std::size_t, const std::string&)> again;
+            if (!rebase.is_none()) {
+                again = [&rebase](std::size_t index, const std::string& current) {
+                    const nb::gil_scoped_acquire locked;
+                    return nb::cast<std::string>(rebase(index, nb::str(current.data(), current.size())));
+                };
+            }
+            std::function<void()> checked;
+            if (!check.is_none()) {
+                checked = [&check] {
+                    const nb::gil_scoped_acquire locked;
+                    check();
+                };
+            }
+            const nb::gil_scoped_release unlocked;  // the write lock may wait for another writer
+            edi::replace_project_files(core_path(root), named, based_on, again, checked);
+        },
+        "root"_a, "files"_a, "based_on"_a = std::vector<std::string>{}, "rebase"_a = nb::none(),
+        "check"_a = nb::none(),
+        "Internal: replace every (path, text) inside the project folder `root`, or none of them (edi ADR-0137).");
     // The private hooks of the crysta-vs-edi parity checks, named as crysta's own are.
     m.def("_model_dump", &edi::engine_model_dump, "project"_a);
     // A dict-built experiment's TCH X and Y become its phase's Isotropic Lorentzian terms, as a loaded file's do.
@@ -4135,7 +4227,34 @@ NB_MODULE(_edi, m) {
             },
             nb::arg("value").none(),
             "Increment added to the summed covalent radii (angstrom); None restores the default "
-            "0.25.");
+            "0.25.")
+        .def_prop_rw(
+            "bond_rules",
+            [](const edi::Geom& self) {
+                std::map<edi::ElementPair, std::tuple<double, double, bool>> out;
+                for (const auto& [pair, rule] : self.bond_rules.get()) {
+                    out.emplace(pair, std::tuple{rule.min_distance, rule.max_distance, rule.enabled});
+                }
+                return out;
+            },
+            [](edi::Geom& self, const std::map<edi::ElementPair, std::tuple<double, double, bool>>& value) {
+                std::map<edi::ElementPair, edi::BondRule> rules;
+                for (const auto& [given, row] : value) {
+                    edi::ElementPair pair = edi::element_pair(given.first, given.second);
+                    const edi::BondRule rule{std::get<0>(row), std::get<1>(row), std::get<2>(row)};
+                    if (const std::string why = edi::bond_rule_refusal(pair, rule); !why.empty()) {
+                        throw std::invalid_argument("geom.bond_rules: " + why);
+                    }
+                    if (!rules.emplace(std::move(pair), rule).second) {
+                        throw std::invalid_argument("geom.bond_rules: the pair " + given.first + "-" + given.second +
+                                                    " is given twice");
+                    }
+                }
+                self.bond_rules = std::move(rules);
+            },
+            "The bond rules by element pair: {(element_1, element_2): (min_distance, max_distance, enabled)}, in "
+            "angstrom. A pair's rule replaces the automatic bond test for it; a pair without one follows the automatic "
+            "rule.");
 
     nb::class_<SymopView>(m, "SpaceGroupSymop")
         .def_prop_ro(
@@ -4506,7 +4625,15 @@ NB_MODULE(_edi, m) {
             nb::for_setter(nb::arg("value").none()))
         .def_prop_rw(
             "cutoff_widths", [](edi::views::PeakProfileNode& self) { return self.experiment->peak.cutoff_fwhm; },
-            [](edi::views::PeakProfileNode& self, double value) { self.experiment->peak.cutoff_fwhm = value; });
+            [](edi::views::PeakProfileNode& self, double value) { self.experiment->peak.cutoff_fwhm = value; })
+        .def_prop_rw(
+            "width_model", [](edi::views::PeakProfileNode& self) { return edi::width_model(*self.experiment); },
+            [](edi::views::PeakProfileNode& self, const std::string& value) {
+                edi::set_width_model(*self.experiment, value);
+            },
+            "'combined' (one set of widths for the instrument and the sample) or 'separate' (the instrument "
+            "resolution plus each phase's microstructure). Setting 'combined' adds an isotropic size and strain to "
+            "the widths, and refuses a microstructure it cannot add exactly.");
 
     const auto def_mixing = [&](const char* name, edi::OptionalParameter edi::PeakBase::* member,
                                 const edi::ParameterSpec& spec) {
@@ -4791,10 +4918,60 @@ NB_MODULE(_edi, m) {
             "enabled", [](const edi::LinkedStructure& self) { return self.enabled.get(); },
             [](edi::LinkedStructure& self, bool value) { self.enabled = value; },
             "Whether the phase takes part: a disabled link is kept and saved, but neither calculated "
-            "nor fitted.");
+            "nor fitted.")
+        .def_prop_rw(
+            "magnetic_d_min_mode", [](const edi::LinkedStructure& self) { return self.magnetic_d_min_mode.value(); },
+            [](edi::LinkedStructure& self, const std::string& mode) {
+                if (mode != "auto" && mode != "manual" && mode != "full") {
+                    throw nb::value_error(
+                        ("magnetic_d_min_mode is '" + mode + "', expected auto, manual or full").c_str());
+                }
+                if (mode != "auto") {
+                    if (const auto why = edi::magnetic_d_limit_refusal(self)) throw nb::value_error(why->c_str());
+                }
+                if (mode == "manual" && !self.magnetic_d_min.get()) {
+                    // Start from the derived d, else the smallest measured d.
+                    const std::optional<double> start = edi::manual_start_d(self);
+                    if (!start) {
+                        throw nb::value_error("magnetic_d_min_mode 'manual' needs magnetic_d_min: nothing is derived "
+                                              "and no pattern is measured to start from");
+                    }
+                    self.magnetic_d_min = start;
+                }
+                self.magnetic_d_min_mode = mode;
+            },
+            "How the lower d of the phase's magnetic reflections is set: 'auto' derives it from the "
+            "magnetic form factors, 'manual' takes magnetic_d_min, as FullProf's DLIM, 'full' calculates every "
+            "magnetic reflection. Manual starts from the derived d, or the smallest measured d when nothing is "
+            "derived. Powder patterns only: a single crystal refuses any mode but 'auto'.")
+        .def_prop_rw(
+            "magnetic_d_min", [](const edi::LinkedStructure& self) { return edi::magnetic_d_min_in_use(self); },
+            [](edi::LinkedStructure& self, std::optional<double> d) {
+                if (d && (!std::isfinite(*d) || *d <= 0.0)) {
+                    throw nb::value_error("magnetic_d_min must be a positive d in Å");
+                }
+                if (d) {
+                    if (const auto why = edi::magnetic_d_limit_refusal(self)) throw nb::value_error(why->c_str());
+                }
+                self.magnetic_d_min = d;
+                self.magnetic_d_min_mode = std::string(d ? "manual" : "auto");
+            },
+            nb::arg("value").none(),
+            "The lower d (Å) of the phase's magnetic reflections in use: derived when the mode is "
+            "'auto', typed when 'manual'; None when the mode is 'full' and, on auto, for a structure without moments "
+            "or when nothing is left out. Setting a number makes the mode manual, None makes it auto.");
     def_parameter_field(linked_structure, "scale", &edi::LinkedStructure::scale);
     // A time-of-flight phase's Sabine extinction; 0 and fixed is none.
     def_parameter_field(linked_structure, "extinction", &edi::LinkedStructure::extinction);
+    linked_structure.def_prop_ro(
+        "magnetic_reflections",
+        [](const edi::LinkedStructure& self) -> std::optional<std::size_t> {
+            const std::optional<edi::MagneticReflectionCount> count = edi::magnetic_reflection_count(self);
+            return count ? std::optional<std::size_t>(count->kept) : std::nullopt;
+        },
+        "How many reflections the phase's calculated pattern paints on an included point with a magnetic part, "
+        "with the mode and d in use; for a Le Bail or Pawley phase every reflection it paints. 0 for a disabled "
+        "phase; None without moments or a measured powder pattern.");
     linked_structure.def_prop_ro(
         "weight_fraction", [](const edi::LinkedStructure& self) { return edi::weight_fraction(self); },
         "The phase's Hill-Howard weight fraction in its experiment and its uncertainty, derived from the "
@@ -6773,13 +6950,21 @@ NB_MODULE(_edi, m) {
                 const std::string where = core_path(directory);
                 // crysta's coded warnings reach Python as warnings led by the code; the loader's
                 // own notes keep their stderr line.
-                edi::Project project = edi::load_project(where, [](const std::string& message) {
-                    if (message.rfind("crysta.", 0) == 0) {
-                        warn_text(message);
-                        return;
-                    }
-                    std::cerr << "Warning: " << message << "\n";
-                });
+                std::optional<edi::Project> loaded;
+                {
+                    // The load waits for the project's lock: another Python thread may hold it while it needs the
+                    // interpreter.
+                    const nb::gil_scoped_release unlocked;
+                    loaded.emplace(edi::load_project(where, [](const std::string& message) {
+                        if (message.rfind("crysta.", 0) == 0) {
+                            const nb::gil_scoped_acquire locked;
+                            warn_text(message);
+                            return;
+                        }
+                        std::cerr << "Warning: " << message << "\n";
+                    }));
+                }
+                edi::Project project = std::move(*loaded);
                 // A project opened from a .zip works in the folder it was unpacked into, and save() rewrites the
                 // archive from it (edi ADR-0052): the archive is its location.
                 if (edi::is_project_archive(where)) {
@@ -6924,6 +7109,16 @@ NB_MODULE(_edi, m) {
             "opened from a .zip is in that folder from now on, and its archive is left as it was. A path "
             "ending in .h5 or .zip writes the project as that one file, a NeXus file or a zip archive, "
             "and later saves rewrite it, as for a project loaded from such a file.")
+        .def(
+            "_save_as_new_archive",
+            [](edi::Project& self, const std::filesystem::path& archive) {
+                warn_unfitted_edits(self);
+                save_archive_then_adopt(self, edi::fresh_archive_directory("save"),
+                                        core_path(std::filesystem::absolute(archive)), true);
+            },
+            "archive"_a,
+            "Internal: Save As one .zip or .h5 file at a name nothing holds; refuses, writing nothing there, when "
+            "another writer has made it meanwhile.")
         .def(
             "_background_estimates_due",
             [](const edi::Project& self) { return edi::background_estimates_due(self); },

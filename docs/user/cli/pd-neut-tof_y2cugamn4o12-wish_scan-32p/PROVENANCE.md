@@ -8,11 +8,16 @@ measured, five pairs of banks for each run, are in the data collection as `pd-ne
 **Project.** Made in the app. A FullProf input of run 45351 was opened, which gives four experiments, one for each pair of
 banks in use, and the crystal and the magnetic structure. The magnetic symmetry analysis of the crystal structure then
 gave one structure in the magnetic space group P4₂/nm′c′ (137.513), with k = (0, 0, 0) and moments on the Cu and Mn
-sites, which took the place of the two; the crystal structure stays, without a part in the fit. The four were fitted
+sites, which took the place of the two. The crystal structure, then out of the fit, was removed. The four were fitted
 jointly. The 160 files were then loaded
 at once as a series, where edi gave each file to the experiment of its detector angle. The fifth pair, at 27°, has no
 experiment and was left out. Last, the four experiments were put in one dataset and named after their banks. Each file
-in `project/data` holds time of flight, intensity per microsecond and its s.u., with the temperature in a `TEMP` line.
+in `scan` holds time of flight, intensity per microsecond and its s.u., with the temperature in a `TEMP` line.
+
+The project links these 128 files instead of holding them
+([ADR-0130](../../../dev/adrs/0130-copy-or-link-online-data.md)). The first bank's experiment names the data collection
+entry `pd-neut-tof_y2cugamn4o12-wish_scan-32p-scan-files`, the number of files, their total size and the digest of their
+list. `scan` is what the collection publishes as that entry. The other three banks hold the template point's data.
 
 **Expected values.** `expected.json` checks the template point (run 45350) fitted alone on its four banks
 (`"template": true`). `n_free` is the number of parameters the FullProf input frees, which the one structure frees as well. The reduced χ² and the number of

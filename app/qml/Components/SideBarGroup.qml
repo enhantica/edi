@@ -31,22 +31,10 @@ EaElements.GroupBox {
         }
     }
 
-    // No line under the last group shown in its column: the base counts a group last only when it is the column's last
-    // child, which a spacer, a loader or a hidden group after it is not (the owner, 2026-12-01).
-    last: {
-        const siblings = parent ? parent.children : [];
-        let after = false;
-        for (let i = 0; i < siblings.length; ++i) {
-            const sibling = siblings[i];
-            if (sibling === group) {
-                after = true;
-                continue;
-            }
-            if (after && sibling instanceof EaElements.GroupBox && sibling.visible)
-                return false;
-        }
-        return after;
-    }
+    // No line under the last group its tab shows, collapsed or not; the line only separates groups (the owner,
+    // 2026-12-01 and 2026-12-11). One rule for every group (SideBarGroups.isLast): a group after it that its tab does
+    // not list, or that its page hides, does not count.
+    last: SideBarGroups.isLast(group)
 
     property string titleHelp: ""
     titleToolTip: pinHover.hovered ? "" : titleHelp

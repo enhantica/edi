@@ -28,12 +28,16 @@ EaComponents.ListViewParameter {
     // The value shown as usual, free in green bold, with its context menu (free or fixed), but not typed into: an
     // auto-estimated background's points or terms (the owner, 2026-10-20). readOnly would grey it and hide the toggle.
     property bool locked: false
+    // While a fit runs every parameter cell reads only: its popup opens and shows the value, and nothing in it or in
+    // the cell edits, until the fit ends or is stopped (the owner, 2026-12-11).
+    readonly property bool fitRunning: Session.project !== null && Session.project.fit !== null && Session.project.fit.running
+    editsLocked: fitRunning
     // A derived value can use the disabled appearance instead of a fit-status color.
     property bool muteDisabledValue: false
     // No inline editing from a mouse press: a click opens the popup (ADR-0103 decision 6).
     activeFocusOnPress: false
     // A cell locked while it has the focus keeps it until the focus moves: Qt refuses to take it from the focused item.
-    activeFocusOnTab: !locked || activeFocus
+    activeFocusOnTab: !(locked || fitRunning) || activeFocus
     // Why the last typed text was refused before reaching the core; the core's own refusal is the item's.
     property string typedRefusal: ""
     readonly property string refusal: typedRefusal !== "" ? typedRefusal : item !== null ? item.lastError : ""
@@ -55,7 +59,7 @@ EaComponents.ListViewParameter {
         target: cell.fitCheckBox
         when: cell.fitCheckBox !== null
         property: "enabled"
-        value: cell.measured && !cell.fitBlocked
+        value: cell.measured && !cell.fitBlocked && !cell.fitRunning
     }
 
     // The column's alignment, unless the value is wider than the cell: then it shows from its start and clips at
@@ -124,10 +128,10 @@ EaComponents.ListViewParameter {
             Qt.callLater(refit);
     }
     onTextChanged: ApplicationInfo.editorTextChanged()
-    // A free value is in the status bar's green, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
+    // A free value is in the fitted text role, the one green token (EaStyle.Colors.green; the owner, 2026-10-22).
     // A value a user constraint computes is grey, a shared one indigo, read-only or not, each after its badge (edi
     // ADR-0116; the owner, 2026-12-08).
-    color: !enabled && muteDisabledValue ? EaStyle.Colors.themeForegroundMinor : warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.themeForegroundMinor : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
+    color: !enabled && muteDisabledValue ? EaStyle.Colors.textReadOnly : warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
 
     // The badge after a constrained or shared value: a glyph after the idle text (ValueBadge).
     readonly property ValueBadge valueBadge: ValueBadge {
@@ -250,6 +254,11 @@ EaComponents.ListViewParameter {
     // Return's second signal and cannot acquire a successor draft.
     onEditingFinished: commit()
     function commit() {
+        // Text typed into a cell that had the focus when the fit started is dropped, not applied.
+        if (cell.fitRunning) {
+            resetEditorText();
+            return;
+        }
         ApplicationInfo.editorCommit(ApplicationInfo.ParameterCellEditor);
     }
     onFitToggled: checked => ApplicationInfo.parameterEditorFitToggled(checked)
@@ -289,7 +298,7 @@ EaComponents.ListViewParameter {
                 when: cell.modeAmplitude
             }
             // A locked cell's value (an auto background's) is shown, not typed into, here as in the cell.
-            readOnly: cell.locked
+            readOnly: cell.locked || cell.fitRunning
             Connections {
                 target: cell
                 function onEditCancelled() {

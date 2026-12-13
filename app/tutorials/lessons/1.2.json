@@ -19,7 +19,7 @@
         },
         {
           "title": "Open the LBCO calculation example",
-          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI**, the row tagged **Simulation**, to open it: the LBCO structure linked to an HRPT experiment, with no measured data. The example of lesson 1.1 has the same title but the tag **Fitting**.",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI**, the row tagged **simulation**, to open it: the LBCO structure linked to an HRPT experiment, with no measured data. The example of lesson 1.1 has the same title but the tag **fitting**.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lbco_simulation",
           "check": "example:pd-neut-cwl_lbco_simulation"

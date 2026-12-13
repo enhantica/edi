@@ -10,12 +10,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/release'))
 import versions
+from note_sections import section_name
 
+DOCS = Path(__file__).resolve().parent / 'surfaces/docs'
 INTERFACES = json.loads(
     (Path(__file__).resolve().parents[1] / 'data/release-interfaces.json').read_text(
         encoding='utf-8'
     )
 )
+GLYPHS = json.loads((DOCS / 'assets/gui-icons/glyphs.json').read_text(encoding='utf-8'))
+SECTION_ICONS = {'Added': 'plus-circle', 'Changed': 'sync', 'Fixed': 'bug'}
 NOTE = re.compile(r'^(- .+?) <!-- interfaces: ([a-z,-]+) -->[ \t]*$', re.MULTILINE)
 HEADING = re.compile(r'^#{1,6} +(.+?)[ #]*$')
 LEGACY_NOTE = re.compile(r'^(- )<!-- interfaces: ([a-z,-]+) --> (.+)$', re.MULTILINE)
@@ -58,14 +62,19 @@ def _label_legacy_note(match: re.Match[str]) -> str:
 
 
 def _flatten_headings(body: str) -> str:
-    """Show a note's own headings as bold lines, so "On this page" lists only the releases."""
+    """Show the section icons and names without adding them to the table of contents."""
     lines, fenced = [], False
     for line in body.splitlines():
         if line.lstrip().startswith(('```', '~~~')):
             fenced = not fenced
         heading = None if fenced else HEADING.match(line)
-        lines.append(f'**{heading[1]}**' if heading else line)
+        lines.append(_section_heading(section_name(heading[1])) if heading else line)
     return '\n'.join(lines)
+
+
+def _section_heading(name: str) -> str:
+    code = GLYPHS[SECTION_ICONS[name]]
+    return f'**<span class="ed-icon" aria-hidden="true">&#{code};</span> {name}**'
 
 
 def _date(release: dict) -> str:
@@ -133,10 +142,14 @@ def render(pages: list[list[dict]]) -> str:
         sections.extend([f'## [{_title(release)}]({release["html_url"]})', body, '---'])
     if not releases:
         sections.extend([
-            'No releases have been published yet.',
+            '[View releases on GitHub](https://github.com/enhantica/edi/releases){ .md-button }',
             '## Release note example',
             'These example notes show how affected interfaces will appear.',
-            '- Improve plot zoom. ' + _pills(['desktop', 'web']) + '\n'
+            _section_heading('Added'),
             '- Read project metadata from a script or notebook. ' + _pills(['python']),
+            _section_heading('Changed'),
+            '- Improve plot zoom. ' + _pills(['desktop', 'web']),
+            _section_heading('Fixed'),
+            '- Keep the plot zoom when reopening a project. ' + _pills(['desktop', 'web']),
         ])
     return '\n\n'.join(sections).removesuffix('\n\n---') + '\n'

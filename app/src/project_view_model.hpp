@@ -34,7 +34,6 @@
 #include <optional>
 #include <unordered_map>
 #include <set>
-#include <stop_token>
 #include <string>
 #include <utility>
 #include <variant>
@@ -660,6 +659,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::uint64_t texts_request_ = 0;
     std::uint64_t scan_report_revision_ = 0;
     std::uint64_t spelling_request_ = 0;
+    // A fit's publication: its values change, not which categories a file holds, so the generated groups are found
+    // again off the GUI thread, as the spelling is.
+    bool fit_publication_ = false;
+    std::uint64_t discovered_request_ = 0;
+    void makeDiscoveredLater();
     std::string savedFile(const std::string& relative) const;
     // The same file as a save writes it without calculating: what finds the generated groups.
     std::string discoveredFile(const std::string& relative) const;
@@ -1351,12 +1355,26 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<edi::MagneticCandidateGraph> magnetic_graph_;
     int magnetic_graph_structure_ = -1;
     unsigned magnetic_search_ = 0;
+    // Emscripten's libc++ has no std::stop_source. A job's worker holds the job, so its token can point at the flag.
+    class StopSource {
+       public:
+        struct Token {
+            const std::atomic<bool>* requested;
+            bool stop_requested() const noexcept { return requested->load(); }
+        };
+        void request_stop() noexcept { requested_.store(true); }
+        bool stop_requested() const noexcept { return requested_.load(); }
+        Token get_token() const noexcept { return {&requested_}; }
+
+       private:
+        std::atomic<bool> requested_{false};
+    };
     struct MagneticAddJob {
         int request = 0;
         std::size_t total = 0;
         std::atomic<std::size_t> completed{0};
         std::atomic<bool> validating{false};
-        std::stop_source stop;
+        StopSource stop;
     };
     int magnetic_add_request_ = 0;
     std::shared_ptr<MagneticAddJob> magnetic_add_job_;
@@ -1364,7 +1382,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool publishMagneticAdd(qint64 snapshot, const std::shared_ptr<const edi::PreparedMagneticCandidates>& prepared,
                             const std::vector<std::string>& withoutIntensity, bool select, const edi::Edit& change);
     // Find k: the inputs hash of each experiment at its last kept fit, by name, and the last search's snapshot.
-    std::map<std::string, std::uint64_t> fit_stamps_;
+    // Hashed from the kept fit's snapshot when Find k first reads them: building the engine for it took about a second
+    // of the GUI thread at every fit's end.
+    mutable std::map<std::string, std::uint64_t> fit_stamps_;
+    mutable std::shared_ptr<const edi::Project> fit_stamps_source_;
+    const std::map<std::string, std::uint64_t>& fitStamps() const;
     std::string last_magnetic_added_;  // the first structure the last magnetic Add made
     QString last_magnetic_note_;       // A7: the candidates of the last Add without magnetic intensity
     QStringList last_magnetic_added_list_;
@@ -1385,7 +1407,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     unsigned k_search_ = 0;
     struct KSearchJob {
         qint64 snapshot = 0;
-        std::stop_source stop;
+        StopSource stop;
         std::mutex mutex;
         edi::MagneticKProgress progress;
     };

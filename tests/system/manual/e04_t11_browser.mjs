@@ -285,7 +285,7 @@ try {
       const shown=await evaluate(`(() => {const group=window.ediControlGeometry('group.getStarted');
         const item=window.ediControlGeometry(${JSON.stringify(projectAction)});
         return item.x>=group.x && item.y>=group.y && item.x+item.width<=group.x+group.width && item.y+item.height<=group.y+group.height;})()`);
-      if(!shown)await click(/Get started$/,'button');
+      if(!shown)await click(/^Project$/,'button');
       nativeObjectName=projectAction;containerName='group.getStarted';
     }
     const node = await waitAX(regex, true, role);
@@ -297,7 +297,7 @@ try {
     nativeObjectName ||= names[node.name?.value];
     let x, y;
     const groupName=/(?:^| )Examples$/.test(node.name?.value||'')?'group.examples':
-      /Get started$/.test(node.name?.value||'')?'group.getStarted':
+      node.role?.value==='button' && node.name?.value==='Project'?'group.getStarted':
       /Recent projects$/.test(node.name?.value||'')?'group.recentProjects':null;
     if (groupName) {
       const rect=await evaluate(`window.ediControlGeometry(${JSON.stringify(groupName)})`);
@@ -343,7 +343,7 @@ try {
       assert(selected,'page navigation must select the requested tab, not reuse labels from a hidden page');
     }
     if (waitReady) await waitReady();
-    else if (/^(?:Home|Project|Structure|Experiment|Analysis|Start)$/.test(node.name?.value || '') || /(?:Examples|Get started)$/.test(node.name?.value || '')) await settleRenderedPage();
+    else if (/^(?:Home|Project|Structure|Experiment|Analysis|Start)$/.test(node.name?.value || '') || /Examples$/.test(node.name?.value || '')) await settleRenderedPage();
 
   };
   const closePreferences = async () => {
@@ -576,7 +576,7 @@ try {
   const node = await send('DOM.resolveNode', { backendNodeId: activation.backendDOMNodeId });
   await send('Runtime.callFunctionOn', { objectId: node.object.objectId,
     functionDeclaration: 'function() { this.click(); }' });
-  await waitAX(/Get started|Home/);
+  await waitAX(/^(?:Project|Home)$/);
   if (projectOpenClickOnly) {
     const inputs = join(scratch, 'routing');
     const generator = spawnSync('python', [fileURLToPath(new URL('../../fixtures/e04_t11_wasm/routing.py', import.meta.url)), inputs, '--replacement'],
@@ -1042,7 +1042,6 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
     };
     const beginExperimentDataPicker = (regex, action) =>
       beginPicker(regex, 'experiments.loadData.0', action, {menuLabel: /^Load data…$/});
-    let getStartedOpen = !fileRequestsOnly;
     const projectPage = async () => {
       const tab = await waitControlGeometry(evaluate, frame, 'appBar.tab.project');
       if (!tab.checked) await click(/^Project$/, 'tab');
@@ -1053,9 +1052,6 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
           group.width>0 && group.height>0 && group.x>=0 && group.y>=0 &&
           group.x+group.width<=1280 && group.y+group.height<=768;})()`,
         'The selected Project page must finish moving into the real viewport before input');
-      if (!getStartedOpen) {
-        await click(/Get started$/, 'button'); getStartedOpen = true;
-      }
     };
     const openFolder = async (name, options) => {
       await projectPage();
@@ -1238,7 +1234,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
     const obsoleteId=await evaluate('window.__e04FileInput.__e04Picker');
     await send('DOM.setFileInputFiles',{...obsolete,files:[join(inputs,'routing_a')]});
     await waitBrowser('window.__e04Reads.length===1','replacement exercise must reach a pending upload');
-    await click(/Get started$/, 'button'); getStartedOpen = false;
+    await click(/^Project$/, 'button');
     await accessiblePress(/Examples$/);
     await openExampleRow('pd-neut-cwl_cosio-d20', /cosio.*d20/i);
     await waitName('pd-neut-cwl_cosio-d20');

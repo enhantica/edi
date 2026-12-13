@@ -11,7 +11,7 @@ import gemmi
 
 from tests.fixtures.e04_t11_wasm import iteration_domains
 from tests.fixtures.e04_t11_wasm.cli_domains import fields
-from tests.fixtures.metadata_transition import pin_sources
+from tests.fixtures.metadata_transition import fast_descent_pins, pin_sources
 from tests.fixtures.stop_defaults import retention
 from tests.fixtures.web_parallel import numeric
 from tools.checks import cli_projects
@@ -55,12 +55,6 @@ NCAF_BANK_DOCUMENTS = {
 }
 
 
-def report_label(fixture, label):
-    if fixture.get('project') == _LBCO and label == 'broad_lorentz_y':
-        return 'microstructure.size_lorentz'
-    return label
-
-
 def reference_binding(fixture):
     """Select a closed existing reference owner, never a caller-supplied reference digest."""
     binding = CURRENT_REFERENCES.get(fixture.get('project'))
@@ -70,6 +64,7 @@ def reference_binding(fixture):
 
 
 def before_bank_layout(name, data):
+    data = fast_descent_pins.previous_bytes(name, data)
     row = NCAF_BANK_DOCUMENTS.get(name)
     if row is not None and hashlib.sha256(data).hexdigest() == row[0]:
         if data.count(row[1]) != 1:
@@ -154,7 +149,7 @@ def current(fixture, old, raw, report, selected, expected):
     record = fields(report)
     wanted = {}
     for column, path in selected.items():
-        label = report_label(fixture, old['labels'][column])
+        label = old['labels'][column]
         for name, public in (('value', 'values'), ('uncertainty', 'uncertainty')):
             wanted[f'param.{label}.{name}'] = raw[public][path]
     if {key for key in record if key.startswith('param.')} != wanted.keys():
@@ -212,9 +207,8 @@ def qualify_historical_report(fixture, old, report):
         diagonal = old['covariance'][column * n + column]
         if diagonal < 0:
             raise ValueError('Historical WASM covariance diagonal must be nonnegative')
-        name = report_label(fixture, label)
-        parameters[f'param.{name}.value'] = old['values'][column]
-        parameters[f'param.{name}.uncertainty'] = math.sqrt(diagonal)
+        parameters[f'param.{label}.value'] = old['values'][column]
+        parameters[f'param.{label}.uncertainty'] = math.sqrt(diagonal)
     if {key for key in record if key.startswith('param.')} != parameters.keys():
         raise ValueError('Historical WASM report lost an original value or SU column')
     parameters['reduced_chi_square'] = fixture['native_start_and_finish'][

@@ -3,6 +3,7 @@
 
 #include <set>
 #include <charconv>
+#include <limits>
 #include <array>
 #include <map>
 #include "run_log.hpp"
@@ -335,8 +336,10 @@ void ConstraintListModel::append() {
         if (own == values.end() || first == values.end() || own->second == first->second) {
             constraint.expression = name + " = " + shown[0]->id.value();
         } else {
+            // Without the last binary digits: 1 - 0.95 reads 0.05, not 0.050000000000000044.
             std::array<char, 32> text{};
-            const auto written = std::to_chars(text.data(), text.data() + text.size(), own->second);
+            const auto written = std::to_chars(text.data(), text.data() + text.size(), own->second,
+                                               std::chars_format::general, std::numeric_limits<double>::digits10);
             constraint.expression = name + " = " + std::string(text.data(), written.ptr);
         }
     }

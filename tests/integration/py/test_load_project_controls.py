@@ -36,18 +36,25 @@ def labels(tokens):
 
 
 def test_get_started_declares_exactly_the_three_project_actions():
-    buttons = [
+    source = SOURCE.read_text(encoding='utf-8')
+    groups = [
         body
-        for kind, body in objects(SOURCE.read_text(encoding='utf-8'))
-        if kind.endswith('SideBarButton')
+        for kind, body in objects(source)
+        if kind == 'SideBarGroup' and contains(body, 'objectName: "group.getStarted"')
     ]
+    assert len(groups) == 1, 'The Project page declares one project action group'
+    assert contains(groups[0], 'title: qsTr("Project")'), 'The sidebar group is titled Project'
+    assert contains(groups[0], 'icon: "ed:project"'), (
+        'The sidebar uses the application-bar Project glyph'
+    )
+    buttons = [body for kind, body in objects(groups[0]) if kind.endswith('SideBarButton')]
     assert [
         tuple(body[body.index('objectName') : body.index('objectName') + 3]) for body in buttons
     ] == [
         ('objectName', ':', '"project.create"'),
         ('objectName', ':', '"project.load"'),
         ('objectName', ':', '"project.saveAs"'),
-    ], 'Get started owns exactly the ordered Create, Load and Save actions'
+    ], 'The Project group owns exactly the ordered Create, Load and Save actions'
     for button, full, short in zip(
         buttons[:2], ['Create a new project', 'Load project'], ['Create', 'Load'], strict=True
     ):

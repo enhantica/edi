@@ -7,7 +7,7 @@ tools/app/try.sh <example-id | project-folder> [--page analysis|experiment|struc
 ```
 
 ```bash
-tools/app/try.sh pd-neut-cwl_cosio-d20_scan-linked --page analysis --cold-cache
+tools/app/try.sh pd-xray-cwl_latp-bm01_scan --page analysis --cold-cache
 tools/app/try.sh pd-neut-tof_ho2bacuo5-wish --page experiment --tab basic
 tools/app/try.sh "/path/to/my project" --page analysis --steps 'mainArea.tab.pattern statusBar.warnings'
 ```

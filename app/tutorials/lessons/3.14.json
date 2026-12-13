@@ -19,7 +19,7 @@
         },
         {
           "title": "Open the silicon example",
-          "text": "The search shows two **Silicon [Fd-3m] · SEPD @ Argonne** examples. Click the one for the peak-shape fit, not the **Ikeda–Carpenter profile** one: it is the example of lesson 3.8.",
+          "text": "Click **Silicon [Fd-3m] · SEPD @ Argonne**, the example of lesson 3.8.",
           "page": "project",
           "target": "examples.open.pd-neut-tof_si-sepd",
           "check": "example:pd-neut-tof_si-sepd"
@@ -48,7 +48,7 @@
         },
         {
           "title": "Read the pulse terms",
-          "text": "The second row holds the pulse. The rise rate is α = 1/(α₀ + λ·α₁), with λ the neutron wavelength, the decay rate β = 1/β₀, and **κ** sets the storage term. α₀ reads 0, α₁ 0.5971 and β₀ 0.04: the values the Jorgensen-Von Dreele fields had, which mean something else here. κ starts at 0, which turns the storage term off.",
+          "text": "The second row holds the pulse. The rise rate is α = 1/(α₀ + λ·α₁), with λ the neutron wavelength, the decay rate β = 1/β₀, and **Storage κ** sets the storage term. α₀ reads 0, α₁ 0.5971 and β₀ 0.04: the values the Jorgensen-Von Dreele fields had, which mean something else here. κ starts at 0, which turns the storage term off.",
           "page": "experiment",
           "target": "instrument_profile.rise_alpha_1",
           "tab": "basic"
@@ -70,8 +70,8 @@
           "check": "field:instrument_profile.decay_beta_0=21.668"
         },
         {
-          "title": "Enter κ",
-          "text": "Enter `75.32` as **κ**.",
+          "title": "Enter Storage κ",
+          "text": "Enter `75.32` as **Storage κ**.",
           "page": "experiment",
           "target": "instrument_profile.storage_kappa",
           "tab": "basic",
@@ -101,7 +101,7 @@
         },
         {
           "title": "Read the fit result",
-          "text": "**Overall status** reads **Success**, **Goodness-of-fit (reduced χ²)** is about 3.51 and Rwp about 6.85 %. The Jorgensen-Von Dreele fit of lesson 3.8 ended at 3.61 and 6.94 %, with two more free parameters.",
+          "text": "**Overall status** reads **Success**, **Goodness-of-fit (reduced χ²)** is about 3.52 and Rwp about 6.85 %. The Jorgensen-Von Dreele fit of lesson 3.8 ended at 3.61 and 6.94 %, with two more free parameters.",
           "page": "analysis",
           "target": "fit.results.list"
         },

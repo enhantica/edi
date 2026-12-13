@@ -21,7 +21,6 @@
 #include <QtQml/qqmlregistration.h>
 
 #include "assistant_message_presentation.hpp"
-#include "data_file_types.hpp"
 #include "example_list_model.hpp"
 #include "run_log.hpp"
 
@@ -496,8 +495,8 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void loadFormFiles(bool experiments) const;
     Q_INVOKABLE bool chooseStructureFile() const;
     Q_INVOKABLE QJSValue takeStructureWebIntent(const QJSValue& request) const;
-    QStringList textDataTypes() const { return edi_app::text_data_types(); }
-    QStringList hdf5DataTypes() const { return edi_app::hdf5_data_types(); }
+    QStringList textDataTypes() const;
+    QStringList hdf5DataTypes() const;
     Q_INVOKABLE void chooseExperimentData(const QJSValue& experiment) const;
     Q_INVOKABLE void chooseDatasetFolder(QObject* picker, QObject* project, QObject* experiment) const;
     Q_INVOKABLE void acceptDatasetFolder(QObject* picker, QObject* currentProject, const QUrl& folder) const;

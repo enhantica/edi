@@ -54,35 +54,35 @@
         },
         {
           "title": "Read wavelength 1",
-          "text": "On the **Main** tab, in the **Instrument** group, **Wavelength 1**, 1.54056 Å, is the Kα₁ line of the copper tube.",
+          "text": "On the **Main** tab, in the **Instrument** group, **λ₁**, 1.54056 Å, is the Kα₁ line of the copper tube.",
           "page": "experiment",
           "target": "instrument.setup_wavelength",
           "tab": "basic"
         },
         {
           "title": "Read wavelength 2",
-          "text": "**Wavelength 2**, 1.5444 Å, is the Kα₂ line, a little longer. Each peak is a doublet of the two.",
+          "text": "**λ₂**, 1.5444 Å, is the Kα₂ line, a little longer. Each peak is a doublet of the two.",
           "page": "experiment",
           "target": "instrument.setup_wavelength_2",
           "tab": "basic"
         },
         {
           "title": "Read the intensity ratio",
-          "text": "**Intensity ratio 2/1** is 0.5: the calculation gives each Kα₂ line half the intensity of its Kα₁ line.",
+          "text": "**Ratio I₂/I₁** is 0.5: the calculation gives each Kα₂ line half the intensity of its Kα₁ line.",
           "page": "experiment",
           "target": "instrument.setup_wavelength_2_to_1_ratio",
           "tab": "basic"
         },
         {
           "title": "Read the polarization coefficient",
-          "text": "**Polarization coefficient**, 0.5, is the K of the polarization factor 1 − K + K cos²(2θ_m) cos²(2θ), which multiplies the intensity of each reflection. K = 0.5 describes the unpolarized beam of an X-ray tube.",
+          "text": "**Polarization**, 0.5, is the K of the polarization factor 1 − K + K cos²(2θ_m) cos²(2θ), which multiplies the intensity of each reflection. K = 0.5 describes the unpolarized beam of an X-ray tube.",
           "page": "experiment",
           "target": "instrument.setup_polarization_coefficient",
           "tab": "basic"
         },
         {
           "title": "Read the monochromator angle",
-          "text": "**Monochromator 2θ**, 26.5651°, is the 2θ_m of that factor: the angle of the monochromator crystal, which also polarizes the beam. Both values match the FullProf reference fit of this pattern, which gives cos²(2θ_m) = 0.8. A graphite monochromator for Cu Kα sits near 26.6°.",
+          "text": "**Monochr. 2θ**, 26.5651°, is the 2θ_m of that factor: the angle of the monochromator crystal, which also polarizes the beam. Both values match the FullProf reference fit of this pattern, which gives cos²(2θ_m) = 0.8. A graphite monochromator for Cu Kα sits near 26.6°.",
           "page": "experiment",
           "target": "instrument.setup_monochromator_twotheta",
           "tab": "basic"

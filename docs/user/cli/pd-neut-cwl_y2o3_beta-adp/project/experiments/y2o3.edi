@@ -61,18 +61,6 @@ _background.intensity
 21 135.7928 6504.0566
 
 loop_
-_microstructure.structure_id
-_microstructure.size_model
-_microstructure.strain_model
-_microstructure.size_mixing
-_microstructure.strain_mixing
-_microstructure.size_gauss
-_microstructure.strain_gauss
-_microstructure.size_lorentz
-_microstructure.strain_lorentz
-"y2o3" none none 1 0 0 0 0 0
-
-loop_
 _data.two_theta
 _data.id
 _data.intensity_meas

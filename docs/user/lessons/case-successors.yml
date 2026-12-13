@@ -50,7 +50,7 @@ successors:
       peak-widths:
         lesson: '3.3'
         step: step-08
-        action: Free the peak widths U, V, W and the Lorentzian size.
+        action: Free the peak widths U, V, W and the Lorentzian width Y.
       displacements:
         lesson: '3.3'
         step: step-10

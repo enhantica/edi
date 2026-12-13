@@ -62,9 +62,10 @@ Item {
         function sendFromPopup(message, file) {
             popup.show("The project was not opened", message, file);
             tryVerify(() => popup.opened);
-            const send = findNamed(popup.contentItem, "test.error.send");
+            // Send to developers sits in the popup's button row, its footer.
+            const send = findNamed(popup.footer, "test.error.send");
             verify(send && send.visible, "the popup offers Send to developers");
-            verify(!findNamed(popup.contentItem, "test.error.copy"), "no Copy button");
+            verify(!findNamed(popup.footer, "test.error.copy") && !findNamed(popup.contentItem, "test.error.copy"), "no Copy button");
             mouseClick(send);
             tryVerify(() => form.opened);
         }

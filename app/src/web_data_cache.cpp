@@ -601,6 +601,16 @@ EM_JS(void, edi_data_cache_run, (int job, const char* op_utf8, const char* args_
             });
             return {};
         };
+        // The bytes clear would remove: every kept entry no live tab holds and `keep` does not name.
+        C.measure = async ({keep}) => C.locked("shared", async () => {
+            const held = await C.heldLocks();
+            return C.tx([ "entries", "holds" ], "readonly", async t => {
+                const live = await C.liveHolds(t, held);
+                for (const digest of keep) live.add(digest);
+                const records = await C.request(t.objectStore("entries").getAll());
+                return {bytes : records.filter(r => !live.has(r.digest)).reduce((sum, r) => sum + r.files.reduce((s, f) => s + f.size, 0), 0)};
+            });
+        });
         C.evictIn = epoch => C.locked("exclusive", async () => {
             if (!C.mine(epoch)) return;
             const held = await C.heldLocks();
@@ -718,9 +728,23 @@ void publish(const std::vector<Wanted>& wanted, const Done& done) {
         });
 }
 
-void clear(const std::vector<std::string>& keep) { run("clear", {{"keep", strings(keep)}}, nullptr); }
+void clear(const std::vector<std::string>& keep, const std::function<void()>& done) {
+    run("clear", {{"keep", strings(keep)}}, [done](const QJsonObject&) {
+        if (done) done();
+    });
+}
 
-void evict() { run("evict", {}, nullptr); }
+void measure(const std::vector<std::string>& keep, const std::function<void(qint64)>& done) {
+    run("measure", {{"keep", strings(keep)}}, [done](const QJsonObject& answer) {
+        if (done) done(static_cast<qint64>(answer.value("bytes").toDouble(0)));
+    });
+}
+
+void evict(const std::function<void()>& done) {
+    run("evict", {}, [done](const QJsonObject&) {
+        if (done) done();
+    });
+}
 
 }  // namespace edi_app::web_data_cache
 
@@ -735,8 +759,15 @@ void restore(const std::vector<Wanted>&, const Done& done) {
 void publish(const std::vector<Wanted>&, const Done& done) {
     if (done) done({});
 }
-void clear(const std::vector<std::string>&) {}
-void evict() {}
+void clear(const std::vector<std::string>&, const std::function<void()>& done) {
+    if (done) done();
+}
+void measure(const std::vector<std::string>&, const std::function<void(qint64)>& done) {
+    if (done) done(0);
+}
+void evict(const std::function<void()>& done) {
+    if (done) done();
+}
 
 }  // namespace edi_app::web_data_cache
 

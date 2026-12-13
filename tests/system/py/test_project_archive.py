@@ -1,5 +1,6 @@
 """Project archives interoperate with Python's independent ZIP reader and writer."""
 
+import re
 import shutil
 import subprocess
 import sys
@@ -10,9 +11,10 @@ import edi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
+POWDER_CASE = 'pd-neut-cwl_cosio-d20_scan-3f'
 CASES = (
     'sc-neut-tof_taurine-senju',
-    'pd-neut-cwl_cosio-d20_scan-3f',
+    POWDER_CASE,
     'sc-neut-cwl_tb2ti2o7-heidi_basic',
 )
 
@@ -162,7 +164,7 @@ def test_cli_calculation_opens_an_independently_created_zip_without_overwriting_
     before = archive.read_bytes()
     inventory_source = inventory(folder)
     destination = tmp_path / 'cli-output'
-    arguments = ['calc', archive, '--verbosity', 'off']
+    arguments = ['calc', archive, '--report', 'machine', '--verbosity', 'compact']
     if dry:
         arguments.append('--dry')
     if with_output:
@@ -173,7 +175,10 @@ def test_cli_calculation_opens_an_independently_created_zip_without_overwriting_
     assert inventory(folder) == inventory_source, (
         'CLI ZIP calculation never changes the independent source folder'
     )
-    if with_output and not dry:
+    assert re.search(r'^record=calc$', result.stdout, re.MULTILINE) and re.search(
+        r'^n_points=[1-9][0-9]*$', result.stdout, re.MULTILINE
+    ), 'Both powder and single-crystal ZIP projects must report a real calculation'
+    if with_output and not dry and case == POWDER_CASE:
         written = edi.Project.load(destination)
         assert written.name == edi.Project.load(folder).name, (
             'CLI output retains the loaded project identity'
@@ -181,9 +186,13 @@ def test_cli_calculation_opens_an_independently_created_zip_without_overwriting_
         assert (destination / 'reports/opaque.html').read_bytes() == inventory_source[
             'reports/opaque.html'
         ], 'CLI output preserves the independently authored report bytes'
+        assert any(
+            b'_data_calc.intensity_calc' in path.read_bytes()
+            for path in (destination / 'experiments').glob('*.edi')
+        ), 'The published powder copy must contain the calculated series'
     else:
         assert not destination.exists(), (
-            'A dry run or omitted output never publishes a project folder'
+            'Project output requires a requested copy and a writable powder series'
         )
 
 

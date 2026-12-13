@@ -4,7 +4,8 @@ import QtTest
 
 import edi.app
 
-// The fit results' agreement factors show whole, a single crystal's "undefined" too (D1).
+// The fit results' agreement factors show whole, a single crystal's undefined one too (D1), which reads as a dash
+// (edi ADR-0095; it read "undefined" before 2026-12-11).
 Item {
     id: root
 
@@ -44,7 +45,7 @@ Item {
             tryVerify(() => dialog.opened);
             tryVerify(() => cells(dialog.contentItem, []).length > 2);
             const shown = cells(dialog.contentItem, []);
-            verify(shown.some(cell => cell.number === "undefined"), shown.map(cell => cell.number).join(" "));
+            verify(shown.some(cell => cell.number === "—"), shown.map(cell => cell.number).join(" "));
             for (const cell of shown) {
                 compare(cell.text, cell.number);
                 verify(!cell.truncated && cell.implicitWidth <= cell.width + 0.5, `${cell.number}: ${cell.implicitWidth} px in ${cell.width} px`);

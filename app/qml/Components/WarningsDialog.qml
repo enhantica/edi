@@ -157,13 +157,14 @@ AppDialog {
                     anchors.verticalCenter: parent.verticalCenter
                     font.family: EaStyle.Fonts.iconsFamily
                     font.pixelSize: EaStyle.Sizes.smallIconPixelSize
-                    color: EaStyle.Colors.themeForegroundDisabled
+                    color: EaStyle.Colors.textSecondary
                     text: "inbox"
                 }
                 EaElements.Label {
                     objectName: "warnings.empty"
                     anchors.verticalCenter: parent.verticalCenter
-                    color: EaStyle.Colors.themeForegroundDisabled
+                    color: EaStyle.Colors.textSecondary
+                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                     text: qsTr("No messages")
                 }
             }

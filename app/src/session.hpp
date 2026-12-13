@@ -396,7 +396,14 @@ class Session : public QObject {
     // An irrep label as the app shows it (irrep_label.hpp).
     Q_INVOKABLE QString irrepLabel(const QString& irrep) const;
     Q_INVOKABLE QString units(const QString& uid, const QString& variant = QString()) const;
+    // A fittable parameter's tooltip is its full name (app/data/parameter_names.tsv); any other item's is its label and
+    // `.edi` name.
     Q_INVOKABLE QString tooltip(const QString& uid, const QString& variant = QString()) const;
+    // A fittable parameter's sidebar title (Fractional x, Moment |M|), the long form of its column's header; empty for
+    // an item with no row in app/data/parameter_names.tsv.
+    Q_INVOKABLE QString parameterTitle(const QString& uid, const QString& variant = QString()) const;
+    // The dictionary's description of the item, for a tooltip that explains more than the name.
+    Q_INVOKABLE QString description(const QString& uid) const;
     Q_INVOKABLE QString optionLabel(const QString& uid, const QString& token) const;
     Q_INVOKABLE QString optionTooltip(const QString& uid, const QString& token) const;
     Q_INVOKABLE QUrl documentationUrl(const QString& uid) const;
@@ -519,7 +526,9 @@ class Session : public QObject {
     // After a Save as: the project is no longer an example's, an archive's or a read-only tree's temporary copy.
     void leaveTemporaryOrigin();
     bool saveCopy(const SaveOperation& operation, const QString& target, bool zip);
-    bool saveProjectAsFresh(const QUrl& target,bool zip,bool copy,bool notify = true);
+    // `replace`: Create over a project folder the user chose to replace; it is swapped for the new one only once that
+    // is staged whole (publishStaged), so a refused save leaves it as it was.
+    bool saveProjectAsFresh(const QUrl& target,bool zip,bool copy,bool notify = true,bool replace = false);
 
     const AssistantWorkReportOptions work_report_options_;
     void initializeSession();
@@ -655,12 +664,15 @@ class Session : public QObject {
     bool replanning_ = false;
     bool saveWith(const SaveOperation& operation);
     bool saveAsWith(const SaveOperation& operation, const QUrl& directory);
+    // ADR-0137: settles what a stopped save of `path` left (its earlier project comes back) before a save decides
+    // whether the destination is fresh; false with the error set when it cannot.
+    bool settleDestination(const QString& path);
     void noteLocalProjectSaved(const QString& path);
     bool saveProjectAsWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy);
     // `untitled`: an untitled operation's write (ADR-0100), which may replace the folder it approved and leaves naming
     // the project to the operation.
     bool saveProjectAsFreshWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy, bool notify,
-                                const std::shared_ptr<UntitledOperation>& untitled = nullptr);
+                                const std::shared_ptr<UntitledOperation>& untitled = nullptr, bool replace = false);
     void saveWebProjectAsWith(const SaveOperation& operation, const QString& kind, bool copy, const QJSValue& tutorialOwnsSave);
     void downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
                                 const QString& tutorialDownloadName, bool h5);
@@ -726,6 +738,10 @@ class Session : public QObject {
         ProjectViewModel::StagedScan scan;             // what a scan project reads there, read before publication
         QStringList written;  // what the save wrote itself into the stage (included data), not a carried file
     };
+    // After a zip is written the project works on from its stage: moved to where an opened zip's folder is, so nothing of
+    // it is left beside the zip in the user's folder (a crash would leave it there for good). A stage whose linked data
+    // is declared relative to it stays where it is, since those declarations would name other files elsewhere.
+    void moveZipStageToTemporary(Staged& staged);
     // The stage checked again against the save's receipt right before it is published, by whichever writer publishes
     // it: false (with `lastError`, the stage removed) when a carried file or a link's target changed since.
     bool sealed(const SaveOperation& operation, const Staged& staged);
