@@ -259,8 +259,9 @@ std::string prepare_files(const DataLink& link, std::vector<ListedFile> members,
 /// Sort `members` and refuse them unless they are the link's files: their number, a digest of each one's own, and the
 /// list's digest. Nothing is fetched.
 void check_member_list(const DataLink& link, std::vector<ListedFile>& members);
-/// This process's demand view of `link`: a folder holding the members made local so far, each a read-only copy
-/// checked against its own digest, growing as demand_member adds them. Made empty the first time; the lease keeps it.
+/// The view of `link` read on demand: the folder verified_view names, holding the members made local so far, each a
+/// read-only copy checked against its own digest, growing as demand_member adds them. Made empty the first time; the
+/// lease keeps it.
 VerifiedView demand_view(const DataLink& link);
 /// Make one member of `link` local in its demand view: from the cache entry when that holds it unchanged, else read
 /// through `fetch`, checked against its digest and kept in the entry. The network read holds no lock. Throws
