@@ -5,7 +5,7 @@ description: Rebuild a GSAS-II analysis in EasyDiffraction from selected text ev
 
 # Rebuild a diffraction project between GSAS-II and EasyDiffraction
 
-Version: 1.2.0. **Load project > Import GSAS-II...** converts a GPX directly. Use this workflow for an independent reconstruction by hand with ordinary app actions or the applications' documented APIs. The importer is not a prerequisite. The recipe below covers the PbSO₄ case with one nuclear Pnma phase and one constant-wavelength neutron powder histogram (`PNC`). Establish a separate mapping before extending it to another model.
+Version: 1.3.0. **Load project > Import GSAS-II...** converts a GPX directly. Use this workflow for an independent reconstruction by hand with ordinary app actions or the applications' documented APIs. The importer is not a prerequisite. The recipe below covers the PbSO₄ case with one nuclear Pnma phase and one constant-wavelength neutron powder histogram (`PNC`). Establish a separate mapping before extending it to another model.
 
 ## Establish source evidence
 
@@ -32,7 +32,7 @@ Let `λ` be the fixed wavelength in Å, `D` the GSAS-II isotropic crystallite si
 | Histogram scale `S_hist`, phase-histogram scale `S_phase` | For this fixed-cell neutron case the linked Edi scale is `S_hist × S_phase / (100 × Vcell)`. Keep the factorization in the notes. At most one source scale can be free in this one linked Edi scalar. |
 | `chebyschev-1` | Use Edi's Chebyshev model with the same coefficients and normalization endpoints given by the first and last active 2θ points. GSAS-II's similarly named `chebyschev` uses a different basis. |
 
-Retain the actual free flags on equivalent terms, including the swap of X/Y flags and the one scale flag. A source constraint or free setting that changes the assumptions of this mapping requires a supported equivalent before claiming a full reconstruction. Similar profile equations do not prove agreement across scattering tables, reflection ranges, numerical integration or peak tails.
+The size and microstrain land in X and Y, so the Edi experiment's peak widths are **Combined** (`peak_profile.width_model` combined, the default of a new experiment): leave it so and add no Microstructure row. Retain the actual free flags on equivalent terms, including the swap of X/Y flags and the one scale flag. A source constraint or free setting that changes the assumptions of this mapping requires a supported equivalent before claiming a full reconstruction. Similar profile equations do not prove agreement across scattering tables, reflection ranges, numerical integration or peak tails.
 
 ## Edi to GSAS-II
 

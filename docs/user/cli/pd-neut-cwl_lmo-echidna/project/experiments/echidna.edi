@@ -18,7 +18,7 @@ _instrument_profile.broad_gauss_u 0.1()
 _instrument_profile.broad_gauss_v -0.3()
 _instrument_profile.broad_gauss_w 0.4()
 _instrument_profile.broad_lorentz_x 0
-_instrument_profile.broad_lorentz_y 0
+_instrument_profile.broad_lorentz_y 0.1()
 _instrument_profile.asym_fcj_sl 0.08
 _instrument_profile.asym_fcj_dl 0.08
 _peak_profile.cutoff_widths 12
@@ -42,14 +42,6 @@ loop_
 _linked_structure.structure_id
 _linked_structure.scale
 lmo 10()
-
-loop_
-_microstructure.structure_id
-_microstructure.size_model
-_microstructure.strain_model
-_microstructure.size_gauss
-_microstructure.size_lorentz
-lmo isotropic none 0 0.1()
 
 _background.type line-segment
 

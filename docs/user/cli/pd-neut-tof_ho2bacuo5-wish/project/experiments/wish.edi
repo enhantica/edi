@@ -119,19 +119,6 @@ _edi.dataset_id wish
 _data_source.file_name 44565-2_9raw.gss
 
 loop_
-_microstructure.structure_id
-_microstructure.size_model
-_microstructure.strain_model
-_microstructure.size_mixing
-_microstructure.strain_mixing
-_microstructure.size_gauss
-_microstructure.strain_gauss
-_microstructure.size_lorentz
-_microstructure.strain_lorentz
-"Ho2BaCuO5" none none 1 0 0 0 0 0
-"Ho2O3" none none 1 0 0 0 0 0
-
-loop_
 _data.time_of_flight
 _data.id
 _data.intensity_meas
@@ -4432,19 +4419,6 @@ _edi.dataset_id wish
 _data_source.file_name 44565-3_8raw.gss
 
 loop_
-_microstructure.structure_id
-_microstructure.size_model
-_microstructure.strain_model
-_microstructure.size_mixing
-_microstructure.strain_mixing
-_microstructure.size_gauss
-_microstructure.strain_gauss
-_microstructure.size_lorentz
-_microstructure.strain_lorentz
-"Ho2BaCuO5" none none 1 0 0 0 0 0
-"Ho2O3" none none 1 0 0 0 0 0
-
-loop_
 _data.time_of_flight
 _data.id
 _data.intensity_meas
@@ -8552,19 +8526,6 @@ _edi.schema_version 6
 _edi.dataset_id wish
 
 _data_source.file_name 44565-4_7raw.gss
-
-loop_
-_microstructure.structure_id
-_microstructure.size_model
-_microstructure.strain_model
-_microstructure.size_mixing
-_microstructure.strain_mixing
-_microstructure.size_gauss
-_microstructure.strain_gauss
-_microstructure.size_lorentz
-_microstructure.strain_lorentz
-"Ho2BaCuO5" none none 1 0 0 0 0 0
-"Ho2O3" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight
@@ -12753,19 +12714,6 @@ _edi.schema_version 6
 _edi.dataset_id wish
 
 _data_source.file_name 44565-5_6raw.gss
-
-loop_
-_microstructure.structure_id
-_microstructure.size_model
-_microstructure.strain_model
-_microstructure.size_mixing
-_microstructure.strain_mixing
-_microstructure.size_gauss
-_microstructure.strain_gauss
-_microstructure.size_lorentz
-_microstructure.strain_lorentz
-"Ho2BaCuO5" none none 1 0 0 0 0 0
-"Ho2O3" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight

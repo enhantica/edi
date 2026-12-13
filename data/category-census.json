@@ -2207,6 +2207,13 @@
           "items": [
             "mixing_eta_1"
           ]
+        },
+        {
+          "member": "PeakBase::width_model",
+          "type": "std::string",
+          "items": [
+            "width_model"
+          ]
         }
       ],
       "owner": "PeakBase"
@@ -6467,6 +6474,11 @@
       "member": "PeakBase::resolution_kind",
       "type": "std::string",
       "category": "_instrument_profile"
+    },
+    {
+      "member": "PeakBase::width_model",
+      "type": "std::string",
+      "category": "_peak_profile"
     },
     {
       "member": "PeakBase::storage_kappa",

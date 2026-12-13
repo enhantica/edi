@@ -4625,7 +4625,15 @@ NB_MODULE(_edi, m) {
             nb::for_setter(nb::arg("value").none()))
         .def_prop_rw(
             "cutoff_widths", [](edi::views::PeakProfileNode& self) { return self.experiment->peak.cutoff_fwhm; },
-            [](edi::views::PeakProfileNode& self, double value) { self.experiment->peak.cutoff_fwhm = value; });
+            [](edi::views::PeakProfileNode& self, double value) { self.experiment->peak.cutoff_fwhm = value; })
+        .def_prop_rw(
+            "width_model", [](edi::views::PeakProfileNode& self) { return edi::width_model(*self.experiment); },
+            [](edi::views::PeakProfileNode& self, const std::string& value) {
+                edi::set_width_model(*self.experiment, value);
+            },
+            "'combined' (one set of widths for the instrument and the sample) or 'separate' (the instrument "
+            "resolution plus each phase's microstructure). Setting 'combined' adds an isotropic size and strain to "
+            "the widths, and refuses a microstructure it cannot add exactly.");
 
     const auto def_mixing = [&](const char* name, edi::OptionalParameter edi::PeakBase::* member,
                                 const edi::ParameterSpec& spec) {

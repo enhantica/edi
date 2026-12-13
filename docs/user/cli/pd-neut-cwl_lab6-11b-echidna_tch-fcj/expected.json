@@ -65,7 +65,7 @@
       "tol_abs": 0.02176,
       "tol_rel": null
     },
-    "param.microstructure.size_lorentz.value": {
+    "param.broad_lorentz_y.value": {
       "value": 0.05265,
       "kind": "reference",
       "tol_abs": 0.00604,

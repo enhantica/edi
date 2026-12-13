@@ -9873,6 +9873,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     built.gauss_law = e.peak.gauss_law;
     built.lorentz_law = e.peak.lorentz_law;
     built.resolution_kind = e.peak.resolution_kind;
+    built.width_model = e.peak.width_model;
     built.tof_calibration_law = e.instrument.calib_d_to_tof_law;
     // ADR-0129: the crossover items and the corrections, by their dictionary tags in crysta's order. A correction
     // category crosses as its family's whole list (an item the model never engaged is 0 and fixed) when it holds

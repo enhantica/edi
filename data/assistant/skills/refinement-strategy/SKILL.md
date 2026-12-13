@@ -8,7 +8,7 @@ description: Choose and revise a fitting strategy from actual model, data, nativ
 Say fit, fitting and fitted to the user, never refine or refinement: these are Edi's words. The
 references below keep their own titles.
 
-Version: 1.8.0. Follow the user's goal, supplied constraints and actually offered
+Version: 1.9.0. Follow the user's goal, supplied constraints and actually offered
 operations. This is a decision loop, not a fixed recipe, family, stage count or
 target statistic. Explicit user groups/subsets/order/flags override delegated
 planning; native eligibility and ownership still apply.
@@ -34,6 +34,31 @@ Try each one and keep or reject it on evidence: chi-square, Rwp and the
 residual at the peaks. A block that is not tried (not eligible, fixed by the
 user or a calibration, or outside the requested scope) is named in the reply
 with its reason. The user's own order, groups and fixed values still win.
+
+### Combined or separate peak widths
+
+Read the experiment's **Peak widths** (`ui:peak_profile.width_model`, item
+`_peak_profile.width_model`) and say which mode it is in before planning the
+profile block.
+
+- **Combined** (a new experiment, and most examples): one set of widths holds
+  the instrument and the sample together. Free U, V, W and X, Y (and Z where the
+  family has it) as the profile block. There is no Microstructure to fit.
+- **Separate**: the widths are the instrument's resolution, taken from a
+  standard or an instrument file, and stay fixed unless the user fits that
+  standard. The sample's broadening is each phase's Size and Strain in
+  Microstructure; fit those instead of the widths.
+
+Never switch the user's mode on your own; propose it and wait. Loading an
+instrument file makes the widths separate. Separate to combined adds each phase's
+isotropic size and strain to the widths, exactly, and removes the Microstructure;
+it is refused, with the reason, for an anisotropic size or strain, phases whose
+size or strain differ, a resolution table, the 2θ width law, a pseudo-Voigt with
+its own mixing, a profile without the widths a term needs, and a width or term
+that a constraint or Shared group controls. Separate is worth it when the
+instrument resolution is known independently and the sample's size or strain is
+the result wanted, or when the broadening is anisotropic; otherwise Combined is
+simpler and fits the same widths.
 
 For a delegated full powder structure fit, track which eligible groups have actually
 been fitted and assessed: background intensities/terms, phase scale, required

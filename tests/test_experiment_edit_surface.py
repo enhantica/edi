@@ -534,6 +534,7 @@ APP_CONTROLS = {
     'Pages/Experiment/PeakGroup.qml': """
         peak.instrumentFile peak.resolutionTable peak_profile.function
         peak_profile.section.instrument peak_profile.section.microstructure
+        peak_profile.width_model
     """,
     'Pages/Experiment/PeakExtrasGroup.qml': """
         peak_profile.cutoff_widths peak_profile.cutoff_widths.auto

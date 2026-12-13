@@ -983,6 +983,7 @@
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/gsas_instrument.cpp",
+    "core/src/instrument_file.cpp",
     "core/src/maud_instrument.cpp",
     "core/src/nexus_read.cpp"
    ],
@@ -1001,6 +1002,7 @@
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/gsas_instrument.cpp",
+    "core/src/instrument_file.cpp",
     "core/src/maud_instrument.cpp",
     "core/src/nexus_read.cpp",
     "crysta:src/bindings/bind_model.cpp"

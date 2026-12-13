@@ -9,12 +9,14 @@ import re
 import subprocess
 from pathlib import Path
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.metadata_transition import latp_scan, microstructure_inputs
 from tests.fixtures.path_keys import repository_key
 
 HERE = Path(__file__).parent
 ROOT = HERE.parents[2]
 RECEIPT = HERE / 'schema-six-inputs.json'
+PEAK_WIDTH_RECEIPT = HERE / 'peak-width-inputs.json'
 
 _PHASE_TERMS = {
     b'broad_gauss_size': b'size_gauss',
@@ -275,8 +277,22 @@ def rows():
     return receipt()['files']
 
 
+@functools.cache
+def peak_width_rows():
+    return json.loads(PEAK_WIDTH_RECEIPT.read_text())['files']
+
+
+def previous_peak_width_bytes(relative, data):
+    """Rewind an exact Combined-width catalogue edit before checking older source pins."""
+    row = peak_width_rows().get(repository_key(relative))
+    if row is not None and digest(data) == row['after_sha256']:
+        return microstructure_inputs.restore(data, row)
+    return data
+
+
 def previous_bytes(relative, data, *, require_current=False):
     key = repository_key(relative)
+    data = previous_peak_width_bytes(key, data)
     data = latp_scan.previous_bytes(key, data)
     row = rows().get(key)
     if key in _CERIA_INPUTS:
@@ -318,7 +334,15 @@ def by_content():
     return paths
 
 
+@functools.cache
+def peak_width_content():
+    return {row['after_sha256']: row for row in peak_width_rows().values()}
+
+
 def previous_content(data):
+    changed = peak_width_content().get(digest(data))
+    if changed is not None:
+        data = microstructure_inputs.restore(data, changed)
     name = by_content().get(digest(data))
     return previous_bytes(name, data) if name is not None else data
 
@@ -418,12 +442,44 @@ def generate(before_ref, after_ref):
     }
 
 
+def peak_width_transition(before, after):
+    """Record the exact preimages of the shipped Combined example changes."""
+    paths = git('diff', '--name-only', before, after).decode().splitlines()
+    files = {}
+    for name in paths:
+        previous, current = (git('show', f'{rev}:{name}') for rev in (before, after))
+        files[name] = reverse_spans(previous, current)
+        path = ROOT / name
+        if path != experiment_blocks.packed_experiment(path.parent.parent):
+            continue
+        old_banks, new_banks = map(experiment_blocks.unpack, (previous, current))
+        assert old_banks.keys() == new_banks.keys(), (
+            'The Combined transition preserves the exact packed bank identities'
+        )
+        for bank in old_banks:
+            old, new = (
+                experiment_blocks.historical_bank_bytes(blocks[bank], path.stem)
+                for blocks in (old_banks, new_banks)
+            )
+            if old != new:
+                files[str(Path(name).with_name(bank + '.edi'))] = reverse_spans(old, new)
+    return {
+        'commits': [git('rev-parse', ref).decode().strip() for ref in (before, after)],
+        'files': files,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('before')
     parser.add_argument('after')
+    parser.add_argument('--peak-width', action='store_true')
     args = parser.parse_args()
-    RECEIPT.write_text(json.dumps(generate(args.before, args.after), indent=2) + '\n')
+    if args.peak_width:
+        data = peak_width_transition(args.before, args.after)
+        PEAK_WIDTH_RECEIPT.write_text(json.dumps(data, indent=2) + '\n')
+    else:
+        RECEIPT.write_text(json.dumps(generate(args.before, args.after), indent=2) + '\n')
 
 
 if __name__ == '__main__':

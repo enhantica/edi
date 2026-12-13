@@ -4097,6 +4097,9 @@ struct PeakBase {
     std::string gauss_law = "tan_theta";
     std::string lorentz_law = "tan_theta";
     std::string resolution_kind = "law";
+    // `_peak_profile.width_model`: "combined", "separate", or empty for what the experiment implies
+    // (width_model in instrument_file.hpp gives the one in effect; edi ADR-0143).
+    std::string width_model;
     // The Ikeda-Carpenter storage constant kappa, engaged only on `tof_ikeda_carpenter`, which
     // carries it where the back-to-back types carry decay_beta_1.
     OptionalParameter storage_kappa;
@@ -4141,7 +4144,7 @@ struct PreparedPeakRestore {
     }
     void commit() noexcept {
         static_assert(std::is_nothrow_move_assignable_v<Parameter>);
-        target->type.swap(image.type);target->cutoff_fwhm=image.cutoff_fwhm;
+        target->type.swap(image.type);target->cutoff_fwhm=image.cutoff_fwhm;target->width_model.swap(image.width_model);
         for(auto member:PeakBase::fixed_parameter_members)target->*member=std::move(image.*member);
         for(auto member:PeakBase::optional_parameter_members) {
             auto& current=target->*member;auto& incoming=image.*member;
@@ -6964,8 +6967,9 @@ struct PeakProfileCategory {
     static constexpr auto columns = std::tuple{&PeakBase::type,
         &PeakBase::cutoff_fwhm,
         &PeakBase::mixing_eta_0,
-        &PeakBase::mixing_eta_1};
-    static constexpr std::array items{"function", "cutoff_widths", "mixing_eta_0", "mixing_eta_1"};
+        &PeakBase::mixing_eta_1,
+        &PeakBase::width_model};
+    static constexpr std::array items{"function", "cutoff_widths", "mixing_eta_0", "mixing_eta_1", "width_model"};
 };
 static_assert(detail::one_entry_per_column(PeakProfileCategory::columns, PeakProfileCategory::items));
 
