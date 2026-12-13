@@ -184,6 +184,11 @@ Item {
             open(TestFiles.url(copy));
             verify(absent(), `a refused point gives ${recorded} no curve`);
 
+            // Another program publishes the completed point while this session stays open: its index still holds the
+            // refusal, so changing the picker lists no column the curve cannot draw yet.
+            verify(TestFiles.writeText(resultsPath, results));
+            verify(absent(), `a point this session has not taken gives ${recorded} no curve yet`);
+
             // Interrupted: the point's row written without its line break.
             verify(TestFiles.writeText(resultsPath, rows[0] + "\n" + rows[1]));
             open(TestFiles.url(copy));

@@ -7931,7 +7931,8 @@ struct ExperimentColumns {
     std::vector<std::vector<std::string>> own;
 };
 
-ExperimentColumns experiment_columns(const Project& project) {
+ExperimentColumns experiment_columns(const Project& project, const ScanPlaces& places, const ScanResultIndex& index,
+                                     const ScanDatasets& datasets) {
     ExperimentColumns columns;
     if (!project.sequential_fit.joint()) {
         return columns;
@@ -7961,57 +7962,31 @@ ExperimentColumns experiment_columns(const Project& project) {
     } catch (const std::exception&) {
         // A project the series cannot run yet lists only what is recorded.
     }
-    // The points a curve draws, from the index the curve reader reads: a point whose results.csv row is complete
-    // and not refused. A refused point's bank rows hold the values its fit started from, and an interrupted write
-    // leaves bank rows with no accepted point row.
-    // When the scan's files cannot be found (a moved data folder the user is about to relink), the planned list stays
-    // and the session's own refusal says why; the list never interrupts that.
-    std::set<std::string> drawn;
+    // Then what is recorded that is no longer free: each point the curve draws (complete, not refused, in the same
+    // index), through the same checked read of its bank rows, so the list and the curve never disagree. A point that
+    // read refuses is one the curve leaves out too.
+    if (!index.error.empty()) return columns;
+    std::optional<SeriesBankRule> rule;
     try {
-        const ScanDatasets datasets = scan_datasets(project);
-        const ScanPlaces places = scan_places(datasets);
-        const ScanResultIndex index = index_scan_results(project, datasets, places, false);
-        for (const auto& [key, place] : places) {
-            if (!index.error.empty() || place >= index.rows.size()) break;
-            const ScanResultIndex::Row& row = index.rows[place];
-            if (row.offset >= 0 && !std::isnan(row.reduced_chi_square)) drawn.insert(key);
-        }
+        rule.emplace(project);
     } catch (const std::exception&) {
         return columns;
     }
-    if (drawn.empty()) return columns;
-    // Then what the file records that is no longer free, for each experiment whose rows hold a value in it.
-    std::optional<crysta::PublicationReadLock> reading;
-    lock_results_for_reading(project, reading);
-    const std::filesystem::path path = scan_experiments_path(project);
-    if (!scan_state_present(path, "analysis/results_experiments.csv")) {
-        return columns;
-    }
-    std::ifstream input(path, std::ios::binary);
-    std::string line;
-    if (!std::getline(input, line)) {
-        return columns;
-    }
-    const std::vector<std::string> stored = split_scan_row(line);
-    const auto recorded = recorded_banks(project, stored);
-    std::map<std::string, std::size_t> experiment_of;
-    for (std::size_t e = 0; e < n; ++e) experiment_of.emplace(datablock_key(project.experiments[e]->name, "experiment"), e);
-    std::vector<std::vector<bool>> held(n, std::vector<bool>(stored.size(), false));
-    while (std::getline(input, line)) {
-        const std::vector<std::string> cells = split_scan_row(line);
-        if (cells.size() != stored.size() || !drawn.contains(cells[0])) continue;
-        const auto found = experiment_of.find(cells[1]);
-        if (found == experiment_of.end()) continue;
-        // A value the curve can draw: a finite number, never an empty cell or a missing-value marker.
-        for (std::size_t i = RecordedBanks::first_parameter; i < cells.size(); ++i) {
-            double value = 0.0;
-            if (parse_scan_number(cells[i], value) && std::isfinite(value)) held[found->second][i] = true;
+    for (const auto& [key, place] : places) {
+        if (place >= index.rows.size() || index.rows[place].offset < 0 || std::isnan(index.rows[place].reduced_chi_square))
+            continue;
+        std::map<std::string, std::map<std::string, double>> cells_of;
+        try {
+            cells_of = point_experiment_cells(project, key, series_point_check(*rule, datasets, index, place));
+        } catch (const std::exception&) {
+            continue;
         }
-    }
-    for (std::size_t i = RecordedBanks::first_parameter; i < stored.size(); ++i) {
-        if (stored[i].ends_with(".uncertainty")) continue;
         for (std::size_t e = 0; e < n; ++e) {
-            if (held[e][i]) add(e, recorded.names.at(datablock_key(project.experiments[e]->name, "experiment"))[i]);
+            const auto found = cells_of.find(datablock_key(project.experiments[e]->name, "experiment"));
+            if (found == cells_of.end()) continue;
+            for (const auto& [name, value] : found->second) {
+                if (!name.ends_with(".uncertainty") && std::isfinite(value)) add(e, name);
+            }
         }
     }
     return columns;
@@ -8019,12 +7994,16 @@ ExperimentColumns experiment_columns(const Project& project) {
 
 }  // namespace
 
-std::vector<std::string> evolution_experiment_parameters(const Project& project) {
-    return experiment_columns(project).names;
+std::vector<std::string> evolution_experiment_parameters(const Project& project, const ScanPlaces& places,
+                                                         const ScanResultIndex& index, const ScanDatasets& datasets) {
+    return experiment_columns(project, places, index, datasets).names;
 }
 
-std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project) {
-    return experiment_columns(project).own;
+std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project,
+                                                                           const ScanPlaces& places,
+                                                                           const ScanResultIndex& index,
+                                                                           const ScanDatasets& datasets) {
+    return experiment_columns(project, places, index, datasets).own;
 }
 
 void evolution_experiment_series(const Project& project, const ScanPlaces& places, const ScanResultIndex& index,

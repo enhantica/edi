@@ -485,26 +485,36 @@ bool EvolutionViewModel::syncNames() {
             shared_paths_.insert(QString::fromStdString(path), static_cast<int>(leader));
         }
     }
+    // The recorded choices come from the session's checked index, the one the curve is read from; without a session
+    // (or with its listing refused) only the planned ones.
+    static const edi::ScanResultIndex kNoResults;
+    static const edi::ScanPlaces kNoPlaces;
+    static const edi::ScanDatasets kNoDatasets;
+    const edi::ScanResultIndex& results = session_ != nullptr ? session_->index() : kNoResults;
+    const edi::ScanPlaces& places = session_ != nullptr ? session_->places() : kNoPlaces;
+    const edi::ScanDatasets& datasets = session_ != nullptr ? session_->datasets() : kNoDatasets;
     if (project_ != nullptr && per_experiment_) {
         // One experiment shown lists only the columns it has a curve in; every experiment shown, any of theirs.
-        const std::vector<std::vector<std::string>> lists = edi::evolution_experiment_parameter_lists(*project_);
+        const std::vector<std::vector<std::string>> lists =
+            edi::evolution_experiment_parameter_lists(*project_, places, results, datasets);
         const bool one = current_experiment_ >= 0 && static_cast<std::size_t>(current_experiment_) < lists.size();
         for (const std::string& name :
-             one ? lists[static_cast<std::size_t>(current_experiment_)] : edi::evolution_experiment_parameters(*project_)) {
+             one ? lists[static_cast<std::size_t>(current_experiment_)]
+                 : edi::evolution_experiment_parameters(*project_, places, results, datasets)) {
             if (!shared_paths_.contains(QString::fromStdString(name))) columns.append(QString::fromStdString(name));
         }
     } else if (project_ != nullptr) {
-        static const edi::ScanResultIndex kNoResults;
         // ADR-0116: a parameter shared across the series has one value, so it is no curve.
         std::set<std::string> series_shared;
         if (edi::fit_kind(*project_) == "parametric") {
             for (const auto& row : project_->sequential_fit.shared) series_shared.insert(row->parameter_unique_name.value());
         }
         for (const std::string& name :
-             edi::evolution_parameters(*project_, session_ != nullptr ? session_->index() : kNoResults)) {
+             edi::evolution_parameters(*project_, results)) {
             if (!series_shared.contains(name)) columns.append(QString::fromStdString(name));
         }
-        const std::vector<std::string> recorded = edi::evolution_experiment_parameters(*project_);
+        const std::vector<std::string> recorded =
+            edi::evolution_experiment_parameters(*project_, places, results, datasets);
         for (auto shared = shared_paths_.cbegin(); shared != shared_paths_.cend(); ++shared) {
             if (std::find(recorded.begin(), recorded.end(), shared.key().toStdString()) != recorded.end()) {
                 columns.append(shared.key());
@@ -513,7 +523,8 @@ bool EvolutionViewModel::syncNames() {
         // Each experiment's own parameters too, by their full names, one group per experiment (the owner,
         // 2026-12-12): picking one shows that experiment's curve (setCurrentParameter).
         if (series()) {
-            const std::vector<std::vector<std::string>> lists = edi::evolution_experiment_parameter_lists(*project_);
+            const std::vector<std::vector<std::string>> lists =
+                edi::evolution_experiment_parameter_lists(*project_, places, results, datasets);
             for (std::size_t e = 0; e < lists.size() && e < static_cast<std::size_t>(experiments_.size()); ++e) {
                 for (const std::string& column : lists[e]) {
                     const QString name = QString::fromStdString(column);
