@@ -84,6 +84,10 @@ std::optional<SpaceGroupSettingName> space_group_with_setting(const std::string&
 // A new constant-wavelength powder experiment to fill from another program's file: no linked structure yet, and a 2θ
 // offset of 0 that the instrument step can replace (it only changes an offset the experiment holds).
 BraggPdExperiment imported_cw_powder_experiment(RadiationProbeEnum probe);
+// Excludes the points of the ascending grid `x` that the source program does not fit, each run of them as one region
+// whose bounds lie halfway to the fitted neighbours, so the grid is kept and every point gets the source's choice.
+// False when no point is fitted.
+bool exclude_unfitted(BraggPdExperiment& experiment, const std::vector<double>& x, const std::vector<bool>& fitted);
 // A number as the relations write it: every digit a double holds.
 std::string relation_number(double value);
 // A file name another program wrote with its folder, as on the machine that wrote it (`c:\gsas\fap.xra`): the name

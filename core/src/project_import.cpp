@@ -5,6 +5,7 @@
 #include "edi/project_import.hpp"
 
 #include <algorithm>
+#include <numeric>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
@@ -348,6 +349,24 @@ BraggPdExperiment imported_cw_powder_experiment(RadiationProbeEnum probe) {
     zero.spec = &spec::instrument_twotheta_offset;
     experiment.instrument.calib_twotheta_offset = zero;
     return experiment;
+}
+
+bool exclude_unfitted(BraggPdExperiment& experiment, const std::vector<double>& x, const std::vector<bool>& fitted) {
+    const std::size_t n = x.size();
+    if (std::find(fitted.begin(), fitted.end(), true) == fitted.end()) return false;
+    for (std::size_t i = 0; i < n;) {
+        if (fitted[i]) {
+            ++i;
+            continue;
+        }
+        std::size_t end = i;
+        while (end < n && !fitted[end]) ++end;
+        const double from = i == 0 ? x.front() : std::midpoint(x[i - 1], x[i]);
+        const double to = end == n ? x.back() : std::midpoint(x[end - 1], x[end]);
+        experiment.excluded_regions.push_back(ExcludedRegion{from, to});
+        i = end;
+    }
+    return true;
 }
 
 fs::path sibling_file(const fs::path& project, const fs::path& name, const std::function<void()>& on_several) {

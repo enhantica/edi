@@ -297,31 +297,49 @@ std::pair<double, double> measured_data(const Maud& maud, std::size_t datafile, 
         }
     }
     const double first = maud.number(x->front()), last = maud.number(x->back());
-    PdDataBase observations;
-    observations.two_theta = std::move(angles);
-    observations.intensity_meas = std::move(counts);
-    observations.intensity_meas_su = std::move(sigmas);
-    experiment.data = std::move(observations);
-    // The fitted range and the excluded regions belong to the data set holding the file, and its `Region` objects
-    // (MAUD DataFileSet, Region): a range of 0 to 0 is the whole pattern, and a region drops the points strictly
-    // inside it (DiffrDataFile.getWeight), so one of 0 to 0 drops none.
+    if (!std::is_sorted(angles.begin(), angles.end()) || !(first < last)) {
+        maud.file.fail("the points of " + name + " are not in ascending 2θ", x->front().line);
+    }
+    // MAUD picks the fitted points on its calibrated axis (DataFileSet, DiffrDataFile): the stored angle plus the
+    // calibration's offset, which is edi's zero with its sign turned (AngularDisalignment); 'no ang' calibrates
+    // nothing. The data set's range (0 to 0 is the whole pattern) gives the first point at or above its minimum and
+    // stops before the last point at or below its maximum; a `Region` drops the points strictly inside it (getWeight).
     const std::size_t set = maud.objects[datafile].parent.value_or(datafile);
+    const auto calibrations = maud.holding(set, "_inst_angular_calibration");
+    const bool calibrated = calibrations.empty() || maud.text(calibrations.front(), "_inst_angular_calibration") != "no ang";
+    const auto& offset = experiment.instrument.calib_twotheta_offset;
+    const double zero = calibrated && offset ? offset->value.get() : 0.;
+    std::vector<double> axis;
+    for (double angle : angles) axis.push_back(angle - zero);
+    const std::size_t n = axis.size();
+    std::vector<bool> fitted(n, true);
     const MaudItem* low = maud.item(set, "_pd_proc_2theta_range_min");
     const MaudItem* high = maud.item(set, "_pd_proc_2theta_range_max");
     const auto given = [&](const MaudItem* limit) { return limit && limit->value.text != "?" ? maud.number(*limit) : 0.; };
     const double from = given(low), to = given(high);
     if (from != 0. || to != 0.) {
-        if (!(from < to)) maud.file.fail("the data set's 2θ range is empty", low ? low->line : maud.objects[set].first);
-        if (from > first) experiment.excluded_regions.push_back(ExcludedRegion{first, from});
-        if (to < last) experiment.excluded_regions.push_back(ExcludedRegion{to, last});
+        std::size_t begin = 0, stop = n - 1;
+        while (begin < n - 1 && axis[begin] < from) ++begin;
+        while (stop > 0 && axis[stop] > to) --stop;
+        for (std::size_t i = 0; i < n; ++i) fitted[i] = i >= begin && i < stop;
     }
     for (const std::size_t region : maud.children(set)) {
         const MaudItem* a = maud.item(region, "_riet_excl_2theta_range_min");
         const MaudItem* b = maud.item(region, "_riet_excl_2theta_range_max");
         if (a == nullptr || b == nullptr) continue;
-        const double lo = std::max(maud.number(*a), first), hi = std::min(maud.number(*b), last);
-        if (lo < hi) experiment.excluded_regions.push_back(ExcludedRegion{lo, hi});
+        const double lo = maud.number(*a), hi = maud.number(*b);
+        for (std::size_t i = 0; i < n; ++i) {
+            if (axis[i] > lo && axis[i] < hi) fitted[i] = false;
+        }
     }
+    if (!detail::exclude_unfitted(experiment, angles, fitted)) {
+        maud.file.fail("the data set fits no point of " + name, low ? low->line : maud.objects[set].first);
+    }
+    PdDataBase observations;
+    observations.two_theta = std::move(angles);
+    observations.intensity_meas = std::move(counts);
+    observations.intensity_meas_su = std::move(sigmas);
+    experiment.data = std::move(observations);
     return {first, last};
 }
 

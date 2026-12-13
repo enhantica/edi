@@ -630,12 +630,13 @@ Project convert(const std::string& path) {
     if (x.size() < 2) file.fail(pattern.file + " holds fewer than two points", pattern.line);
     const double first = x.front(), last = x.back();
     const double low = pattern.start.value_or(first), high = pattern.finish.value_or(last);
-    if (low > first) experiment.excluded_regions.push_back(ExcludedRegion{first, low});
-    if (high < last) experiment.excluded_regions.push_back(ExcludedRegion{high, last});
-    for (const auto& [from, to] : pattern.excluded) {
-        const double a = std::max(from, first), b = std::min(to, last);
-        if (a < b) experiment.excluded_regions.push_back(ExcludedRegion{a, b});
+    // TOPAS fits the points from start_X to finish_X, both included, less those an `exclude` range covers.
+    std::vector<bool> fitted(x.size());
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        fitted[i] = x[i] >= low && x[i] <= high;
+        for (const auto& [from, to] : pattern.excluded) fitted[i] = fitted[i] && !(x[i] >= from && x[i] <= to);
     }
+    if (!detail::exclude_unfitted(experiment, x, fitted)) file.fail("start_X, finish_X and exclude leave no point to fit", pattern.line);
     // bkg is a Chebyshev series; it is taken over the fitted range, start_X to finish_X.
     experiment.background_type = "chebyshev";
     experiment.background_x_min = low;

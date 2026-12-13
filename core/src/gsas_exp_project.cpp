@@ -473,19 +473,25 @@ void measured_data(const Exp& exp, const Histogram& histogram, BraggPdExperiment
     observations.intensity_meas = pattern->y;
     observations.intensity_meas_su = pattern->sigma;
     experiment.data = std::move(observations);
-    // The excluded regions, in degrees or milliseconds, kept where they overlap the points.
+    // The excluded regions, in degrees or milliseconds, each dropping the points from its start to its end; one may
+    // start at the last point and run past the scan (FAP.EXP's high-angle end).
     const double unit = tof ? 1000. : 1.;
     const Record* regions = exp.find(hst + " NEXC ");
     const int count = regions ? exp.whole(*regions, 0, 5) : 0;
+    std::vector<bool> fitted(pattern->x.size(), true);
     for (int e = 1; e <= count; ++e) {
         char key[16];
         std::snprintf(key, sizeof key, "EXC%3d", e);
         const Record* found = exp.find(hst + key);
         if (found == nullptr) continue;  // an absent region states nothing
         const Record& record = *found;
-        const double from = std::max(exp.number(record, 0, 10) * unit, pattern->x.front());
-        const double to = std::min(exp.number(record, 10, 20) * unit, pattern->x.back());
-        if (from < to) experiment.excluded_regions.push_back(ExcludedRegion{from, to});
+        const double from = exp.number(record, 0, 10) * unit, to = exp.number(record, 10, 20) * unit;
+        for (std::size_t i = 0; i < pattern->x.size(); ++i) {
+            if (pattern->x[i] >= from && pattern->x[i] <= to) fitted[i] = false;
+        }
+    }
+    if (!detail::exclude_unfitted(experiment, pattern->x, fitted)) {
+        exp.file.fail("the excluded regions leave no point of " + reference + " to fit", name.second);
     }
 }
 
