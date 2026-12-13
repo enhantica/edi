@@ -95,13 +95,10 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
             'Every imported experiment saves in the canonical schema-six envelope'
         )
         source = reference.saved_columns(data.decode())
-        # ADR-0143 keeps the legacy TCH widths on the profile unless the source
-        # declares a separate instrument or has its own phase terms.
+        # A legacy source must state Separate to move its TCH widths.
+        # A migrated source already records its phase widths in the loop.
         mode = source.get('_peak_profile_width_model', [''])[0].strip('\'"')
-        separate = mode == 'separate' or (
-            not mode
-            and ('_microstructure_structure_id' in source or '_instrument_file_name' in source)
-        )
+        separate = mode == 'separate' or (not mode and '_microstructure_structure_id' in source)
         expected = schema_six(expected, separate=separate)
     published = Path(row['path']).suffix.lower() == '.cif'
     assert set(actual) == set(expected), (
