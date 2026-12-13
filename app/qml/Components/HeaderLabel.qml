@@ -24,8 +24,7 @@ AdaptiveLabel {
     // form where the registry has none, so the reserved width does not change.
     readonly property string parameterTitle: uid !== "" ? Session.parameterTitle(uid, variant) : ""
     readonly property string registryLong: forms.longText ?? ""
-    readonly property string registryShort: (forms.shortText ?? "") !== "" ? forms.shortText
-        : parameterTitle !== "" && parameterTitle !== registryLong ? registryLong : ""
+    readonly property string registryShort: (forms.shortText ?? "") !== "" ? forms.shortText : parameterTitle !== "" && parameterTitle !== registryLong ? registryLong : ""
     longText: (parameterTitle || registryLong) !== "" ? (parameterTitle || registryLong) + unitsText : ""
     shortText: registryShort !== "" ? registryShort + unitsText : ""
 

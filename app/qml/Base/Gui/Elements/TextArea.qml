@@ -15,12 +15,8 @@ T.TextArea {
     property alias backgroundRect: backgroundRect
     property real backgroundOpacity: 1.0
 
-    implicitWidth: Math.max(contentWidth + leftPadding + rightPadding,
-                            implicitBackgroundWidth + leftInset + rightInset,
-                            placeholder.implicitWidth + leftPadding + rightPadding)
-    implicitHeight: Math.max(contentHeight + topPadding + bottomPadding,
-                             implicitBackgroundHeight + topInset + bottomInset,
-                             placeholder.implicitHeight + 1 + topPadding + bottomPadding)
+    implicitWidth: Math.max(contentWidth + leftPadding + rightPadding, implicitBackgroundWidth + leftInset + rightInset, placeholder.implicitWidth + leftPadding + rightPadding)
+    implicitHeight: Math.max(contentHeight + topPadding + bottomPadding, implicitBackgroundHeight + topInset + bottomInset, placeholder.implicitHeight + 1 + topPadding + bottomPadding)
 
     padding: EaStyle.Sizes.fontPixelSize
     //topPadding: 0
@@ -32,18 +28,26 @@ T.TextArea {
     font.pixelSize: EaStyle.Sizes.fontPixelSize
 
     color: control.enabled ? EaStyle.Colors.textViewForeground : EaStyle.Colors.textViewForegroundDisabled
-    Behavior on color { EaAnimations.ThemeChange {} }
+    Behavior on color {
+        EaAnimations.ThemeChange {}
+    }
 
     selectionColor: EaStyle.Colors.themeAccent
-    Behavior on selectionColor { EaAnimations.ThemeChange {} }
+    Behavior on selectionColor {
+        EaAnimations.ThemeChange {}
+    }
 
     selectedTextColor: EaStyle.Colors.themeBackground
-    Behavior on selectedTextColor { EaAnimations.ThemeChange {} }
+    Behavior on selectedTextColor {
+        EaAnimations.ThemeChange {}
+    }
 
     placeholderTextColor: EaStyle.Colors.textPlaceholder
-    Behavior on placeholderTextColor { EaAnimations.ThemeChange {} }
+    Behavior on placeholderTextColor {
+        EaAnimations.ThemeChange {}
+    }
 
-    cursorDelegate: EaElements.CursorDelegate { }
+    cursorDelegate: EaElements.CursorDelegate {}
 
     PlaceholderText {
         id: placeholder
@@ -66,6 +70,8 @@ T.TextArea {
         id: backgroundRect
         opacity: control.backgroundOpacity
         color: control.enabled ? EaStyle.Colors.textViewBackground : EaStyle.Colors.textViewBackgroundDisabled
-        Behavior on color { EaAnimations.ThemeChange {} }
+        Behavior on color {
+            EaAnimations.ThemeChange {}
+        }
     }
 }
