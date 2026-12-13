@@ -65,3 +65,27 @@ def test_the_fit_record_keeps_its_reflections_when_the_cell_moves(tmp_path):
     project.structures[0].cell.length_a.value = MOVED
     project.save()
     assert recorded_points(folder) == completed
+
+
+def completed_points(folder: Path) -> int:
+    with (folder / 'analysis/results_experiments.csv').open(encoding='utf-8', newline='') as file:
+        return int(next(csv.DictReader(file))['fit_result.n_data_points'])
+
+
+def test_a_fit_after_a_tied_cell_edit_records_the_reflections_its_solver_used(tmp_path):
+    # Only a is set: b and c follow it through the cubic ties when a fit or calculation
+    # applies them, so the solver admits at a = b = c = MOVED. A fit straight after the
+    # edit records the same population as one after a calculation has applied the ties.
+    counts = []
+    for calculate_first in (True, False):
+        folder = tmp_path / f'heidi-{calculate_first}'
+        shutil.copytree(EXAMPLE, folder)
+        project = edi.Project.load(str(folder))
+        project.structures[0].cell.length_a.value = MOVED
+        if calculate_first:
+            project.analysis.calculate()
+        project.analysis.fit(verbosity='off')
+        project.save()
+        counts.append((completed_points(folder), recorded_points(folder)))
+    assert counts[0][0] == counts[0][1]
+    assert counts[1] == counts[0], 'the fit records what its solver admitted, ties applied'
