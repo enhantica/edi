@@ -66,6 +66,18 @@ _background.intensity
 14 29995 120.0()
 
 loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"si" none none 1 0 0 0 0 0
+
+loop_
 _data.time_of_flight
 _data.intensity_meas
 _data.intensity_meas_su
