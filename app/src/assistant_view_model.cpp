@@ -11088,7 +11088,9 @@ struct AssistantViewModel::State {
     void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
         const auto& fit_project = *project->assistantProject();
         const bool scan = edi::fits_a_scan(fit_project);
-        if ((!project->fit()->available() && !project->needsCollectionData()) ||
+        // A staged fit frees its own stages, so a new project with nothing free can start one.
+        const bool staged = sequence && !scan && project->fit()->stagedReady();
+        if ((!project->fit()->available() && !staged && !project->needsCollectionData()) ||
             (scan && edi::fit_kind(fit_project) != "sequential")) {
             native_finish(false, {{"status", "unavailable"}, {"message", "This action requires an available single, joint or sequential fit."}}); return;
         }
