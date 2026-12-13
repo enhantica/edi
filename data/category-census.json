@@ -7678,6 +7678,11 @@
       ]
     },
     {
+      "member": "ExperimentBase::admission_cell",
+      "type": "std::optional<std::array<double, 6>>",
+      "not_storage": "the cell its last fit admitted with, never saved"
+    },
+    {
       "member": "ExperimentBase::peak_table",
       "type": "ItemVec<PeakTableRow>",
       "holds": [

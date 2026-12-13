@@ -224,12 +224,12 @@ def current(historical):
     record.update({
         'iterations': str(count),
         'reduced_chi_square': str(final),
-        'descent': 'auto',
-        'multistart_prune': 'true',
-        'multistart_probes_started': '2',
-        'multistart_probes_pruned': '1',
-        'multistart_probe_iterations': '6',
-        'multistart_survivor': 'ladder',
+        'descent': 'fast_descent',
+        'multistart_prune': 'false',
+        'multistart_probes_started': '0',
+        'multistart_probes_pruned': '0',
+        'multistart_probe_iterations': '0',
+        'multistart_survivor': 'none',
     })
     for row in raw['iteration_domain']['callbacks']:
         for field in ('rwp', 'reduced_chi_square'):
@@ -299,7 +299,7 @@ def test_historical_wasm_report_rejects_each_changed_original_value_or_su(
         ('n_points_fitted', '1'),
         ('status', 'failed'),
         ('converged', 'false'),
-        ('descent', 'auto'),
+        ('descent', 'fast_descent'),
         ('stopping_rule', 'shift_su'),
         ('multistart_probe_iterations', '1'),
         ('multistart_survivor', 'ladder'),
@@ -482,7 +482,9 @@ def capsule_template(historical, current, tmp_path_factory):
     project = reference / 'project'
     (project / 'analysis').mkdir(parents=True)
     (project / 'analysis/analysis.edi').write_text(
-        '_fit_result.iterations ' + str(current.raw['iterations']) + '\n_fit_result.descent auto\n'
+        '_fit_result.iterations '
+        + str(current.raw['iterations'])
+        + '\n_fit_result.descent fast_descent\n'
     )
     for directory, state in ((reference / 'historical', historical), (reference, current)):
         (directory / 'loaded.json').write_text(json.dumps(state.loaded))

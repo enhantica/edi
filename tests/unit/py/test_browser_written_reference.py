@@ -375,7 +375,7 @@ def test_native_value_iterable_collection_captures_named_banks_and_refuses_inven
 
 
 @pytest.mark.parametrize('field', ['descent', 'stop_rules'])
-def test_loaded_capture_preserves_auto_and_refuses_retuned_conditions(tmp_path, field):
+def test_loaded_capture_preserves_fast_descent_and_refuses_retuned_conditions(tmp_path, field):
     source = tmp_path / 'source'
     (source / 'analysis').mkdir(parents=True)
     (source / 'analysis/analysis.edi').write_text(
@@ -383,7 +383,7 @@ def test_loaded_capture_preserves_auto_and_refuses_retuned_conditions(tmp_path, 
     )
     output = tmp_path / 'output'
     output.mkdir()
-    conditions = {'descent': 'auto', 'stop_rules': 'chi_square_change shift_su'}
+    conditions = {'descent': 'fast_descent', 'stop_rules': 'chi_square_change shift_su'}
     project = SimpleNamespace(
         analysis=SimpleNamespace(fitting_mode='single', **conditions),
         su_rule='iucr_99',
@@ -394,13 +394,13 @@ def test_loaded_capture_preserves_auto_and_refuses_retuned_conditions(tmp_path, 
     good = written.capture_loaded(
         project, source, 'lbco', {'labels': ['a', 'scale']}, output, conditions
     )
-    assert good['descent'] == 'auto', (
-        'The actual loaded-reference boundary retains the owner-decided Auto default'
+    assert good['descent'] == 'fast_descent', (
+        'The actual loaded-reference boundary retains the owner-decided fast descent default'
     )
     setattr(
         project.analysis,
         field,
-        'fast_descent_and_ladder' if field == 'descent' else 'chi_square_change',
+        'auto' if field == 'descent' else 'chi_square_change',
     )
     with pytest.raises(ValueError, match='declared current descent or stop rules'):
         written.capture_loaded(

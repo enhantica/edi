@@ -46,5 +46,13 @@
       "tests/fixtures/e05_t1/cli.json": "2782e0881a89e134cb483c5a4fc71233b7a91446b006aa1b82d2e1e7080456b0",
       "tests/fixtures/e05_t1/cli.hpp": "e1875d195f87b2a84c3f287aff3c2403989d1c4a37553981caeb96141d7c7d94"
     }
+  },
+  "ho2banio5_regeneration": {
+    "source_commit": "8db1db016",
+    "sha256": {
+      "tests/fixtures/e05_t1/cli.json": "573cf80dd96100131e131175aecff4e05764c50a1651de7a83e4dfe69b4df988",
+      "tests/fixtures/e05_t1/cli.hpp": "51ecaf49bf99ffbe23e35acb597488f55b7ba17d975e94fcaad1ae83100e4bb7",
+      "tests/fixtures/e05_t1/pd-neut-cwl_ho2banio5-d1b.record": "68b74eeaf7e916d3510aa49498c952b93baf146c34d4a8e7d9470eda41066750"
+    }
   }
 }

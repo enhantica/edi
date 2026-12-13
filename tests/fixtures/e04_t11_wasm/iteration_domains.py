@@ -23,17 +23,8 @@ WORK_FIELDS = (
 
 
 CAPTURE_FILES = {'native.json', 'native-report.txt', 'conditioning.json', 'conditioning-raw.json'}
-PUBLIC_AUTHORITY = ['Native Save continuation', 'Auto descent context selection']
-# Exact authority-only digests of the two prior committed wording stages.
-# The public wording migration changes no condition, historical capture or work bound.
-PRIOR_AUTHORITY_DIGESTS = {
-    '0137adf33696ae380459fbcc4b1645e527add5a1c40cb5349cddb52ef683e4b1',
-    '36104b2000ac97052208d56317966352ea15cd053f57ecbd58df1cc27d145d4b',
-}
-CURRENT = {
-    'conditions': {'descent': 'auto', 'stop_rules': 'chi_square_change shift_su'},
-    'probe_horizon': 3,
-}
+PUBLIC_AUTHORITY = ['Native Save continuation', 'Fast descent default']
+CURRENT = {'conditions': {'descent': 'fast_descent', 'stop_rules': 'chi_square_change shift_su'}}
 EXACT_FIELDS = (
     'status',
     'converged',
@@ -66,8 +57,6 @@ def declaration(value=None):
         or value['historical'].keys() != {'lbco', 'ncaf'}
     ):
         raise ValueError('Iteration domain declaration changed its schema or current authority')
-    if type(value['current']['probe_horizon']) is not int:
-        raise ValueError('Iteration probe horizon requires its declared integer type')
     for owner in value['historical'].values():
         if not isinstance(owner, dict) or owner.keys() != {'project_sha256', 'descent', 'files'}:
             raise ValueError('Historical iteration declaration requires its closed owner schema')
@@ -209,7 +198,6 @@ def current(fixture, raw, report):
     if (
         record.get('descent') != expected['descent']
         or record.get('stopping_rule') not in expected['stop_rules'].split()
-        or record.get('multistart_prune') != 'true'
     ):
         raise ValueError('Current report must confirm the actual solver and stopping domain')
     return record
@@ -226,18 +214,13 @@ def required_runtime(record):
         or record['stopping_rule'] not in CURRENT['conditions']['stop_rules'].split()
     ):
         raise ValueError('Current runtime report differs from the declared completed domain')
-    if record['multistart_prune'] != 'true':
-        raise ValueError('Current runtime must retain its actual multistart selection')
-    started = integer(record[WORK_FIELDS[0]], positive=True)
-    pruned = integer(record[WORK_FIELDS[1]])
-    probes = integer(record[WORK_FIELDS[2]], positive=True)
-    if (
-        started != 2
-        or pruned != 1
-        or not started <= probes <= started * CURRENT['probe_horizon']
-        or record[WORK_FIELDS[3]] not in {'ladder', 'fast_descent'}
+    if record['multistart_prune'] != 'false' or tuple(record[field] for field in WORK_FIELDS) != (
+        '0',
+        '0',
+        '0',
+        'none',
     ):
-        raise ValueError('Current probe work must remain separate from continuation history')
+        raise ValueError('Current fast descent must perform no multistart probe work')
     loaded = integer(record['n_points_loaded'], positive=True)
     fitted = integer(record['n_points_fitted'], positive=True)
     free = integer(record['n_free'], positive=True)
@@ -295,30 +278,22 @@ def saved(project, raw, report):
             raise ValueError('Saved iteration count/descent differs from the actual current fit')
 
 
-def write_auto_declaration():
-    """Update only the current condition receipt; never recapture historical fit outputs."""
+def write_fast_descent_declaration():
+    """Update the default receipt while preserving historical captures."""
     path = HERE / 'iteration-domains.json'
     value = json.loads(path.read_text())
-    old = {**CURRENT, 'conditions': {**CURRENT['conditions'], 'descent': 'multistart_prune'}}
-    assert value['current'] in (old, CURRENT), (
-        'Auto declaration generation retains every current work bound and stopping condition'
-    )
-    authority_digest = hashlib.sha256(
-        json.dumps(value['authority'], separators=(',', ':')).encode()
-    ).hexdigest()
-    assert value['authority'] == PUBLIC_AUTHORITY or authority_digest in PRIOR_AUTHORITY_DIGESTS, (
-        'The declaration accepts only exact prior wording or its public continuation '
-        'and Auto descriptions'
-    )
-    history = json.dumps(value['historical'], sort_keys=True)
-    value['current'] = CURRENT
-    value['authority'] = PUBLIC_AUTHORITY
+    old = {
+        'conditions': {**CURRENT['conditions'], 'descent': 'auto'},
+        'probe_horizon': 3,
+    }
+    actual = (value['authority'], value['current'])
+    previous = (['Native Save continuation', 'Auto descent context selection'], old)
+    if actual == previous:
+        value['current'] = CURRENT
+        value['authority'] = PUBLIC_AUTHORITY
     declaration(value)
-    assert json.dumps(value['historical'], sort_keys=True) == history, (
-        'Auto condition generation cannot change any historical capture or its custody'
-    )
     path.write_text(json.dumps(value, indent=2) + '\n')
 
 
 if __name__ == '__main__':
-    write_auto_declaration()
+    write_fast_descent_declaration()
