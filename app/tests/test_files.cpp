@@ -34,7 +34,7 @@ class TestFiles : public QObject {
         const QString source = local(from);
         auto scratch = std::make_unique<QTemporaryDir>();
         if (!scratch->isValid() || !QFileInfo(source).isDir()) return {};
-        const QString target = scratch->filePath(QFileInfo(source).fileName());
+        QString target = scratch->filePath(QFileInfo(source).fileName());
         QDirIterator it(source, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
         if (!QDir().mkpath(target)) return {};
         while (it.hasNext()) {
