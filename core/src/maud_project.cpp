@@ -109,6 +109,9 @@ struct Tracked {
     const MaudItem* item = nullptr;
     std::string structure, atom, field;  // a structure's cell or atom value, or an experiment's phase scale
     std::string experiment;
+    // The project holds factor × the MAUD value; a factor made of refined values cannot carry a tie.
+    double factor = 1.;
+    bool factor_fixed = true;
 };
 
 Structure structure_model(const Maud& maud, std::size_t phase, std::vector<Tracked>& tracked) {
@@ -151,7 +154,7 @@ Structure structure_model(const Maud& maud, std::size_t phase, std::vector<Track
             const MaudItem& value = maud.at(atom, tag);
             parameter.value = maud.number(value) * factor;
             parameter.free = Maud::free(value);
-            tracked.push_back({&value, structure.name.value(), site.id.value(), field, {}});
+            tracked.push_back({&value, structure.name.value(), site.id.value(), field, {}, factor, true});
         };
         set(site.fract_x, "_atom_site_fract_x", "x", 1.);
         set(site.fract_y, "_atom_site_fract_y", "y", 1.);
@@ -299,17 +302,25 @@ std::pair<double, double> measured_data(const Maud& maud, std::size_t datafile, 
     observations.intensity_meas = std::move(counts);
     observations.intensity_meas_su = std::move(sigmas);
     experiment.data = std::move(observations);
-    const MaudItem* low = maud.item(datafile, "_pd_proc_2theta_range_min");
-    const MaudItem* high = maud.item(datafile, "_pd_proc_2theta_range_max");
-    if (low && low->value.text != "?" && maud.number(*low) > first) experiment.excluded_regions.push_back(ExcludedRegion{first, maud.number(*low)});
-    if (high && high->value.text != "?" && maud.number(*high) < last) experiment.excluded_regions.push_back(ExcludedRegion{maud.number(*high), last});
-    const auto* from = maud.loop(datafile, "_riet_excl_2theta_range_min");
-    const auto* to = maud.loop(datafile, "_riet_excl_2theta_range_max");
-    if (from && to && from->size() == to->size()) {
-        for (std::size_t i = 0; i < from->size(); ++i) {
-            const double a = std::max(maud.number((*from)[i]), first), b = std::min(maud.number((*to)[i]), last);
-            if (a < b) experiment.excluded_regions.push_back(ExcludedRegion{a, b});
-        }
+    // The fitted range and the excluded regions belong to the data set holding the file, and its `Region` objects
+    // (MAUD DataFileSet, Region): a range of 0 to 0 is the whole pattern, and a region drops the points strictly
+    // inside it (DiffrDataFile.getWeight), so one of 0 to 0 drops none.
+    const std::size_t set = maud.objects[datafile].parent.value_or(datafile);
+    const MaudItem* low = maud.item(set, "_pd_proc_2theta_range_min");
+    const MaudItem* high = maud.item(set, "_pd_proc_2theta_range_max");
+    const auto given = [&](const MaudItem* limit) { return limit && limit->value.text != "?" ? maud.number(*limit) : 0.; };
+    const double from = given(low), to = given(high);
+    if (from != 0. || to != 0.) {
+        if (!(from < to)) maud.file.fail("the data set's 2θ range is empty", low ? low->line : maud.objects[set].first);
+        if (from > first) experiment.excluded_regions.push_back(ExcludedRegion{first, from});
+        if (to < last) experiment.excluded_regions.push_back(ExcludedRegion{to, last});
+    }
+    for (const std::size_t region : maud.children(set)) {
+        const MaudItem* a = maud.item(region, "_riet_excl_2theta_range_min");
+        const MaudItem* b = maud.item(region, "_riet_excl_2theta_range_max");
+        if (a == nullptr || b == nullptr) continue;
+        const double lo = std::max(maud.number(*a), first), hi = std::min(maud.number(*b), last);
+        if (lo < hi) experiment.excluded_regions.push_back(ExcludedRegion{lo, hi});
     }
     return {first, last};
 }
@@ -419,7 +430,12 @@ Project convert(const std::string& path, const WarningSink& warn) {
                 file.fail("the incident intensity is refined with a phase quantity; edi has one scale for each phase", incident.line);
             }
             experiment.linked_structures.push_back(link);
-            tracked.push_back({&scale, phase.structure.name.value(), {}, "scale", name});
+            const double factor = intensity * fraction / (volume * volume);
+            const auto& c = phase.structure.cell;
+            const bool cell_fixed = !c.length_a.free.get() && !c.length_b.free.get() && !c.length_c.free.get() &&
+                                    !c.angle_alpha.free.get() && !c.angle_beta.free.get() && !c.angle_gamma.free.get();
+            tracked.push_back({&scale, phase.structure.name.value(), {}, "scale", name, factor,
+                               cell_fixed && !(quantity && Maud::free(*quantity)) && !Maud::free(incident)});
             phase_broadening(maud, phase.node, phase.structure, experiment);
         }
         if (Maud::free(incident) && phases.size() > 1) {
@@ -474,12 +490,13 @@ Project convert(const std::string& path, const WarningSink& warn) {
     // `#ref<n>` names a value; `#equalTo c + r * #ref<n>` makes another follow it (MAUD Parameter).
     static const std::regex ref(R"(#ref(\d+))");
     static const std::regex equal(R"(#equalTo\s+(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*([-+])\s*)?(?:([0-9.]+(?:[eE][-+]?\d+)?)\s*\*\s*)?#ref(\d+)\s*(?:#|$))");
-    std::map<std::string, Parameter*> leaders;
+    std::map<std::string, std::pair<Parameter*, const Tracked*>> leaders;
     struct Follower {
         Parameter* parameter;
         std::string reference, path;
         double offset, ratio;
         std::size_t line;
+        const Tracked* entry;
     };
     std::vector<Follower> followers;
     for (const auto& entry : tracked) {
@@ -490,24 +507,33 @@ Project convert(const std::string& path, const WarningSink& warn) {
             if (!std::regex_search(note, match, equal)) file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
             double ratio = match[3].matched ? std::stod(match[3].str()) : 1.;
             if (match[2].matched && match[2].str() == "-") ratio = -ratio;
-            followers.push_back({parameter_of(entry), match[4].str(), where, match[1].matched ? std::stod(match[1].str()) : 0., ratio, entry.item->line});
+            followers.push_back({parameter_of(entry), match[4].str(), where, match[1].matched ? std::stod(match[1].str()) : 0., ratio, entry.item->line, &entry});
         } else if (note.find("#boundEquation") != std::string::npos) {
             file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
         } else if (std::smatch match; std::regex_search(note, match, ref)) {
-            leaders[match[1].str()] = parameter_of(entry);
+            leaders[match[1].str()] = {parameter_of(entry), &entry};
         }
     }
     std::map<std::string, detail::SharedShiftGroup> tied;
     for (const auto& follower : followers) {
         const auto leader = leaders.find(follower.reference);
-        if (leader == leaders.end() || leader->second == nullptr || follower.parameter == nullptr) {
+        if (leader == leaders.end() || leader->second.first == nullptr || follower.parameter == nullptr) {
             file.fail("#ref" + follower.reference + " names no value the project holds", follower.line);
         }
-        // MAUD computes the follower from its leader, so the follower starts at c + r × leader.
-        follower.parameter->value = follower.offset + follower.ratio * leader->second->value.get();
+        const Tracked& lead = *leader->second.second;
+        const Tracked& own = *follower.entry;
+        // MAUD ties its own values; the project holds each times its factor, so the tie is converted with them.
+        if (!lead.factor_fixed || !own.factor_fixed) {
+            file.fail("a tie of a phase scale whose conversion moves with refined values (cell, quantity or incident "
+                      "intensity) is not read",
+                      follower.line);
+        }
+        Parameter* leading = leader->second.first;
+        // MAUD computes the follower from its leader, so the follower starts at c + r × leader in MAUD's units.
+        follower.parameter->value = own.factor * (follower.offset + follower.ratio * leading->value.get() / lead.factor);
         auto& group = tied[follower.reference];
-        if (group.members.empty()) group = {"maud_ref" + follower.reference, {{leader->second, 1., "#ref" + follower.reference}}};
-        group.members.push_back({follower.parameter, follower.ratio, follower.path});
+        if (group.members.empty()) group = {"maud_ref" + follower.reference, {{leading, 1., "#ref" + follower.reference}}};
+        group.members.push_back({follower.parameter, follower.ratio * own.factor / lead.factor, follower.path});
     }
     for (auto& [reference, group] : tied) groups.push_back(std::move(group));
     if (!groups.empty()) {
