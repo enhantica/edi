@@ -200,6 +200,15 @@ class ScanLayer : public QQuickPaintedItem {
     double displayMax() const { return display_max_; }
     int coloursRevision() const { return colours_revision_; }
     int traceBuildCount() const { return trace_builds_; }
+    // Completed drawings (every dataset the view draws reduced) and the times one reached the screen, the lines or the
+    // painted image: the series check's refreshes and uploads.
+    qint64 traceCompletedBuilds() const { return trace_completed_builds_; }
+    qint64 traceUploads() const { return trace_uploads_; }
+    // Shown, every dataset it draws reduced, and that drawing on the screen.
+    bool traceSettled() const {
+        return active_ && !stale_ && !partial_build_ && trace_completed_builds_ > 0 &&
+               trace_uploaded_build_ == trace_completed_builds_;
+    }
     int redrawCount() const { return redraws_.load(); }
 #if EDI_UI_INSTRUMENTATION
     QJsonObject traceSource() const { return model_ ? model_->traceSource() : QJsonObject(); }
@@ -386,6 +395,11 @@ class ScanLayer : public QQuickPaintedItem {
     QJsonObject trace_consumed_payload_;
 #endif
     int trace_builds_ = 0;
+    bool partial_build_ = false;
+    qint64 trace_completed_builds_ = 0;
+    qint64 trace_uploaded_build_ = 0;
+    qint64 trace_uploads_ = 0;
+    void noteUpload();  // the drawing just handed to the lines or painted holds the newest completed build
     std::atomic<int> redraws_{0};
     // The stacked colours by dataset, and what they were chosen for.
     std::vector<QColor> colours_;

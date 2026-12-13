@@ -27,6 +27,8 @@ EaComponents.ListView {
     readonly property bool mirrorsRows: sourceModel !== null && typeof sourceModel === "object" && typeof sourceModel.rowCount === "function"
     readonly property ListModelMirror rowsMirror: ListModelMirror {
         source: table.mirrorsRows ? table.sourceModel : null
+        // A table not shown (its page, tab or group hidden) takes its rows' changes once, when it is shown again.
+        held: !table.visible
     }
     model: mirrorsRows && rowsMirror ? rowsMirror : (sourceModel ?? null)
     multiSelection: false
