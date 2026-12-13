@@ -2034,7 +2034,8 @@ const std::array<const char*, 3> kLorentzTags{{spec::peak_broad_lorentz_gamma_0.
 const std::array<const char*, 4> kLegacyIsotropicTags{
     {"_microstructure.size_gauss", "_microstructure.strain_gauss", "_microstructure.size_lorentz", "_microstructure.strain_lorentz"}};
 
-// The TCH X and Y reading `block` moved into the phases: set in the file, and 0 and fixed after reading.
+// The TCH X and Y reading `block` moved into the phases: set in the file, and 0 and fixed after reading. Only a
+// file that states separate widths moves them (edi ADR-0143).
 std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& block, const ExperimentBase& experiment,
                                                                  const std::string& where) {
     std::vector<std::pair<std::string, std::string>> out;
@@ -2044,6 +2045,7 @@ std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& bl
         {terms[1].first, &experiment.peak.broad_lorentz_y, terms[1].second},
     }};
     if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
+        !crysta::microstructure::moves_legacy_tch_widths(experiment.peak.width_model) ||
         experiment.sample_broadening.empty() ||
         !detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) ||
         block.loop_with(detail::microstructure_structure_id_tag()) != nullptr) {

@@ -146,12 +146,14 @@ def test_cw_fold_adds_size_and_strain_to_the_caglioti_widths(tmp_path):
     experiment = _only(project.experiments)
     _set_isotropic(experiment)
     peak = experiment.instrument_profile
-    u, v, w, x, y = (
+    peak.broad_lorentz_z = 0.0067  # nonzero, so the check sees Z kept as it was
+    u, v, w, x, y, z = (
         peak.broad_gauss_u.value,
         peak.broad_gauss_v.value,
         peak.broad_gauss_w.value,
         peak.broad_lorentz_x.value,
         peak.broad_lorentz_y.value,
+        peak.broad_lorentz_z.value,
     )
     before = _calculated(project, experiment.name)
     assert experiment.peak_profile.width_model == 'separate'
@@ -167,7 +169,8 @@ def test_cw_fold_adds_size_and_strain_to_the_caglioti_widths(tmp_path):
     assert peak.broad_lorentz_x.value == pytest.approx(x + LE, rel=1e-15)
     assert peak.broad_lorentz_y.value == pytest.approx(y + LS, rel=1e-15)
     after = tuple(getattr(peak, name).value for name in WIDTHS[:6])
-    _check_cw_profile((u, v, w, x, y, peak.broad_lorentz_z.value), after)
+    assert peak.broad_lorentz_z.value == z
+    _check_cw_profile((u, v, w, x, y, z), after)
     assert list(experiment.microstructure) == []
     assert experiment.peak_profile.width_model == 'combined'
     np.testing.assert_allclose(_calculated(project, experiment.name), before, rtol=1e-9, atol=1e-9)
@@ -442,3 +445,30 @@ def test_a_shared_width_the_fold_leaves_alone_does_not_stop_it(tmp_path):
 
     experiment.peak_profile.width_model = 'combined'
     assert experiment.peak_profile.width_model == 'combined'
+
+
+def test_an_older_file_keeps_an_alias_on_its_tch_x(tmp_path):
+    # The X an older file fitted stays its combined width, and so does an alias naming it.
+    folder = _copy(tmp_path, CW)
+    path = _experiment_file(folder)
+    lines = path.read_text(encoding='utf-8').splitlines()
+    start = lines.index('_microstructure.structure_id') - 1
+    end = next(i for i in range(start + 1, len(lines)) if not lines[i])
+    del lines[start:end]
+    text = '\n'.join(lines) + '\n'
+    path.write_text(
+        text.replace('_edi.schema_version 6', '_edi.schema_version 4'), encoding='utf-8'
+    )
+    analysis = folder / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text(encoding='utf-8').replace(
+            'biso_Ba lbco.atom_site.Ba.adp_iso\n',
+            'biso_Ba lbco.atom_site.Ba.adp_iso\nx_width hrpt.instrument_profile.broad_lorentz_x\n',
+        ),
+        encoding='utf-8',
+    )
+    project = edi.Project.load(str(folder))
+    experiment = _only(project.experiments)
+    assert experiment.peak_profile.width_model == 'combined'
+    alias = next(row for row in project.analysis.aliases if row.id == 'x_width')
+    assert alias.parameter_unique_name == 'hrpt.instrument_profile.broad_lorentz_x'
