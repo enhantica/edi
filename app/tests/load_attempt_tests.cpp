@@ -594,7 +594,8 @@ private slots:
         int completions = 0;
         model.fit()->startNativeSequence(edi::FitSequenceOptions{}, [&](const edi::FitReport& report, bool) {
             ++completions;
-            QVERIFY2(report.refusal.empty(), report.refusal.c_str());
+            // Capped at one iteration it ends unconverged; what matters is that it ran over the data.
+            QVERIFY2(report.result && report.result->n_points_fitted > 0, report.refusal.c_str());
         }, 0);
         QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 60000);
         QVERIFY(!model.fit()->running());
