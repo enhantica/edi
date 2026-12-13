@@ -14804,7 +14804,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
-        const Admissions admitted = crysta::starting_admissions(project);
+        Admissions admitted;  // what the single-crystal residual admits, taken as it is built
         // The atom-site rule on exactly this fit's participants: the selected bank's enabled phases.
         detail::require_populated_participants(project, "edi fit");
         if (!single_crystal) {
@@ -15028,6 +15028,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         };
         if (single_crystal) {
             project.refine_ls_threshold_sigma = refine_ls_threshold_sigma;  // the fit's cutoff (edi ADR-0050)
+            admitted = crysta::starting_admissions(project);
             crysta::SingleCrystalResidual provider(project, std::move(free));
             return finish(provider);
         }
@@ -15998,7 +15999,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
-        const Admissions admitted = crysta::starting_admissions(project);
+        Admissions admitted;  // what the single-crystal residual admits, taken as it is built
         append_shared_ties(*this, project);  // ADR-0116: shared across the experiments, for this fit only
         // The atom-site rule on exactly this fit's participants: every bank's enabled phases.
         detail::require_populated_participants(project, "edi fit_joint");
@@ -16224,6 +16225,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         };
         if (single_crystals) {
             project.refine_ls_threshold_sigma = refine_ls_threshold_sigma;  // the fit's cutoff (edi ADR-0050)
+            admitted = crysta::starting_admissions(project);
             std::vector<crysta::FreeParameter> free = crysta::free_from_model(project);
             crysta::SingleCrystalResidual provider(project, std::move(free));
             return finish(provider);
