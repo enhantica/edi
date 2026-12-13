@@ -109,9 +109,11 @@ struct Tracked {
     const MaudItem* item = nullptr;
     std::string structure, atom, field;  // a structure's cell or atom value, or an experiment's phase scale
     std::string experiment;
-    // The project holds factor × the MAUD value; a factor made of refined values cannot carry a tie.
+    // The project holds factor × the MAUD value. A phase scale's factor holds the incident intensity, the phase
+    // quantity and the cell volume; `factor_fixed` says the first two are fixed, the cell is checked once ties resolve.
     double factor = 1.;
     bool factor_fixed = true;
+    bool free = false;  // the project's value is refined (for a scale, the phase scale or its quantity)
 };
 
 Structure structure_model(const Maud& maud, std::size_t phase, std::vector<Tracked>& tracked) {
@@ -449,11 +451,9 @@ Project convert(const std::string& path, const WarningSink& warn) {
             }
             experiment.linked_structures.push_back(link);
             const double factor = intensity * fraction / (volume * volume);
-            const auto& c = phase.structure.cell;
-            const bool cell_fixed = !c.length_a.free.get() && !c.length_b.free.get() && !c.length_c.free.get() &&
-                                    !c.angle_alpha.free.get() && !c.angle_beta.free.get() && !c.angle_gamma.free.get();
+            const bool quantity_free = quantity && Maud::free(*quantity);
             tracked.push_back({&scale, phase.structure.name.value(), {}, "scale", name, factor,
-                               cell_fixed && !(quantity && Maud::free(*quantity)) && !Maud::free(incident)});
+                               !quantity_free && !Maud::free(incident), Maud::free(scale) || quantity_free});
             phase_broadening(maud, phase.node, phase.structure, experiment);
         }
         if (Maud::free(incident) && phases.size() > 1) {
@@ -529,9 +529,29 @@ Project convert(const std::string& path, const WarningSink& warn) {
         } else if (note.find("#boundEquation") != std::string::npos) {
             file.fail("the relation '" + note + "' is not read; edi reads c + r * #ref", entry.item->line);
         } else if (std::smatch match; std::regex_search(note, match, ref)) {
-            leaders[match[1].str()] = {parameter_of(entry), &entry};
+            // A phase scale is held once per data set; its first is the one the others follow.
+            leaders.emplace(match[1].str(), std::pair{parameter_of(entry), &entry});
         }
     }
+    // A value moves in a fit when MAUD refines it or when it follows one that moves.
+    std::set<const MaudItem*> moving;
+    for (const auto& entry : tracked) {
+        if (Maud::free(*entry.item)) moving.insert(entry.item);
+    }
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (const auto& follower : followers) {
+            const auto leader = leaders.find(follower.reference);
+            if (leader != leaders.end() && moving.contains(leader->second.second->item) && moving.insert(follower.entry->item).second) grew = true;
+        }
+    }
+    const auto conversion_fixed = [&](const Tracked& entry) {
+        if (!entry.factor_fixed) return false;
+        if (entry.field != "scale") return true;
+        return std::none_of(tracked.begin(), tracked.end(), [&](const Tracked& cell) {
+            return cell.experiment.empty() && cell.atom.empty() && cell.structure == entry.structure && moving.contains(cell.item);
+        });
+    };
     std::map<std::string, detail::SharedShiftGroup> tied;
     for (const auto& follower : followers) {
         const auto leader = leaders.find(follower.reference);
@@ -541,7 +561,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
         const Tracked& lead = *leader->second.second;
         const Tracked& own = *follower.entry;
         // MAUD ties its own values; the project holds each times its factor, so the tie is converted with them.
-        if (!lead.factor_fixed || !own.factor_fixed) {
+        if (!conversion_fixed(lead) || !conversion_fixed(own)) {
             file.fail("a tie of a phase scale whose conversion moves with refined values (cell, quantity or incident "
                       "intensity) is not read",
                       follower.line);
@@ -552,6 +572,23 @@ Project convert(const std::string& path, const WarningSink& warn) {
         auto& group = tied[follower.reference];
         if (group.members.empty()) group = {"maud_ref" + follower.reference, {{leading, 1., "#ref" + follower.reference}}};
         group.members.push_back({follower.parameter, follower.ratio * own.factor / lead.factor, follower.path});
+    }
+    // One refined phase scale or quantity is one value however many data sets MAUD fits: each data set's scale is its
+    // incident intensity times it, so the others follow the first in proportion.
+    std::map<const MaudItem*, detail::SharedShiftGroup> shared;
+    for (const auto& entry : tracked) {
+        if (entry.field != "scale" || entry.experiment.empty() || !entry.free) continue;
+        if (std::any_of(followers.begin(), followers.end(), [&](const Follower& f) { return f.entry->item == entry.item; })) continue;
+        Parameter* parameter = parameter_of(entry);
+        auto& group = shared[entry.item];
+        if (group.members.empty()) {
+            group = {"maud_scale_" + entry.experiment + "_" + entry.structure, {{parameter, entry.factor, entry.experiment + "." + entry.structure}}};
+        } else {
+            group.members.push_back({parameter, entry.factor, entry.experiment + "." + entry.structure});
+        }
+    }
+    for (auto& [item, group] : shared) {
+        if (group.members.size() > 1) groups.push_back(std::move(group));
     }
     for (auto& [reference, group] : tied) groups.push_back(std::move(group));
     if (!groups.empty()) {
