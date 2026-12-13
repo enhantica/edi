@@ -57,16 +57,18 @@ args=(-S . -B build/app -G Ninja -DCMAKE_BUILD_TYPE=Release
 if [ -n "${EDI_GUI_COMPONENTS_SRC:-}" ]; then
     args+=(-DFETCHCONTENT_SOURCE_DIR_GUI_COMPONENTS="$EDI_GUI_COMPONENTS_SRC")
 fi
-# A local build reads a copy of the edi-data collection in place, as the installed app reads the one it carries (the
-# owner, 2026-11-17; app-with-crysta and app-run use this build): cloned once into build/edi-data and brought up to
-# date when online, from the edi-data branch EDI_LOCAL_COLLECTION_REF (default main; a dev build may take dev).
-# EDI_LOCAL_COLLECTION=off builds without one, a folder uses that copy; CI builds without. The app reads the folder
-# when it runs, so another branch needs no new configure.
+# A local build takes its examples from this checkout, so an example changed with the app opens as changed before it is
+# published: tools/data/build_collection.py writes them into build/collection, again only when one of its inputs is
+# newer, and the app asks no online copy for them (ADR-0068). EDI_LOCAL_COLLECTION_REF=<branch> takes the published
+# edi-data branch instead, cloned into build/edi-data; EDI_LOCAL_COLLECTION=<folder> uses that copy and =off none. These
+# are read as the installed app reads its copy, the online collection updating it. CI builds without.
 collection=""
 if [ -z "${CI:-}" ] && [ "${EDI_LOCAL_COLLECTION:-}" != off ]; then
-    collection="${EDI_LOCAL_COLLECTION:-$ROOT/build/edi-data}"
-    ref="${EDI_LOCAL_COLLECTION_REF:-main}"
-    if [ -z "${EDI_LOCAL_COLLECTION:-}" ]; then
+    if [ -n "${EDI_LOCAL_COLLECTION:-}" ]; then
+        collection="$EDI_LOCAL_COLLECTION"
+    elif [ -n "${EDI_LOCAL_COLLECTION_REF:-}" ]; then
+        collection="$ROOT/build/edi-data"
+        ref="$EDI_LOCAL_COLLECTION_REF"
         if [ -d "$collection/.git" ]; then
             # The build's own clone: it follows the branch asked for.
             if timeout 60 git -C "$collection" fetch -q --depth 1 origin "$ref"; then
@@ -79,6 +81,10 @@ if [ -z "${CI:-}" ] && [ "${EDI_LOCAL_COLLECTION:-}" != off ]; then
             echo "app-build: edi-data could not be cloned; building without a local collection" >&2
             collection=""
         fi
+    else
+        bash tools/dev/tree-collection.sh "$ROOT/build/collection"
+        collection="$ROOT/build/collection"
+        args+=(-DEDI_LOCAL_COLLECTION_ONLY=ON)
     fi
     if [ -n "$collection" ] && [ ! -f "$collection/index.json" ]; then
         echo "app-build: $collection has no index.json; building without a local collection" >&2

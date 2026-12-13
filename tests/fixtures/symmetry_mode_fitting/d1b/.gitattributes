@@ -1,0 +1,4 @@
+# Retain the external records byte for byte, including record endings and padding.
+Sequential-Modes/* -text -diff
+Data-D1B/* -text -diff
+FullProf-8.50/* -text -diff

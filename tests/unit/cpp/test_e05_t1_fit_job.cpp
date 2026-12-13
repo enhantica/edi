@@ -56,7 +56,7 @@ edi::Project small(const std::string& mode = "single") {
     experiment.linked_structure().scale.value = 1.0;
     experiment.instrument.setup_wavelength.emplace();
     experiment.instrument.setup_wavelength->value = 1.54;
-    experiment.peak.type = "cwl-tch-pseudo-voigt";
+    experiment.peak.type = "cwl_tch_pseudo_voigt";
     experiment.peak.broad_gauss_u.emplace();
     experiment.peak.broad_gauss_u->value = 0;
     experiment.peak.broad_gauss_v.emplace();
@@ -451,10 +451,13 @@ TEST_CASE("E05-T1 gates 4 6 a hidden fitted-input edit defeats stale publication
 
 TEST_CASE("E05-T1 gate 5 scan calculation-only and invalid inputs are unchanged refusals") {
 #if E05_T1_FIT_JOB
-    for (const auto& reason : {"sequential", "independent-calculation-only", "calculation-only", "invalid"}) {
+    for (const auto& reason :
+         {"sequential", "independent-calculation-only", "calculation-only", "invalid"}) {
         auto live = e05_t1::small();
-        if (reason == std::string("calculation-only") || reason == std::string("independent-calculation-only")) {
-            if (reason == std::string("independent-calculation-only")) live.fitting_mode = "independent";
+        if (reason == std::string("calculation-only") ||
+            reason == std::string("independent-calculation-only")) {
+            if (reason == std::string("independent-calculation-only"))
+                live.fitting_mode = "independent";
             live.experiment().data->write_column(&edi::PdDataBase::intensity_meas, {});
             live.experiment().data->write_column(&edi::PdDataBase::intensity_meas_su, {});
         } else if (reason == std::string("invalid"))

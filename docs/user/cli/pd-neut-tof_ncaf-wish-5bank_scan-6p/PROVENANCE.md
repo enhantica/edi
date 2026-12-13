@@ -20,3 +20,10 @@ project fits (excluded regions left out). The generated `analysis/analysis.edi` 
 **Expected values.** `n_free` is the source project's free set (`kind: reference`, the count FullProf's input frees).
 Every per-point χ² and iteration count is a regression pin of `python -m edi fit` of this project (`kind:
 regression-pin`). Generated data check the fit against itself, never against an independent program.
+
+## Experiment and banks
+
+The WISH experiment is stored in `project/experiments/wish.edi`. Its bank blocks are
+`wish_1_10`, `wish_2_9`, `wish_3_8`, `wish_4_7`, `wish_5_6`. Their block IDs still identify the bank-specific settings
+and parameters in the analysis and fit results.
+The same bank blocks serve as the templates for each point in the series.

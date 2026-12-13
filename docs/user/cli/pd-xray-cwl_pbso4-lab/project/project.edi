@@ -2,5 +2,5 @@ _edi.schema_version 3
 
 _metadata.name pd-xray-cwl_pbso4-lab
 _metadata.title "PbSO₄ [Pnma] · Laboratory X-ray"
-_metadata.description "Rietveld round-robin data · Cu Kα doublet · Bérar-Baldinozzi asymmetry"
+_metadata.description "Lead sulfate · Lab X-ray powder data · Peak asymmetry fit"
 _metadata.authors .

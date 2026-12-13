@@ -32,9 +32,9 @@ Each structure has a calculation method. It says where the intensity of each ref
 | --- | --- | --- | --- |
 | Rietveld, the default | Cell, space group, atom sites with displacements (and moments), peak profile, background | The structure, phase scales, weight fractions and R Bragg | Fit the structure |
 | Le Bail | Cell, space group, peak profile, background | The cell, profile and background, and one intensity per reflection without an s.u. | Settle the cell and profile before Rietveld; test a space group or a propagation vector |
-| Pawley | The same as Le Bail | The same, with an s.u. for every intensity | Extract intensities with their uncertainties, for example for structure solution |
+| Pawley | The same as Le Bail | The same, with an s.u. for every fitted intensity (held ones have none) | Extract intensities with their uncertainties, for example for structure solution |
 
-Le Bail shares the measured counts out between the reflections after each fit step. It is fast and stable, but its intensities have no uncertainties. Pawley fits every intensity as a parameter. That gives uncertainties, but it is slower and less stable where peaks overlap; no intensity goes below zero. Neither method gives a phase scale, weight fractions or R Bragg.
+Le Bail shares the measured counts out between the reflections after each fit step. It is fast and stable, but its intensities have no uncertainties. Pawley fits every intensity as a parameter. That gives uncertainties, but it is slower and less stable where peaks overlap; no intensity goes below zero. Neither method gives a phase scale, weight fractions or R Bragg. One case differs: when every Pawley intensity of a structure in an experiment is held, as for a FullProf phase with fixed relative intensities (`Jbt=3`), the intensities stay at their values, F² converted from the file with no s.u., and the phase scale can be fitted instead when it is free; see [projects from other programs](../data-formats.md#other-programs).
 
 A good way to start on a new pattern:
 

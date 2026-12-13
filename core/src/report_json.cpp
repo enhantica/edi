@@ -412,7 +412,7 @@ Value browser_pattern(const ReportPattern& report, const std::vector<SeriesStyle
         for (const BraggRowLabel& label : report.presentation.bragg_labels) {
             const bool magnetic = magnetic_row(label);
             annotations.emplace_back(Object{{"text", browser_colour(bragg_name(label.text, magnetic), browser_style(styles, label.style))},
-                                            {"magnetic", magnetic}, {"xref", "paper"}, {"yref", "y2"},
+                                            {"magnetic", magnetic}, {"icon", std::string(structure_icon(magnetic))}, {"xref", "paper"}, {"yref", "y2"},
                                             {"x", 0}, {"y", label.centre}, {"xanchor", "right"}, {"xshift", -6},
                                             {"showarrow", false}});
         }

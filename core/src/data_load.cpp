@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "edi/data_load.hpp"
 
+#include <type_traits>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -10,6 +11,7 @@
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
 #include "edi/display.hpp"
+#include "edi/io.hpp"
 
 namespace edi {
 
@@ -77,8 +79,9 @@ Parameter* essential_parameter(ExperimentBase& experiment, const std::string& it
 
 // The checks every essential value passes before anything is written, as the Main tab checks a typed value: the range
 // (check_enterable, check_admissible) and, for a wavelength, whether the calculation can hold it (ADR-0010).
-void check_essential(Project& project, std::size_t index, const std::string& item, double value) {
-    ExperimentBase& experiment = *project.experiments[index];
+// `reach` says why the calculation cannot hold a wavelength, or nothing.
+template <class Reach>
+void check_essential(ExperimentBase& experiment, const std::string& item, double value, const Reach& reach) {
     Parameter* parameter = essential_parameter(experiment, item);
     if (parameter == nullptr)
         throw std::invalid_argument("'" + item + "' is not a value the experiment '" + experiment.name.value() +
@@ -88,7 +91,7 @@ void check_essential(Project& project, std::size_t index, const std::string& ite
     check_admissible(parameter->spec, value, parameter->spec != nullptr ? parameter->spec->name : "value");
     // Either wavelength must be reachable, as the Main tab checks it; an absent second line (0) reaches nothing.
     if (parameter->spec == &spec::instrument_wavelength || (parameter->spec == &spec::instrument_wavelength_2 && value > 0.0)) {
-        if (const std::string refusal = wavelength_refusal(project, *parameter, value); !refusal.empty())
+        if (const std::string refusal = reach(*parameter); !refusal.empty())
             throw std::invalid_argument(refusal);
     }
 }
@@ -205,6 +208,13 @@ std::string value_write_refusal(const Project* project, const ValueWrites& write
     std::vector<std::pair<const ExperimentBase*, CalibrationWrites>> held;
     for (const auto& [parameter, value] : writes) {
         if (parameter == nullptr) continue;
+        if (value && !std::isfinite(*value)) {
+            try {
+                check_finite_mode_amplitude(parameter->spec, *value);
+            } catch (const std::invalid_argument& error) {
+                return error.what();
+            }
+        }
         const ExperimentBase* holder = nullptr;
         std::string item;
         if (project != nullptr) {
@@ -282,6 +292,7 @@ std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experimen
 
 std::vector<DetectedRegion> detect_excluded_regions(const ExperimentBase& experiment) {
     std::vector<DetectedRegion> regions;
+    if (!experiment.pending_axis.empty()) return regions;  // not yet on the experiment's axis
     if (carries_wavelength(experiment)) {
         if (const std::optional<DetectedRegion> found = detect_direct_beam(experiment)) regions.push_back(*found);
         return regions;
@@ -318,15 +329,43 @@ void check_load_options(const Project& project, std::size_t index, const DataLoa
 std::vector<std::pair<std::string, std::string>> load_option_refusals(const Project& project, std::size_t index,
                                                                       const DataLoadOptions& options) {
     if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
+    return LoadOptionCheck(project).refusals(*project.experiments[index], options);
+}
+
+std::string LoadOptionCheck::reach_refusal(const BraggPdExperiment& pattern, bool second, double value) {
+    if (!scratch_) scratch_ = snapshot_for_work(project_).project;
+    const std::vector<ItemVec<BraggPdExperiment>::Ptr> others(scratch_->experiments.begin(), scratch_->experiments.end());
+    std::vector<ItemVec<BraggPdExperiment>::Ptr> held = others;
+    const std::string key = KeyTraits<BraggPdExperiment>::canonical(pattern.name);
+    const auto same = std::find_if(held.begin(), held.end(), [&key](const auto& each) {
+        return KeyTraits<BraggPdExperiment>::canonical(each->name) == key;
+    });
+    const auto at = static_cast<std::size_t>(same - held.begin());
+    auto own = std::make_shared<BraggPdExperiment>(pattern);
+    own->computed_source.reset();
+    if (same == held.end()) held.push_back(std::move(own));
+    else *same = std::move(own);
+    scratch_->experiments.assign(std::move(held));
+    scratch_->adopt_experiments();
+    // What follows from the wavelength is worked out again at the next check, so only the experiment is put back.
+    std::string refusal = wavelength_refusal_in(*scratch_, at, second, value);
+    scratch_->experiments.assign(others);
+    scratch_->adopt_experiments();
+    return refusal;
+}
+
+std::vector<std::pair<std::string, std::string>> LoadOptionCheck::refusals(const BraggPdExperiment& pattern,
+                                                                           const DataLoadOptions& options) {
     std::vector<std::pair<std::string, std::string>> refusals;
-    // On a copy: the wavelength check engages an absent parameter and reads the project around it.
-    Project copy(project);
-    ExperimentBase& experiment = *copy.experiments[index];
+    // On a copy: the check engages an absent parameter.
+    BraggPdExperiment experiment(pattern);
     CalibrationWrites writes;
     for (const auto& [item, value] : options.essentials) {
         if (item_known(experiment, item)) continue;  // the experiment knows it: the answer is not for it
         try {
-            check_essential(copy, index, item, value);
+            check_essential(experiment, item, value, [&](const Parameter& parameter) {
+                return reach_refusal(experiment, parameter.spec == &spec::instrument_wavelength_2, value);
+            });
         } catch (const std::exception& refusal) {
             refusals.emplace_back(item, refusal.what());
         }
@@ -347,7 +386,8 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     std::vector<std::pair<std::string, double>> writes;
     for (const auto& [item, value] : options.essentials) {
         if (item_known(experiment, item)) continue;
-        check_essential(project, index, item, value);
+        check_essential(experiment, item, value,
+                        [&](const Parameter& parameter) { return wavelength_refusal(project, parameter, value); });
         writes.emplace_back(item, value);
     }
     // The one calibration check (edi ADR-0126), on all of the answers together, before the first write.
@@ -355,6 +395,20 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         CalibrationWrites checked(writes.begin(), writes.end());
         if (const auto refusals = calibration_refusals(experiment, checked); !refusals.empty())
             throw std::invalid_argument(refusals.front().second);
+    }
+    // The loaded grid under the calibration the answers complete, before any is written.
+    if (const BraggPdExperiment& powder = *project.experiments[index];
+        powder.data.has_value() && !powder.calculation_only) {
+        BraggPdExperiment checked(powder);
+        for (const auto& [item, value] : writes)
+            assign_value(*essential_parameter(checked, item), value);
+        // A NeXus Q or d axis waiting for these answers is checked as the TOF it becomes, not as read.
+        // Still unconverted, it is refused below for what is missing.
+        if (missing_essential_values(checked).empty()) convert_pending_axis(checked);
+        if (checked.pending_axis.empty())
+            refuse_ikeda_carpenter_grid(
+                checked, *checked.data,
+                checked.data_file.empty() ? checked.name.value() : checked.data_file);
     }
     for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
     for (const EssentialValue& value : essential_values(experiment))
@@ -365,6 +419,8 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     for (const EssentialValue& value : missing_essential_values(experiment))
         throw std::invalid_argument("the " + value.label + " of '" + experiment.name.value() +
                                     "' is not known: enter it before loading measured data");
+    // A NeXus Q or d axis kept for the answers above becomes the experiment's x now.
+    convert_pending_axis(*project.experiments[index]);
     if (!measured(experiment)) return outcome;
     // The background belongs to a powder pattern; a single crystal's reflections have none to estimate. A single
     // crystal's load runs the scale only, neither the regions nor the background (the owner, 2026-12-03).
@@ -381,9 +437,10 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
             outcome.regions.emplace_back(start, end);
         }
     }
-    // 2. The background: the mode in the project, then the estimate every calculation runs first (ADR-0040 §5), for
-    // the data now held whatever the record says, on a copy where no other experiment is due, so nothing else is
-    // estimated or refused; only this experiment's background comes back.
+    // 2. The background: one estimate for the data now held, as every calculation in Auto runs first (ADR-0040 §5),
+    // on a copy where no other experiment is due, so nothing else is estimated or refused; only this experiment's
+    // points or terms come back, as plain values. The mode stays as it was: a manual experiment stays manual (the
+    // owner, 2026-12-10).
     if (options.background && pattern) {
         // The whole state as it was: an estimate that is refused, or that has nothing to estimate from, gives it back,
         // the mode and the record included, so the live project is not left with a stale record that the next edit's
@@ -398,7 +455,13 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
             std::vector<std::pair<std::string, std::string>> reasons;
             std::string reason;
             if (refresh_background_estimates(probe, &reasons)) {
-                restore_background(experiment, capture_background(*probe.experiments[index]));
+                BackgroundState estimated = capture_background(*probe.experiments[index]);
+                if (kept.mode != std::optional<std::string>("auto")) {
+                    estimated.mode = kept.mode;
+                    estimated.inputs = kept.inputs;
+                    estimated.written = kept.written;
+                }
+                restore_background(experiment, estimated);
                 outcome.background_estimated = true;
             } else {
                 // Nothing to estimate from (every point excluded): the background stays as it was, retained against

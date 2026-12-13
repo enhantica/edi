@@ -6,11 +6,13 @@ import QtQuick.Templates as T
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Animations as EaAnimations
+import EasyApplication.Gui.Elements as EaElements
 
 T.GroupBox {
     id: control
 
     property var titleArea: titleArea
+    property string titleToolTip: ""
     property string icon: ''
     property bool collapsible: true
     property bool collapsed: collapsible ? true : false
@@ -64,11 +66,13 @@ T.GroupBox {
 
     // Group box title area
 
-    label: Button {
+    label: EaElements.Button {
         id: titleArea
 
         visible: control.title !== ''
         enabled: control.collapsible
+        ToolTip.text: control.titleToolTip
+        toolTipSelfExplanatory: true
 
         height: control.title === '' ? 0 : EaStyle.Sizes.tabBarHeight
         width: titleLayout.childrenRect.width + anchors.leftMargin + EaStyle.Sizes.fontPixelSize * 0.5
@@ -134,6 +138,7 @@ T.GroupBox {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.icon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
+                // A title icon is Medium, not the chips' Small (the owner, 2026-12-08)
                 font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
 
                 color: control.foregroundColor()

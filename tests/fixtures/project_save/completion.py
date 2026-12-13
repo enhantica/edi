@@ -14,6 +14,7 @@ CELL = ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_
 SITE = ('fract_x', 'fract_y', 'fract_z', 'occupancy', 'adp_iso')
 TENSOR = ('11', '22', '33', '12', '13', '23')
 ANISOTROPIC = {'Uani', 'Bani', 'beta'}
+OPTIONAL_CW = ('calib_sample_displacement', 'calib_sample_transparency')
 OPTIONAL_XRAY = (
     'setup_polarization_coefficient',
     'setup_monochromator_twotheta',
@@ -26,8 +27,9 @@ CWL_PEAK = (
     'broad_gauss_w',
     'broad_lorentz_x',
     'broad_lorentz_y',
-    'asym_fcj_1',
-    'asym_fcj_2',
+    'broad_lorentz_z',
+    'asym_fcj_sl',
+    'asym_fcj_dl',
 )
 EXTINCTION = (
     'domain_radius',
@@ -40,6 +42,11 @@ EXTINCTION = (
     'coefficient_12',
     'coefficient_13',
     'coefficient_23',
+)
+SPECIAL_REFLECTION = (
+    'broad_gauss_sigma_0',
+    'broad_lorentz_gamma_0',
+    'calib_d_to_tof_offset',
 )
 DECLARED_TABLE_SHA256 = 'fc29a89a22c41453fe51195484f35c21fc06347ef911ef72c0f20635c95be496'
 OPERATORS = {
@@ -184,20 +191,36 @@ def fixed_declaration(key, letter):
 
 
 def owned_experiment_shape(experiment, bind):
-    # The independent profile schema also owns aliases to peak coefficients.
-    peak_fields = {field for fields in PROFILES.values() for field in fields}
+    # The historical declarations supply the field inventory for both current owners.
+    renamed = {'asym_fcj_1': 'asym_fcj_sl', 'asym_fcj_2': 'asym_fcj_dl'}
+    peak_fields = {
+        renamed.get(field, field.replace('asym_beba_', 'asym_bb_'))
+        for fields in PROFILES.values()
+        for field in fields
+    }
     if experiment.experiment_type.beam_mode.name == 'CONSTANT_WAVELENGTH':
         peak_fields.update(CWL_PEAK)
     for field in sorted(peak_fields):
-        parameter = getattr(experiment.peak, field, None)
+        category = 'peak_profile' if field.startswith('mixing_eta_') else 'instrument_profile'
+        parameter = getattr(getattr(experiment, category), field, None)
         if parameter is not None:
-            bind(f'{experiment.name}.peak.{field}', parameter)
+            bind(f'{experiment.name}.{category}.{field}', parameter)
     links = list(experiment.linked_structures)
     assert len({row.structure_id for row in links}) == len(links), (
         'Linked-scale rows retain unique ids within their actual bank'
     )
     for row in links:
-        bind(f'{experiment.name}.linked_structure.{row.structure_id}.scale', row.scale)
+        path = f'{experiment.name}.linked_structure.{row.structure_id}'
+        bind(f'{path}.scale', row.scale)
+        if row.extinction.value != 0 or row.extinction.free:
+            bind(f'{path}.extinction', row.extinction)
+    reflections = experiment.special_reflections
+    reflection_keys = tuple(
+        (row.structure_id, row.index_h, row.index_k, row.index_l) for row in reflections
+    )
+    for ordinal, row in enumerate(reflections, 1):
+        for field in SPECIAL_REFLECTION:
+            bind(f'{experiment.name}.special_reflection.{ordinal}.{field}', getattr(row, field))
     extinction = experiment.extinction
     extinction_shape = None
     if extinction is not None:
@@ -208,7 +231,11 @@ def owned_experiment_shape(experiment, bind):
             if parameter is not None:
                 bind(f'{experiment.name}.extinction.{field}', parameter)
         extinction_shape = (extinction.type, extinction.mosaic_distribution, tuple(presence))
-    return tuple((row.structure_id, row.enabled) for row in links), extinction_shape
+    return (
+        tuple((row.structure_id, row.enabled) for row in links),
+        extinction_shape,
+        reflection_keys,
+    )
 
 
 def model_inputs(project):
@@ -261,8 +288,8 @@ def model_inputs(project):
             experiment.experiment_type.radiation_probe.name,
         )
         shapes.append((experiment.name, family, *owned_experiment_shape(experiment, bind)))
-        if family == ('CONSTANT_WAVELENGTH', 'XRAY'):
-            for field in OPTIONAL_XRAY:
+        if family[0] == 'CONSTANT_WAVELENGTH':
+            for field in OPTIONAL_CW + (OPTIONAL_XRAY if family[1] == 'XRAY' else ()):
                 parameter = getattr(experiment.instrument, field)
                 if parameter is not None:
                     path = f'{experiment.name}.instrument.{field}'

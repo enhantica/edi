@@ -5,7 +5,10 @@
 function confirm(test, app, options = {}) {
     const dialog = test.findChild(app, "dataLoad.options");
     test.verify(dialog !== null, "ADR-0126: the window owns the measured-data question");
-    test.tryCompare(dialog, "opened", true, 10000, "ADR-0126: the measured file reaches the rendered question");
+    test.tryVerify(() => {
+        test.settle?.();
+        return dialog.opened;
+    }, 10000, "ADR-0126: the measured file reaches the rendered question");
     test.verify(test.waitForPolish(dialog.contentItem), "The measured-data question completes layout before input");
     for (const name of options.uncheck ?? []) {
         const box = test.findChild(dialog.contentItem, "dataLoad." + name);

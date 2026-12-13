@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.tutorial_cases.notebook_fit import environment, local_collection
 from tests.integration.app.native_actor import NativeActor
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -218,12 +219,13 @@ def actor_for_cases(request, tmp_path_factory, cases):
         'Tutorial rows follow Qt function and declared data order; explicit node lists must '
         'preserve that order so each pytest row drives its own native input'
     )
-    actor = NativeActor(
-        tmp_path_factory.mktemp('tutorial-navigation'),
-        'tst_tutorial_navigation.qml',
-        selected,
-        timeout=45,
-    )
+    folder = tmp_path_factory.mktemp('tutorial-navigation')
+    env = {}
+    if any(':lesson-3.12-' in selection for selection in selected):
+        collection = local_collection(folder / 'collection')
+        env['EDI_ONLINE_SOURCES'] = 'easydiffraction=' + collection.as_uri()
+    with environment(env):
+        actor = NativeActor(folder, 'tst_tutorial_navigation.qml', selected, timeout=45)
     try:
         yield actor
     finally:

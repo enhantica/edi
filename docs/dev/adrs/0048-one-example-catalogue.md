@@ -71,12 +71,20 @@ matched neither. A user could not tell which example showed a technique, and a f
     AlPO₄ cells and the P1 Biso that moves with them are the one such case. A unit may name the status its fit ends with (`"status": "max_iter"`) when
     crysta's limit on resumed descents stops a fit whose values have settled.
 
+When a case cannot supply a FullProf fitting reference for its comparison model, record the reason in
+`knowledge/comparison/<case>/fullprof/reference.json` with `model_compatible` set to `false`.
+
 ### Lessons reuse cases (amendment, 2026-12-01)
 
 A lesson of the learning path ([ADR-0119](0119-lesson-records.md)) has its own id (`3.3`) and reuses a catalogue case
 for its start; it never becomes a case. One case may serve several lessons, and a lesson may start from an authored
 state (a case's inputs with stated edits) rather than a whole case. The catalogue's check accepts both: a case several
 lesson records name, and a lesson start that names a case and its edits.
+
+A lesson may also start from a prepared archive that readers extract themselves. The lesson record
+names its case and the folder to open. The Python source and notebook must each open that folder
+once. This case has no bundled example entry. The W-type hexaferrite uses this route.
+
 
 ## Consequences
 

@@ -66,14 +66,14 @@ the state and go on.
 
 Create an experiment before loading measured data into it (`ui:experiments.create`).
 Create comes first in each Create, Load ▾, Duplicate row. Measured data loads from
-the experiment's own row in the Experiments table: Load data… in its Data file
+the experiment's own row in the Experiments table: Load ▾ in its Datasets
 cell opens Measured data, then From file…
 (`ui:experiments.load.dataFile`). Load ▾ on Experiment (`ui:experiments.load`) loads
 a complete experiment (`ui:experiments.load.experimentFile`), not measured data.
 On Structure use Load ▾ (`ui:structures.load`) → From file…
 (`ui:structures.load.file`). Create structure remains `ui:structures.create`.
 
-From web… is in the same menus (`ui:experiments.load.experimentWeb`,
+From online database… is in the same menus (`ui:experiments.load.experimentWeb`,
 `ui:structures.load.web`) and in the Data file cell's menu (`ui:experiments.load.dataWeb`). It opens the app's
 source/search popup (`ui:onlineLoad`, `ui:onlineLoad.source`,
 `ui:onlineLoad.search`, `ui:onlineLoad.results`). Use the actual offered sources,

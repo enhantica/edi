@@ -180,3 +180,18 @@ No profile metric is re-captured or promoted to an independent accuracy referenc
 The real CLI paths run as two bounded workflows: fit/save/reopen and fit/save/Undo. Each performs the
 complete fit-result and bank checks before its final action. The independent CIF reader inspects bank loops
 without Python-tokenizing unrelated correlation rows; no native save/load behavior is mocked.
+
+The Ho2BaCuO5 WISH case uses the ordinary CLI capture for its wiring pin.
+`append_wish_model_count.py` projects the two phases and four banks from the
+FullProf project independently of the fit. It counts every declared slot,
+including fixed and dependent parameters. The WISH Save witness checks the
+declared magnetic and displacive mode values at their original precision,
+and checks the magnetic moments from the saved basis and rounded cell.
+
+The two Ceria round-robin records use the same private-copy CLI capture.
+Run `generate.py --only` for `pd-xray-cwl_ceo2-round-robin` and
+`pd-xray-cwl_ceo2-round-robin_sample`, then run `append_ceria_model_counts.py`.
+The count comes from the saved model declarations parsed by Gemmi. The joint
+case has 77 slots (two 16-slot phases and banks of 20 and 25). The locked sample
+has 41 slots (one 16-slot phase and a 25-slot bank). The machine records are
+CLI regression pins.

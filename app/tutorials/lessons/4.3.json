@@ -33,9 +33,9 @@
         },
         {
           "title": "Check that bank 1 is current",
-          "text": "Bank 1, **senju_1**, is already the current experiment: its row is marked in the **Experiments** table. To look at another bank, click its row.",
+          "text": "The **Experiments** table shows one experiment, **senju**. Above the chart, **senju_1** is selected in the bank selector. Use it to view another bank.",
           "page": "experiment",
-          "target": "experiments.name.0",
+          "target": "mainArea.series.bank",
           "tab": "basic"
         },
         {
@@ -54,7 +54,7 @@
         },
         {
           "title": "Read the extinction model",
-          "text": "The extinction **Type** is **Anisotropic Larson (empirical)**. Its coefficients **x11** to **x23** let extinction differ with direction in the crystal; this example fits **x11**, **x22** and **x33**.",
+          "text": "The extinction **Type** is **Anisotropic Larson (empirical)**. Its coefficients **x₁₁** to **x₂₃** let extinction differ with direction in the crystal; this example fits **x₁₁**, **x₂₂** and **x₃₃**.",
           "page": "experiment",
           "target": "extinction.type",
           "tab": "basic"
@@ -82,7 +82,7 @@
         },
         {
           "title": "Read the fit results",
-          "text": "Find reduced χ² of **30.27** (was 6.57×10³). Check **Success** for the six-bank fit. Close with **OK**.",
+          "text": "Find reduced χ² of **30.27** (was 6570). Check **Success** for the six-bank fit. Close with **OK**.",
           "page": "analysis",
           "target": "fit.results.value.3",
           "reads": [
@@ -111,7 +111,7 @@
         },
         {
           "title": "Show the parameters of senju_1",
-          "text": "Choose **senju_1** in the experiment filter, the first box above the **Parameters** table. The fit refined all six banks together; the filter only changes which bank's parameters the table shows.",
+          "text": "Choose **senju_1** in the block filter, the first box above the **Parameters** table. The fit refined all six banks together; the filter only changes which bank's parameters the table shows.",
           "page": "analysis",
           "target": "parameters.datablock",
           "check": "pick:parameters.datablock=senju_1",
@@ -126,8 +126,8 @@
           "tab": "basic"
         },
         {
-          "title": "Read the fitted x11",
-          "text": "The fitted **x11** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. **x22** and **x33** are about 0.014 and 0.008. The values are in the open project; **Save project as** on the Project page keeps them on disk. Next: lesson 5.1, Fit a known structure, starts the magnetic lessons.",
+          "title": "Read the fitted x₁₁",
+          "text": "The fitted **x₁₁** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. **x₂₂** and **x₃₃** are about 0.014 and 0.008. The values are in the open project; **Save project as** on the Project page keeps them on disk. Next: lesson 5.1, Fit a known structure, starts the magnetic lessons.",
           "page": "analysis",
           "target": "parameters.value@experiments.senju_1.extinction.coefficient_11",
           "tab": "basic"

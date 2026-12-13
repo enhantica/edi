@@ -30,6 +30,8 @@ class ParameterItem : public QObject {
     Q_PROPERTY(bool shared READ isShared WRITE setShared NOTIFY sharedChanged)
     // Why it cannot be shared ("already one value for all experiments"), empty when it can.
     Q_PROPERTY(QString shareReason READ shareReason NOTIFY shareReasonChanged)
+    // How many values the shared value stands for (its badge's tooltip); 0 when not shared.
+    Q_PROPERTY(int shareCount READ shareCount NOTIFY shareCountChanged)
     // Shared, and not its group's leader: the Analysis page shows the group as the leader's one row.
     Q_PROPERTY(bool sharedFollower READ isSharedFollower NOTIFY sharedFollowerChanged)
     // False while the space group fixes the parameter or ties it to another (edi ADR-0019), and for a
@@ -59,11 +61,16 @@ class ParameterItem : public QObject {
     Q_PROPERTY(QString blockKind READ blockKind CONSTANT)
     Q_PROPERTY(QString blockName READ blockName CONSTANT)
     Q_PROPERTY(QString category READ category CONSTANT)
-    Q_PROPERTY(QString rowLabel READ rowLabel CONSTANT)
+    // The row as the name shows it: an atom id or a row index, or for a mode amplitude its irrep.
+    Q_PROPERTY(QString rowLabel READ rowLabel NOTIFY rowLabelChanged)
+    // A mode amplitude's type and full ISODISTORT name, which its name's tooltip adds; empty for any other parameter.
+    Q_PROPERTY(QString modeLabel READ modeLabel NOTIFY modeLabelChanged)
     Q_PROPERTY(QString name READ name CONSTANT)
     Q_PROPERTY(QString displayName READ displayName CONSTANT)
     // An ADP parameter's symbol and units follow its site's declared type (edi::adp_display).
     Q_PROPERTY(QString shortName READ shortName NOTIFY shortNameChanged)
+    // The parameter's short name in the Analysis table, after its block, category and row (the owner's names).
+    Q_PROPERTY(QString tableName READ tableName NOTIFY tableNameChanged)
     Q_PROPERTY(QString displayUnits READ displayUnits NOTIFY displayUnitsChanged)
     Q_PROPERTY(double minimum READ minimum CONSTANT)
     Q_PROPERTY(double maximum READ maximum CONSTANT)
@@ -85,6 +92,9 @@ class ParameterItem : public QObject {
     Q_PROPERTY(QString fileSu READ fileSu NOTIFY fileSuChanged)
     // The file's value as typed into a field to edit it: plain digits, never a power of ten written as ×10.
     Q_PROPERTY(QString fileEditValue READ fileEditValue NOTIFY fileEditValueChanged)
+    // The value as the parameter popup shows it (the owner, 2026-12-10): with an s.u., rounded as the .edi writes it,
+    // without the bracket; without one, every digit as loaded or typed. Plain digits, never ×10.
+    Q_PROPERTY(QString fileSavedValue READ fileSavedValue NOTIFY fileSavedValueChanged)
     // The value before the last fit and how far the fit moved it, as the report's fit table writes them (start and
     // change, owner record 2026-11-10); both empty before a fit.
     Q_PROPERTY(QString startText READ startText NOTIFY startTextChanged)
@@ -123,6 +133,7 @@ class ParameterItem : public QObject {
     bool isShared() const { return shared_; }
     bool isSharedFollower() const { return shared_follower_; }
     QString shareReason() const { return share_reason_; }
+    int shareCount() const { return share_count_; }
     void setShared(bool shared);
     bool isRefinable() const { return refinable_; }
     bool isFittable() const { return fittable_; }
@@ -150,7 +161,7 @@ class ParameterItem : public QObject {
     QString lastError() const { return last_error_; }
     QString path() const { return path_; }
     // A parameter's full name, as the .edi files name it and an alias refers to it: the datablock's own name, the
-    // category, the row's id in a loop and the item (d20.peak.broad_gauss_v, lbco.atom_site.La.fract_x; the owner,
+    // category, the row's id in a loop and the item (d20.instrument_profile.broad_gauss_v, lbco.atom_site.La.fract_x; the owner,
     // 2026-11-24). The core's own name for a parameter (setFullName); a descriptor's is made of its parts. Never the
     // path (structure.atom_sites[La].fract_x), which the Python API reads.
     QString fullName() const { return full_name_; }
@@ -165,11 +176,31 @@ class ParameterItem : public QObject {
     QString blockName() const { return block_name_; }
     QString category() const { return category_; }
     QString rowLabel() const { return row_label_; }
+    QString modeLabel() const { return mode_label_; }
+    void setModeName(const QString& row, const QString& name, const QString& label) {
+        if (row_label_ != row) {
+            row_label_ = row;
+            emit rowLabelChanged();
+        }
+        if (short_name_ != name) {
+            short_name_ = name;
+            emit shortNameChanged();
+        }
+        if (table_name_ != name) {
+            table_name_ = name;
+            emit tableNameChanged();
+        }
+        if (mode_label_ != label) {
+            mode_label_ = label;
+            emit modeLabelChanged();
+        }
+    }
     QString name() const { return name_; }
     QString displayName() const { return display_name_; }
-    // The symbol a field label shows (σ₁, α₀, U), read from the spec's LaTeX name; the display name
-    // when the spec has none this can spell.
+    // The title of the parameter's sidebar field (Length a, Gauss U), from app/data/parameter_names.tsv; the
+    // dictionary's name for a parameter with no row there.
     QString shortName() const { return short_name_; }
+    QString tableName() const { return table_name_; }
     QString displayUnits() const { return display_units_; }
     double minimum() const { return minimum_; }
     double maximum() const { return maximum_; }
@@ -191,6 +222,7 @@ class ParameterItem : public QObject {
     QString fileValue() const { return file_value_; }
     QString fileSu() const { return file_su_; }
     QString fileEditValue() const { return file_edit_value_; }
+    QString fileSavedValue() const { return file_saved_value_; }
     QString startText() const { return start_text_; }
     QString changeText() const { return change_text_; }
     int changeDirection() const { return change_direction_; }
@@ -228,6 +260,7 @@ class ParameterItem : public QObject {
     void hasUncertaintyChanged();
     void freeChanged();
     void sharedChanged();
+    void shareCountChanged();
     void shareReasonChanged();
     void sharedFollowerChanged();
     void refinableChanged();
@@ -243,9 +276,13 @@ class ParameterItem : public QObject {
     void elementSymbolChanged();
     void phaseIndexChanged();
     void shortNameChanged();
+    void tableNameChanged();
+    void rowLabelChanged();
+    void modeLabelChanged();
     void displayUnitsChanged();
     void fileValueChanged();
     void fileEditValueChanged();
+    void fileSavedValueChanged();
     void fileSuChanged();
     void startTextChanged();
     void changeTextChanged();
@@ -270,6 +307,7 @@ class ParameterItem : public QObject {
     bool shared_ = false;
     bool shared_follower_ = false;
     QString share_reason_;
+    int share_count_ = 0;
     bool refinable_;
     bool hidden_ = false;
     bool fittable_ = true;
@@ -280,16 +318,22 @@ class ParameterItem : public QObject {
     bool placeholder_ = false;
     QString domain_warning_;
     QString last_error_;
-    QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, name_, display_name_, display_units_,
-        short_name_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_,
+    QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, mode_label_, name_, coefficient_label_, display_name_, display_units_,
+        short_name_, table_name_, base_name_, full_text_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_, file_saved_value_,
         start_text_, change_text_, su_reason_;
     std::string su_rule_;
+    // Sets the sidebar title, the Analysis name and the tooltip's full name from the parameter's row, with `base`
+    // (its variant's or basis's name) in place of a `%1`; `base` alone where there is no row.
+    void applyNames(const QString& base);
     bool exact_ = false;
     double minimum_, maximum_;
     int block_index_ = -1;
     int phase_index_ = -1;
     int change_direction_ = 0;
 };
+
+// A parameter's short name, as the Analysis table shows it (U, Size G): empty for one the dictionary does not know.
+QString parameter_short_name(const edi::Parameter& parameter);
 
 }  // namespace edi_app
 

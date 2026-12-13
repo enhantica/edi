@@ -1,0 +1,13 @@
+#GSAS-II instrument parameter file; do not add/delete items!
+Type:PNC
+Lam:1.5406
+Zero:0.0
+Polariz.:0.0
+Azimuth:0.0
+U:90.0
+V:-30.0
+W:60.0
+X:1.2
+Y:2.5
+Z:0.0
+SH/L:0.002

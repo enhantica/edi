@@ -18,6 +18,8 @@ Row {
     id: row
 
     property ProjectViewModel project: null
+    // The point selector; the main area's dataset selector chooses the run instead (edi ADR-0134).
+    property bool pointShown: true
     // The shown tab's key: the Rows switch is Stacked's and Map's.
     property string viewKey: ""
     readonly property bool rowsShown: viewKey === "stacked" || viewKey === "map"
@@ -27,7 +29,7 @@ Row {
     // The points a chart can show: the complete ones, which the grid lists first.
     readonly property var points: {
         const list = [];
-        if (project === null || revision < 0)
+        if (!pointShown || project === null || revision < 0)
             return list;
         for (let i = 0; i < project.seriesPointCount; ++i) {
             if (project.pointProblem(i) !== "")
@@ -41,7 +43,7 @@ Row {
     // Two groups filling the row, as the experiment selector fills it alone: the run's and the bank's, each its box
     // and its two buttons, a toolbar group's gap apart (the owner, 2026-11-16); one bank leaves the run the whole row.
     readonly property real groupGap: AppSizes.toolbarSpacing * 4
-    readonly property bool twoGroups: banks.length > 1
+    readonly property bool twoGroups: banks.length > 1 && pointShown
     readonly property real groupWidth: Math.max(EaStyle.Sizes.fontPixelSize * 8, (width - (twoGroups ? groupGap : 0)) / (twoGroups ? 2 : 1))
 
     spacing: groupGap
@@ -66,11 +68,21 @@ Row {
 
     // The runs and the banks, as the block selector lists blocks: "Run 6 · p005" and "Bank 5 · wish_5_6", the word,
     // the number and the dot greyed (BlockSelector.numberPrefix; the owner, 2026-11-16).
+    // Each read as the block selector reads a project's blocks, `text(row, role)`, so its open list widens to its rows
+    // (the owner, 2026-12-09).
     ListModel {
         id: runModel
+
+        function text(index: int, role: string): string {
+            return index >= 0 && index < count ? String(get(index)[role] ?? "") : "";
+        }
     }
     ListModel {
         id: bankModel
+
+        function text(index: int, role: string): string {
+            return index >= 0 && index < count ? String(get(index)[role] ?? "") : "";
+        }
     }
     function fill(model, labels) {
         if (model.count === labels.length && labels.every((label, i) => model.get(i).label === label))
@@ -91,6 +103,7 @@ Row {
     BlockSelector {
         id: pointBox
         objectName: "mainArea.series.point"
+        visible: row.pointShown
         width: row.groupWidth
         backgroundColor: EaStyle.Colors.chartBackground
         blocks: runModel
@@ -109,7 +122,8 @@ Row {
         blocks: bankModel
         blocksTextRole: "label"
         blockKind: "bank"
-        numberPrefix: qsTr("Experiment")
+        project: row.project
+        numberPrefix: qsTr("Bank")
         blockIndex: row.project ? row.project.currentBank : -1
         onBlockActivated: index => row.project.currentBank = index
     }

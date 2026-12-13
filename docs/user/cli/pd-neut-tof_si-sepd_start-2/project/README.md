@@ -35,9 +35,9 @@ background start is fine — owner directive) and the refinable cell `a` is neve
 
 | parameter | parent start | this start | why this is a physically reasonable start |
 | --- | --- | --- | --- |
-| `_peak.decay_beta_0/1` | 0.0408 / 0.0123 | 0.02 / 0.005 | ~2× decay-constant underestimate |
-| `_peak.broad_lorentz_gamma_1` | 2.5489 | 0.3 | ~8× Lorentzian-broadening underestimate |
-| `_peak.broad_gauss_sigma_0/1` | 3.0148 / 33.3451 | 0.5 / 5.0 | ~6× Gaussian-broadening underestimate |
+| `_instrument_profile.decay_beta_0/1` | 0.0408 / 0.0123 | 0.02 / 0.005 | ~2× decay-constant underestimate |
+| `_instrument_profile.broad_lorentz_gamma_1` | 2.5489 | 0.3 | ~8× Lorentzian-broadening underestimate |
+| `_instrument_profile.broad_gauss_sigma_0/1` | 3.0148 / 33.3451 | 0.5 / 5.0 | ~6× Gaussian-broadening underestimate |
 | `_instrument.calib_d_to_tof_offset` | −10.0 | 0.0 | the ignorant default |
 | scale (`si`) | 600.0 | 30.0 | ~13× below FullProf’s converged 388.85 |
 

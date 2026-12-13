@@ -6,7 +6,7 @@ import subprocess
 import zipfile
 from pathlib import Path
 
-from tests.fixtures.metadata_transition import release_pin_bytes
+from tests.fixtures.metadata_transition import microstructure_inputs, release_pin_bytes
 from tests.fixtures.path_keys import repository_key
 from tests.fixtures.stop_defaults import retention
 
@@ -15,13 +15,20 @@ ROOT = HERE.resolve().parents[2]
 BEFORE = '42491216b12ea0d676a680e2606e513835c8f42d'
 INTERMEDIATE = '9d4162bb35cc1f361daf5e1e2fc0860b0def62cd'
 AFTER = 'b2c6d9b1547ed6506d2bc36cae5f9a43b748895a'
+LAM7O3 = 'docs/user/cli/pd-xray-cwl_lam7o3-p021/expected.json'
+LAM7O3_RETARGET = '2a9eb98170b6e2825bfe2b9b8e0f70cb3a83448d'
 
 
 def previous_bytes(name, data):
-    data = retention.composed_bytes(name, release_pin_bytes.before_beer_retake(name, data))
+    data = release_pin_bytes.before_joint_weight_normalization(name, data)
     name = repository_key(name)
-    rows = json.loads((HERE / 'joined-pin-sources.json').read_text())['files']
-    row = rows.get(name)
+    receipt = json.loads((HERE / 'joined-pin-sources.json').read_text())
+    if name == LAM7O3:
+        retake = receipt['lam7o3_combined_widths']
+        if hashlib.sha256(data).hexdigest() == retake['after_sha256']:
+            data = microstructure_inputs.restore(data, retake)
+    data = retention.composed_bytes(name, release_pin_bytes.before_beer_retake(name, data))
+    row = receipt['files'].get(name)
     if row is None:
         return data
     digest = hashlib.sha256(data).hexdigest()
@@ -36,6 +43,24 @@ def previous_bytes(name, data):
         'The original annotation witness keeps its complete committed byte identity'
     )
     return before
+
+
+def lam7o3_combined_receipt():
+    from tests.fixtures.example_catalogue.capture_retained_stops import (  # noqa: PLC0415
+        require_pin_values_only,
+    )
+    from tests.fixtures.metadata_transition.schema_six_inputs import reverse_spans  # noqa: PLC0415
+
+    lam_before = subprocess.check_output(
+        ['git', 'show', LAM7O3_RETARGET + '^:' + LAM7O3], cwd=ROOT
+    )
+    lam_after = (ROOT / LAM7O3).read_bytes()
+    old_pins, new_pins = json.loads(lam_before), json.loads(lam_after)
+    assert new_pins['source'].pop('combined_widths')['kind'] == 'fit-rerun', (
+        'The LaM7O3 width retake identifies its rerun as regression provenance'
+    )
+    require_pin_values_only(old_pins, new_pins)
+    return reverse_spans(lam_before, lam_after)
 
 
 def generate():
@@ -87,6 +112,7 @@ def generate():
                 'before_revision': BEFORE,
                 'intermediate_revision': INTERMEDIATE,
                 'after_revision': revision,
+                'lam7o3_combined_widths': lam7o3_combined_receipt(),
                 'files': rows,
             },
             indent=2,

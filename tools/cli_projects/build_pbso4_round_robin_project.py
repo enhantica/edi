@@ -79,25 +79,25 @@ def experiment_text() -> str:
     """The experiment as ``.edi`` text; ``()`` marks the free set."""
     terms = '\n'.join(f'{order + 1} {order} {coef}' for order, coef in enumerate(BACKGROUND))
     return f"""data_pbsox
-_edi.schema_version 3
+_edi.schema_version 6
 _experiment_type.sample_form powder
 _experiment_type.radiation_probe xray
 _experiment_type.scattering_type bragg
 _experiment_type.beam_mode "constant wavelength"
 _scattering_source.xray_form_factor it1992
 _scattering_source.xray_dispersion sasaki1989
-_peak.type cwl-pseudo-voigt-berar-baldinozzi
-_peak.cutoff_fwhm 48.0
-_peak.broad_gauss_u 0.065374()
-_peak.broad_gauss_v -0.102354()
-_peak.broad_gauss_w 0.047897()
-_peak.mixing_eta_0 0.625()
-_peak.mixing_eta_1 0.0()
-_peak.asym_beba_a0 {round(-P1 - 3.0 * P2, 6)}()
-_peak.asym_beba_b0 {-P2}()
-_peak.asym_beba_a1 {round(-P3 - 3.0 * P4, 6)}()
-_peak.asym_beba_b1 {-P4}()
-_peak.asym_beba_limit 160.0
+_peak_profile.function cwl_pseudo_voigt_berar_baldinozzi
+_peak_profile.cutoff_widths 48.0
+_instrument_profile.broad_gauss_u 0.065374()
+_instrument_profile.broad_gauss_v -0.102354()
+_instrument_profile.broad_gauss_w 0.047897()
+_peak_profile.mixing_eta_0 0.625()
+_peak_profile.mixing_eta_1 0.0()
+_instrument_profile.asym_bb_a0 {round(-P1 - 3.0 * P2, 6)}()
+_instrument_profile.asym_bb_b0 {-P2}()
+_instrument_profile.asym_bb_a1 {round(-P3 - 3.0 * P4, 6)}()
+_instrument_profile.asym_bb_b1 {-P4}()
+_instrument_profile.asym_bb_limit 160.0
 _instrument.calib_twotheta_offset 0.00363
 _instrument.setup_wavelength 1.540560
 _instrument.setup_wavelength_2 1.544400

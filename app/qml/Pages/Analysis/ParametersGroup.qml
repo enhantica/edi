@@ -5,7 +5,6 @@ import QtQuick
 import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
-import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 
@@ -14,8 +13,8 @@ import edi.app
 // The parameter table (easydiffractionbeta Pages/Analysis/SideBarBasic/Fittables.qml): every parameter
 // the Structure and Experiment pages show, in page order, each named by icons as there (ParameterNames),
 // filtered by name and variability; a value or vary change here is the same ParameterItem the pages bind.
-// Minimum and maximum are the admissible range (edi has no user fit bounds), shown "-inf"/"inf" when
-// unbounded. Untitled and fixed open, as the original's group (SideBarBasic.qml): the status bar carries
+// Minimum and maximum show the admissible range. Unbounded mode amplitudes leave both fields blank.
+// Untitled and fixed open, as the original's group (SideBarBasic.qml): the status bar carries
 // the counts; `last`, as there, keeps the untitled group's border out of its content (note 7).
 SideBarGroup {
     id: group
@@ -27,6 +26,9 @@ SideBarGroup {
     // (the owner, 2026-11-02), and values stay editable. The disabled choice goes back to all parameters: one left from
     // a project with data showed one row under "Atomic displacement (4)" (the owner, 2026-10-27).
     readonly property bool measured: project !== null && project.fit.measured
+    // While a fit runs the table reads only: it scrolls and its rows are selected, but no value, Free or Shared box,
+    // header menu or the slider edits, until the fit ends or is stopped (the owner, 2026-12-11).
+    readonly property bool fitRunning: project !== null && project.fit.running
     onMeasuredChanged: ApplicationInfo.parameterMeasuredChanged(false)
     // The selected parameter's row, kept as the filters and the rows change; -1 when it is not shown.
     // The pickers' row with each picker wide enough for its default text whole ("All categories (58)", W6), with the
@@ -40,26 +42,23 @@ SideBarGroup {
     }
     property int selectedRow: -1
     property real tableViewportHeight: 0
-    // The free column fits its title and the arrow after it, with a table column's padding (the owner, 2026-10-11). Its
-    // title and check boxes stand at the table's right edge, and the gap before it is the table's spacing between any two
-    // columns, as between Change and Max (the owner, 2026-11-17).
     readonly property real freeGap: 0.25 * EaStyle.Sizes.fontPixelSize
-    // The arrow ends where the right-aligned check boxes do: a check box's own padding before the column's edge, the
-    // last column adding no spacing after it (DataTable.padForFiller; the owner, 2026-11-21).
-    readonly property real freeInset: 0.5 * EaStyle.Sizes.fontPixelSize
+    readonly property real freeInset: EaStyle.Sizes.fontPixelSize * 0.5
+    function checkColumnWidth(titleWidth: real): real {
+        return Math.ceil(titleWidth + freeGap + freeArrowText.advanceWidth + freeInset);
+    }
+
     // The free title's word and arrow share one colour, each with the labels' own colour transition.
     property bool freeTitleHovered: false
-    readonly property color freeTitleColor: !measured ? EaStyle.Colors.themeForegroundMinor : freeTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
-    // A cell's margin on the left, so "Max" and "Free" are an em apart (T1).
-    readonly property real freeColumnWidth: Math.ceil(AppSizes.tableCellMargin + freeTitleText.advanceWidth + freeGap + freeArrowText.advanceWidth + freeInset)
+    readonly property color freeTitleColor: !measured ? EaStyle.Colors.textDisabled : freeTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.textTitle
+    readonly property real freeColumnWidth: checkColumnWidth(freeTitleText.advanceWidth)
     // Shared (edi ADR-0116): one value for every dataset of the scan or for every experiment, in a Joint fit.
     // Shown in that mode only, beside Free, and independent of it: a shared parameter has one value for every dataset,
     // fixed or free (owner, 2026-11-26).
     readonly property bool sharedShown: measured && project !== null && project.analysis !== null && project.analysis.fittingMode === "joint"
-    // Sized by Free's rule: a cell margin, the title, the gap, the arrow and the inset.
-    readonly property real sharedColumnWidth: sharedShown ? Math.ceil(AppSizes.tableCellMargin + sharedTitleText.advanceWidth + freeGap + freeArrowText.advanceWidth + freeInset) : 0
+    readonly property real sharedColumnWidth: sharedShown ? checkColumnWidth(sharedTitleText.advanceWidth) : 0
     property bool sharedTitleHovered: false
-    readonly property color sharedTitleColor: !measured ? EaStyle.Colors.themeForegroundMinor : sharedTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
+    readonly property color sharedTitleColor: !measured ? EaStyle.Colors.textDisabled : sharedTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.textTitle
     // Read again whenever the relation rows change.
     readonly property int relationRows: project && project.analysis ? project.analysis.constraints.count + project.analysis.aliases.count : 0
 
@@ -87,7 +86,6 @@ SideBarGroup {
 
     objectName: "group.parameters"
     collapsible: false
-    last: SideBarGroups.isLast(group)
 
     // A row is always selected while the table shows any (the owner, 2026-09-29; edi ADR-0017 §11): the first
     // shown row, when a project opens, when the experiment changes or when the filters hide the selected row;
@@ -173,10 +171,6 @@ SideBarGroup {
         return ApplicationInfo.parameterDatablockColor(kind, name);
     }
 
-    function bound(value) {
-        return ApplicationInfo.parameterBound(value);
-    }
-
     Column {
         spacing: AppSizes.groupContentSpacing
 
@@ -192,6 +186,12 @@ SideBarGroup {
         Column {
             id: filters
             objectName: "parameters.filters"
+
+            function clearAll() {
+                nameApply.stop();
+                parameterFilter.clearFilters();
+                nameField.text = Qt.binding(() => parameterFilter.nameFilter);
+            }
 
             // Shown with or without measured data: a calculation-only project filters its parameters too.
             // In the bottom layout there is no name filter, and the reset sits at the end of the pickers' row (the
@@ -369,7 +369,7 @@ SideBarGroup {
                     fontIcon: "ed:eraser"
                     text: ""
                     ToolTip.text: qsTr("Clear all filters")
-                    onClicked: parameterFilter.clearFilters()
+                    onClicked: filters.clearAll()
                 }
             }
             Row {
@@ -399,7 +399,7 @@ SideBarGroup {
                     fontIcon: "ed:eraser"
                     text: ""
                     ToolTip.text: toolTip
-                    onClicked: parameterFilter.clearFilters()
+                    onClicked: filters.clearAll()
                 }
             }
         }
@@ -418,7 +418,12 @@ SideBarGroup {
                     ApplicationInfo.parameterShownGroupsFollow();
                 }
                 onWantedChanged: follow()
-                Component.onCompleted: follow()
+                Component.onCompleted: {
+                    follow();
+                    AppState.analysisRows = parameterFilter;
+                }
+                Component.onDestruction: if (AppState.analysisRows === parameterFilter)
+                    AppState.analysisRows = null
             }
             marksCurrentRow: true
             currentRow: group.selectedRow
@@ -456,10 +461,11 @@ SideBarGroup {
             // Each column's measured content (its header or widest value): the table's raw measure, as this table sets
             // its columns itself and the combined widths keep a set column's own width.
             // Each column's width by its kind alone, the reserve the Auto width is made of (AppSizes), never the values
-            // shown: a longer value or a fit moves no column (T5, T6); a value wider than its column shows fewer digits.
+            // shown: a longer value or a fit moves no column (T5, T6); a value wider than its column is drawn smaller.
             function contentOf(column: int): real {
+                // Value holds the badge after a shared or constrained value; Start shows none.
                 if (column === 2 || column === 3)
-                    return AppSizes.autoValueColumn;
+                    return AppSizes.autoValueColumn + (column === 3 ? AppSizes.valueBadgeSpace : 0);
                 if (column === 5)
                     return Math.max(AppSizes.autoUncertaintyColumn, group.project !== null && group.project.fit.anyUndefinedSu ? undefinedSuWidth : 0);
                 if (column === 6)
@@ -474,7 +480,7 @@ SideBarGroup {
             readonly property real typicalUncertainty: Math.ceil(unitMetrics.advanceWidth("0.00000")) + 2 * AppSizes.tableCellMargin
             // The word an undefined s.u. reads and its warning icon before it, with a cell's margins.
             readonly property real undefinedSuWidth: Math.ceil(unitMetrics.advanceWidth(qsTr("undefined")) + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.3) + 2 * AppSizes.tableCellMargin
-            readonly property real typicalChange: Math.ceil(unitMetrics.advanceWidth("100.0% \u2191")) + 2 * AppSizes.tableCellMargin
+            readonly property real typicalChange: Math.ceil(unitMetrics.advanceWidth("+100.0%")) + 2 * AppSizes.tableCellMargin
             FontMetrics {
                 id: boldMetrics
                 font.family: EaStyle.Fonts.fontFamily
@@ -518,7 +524,7 @@ SideBarGroup {
                 })
             readonly property var droppedColumns: !EaStyle.Sizes.sideBarBelow && modeDrops[Preferences.sideBarWidthMode] !== undefined ? modeDrops[Preferences.sideBarWidthMode] : droppedAt(width)
             // Each data column at a minimal estimate from its content type plus one cell padding, the same for every
-            // project; a value wider than that is written to fit (fewer digits, then ×10ⁿ; ADR-0051), and the name takes
+            // project; a value wider than that is drawn smaller (ADR-0017 §21), and the name takes
             // everything left (the owner, 2026-11-22). The estimates are logged once (sweep reports).
             // Value at its own estimate; the units column as wide as the widest unit the shown rows have, less the pull
             // that draws it one space after the value (unitPull).
@@ -531,39 +537,12 @@ SideBarGroup {
             readonly property real unitGap: Math.ceil(unitMetrics.advanceWidth(" "))
             // How far the unit is drawn left of its column: the value's right padding and the column spacing, less one
             // space.
-            // The value cells' right padding, as they report it (one value for every row).
+            // The value cells' padding before any badge, as they report it (one value for every row).
             property real valuePadding: 0
             readonly property real unitPull: Math.max(0, valuePadding + EaStyle.Sizes.tableColumnSpacing - unitGap)
-            // The widest unit among the shown rows, measured as the rows change (a short, known set; never in a width
-            // binding).
-            property real widestUnit: 0
-            function measureUnits(): void {
-                let widest = 0;
-                for (let row = 0; row < parameterFilter.rowCount(); ++row) {
-                    const p = parameterFilter.parameterAt(row);
-                    if (p && p.displayUnits !== "")
-                        widest = Math.max(widest, unitMetrics.advanceWidth(p.displayUnits));
-                }
-                widestUnit = Math.ceil(widest);
-            }
             // The widest name among the shown rows, icons included: the name column's measured content (the owner,
             // 2026-11-23).
             readonly property real widestName: contentOf(1)
-            Connections {
-                target: parameterFilter
-                function onModelReset() {
-                    Qt.callLater(table.measureUnits);
-                }
-                function onRowsInserted() {
-                    Qt.callLater(table.measureUnits);
-                }
-                function onRowsRemoved() {
-                    Qt.callLater(table.measureUnits);
-                }
-                function onLayoutChanged() {
-                    Qt.callLater(table.measureUnits);
-                }
-            }
             FontMetrics {
                 id: unitMetrics
                 font.family: EaStyle.Fonts.fontFamily
@@ -651,8 +630,10 @@ SideBarGroup {
             // Nothing shared out before the columns are measured: a leftover of columns of nothing overran the row.
             readonly property bool measuredColumns: (contentWidths[3] ?? 0) > 0
             // The name takes what is left up to the name budget (the widest bundled example's name), so at the Auto stop
-            // the space before Free is at most one column gap for every example (W5); more is spare before Free (T4).
-            readonly property real nameGrow: Math.min(Math.max(0, leftOver), Math.max(0, AppSizes.nameBudget - baseColumns[1]))
+            // the space before Free is at most one column gap for every example (W5); more is spare before Free (T4). A
+            // name wider than the budget takes the room up to its own width first: no name is cut while space is spare
+            // (the owner, 2026-12-08).
+            readonly property real nameGrow: Math.min(Math.max(0, leftOver), Math.max(0, Math.max(AppSizes.nameBudget, Math.ceil(nameContent)) - baseColumns[1]))
             readonly property real afterName: leftOver - nameGrow
             // With Shared shown the spare would sit between Max and Shared, reading as a wide Shared column: the name
             // takes it instead (the owner, 2026-11-28).
@@ -676,7 +657,6 @@ SideBarGroup {
             onWantedColumnsChanged: Qt.callLater(applyColumns)
             Component.onCompleted: {
                 columns = wantedColumns;
-                Qt.callLater(measureUnits);
                 Qt.callLater(refit);
             }
 
@@ -776,7 +756,7 @@ SideBarGroup {
                         y: sharedTitle.y
                         width: sharedTitle.width
                         height: sharedTitle.height
-                        enabled: group.sharedShown
+                        enabled: group.sharedShown && !group.fitRunning
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onContainsMouseChanged: group.sharedTitleHovered = containsMouse
@@ -829,7 +809,7 @@ SideBarGroup {
                         y: freeTitle.y
                         width: freeTitle.width
                         height: freeTitle.height
-                        enabled: group.measured
+                        enabled: group.measured && !group.fitRunning
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onContainsMouseChanged: group.freeTitleHovered = containsMouse
@@ -884,15 +864,17 @@ SideBarGroup {
                         elide: Text.ElideMiddle
                         segments: ParameterNames.segments(row.parameter)
                     }
+                    // A click on the name opens the value's popup, as a click on the value does (the owner, 2026-11-22: no
+                    // right click needed).
                     TapHandler {
-                        acceptedButtons: Qt.RightButton
                         onTapped: valueCell.openContextMenu(valueCell)
                     }
                     HoverHandler {
                         id: nameHover
                     }
+                    // A mode amplitude's tooltip adds the mode's full ISODISTORT name, with its irrep and site.
                     EaElements.ToolTip {
-                        text: ParameterNames.fullName(row.parameter)
+                        text: row.parameter && row.parameter.modeLabel !== "" ? `${ParameterNames.fullName(row.parameter)}\n${row.parameter.modeLabel}` : ParameterNames.fullName(row.parameter)
                         requested: nameHover.hovered
                     }
                 }
@@ -900,17 +882,17 @@ SideBarGroup {
                     objectName: `parameters.start.${row.index}`
                     visible: table.shows(2)
                     horizontalAlignment: Text.AlignRight
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textReadOnly
                     number: row.parameter ? row.parameter.startText : ""
                 }
                 ParameterCell {
                     id: valueCell
                     columnAlignment: Text.AlignRight
                     objectName: `parameters.value.${row.index}`
-                    // The value and s.u. keep their formatter's notation at every column width.
-                    fitDigits: true
-                    onRightPaddingChanged: table.valuePadding = rightPadding
-                    Component.onCompleted: table.valuePadding = rightPadding
+                    // The unit follows the value, or its badge, at the cell's own padding: a badge's room is the
+                    // badged row's alone.
+                    onPaddingChanged: table.valuePadding = padding
+                    Component.onCompleted: table.valuePadding = padding
                     item: row.parameter
                     // An auto-mode background's values are the estimate's, as in the Experiment page's table.
                     locked: row.parameter ? row.parameter.estimated : false
@@ -921,7 +903,7 @@ SideBarGroup {
                 EaComponents.ListViewLabel {
                     objectName: `parameters.units.${row.index}`
                     visible: table.shows(4)
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textUnits
                     // The value's family and size, one space after it, but never bold, whatever the value's weight (the
                     // owner, 2026-11-23).
                     font.family: EaStyle.Fonts.fontFamily
@@ -943,12 +925,12 @@ SideBarGroup {
                     objectName: `parameters.su.${row.index}`
                     visible: table.shows(5)
                     horizontalAlignment: Text.AlignRight
-                    fitDigits: row.parameter !== null && row.parameter.hasUncertainty && !row.parameter.suUndefined
                     number: !row.parameter ? "" : row.parameter.suUndefined ? qsTr("undefined") : row.parameter.fileValue !== "" ? row.parameter.fileSu : row.parameter.hasUncertainty ? NumberText.error(row.parameter.uncertainty, 0, row.parameter.value) : ""
                     full: row.parameter && row.parameter.hasUncertainty && !row.parameter.suUndefined ? NumberText.plainFull(row.parameter.uncertainty) : ""
                     // Red after a fit for a poorly determined or strongly correlated parameter, its reasons on hover
                     // (edi ADR-0085); an undefined s.u. in the warning colour with its icon (owner record 2026-11-29).
-                    color: row.parameter && row.parameter.suUndefined ? EaStyle.Colors.orange : row.parameter && row.parameter.suFlagged ? EaStyle.Colors.red : EaStyle.Colors.themeForeground
+                    color: row.parameter && row.parameter.suUndefined ? EaStyle.Colors.orange : row.parameter && row.parameter.suFlagged ? EaStyle.Colors.red : EaStyle.Colors.textSecondary
+                    basePixelSize: EaStyle.Sizes.textMinorPixelSize
 
                     EaElements.Label {
                         objectName: `parameters.suUndefined.${row.index}`
@@ -964,63 +946,46 @@ SideBarGroup {
                         text: resolvedIcon.text
                     }
 
-                    HoverHandler {
-                        id: suHover
-                    }
-                    EaElements.ToolTip {
-                        text: row.parameter ? row.parameter.suReason : ""
-                        requested: suHover.hovered && text !== ""
-                    }
+                    ToolTip.text: row.parameter ? row.parameter.suReason : ""
                 }
-                // The change in % right-aligned on its last digit, then its direction as an arrow icon of a fixed
-                // width, as the report and notebook tables draw it.
+                // The signed change in %, "+3.4%" or "−78.6%" with a true minus, right-aligned on its last digit; no arrow (the
+                // owner, 2026-12-08).
                 Item {
                     objectName: `parameters.change.${row.index}`
                     visible: table.shows(6)
                     property int horizontalAlignment: Text.AlignRight
                     readonly property bool keepsAlignment: true
-                    readonly property real gap: EaStyle.Sizes.fontPixelSize * 0.25
-                    implicitWidth: changePercent.implicitWidth + gap + changeArrow.width + AppSizes.tableCellMargin
+                    readonly property int direction: row.parameter ? row.parameter.changeDirection : 0
+                    implicitWidth: changePercent.implicitWidth + 2 * AppSizes.tableCellMargin
                     height: parent.height
                     clip: true
 
-                    EaElements.Label {
-                        id: changeArrow
+                    // The room of the cell, so a change too long for the column is fitted, in full on hover.
+                    NumberLabel {
+                        id: changePercent
                         anchors.right: parent.right
                         anchors.rightMargin: AppSizes.tableCellMargin
                         anchors.verticalCenter: parent.verticalCenter
-                        width: EaStyle.Sizes.mediumIconPixelSize
-                        horizontalAlignment: Text.AlignHCenter
-                        font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-                        text: !row.parameter || row.parameter.changeDirection === 0 ? "" : row.parameter.changeDirection > 0 ? "arrow-up" : "arrow-down"
-                    }
-                    // The room left of the arrow, so a change too long for the column is fitted, in full on hover.
-                    NumberLabel {
-                        id: changePercent
-                        anchors.right: changeArrow.left
-                        anchors.rightMargin: parent.gap
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(0, parent.width - AppSizes.tableCellMargin - parent.gap - changeArrow.width)
+                        width: Math.max(0, parent.width - 2 * AppSizes.tableCellMargin)
                         horizontalAlignment: Text.AlignRight
-                        number: row.parameter ? row.parameter.changeText : ""
+                        number: !row.parameter || row.parameter.changeText === "" ? "" : (parent.direction > 0 ? "+" : parent.direction < 0 ? "\u2212" : "") + row.parameter.changeText
                     }
                 }
                 // Right-aligned like its header, an infinite bound included.
                 NumberLabel {
                     visible: table.shows(7)
                     horizontalAlignment: Text.AlignRight
-                    color: EaStyle.Colors.themeForegroundMinor
-                    number: group.bound(row.minimum)
-                    full: NumberText.plainFull(row.minimum)
+                    color: EaStyle.Colors.textReadOnly
+                    number: ParameterNames.boundText(row.parameter, row.minimum)
+                    full: number !== "" ? NumberText.plainFull(row.minimum) : ""
                 }
                 // Right-aligned like its header, an infinite bound included.
                 NumberLabel {
                     visible: table.shows(8)
                     horizontalAlignment: Text.AlignRight
-                    color: EaStyle.Colors.themeForegroundMinor
-                    number: group.bound(row.maximum)
-                    full: NumberText.plainFull(row.maximum)
+                    color: EaStyle.Colors.textReadOnly
+                    number: ParameterNames.boundText(row.parameter, row.maximum)
+                    full: number !== "" ? NumberText.plainFull(row.maximum) : ""
                 }
                 Item {
                     visible: group.measured && table.spareWidth > 0
@@ -1033,25 +998,18 @@ SideBarGroup {
 
                     // Enabled where the parameter can be shared, its reason otherwise, as Free shows one that cannot be fitted.
                     EaComponents.ListViewCheckBox {
-                        id: sharedBox
                         anchors.right: parent.right
                         horizontalAlignment: Text.AlignRight
                         objectName: `parameters.shared.${row.index}`
                         color: AppColors.shared
-                        enabled: group.measured && row.parameter !== null && (row.parameter.shareReason === "" || row.parameter.shared)
+                        enabled: group.measured && !group.fitRunning && row.parameter !== null && (row.parameter.shareReason === "" || row.parameter.shared)
                         checked: row.parameter ? row.parameter.shared : false
+                        ToolTip.text: !enabled && !group.fitRunning && row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
                         // The row Shared is ticked on stays and carries the group.
                         onToggled: {
                             row.parameter.shared = checked;
                             checked = Qt.binding(() => row.parameter ? row.parameter.shared : false);
                         }
-                    }
-                    HoverHandler {
-                        id: sharedHover
-                    }
-                    EaElements.ToolTip {
-                        text: row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
-                        requested: sharedHover.hovered && !sharedBox.enabled && text !== ""
                     }
                 }
                 // Enabled where a fit can vary the value, or while it is free so a flag set before a change can be
@@ -1070,7 +1028,7 @@ SideBarGroup {
                         objectName: `parameters.free.${row.index}`
                         // The free value's green.
                         color: EaStyle.Colors.green
-                        enabled: group.measured && row.parameter !== null && (row.parameter.fittable || row.parameter.free)
+                        enabled: group.measured && !group.fitRunning && row.parameter !== null && (row.parameter.fittable || row.parameter.free)
                         checked: row.parameter ? row.parameter.free : false
                         onToggled: row.parameter.free = checked
                         ToolTip.text: row.parameter && !row.parameter.fittable ? qsTr("Cannot be fitted: %1").arg(row.parameter.fitReason) : ""
@@ -1122,8 +1080,8 @@ SideBarGroup {
                 width: EaStyle.Sizes.sideBarContentWidth - EaStyle.Sizes.fontPixelSize * 14
                 anchors.verticalCenter: parent.verticalCenter
                 // A value symmetry holds and a descriptor row's value are not moved here (edi ADR-0019, ADR-0053).
-                enabled: sliderRow.selected !== null && !sliderRow.selected.estimated && sliderRow.selected.refinable
-                ToolTip.text: enabled ? "" : sliderRow.selected === null ? qsTr("Select a parameter in the table first") : sliderRow.selected.estimated ? qsTr("Set by the automatic background: choose Manual to change it") : qsTr("Fixed by the structure's symmetry or a constraint")
+                enabled: sliderRow.selected !== null && !sliderRow.selected.estimated && sliderRow.selected.refinable && !group.fitRunning
+                ToolTip.text: enabled ? "" : group.fitRunning ? qsTr("Read only while the fit runs") : sliderRow.selected === null ? qsTr("Select a parameter in the table first") : sliderRow.selected.estimated ? qsTr("Set by the automatic background: choose Manual to change it") : qsTr("Fixed by the structure's symmetry or a constraint")
                 from: sliderRow.lower
                 to: sliderRow.upper
                 // Clamped here to the limits, so the value is read again when they move: the slider clamps to the
@@ -1133,7 +1091,8 @@ SideBarGroup {
                 // No thumb while no parameter is current, so the empty slider shows no value.
                 handle.visible: sliderRow.selected !== null
                 stepSize: sliderRow.selected ? sliderRow.selected.sliderStep : 0
-                toolTipText: sliderRow.selected ? sliderRow.selected.fileValue : ""
+                toolTipText: NumberText.entered(sliderRow.selected)
+                badgeItem: sliderRow.selected
                 onMoved: sliderRow.selected.value = value
                 // Held, the pattern charts keep their y range; let go, they fit it again (ProjectViewModel.adjusting).
                 onPressedChanged: ApplicationInfo.parameterSliderPressed(false)

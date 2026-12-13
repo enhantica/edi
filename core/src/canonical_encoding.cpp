@@ -77,21 +77,23 @@ void put_text(Output& out, std::string_view value) {
 
 // What an encoding covers: everything a calculation or a fit can read (the stale-source guard), or
 // a calculation's inputs alone (a parameter's VALUE is an input, its uncertainty and free flag
-// never are, nor is a bank's joint-fit weight).
-enum class Scope { Everything, CalculationInputs };
+// never are, nor is a bank's joint-fit weight), or those inputs' values without the identity of any
+// write, so a copy of a project encodes as the project does.
+enum class Scope { Everything, CalculationInputs, CalculationValues };
 
 // A bare number is never a parameter here: an implicit Parameter(double) temporary would carry a
 // fresh identity (detail::Epoch) on every call, so no two encodings could ever be equal.
 template<class Output>
-void put_parameter(Output& out, double value, Scope scope) = delete;
+void put_parameter(Output& out, double value, Scope scope, bool companion = false) = delete;
 
 template<class Output>
-void put_parameter(Output& out, const Parameter& parameter, Scope scope) {
+void put_parameter(Output& out, const Parameter& parameter, Scope scope, bool companion = false) {
     put_double(out, parameter.value);
     if (scope == Scope::CalculationInputs) {
         put_u64(out, parameter.epoch.value());  // review 9 F1: every admitted write
     }
     if (scope == Scope::Everything) {
+        if (companion) out += parameter.uncertainty.get().has_value() ? 'U' : '-';
         put_double(out, parameter.uncertainty.value_or(0.0));
         out += parameter.free ? '1' : '0';
     }
@@ -116,6 +118,22 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_parameter(out, experiment.instrument.calib_d_to_tof_reciprocal, scope);
     for (const auto& link : experiment.linked_structures) {  // one scale per linked structure
         put_parameter(out, link->scale, scope);
+        // A time-of-flight phase's extinction; none adds nothing.
+        if (link->has_extinction()) {
+            out += 'X';
+            put_parameter(out, link->extinction, scope);
+        }
+        if (!link->fixed_peak_profile.get().empty()) {
+            out += 'P';
+            put_text(out, link->fixed_peak_profile.get());
+        }
+        // A manual or full magnetic d limit changes which reflections are calculated.
+        if (link->magnetic_d_min_mode.value() == "manual") {
+            out += 'M';
+            put_double(out, link->magnetic_d_min.get().value_or(0.0));
+        } else if (link->magnetic_d_min_mode.value() == "full") {
+            out += 'F';
+        }
     }
     put_u64(out, experiment.background.size());
     for (const auto& point_item : experiment.background) {
@@ -186,6 +204,41 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k)));
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l)));
     }
+    // ADR-0129: each phase's broadening row, its model tokens and axis select the model; then the
+    // coefficients by structure and label.
+    put_u64(out, experiment.sample_broadening.size());
+    for (const auto& row : experiment.sample_broadening) {
+        put_text(out, row->structure_id.value());
+        for (const auto* token : {&row->size_model, &row->ellipsoid_basis, &row->axial_form,
+                                  &row->strain_model}) {
+            put_text(out, token->value());
+        }
+        for (const int index : {row->axis_h.get(), row->axis_k.get(), row->axis_l.get()}) {
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(index)));
+        }
+        for (const Parameter* parameter : row->parameters()) {
+            put_parameter(out, *parameter, scope);
+        }
+    }
+    put_u64(out, experiment.microstructure_shape.size());
+    for (const auto& row : experiment.microstructure_shape) {
+        put_text(out, row->structure_id.value());
+        put_text(out, row->shape.value());
+        put_text(out, row->shape_axis.value());
+        for (const Parameter* parameter : row->parameters()) {
+            put_parameter(out, *parameter, scope);
+        }
+    }
+    const auto coefficients = [&](const auto& rows) {
+        put_u64(out, rows.size());
+        for (const auto& row : rows) {
+            put_text(out, row->structure_id.value());
+            put_text(out, row->label.value());
+            put_parameter(out, row->value, scope);
+        }
+    };
+    coefficients(experiment.size_coefficients);
+    coefficients(experiment.strain_coefficients);
     out += experiment.absorption.type ? 'T' : '-';
     if (experiment.absorption.type) put_text(out, *experiment.absorption.type);
     put_text(out, experiment.name.value());
@@ -216,6 +269,10 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_optional_parameter(out, experiment.peak.broad_gauss_w, scope);
     put_optional_parameter(out, experiment.peak.broad_lorentz_x, scope);
     put_optional_parameter(out, experiment.peak.broad_lorentz_y, scope);
+    // Z only when it differs from none (a fixed 0), so a project without Z encodes as before.
+    if (const OptionalParameter& z = experiment.peak.broad_lorentz_z; z && in_use(*z)) {
+        put_optional_parameter(out, z, scope);
+    }
     put_optional_parameter(out, experiment.peak.mixing_eta_0, scope);
     put_optional_parameter(out, experiment.peak.mixing_eta_1, scope);
     put_optional_parameter(out, experiment.peak.asym_fcj_1, scope);
@@ -225,6 +282,12 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_optional_parameter(out, experiment.peak.asym_beba_a1, scope);
     put_optional_parameter(out, experiment.peak.asym_beba_b1, scope);
     put_optional_parameter(out, experiment.peak.asym_beba_limit, scope);
+    // Written only when declared, so every other experiment's encoding stays as it was; the tag
+    // differs from the next field's 'P' or '-'.
+    if (experiment.peak.storage_kappa) {
+        out += 'K';
+        put_parameter(out, *experiment.peak.storage_kappa, scope);
+    }
     put_optional_parameter(out, experiment.instrument.setup_wavelength, scope);
     put_optional_parameter(out, experiment.instrument.calib_twotheta_offset, scope);
     put_optional_parameter(out, experiment.instrument.calib_sample_displacement, scope);
@@ -254,6 +317,34 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             put_text(out, region->axis.value());
         }
     }
+    // ADR-0129: the TCH Z, the crossover items and the corrections, each by its tag; none adds nothing.
+    const auto put_resolution_slots = [&](const auto& slots, const auto& owner) {
+        for (const auto& slot : slots) {
+            if (!(owner.*slot.field)) continue;
+            out += 'Z';
+            put_text(out, slot.tag);
+            put_parameter(out, *(owner.*slot.field), scope);
+        }
+    };
+    put_resolution_slots(detail::peak_resolution_slots(), experiment.peak);
+    put_resolution_slots(detail::instrument_resolution_slots(), experiment.instrument);
+    // ADR-0129: the width laws, the resolution table and the TOF calibration law; the defaults add nothing.
+    if (experiment.peak.gauss_law != "tan_theta" || experiment.peak.lorentz_law != "tan_theta" || experiment.peak.resolution_kind != "law" ||
+        experiment.instrument.calib_d_to_tof_law != "polynomial" || !experiment.peak_table.empty()) {
+        out += 'R';
+        put_text(out, experiment.peak.gauss_law);
+        put_text(out, experiment.peak.lorentz_law);
+        put_text(out, experiment.peak.resolution_kind);
+        put_text(out, experiment.instrument.calib_d_to_tof_law);
+        put_u64(out, experiment.peak_table.size());
+        for (const auto& row : experiment.peak_table) {
+            put_text(out, row->id.value());
+            for (const auto* cell : {&row->two_theta, &row->d_spacing, &row->broad_gauss_fwhm, &row->broad_gauss_variance,
+                                     &row->broad_lorentz_fwhm, &row->rise_alpha, &row->decay_beta, &row->centre_shift}) {
+                put_double(out, *cell);
+            }
+        }
+    }
     // The extracted intensities a Le Bail or Pawley structure is calculated with (edi ADR-0114); none adds nothing.
     if (!experiment.extracted_intensities.empty()) {
         out += 'I';
@@ -264,6 +355,20 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
             put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
             put_parameter(out, row->f_squared, scope);
+        }
+    }
+    // FullProf's special reflections; none adds nothing.
+    if (!experiment.special_reflections.empty()) {
+        out += 'S';
+        put_u64(out, experiment.special_reflections.size());
+        for (const auto& row : experiment.special_reflections) {
+            put_text(out, row->structure_id.value());
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h.get())));
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
+            put_parameter(out, row->broad_gauss_sigma_0, scope);
+            put_parameter(out, row->broad_lorentz_gamma_0, scope);
+            put_parameter(out, row->calib_d_to_tof_offset, scope);
         }
     }
     // ADR-0040: in auto mode the estimate settings decide the points a calculation uses, so they are its
@@ -336,6 +441,18 @@ void put_geom(Output& out, const Geom& geom) {
             put_double(out, **value);
         }
     }
+    // The per-pair bond rules, only when declared, so a structure without any encodes as before.
+    if (!geom.bond_rules->empty()) {
+        out += 'R';
+        put_u64(out, geom.bond_rules->size());
+        for (const auto& [pair, rule] : geom.bond_rules.get()) {  // std::map: key-ordered
+            put_text(out, pair.first);
+            put_text(out, pair.second);
+            put_double(out, rule.min_distance);
+            put_double(out, rule.max_distance);
+            out += rule.enabled ? 'T' : 'F';
+        }
+    }
 }
 
 // A geometry input with the identity of its last write. The identity alone would do: no two
@@ -368,6 +485,21 @@ void put_magnetic(Output& out, const MagneticDescription& magnetic) {
     put_text(out, magnetic.parent.it_number);
     put_text(out, magnetic.parent.transform_pp_abc);
     put_text(out, magnetic.parent.child_transform_pp_abc);
+    if (!magnetic.k_selection.empty() || !magnetic.irrep_rows.empty()) {
+        put_text(out, "k_selection");
+        put_text(out, magnetic.k_selection.admits);
+        put_u64(out, magnetic.irrep_rows.size());
+        for (const auto& [id, row] : magnetic.irrep_rows) {
+            put_text(out, id);
+            put_text(out, row.dimension);
+            put_text(out, row.small_dimension);
+            put_text(out, row.direction_type);
+            put_text(out, row.action);
+            put_text(out, row.modes_number);
+            put_text(out, row.presence);
+            put_text(out, row.direction);
+        }
+    }
     // Given form-factor coefficients are calculation inputs; a structure without them keeps its bytes.
     if (!magnetic.radial_coefficients.empty()) {
         put_text(out, "atom_type_scat");
@@ -389,10 +521,17 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
     if (structure.space_group.it_number) {
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(*structure.space_group.it_number)));
     }
+    const auto& declared_companions = structure.fixed_target_uncertainty_companions;
+    const bool companions = scope == Scope::Everything && !declared_companions.empty();
+    if (companions) {
+        out += 'U';
+        put_u64(out, declared_companions.size());
+        for (const auto& tag : declared_companions) put_text(out, tag);
+    }
     for (const Parameter* cell :
          {&structure.cell.length_a, &structure.cell.length_b, &structure.cell.length_c,
           &structure.cell.angle_alpha, &structure.cell.angle_beta, &structure.cell.angle_gamma}) {
-        put_parameter(out, *cell, scope);
+        put_parameter(out, *cell, scope, companions);
     }
     put_u64(out, structure.atom_sites.size());
     for (const auto& site_item : structure.atom_sites) {
@@ -401,10 +540,10 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
         put_text(out, site.type_symbol);
         put_text(out, site.wyckoff_letter);
         put_text(out, site.adp_type);  // An input of F and the pattern
-        put_parameter(out, site.fract_x, scope);
-        put_parameter(out, site.fract_y, scope);
-        put_parameter(out, site.fract_z, scope);
-        put_parameter(out, site.occupancy, scope);
+        put_parameter(out, site.fract_x, scope, companions);
+        put_parameter(out, site.fract_y, scope, companions);
+        put_parameter(out, site.fract_z, scope, companions);
+        put_parameter(out, site.occupancy, scope, companions);
         put_parameter(out, site.adp_iso, scope);
     }
     // The anisotropic sites' tensors: an input of F and the pattern.
@@ -427,6 +566,10 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
             for (const Parameter* component : moment.parameters()) {
                 put_parameter(out, *component, scope);
             }
+            if (moment.spherical_form.get()) {  // a spherical moment's own parameters; absent for every other row
+                put_text(out, "spherical");
+                for (const Parameter* value : moment.spherical_parameters()) put_parameter(out, *value, scope);
+            }
         }
     }
     // The magnetic form factors, an input of the magnetic intensity; none adds nothing.
@@ -440,6 +583,14 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
             for (const Parameter* coefficient : row.parameters()) {
                 put_parameter(out, *coefficient, scope);
             }
+        }
+    }
+    // A Mode-based structure's amplitudes, which move its values; none adds nothing.
+    if (!structure.mode_amplitudes.empty()) {
+        put_u64(out, structure.mode_amplitudes.size());
+        for (const auto& row_item : structure.mode_amplitudes) {
+            put_text(out, row_item->id.value());
+            put_parameter(out, row_item->value, scope);
         }
     }
     put_u64(out, structure.scattering_lengths_fm.size());
@@ -456,6 +607,11 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
     // `geom` is model state a save persists, but no pattern or reflection reads a bond cutoff,
     // so it is not a CALCULATION input (crysta's computed-input table agrees).
     if (scope == Scope::Everything) {
+        if (!structure.mode_families.empty()) {
+            out += 'M';
+            put_u64(out, structure.mode_families.size());
+            for (const auto& family : structure.mode_families) put_text(out, family);
+        }
         put_geom(out, structure.geom);
     }
 }
@@ -587,9 +743,20 @@ void geometry_inputs_write(Output& out, const Structure& structure) {
             }
         }
     }
+    // The amplitudes move the atoms and the cell.
+    if (!structure.mode_amplitudes.empty()) {
+        put_u64(out, structure.mode_amplitudes.size());
+        put_u64(out, structure.mode_amplitudes.generation());
+        for (const auto& row_item : structure.mode_amplitudes) {
+            put_text(out, row_item->id.value());
+            put_u64(out, row_item->id.written());
+            put_written(out, row_item->value.value);
+        }
+    }
     put_geom(out, structure.geom);
     put_u64(out, structure.geom.min_bond_distance_cutoff.written());
     put_u64(out, structure.geom.bond_distance_inc.written());
+    if (!structure.geom.bond_rules->empty()) put_u64(out, structure.geom.bond_rules.written());
 
 }
 
@@ -605,15 +772,66 @@ std::string geometry_inputs(const Structure& structure) {
     return out;
 }
 
+std::string conversion_text(const Structure& structure) {
+    std::string out;
+    out.reserve(4096);
+    put_structure(out, structure, Scope::Everything);
+    // What the stale-source encoding leaves out.
+    const auto put_number = [&out](const std::optional<double>& value) {
+        out += value.has_value() ? 'V' : '-';
+        if (value.has_value()) put_double(out, *value);
+    };
+    const auto put_state = [&](const Parameter& parameter) {
+        put_number(parameter.uncertainty.get());
+        put_number(parameter.start_value.get());
+        put_number(parameter.start_uncertainty.get());
+        put_u64(out, static_cast<std::uint64_t>(parameter.dependence));
+    };
+    const Cell& cell = structure.cell;
+    for (const Parameter* value : {&cell.length_a, &cell.length_b, &cell.length_c, &cell.angle_alpha, &cell.angle_beta,
+                                   &cell.angle_gamma}) {
+        put_state(*value);
+    }
+    for (const auto& site : structure.atom_sites) {
+        put_text(out, site->signed_site_symmetry.value());
+        for (const Parameter* value : {&site->fract_x, &site->fract_y, &site->fract_z, &site->occupancy, &site->adp_iso}) {
+            put_state(*value);
+        }
+    }
+    for (const auto& tensor : structure.atom_site_aniso) {
+        for (const Parameter* value : {&tensor->adp_11, &tensor->adp_22, &tensor->adp_33, &tensor->adp_12, &tensor->adp_13,
+                                       &tensor->adp_23}) {
+            put_state(*value);
+        }
+    }
+    put_u64(out, structure.atom_site_moment.size());
+    for (const auto& moment : structure.atom_site_moment) {
+        put_text(out, moment->symmform.value());
+        out += moment->spherical_form.get() ? 'S' : '-';
+        for (const Parameter* value : {&moment->crystalaxis_x, &moment->crystalaxis_y, &moment->crystalaxis_z,
+                                       &moment->spherical_modulus, &moment->spherical_polar, &moment->spherical_azimuthal}) {
+            put_state(*value);
+        }
+    }
+    for (const auto& row : structure.magnetic_form_factors) {
+        for (const Parameter* value : {&row->j2_coefficient, &row->j4_coefficient, &row->j6_coefficient}) put_state(*value);
+    }
+    for (const auto& row : structure.mode_amplitudes) put_state(row->value);
+    put_u64(out, structure.fixed_target_uncertainty_companions.size());
+    for (const std::string& tag : structure.fixed_target_uncertainty_companions) put_text(out, tag);
+    out += structure.preserve_crystal_identity ? 'P' : '-';
+    return out;
+}
+
 template<class Output>
 void calculation_inputs_write(Output& out, const ItemVec<Structure>& structures,
-                             const ExperimentBase& experiment) {
+                             const ExperimentBase& experiment, Scope scope = Scope::CalculationInputs) {
     out.clear();
     put_u64(out, structures.size());
     for (const auto& structure_item : structures) {
-        put_structure(out, *structure_item, Scope::CalculationInputs);
+        put_structure(out, *structure_item, scope);
     }
-    put_experiment(out, experiment, Scope::CalculationInputs);
+    put_experiment(out, experiment, scope);
     out += experiment.calculation_only ? 'C' : 'M';
     // The data node: its grid is the calculation's grid (crysta: `PdDataBase.grid`), and its
     // measured intensities and uncertainties are part of the `_data` category the computed columns
@@ -640,6 +858,7 @@ void calculation_inputs_write(Output& out, const ItemVec<Structure>& structures,
         put_values(experiment.data->intensity_meas);
         put_values(experiment.data->intensity_meas_su);
     }
+    if (scope == Scope::CalculationValues) return;
     // Identities: every object's epoch, so replacing a structure, a row, a category or
     // the data node, or assigning one whole, is a write even when every value is equal.
     for (const auto& structure_item : structures) {
@@ -673,6 +892,21 @@ void calculation_inputs_write(Output& out, const ItemVec<Structure>& structures,
     for (const auto& row : experiment.preferred_orientation) {
         put_u64(out, row->epoch.value());
     }
+    for (const auto& row : experiment.sample_broadening) {
+        put_u64(out, row->epoch.value());
+    }
+    for (const auto& row : experiment.microstructure_shape) {
+        put_u64(out, row->epoch.value());
+    }
+    for (const auto& row : experiment.size_coefficients) {
+        put_u64(out, row->epoch.value());
+    }
+    for (const auto& row : experiment.strain_coefficients) {
+        put_u64(out, row->epoch.value());
+    }
+    for (const auto& row : experiment.special_reflections) {
+        put_u64(out, row->epoch.value());
+    }
     if (experiment.data) {
         put_u64(out, experiment.data->epoch.value());
         put_u64(out, experiment.data->written.value());
@@ -686,6 +920,12 @@ void calculation_inputs_into(std::string& out, const ItemVec<Structure>& structu
 }
 std::size_t calculation_inputs_size(const ItemVec<Structure>& structures, const ExperimentBase& experiment, std::size_t limit) {
     EncodingSize out(limit); calculation_inputs_write(out, structures, experiment); return out.size();
+}
+
+std::string calculation_values(const ItemVec<Structure>& structures, const ExperimentBase& experiment) {
+    std::string out;
+    calculation_inputs_write(out, structures, experiment, Scope::CalculationValues);
+    return out;
 }
 
 std::string calculation_inputs(const ItemVec<Structure>& structures, const ExperimentBase& experiment) {
@@ -736,6 +976,31 @@ void relation_inputs_write(Output& out, const ItemVec<ParameterAlias>& aliases,
     }
 }
 
+std::string relation_values(const ItemVec<ParameterAlias>& aliases, const ItemVec<ParameterConstraint>& constraints) {
+    std::string out;
+    put_u64(out, aliases.size());
+    for (const auto& alias : aliases) {
+        put_text(out, alias->id.value());
+        put_text(out, alias->parameter_unique_name.value());
+    }
+    put_u64(out, constraints.size());
+    for (const auto& constraint : constraints) {
+        put_text(out, constraint->id.value());
+        put_text(out, constraint->expression.value());
+        put_u64(out, constraint->enabled.get() ? 1 : 0);
+    }
+    if (const Project* project = aliases.host(); project != nullptr && !aliases.empty()) {
+        std::map<std::string, const Parameter*> by_name;
+        for (const NamedParameter& named : named_parameters(*project)) by_name.emplace(named.unique_name, named.parameter);
+        for (const auto& alias : aliases) {
+            const auto found = by_name.find(alias->parameter_unique_name.value());
+            put_u64(out, found != by_name.end() ? 1 : 0);
+            if (found != by_name.end()) put_double(out, found->second->value.get());
+        }
+    }
+    return out;
+}
+
 std::string relation_inputs(const ItemVec<ParameterAlias>& aliases,
                             const ItemVec<ParameterConstraint>& constraints,
                             std::vector<RelationValueSlot>* values) {
@@ -765,15 +1030,20 @@ template class OneRow<CellCategory>;
 template class OneRow<SpaceGroupCategory>;
 template class OneRow<GeomCategory>;
 template class OneRow<StructureCategory>;
+template class OneRow<CrystalIdentityCategory>;
 template class OneRow<ExperimentTypeCategory>;
 template class OneRow<ScatteringSourceCategory>;
-template class OneRow<PeakCategory>;
+template class OneRow<PeakProfileCategory>;
+template class OneRow<InstrumentProfileCategory>;
 template class OneRow<InstrumentCategory>;
 template class OneRow<AbsorptionCategory>;
 template class OneRow<ExtinctionCategory>;
 template class OneRow<BackgroundCategory>;
 template class OneRow<JointFitCategory>;
 template class OneRow<DataSourceCategory>;
+template class OneRow<InstrumentFileCategory>;
+template class OneRow<PeakCorrectionCategory>;
+template class OneRow<InstrumentCorrectionCategory>;
 template class OneRow<ReflnsCategory>;
 template class OneRow<BackgroundEstimateCategory>;
 template class OneRow<DataRangeCategory>;

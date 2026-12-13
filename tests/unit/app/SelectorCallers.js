@@ -14,7 +14,8 @@ var callers = [
         "path": "app/qml/Pages/Analysis/FittingModeGroup.qml",
         "owner": "analysis",
         "names": [
-            "fittingMode.type"
+            "fittingMode.type",
+            "sequentialFit.parallelFits"
         ]
     },
     {
@@ -47,7 +48,8 @@ var callers = [
         "owner": "experiment",
         "names": [
             "background_estimate.use_model",
-            "background_estimate.method"
+            "background_estimate.method",
+            "background_estimate.mode"
         ]
     },
     {
@@ -55,8 +57,7 @@ var callers = [
         "path": "app/qml/Pages/Experiment/BackgroundGroup.qml",
         "owner": "experiment",
         "names": [
-            "background.type",
-            "background_estimate.mode"
+            "background.type"
         ]
     },
     {
@@ -64,12 +65,12 @@ var callers = [
         "path": "app/qml/Pages/Experiment/ExperimentTypeGroup.qml",
         "owner": "experiment",
         "names": [
-            "experimentType.sampleForm",
-            "experimentType.beamMode",
-            "experimentType.radiationProbe",
-            "experimentType.scatteringType",
-            "experimentType.dimensionality",
-            "experimentType.polarisation"
+            "experiments.typeDialog.type.sampleForm",
+            "experiments.typeDialog.type.beamMode",
+            "experiments.typeDialog.type.radiationProbe",
+            "experiments.typeDialog.type.scatteringType",
+            "experiments.typeDialog.type.dimensionality",
+            "experiments.typeDialog.type.polarisation"
         ]
     },
     {
@@ -103,7 +104,17 @@ var callers = [
         "path": "app/qml/Pages/Experiment/PeakGroup.qml",
         "owner": "experiment",
         "names": [
-            "peak.type"
+            "peak_profile.function"
+        ]
+    },
+    {
+        "component": "ReflectionAdmissionRow",
+        "path": "app/qml/Pages/Experiment/ReflectionAdmissionRow.qml",
+        "owner": "experiment",
+        "fixture": "sc-neut-cwl_tb2ti2o7-heidi_exclusions",
+        "names": [
+            "reflns.merge",
+            "reflns.absences"
         ]
     },
     {
@@ -120,12 +131,20 @@ var callers = [
         "owner": "appearance",
         "magnetic": true,
         "names": [
-            "structure.appearance.atomView",
             "structure.appearance.momentView"
         ],
         "choices": {
             "structure.appearance.momentView": {"property": "momentView", "tokens": ["through_atom", "from_centre", "from_surface"]}
         }
+    },
+    {
+        "component": "PolyhedraGroup",
+        "path": "app/qml/Pages/Structure/PolyhedraGroup.qml",
+        "owner": "polyhedra",
+        "names": [
+            "structure.polyhedra.colour",
+            "structure.polyhedra.extent"
+        ]
     },
     {
         "component": "AtomSiteMomentGroup",

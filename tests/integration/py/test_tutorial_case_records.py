@@ -21,10 +21,10 @@ from tests.fixtures.tutorial_cases.contract import (
 )
 
 
-def test_owner_inventory_has_exactly_twenty_four_unique_case_records():
+def test_owner_inventory_has_every_public_case_once_in_order():
     actual = [row['id'] for row in read_records()]
     assert actual == public_case_ids() and len(set(actual)) == len(actual), (
-        'Gate 1: each historical case and the approved NiO type IV case occur once in order'
+        'Gate 1: each owner-selected case has exactly one record in catalogue order'
     )
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
     assert set(actual) == {row['id'] for row in registry if row.get('user-facing') is True}, (
@@ -214,24 +214,32 @@ def test_each_record_carries_the_complete_ordered_tag_set(case):
     assert tags and all(set(tag) == {'facet', 'value', 'label'} for tag in tags), (
         'Gate 1: each tag carries its facet, semantic value and exact displayed label'
     )
+    vocabulary = json.loads((ROOT / 'app/examples/tags.json').read_text())['tags']
+    for tag in tags:
+        facet, value = tag['facet'], tag['value']
+        assert value in vocabulary.get(facet, {}), (
+            f'Gate 1: the record publishes only declared tag values, got {case} {facet}={value!r}'
+        )
+        assert tag['label'] == vocabulary[facet][value]['label'], (
+            'Gate 1: tag labels retain the exact spelling from the shared vocabulary'
+        )
     facets = [tag['facet'] for tag in tags]
-    order = CONTRACT['facets']
-    assert set(order) == set(facets) and facets == sorted(facets, key=order.index), (
-        'Gate 1: purpose, fitting mode, sample, radiation, beam, scattering and structure '
-        'tags are complete and ordered'
+    # ADR-0054 gives neutron measurements a polarisation; X-ray measurements have no such tag.
+    neutron = 'neut' in case.split('_', 1)[0].split('-')
+    order = [facet for facet in CONTRACT['facets'] if facet != 'polarisation' or neutron]
+    assert list(dict.fromkeys(facets)) == order and facets == sorted(facets, key=order.index), (
+        'Gate 1: the complete tag set follows Structure, Experiment and Analysis page order'
     )
     assert len({(tag['facet'], tag['value']) for tag in tags}) == len(tags), (
         'Gate 1: repeated or conflicting copies cannot inflate a case tag set'
     )
-    vocabulary = json.loads((ROOT / 'app/examples/tags.json').read_text())['tags']
-    for tag in tags:
-        assert tag['value'] in vocabulary[tag['facet']], (
-            'Gate 1: tags use declared semantic values'
-        )
-        assert tag['label'] == vocabulary[tag['facet']][tag['value']]['label'], (
-            'Gate 1: tag labels retain their declared spelling, including Crystal and Magnetic'
-        )
+    assert [tag['value'] for tag in tags if tag['facet'] == 'dimensionality'] == ['1d'], (
+        'Gate 1: each case declares its supported one-dimensional measurement'
+    )
+    assert [tag['value'] for tag in tags if tag['facet'] == 'polarisation'] == (
+        ['unpolarised'] if neutron else []
+    ), 'Gate 1: unpolarised neutrons have a tag and X-ray polarisation is omitted'
     purpose = [tag['label'] for tag in tags if tag['facet'] == 'purpose']
-    assert purpose == ['Simulation' if case in CONTRACT['simulations'] else 'Fitting'], (
+    assert purpose == ['simulation' if case in CONTRACT['simulations'] else 'fitting'], (
         'Gate 1: exactly LBCO powder and TbTi HEIDI single crystal are simulations'
     )

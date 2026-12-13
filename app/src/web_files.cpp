@@ -2,13 +2,16 @@
 #include "web_files.hpp"
 #include <limits>
 
+#include "edi/io.hpp"
 #include "edi/project_archive.hpp"
+#include "online_fetch.hpp"
 
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <cstdlib>
 #include <memory>
@@ -111,10 +114,9 @@ struct Incoming {
 };
 
 #if defined(Q_OS_WASM)
-// The largest data file the web app reads: 50 MB loaded three times out of three in Chrome with 43 % of its memory to
-// spare and 100 MB did not (edi ADR-0110; files from tools/probes/large_plain_data.py). Bigger files are refused
-// before any byte is read.
-constexpr qint64 web_data_file_bytes = 50'000'000;
+// The largest data file the web app reads (edi ADR-0110; files from tools/probes/large_plain_data.py), the bound every
+// browser read shares. Bigger files are refused before any byte is read.
+constexpr qint64 web_data_file_bytes = static_cast<qint64>(web_read_bytes);
 
 bool over_web_bound(qint64 bytes) { return web_data_file_bytes > 0 && bytes > web_data_file_bytes; }
 
@@ -152,11 +154,70 @@ QString WebFiles::freshDirectory(const QString& kind) {
 // The archives are the core's (edi ADR-0052), the same bytes every surface writes and reads.
 QByteArray WebFiles::pack(const QString& directory) {
     try {
+        requireMembersBounded(directory);
         const std::string bytes = edi::project_archive_bytes(directory.toStdString());
         return QByteArray(bytes.data(), static_cast<qsizetype>(bytes.size()));
     } catch (const std::exception&) {
         return {};
     }
+}
+
+void WebFiles::requireMembersBounded(const QString& directory) {
+#if defined(Q_OS_WASM)
+    // Every route that keeps a copy reads each member whole and gathers them, as an archive or as staged buffers,
+    // before any is written: one member too large, or all of them together, is refused by the sizes on disk first.
+    const QDir root(directory);
+    const auto megabytes = [](qint64 bytes) { return QString::number(static_cast<double>(bytes) / 1e6, 'f', 0); };
+    const QString limit = megabytes(web_data_file_bytes);
+    qint64 total = 0;
+    QDirIterator files(directory, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        const QString path = files.next();
+        const QString member = root.relativeFilePath(path);
+        if (edi::stored_member_excluded(member.toStdString())) continue;
+        const qint64 bytes = QFileInfo(path).size();
+        if (over_web_bound(bytes))
+            throw edi::IoError(tr("%1 in this project is %2 MB. The web app saves files up to %3 MB; save the project "
+                                  "in the desktop app.").arg(member, megabytes(bytes), limit).toStdString());
+        total += bytes;
+        if (over_web_bound(total))
+            throw edi::IoError(tr("This project's files come to more than %1 MB. The web app saves projects up to %1 "
+                                  "MB; save it in the desktop app.").arg(limit).toStdString());
+    }
+#else
+    Q_UNUSED(directory);
+#endif
+}
+
+QByteArray WebFiles::packAs(const QString& directory, const QString& name) {
+    requireMembersBounded(directory);
+#if defined(Q_OS_WASM)
+    // The browser hands a download over whole, from memory: a project archive is held to the bound the web app's
+    // own data files have, refused before it is read back rather than exhausting the page's memory.
+    const auto bounded = [](qint64 bytes) {
+        if (!over_web_bound(bytes)) return;
+        const QString size = QString::number(static_cast<double>(bytes) / 1e6, 'f', 0);
+        const QString limit = QString::number(static_cast<double>(web_data_file_bytes) / 1e6, 'f', 0);
+        throw edi::IoError(tr("This project is %1 MB. The web app saves projects up to %2 MB; save it in the desktop "
+                              "app.").arg(size, limit).toStdString());
+    };
+#else
+    const auto bounded = [](qint64) {};
+#endif
+    if (name.endsWith(QStringLiteral(".h5"), Qt::CaseInsensitive)) {
+        // HDF5 writes a file, so the project is written to a temporary one and read back.
+        const std::string holder = edi::fresh_archive_directory("h5");
+        const auto release = qScopeGuard([&holder] { edi::remove_archive_directory(holder); });
+        const QString file = QDir(QString::fromStdString(holder)).filePath(QStringLiteral("project.h5"));
+        edi::write_project_archive(directory.toStdString(), file.toStdString());
+        QFile written(file);
+        if (!written.open(QIODevice::ReadOnly)) throw edi::IoError("cannot read the written " + file.toStdString());
+        bounded(written.size());
+        return written.readAll();
+    }
+    const std::string bytes = edi::project_archive_bytes(directory.toStdString());
+    bounded(static_cast<qint64>(bytes.size()));
+    return QByteArray(bytes.data(), static_cast<qsizetype>(bytes.size()));
 }
 
 QByteArray WebFiles::packFiles(const QList<QPair<QString, QByteArray>>& files) {
@@ -390,12 +451,19 @@ int WebFiles::openFiles(const QString& accept, bool multiple) {
 }
 
 bool WebFiles::downloadProject(const QString& path) {
-    const QByteArray archive = QFileInfo(path).isDir() ? pack(path) : QByteArray();
+    const QString name = QDir(path).dirName() + QStringLiteral(".zip");
+    QByteArray archive;
+    try {
+        if (QFileInfo(path).isDir()) archive = packAs(path, name);
+    } catch (const std::exception& refusal) {
+        emit failed(0, QString::fromUtf8(refusal.what()));
+        return false;
+    }
     if (archive.isEmpty()) {
         emit failed(0, QStringLiteral("cannot pack the project in %1").arg(path));
         return false;
     }
-    return download(archive, QDir(path).dirName() + QStringLiteral(".zip"));
+    return download(archive, name);
 }
 
 bool WebFiles::download(const QByteArray& data, const QString& name) {

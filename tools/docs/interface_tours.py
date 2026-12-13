@@ -67,7 +67,7 @@ TAB_NAMES = {
 }
 # A control off the Main and Extra tabs that the first tour still points at, after a page's tabs:
 # the report's Save report button, on its Tools tab.
-CONTROLS = {'report': [('report.save', 'tools')]}
+CONTROLS = {'report': [('report.save', 'basic')]}
 # The status bar's items, left to right after the project, that its card names.
 STATUS_ITEMS = [
     'statusBar.warnings',
@@ -242,7 +242,8 @@ def sidebar(layout: dict, words: Words) -> list[dict]:
             if name in {'basic', 'extras'}:
                 continue
             if name == 'text':
-                steps.append(card(words, page, side['tab'], 'tabs|sideBar.tab.text', open=True))
+                keys = (f'{page}|{side["tab"]}#edit', 'tabs|sideBar.tab.text')
+                steps.append(card(words, page, side['tab'], *keys, open=True))
                 continue
             if not side['groups']:
                 # An empty tab says so and where its kind of control is instead, so every tab of

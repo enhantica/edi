@@ -34,6 +34,9 @@ stage, group, threshold, undo or stop; it reads the request, asks for missing fa
 result and explains a hand-back. `run_fit` and `undo_fit` remain for an explicit user request outside the standard
 sequence.
 
+For a project with a sequential scan, the tool uses the app's Fit entry to run the declared scan from its template.
+The reply gives the published file counts. Scope and givens belong to staged single and joint refinements.
+
 - **Stages per experiment family**, from the project's sample form, beam mode, probe and joint state:
   - powder, constant wavelength (neutron and X-ray): scale, zero and cell with the wavelength held; background;
     symmetric profile; asymmetry; for X-ray the Kα ratio and absorption only when active and anchored; ADPs; coordinates;
@@ -59,7 +62,8 @@ sequence.
   a fixed cell or another anchored dataset only through an enabled link to the same phase.
   A cell component or calibration coefficient driven by a project relation requires an explicit anchor
   if it prevents the sequence from proving the standard stays fixed. A cell seed holds the anchor bank
-  calibration coefficients during its fit.
+  calibration coefficients during its fit. When the seed would leave a relation target outside its bank scope,
+  the opening joint fit starts from the project's values and retains the relation and the same acceptance checks.
   The free flags a project already carries are the user's choice of what may be fitted, so
   the stages free only those; a project with none set stages every fittable parameter of each group.
 - **Advance.** Accepted parameters stay free and the next group is added. A stage is accepted when the fit is

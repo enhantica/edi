@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+from itertools import product
 from pathlib import Path
 
 import pytest
@@ -48,6 +49,14 @@ def test_browser_build_and_tests_follow_full_matrix(event, base, ref, scheduled,
             assert (
                 active(jobs[key], event, **route, states=states, wasm_build=changed) == expected
             ), f'{key} is owed on full routes independently of the files changed'
+    if expected:
+        for result in ('failure', 'skipped', 'cancelled'):
+            assert not active(
+                jobs['test-webassembly'],
+                event,
+                **route,
+                states={'changes': 'success', 'build-webassembly': result},
+            ), 'A full route still needs a successful WebAssembly compile before the browser tests'
 
 
 def dispatch(tmp_path, program, owed):
@@ -91,20 +100,35 @@ def dispatch(tmp_path, program, owed):
     return [json.loads(line) for line in trace.read_text().splitlines()] if trace.exists() else []
 
 
-def require_parallel_browser_step(browser_steps):
-    parallel = next(
-        s for s in browser_steps if s.get('name') == 'Check the parallel engine in the browser'
-    )
-    for mode in ('full', 'fast', 'core', 'replay'):
-        for outcome in ('success', 'failure', 'skipped'):
+def require_parallel_browser_phases(browser_steps):
+    phases = {
+        '--ci-timing-only': True,
+        '--ci-functional-only': True,
+        '--ci-one-worker-only': True,
+        '--thread-observers': True,
+        '--simd-observers': True,
+        '--project-open-click-only': False,
+    }
+    for phase, nightly in phases.items():
+        steps = [step for step in browser_steps if phase in step.get('run', '').split()]
+        assert len(steps) == 1, f'The hosted browser job must schedule {phase} exactly once'
+        [step] = steps
+        assert not step.get('continue-on-error', False), f'The hosted phase {phase} is blocking'
+        for event, cadence, outcome, cancelled in product(
+            ('pull_request', 'push', 'schedule', 'workflow_dispatch'),
+            ('pr', 'night'),
+            ('success', 'failure', 'skipped'),
+            (False, True),
+        ):
             assert active(
-                parallel,
-                'workflow_dispatch',
+                step,
+                event,
                 outputs={('site', 'outcome'): outcome},
-                bindings={'needs.changes.outputs.mode': mode},
-            ) == (outcome == 'success' and mode == 'full'), (
-                'The parallel browser proof needs a successful site in the full matrix'
-            )
+                bindings={'needs.changes.outputs.test_cadence': cadence},
+                cancelled=cancelled,
+            ) == (
+                outcome == 'success' and (not nightly or cadence == 'night') and not cancelled
+            ), f'{phase} needs a successful site, its declared cadence and an uncancelled run'
 
 
 def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_check(tmp_path):
@@ -120,7 +144,7 @@ def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_chec
     }, 'The browser build starts from the pin and its test shard waits for the build'
     steps = job['steps']
     browser_steps = browser['steps']
-    require_parallel_browser_step(browser_steps)
+    require_parallel_browser_phases(browser_steps)
     source = next(s for s in steps if s.get('uses') == './.github/actions/crysta-source')
     toolchain = next(s for s in steps if s.get('id') == 'toolchain')
     browser_toolchain = next(s for s in browser_steps if s.get('id') == 'toolchain')

@@ -10,15 +10,17 @@
                 highlights: highlights || [], sidebar: sidebar || "", capture: captureImage !== false});
         }
         function tabs(page) {
-            [["basic", "Main"], ["extras", "Extra"], ["text", "Text"], ["settings", "Settings"]].forEach(function (mode) {
+            const modes = [["basic", "Main"], ["extras", "Extra"], ["info", "Info"],
+                ["text", "Text"], ["tools", "Tools"], ["settings", "Settings"]];
+            modes.forEach(function (mode) {
                 shot(prefix + "-" + page + "-" + mode[0], page, "Inspect the project's " + page + " controls",
                     ["appBar.tab." + page, "if-enabled:sideBar.tab." + mode[0], "sideBar.tab." + mode[0]],
                     ["workflow." + page + ".mainContent", "workflow." + page + ".manualSidebar"], mode[1]);
             });
         }
-        function panel(id, group, description) {
+        function panel(id, group, description, tab) {
             shot(id, "analysis", description,
-                ["appBar.tab.analysis", "sideBar.tab.extras", "reveal:" + group, "expand:" + group], [group]);
+                ["appBar.tab.analysis", "sideBar.tab." + (tab || "extras"), "reveal:" + group, "expand:" + group], [group]);
         }
         shot(prefix + "-experiment-before", "experiment", "Select an experiment or dataset",
             ["platform:light", "theme:light", "home.start", "appBar.tab.project", "open-cli-project:" + EXAMPLE_ID,
@@ -29,19 +31,20 @@
         ["project", "structure", "experiment", "analysis", "report"].forEach(tabs);
         panel(prefix + "-mode", "group.fitting_mode", scan ? "Choose sequential, independent or single-dataset fitting" : "Inspect joint fitting for the project's experiments");
         if (scan) {
-        shot("scan-data-source", "experiment", "See which file the shown dataset was read from",
-            ["appBar.tab.experiment", "sideBar.tab.extras", "reveal:group.data_source", "expand:group.data_source"],
-            ["group.data_source"]);
         shot("scan-performance-analysis", "analysis", "See how many files are fitted at once",
             ["appBar.tab.analysis", "sideBar.tab.settings", "reveal:group.performance", "expand:group.performance"],
             ["group.performance"]);
+        shot("guide-analysis-pattern-updates", "analysis", "Choose how the displayed pattern updates during a scan",
+            ["appBar.tab.analysis", "sideBar.tab.settings", "reveal:group.patternUpdates",
+             "expand:group.patternUpdates", "reveal:analysis.patternUpdates"],
+            ["analysis.patternUpdates"]);
         panel("scan-declaration", "group.sequential_fit", "Inspect the scan's data directory, file pattern and order");
         panel("scan-extraction", "group.sequential_fit_extract", "Inspect values extracted from each dataset");
         } else {
             panel("joint-weights", "group.joint_fit", "Set the relative weights of the experiments in the joint fit");
-            panel("joint-result", "group.fit_result", "Inspect the overall outcome and statistics of the completed fit");
-            panel("joint-experiment-results", "group.fit_result_bank", "Compare fit statistics for the individual experiments");
-            panel("joint-structure-results", "group.fit_result_phase", "Inspect the structure contributions recorded for each experiment");
+            panel("joint-result", "group.fit_result", "Inspect the overall outcome and statistics of the completed fit", "info");
+            panel("joint-experiment-results", "group.fit_result_bank", "Compare fit statistics for the individual experiments", "info");
+            panel("joint-structure-results", "group.fit_result_phase", "Inspect the structure contributions recorded for each experiment", "info");
         }
         ["experiment", "analysis"].forEach(function (page) {
             ["stacked", "map"].forEach(function (view) {

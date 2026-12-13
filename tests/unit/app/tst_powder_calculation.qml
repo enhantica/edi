@@ -5,6 +5,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
 
@@ -102,22 +103,38 @@ TestCase {
         return table.itemAtIndex(index);
     }
 
-    function calculation(index) {
+    readonly property var methods: ["Rietveld", "Le Bail", "Pawley"]
+
+    function structureChip(index, axis) {
         const table = findChild(Ui.page(app), "structures.list");
         verify(table !== null, "The Structure page uses its real Structures table");
         const row = rowAt(table, index);
-        const matches = Render.descendants(row).filter(item => item.visible && typeof item.textAt === "function" && item.count === 3 && item.textAt(0) === "Rietveld" && item.textAt(1) === "Le Bail" && item.textAt(2) === "Pawley");
-        compare(matches.length, 1, "Each Structure row offers one Calculation selector with the three specified methods");
+        const name = "structures." + axis + "." + index;
+        const matches = Render.descendants(row).filter(item => item.visible && item.objectName === name);
+        compare(matches.length, 1, "The row offers exactly one visible " + axis + " chip");
         return matches[0];
     }
 
+    function chipMenu(chip, options) {
+        press(chip);
+        const menu = findChild(chip, chip.objectName + ".menu");
+        verify(menu, "The clicked chip owns its dropdown");
+        tryCompare(menu, "opened", true, 2000, "The actual options open on pointer input");
+        compare(Array.from({
+            length: menu.count
+        }, (_, index) => menu.itemAt(index).text), options, "The dropdown offers all independently specified choices in order");
+        return menu;
+    }
+
     function choose(index, method) {
-        const selector = calculation(index);
-        const option = ["Rietveld", "Le Bail", "Pawley"].indexOf(method);
-        press(selector);
-        tryCompare(selector.popup, "opened", true, 2000, "The Calculation options open on pointer input");
-        press(rowAt(selector.popup.contentItem, option));
-        tryCompare(selector, "currentText", method, 2000, "The clicked method becomes the selected Calculation");
+        const chip = structureChip(index, "calculation");
+        const menu = chipMenu(chip, methods);
+        const entry = menu.itemAt(methods.indexOf(method));
+        const token = method.toLowerCase().replace(" ", "_");
+        compare(entry.objectName, chip.objectName + ".option." + token, "The clicked option belongs to this Calculation cell");
+        press(entry);
+        tryCompare(chip, "token", token, 2000, "The clicked method becomes the selected Calculation");
+        verify(Render.texts(chip).some(item => item.text === method), "The selected Calculation is painted on the closed chip");
         tryCompare(Session.project, "calculating", false, 10000, "The real method edit completes its update");
     }
 
@@ -126,19 +143,35 @@ TestCase {
         return ["atom_site", "atom_site_aniso", "atom_site_moment"].filter(id => visible.some(item => item.objectName === "group." + id));
     }
 
-    function checkSelectorWidth(selector, options) {
-        verify(selector && selector.indicator, "The rendered selector reserves room for its arrow");
-        compare(Array.from({length: selector.count}, (_, i) => selector.textAt(i)), options,
-                "The rendered selector offers all independently specified options");
-        const label = Render.texts(selector.contentItem).find(item => item.text === selector.currentText);
-        verify(label, "The closed selector paints the selected option as text");
+    function tagChip(root, label) {
+        return Render.descendants(root).find(item => item.visible && item.radius > 0 && item.label === label);
+    }
+
+    function checkChipWidth(chip, selected, options, labels = options) {
+        const arrowText = Style.Fonts.icon("fa-solid:caret-down").text;
+        const arrow = Render.texts(chip).find(item => item.text === arrowText);
+        verify(arrow, "The rendered Structure or Calculation cell reserves room for a caret");
+        const tag = tagChip(chip, selected);
+        verify(tag, "The closed cell paints the current option as a chip");
+        const label = Render.texts(tag).find(item => item.text === selected);
+        verify(label, "The selected chip paints the option's label");
         selectorInk.font = label.font;
-        const needed = Math.max(...options.map(option => selectorInk.advanceWidth(option)));
-        const left = label.mapToItem(selector, 0, 0).x + (label.leftPadding || 0);
-        const arrow = selector.indicator.mapToItem(selector, 0, 0).x;
-        const available = Math.min(label.width - (label.leftPadding || 0) - (label.rightPadding || 0), arrow - left);
-        verify(available + 1 >= needed && !label.truncated,
-               "The selector paints its longest option without truncation or overlap with the arrow");
+        const left = tag.mapToItem(chip, 0, 0).x;
+        const arrowLeft = arrow.mapToItem(chip, 0, 0).x;
+        const gap = arrowLeft - left - tag.width;
+        const labelWidth = label.width - (label.leftPadding || 0) - (label.rightPadding || 0);
+        verify(labelWidth + 1 >= selectorInk.advanceWidth(selected) && !label.truncated && gap >= 0,
+               "The selected chip paints the full label without overlapping the caret");
+        const menu = chipMenu(chip, options);
+        const optionWidths = labels.map((label, index) => {
+            const candidate = tagChip(menu.itemAt(index), label);
+            verify(candidate, "Each option renders its own chip: " + label);
+            return candidate.width;
+        });
+        verify(chip.width + 1 >= left + Math.max(...optionWidths) + gap + arrow.width,
+               "The cell fits its widest approved chip and caret without truncation");
+        keyClick(Qt.Key_Escape);
+        tryCompare(menu, "visible", false, 2000, "The measured menu is dismissed before the next cell");
     }
 
     function test_calculation_column_and_magnetic_atom_content() {
@@ -151,13 +184,16 @@ TestCase {
         verify(table && table.headerItem, "The Structures table and header are rendered");
         const headers = Render.descendants(table.headerItem).filter(item => item.visible);
         const header = name => headers.find(item => item.text === name);
-        const typeHeading = header("Type");
+        const nameHeading = header("Name");
         const structureHeading = header("Structure");
         const calculationHeading = header("Calculation");
-        verify(typeHeading && structureHeading && calculationHeading, "The Structures table visibly labels Type, Structure and Calculation");
+        const modesHeading = header("Modes");
+        verify(nameHeading && structureHeading && calculationHeading && modesHeading, "The Structures table visibly labels Name, Structure, Calculation and Modes");
         const x = item => item.mapToItem(table.headerItem, 0, 0).x;
-        verify(x(typeHeading) < x(structureHeading) && x(structureHeading) < x(calculationHeading), "Calculation follows Structure and Type in the rendered column order");
-        compare(calculation(0).currentText, "Rietveld", "A saved structure with no method defaults to Rietveld");
+        verify(x(nameHeading) < x(structureHeading) && x(structureHeading) < x(calculationHeading) && x(calculationHeading) < x(modesHeading), "The rendered columns follow the approved Structure, Calculation and Modes order after Name");
+        const calculation = structureChip(0, "calculation");
+        compare(calculation.token, "rietveld", "A saved structure with no method defaults to Rietveld");
+        verify(tagChip(calculation, "Rietveld"), "The default calculation is visible as a Rietveld chip");
         verify(Session.save(), "The original Rietveld project saves through the app");
         const before = SettingsProof.text(location, structureFile);
         verify(before.includes("_atom_site.id") && before.includes("_atom_site_moment."), "The saved byte control contains the authored atoms and moments");
@@ -180,10 +216,10 @@ TestCase {
         openProject("tests/fixtures/magnetic_stall/frame");
         const table = findChild(page("structure"), "structures.list");
         verify(table && waitForPolish(table), "The narrow Structures table completes layout before measuring the selectors");
-        const kind = findChild(rowAt(table, 0), "structures.kind.0");
-        compare(kind?.currentText, "Magnetic", "The widest Structure option is selected and rendered");
-        checkSelectorWidth(kind, ["Crystal", "Magnetic"]);
-        checkSelectorWidth(calculation(0), ["Rietveld", "Le Bail", "Pawley"]);
+        const kind = structureChip(0, "structure");
+        compare(kind.token, "magnetic", "The widest Structure option is selected and rendered");
+        checkChipWidth(kind, "magnetic", ["Crystal", "Magnetic"], ["crystal", "magnetic"]);
+        checkChipWidth(structureChip(0, "calculation"), "Rietveld", methods);
     }
 
     function linkedTable() {
@@ -310,16 +346,16 @@ TestCase {
         const ordinaryFree = rows.filter(row => row.fittable && row.free).length;
         const ordinaryFixed = rows.filter(row => row.fittable && !row.free).length;
         const intensities = 4;
-        tryCompare(status, "valueText", `${ordinaryFree + ordinaryFixed + intensities} in this fit (${ordinaryFree + intensities} free, ${ordinaryFixed} fixed)`,
-                   2000, "One orbit for each of two structures and two banks counts as four free intensities despite the saved unmarked inputs");
+        tryCompare(status, "valueText", `${ordinaryFree + ordinaryFixed} in this fit (${ordinaryFree} free, ${ordinaryFixed} fixed) + ${intensities} intensities`,
+                   2000, "One orbit for each of two structures and two banks contributes four fitted intensities beside the ordinary counts despite the saved unmarked inputs");
     }
 
     function test_magnetic_drift_has_the_best_state_status() {
         const copy = openProject("docs/user/cli/pd-neut-cwl_cosio-d20_2k/project", {cosio: "le_bail"});
         const file = "experiments/d20.edi";
         const source = SettingsProof.text(copy, file);
-        verify(source.includes("_peak.asym_fcj_1 0()"), "The owner drift witness starts with the published FCJ input");
-        verify(SettingsProof.write(copy, file, source.replace("_peak.asym_fcj_1 0()", "_peak.asym_fcj_1 0")),
+        verify(source.includes("_instrument_profile.asym_fcj_sl 0()"), "The owner drift witness starts with the published FCJ input");
+        verify(SettingsProof.write(copy, file, source.replace("_instrument_profile.asym_fcj_sl 0()", "_instrument_profile.asym_fcj_sl 0")),
                "The owner free set holds both FCJ apertures fixed");
         const analysis = "analysis/analysis.edi";
         verify(SettingsProof.write(copy, analysis, SettingsProof.text(copy, analysis) + "\n_minimizer.max_iterations 1000\n"),
@@ -335,8 +371,20 @@ TestCase {
         const outcome = Ui.control(Probe, app, "statusBar.fit.outcome");
         verify(outcome, "The fit outcome is visible in the actual status bar");
         verify(Session.save(), "The delivered fit saves its recorded stopping rule");
-        const savedRule = SettingsProof.text(copy, analysis).match(/^_fit_result\.stopping_rule\s+(\S+)/m)?.[1];
-        tryCompare(outcome, "valueText", "Best state kept", 2000,
-                   "The application names the lower state it retained (saved stopping rule " + savedRule + ")");
+        const saved = SettingsProof.text(copy, analysis);
+        const rule = /^(_fit_result\.stopping_rule[ \t]+)(\S+)/m;
+        // Crysta ADR-0138 §7 records convergence for this held-asymmetry CoSiO input.
+        compare(saved.match(rule)?.[2], "chi_square_change", "The held-asymmetry fit records its documented convergence rule");
+        tryCompare(outcome, "valueText", "Success", 2000, "The converged fit displays its successful outcome");
+
+        Session.closeProject();
+        verify(SettingsProof.write(copy, analysis, saved.replace(rule, "$1best_state")),
+               "The disposable saved record exercises the distinct best-state stopping rule");
+        verify(Session.openProject(copy), "The application opens the saved best-state control");
+        page("analysis");
+        const retained = Ui.control(Probe, app, "statusBar.fit.outcome");
+        verify(retained, "The saved best-state outcome is visible in the actual status bar");
+        tryCompare(retained, "valueText", "Best state kept", 2000,
+                   "The application names the lower state when the saved stopping rule records a best state");
     }
 }

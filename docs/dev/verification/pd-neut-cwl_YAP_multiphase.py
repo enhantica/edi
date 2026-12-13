@@ -4,7 +4,7 @@
 # The **sum of two phases** in one constant-wavelength neutron pattern: YAlO3 (`P b n m`) and
 # corundum Al2O3 (`R -3 c`, hexagonal axes) on SPODI (FRM II), against the owner's FullProf
 # project for these data. Both phases share one profile, FullProf's **Npr 5 pseudo-Voigt**
-# (`cwl-pseudo-voigt-berar-baldinozzi`): one Caglioti width `H² = U tan²θ + V tanθ + W` and a
+# (`cwl_pseudo_voigt_berar_baldinozzi`): one Caglioti width `H² = U tan²θ + V tanθ + W` and a
 # constant mixing η (FullProf's slope X is fixed at 0), with **Bérar-Baldinozzi** asymmetry below
 # `AsyLim` = 160° and the cylinder absorption muR = 0.0221 (`cylinder-hewat`).
 #

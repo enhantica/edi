@@ -147,6 +147,8 @@ struct KVectorRow {
     Q_PROPERTY(int undetermined MEMBER undetermined CONSTANT)
     Q_PROPERTY(QString estimate MEMBER estimate CONSTANT)
     Q_PROPERTY(QStringList roles MEMBER roles CONSTANT)
+    // A multi row's arms of k's star, k first; empty for a single k.
+    Q_PROPERTY(QStringList members MEMBER members CONSTANT)
 
    public:
     int rank = 0;
@@ -160,6 +162,7 @@ struct KVectorRow {
     int undetermined = 0;
     QString estimate;
     QStringList roles;
+    QStringList members;
     bool operator==(const KVectorRow&) const = default;
 };
 
@@ -221,11 +224,14 @@ struct MagneticGraph {
     Q_PROPERTY(int graphId MEMBER graphId CONSTANT)
     Q_PROPERTY(qint64 snapshot MEMBER snapshot CONSTANT)
     Q_PROPERTY(int row MEMBER row CONSTANT)
+    // The propagation vectors searched, in the toolbar's order.
+    Q_PROPERTY(QStringList members MEMBER members CONSTANT)
     Q_PROPERTY(QString cell MEMBER cell CONSTANT)
     Q_PROPERTY(int parentCells MEMBER parentCells CONSTANT)
     Q_PROPERTY(edi_app::MagneticGroupRef parent MEMBER parent CONSTANT)
     Q_PROPERTY(QList<edi_app::MagneticNode> nodes MEMBER nodes CONSTANT)
     // crysta's reason when the irreps were not computed; empty when they were.
+    Q_PROPERTY(bool irrepsFound MEMBER irrepsFound CONSTANT)
     Q_PROPERTY(QString isotropyRefusal MEMBER isotropyRefusal CONSTANT)
     // The k point's letter (`GM`) and the largest real dimension of its irreps (edi's MagneticCandidateGraph).
     Q_PROPERTY(QString irrepPoint MEMBER irrepPoint CONSTANT)
@@ -235,10 +241,12 @@ struct MagneticGraph {
     int graphId = 0;
     qint64 snapshot = 0;
     int row = -1;
+    QStringList members;
     QString cell;
     int parentCells = 1;
     MagneticGroupRef parent;
     QList<MagneticNode> nodes;
+    bool irrepsFound = false;
     QString isotropyRefusal;
     QString irrepPoint;
     int irrepDimension = 0;

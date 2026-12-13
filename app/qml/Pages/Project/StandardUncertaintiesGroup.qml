@@ -22,7 +22,6 @@ SideBarGroup {
     objectName: "group.su_format"
     collapsed: !SideBarGroups.isOpen(openKey, group)
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
-    last: SideBarGroups.isLast(group)
     title: Session.categoryTitle("su_format")
     icon: "ed:uncertainty"
 

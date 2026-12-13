@@ -7,12 +7,15 @@ import assert from 'node:assert/strict';
 const [site, outputArg, chrome, ...options] = process.argv.slice(2);
 assert(site && outputArg && chrome, 'web performance acceptance requires the shipped site, persistent evidence directory and pinned browser');
 const functionalOnly = options.includes('--ci-functional-only');
+const oneWorkerOnly = options.includes('--ci-one-worker-only');
 const timingOnly = options.includes('--ci-timing-only');
-assert(!(functionalOnly && timingOnly), 'The browser matrix accepts only one CI phase per run');
+assert([functionalOnly, oneWorkerOnly, timingOnly].filter(Boolean).length <= 1,
+  'The browser matrix accepts only one CI phase per run');
 const reference = options.find(arg=>arg.startsWith('--written-reference='));
 assert(timingOnly ? !reference : reference,
   'The full matrix requires independently raw-qualified ordinary native Save counterparts and the timing phase uses only the shipped project');
-if (functionalOnly || timingOnly) console.log(`wasm parallel: ci-${functionalOnly ? 'functional' : 'timing'}-only`);
+const phase = functionalOnly ? 'functional' : oneWorkerOnly ? 'one-worker' : timingOnly ? 'timing' : null;
+if (phase) console.log(`wasm parallel: ci-${phase}-only`);
 const output = resolve(outputArg);
 await mkdir(output, {recursive:true});
 const contract = JSON.parse(await readFile(new URL('../../fixtures/web_parallel/contract.json',import.meta.url)));
@@ -45,22 +48,22 @@ async function runCase(fitCase, name) {
 const observations = {};
 const fitCases = timingOnly ? ['ncaf'] : ['lbco', 'ncaf'];
 const routes = timingOnly ? ['oneworker', 'multithread'] :
-  functionalOnly ? ['multithread', 'shim'] : ['oneworker', 'multithread', 'shim'];
+  functionalOnly ? ['multithread', 'shim'] : oneWorkerOnly ? ['oneworker'] : ['oneworker', 'multithread', 'shim'];
 for (const fitCase of fitCases) {
   observations[fitCase] = {};
   for (const name of routes) {
     observations[fitCase][name] = await runCase(fitCase, name);
   }
 }
-if (!timingOnly) {
+if (!timingOnly && !oneWorkerOnly) {
   const webkitDriver=fileURLToPath(new URL('./web_parallel_routes.mjs',import.meta.url));
   const webkitArgs=[webkitDriver,resolve(site),join(output,'webkit-routes')];
   if(process.env.WEB_PARALLEL_PLAYWRIGHT)webkitArgs.push(process.env.WEB_PARALLEL_PLAYWRIGHT);
   const webkitRun=spawnSync(process.execPath,webkitArgs,{stdio:'inherit',timeout:600000});
   assert.equal(webkitRun.status,0,'The shipped WebKit routes must pass reload and second navigation with COEP require-corp');
 }
-if (functionalOnly) {
-  await writeFile(join(output,'web-functional.json'),JSON.stringify({chrome,observations},null,2));
+if (functionalOnly || oneWorkerOnly) {
+  await writeFile(join(output,`web-${phase}.json`),JSON.stringify({chrome,observations},null,2));
 } else {
   const st = observations.ncaf.oneworker, mt = observations.ncaf.multithread;
   assert(st.coreCount >= contract.speed.minimum_core_count && mt.coreCount === st.coreCount,

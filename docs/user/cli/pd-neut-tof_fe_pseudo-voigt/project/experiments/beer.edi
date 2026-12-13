@@ -1,6 +1,6 @@
 data_beer
 
-_edi.schema_version 3
+_edi.schema_version 6
 
 # Deliberately unsupported (edi ADR-0017 §14): opening this project warns
 # `unsupported _calculator.type "cryspy" - using crysta`, and the calculation runs with crysta.
@@ -8,22 +8,18 @@ _calculator.type cryspy
 
 _scattering_source.neutron_scattering_length sears1992
 
-_peak.rise_alpha_0 0
-_peak.rise_alpha_1 0
-_peak.decay_beta_0 0
-_peak.decay_beta_1 0
-_peak.broad_gauss_sigma_0 893.6397
-_peak.broad_gauss_sigma_1 1283.6387
-_peak.broad_gauss_sigma_2 311.7041
-_peak.broad_gauss_size 0
-_peak.broad_gauss_strain 0
-_peak.broad_lorentz_gamma_0 5.033
-_peak.broad_lorentz_gamma_1 0
-_peak.broad_lorentz_gamma_2 0
-_peak.broad_lorentz_size 0
-_peak.broad_lorentz_strain 0
-_peak.cutoff_fwhm 12
-_peak.type tof-pseudo-voigt
+_instrument_profile.rise_alpha_0 0
+_instrument_profile.rise_alpha_1 0
+_instrument_profile.decay_beta_0 0
+_instrument_profile.decay_beta_1 0
+_instrument_profile.broad_gauss_sigma_0 893.6397
+_instrument_profile.broad_gauss_sigma_1 1283.6387
+_instrument_profile.broad_gauss_sigma_2 311.7041
+_instrument_profile.broad_lorentz_gamma_0 5.033
+_instrument_profile.broad_lorentz_gamma_1 0
+_instrument_profile.broad_lorentz_gamma_2 0
+_peak_profile.cutoff_widths 12
+_peak_profile.function tof_pseudo_voigt
 
 _instrument.setup_twotheta_bank 90
 _instrument.calib_d_to_tof_offset -10.29183
@@ -82,6 +78,18 @@ _background.intensity
 29 116929.4844 0.9161
 30 119428.7422 0.6885
 31 134506.3438 0.0692
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"fe" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight

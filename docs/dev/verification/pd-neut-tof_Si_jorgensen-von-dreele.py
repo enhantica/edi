@@ -82,9 +82,11 @@ structure = StructureFactory.from_dict({
 # %%
 experiment = ExperimentFactory.from_dict({
     'name': 'si',
-    'peak': {
-        'type': 'tof-jorgensen-von-dreele',
-        'cutoff_fwhm': FULLPROF_WDT,
+    'peak_profile': {
+        'function': 'tof_jorgensen_von_dreele',
+        'cutoff_widths': FULLPROF_WDT,
+    },
+    'instrument_profile': {
         'broad_gauss_sigma_0': FULLPROF_SIGMA_0,
         'broad_gauss_sigma_1': FULLPROF_SIGMA_1,
         'broad_gauss_sigma_2': FULLPROF_SIGMA_2,

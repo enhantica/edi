@@ -48,7 +48,7 @@ def _fresh_parameter(project: edi.Project, route: str) -> edi.Parameter:
     if route == 'atom-site':
         return project.structures['si'].atom_sites['Si'].fract_x
     if route == 'tof-peak':
-        return project.experiments['tof'].peak.rise_alpha_0
+        return project.experiments['tof'].instrument_profile.rise_alpha_0
     if route == 'cwl-instrument':
         return project.experiments['cwl'].instrument.setup_wavelength
     raise AssertionError(f' gate named an unknown parameter route: {route}')
@@ -100,7 +100,7 @@ def test_c34_t1c_numeric_parameter_assignment_reaches_live_storage(route: str) -
     owner_route = {
         'cell': project.structures['si'].cell,
         'atom-site': project.structures['si'].atom_sites['Si'],
-        'tof-peak': project.experiments['tof'].peak,
+        'tof-peak': project.experiments['tof'].instrument_profile,
         'cwl-instrument': project.experiments['cwl'].instrument,
     }[route]
     member = {

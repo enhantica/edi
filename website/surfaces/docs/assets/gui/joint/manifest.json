@@ -78,6 +78,18 @@
         },
         {
             "action": "appBar.tab.project",
+            "scene": "joint-project-info"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.info",
+            "scene": "joint-project-info"
+        },
+        {
+            "action": "sideBar.tab.info",
+            "scene": "joint-project-info"
+        },
+        {
+            "action": "appBar.tab.project",
             "scene": "joint-project-text"
         },
         {
@@ -87,6 +99,18 @@
         {
             "action": "sideBar.tab.text",
             "scene": "joint-project-text"
+        },
+        {
+            "action": "appBar.tab.project",
+            "scene": "joint-project-tools"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.tools",
+            "scene": "joint-project-tools"
+        },
+        {
+            "action": "sideBar.tab.tools",
+            "scene": "joint-project-tools"
         },
         {
             "action": "appBar.tab.project",
@@ -126,6 +150,18 @@
         },
         {
             "action": "appBar.tab.structure",
+            "scene": "joint-structure-info"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.info",
+            "scene": "joint-structure-info"
+        },
+        {
+            "action": "sideBar.tab.info",
+            "scene": "joint-structure-info"
+        },
+        {
+            "action": "appBar.tab.structure",
             "scene": "joint-structure-text"
         },
         {
@@ -135,6 +171,18 @@
         {
             "action": "sideBar.tab.text",
             "scene": "joint-structure-text"
+        },
+        {
+            "action": "appBar.tab.structure",
+            "scene": "joint-structure-tools"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.tools",
+            "scene": "joint-structure-tools"
+        },
+        {
+            "action": "sideBar.tab.tools",
+            "scene": "joint-structure-tools"
         },
         {
             "action": "appBar.tab.structure",
@@ -174,6 +222,18 @@
         },
         {
             "action": "appBar.tab.experiment",
+            "scene": "joint-experiment-info"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.info",
+            "scene": "joint-experiment-info"
+        },
+        {
+            "action": "sideBar.tab.info",
+            "scene": "joint-experiment-info"
+        },
+        {
+            "action": "appBar.tab.experiment",
             "scene": "joint-experiment-text"
         },
         {
@@ -183,6 +243,18 @@
         {
             "action": "sideBar.tab.text",
             "scene": "joint-experiment-text"
+        },
+        {
+            "action": "appBar.tab.experiment",
+            "scene": "joint-experiment-tools"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.tools",
+            "scene": "joint-experiment-tools"
+        },
+        {
+            "action": "sideBar.tab.tools",
+            "scene": "joint-experiment-tools"
         },
         {
             "action": "appBar.tab.experiment",
@@ -222,6 +294,18 @@
         },
         {
             "action": "appBar.tab.analysis",
+            "scene": "joint-analysis-info"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.info",
+            "scene": "joint-analysis-info"
+        },
+        {
+            "action": "sideBar.tab.info",
+            "scene": "joint-analysis-info"
+        },
+        {
+            "action": "appBar.tab.analysis",
             "scene": "joint-analysis-text"
         },
         {
@@ -231,6 +315,18 @@
         {
             "action": "sideBar.tab.text",
             "scene": "joint-analysis-text"
+        },
+        {
+            "action": "appBar.tab.analysis",
+            "scene": "joint-analysis-tools"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.tools",
+            "scene": "joint-analysis-tools"
+        },
+        {
+            "action": "sideBar.tab.tools",
+            "scene": "joint-analysis-tools"
         },
         {
             "action": "appBar.tab.analysis",
@@ -270,6 +366,18 @@
         },
         {
             "action": "appBar.tab.report",
+            "scene": "joint-report-info"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.info",
+            "scene": "joint-report-info"
+        },
+        {
+            "action": "sideBar.tab.info",
+            "scene": "joint-report-info"
+        },
+        {
+            "action": "appBar.tab.report",
             "scene": "joint-report-text"
         },
         {
@@ -279,6 +387,18 @@
         {
             "action": "sideBar.tab.text",
             "scene": "joint-report-text"
+        },
+        {
+            "action": "appBar.tab.report",
+            "scene": "joint-report-tools"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.tools",
+            "scene": "joint-report-tools"
+        },
+        {
+            "action": "sideBar.tab.tools",
+            "scene": "joint-report-tools"
         },
         {
             "action": "appBar.tab.report",
@@ -329,7 +449,7 @@
             "scene": "joint-result"
         },
         {
-            "action": "sideBar.tab.extras",
+            "action": "sideBar.tab.info",
             "scene": "joint-result"
         },
         {
@@ -345,7 +465,7 @@
             "scene": "joint-experiment-results"
         },
         {
-            "action": "sideBar.tab.extras",
+            "action": "sideBar.tab.info",
             "scene": "joint-experiment-results"
         },
         {
@@ -361,7 +481,7 @@
             "scene": "joint-structure-results"
         },
         {
-            "action": "sideBar.tab.extras",
+            "action": "sideBar.tab.info",
             "scene": "joint-structure-results"
         },
         {
@@ -445,7 +565,7 @@
             "scene": "joint-correlations"
         }
     ],
-    "binary_sha256": "6b270a81225af60207e9664a9d77ce7e7a96c47e78c931c73331f97a7c9b9ce5",
+    "binary_sha256": "35a8baeebb1e6a7e3b79a627732c0c87deb714e6a5fcba8b37634c5749bedeca",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
@@ -459,7 +579,7 @@
     "error": "",
     "example": "pd-neut-xray-cwl_pbso4-d1a-lab",
     "fixture": {
-        "detail": "Rietveld round-robin data · Neutron and X-ray patterns fitted jointly",
+        "detail": "Lead sulfate · Neutron and X-ray data · Joint structure fit",
         "id": "pd-neut-xray-cwl_pbso4-d1a-lab",
         "origin": "D1A @ ILL and laboratory X-ray",
         "samples": [
@@ -468,7 +588,7 @@
         "searchAliases": [
             "pd-neut-xray-cwl_pbso4-d1a-lab",
             "PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray",
-            "Rietveld round-robin data · Neutron and X-ray patterns fitted jointly"
+            "Lead sulfate · Neutron and X-ray data · Joint structure fit"
         ],
         "sources": [
             "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project/project.edi",
@@ -562,11 +682,29 @@
         },
         {
             "description": "Inspect the project's project controls",
+            "id": "joint-project-info",
+            "image": "joint-project-info.webp",
+            "metadata": "joint-project-info.json",
+            "page": "project",
+            "sidebar": "Info",
+            "status": "captured"
+        },
+        {
+            "description": "Inspect the project's project controls",
             "id": "joint-project-text",
             "image": "joint-project-text.webp",
             "metadata": "joint-project-text.json",
             "page": "project",
             "sidebar": "Text",
+            "status": "captured"
+        },
+        {
+            "description": "Inspect the project's project controls",
+            "id": "joint-project-tools",
+            "image": "joint-project-tools.webp",
+            "metadata": "joint-project-tools.json",
+            "page": "project",
+            "sidebar": "Tools",
             "status": "captured"
         },
         {
@@ -598,11 +736,29 @@
         },
         {
             "description": "Inspect the project's structure controls",
+            "id": "joint-structure-info",
+            "image": "joint-structure-info.webp",
+            "metadata": "joint-structure-info.json",
+            "page": "structure",
+            "sidebar": "Info",
+            "status": "captured"
+        },
+        {
+            "description": "Inspect the project's structure controls",
             "id": "joint-structure-text",
             "image": "joint-structure-text.webp",
             "metadata": "joint-structure-text.json",
             "page": "structure",
             "sidebar": "Text",
+            "status": "captured"
+        },
+        {
+            "description": "Inspect the project's structure controls",
+            "id": "joint-structure-tools",
+            "image": "joint-structure-tools.webp",
+            "metadata": "joint-structure-tools.json",
+            "page": "structure",
+            "sidebar": "Tools",
             "status": "captured"
         },
         {
@@ -634,11 +790,29 @@
         },
         {
             "description": "Inspect the project's experiment controls",
+            "id": "joint-experiment-info",
+            "image": "joint-experiment-info.webp",
+            "metadata": "joint-experiment-info.json",
+            "page": "experiment",
+            "sidebar": "Info",
+            "status": "captured"
+        },
+        {
+            "description": "Inspect the project's experiment controls",
             "id": "joint-experiment-text",
             "image": "joint-experiment-text.webp",
             "metadata": "joint-experiment-text.json",
             "page": "experiment",
             "sidebar": "Text",
+            "status": "captured"
+        },
+        {
+            "description": "Inspect the project's experiment controls",
+            "id": "joint-experiment-tools",
+            "image": "joint-experiment-tools.webp",
+            "metadata": "joint-experiment-tools.json",
+            "page": "experiment",
+            "sidebar": "Tools",
             "status": "captured"
         },
         {
@@ -670,11 +844,29 @@
         },
         {
             "description": "Inspect the project's analysis controls",
+            "id": "joint-analysis-info",
+            "image": "joint-analysis-info.webp",
+            "metadata": "joint-analysis-info.json",
+            "page": "analysis",
+            "sidebar": "Info",
+            "status": "captured"
+        },
+        {
+            "description": "Inspect the project's analysis controls",
             "id": "joint-analysis-text",
             "image": "joint-analysis-text.webp",
             "metadata": "joint-analysis-text.json",
             "page": "analysis",
             "sidebar": "Text",
+            "status": "captured"
+        },
+        {
+            "description": "Inspect the project's analysis controls",
+            "id": "joint-analysis-tools",
+            "image": "joint-analysis-tools.webp",
+            "metadata": "joint-analysis-tools.json",
+            "page": "analysis",
+            "sidebar": "Tools",
             "status": "captured"
         },
         {
@@ -706,11 +898,29 @@
         },
         {
             "description": "Inspect the project's report controls",
+            "id": "joint-report-info",
+            "image": "joint-report-info.webp",
+            "metadata": "joint-report-info.json",
+            "page": "report",
+            "sidebar": "Info",
+            "status": "captured"
+        },
+        {
+            "description": "Inspect the project's report controls",
             "id": "joint-report-text",
             "image": "joint-report-text.webp",
             "metadata": "joint-report-text.json",
             "page": "report",
             "sidebar": "Text",
+            "status": "captured"
+        },
+        {
+            "description": "Inspect the project's report controls",
+            "id": "joint-report-tools",
+            "image": "joint-report-tools.webp",
+            "metadata": "joint-report-tools.json",
+            "page": "report",
+            "sidebar": "Tools",
             "status": "captured"
         },
         {
@@ -814,8 +1024,8 @@
         }
     ],
     "schema": 1,
-    "script_sha256": "4507e1db0b5ab3c28a5c62a4da2f63b27e5fb9e6a583b0ba99d40520a3c70c4e",
-    "source_revision": "66250b0826244790ae402c00384ea8fca62ae552",
+    "script_sha256": "421fa758d05d55b5026a9b4a6bc0faf95a341ed0a3b03e0d879da9be240759c6",
+    "source_revision": "3a5d8dcb69ca1f0a7952f7ccd42d3bfbfbf7ba6a",
     "status": "complete",
     "workflow": "reference"
 }

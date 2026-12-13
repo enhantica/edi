@@ -1,0 +1,151 @@
+uid	full	table	sidebar
+cell.length_a	Cell length a	a	Length a
+cell.length_b	Cell length b	b	Length b
+cell.length_c	Cell length c	c	Length c
+cell.angle_alpha	Cell angle α, between b and c	α	Angle α
+cell.angle_beta	Cell angle β, between a and c	β	Angle β
+cell.angle_gamma	Cell angle γ, between a and b	γ	Angle γ
+atom_site.fract_x	Fractional coordinate x	x	Fractional x
+atom_site.fract_y	Fractional coordinate y	y	Fractional y
+atom_site.fract_z	Fractional coordinate z	z	Fractional z
+atom_site.occupancy	Site occupancy	Occ	Occupancy
+atom_site.adp_iso	Isotropic displacement parameter %1	%1	%1
+atom_site.adp_iso@Bani	Equivalent isotropic displacement %1, derived from the anisotropic parameters	%1	%1
+atom_site.adp_iso@Uani	Equivalent isotropic displacement %1, derived from the anisotropic parameters	%1	%1
+atom_site.adp_iso@beta	Equivalent isotropic displacement %1, derived from the anisotropic parameters	%1	%1
+atom_site_aniso.adp_11	Anisotropic displacement parameter %1	%1	%1
+atom_site_aniso.adp_22	Anisotropic displacement parameter %1	%1	%1
+atom_site_aniso.adp_33	Anisotropic displacement parameter %1	%1	%1
+atom_site_aniso.adp_12	Anisotropic displacement parameter %1	%1	%1
+atom_site_aniso.adp_13	Anisotropic displacement parameter %1	%1	%1
+atom_site_aniso.adp_23	Anisotropic displacement parameter %1	%1	%1
+atom_site_moment.crystalaxis_x	Magnetic moment component along a	Mx	Moment Mx
+atom_site_moment.crystalaxis_y	Magnetic moment component along b	My	Moment My
+atom_site_moment.crystalaxis_z	Magnetic moment component along c	Mz	Moment Mz
+atom_site_moment.spherical_modulus	Magnetic moment size |M|	|M|	Moment |M|
+atom_site_moment.spherical_polar	Magnetic moment polar angle θ, from the Cartesian z axis (along c*)	θ	Angle θ
+atom_site_moment.spherical_azimuthal	Magnetic moment azimuthal angle φ, about z from the Cartesian x axis (along a)	φ	Angle φ
+magnetic_form_factor.j2_coefficient	Magnetic form factor weight C₂ of the ⟨j₂⟩ term	C₂	Weight C₂
+magnetic_form_factor.j4_coefficient	Magnetic form factor weight C₄ of the ⟨j₄⟩ term	C₄	Weight C₄
+magnetic_form_factor.j6_coefficient	Magnetic form factor weight C₆ of the ⟨j₆⟩ term	C₆	Weight C₆
+instrument_profile.rise_alpha_0	Back-to-back exponential rise rate α₀ (constant term)	α₀	Rise α₀
+instrument_profile.rise_alpha_1	Back-to-back exponential rise rate α₁ (1/d term)	α₁	Rise α₁
+instrument_profile.decay_beta_0	Back-to-back exponential decay rate β₀ (constant term)	β₀	Decay β₀
+instrument_profile.decay_beta_1	Back-to-back exponential decay rate β₁ (1/d⁴ term)	β₁	Decay β₁
+instrument_profile.broad_gauss_sigma_0	Gaussian variance term σ₀² (constant term)	σ₀²	Gauss σ₀²
+instrument_profile.broad_gauss_sigma_1	Gaussian variance term σ₁² (d² term)	σ₁²	Gauss σ₁²
+instrument_profile.broad_gauss_sigma_2	Gaussian variance term σ₂² (d⁴ term)	σ₂²	Gauss σ₂²
+instrument_profile.broad_lorentz_gamma_0	Lorentzian width term γ₀ (constant term)	γ₀	Lorentz γ₀
+instrument_profile.broad_lorentz_gamma_1	Lorentzian width term γ₁ (d term)	γ₁	Lorentz γ₁
+instrument_profile.broad_lorentz_gamma_2	Lorentzian width term γ₂ (d² term)	γ₂	Lorentz γ₂
+instrument_profile.storage_kappa	Moderator storage coefficient κ (Ikeda–Carpenter)	κ	Storage κ
+instrument_profile.broad_gauss_u	Gaussian width parameter U (Caglioti, tan²θ term)	U	Gauss U
+instrument_profile.broad_gauss_v	Gaussian width parameter V (Caglioti, tan θ term)	V	Gauss V
+instrument_profile.broad_gauss_w	Gaussian width parameter W (Caglioti, constant term)	W	Gauss W
+instrument_profile.broad_lorentz_x	Lorentzian width parameter X (strain, tan θ term)	X	Lorentz X
+instrument_profile.broad_lorentz_y	Lorentzian width parameter Y (size, 1/cos θ term)	Y	Lorentz Y
+instrument_profile.broad_lorentz_z	Lorentzian width parameter Z (constant term)	Z	Lorentz Z
+instrument_profile.asym_fcj_sl	Axial-divergence asymmetry S/L: half the sample height over the diffractometer radius (Finger–Cox–Jephcoat)	S/L	Asym S/L
+instrument_profile.asym_fcj_dl	Axial-divergence asymmetry D/L: half the detector height over the diffractometer radius (Finger–Cox–Jephcoat)	D/L	Asym D/L
+instrument_profile.asym_bb_a0	Asymmetry coefficient A₀ (Bérar–Baldinozzi, 1/tan θ term)	A₀	Asym A₀
+instrument_profile.asym_bb_b0	Asymmetry coefficient B₀ (Bérar–Baldinozzi, 1/tan θ term)	B₀	Asym B₀
+instrument_profile.asym_bb_a1	Asymmetry coefficient A₁ (Bérar–Baldinozzi, 1/tan 2θ term)	A₁	Asym A₁
+instrument_profile.asym_bb_b1	Asymmetry coefficient B₁ (Bérar–Baldinozzi, 1/tan 2θ term)	B₁	Asym B₁
+instrument_profile.rise_time_epithermal_0	Epithermal rise time constant α₀ₑ (constant term)	α₀ₑ	Rise α₀ₑ
+instrument_profile.decay_time_epithermal_0	Epithermal decay time constant β₀ₑ (constant term)	β₀ₑ	Decay β₀ₑ
+instrument_profile.rise_time_epithermal_1	Epithermal rise time constant α₁ₑ (d term)	α₁ₑ	Rise α₁ₑ
+instrument_profile.decay_time_epithermal_1	Epithermal decay time constant β₁ₑ (d term)	β₁ₑ	Decay β₁ₑ
+instrument_profile.rise_time_thermal_0	Thermal rise time constant α₀ₜ (constant term)	α₀ₜ	Rise α₀ₜ
+instrument_profile.decay_time_thermal_0	Thermal decay time constant β₀ₜ (constant term)	β₀ₜ	Decay β₀ₜ
+instrument_profile.rise_time_thermal_1	Thermal rise time constant α₁ₜ (1/d term, subtracted)	α₁ₜ	Rise α₁ₜ
+instrument_profile.decay_time_thermal_1	Thermal decay time constant β₁ₜ (1/d term, subtracted)	β₁ₜ	Decay β₁ₜ
+peak_profile.mixing_eta_0	Pseudo-Voigt mixing η₀ (Lorentzian fraction at 2θ = 0)	η₀	Mixing η₀
+peak_profile.mixing_eta_1	Pseudo-Voigt mixing slope η₁, per degree 2θ	η₁	Mixing η₁
+instrument.calib_d_to_tof_offset	Time-of-flight offset: the constant term of the d-to-TOF law	TOF offset	TOF offset
+instrument.calib_d_to_tof_linear	Time-of-flight coefficient of d (d-to-TOF law)	TOF d	TOF d term
+instrument.calib_d_to_tof_quadratic	Time-of-flight coefficient of d² (d-to-TOF law)	TOF d²	TOF d² term
+instrument.calib_d_to_tof_reciprocal	Time-of-flight coefficient of 1/d (d-to-TOF law)	TOF d⁻¹	TOF d⁻¹ term
+instrument.calib_twotheta_offset	2θ offset: the zero shift of the 2θ axis	2θ offset	2θ offset
+instrument.setup_wavelength	Incident wavelength λ (with a second wavelength: first wavelength λ₁)	λ	Wavelength
+instrument.setup_wavelength@doublet	First wavelength λ₁ (X-ray doublet, e.g. Cu Kα₁)	λ₁	λ₁
+instrument.calib_sample_displacement	Sample-displacement peak shift: the coefficient of cos 2θ in the 2θ shift	Displacement	Displacement
+instrument.calib_sample_transparency	Sample-transparency peak shift: the coefficient of sin 2θ in the 2θ shift	Transparency	Transparency
+instrument.setup_polarization_coefficient	Monochromator polarization coefficient K	K	Polarization
+instrument.setup_monochromator_twotheta	Monochromator angle 2θₘ	2θₘ	Monochr. 2θ
+instrument.setup_wavelength_2	Second wavelength λ₂ (X-ray doublet, e.g. Cu Kα₂)	λ₂	λ₂
+instrument.setup_wavelength_2_to_1_ratio	Intensity ratio of the second wavelength to the first, I₂/I₁	I₂/I₁	Ratio I₂/I₁
+instrument.calib_d_to_tof_thermal_offset	Thermal-branch time-of-flight offset (crossover law)	TOFₜ offset	TOFₜ offset
+instrument.calib_d_to_tof_thermal_linear	Thermal-branch time-of-flight coefficient of d (crossover law)	TOFₜ d	TOFₜ d term
+instrument.calib_d_to_tof_thermal_reciprocal	Thermal-branch time-of-flight coefficient of 1/d, subtracted (crossover law)	TOFₜ d⁻¹	TOFₜ d⁻¹ term
+instrument.calib_crossover_position	Crossover position Tc between the epithermal and thermal branches, on the 1/d scale	Tc	Crossover Tc
+instrument.calib_crossover_width	Crossover width w of the epithermal-to-thermal switch	w	Crossover w
+absorption.abscor1	Cylinder absorption per wavelength μR/λ (μR at each reflection's wavelength)	μR/λ	Absorption μR/λ
+absorption.mu_r	Cylinder absorption μR: the linear absorption coefficient times the sample radius	μR	Absorption μR
+extinction.domain_radius	Mosaic-block (domain) radius r (Becker–Coppens)	Domain radius	Domain radius
+extinction.mosaic_spread	Mosaic spread g, the inverse width of the mosaic distribution (Becker–Coppens)	Mosaic spread	Mosaic spread
+extinction.coefficient	Larson isotropic extinction coefficient x	x	Extinct. x
+extinction.coefficient_11	Larson anisotropic extinction tensor component x₁₁ (the h² term)	x₁₁	Extinct. x₁₁
+extinction.coefficient_22	Larson anisotropic extinction tensor component x₂₂ (the k² term)	x₂₂	Extinct. x₂₂
+extinction.coefficient_33	Larson anisotropic extinction tensor component x₃₃ (the l² term)	x₃₃	Extinct. x₃₃
+extinction.coefficient_12	Larson anisotropic extinction tensor component x₁₂ (the hk term)	x₁₂	Extinct. x₁₂
+extinction.coefficient_13	Larson anisotropic extinction tensor component x₁₃ (the hl term)	x₁₃	Extinct. x₁₃
+extinction.coefficient_23	Larson anisotropic extinction tensor component x₂₃ (the kl term)	x₂₃	Extinct. x₂₃
+preferred_orientation.march_r	March–Dollase ratio r (1: no texture, below 1 platy, above 1 needles)	r	March r
+preferred_orientation.march_random_fract	Random (untextured) fraction beside the March–Dollase term	f rand	Random fraction
+microstructure_shape.length_1	Crystallite length L₁ along shape axis 1	L₁	Length L₁
+microstructure_shape.length_2	Crystallite length L₂ along shape axis 2	L₂	Length L₂
+microstructure_shape.length_3	Crystallite length L₃ along shape axis 3	L₃	Length L₃
+microstructure_shape.angle_1	Crystallite orientation angle φ₁	φ₁	Angle φ₁
+microstructure_shape.angle_2	Crystallite orientation angle φ₂	φ₂	Angle φ₂
+microstructure_shape.angle_3	Crystallite orientation angle φ₃	φ₃	Angle φ₃
+microstructure_shape.size_tau	Crystallite size-distribution parameter τ (1: all crystallites one size)	τ	Dispersion τ
+microstructure.size_mixing	Isotropic size broadening, mixing ξ (Lorentzian fraction)	Size ξ	Size ξ
+microstructure.strain_mixing	Isotropic strain broadening, mixing ξ (Lorentzian fraction)	Strain ξ	Strain ξ
+microstructure.size_gauss	Isotropic size broadening, Gaussian part	Size G	Size G
+microstructure.strain_gauss	Isotropic strain broadening, Gaussian part	Strain G	Strain G
+microstructure.size_lorentz	Isotropic size broadening, Lorentzian part	Size L	Size L
+microstructure.strain_lorentz	Isotropic strain broadening, Lorentzian part	Strain L	Strain L
+linked_structure.scale	Scale factor of the structure's pattern	Scale	Scale
+linked_structure.extinction	Sabine extinction coefficient of the structure (time-of-flight powder)	Sabine Eₓ	Sabine Eₓ
+special_reflection.broad_gauss_sigma_0	Added Gaussian variance σ₀² for one reflection orbit	Δσ₀²	ΔGauss σ₀²
+special_reflection.broad_lorentz_gamma_0	Added Lorentzian width γ₀ for one reflection orbit	Δγ₀	ΔLorentz γ₀
+special_reflection.calib_d_to_tof_offset	Added time-of-flight offset for one reflection orbit	ΔTOF offset	ΔTOF offset
+extracted_intensity.f_squared	Extracted squared structure factor F² of one reflection orbit (Pawley)	F²	F²
+background.intensity	Background intensity at one point (line segments)	Intensity	Intensity
+background.coef	Background coefficient of one order (polynomial or Chebyshev)	Coefficient	Coefficient
+peak_correction.rise_alpha_0	Correction to the instrument file's back-to-back exponential rise rate α₀ (constant term)	Δα₀	ΔRise α₀
+peak_correction.rise_alpha_1	Correction to the instrument file's back-to-back exponential rise rate α₁ (1/d term)	Δα₁	ΔRise α₁
+peak_correction.decay_beta_0	Correction to the instrument file's back-to-back exponential decay rate β₀ (constant term)	Δβ₀	ΔDecay β₀
+peak_correction.decay_beta_1	Correction to the instrument file's back-to-back exponential decay rate β₁ (1/d⁴ term)	Δβ₁	ΔDecay β₁
+peak_correction.broad_gauss_sigma_0	Correction to the instrument file's Gaussian variance term σ₀² (constant term)	Δσ₀²	ΔGauss σ₀²
+peak_correction.broad_gauss_sigma_1	Correction to the instrument file's Gaussian variance term σ₁² (d² term)	Δσ₁²	ΔGauss σ₁²
+peak_correction.broad_gauss_sigma_2	Correction to the instrument file's Gaussian variance term σ₂² (d⁴ term)	Δσ₂²	ΔGauss σ₂²
+peak_correction.broad_lorentz_gamma_0	Correction to the instrument file's Lorentzian width term γ₀ (constant term)	Δγ₀	ΔLorentz γ₀
+peak_correction.broad_lorentz_gamma_1	Correction to the instrument file's Lorentzian width term γ₁ (d term)	Δγ₁	ΔLorentz γ₁
+peak_correction.broad_lorentz_gamma_2	Correction to the instrument file's Lorentzian width term γ₂ (d² term)	Δγ₂	ΔLorentz γ₂
+peak_correction.broad_gauss_u	Correction to the instrument file's Gaussian width parameter U (Caglioti, tan²θ term)	ΔU	ΔGauss U
+peak_correction.broad_gauss_v	Correction to the instrument file's Gaussian width parameter V (Caglioti, tan θ term)	ΔV	ΔGauss V
+peak_correction.broad_gauss_w	Correction to the instrument file's Gaussian width parameter W (Caglioti, constant term)	ΔW	ΔGauss W
+peak_correction.broad_lorentz_x	Correction to the instrument file's Lorentzian width parameter X (strain, tan θ term)	ΔX	ΔLorentz X
+peak_correction.broad_lorentz_y	Correction to the instrument file's Lorentzian width parameter Y (size, 1/cos θ term)	ΔY	ΔLorentz Y
+peak_correction.rise_time_epithermal_0	Correction to the instrument file's epithermal rise time constant α₀ₑ (constant term)	Δα₀ₑ	ΔRise α₀ₑ
+peak_correction.decay_time_epithermal_0	Correction to the instrument file's epithermal decay time constant β₀ₑ (constant term)	Δβ₀ₑ	ΔDecay β₀ₑ
+peak_correction.rise_time_epithermal_1	Correction to the instrument file's epithermal rise time constant α₁ₑ (d term)	Δα₁ₑ	ΔRise α₁ₑ
+peak_correction.decay_time_epithermal_1	Correction to the instrument file's epithermal decay time constant β₁ₑ (d term)	Δβ₁ₑ	ΔDecay β₁ₑ
+peak_correction.rise_time_thermal_0	Correction to the instrument file's thermal rise time constant α₀ₜ (constant term)	Δα₀ₜ	ΔRise α₀ₜ
+peak_correction.decay_time_thermal_0	Correction to the instrument file's thermal decay time constant β₀ₜ (constant term)	Δβ₀ₜ	ΔDecay β₀ₜ
+peak_correction.rise_time_thermal_1	Correction to the instrument file's thermal rise time constant α₁ₜ (1/d term, subtracted)	Δα₁ₜ	ΔRise α₁ₜ
+peak_correction.decay_time_thermal_1	Correction to the instrument file's thermal decay time constant β₁ₜ (1/d term, subtracted)	Δβ₁ₜ	ΔDecay β₁ₜ
+instrument_correction.calib_d_to_tof_linear	Correction to the instrument file's time-of-flight coefficient of d (d-to-TOF law)	ΔTOF d	ΔTOF d term
+instrument_correction.calib_d_to_tof_quadratic	Correction to the instrument file's time-of-flight coefficient of d² (d-to-TOF law)	ΔTOF d²	ΔTOF d² term
+instrument_correction.calib_d_to_tof_thermal_offset	Correction to the instrument file's thermal-branch time-of-flight offset (crossover law)	ΔTOFₜ offset	ΔTOFₜ offset
+instrument_correction.calib_d_to_tof_thermal_linear	Correction to the instrument file's thermal-branch time-of-flight coefficient of d (crossover law)	ΔTOFₜ d	ΔTOFₜ d term
+instrument_correction.calib_d_to_tof_thermal_reciprocal	Correction to the instrument file's thermal-branch time-of-flight coefficient of 1/d, subtracted (crossover law)	ΔTOFₜ d⁻¹	ΔTOFₜ d⁻¹ term
+instrument_correction.calib_crossover_position	Correction to the instrument file's crossover position Tc between the epithermal and thermal branches, on the 1/d scale	ΔTc	ΔCrossover Tc
+instrument_correction.calib_crossover_width	Correction to the instrument file's crossover width w of the epithermal-to-thermal switch	Δw	ΔCrossover w
+iso_magneticmode.value	Magnetic mode amplitude	Amplitude	Amplitude
+iso_displacivemode.value	Displacive mode amplitude	Amplitude	Amplitude
+iso_occupancymode.value	Occupancy mode amplitude	Amplitude	Amplitude
+iso_strainmode.value	Strain mode amplitude	Amplitude	Amplitude
+microstructure_size_coefficient.value	Size-model coefficient %1	Size %1	Size %1
+microstructure_strain_coefficient.value	Strain-model coefficient %1	Strain %1	Strain %1

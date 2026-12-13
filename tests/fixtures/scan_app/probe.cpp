@@ -905,6 +905,8 @@ int main(int argc, char** argv) {
             answer = scan_terminal_transfer(path, std::string_view(argv[3]) == "fault");
         else if (command == "scan-save-after-staging")
             answer = scan_save_after_staging(path, argv[3]);
+        else if (command == "scan-result-publication" && argc == 4)
+            answer = scan_result_publication(path, argv[3]);
         else if (command == "scan-same-value-reedit")
             answer = scan_same_value_reedit(path);
         else if (command == "row-generation")

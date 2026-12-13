@@ -1,0 +1,5 @@
+{
+  "program": "FullProf",
+  "model_compatible": false,
+  "reason": "FullProf 8.50 evaluates the cylinder absorption of every pattern at the last pattern's angle, where edi uses each bank's own angle, so its calculated curves are not the same model on three of the four banks; the fit is compared on FullProf's magnetic mode amplitudes instead (the case's PROVENANCE.md)."
+}

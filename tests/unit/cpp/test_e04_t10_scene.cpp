@@ -227,7 +227,7 @@ TEST_CASE("E04-T10 gate 1 every CLI scene equals independently loaded crysta geo
     const auto published = e04_t10::elements();
     for (const auto& path : paths) {
         INFO(path);
-        auto reference = crysta::load_project(path);
+        auto reference = crysta::load_project(e04_t9::reference_project(path));
         auto live = edi::load_project(path);
         REQUIRE_MESSAGE(live.structures.size() == reference.structures.size(),
                         " gate 1 every loaded structure has a reference");

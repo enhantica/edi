@@ -24,16 +24,17 @@ AppDialog {
     property StructureViewModel structure: null
     // A k to start from (the k-vector popup's choice), else the first preset.
     property string initialK: ""
+    // The stored or ranked propagation vectors in their original order.
+    property var initialMembers: []
     // After Add the first new structure becomes the Structure page's current one, from either origin; the page shown
     // stays as it is (owner, 2026-11-27).
     property bool selectAfterAdd: true
     // Opened from Find k: the snapshot the chosen k was found for; Add refuses once it is no longer
     // current. Empty from the Structure page.
     property real kSnapshotId: 0
-    // The ranked row of that search the analysis was opened for, and the k it set; a k typed or picked here instead
-    // is a choice of the user's own, which leaves the Find k search.
+    // Editing the ranked row's propagation vectors leaves the Find k snapshot.
     property int kRow: -1
-    property string openedK: ""
+    property var openedMembers: []
     // The graph search this popup made; it settles on that request's answer only, and Add names the graph shown.
     property int graphRequest: 0
     signal added(int count)
@@ -44,17 +45,54 @@ AppDialog {
     property var selected: []
     property int hovered: -1
     property string refusal: ""
-    property bool busy: false
+    property bool finding: false
+    property int addRequest: 0
+    property string addProgress: ""
+    readonly property bool busy: finding || (findingIrreps && symmetryModes) || addRequest > 0
+    // What Add describes each new structure by (ADR-0078): the moments its group allows at each site, or symmetry modes.
+    // Only symmetry modes need the irreps, so they are found when first chosen. With Moments the isotropy filter, chosen
+    // order only and the primary irrep are hidden and have no effect.
+    property bool symmetryModes: false
+    property bool findingIrreps: false
+    readonly property string irrepRefusal: found ? (found.isotropyRefusal ?? "") : ""
+    function chooseParameters(modes) {
+        if (modes && irrepRefusal !== "")
+            return;
+        symmetryModes = modes;
+        selected = selected.filter(i => selectable(i));
+        if (modes && found !== null && !found.irrepsFound && !findingIrreps)
+            findingIrreps = project.findMagneticIrreps(found.graphId);
+    }
+    // Without irreps there are no symmetry modes to choose: back to Moments, with the reason.
+    function leaveRefusedModes() {
+        if (!symmetryModes || irrepRefusal === "")
+            return;
+        symmetryModes = false;
+        refusal = qsTr("Symmetry modes are not available here: %1").arg(irrepRefusal);
+    }
     // The toolbar's choices (owner, 2026-11-28, header design B): the magnetic sites by id, the levels, the net moment
     // (0 any, 1 ferromagnetic, 2 zero), the starting moments and the view.
     property var chosenSites: []
     property bool maximalOnly: true
     property int netMoment: 0
     property bool startMoments: true
+    // start: chosen order only (ADR-0143): each added class with a primary order parameter is restricted to it, its
+    // moments started inside it; a class without one gets full order.
+    property bool chosenOrderOnly: false
+    // A card's order-parameter alternatives, as its isotropy lists them; each picked card's primary: picks its own.
+    function alternativesOf(i) {
+        return isotropyOf(nodes[i]).map(t => t.replace(" · inactive", ""));
+    }
+    readonly property bool anyPrimary: selected.some(i => alternativesOf(i).length > 0)
+    // The picked cards with a choice to make, and each card's choice by its node (the first until changed).
+    readonly property var primaryCards: symmetryModes ? selected.filter(i => alternativesOf(i).length > 1) : []
+    property var primaryChoiceOf: ({})
+    onFoundChanged: {
+        primaryChoiceOf = ({});
+        leaveRefusedModes();
+    }
     property bool listMode: false
-    // The lines (owner, 2026-11-29 decision on the offline irreps): the covering edges of a group's lineage, or one
-    // line from the parent grey card to each group that is the isotropy subgroup of a single irrep on the arm ±k.
-    // The toolbar's isotropy filter (the owner, 2026-11-30): Only shows the isotropy subgroups of one irrep alone.
+    // The isotropy filter keeps groups with an order parameter on the current selection.
     property bool isotropyOnly: false
 
     readonly property var nodes: found ? found.nodes : []
@@ -64,20 +102,8 @@ AppDialog {
     // As tall as its content, up to the height that keeps the navigation bar and the status bar clear, centred as the
     // app's other dialogs are.
     readonly property real maximumHeight: parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : AppSizes.unit * 57
-    // As wide as the card grid with the dialog's padding on both sides, so the space right of the last column equals
-    // the space left of the first (owner, 2026-11-28 addendum): as many columns as fit in 90 % of the window, and no
-    // more than the widest level holds. The toolbar and the footer take that width.
-    readonly property real widest: (parent ? parent.width * 0.9 : AppSizes.unit * 71) - leftPadding - rightPadding
-    readonly property int levelWidest: Math.max(1, ...graphView.levels.map(level => level.length))
-    // The scroll bar's room beyond what the graph takes from the right padding.
-    readonly property real barExtra: Math.max(0, graphView.scrollBarReserve - graphView.scrollRoom)
-    readonly property int columns: Math.max(1, Math.min(levelWidest, Math.floor((widest - barExtra + graphView.gap) / (graphView.nodeWidth + graphView.gap))))
-    // Never narrower than the toolbar's one row or the footer's two button rows side by side, so neither
-    // overlaps nor wraps while the window has room; at most the window less a margin, where the toolbar then wraps.
-    // The graph's columns fit in what is left.
-    readonly property real footerWidth: selectionActions.implicitWidth + actions.implicitWidth + EaStyle.Sizes.fontPixelSize * 2
-    readonly property real gridWidth: columns * graphView.nodeWidth + (columns - 1) * graphView.gap
-    width: Math.round(Math.min(Math.max(gridWidth + barExtra, footerWidth, toolbar.rowWidth) + leftPadding + rightPadding, parent ? parent.width - 2 * EaStyle.Sizes.fontPixelSize : AppSizes.unit * 71))
+    // Keep the input controls anchored when adding a vector changes the number of cards.
+    width: Math.round(parent ? parent.width * 0.9 : AppSizes.unit * 71)
     contentHeight: content.implicitHeight
     height: Math.round(Math.min(maximumHeight, implicitHeight))
     // Measure the list's room from fixed content. The list's fitted height helps size the dialog itself.
@@ -92,12 +118,56 @@ AppDialog {
         return Math.max(groupViews.Layout.minimumHeight, room);
     }
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
-    onClosed: destroy()
+    onClosed: {
+        cancelAdd();
+        destroy();
+    }
+
+    function cancelAdd() {
+        if (project !== null && addRequest > 0)
+            project.cancelMagneticAdd(addRequest);
+        addRequest = 0;
+    }
+
+    Timer {
+        interval: 125
+        repeat: true
+        running: popup.addRequest > 0
+        onTriggered: popup.addProgress = popup.project.magneticAddProgress(popup.addRequest)
+    }
 
     // The chosen k's place in the list (a preset, or presets.length for Other): the one owner of the choice, which the
     // box shows, the fields follow and every search reads.
     property int kIndex: 0
-    readonly property string k: kIndex >= 0 && kIndex < presets.length ? presets[kIndex].k : [0, 1, 2].map(i => kFields.itemAt(i) ? (kFields.itemAt(i) as EaElements.TextField).text : "0").join(",")
+    property var customKComponents: ["0", "0", "0"]
+    property bool customKCommitted: false
+    // The propagation vectors after the first, in toolbar order.
+    property var extraArms: []
+    property int extraEditIndex: -1
+    property string extraEditText: ""
+    readonly property int primaryArmCount: 1 + extraArms.filter(arm => isPrimaryArm(arm)).length
+    // What a search reads: k, then the further arms.
+    readonly property var members: [k].concat(extraArms)
+    // The arms of the first vector's star, with the selected vector first.
+    readonly property var starArms: project !== null && structureIndex >= 0 ? project.magneticArms(structureIndex, k) : []
+    readonly property string k: kIndex >= 0 && kIndex < presets.length ? presets[kIndex].k : customKComponents.join(",")
+
+    function vectorLabel(arm, equivalentArms) {
+        const key = vectorKey(arm);
+        const star = equivalentArms.map(vectorKey);
+        const preset = presets.find(p => vectorKey(p.k) === key) ?? presets.find(p => star.includes(vectorKey(p.k)));
+        const coordinates = `(${arm.split(",").join(", ")})`;
+        return preset?.label ? `${preset.label} ${coordinates}` : coordinates;
+    }
+    function vectorField(index, label) {
+        if (members.length === 1)
+            return qsTr("k: %1").arg(label);
+        return qsTr("k%1: %2").arg(index + 1).arg(label);
+    }
+    readonly property string cellLabel: {
+        const cell = found?.cell ?? (members.length === 1 ? (presets[kIndex]?.cell ?? "") : "");
+        return qsTr("cell: %1").arg(cell ? cell.split(";")[0].split(",").join(", ") : "—");
+    }
 
     function selectable(i) {
         const n = nodes[i];
@@ -107,16 +177,15 @@ AppDialog {
     function isotropyOf(n) {
         return found !== null && (found.isotropyRefusal ?? "") === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
     }
-    // The isotropy filter: every group, or the isotropy subgroups of one irrep on the arm ±k alone.
     function isotropyShown(n) {
-        return !isotropyOnly || isotropyOf(n).length > 0;
+        return !symmetryModes || !isotropyOnly || findingIrreps || isotropyOf(n).length > 0;
     }
-    // The filter's tooltip (the owner, 2026-11-30: the rule lives here, not in a note): what each choice keeps and
-    // why lower levels need a larger irrep, or why no irrep is shown. An empty level explains the rest.
     readonly property string isotropyToolTip: {
         const refused = found ? (found.isotropyRefusal ?? "") : "";
         if (refused !== "")
             return qsTr("The irreps were not computed: %1").arg(refused);
+        if (members.length > 1)
+            return [qsTr("Any: every magnetic group"), qsTr("Only: groups with an order parameter on the selected arms")].join("\n");
         return [qsTr("Any: every magnetic group"), qsTr("Only: isotropy subgroups of one irrep on \u00b1k"), qsTr("One-dimensional irreps give maximal groups only; lower levels need a 2D or larger irrep")].join("\n");
     }
     // The net-moment filter: ferromagnetic groups (FM on the cards), or the others.
@@ -124,7 +193,7 @@ AppDialog {
         return netMoment === 0 || (netMoment === 1) === (n.netMoment === true);
     }
     function toggle(i) {
-        if (!selectable(i))
+        if (addRequest > 0 || !selectable(i))
             return;
         const next = selected.slice();
         const at = next.indexOf(i);
@@ -136,6 +205,8 @@ AppDialog {
         selected = next;
     }
     function setMany(indices, on) {
+        if (addRequest > 0)
+            return;
         const next = selected.filter(i => indices.indexOf(i) < 0);
         if (on)
             for (const i of indices)
@@ -151,15 +222,90 @@ AppDialog {
         setMany(all, true);
     }
     function setK(text) {
+        extraArms = [];
+        customKCommitted = false;
         const preset = presets.findIndex(p => p.k === text);
         if (preset >= 0) {
             kIndex = preset;
             return;
         }
         kIndex = presets.length;
-        const parts = text.split(",");
-        for (let i = 0; i < 3; ++i)
-            (kFields.itemAt(i) as EaElements.TextField).text = parts[i];
+        customKComponents = text.split(",");
+        customKCommitted = true;
+    }
+    function vectorKey(text) {
+        const parts = text.replace(/\s/g, "").split(",");
+        if (parts.find(part => part !== "0")?.startsWith("-"))
+            return parts.map(part => part.startsWith("-") ? part.slice(1) : part === "0" ? part : "-" + part).join(",");
+        return parts.join(",");
+    }
+    function isPrimaryArm(arm) {
+        const key = vectorKey(arm);
+        return starArms.slice(1).some(candidate => vectorKey(candidate) === key);
+    }
+    function setArmCount(n) {
+        let remaining = n - 1;
+        const next = extraArms.filter(arm => {
+            if (!isPrimaryArm(arm))
+                return true;
+            if (remaining <= 0)
+                return false;
+            --remaining;
+            return true;
+        });
+        for (const arm of starArms.slice(1))
+            if (remaining > 0 && !next.some(existing => vectorKey(existing) === vectorKey(arm))) {
+                next.push(arm);
+                --remaining;
+            }
+        extraArms = next;
+        extraEditIndex = -1;
+        find();
+    }
+    function addArm() {
+        const next = starArms.slice(1).find(arm => !extraArms.some(existing => vectorKey(existing) === vectorKey(arm)));
+        const index = extraArms.length;
+        extraArms = extraArms.concat([next ?? ""]);
+        if (next === undefined)
+            editExtra(index);
+        else
+            find();
+    }
+    function removeArm(at) {
+        const next = extraArms.slice();
+        next.splice(at, 1);
+        extraArms = next;
+        extraEditIndex = -1;
+        find();
+    }
+    function setArm(at, arm) {
+        const key = vectorKey(arm);
+        if (key === vectorKey(starArms[0] ?? k) || extraArms.some((existing, i) => i !== at && vectorKey(existing) === key)) {
+            refusal = qsTr("That propagation vector is already selected.");
+            return;
+        }
+        const next = extraArms.slice();
+        next[at] = arm;
+        extraArms = next;
+        extraEditIndex = -1;
+        find();
+    }
+    function editExtra(at) {
+        extraEditText = extraArms[at];
+        extraEditIndex = at;
+        invalidateGraph();
+    }
+    function commitExtra(at, text) {
+        const arms = project.magneticArms(structureIndex, text);
+        if (arms.length === 0) {
+            refusal = qsTr("Enter three commensurate propagation-vector components separated by commas.");
+            return;
+        }
+        setArm(at, arms[0]);
+    }
+    function cleanPrimaryDuplicate() {
+        const primary = vectorKey(starArms[0] ?? k);
+        extraArms = extraArms.filter(arm => vectorKey(arm) !== primary);
     }
     // The shown graph and selection belong to the k they were found for: switching to Other, or typing a k not yet
     // committed, takes them away at once and ignores any answer still on its way. A k other than the Find k row's
@@ -171,16 +317,29 @@ AppDialog {
         found = null;
         selected = [];
         hovered = -1;
-        busy = false;
+        finding = false;
+        findingIrreps = false;
         graphRequest = -1;
+    }
+    function leaveEditedSearch() {
+        if (kSnapshotId !== 0 && (members.length !== openedMembers.length || members.some((member, i) => member !== openedMembers[i]))) {
+            kSnapshotId = 0;
+            kRow = -1;
+        }
     }
     function invalidateGraph() {
         retireRequest();
         refusal = qsTr("Enter k and press Enter to find its magnetic groups.");
-        if (kSnapshotId !== 0 && k !== openedK) {
-            kSnapshotId = 0;
-            kRow = -1;
-        }
+        leaveEditedSearch();
+    }
+    function editCustomK() {
+        customKCommitted = false;
+        invalidateGraph();
+    }
+    function setCustomKComponent(index, text) {
+        const parts = customKComponents.slice();
+        parts[index] = text;
+        customKComponents = parts;
     }
     // The project's Crystal structures, in the project's order, for the structure box: the analysis runs on one.
     readonly property var crystals: {
@@ -211,7 +370,15 @@ AppDialog {
         kSnapshotId = 0;
         kRow = -1;
         kIndex = 0;
-        openedK = k;
+        customKCommitted = false;
+        extraArms = [];
+        extraEditIndex = -1;
+        const stored = project.magneticStoredMembers(index);
+        if (stored.length > 0) {
+            setK(stored[0]);
+            extraArms = stored.slice(1);
+        }
+        openedMembers = members.slice();
         graphView.pinned = -1;
         // Every opening starts in the Graph view, where a candidate is chosen by its box.
         listMode = false;
@@ -233,23 +400,28 @@ AppDialog {
     function find() {
         retireRequest();
         refusal = "";
+        if (kIndex === presets.length && !customKCommitted) {
+            refusal = qsTr("Enter k and press Enter to find its magnetic groups.");
+            return;
+        }
+        if (extraArms.some(arm => arm === "") || extraEditIndex >= 0) {
+            refusal = qsTr("Choose a propagation vector or enter its components and press Enter.");
+            return;
+        }
         const ticked = tickedSites();
         if (ticked.length === 0) {
             refusal = qsTr("tick at least one magnetic site");
             return;
         }
-        busy = true;
-        if (kSnapshotId !== 0 && k !== openedK) {
-            kSnapshotId = 0;
-            kRow = -1;
-        }
+        finding = true;
+        leaveEditedSearch();
         // A group in which every chosen site must carry no moment is never shown (owner, 2026-11-28).
-        graphRequest = project.findMagneticGroups(structureIndex, k, ticked, false, kSnapshotId, kRow);
+        graphRequest = project.findMagneticGroups(structureIndex, members, ticked, false, kSnapshotId, kRow, symmetryModes);
     }
 
     property var pendingGraph: null
     onOpened: if (pendingGraph !== null) {
-        busy = false;
+        finding = false;
         found = pendingGraph;
         pendingGraph = null;
     }
@@ -258,9 +430,13 @@ AppDialog {
         sites = project.magneticSites(structureIndex);
         chosenSites = sites.filter(s => s.magnetic).map(s => s.id);
         Qt.callLater(() => {
-            if (popup.initialK !== "")
+            if (popup.initialMembers.length > 0) {
+                popup.setK(popup.initialMembers[0]);
+                popup.extraArms = popup.initialMembers.slice(1);
+            } else if (popup.initialK !== "") {
                 popup.setK(popup.initialK);
-            popup.openedK = popup.k;
+            }
+            popup.openedMembers = popup.members.slice();
             popup.find();
         });
     }
@@ -273,16 +449,36 @@ AppDialog {
             // Shown once the dialog has opened: cards built during its opening animation cost it frames
             // (owner, 2026-11-29: the dialog appeared with a lag).
             if (popup.opened) {
-                popup.busy = false;
+                popup.finding = false;
                 popup.found = graph;
             } else {
                 popup.pendingGraph = graph;
             }
         }
+        function onMagneticIrrepsFound(graph) {
+            if (popup.found === null || graph.graphId !== popup.found.graphId)
+                return;
+            popup.findingIrreps = false;
+            popup.found = graph;
+            popup.selected = popup.selected.filter(i => popup.selectable(i));
+        }
         function onMagneticGroupsRefused(message, request) {
             if (request !== popup.graphRequest)
                 return;
-            popup.busy = false;
+            popup.finding = false;
+            popup.refusal = message;
+        }
+        function onMagneticCandidatesAdded(request, count) {
+            if (request !== popup.addRequest)
+                return;
+            popup.addRequest = 0;
+            popup.added(count);
+            popup.close();
+        }
+        function onMagneticCandidatesRefused(request, message) {
+            if (request !== popup.addRequest)
+                return;
+            popup.addRequest = 0;
             popup.refusal = message;
         }
     }
@@ -294,265 +490,412 @@ AppDialog {
         anchors.fill: parent
         spacing: AppSizes.groupContentSpacing
 
-        // One toolbar row of the charts' own boxes and buttons (owner, 2026-11-28, header design B), in groups the
-        // charts' group gap apart: what is analysed (k with its magnetic cell, the sites), which groups are shown
-        // (levels, net moment), what Add creates (the starting moments), and how the groups are shown (Graph, List).
-        // It wraps onto a further line where the dialog is narrower than the row, so every control stays in its
-        // place in the order and on screen, whatever the window, the labels or the number of sites.
-        // The toolbar in an item of its height, so its width follows the dialog directly.
+        // The input line groups structure and sites, the cell, and the propagation-vector controls.
+        // The view line groups the filters, starting moments and graph/list controls.
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: toolbar.height
-            implicitHeight: toolbar.height
-            Flow {
-                id: toolbar
+            Layout.preferredHeight: toolbarRows.height
+            implicitHeight: toolbarRows.height
+            Column {
+                id: toolbarRows
                 objectName: "magnetic.toolbar"
-                // The dialog's content width, bound here rather than given by the layout's next pass, so a narrower
-                // dialog places the controls again at once and none is left where the wider row put it.
                 width: popup.availableWidth
                 spacing: AppSizes.toolbarSpacing
-                // Placed again at once when the dialog's width or a control's width changes (a box capped by the dialog
-                // narrows with it), not at the next frame, so no control is ever left where a wider row put it.
-                readonly property real shownWidths: {
-                    let total = 0;
-                    for (const child of children)
-                        if (child.visible)
-                            total += child.width;
-                    return total;
-                }
-                onWidthChanged: forceLayout()
-                onShownWidthsChanged: forceLayout()
-                // The charts' gap between groups (ToolbarLines.groupSpacing), less the spacing around the gap item, on
-                // whole pixels.
-                readonly property real groupGap: Math.round(EaStyle.Sizes.fontPixelSize * 0.5 + 2 * AppSizes.toolbarSpacing - 2 * spacing)
-                // Its width on one line: every shown control and gap with the spacing between them.
-                readonly property real rowWidth: {
-                    let total = 0;
-                    let count = 0;
-                    for (const child of children) {
-                        if (!child.visible)
-                            continue;
-                        // A box capped by this toolbar's width counts its natural width, so the cap cannot feed back.
-                        total += child.naturalWidth !== undefined ? child.naturalWidth : child.width;
-                        ++count;
-                    }
-                    return Math.ceil(total + Math.max(0, count - 1) * spacing);
-                }
-
-                readonly property var kEntries: popup.presets.map(p => {
-                    const k = p.k.split(",").join(", ");
-                    const named = p.label === "" ? `(${k})` : `${p.label} (${k})`;
-                    return p.cell === undefined || p.cell === "" ? named : `${named} · ${p.cell.split(",").join(", ")}`;
-                }).concat([qsTr("Other…")])
-                // Other, closed: the k typed and, once found, its magnetic cell, as a preset shows its own.
-                readonly property string otherShown: popup.found !== null && popup.kIndex === popup.presets.length ? `(${popup.k.split(",").join(", ")}) · ${popup.found.cell.replace(";0,0,0", "").split(",").join(", ")}` : qsTr("Other…")
-
-                // Every box of this toolbar is a BoundedToolbarComboBox given at most the dialog's content width, the
-                // toolbar's own, so none is ever wider than the toolbar; a longer label (a typed k) is cut in the middle and the tooltip gives it
-                // whole; the typed k itself is kept exactly.
-                // The structure analysed: the project's Crystal structures as the structures table shows them, the number,
-                // the icon in the structure's colour and the name, here with the space group (owner, 2026-11-29).
-                BoundedToolbarComboBox {
-                    id: structureChoice
-                    objectName: "magnetic.structure"
-                    enabled: !popup.busy
-                    allocatedWidth: popup.availableWidth
-                    baseToolTip: qsTr("The Crystal structure analysed")
-                    function line(c) {
-                        return `${c.name} · ${c.group}`;
-                    }
-                    model: popup.crystals.map(c => line(c))
-                    closedTexts: popup.crystals.map(c => qsTr("structure: %1").arg(line(c)))
-                    fitShown: true
-                    shownIndex: popup.crystals.findIndex(c => c.index === popup.structureIndex)
-                    // Each entry: the number, the icon in the structure's colour, then the name and space group, which
-                    // alone is cut in the middle when the list is at its width, and then shows whole on hover.
-                    readonly property real entryGap: Math.round(EaStyle.Sizes.fontPixelSize * 0.5)
-                    widestEntryRoom: Math.max(0, ...popup.crystals.map(c => structureNumbers.advanceWidth(String(c.index + 1)) + entryGap + structureIcons.advanceWidth(structureIconStyle.glyph) + entryGap + structureNumbers.advanceWidth(line(c))))
-                    FontMetrics {
-                        id: structureNumbers
-                        font: structureChoice.font
-                    }
-                    // Measure and draw each entry's icon with the same font.
-                    QtObject {
-                        id: structureIconStyle
-                        readonly property var icon: EaStyle.Fonts.icon("ed:structure")
-                        readonly property font font: ApplicationInfo.bundledFont(icon.family, EaStyle.Sizes.smallIconPixelSize, icon.style, icon.style === "Solid" ? Font.Black : Font.Normal)
-                        readonly property string glyph: structureIconStyle.icon.text
-                    }
-                    FontMetrics {
-                        id: structureIcons
-                        font: structureIconStyle.font
-                    }
-                    delegate: EaElements.MenuItem {
-                        id: structureEntry
-                        required property int index
-                        readonly property var crystal: popup.crystals[index]
-                        width: parent !== null ? parent.width : 0
-                        height: EaStyle.Sizes.comboBoxHeight
-                        font.family: structureChoice.font.family
-                        highlighted: structureChoice.highlightedIndex === index
-                        hoverEnabled: structureChoice.hoverEnabled
-                        contentItem: Item {
-                            implicitHeight: structureName.implicitHeight
-                            Text {
-                                id: structureNumber
-                                anchors.verticalCenter: parent.verticalCenter
-                                font: structureEntry.font
-                                color: EaStyle.Colors.themeForegroundMinor
-                                text: structureEntry.crystal === undefined ? "" : structureEntry.crystal.index + 1
-                            }
-                            Text {
-                                id: structureIcon
-                                x: structureNumber.width + structureChoice.entryGap
-                                anchors.verticalCenter: parent.verticalCenter
-                                font: structureIconStyle.font
-                                color: structureEntry.crystal === undefined ? "transparent" : AppColors.structure(structureEntry.crystal.index)
-                                text: structureIconStyle.glyph
-                            }
-                            EaElements.Label {
-                                id: structureName
-                                x: structureIcon.x + structureIcon.width + structureChoice.entryGap
-                                width: Math.max(0, parent.width - x)
-                                anchors.verticalCenter: parent.verticalCenter
-                                font: structureEntry.font
-                                textFormat: Text.PlainText
-                                elide: Text.ElideMiddle
-                                text: structureEntry.crystal === undefined ? "" : structureChoice.line(structureEntry.crystal)
-                            }
-                        }
-                        ToolTip.text: structureName.text
-                        ToolTip.visible: hovered && structureName.truncated
-                    }
-                    onActivated: index => popup.chooseStructure(popup.crystals[index].index)
-                }
-                BoundedToolbarComboBox {
-                    id: kChoice
-                    objectName: "magnetic.k"
-                    enabled: !popup.busy
-                    allocatedWidth: popup.availableWidth
-                    baseToolTip: qsTr("Propagation vector k and its magnetic cell")
-                    model: toolbar.kEntries
-                    closedTexts: toolbar.kEntries.map((e, i) => qsTr("k: %1").arg(i === popup.presets.length ? toolbar.otherShown : e))
-                    fitShown: true
-                    shownIndex: popup.kIndex
-                    onActivated: index => {
-                        popup.kIndex = index;
-                        if (index < popup.presets.length)
-                            popup.find();
-                        else
-                            popup.invalidateGraph();
-                    }
-                }
-                // Other k: its three components, kept together as one item of the row.
-                Row {
-                    objectName: "magnetic.kFields"
-                    visible: popup.kIndex === popup.presets.length
+                Flow {
+                    id: toolbar
+                    objectName: "magnetic.inputRow"
+                    // The dialog's content width, bound here rather than given by the layout's next pass, so a narrower
+                    // dialog places the controls again at once and none is left where the wider row put it.
+                    width: popup.availableWidth
                     spacing: AppSizes.toolbarSpacing
-                    Repeater {
-                        id: kFields
-                        model: 3
-                        delegate: EaElements.TextField {
+                    // Placed again at once when the dialog's width or a control's width changes (a box capped by the dialog
+                    // narrows with it), not at the next frame, so no control is ever left where a wider row put it.
+                    readonly property real shownWidths: {
+                        let total = 0;
+                        for (const child of children)
+                            if (child.visible)
+                                total += child.width;
+                        return total;
+                    }
+                    onWidthChanged: forceLayout()
+                    onShownWidthsChanged: forceLayout()
+                    // The charts' gap between groups (ToolbarLines.groupSpacing), less the spacing around the gap item, on
+                    // whole pixels.
+                    readonly property real groupGap: Math.round(EaStyle.Sizes.fontPixelSize * 0.5 + 2 * AppSizes.toolbarSpacing - 2 * spacing)
+                    readonly property var kEntries: popup.presets.map(p => popup.vectorLabel(p.k, [])).concat([qsTr("Other…")])
+                    readonly property string otherShown: popup.customKCommitted ? popup.vectorLabel(popup.k, popup.starArms) : qsTr("Other…")
+
+                    // Every box of this toolbar is a BoundedToolbarComboBox given at most the dialog's content width, the
+                    // toolbar's own, so none is ever wider than the toolbar; a longer label (a typed k) is cut in the middle and the tooltip gives it
+                    // whole; the typed k itself is kept exactly.
+                    // The structure analysed: the project's Crystal structures as the structures table shows them, the number,
+                    // the icon in the structure's colour and the name, here with the space group (owner, 2026-11-29).
+                    BoundedToolbarComboBox {
+                        id: structureChoice
+                        objectName: "magnetic.structure"
+                        enabled: !popup.busy
+                        allocatedWidth: popup.availableWidth
+                        baseToolTip: qsTr("The Crystal structure analysed")
+                        function line(c) {
+                            return `${c.name} · ${c.group}`;
+                        }
+                        model: popup.crystals.map(c => line(c))
+                        closedTexts: popup.crystals.map(c => qsTr("structure: %1").arg(line(c)))
+                        fitShown: true
+                        shownIndex: popup.crystals.findIndex(c => c.index === popup.structureIndex)
+                        // Each entry: the number, the icon in the structure's colour, then the name and space group, which
+                        // alone is cut in the middle when the list is at its width, and then shows whole on hover.
+                        readonly property real entryGap: Math.round(EaStyle.Sizes.fontPixelSize * 0.5)
+                        widestEntryRoom: Math.max(0, ...popup.crystals.map(c => structureNumbers.advanceWidth(String(c.index + 1)) + entryGap + structureIcons.advanceWidth(structureIconStyle.glyph) + entryGap + structureNumbers.advanceWidth(line(c))))
+                        FontMetrics {
+                            id: structureNumbers
+                            font: structureChoice.font
+                        }
+                        // Measure and draw each entry's icon with the same font.
+                        QtObject {
+                            id: structureIconStyle
+                            readonly property string name: "ed:structure"
+                            readonly property var icon: EaStyle.Fonts.icon(name)
+                            readonly property font font: ApplicationInfo.bundledFont(structureIconStyle.icon.family, EaStyle.Sizes.smallIconPixelSize, structureIconStyle.icon.style, structureIconStyle.icon.style === "Solid" ? Font.Black : Font.Normal)
+                            readonly property string glyph: structureIconStyle.icon.text
+                        }
+                        FontMetrics {
+                            id: structureIcons
+                            font: structureIconStyle.font
+                        }
+                        delegate: EaElements.MenuItem {
+                            id: structureEntry
+                            fontIcon: structureIconStyle.name
                             required property int index
-                            enabled: !popup.busy
-                            width: Math.round(EaStyle.Sizes.fontPixelSize * 4)
-                            height: AppSizes.toolbarControlSize
-                            placeholderText: ["k₁", "k₂", "k₃"][index]
-                            text: "0"
-                            onTextEdited: popup.invalidateGraph()
-                            onEditingFinished: popup.find()
+                            readonly property var crystal: popup.crystals[index]
+                            width: parent !== null ? parent.width : 0
+                            height: EaStyle.Sizes.comboBoxHeight
+                            font.family: structureChoice.font.family
+                            highlighted: structureChoice.highlightedIndex === index
+                            hoverEnabled: structureChoice.hoverEnabled
+                            contentItem: Item {
+                                implicitHeight: structureName.implicitHeight
+                                Text {
+                                    id: structureNumber
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    font: structureEntry.font
+                                    color: EaStyle.Colors.themeForegroundMinor
+                                    text: structureEntry.crystal === undefined ? "" : structureEntry.crystal.index + 1
+                                }
+                                Text {
+                                    id: structureIcon
+                                    x: structureNumber.width + structureChoice.entryGap
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    font: structureIconStyle.font
+                                    color: structureEntry.crystal === undefined ? "transparent" : AppColors.structure(structureEntry.crystal.index)
+                                    text: structureIconStyle.glyph
+                                }
+                                EaElements.Label {
+                                    id: structureName
+                                    x: structureIcon.x + structureIcon.width + structureChoice.entryGap
+                                    width: Math.max(0, parent.width - x)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    font: structureEntry.font
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideMiddle
+                                    text: structureEntry.crystal === undefined ? "" : structureChoice.line(structureEntry.crystal)
+                                }
+                            }
+                            elidedToolTipText: structureName.truncated ? structureName.text : ""
+                        }
+                        onActivated: index => popup.chooseStructure(popup.crystals[index].index)
+                    }
+                    MagneticSitesBox {
+                        objectName: "magnetic.sites"
+                        allocatedWidth: popup.availableWidth
+                        enabled: !popup.busy
+                        structure: popup.structure
+                        sites: popup.sites
+                        chosen: popup.chosenSites
+                        onToggled: (id, on) => popup.setSite(id, on)
+                    }
+                    Item {
+                        width: toolbar.groupGap
+                        height: 1
+                    }
+                    EaElements.TextField {
+                        id: cellField
+                        objectName: "magnetic.cell"
+                        width: Math.min(popup.availableWidth, Math.ceil(cellMetrics.advanceWidth(text) + leftPadding + rightPadding))
+                        height: AppSizes.toolbarControlSize
+                        readOnly: true
+                        activeFocusOnTab: false
+                        color: EaStyle.Colors.themeForeground
+                        text: popup.cellLabel
+                        FontMetrics {
+                            id: cellMetrics
+                            font: cellField.font
                         }
                     }
-                }
-                MagneticSitesBox {
-                    objectName: "magnetic.sites"
-                    allocatedWidth: popup.availableWidth
-                    enabled: !popup.busy
-                    structure: popup.structure
-                    sites: popup.sites
-                    chosen: popup.chosenSites
-                    onToggled: (id, on) => popup.setSite(id, on)
-                }
-                Item {
-                    width: toolbar.groupGap
-                    height: 1
-                }
-                BoundedToolbarComboBox {
-                    // Levels, net moment and start filter or set up what a search shows, so they stay open while it runs:
-                    // a click on one ends a k edit, which starts the search, and must still open it.
-                    objectName: "magnetic.levels"
-                    allocatedWidth: popup.availableWidth
-                    baseToolTip: qsTr("Which levels of groups are shown")
-                    model: [qsTr("All"), qsTr("Maximal only")]
-                    closedTexts: [qsTr("levels: All"), qsTr("levels: Maximal only")]
-                    fitShown: true
-                    shownIndex: popup.maximalOnly ? 1 : 0
-                    onActivated: index => {
-                        popup.maximalOnly = index === 1;
-                        popup.selected = popup.selected.filter(i => popup.selectable(i));
+                    Item {
+                        width: toolbar.groupGap
+                        height: 1
+                    }
+                    BoundedToolbarComboBox {
+                        id: armsChoice
+                        objectName: "magnetic.arms"
+                        visible: popup.starArms.length > 1
+                        enabled: !popup.busy
+                        allocatedWidth: popup.availableWidth
+                        baseToolTip: qsTr("How many arms of k's star are searched together; all is the whole star")
+                        readonly property var counts: popup.starArms.map((a, i) => i + 1 === popup.starArms.length ? qsTr("all") : String(i + 1))
+                        model: counts
+                        closedTexts: counts.map(c => qsTr("arms: %1").arg(c))
+                        fitShown: true
+                        shownIndex: popup.primaryArmCount - 1
+                        onActivated: index => popup.setArmCount(index + 1)
+                    }
+                    // The first chip: k, a preset or Other with its three fields. It has no ✕: a search needs one k.
+                    BoundedToolbarComboBox {
+                        id: kChoice
+                        objectName: "magnetic.k"
+                        enabled: !popup.busy
+                        allocatedWidth: popup.availableWidth
+                        baseToolTip: qsTr("First propagation vector")
+                        model: toolbar.kEntries
+                        closedTexts: toolbar.kEntries.map((e, i) => popup.vectorField(0, i === popup.presets.length ? toolbar.otherShown : e))
+                        fitShown: true
+                        shownIndex: popup.kIndex
+                        onActivated: index => {
+                            popup.kIndex = index;
+                            if (index < popup.presets.length) {
+                                popup.cleanPrimaryDuplicate();
+                                popup.find();
+                            } else {
+                                popup.editCustomK();
+                            }
+                        }
+                    }
+                    // Other k: its three components, kept together as one item of the row.
+                    Row {
+                        objectName: "magnetic.kFields"
+                        visible: popup.kIndex === popup.presets.length
+                        spacing: AppSizes.toolbarSpacing
+                        Repeater {
+                            model: 3
+                            delegate: EaElements.TextField {
+                                required property int index
+                                enabled: !popup.busy
+                                width: Math.round(EaStyle.Sizes.fontPixelSize * 4)
+                                height: AppSizes.toolbarControlSize
+                                placeholderText: ["k₁", "k₂", "k₃"][index]
+                                text: popup.customKComponents[index]
+                                onTextEdited: {
+                                    popup.setCustomKComponent(index, text);
+                                    popup.editCustomK();
+                                }
+                                onAccepted: {
+                                    popup.setCustomKComponent(index, text);
+                                    popup.customKCommitted = true;
+                                    popup.cleanPrimaryDuplicate();
+                                    popup.find();
+                                }
+                            }
+                        }
+                    }
+                    Repeater {
+                        model: popup.extraArms
+                        delegate: Row {
+                            id: chip
+                            required property int index
+                            required property string modelData
+                            spacing: AppSizes.toolbarSpacing
+                            readonly property var ownArms: modelData === "" ? [] : popup.project.magneticArms(popup.structureIndex, modelData)
+                            readonly property var choices: {
+                                const vectors = modelData === "" ? [] : [modelData];
+                                for (const arm of ownArms.concat(popup.presets.map(preset => preset.k)))
+                                    if (!vectors.some(v => popup.vectorKey(v) === popup.vectorKey(arm)))
+                                        vectors.push(arm);
+                                return vectors;
+                            }
+                            BoundedToolbarComboBox {
+                                objectName: `magnetic.kChip.${chip.index + 1}`
+                                enabled: !popup.busy
+                                allocatedWidth: popup.availableWidth
+                                baseToolTip: qsTr("Choose a preset, an arm, or enter a propagation vector")
+                                model: chip.choices.map(arm => popup.vectorLabel(arm, chip.ownArms)).concat([qsTr("Other…"), qsTr("Remove k%1").arg(chip.index + 2)])
+                                closedTexts: model.map(label => popup.vectorField(chip.index + 1, label))
+                                fitShown: true
+                                shownIndex: chip.modelData === "" || popup.extraEditIndex === chip.index ? chip.choices.length : 0
+                                onActivated: choice => {
+                                    if (choice === chip.choices.length)
+                                        popup.editExtra(chip.index);
+                                    else if (choice > chip.choices.length)
+                                        popup.removeArm(chip.index);
+                                    else
+                                        popup.setArm(chip.index, chip.choices[choice]);
+                                }
+                            }
+                            EaElements.TextField {
+                                objectName: `magnetic.kChipText.${chip.index + 1}`
+                                visible: popup.extraEditIndex === chip.index
+                                enabled: !popup.busy
+                                width: Math.round(EaStyle.Sizes.fontPixelSize * 12)
+                                height: AppSizes.toolbarControlSize
+                                placeholderText: qsTr("e.g. 1/2, 0, 0")
+                                text: visible ? popup.extraEditText : ""
+                                onVisibleChanged: if (visible)
+                                    forceActiveFocus()
+                                onAccepted: popup.commitExtra(chip.index, text)
+                            }
+                        }
+                    }
+                    ChartToolButton {
+                        objectName: "magnetic.removeK"
+                        enabled: !popup.busy && popup.extraArms.length > 0
+                        fontIcon: "ed:fit-skipped-or-superseded"
+                        toolTip: qsTr("Remove the last propagation vector")
+                        onClicked: popup.removeArm(popup.extraArms.length - 1)
+                    }
+                    ChartToolButton {
+                        objectName: "magnetic.addK"
+                        enabled: !popup.busy && popup.extraEditIndex < 0 && !popup.extraArms.some(arm => arm === "")
+                        fontIcon: "ed:add-an-item"
+                        toolTip: qsTr("Add a propagation vector")
+                        onClicked: popup.addArm()
                     }
                 }
-                BoundedToolbarComboBox {
-                    objectName: "magnetic.netMoment"
-                    allocatedWidth: popup.availableWidth
-                    baseToolTip: qsTr("Groups by their net moment: ferromagnetic (FM on the cards) or zero")
-                    model: [qsTr("Any"), qsTr("Ferromagnetic"), qsTr("Zero")]
-                    closedTexts: [qsTr("net moment: Any"), qsTr("net moment: Ferromagnetic"), qsTr("net moment: Zero")]
-                    fitShown: true
-                    shownIndex: popup.netMoment
-                    onActivated: index => {
-                        popup.netMoment = index;
-                        popup.selected = popup.selected.filter(i => popup.selectable(i));
+                Flow {
+                    id: viewRow
+                    objectName: "magnetic.viewRow"
+                    width: popup.availableWidth
+                    spacing: AppSizes.toolbarSpacing
+                    readonly property real shownWidths: {
+                        let total = 0;
+                        for (const child of children)
+                            if (child.visible)
+                                total += child.width;
+                        return total;
                     }
-                }
-                BoundedToolbarComboBox {
-                    objectName: "magnetic.isotropy"
-                    allocatedWidth: popup.availableWidth
-                    baseToolTip: popup.isotropyToolTip
-                    // The shown choice, then the rule in three short lines (the owner, 2026-12-03, edi-feedback #155).
-                    toolTip: displayText + "\n" + baseToolTip
-                    model: [qsTr("Any"), qsTr("Only")]
-                    closedTexts: [qsTr("isotropy: Any"), qsTr("isotropy: Only")]
-                    fitShown: true
-                    enabled: !popup.found || (popup.found.isotropyRefusal ?? "") === ""
-                    shownIndex: popup.isotropyOnly ? 1 : 0
-                    onActivated: index => {
-                        popup.isotropyOnly = index === 1;
-                        popup.selected = popup.selected.filter(i => popup.selectable(i));
+                    onWidthChanged: forceLayout()
+                    onShownWidthsChanged: forceLayout()
+                    // What Add creates, a group of its own (owner, 2026-11-28). It comes first, as it alone changes which
+                    // selectors follow it, so nothing left of it moves (the owner, 2026-12-10).
+                    BoundedToolbarComboBox {
+                        objectName: "magnetic.parameters"
+                        enabled: popup.addRequest === 0
+                        allocatedWidth: popup.availableWidth
+                        baseToolTip: popup.irrepRefusal !== "" ? qsTr("Symmetry modes are not available here: %1").arg(popup.irrepRefusal) : qsTr("What describes each new structure: the moments its group allows at each site, or the amplitudes of symmetry modes")
+                        toolTip: displayText + "\n" + baseToolTip
+                        model: [qsTr("Moments"), qsTr("Symmetry modes")]
+                        closedTexts: [qsTr("parameters: Moments"), qsTr("parameters: Symmetry modes")]
+                        disabledEntries: popup.irrepRefusal !== "" ? [1] : []
+                        fitShown: true
+                        shownIndex: popup.symmetryModes ? 1 : 0
+                        onActivated: index => popup.chooseParameters(index === 1)
                     }
-                }
-                Item {
-                    width: toolbar.groupGap
-                    height: 1
-                }
-                // What Add creates, a group of its own (owner, 2026-11-28).
-                BoundedToolbarComboBox {
-                    objectName: "magnetic.startMoments"
-                    allocatedWidth: popup.availableWidth
-                    baseToolTip: qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero")
-                    model: [qsTr("Non-zero"), qsTr("Zero")]
-                    closedTexts: [qsTr("start: Non-zero"), qsTr("start: Zero")]
-                    fitShown: true
-                    shownIndex: popup.startMoments ? 0 : 1
-                    onActivated: index => popup.startMoments = index === 0
-                }
-                Item {
-                    width: toolbar.groupGap
-                    height: 1
-                }
-                ChartToolButton {
-                    objectName: "magnetic.graphView"
-                    fontIcon: "ed:magnetic-graph"
-                    toolTip: qsTr("Graph")
-                    checked: !popup.listMode
-                    onClicked: popup.listMode = false
-                }
-                ChartToolButton {
-                    objectName: "magnetic.listView"
-                    fontIcon: "ed:magnetic-list"
-                    toolTip: qsTr("List")
-                    checked: popup.listMode
-                    onClicked: popup.listMode = true
+                    BoundedToolbarComboBox {
+                        objectName: "magnetic.isotropy"
+                        visible: popup.symmetryModes
+                        allocatedWidth: popup.availableWidth
+                        baseToolTip: popup.isotropyToolTip
+                        // The shown choice, then the rule in three short lines (the owner, 2026-12-03, edi-feedback #155).
+                        toolTip: displayText + "\n" + baseToolTip
+                        model: [qsTr("Any"), qsTr("Only")]
+                        closedTexts: [qsTr("isotropy: Any"), qsTr("isotropy: Only")]
+                        fitShown: true
+                        enabled: !popup.found || (popup.found.isotropyRefusal ?? "") === ""
+                        shownIndex: popup.isotropyOnly ? 1 : 0
+                        onActivated: index => {
+                            popup.isotropyOnly = index === 1;
+                            popup.selected = popup.selected.filter(i => popup.selectable(i));
+                        }
+                    }
+                    Item {
+                        width: toolbar.groupGap
+                        height: 1
+                    }
+                    BoundedToolbarComboBox {
+                        // Levels, net moment and start filter or set up what a search shows, so they stay open while it runs:
+                        // a click on one ends a k edit, which starts the search, and must still open it.
+                        objectName: "magnetic.levels"
+                        allocatedWidth: popup.availableWidth
+                        baseToolTip: qsTr("Which levels of groups are shown")
+                        model: [qsTr("All"), qsTr("Maximal only")]
+                        closedTexts: [qsTr("levels: All"), qsTr("levels: Maximal only")]
+                        fitShown: true
+                        shownIndex: popup.maximalOnly ? 1 : 0
+                        onActivated: index => {
+                            popup.maximalOnly = index === 1;
+                            popup.selected = popup.selected.filter(i => popup.selectable(i));
+                        }
+                    }
+                    BoundedToolbarComboBox {
+                        objectName: "magnetic.netMoment"
+                        allocatedWidth: popup.availableWidth
+                        baseToolTip: qsTr("Groups by their net moment: ferromagnetic (FM on the cards) or zero")
+                        model: [qsTr("Any"), qsTr("Ferromagnetic"), qsTr("Zero")]
+                        closedTexts: [qsTr("net moment: Any"), qsTr("net moment: Ferromagnetic"), qsTr("net moment: Zero")]
+                        fitShown: true
+                        shownIndex: popup.netMoment
+                        onActivated: index => {
+                            popup.netMoment = index;
+                            popup.selected = popup.selected.filter(i => popup.selectable(i));
+                        }
+                    }
+                    BoundedToolbarComboBox {
+                        objectName: "magnetic.startMoments"
+                        allocatedWidth: popup.availableWidth
+                        baseToolTip: !popup.symmetryModes ? qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero") : popup.anyPrimary || popup.selected.length === 0 ? qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero; chosen order only keeps only the chosen order parameter's modes, the others held at zero") : qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero. Chosen order only needs a group that is the isotropy subgroup of an order parameter, and the picked one is not")
+                        model: popup.symmetryModes ? [qsTr("Non-zero"), qsTr("Zero"), qsTr("chosen order only")] : [qsTr("Non-zero"), qsTr("Zero")]
+                        closedTexts: popup.symmetryModes ? [qsTr("start: Non-zero"), qsTr("start: Zero"), qsTr("start: chosen order only")] : [qsTr("start: Non-zero"), qsTr("start: Zero")]
+                        disabledEntries: popup.anyPrimary || popup.selected.length === 0 ? [] : [2]
+                        fitShown: true
+                        shownIndex: popup.symmetryModes && popup.chosenOrderOnly ? 2 : popup.startMoments ? 0 : 1
+                        onActivated: index => {
+                            popup.chosenOrderOnly = index === 2;
+                            popup.startMoments = index !== 1;
+                        }
+                    }
+                    Item {
+                        width: toolbar.groupGap
+                        height: 1
+                    }
+                    ChartToolButton {
+                        objectName: "magnetic.graphView"
+                        fontIcon: "ed:magnetic-graph"
+                        toolTip: qsTr("Graph")
+                        checked: !popup.listMode
+                        onClicked: popup.listMode = false
+                    }
+                    ChartToolButton {
+                        objectName: "magnetic.listView"
+                        fontIcon: "ed:magnetic-list"
+                        toolTip: qsTr("List")
+                        checked: popup.listMode
+                        onClicked: popup.listMode = true
+                    }
+                    // The order parameter Add records for each picked card whose group has several (ADR-0143 A6): one box per
+                    // card, since an alternative of one group names nothing in another.
+                    Repeater {
+                        model: popup.primaryCards
+                        delegate: BoundedToolbarComboBox {
+                            id: primaryBox
+                            required property int modelData
+                            required property int index
+                            readonly property var alternatives: popup.alternativesOf(modelData)
+                            readonly property var node: popup.nodes[modelData]
+                            // Several boxes name their group; the labels only (`mGM7- + mX1-`), the list gives directions.
+                            readonly property string prefix: popup.primaryCards.length > 1 && node !== undefined ? qsTr("primary %1: %2").arg(node.name) : qsTr("primary: %1")
+                            objectName: index === 0 ? "magnetic.primary" : "magnetic.primary." + index
+                            allocatedWidth: popup.availableWidth
+                            baseToolTip: qsTr("The order parameter Add records for %1, one of the irreps or sets of irreps it is the isotropy subgroup of").arg(node !== undefined ? node.name : "")
+                            model: alternatives
+                            closedTexts: alternatives.map(a => primaryBox.prefix.arg(a.indexOf(" (") > 0 ? a.slice(0, a.indexOf(" (")) : a))
+                            fitShown: true
+                            shownIndex: popup.primaryChoiceOf[modelData] ?? 0
+                            onActivated: choice => {
+                                const next = Object.assign({}, popup.primaryChoiceOf);
+                                next[modelData] = choice;
+                                popup.primaryChoiceOf = next;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -566,7 +909,7 @@ AppDialog {
         }
         EaElements.Label {
             visible: popup.busy
-            text: qsTr("Finding the magnetic groups…")
+            text: popup.addRequest > 0 ? popup.addProgress : popup.finding ? qsTr("Finding the magnetic groups…") : qsTr("Finding the irreps…")
         }
 
         // The groups, as a graph or a list; the only part that scrolls.
@@ -576,7 +919,7 @@ AppDialog {
             Layout.fillHeight: true
             Layout.minimumHeight: EaStyle.Sizes.fontPixelSize * 8
             // Its content's own height, so the dialog fits what it shows.
-            Layout.preferredHeight: popup.listMode ? (listLoader.item ? listLoader.item.shownHeight : EaStyle.Sizes.tableRowHeight) : graphView.contentHeight
+            Layout.preferredHeight: popup.listMode ? ((listLoader.item as DataTable)?.shownHeight ?? EaStyle.Sizes.tableRowHeight) : graphView.contentHeight
             currentIndex: popup.listMode ? 1 : 0
 
             // The graph's cards and level titles start one gap in, where the edges into the first column run: the
@@ -593,11 +936,17 @@ AppDialog {
                     width: parent.width + gap + scrollRoom
                     height: parent.height
                     nodes: popup.nodes
+                    multipleArms: popup.members.length > 1
+                    missingArms: popup.starArms.map((arm, i) => ({
+                                arm,
+                                name: `k${i + 1}`
+                            })).filter(item => popup.members.indexOf(item.arm) < 0).map(item => item.name)
                     parentGroup: popup.found ? popup.found.parent : null
                     selected: popup.selected
                     maximalOnly: popup.maximalOnly
                     netMoment: popup.netMoment
-                    isotropyOnly: popup.isotropyOnly
+                    symmetryModes: popup.symmetryModes && !popup.findingIrreps
+                    isotropyOnly: popup.symmetryModes && popup.isotropyOnly && !popup.findingIrreps
                     isotropyRefusal: popup.found ? (popup.found.isotropyRefusal ?? "") : ""
                     irrepPoint: popup.found ? (popup.found.irrepPoint ?? "") : ""
                     irrepDimension: popup.found ? (popup.found.irrepDimension ?? 0) : 0
@@ -625,6 +974,7 @@ AppDialog {
                         roomHeight: popup.groupRoom
                         // Each site's name, from the first group's moments (`Co1 0,0,0 · Co2 Mx,0,Mz`).
                         readonly property var sites: popup.nodes.length > 0 ? String(popup.nodes[0].moments).split(" · ").map(m => m.split(" ")[0]) : []
+                        readonly property bool irrepsShown: popup.symmetryModes && !popup.findingIrreps
                         function siteColumns(n) {
                             // A site split in a subgroup (`Co1_1`, `Co1_2`) goes under its parent site's column, its distinct
                             // forms joined.
@@ -648,7 +998,7 @@ AppDialog {
                             return rows;
                         }
                         defaultInfoText: qsTr("No magnetic group")
-                        columnKinds: ["index", "control", "name", "short", "short", "short", "short"].concat(["short"]).concat(sites.map(() => "short"))
+                        columnKinds: ["index", "control", "name", "short", "short", "short", "short"].concat(irrepsShown ? ["short"] : []).concat(sites.map(() => "short"))
                         header: EaComponents.ListViewHeader {
                             EaComponents.ListViewLabel {}
                             EaComponents.ListViewLabel {}
@@ -672,9 +1022,12 @@ AppDialog {
                                 horizontalAlignment: Text.AlignHCenter
                                 text: qsTr("Net moment")
                             }
-                            EaComponents.ListViewLabel {
-                                horizontalAlignment: Text.AlignLeft
-                                text: qsTr("Irrep")
+                            Repeater {
+                                model: listView.irrepsShown ? 1 : 0
+                                delegate: EaComponents.ListViewLabel {
+                                    horizontalAlignment: Text.AlignLeft
+                                    text: qsTr("Irrep")
+                                }
                             }
                             Repeater {
                                 model: listView.sites
@@ -688,7 +1041,11 @@ AppDialog {
                         delegate: TableRow {
                             id: listRow
                             required property int modelData
-                            readonly property var data_: popup.nodes[modelData]
+                            // A row outlives its group for a moment when another search replaces the groups.
+                            readonly property var data_: popup.nodes[modelData] ?? ({
+                                    bns: "",
+                                    moments: ""
+                                })
                             objectName: `magnetic.listRow.${listRow.index}`
                             readonly property bool tutorialKeepClear: true
                             HoverHandler {
@@ -734,14 +1091,15 @@ AppDialog {
                                 text: listRow.data_.netMoment ? qsTr("yes") : qsTr("no")
                             }
                             // The irrep line as the card shows it, greyed when the group is no irrep's isotropy subgroup.
-                            EaComponents.ListViewLabel {
-                                horizontalAlignment: Text.AlignLeft
-                                elide: Text.ElideRight
-                                color: graphView.isIsotropy(listRow.data_) ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                                text: graphView.irrepLineOf(listRow.data_)
-                                ToolTip.text: graphView.irrepToolTipOf(listRow.data_)
-                                ToolTip.visible: hovered && text !== ""
-                                ToolTip.delay: 300
+                            Repeater {
+                                model: listView.irrepsShown ? 1 : 0
+                                delegate: EaComponents.ListViewLabel {
+                                    horizontalAlignment: Text.AlignLeft
+                                    elide: Text.ElideRight
+                                    color: graphView.isIsotropy(listRow.data_) ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
+                                    text: graphView.irrepLineOf(listRow.data_)
+                                    ToolTip.text: graphView.irrepToolTipOf(listRow.data_)
+                                }
                             }
                             Repeater {
                                 model: listView.siteColumns(listRow.data_)
@@ -799,7 +1157,7 @@ AppDialog {
                 objectName: "magnetic.clear"
                 fontIcon: "ed:eraser"
                 text: qsTr("Clear")
-                enabled: popup.selected.length > 0
+                enabled: popup.selected.length > 0 && popup.addRequest === 0
                 onClicked: popup.selected = []
             }
         }
@@ -812,8 +1170,13 @@ AppDialog {
             EaElements.Button {
                 objectName: "magnetic.cancel"
                 fontIcon: "ed:close"
-                text: qsTr("Cancel")
-                onClicked: popup.close()
+                text: popup.addRequest > 0 ? qsTr("Cancel Add") : qsTr("Cancel")
+                onClicked: {
+                    if (popup.addRequest > 0)
+                        popup.cancelAdd();
+                    else
+                        popup.close();
+                }
             }
             EaElements.Button {
                 objectName: "magnetic.add"
@@ -821,13 +1184,14 @@ AppDialog {
                 text: popup.selected.length > 1 ? qsTr("Add %1 structures").arg(popup.selected.length) : qsTr("Add")
                 enabled: popup.selected.length > 0 && !popup.busy
                 onClicked: {
-                    const count = popup.selected.length;
-                    if (popup.found !== null && popup.project.addMagneticCandidates(popup.found.graphId, popup.selected, popup.startMoments, popup.selectAfterAdd)) {
-                        popup.added(count);
-                        popup.close();
-                    } else {
+                    if (popup.found === null)
+                        return;
+                    popup.refusal = "";
+                    popup.addRequest = popup.project.startMagneticAdd(popup.found.graphId, popup.selected, popup.startMoments, popup.chosenOrderOnly, popup.selected.map(i => popup.primaryChoiceOf[i] ?? 0), popup.selectAfterAdd, popup.symmetryModes);
+                    if (popup.addRequest > 0)
+                        popup.addProgress = popup.project.magneticAddProgress(popup.addRequest);
+                    else
                         popup.refusal = popup.project.lastError;
-                    }
                 }
             }
         }

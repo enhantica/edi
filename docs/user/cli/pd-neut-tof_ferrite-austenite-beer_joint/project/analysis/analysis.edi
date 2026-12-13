@@ -18,5 +18,6 @@ biso_ferrite ferrite.atom_site.Fe.adp_iso
 biso_austenite austenite.atom_site.Fe.adp_iso
 
 loop_
+_constraint.id
 _constraint.expression
-"biso_austenite = biso_ferrite"
+biso_austenite "biso_austenite = biso_ferrite"

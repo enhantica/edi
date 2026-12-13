@@ -1,0 +1,64 @@
+{
+  "version": "8.50 - Jun2026-ILL JRC",
+  "executable": "$FULLPROF/fp2k",
+  "executable_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+  "source_pcr_sha256": "5bfe3b7e491a4ab29ef11e94136a8b0ad51166a65765ac7fa1693963469ecafc",
+  "source_data_sha256": "035bf56884e24f2de8fde66b16dbdccbdcc888c5b8b30959185fbb62034fa12c",
+  "profiles": {
+    "npr5-only": {
+      "input_pcr_sha256": "19b3b74e036601035bf10f96ab739e6e5d55f840e22a8263ad2a1b0c5f6e6cf6",
+      "raw_profile_sha256": "11f21370fa80e1adcde294619a595cb382b984ac8f87c4de6d27dc34ffca5ed1",
+      "files": {
+        "input.pcr": "94c59043723d5267b7e64c4965a50b4298c2e4c6ae979e03b74bf5119c2ae716",
+        "cedif4rf.sum": "a4a7670ee3ac26c5d5108c35fca010373830854c5f1c437add663dbb8b81c7dc",
+        "cedif4rf_01.plt": "3802f91cca6b965ead210a33970b82526f0e0fbf0ffab79eea1d5159dfa89223"
+      },
+      "rwp": 0.0409,
+      "rexp": 0.0256,
+      "reduced_chi_square": 2.55,
+      "coefficients": [
+        0.28367639,
+        0.36048138
+      ],
+      "standard_uncertainties": [
+        0.0028138643,
+        0.0029917741
+      ],
+      "restart_shifts_in_su": [
+        0.010210158322125495,
+        0.035213220142524815
+      ]
+    },
+    "npr5-asymmetry-off": {
+      "input_pcr_sha256": "6d26611e787aae685dd727889fd0f1587b7bc58372ac87d93aad25bbbaa61b5d",
+      "raw_profile_sha256": "0f775a82769170996f2ad8f8368f30eec7199ead7840a41ef755b515f4397476",
+      "files": {
+        "input.pcr": "15a5353efea5ede1074e0372d19e1b14f6ba1102f2a77c394ce222abbe9de46a",
+        "cedif4rf.sum": "597cf4fdaa69c4b61896eb817c581df5d70161785c7e561bacae470270573ee5",
+        "cedif4rf_01.plt": "90ac10a65962b4d046f50ca6385167376851d8510ad8111334bbaaf826f3b602"
+      },
+      "rwp": 0.0509,
+      "rexp": 0.0256,
+      "reduced_chi_square": 3.96,
+      "coefficients": [
+        0.28403249,
+        0.35966694
+      ],
+      "standard_uncertainties": [
+        0.0036319762,
+        0.0037822768
+      ],
+      "restart_shifts_in_su": [
+        0.015415849916639255,
+        0.0015202483329541233
+      ]
+    }
+  },
+  "edi_inputs": {
+    "npr5-asymmetry-off.edi": "20d39a6c1adc60c267a61a7de566f9e8213ef534abbeeb92264619411d45f008",
+    "npr5-only.edi": "377c416ef2efa46dfcc50a1df36253b8f38dcfbbff8dff71869ca498b4fd0f71",
+    "project/analysis/analysis.edi": "209309900993d01b0004f84299256c4abb7abfecbe0962a797728694637f876d",
+    "project/project.edi": "41fcec46a1165b89eb171866906781b1b47e9ee26b7d554434b89ded6823ce34",
+    "project/structures/cosio.edi": "63c99b4072a0a0bc97fdc27f63654faf8e81ee08a4f302a0b3eeca41df7bee26"
+  }
+}

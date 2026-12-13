@@ -55,10 +55,13 @@ def test_unobservable_profile_terms_hand_back_when_covariance_is_missing(tmp_pat
     destination = tmp_path / 'project'
     shutil.copytree(ROOT / 'tests/fixtures/fit_quality/uncertainty', destination)
     project = edi.Project.load(destination)
-    peak = project.experiments[0].peak
+    peak = project.experiments[0].instrument_profile
     parameters = (peak.broad_lorentz_x, peak.broad_lorentz_y)
     before = tuple((parameter.value, parameter.free) for parameter in parameters)
-    subset = ['experiment.peak.broad_lorentz_x', 'experiment.peak.broad_lorentz_y']
+    subset = [
+        'experiment.instrument_profile.broad_lorentz_x',
+        'experiment.instrument_profile.broad_lorentz_y',
+    ]
     visits = []
     report = project.fit_sequence(
         givens={'subset': subset}, on_iteration=lambda record: visits.append(record.iteration)

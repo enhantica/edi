@@ -57,7 +57,9 @@ to know where Qt puts it.
    Extras holds what the `.edi` project saves; Settings holds how the app runs and shows it (the owner, 2026-11-04).
    So each page's Settings tab also has a read-only Performance group naming the Preferences count that applies there,
    with a link that opens Preferences on its Performance tab (ADR-0017 §12): "Cores for fitting: …" on the Analysis
-   and Experiment pages; the Experiment page's Settings tab holds only this group.
+   and Experiment pages. For a powder the Experiment page's Settings tab also has Reflection columns, above Performance:
+   whether the reflection table adds each reflection's sizes and strain (the owner's GUI rule of 2026-12-05, a view option on
+   Settings, laid out as the Analysis page's Parameters shown).
 3. **One ini file on the desktop.** The store is `QSettings` in `IniFormat` on every desktop platform, one file named
    after the organisation and the application: `~/.config/EasyDiffraction/EasyDiffraction.ini` on Linux and macOS,
    `%APPDATA%\EasyDiffraction\EasyDiffraction.ini` on Windows (the organisation was `EasyScience` before ADR-0091). Not the native formats (a property list on macOS, the
@@ -77,7 +79,7 @@ to know where Qt puts it.
    and Map colours are chosen beside it in the dialog and kept in `ScanViews`), `Projects`
    (the defaults for new projects, `recent` and `last`), `Window` (`x`, `y`, `width`, `height` in logical pixels; a
    position on no screen, including a gap between displays, is moved onto the primary screen), one group per page
-   (`Analysis`: `scanPatternUpdates`),
+   (`Analysis`: `scanPatternUpdates`; `Experiment`: `reflectionSizes`),
    `PatternChart` for the one pattern chart every page shows (`yScale`, `structureCurves`, `legendShown`,
    `hoverShown`, `pointerMode`, `measuredStyle`; amended 2026-10-21: the Analysis and Experiment charts' y scales and the Experiment
    chart's x axis merged into it, the x axis being the project's own for every page, edi ADR-0017 §15), `ScanViews`

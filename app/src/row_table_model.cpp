@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "row_table_model.hpp"
 
-#include <QSet>
+#include <QHash>
 #include <QPointer>
+#include <QSet>
+
+#include <algorithm>
+#include <utility>
 
 namespace edi_app {
 
@@ -58,28 +62,38 @@ void RowTableModel::setTableRows(const QList<Row>& target) {
     for (const Row& row : target) {
         wanted.insert(row.key);
     }
-    for (qsizetype i = rows_.size() - 1; i >= 0; --i) {
-        if (!wanted.contains(rows_.at(i).key)) {
-            beginRemoveRows(QModelIndex(), static_cast<int>(i), static_cast<int>(i));
-            if (!self) return;
-            rows_.removeAt(i);
-            endRemoveRows();
-            if (!self) return;
-        }
+    for (qsizetype last = rows_.size() - 1; last >= 0; --last) {
+        if (wanted.contains(rows_.at(last).key)) continue;
+        qsizetype first = last;
+        while (first > 0 && !wanted.contains(rows_.at(first - 1).key)) --first;
+        beginRemoveRows(QModelIndex(), static_cast<int>(first), static_cast<int>(last));
+        if (!self) return;
+        rows_.remove(first, last - first + 1);
+        endRemoveRows();
+        if (!self) return;
+        last = first;
     }
+    // How many of the rows from `i` on hold each key: a wanted row with none is new.
+    QHash<const void*, int> ahead;
+    ahead.reserve(rows_.size());
+    for (const Row& row : std::as_const(rows_)) ++ahead[row.key];
     for (qsizetype i = 0; i < target.size(); ++i) {
         const int row = static_cast<int>(i);
-        if (i >= rows_.size() || rows_.at(i).key != target.at(i).key) {
+        if (ahead.value(target.at(i).key) == 0) {
+            qsizetype end = i + 1;
+            while (end < target.size() && ahead.value(target.at(end).key) == 0) ++end;
+            beginInsertRows(QModelIndex(), row, static_cast<int>(end - 1));
+            if (!self) return;
+            rows_.insert(i, end - i, Row());
+            std::copy(target.begin() + i, target.begin() + end, rows_.begin() + i);
+            endInsertRows();
+            if (!self) return;
+            i = end - 1;
+            continue;
+        }
+        --ahead[target.at(i).key];
+        if (rows_.at(i).key != target.at(i).key) {
             const qsizetype found = find(rows_, target.at(i).key, i);
-            if (found < 0) {
-                beginInsertRows(QModelIndex(), row, row);
-                if (!self) return;
-                rows_.insert(i, target.at(i));
-                endInsertRows();
-                // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can delete it
-                if (!self) return;
-                continue;
-            }
             beginMoveRows(QModelIndex(), static_cast<int>(found), static_cast<int>(found), QModelIndex(), row);
             if (!self) return;
             rows_.move(found, i);

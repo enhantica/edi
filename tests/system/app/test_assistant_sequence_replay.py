@@ -34,7 +34,7 @@ def offline_fit_replays(tmp_path_factory):
     witness = tmp_path_factory.mktemp('offline-fit-reference') / 'engine'
     shutil.copytree(source, witness)
     scope = {'experiments': ['hrpt']}
-    givens = {'subset': ['experiment.peak.broad_lorentz_x']}
+    givens = {'subset': ['experiment.instrument_profile.broad_lorentz_x']}
     expected = edi.Project.load(witness).fit_sequence(scope=scope, givens=givens)
     assert expected['status'] == 'completed' and expected['parameters'], (
         'The controlled turn must correspond to an actual completed engine fit'

@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from tests.conftest import corpus_case_dir
+from tests.fixtures import experiment_blocks
 from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes
 
 LENGTHS = {'alpha': (2.2, 3.1, 4.3), 'beta': (3.3, 4.6, 5.7)}
@@ -133,6 +134,14 @@ def stage_delivered_corpus_project(delivered, case_id, destination):
 
         def contents(root, *, descriptive=False):
             # SDK exports can carry native CIF line endings; all other recipe bytes stay exact.
+            if descriptive and root.name == 'experiments':
+                files = (
+                    file
+                    for file in experiment_blocks.source_files(delivered)
+                    if file.is_relative_to(root)
+                )
+            else:
+                files = (file for file in root.rglob('*') if file.is_file())
             return {
                 file.relative_to(root).as_posix(): (
                     pre_catalogue_bytes(file)
@@ -141,8 +150,7 @@ def stage_delivered_corpus_project(delivered, case_id, destination):
                     if file.suffix == '.edi'
                     else file.read_bytes()
                 )
-                for file in root.rglob('*')
-                if file.is_file()
+                for file in files
             }
 
         assert contents(delivered / child, descriptive=True) == contents(corpus / child), (

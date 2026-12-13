@@ -5,15 +5,15 @@
 # app environment after app-build:
 #   cmake --build build/app --target edi_app_assistant_demo -j 4
 #   tools/dev/assistant-tools.sh lbco|scan|spoiled on|off OUTPUT
-# on and off: Show actions. The LBCO run starts with no project and takes the two files from the edi-data collection
-# (build/edi-data); the scan run opens docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f. spoiled: the controls of some steps
+# on and off: Show actions. The LBCO run starts with no project and takes the two files from the example collection
+# (build/collection); the scan run opens docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f. spoiled: the controls of some steps
 # are covered, absent, disabled or hold their click back. EDI_ASSISTANT_INACTIVE=1 leaves the window inactive, as it is
 # in the background, and =first until a project is open: each step shown meanwhile must be done without showing.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 project=${1:?lbco or scan} show=${2:?on or off} output=${3:?the output folder}
 app=${EDI_APP:-build/app/app/edi_app_assistant_demo}
-collection=${EDI_LOCAL_COLLECTION:-$PWD/build/edi-data}
+collection=${EDI_LOCAL_COLLECTION:-$PWD/build/collection}
 rm -rf "$output"
 # The app's own data folder exists, as after a first start: files are attached before the connection makes it.
 mkdir -p "$output/settings/EasyDiffraction/EasyDiffraction" "$output/documents"

@@ -12,6 +12,7 @@
 // are defined in fit_policy.cpp too; they read the model's embedded data and delegate.
 
 #include <cstddef>
+#include <functional>
 #include <vector>
 
 #include "crysta/model.hpp"
@@ -28,6 +29,12 @@ void validate_fit_request(const std::vector<double>& grid, const std::vector<dou
 // The atom-site rule on exactly a fit's participants: every structure an enabled link of the fitted
 // banks names, resolved by crysta on the project the fit builds. Refused by name otherwise.
 void require_populated_participants(const crysta::Project& project, const char* surface);
+
+// Refuses a project whose shared parameters a joint fit could tie wrongly: their copies are found by
+// "<experiment>.<path>", so an experiment name with a dot could leave one out. fit_joint serves an undeclared mode too, so
+// the rows count there with several experiments; in every other mode they are kept and do nothing. Asked before a
+// calculation or a joint fit changes anything.
+void require_shared_names(const Project& project);
 
 // Project::fit_joint(patterns, ...) boundary checks: no experiments, a pattern/bank count
 // mismatch, an unusable bank identity (empty / delimiter / duplicate / site-colliding
@@ -53,6 +60,40 @@ struct RefinedValue {
 
 // Write the refined value/esd back onto the edi model Parameters (every label already resolved).
 void write_back(const std::vector<RefinedValue>& refined);
+
+// While one lives, a fit on this thread leaves the project's results files alone: the fit of one experiment for the
+// independent mode is not the project's fit.
+class WithoutFitRecord {
+   public:
+    WithoutFitRecord();
+    ~WithoutFitRecord();
+    WithoutFitRecord(const WithoutFitRecord&) = delete;
+    WithoutFitRecord& operator=(const WithoutFitRecord&) = delete;
+    static bool active();
+
+   private:
+    bool before_;
+};
+
+// While one lives, a fit on this thread keeps the writing of the project's results files here instead of doing it: the
+// app shows the fit first and writes its record after, on the same worker. What is kept and not written by then is
+// written when it ends.
+class FitRecordLater {
+   public:
+    FitRecordLater();
+    ~FitRecordLater();
+    FitRecordLater(const FitRecordLater&) = delete;
+    FitRecordLater& operator=(const FitRecordLater&) = delete;
+    static bool active();
+    // Into the innermost live one; the latest kept replaces an earlier one.
+    static void keep(std::function<void()> write);
+    bool pending() const { return static_cast<bool>(write_); }
+    void write();
+
+   private:
+    FitRecordLater* before_;
+    std::function<void()> write_;
+};
 
 // edi ADR-0081: the independent mode without a scan fits each experiment alone against the structures it links,
 // all from the project's current values, and writes every result back only when every fit has succeeded.

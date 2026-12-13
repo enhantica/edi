@@ -33,8 +33,15 @@ describes the equivalent manual construction through normal project actions.
    segment coverage and represent a jump with adjacent single-precision positions. Rebase
    the active coefficients when native knots move. Emit each pattern's interpolation points
    and exclusions consecutively, which is the positional order read by FullProf. Resolve each
-   contributing phase's profile selector against its pattern's default. Use a shared profile
-   when the effective profiles agree. Keep the explicit FullProf `:R` axes as the native
+   contributing phase's profile selector against its pattern's default. Within one profile
+   family, keep differing fixed instrument coefficients on the linked phase so calculation,
+   fitting, native Save and FullProf export use those values. Separate the sample terms first
+   as specified in ADR-0129. When the pattern has an instrument resolution file,
+   fixed PCR corrections use their `_peak_correction` tags on the linked phase. The
+   instrument file remains shared by the pattern. Identical instrument coefficients with the
+   same refinement code share the bank's parameter. An instrument coefficient that varies
+   independently in several phases still needs manual conversion. Keep the explicit FullProf
+   `:R` axes as the native
    rhombohedral setting with a factor of nine on the nuclear powder scale. For substitutional
    occupancies, check the normalization plateau across the co-occupants of each
    crystallographic orbit. Two equal filled orbits and an ATZ matching the unnormalized atom
@@ -46,21 +53,45 @@ describes the equivalent manual construction through normal project actions.
 5. Compatible polynomial CW and TOF instrument resolution files supply values for the native
    instrument calibration and peak shape. Their effective values are exported inline. GSAS RALF
    ALT and ISIS FXYE observations use forward bin widths and keep uncertainty scaled with intensity.
+   A TOF FullProf `Wdt` selects a hard window. The native Hann window adds a small padding
+   equal to the Lorentzian area lost in its ramp, expressed as a width at the peak height.
+   For a native cutoff `c` and taper fraction `f`, approximate the lost area by half the
+   area of the unit-height, unit-FWHM Lorentzian between `(1 - f)c` and `c`. Export subtracts
+   that padding and import solves the inverse. The native profile still uses its differentiable
+   edge and measures the reach from its own TOF width.
 6. Convert compatible commensurate magnetic descriptions through native signed symmetry
    operators and magnetic moments. The combined FullProf magnetic phase form can carry magnetic
    centering vectors and BNS setting information. Classical `SYMM`/`MSYM` pairs convert when
    the moment operation is a signed axial copy of the spatial operation. The legacy body-centered
    form supplies an additional spatial centering. Sites in a recognized magnetic table setting
    can carry beta tensors and moments in the same phase. For the archived rare-earth ion labels, keep the
-   FullProf radial coefficients in the native magnetic table and recognize them on export. Preserve
-   difference-pattern phases with zero nuclear scattering and export them with the FullProf
-   `mag_only` phase qualifier.
+   FullProf radial coefficients in the native magnetic table and recognize them on export. Use
+   the same default ion as the native model on export. A FullProf zero-charge suffix reads as
+   the neutral element in the native form-factor table. A combined magnetic atom row may carry
+   its native scattering type and default form-factor status in a comment when the FullProf
+   magnetic label alone cannot recover them. An external combined phase with several charge
+   states uses distinct ion keys for those sites. A classical magnetic overlay keeps the types
+   declared by its matching nuclear sites. The parent record, its setting transform and the
+   ordered propagation rows travel in comments and use the native reader's admission rules.
+   Preserve difference-pattern phases with zero nuclear scattering and export them with the FullProf
+   `mag_only` phase qualifier. In a file of several patterns, a magnetic phase of its own (`Jbt=±1`,
+   `Isy=-1`) with zero propagation vectors becomes a structure in P 1 with the phase's
+   `SYMM`/`MSYM` operators, its moments and no nuclear scattering, as another phase of the same
+   patterns; its codewords keep the cell, the scales and the moments that share them tied. FullProf
+   uses the phase's space-group symbol only to generate its reflections. Its d-spacing limits (`DLIM`) set
+   each pattern's link to a manual magnetic d limit ([ADR-0138](0138-magnetic-reflections-group.md)). A pattern switched off in `NPATT` is named and not read, with everything the
+   phases give for it.
 7. Report unsupported source terms and missing data before adopting the project. Verification uses
    FullProf's fixed-input calculated intensities on matched observations, with excluded rows
    removed from the metric. An active maximum-likelihood or unit-weight objective requires a
    corresponding residual. A nonzero or actively refined single-crystal `x-Lambda/2` term
    requires a harmonic-contamination correction. The bundled assistant skill also describes
    manual export to FullProf.
+8. A symmetry-mode phase reads its `V_MODES` and `A_MODES` blocks as a displacive mode family,
+   and its `M_MODES` and `MA_MODES` blocks as a magnetic one, with the atoms at their reference
+   positions. The combined form (`Jbt=-6`, `Isy=2`) takes its group and parent from FullProf's
+   database. A nuclear phase (`Jbt=6`, `Isy=0`) keeps its own space group. The PCR names no parent
+   for it, so its mode labels give the k point by the irrep's letter, for example `[R]R4+`.
 
 ## Export
 
@@ -90,10 +121,11 @@ by several independent variables needs a fixed export or a manual translation. T
 ## Other conventions
 
 Translate the observation mask using the actual grid and data dialect. Legacy D20
-(`Ins=3`) rounds bounds to the nearest channel. Measured CW XYDATA uses the channel
+(`Ins=3`) rounds bounds inside the grid to the nearest channel. The D1B fit retains its
+first channel when an exclusion ends exactly there. Measured CW XYDATA uses the channel
 before each lower-bound lookup. Write XYDATA limits between consecutive grid coordinates
-to address the same channels. An excluded channel can still appear in FullProf's
-profile output with background-only intensity.
+to address the same channels. An excluded channel can still appear in FullProf's profile
+output with background-only intensity.
 
 Use FullProf's inversion-centred setting for bare origin-choice space-group symbols.
 Preserve its explicit `:1` where supported. Project a rounded magnetic special-site
@@ -111,18 +143,28 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
 
 ### Calculated differently (the project imports, results differ)
 
-- **FCJ asymmetry.** crysta uses its own FCJ quadrature and profile window. FullProf's
-  quadrature and its `AsyLim` angle above which asymmetry is switched off are not kept, so
-  low-angle peaks differ slightly.
+- **D20 edge channels.** On the Ho₂BaCuO₅ D1B high-temperature pattern, FullProf 8.50
+  uses the first channel in the fit and counts it in `N-P+C`. The profile output zeros
+  that channel. Edi's residual includes every channel used in the fit. When the last
+  background knot falls between the final two channels, FullProf keeps the initial
+  penultimate background at the final channel during refinement. crysta evaluates the
+  current background at every channel and extends the endpoint intensity past the final knot.
+- **FCJ asymmetry.** crysta evaluates the continuous FCJ integral in the axial offset.
+  FullProf truncates part of the integral and switches asymmetry off above `AsyLim`.
+  The import maps the aperture values to crysta's profile, which has no `AsyLim` cutoff.
+  For Ho₂BaCuO₅ at 32.08 K on D1B, a comparison at the same parameter values covered
+  398 interior diffraction points. The difference between the weighted sums of squared
+  residuals fell from 3.687 to 0.024 when both apertures were set to zero in both programs.
+  The tight chi-square comparison uses symmetric peaks in both programs.
 - **Bérar–Baldinozzi asymmetry.** crysta evaluates the width and angle of the correction
   at each reflection's 2θ, which keeps every reflection's integrated intensity. FullProf
   evaluates them at the pattern points and, judging from its output, uses the opposite sign
   of z and a different F_b. The import keeps P1 to P4 as crysta's A0, B0, A1, B1 with pseudo-Voigt (`Npr=5`);
   low-angle peak shapes differ.
-- **Instrumental resolution file (`Res=1`, CW).** Its width terms are added to the PCR's
-  U, V, W, X, Y and only the sums are kept. FullProf's split between instrument and sample
-  is lost, and an export writes the sums inline with no IRF. FullProf's profile window,
-  which depends on that split, can then differ (the YVO₃ case shows it).
+- **Instrumental resolution file.** Its terms become the experiment's instrument
+  resolution and the PCR's become a correction beside it, kept apart as FullProf keeps them
+  ([ADR-0129](0129-instrument-resolution-and-sample-broadening.md)); until the IRF reader of
+  that ADR lands, the import adds them and keeps the sums as before.
 - **Scattering lengths.** crysta uses its Sears neutron table; FullProf's built-in values
   can differ in the last digits.
 
@@ -132,7 +174,7 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
   forms, TOF `Npr` other than the supported back-to-back forms, the FCJ profile `Npr=7`
   with FCJ terms written in the PCR, Bérar–Baldinozzi asymmetry with a profile other than
   pseudo-Voigt or together with FCJ, anisotropic size models, size terms on non-TCH
-  profiles, per-phase profiles or profile families within one pattern.
+  profiles, or different profile families within one pattern.
 - Instrument: resolution models other than `Res=1` CW polynomial and the TOF polynomial
   with `NPROF 9`, the IRF directives and records it does not know, extra CW instrument
   terms (secondary absorption, wavelength terms), X-ray doublet or polarization

@@ -18,6 +18,7 @@ from tests.fixtures.project_save.boundaries import (
     mixed_measurements,
     prepared_mixed,
     rounded_bank_state,
+    save_cli_output,
 )
 from tests.integration.py.test_anisotropic_adps import loop_rows
 
@@ -31,15 +32,7 @@ def perform_save(project, source, destination, operation):
     elif operation == 'save-as':
         project.save_as(destination)
     elif operation == 'cli-output':
-        # Exercise the production CLI output stage before its explicitly requested calculation.
-        runner = importlib.import_module('edi.__main__')
-        args = runner.build_parser().parse_args([
-            'calc',
-            str(source),
-            '--output',
-            str(destination),
-        ])
-        return runner._open(args)
+        return save_cli_output(source, destination)
     else:
         message = 'Unknown save boundary'
         raise ValueError(message)

@@ -56,15 +56,15 @@ project.experiments.add_from_data_path(
 )
 experiment = project.experiments['mcstas']
 experiment.neutron_scattering_length = 'sears1992'
-experiment.peak.type = 'tof-jorgensen'
+experiment.peak_profile.function = 'tof_jorgensen'
 experiment.instrument.name = 'McStas'
-experiment.peak.broad_gauss_sigma_0 = 50000
-experiment.peak.broad_gauss_sigma_1 = -50000
-experiment.peak.broad_gauss_sigma_2 = 20000
-experiment.peak.rise_alpha_1 = 0.01
-experiment.peak.decay_beta_0 = 0.006
-experiment.peak.decay_beta_1 = 0.004
-experiment.peak.cutoff_fwhm = 30
+experiment.instrument_profile.broad_gauss_sigma_0 = 50000
+experiment.instrument_profile.broad_gauss_sigma_1 = -50000
+experiment.instrument_profile.broad_gauss_sigma_2 = 20000
+experiment.instrument_profile.rise_alpha_1 = 0.01
+experiment.instrument_profile.decay_beta_0 = 0.006
+experiment.instrument_profile.decay_beta_1 = 0.004
+experiment.peak_profile.cutoff_widths = 30
 experiment.instrument.setup_twotheta_bank = 94.90931761529106
 experiment.instrument.calib_d_to_tof_linear = 58724.76869981215
 experiment.excluded_regions.create(start=0, end=40000)
@@ -133,9 +133,9 @@ project.display.pattern('mcstas')
 # ### Peak widths
 
 # %%
-experiment.peak.broad_gauss_sigma_0.free = True
-experiment.peak.broad_gauss_sigma_1.free = True
-experiment.peak.broad_gauss_sigma_2.free = True
+experiment.instrument_profile.broad_gauss_sigma_0.free = True
+experiment.instrument_profile.broad_gauss_sigma_1.free = True
+experiment.instrument_profile.broad_gauss_sigma_2.free = True
 
 # %%
 project.analysis.fit()
@@ -148,9 +148,9 @@ project.display.pattern('mcstas')
 # ### Rise and decay
 
 # %%
-experiment.peak.rise_alpha_1.free = True
-experiment.peak.decay_beta_0.free = True
-experiment.peak.decay_beta_1.free = True
+experiment.instrument_profile.rise_alpha_1.free = True
+experiment.instrument_profile.decay_beta_0.free = True
+experiment.instrument_profile.decay_beta_1.free = True
 
 # %%
 project.analysis.fit()

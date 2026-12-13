@@ -180,9 +180,10 @@ TestCase {
         open("tests/fixtures/e04_t1/editable-project");
         click("appBar.tab.experiment");
         Ui.expandGroup(test, Probe, appWindow, "group.experiments");
+        const type = Ui.openExperimentType(test, Probe, appWindow);
         for (const name of ["sampleForm", "scatteringType"]) {
-            const field = control("experimentType." + name);
-            verify(field !== null && !field.enabled, "The visible supported-only type choice is disabled; objectName=experimentType." + name + "; actual found=" + (field !== null) + "; enabled=" + (field ? field.enabled : "absent"));
+            const field = Ui.experimentTypeField(test, type, name);
+            verify(!field.enabled, "The Type popup keeps this supported-only choice disabled: " + name);
             verify(Ui.text(field).length > 0, "The disabled choice must still display its supported value");
         }
     }
@@ -259,32 +260,31 @@ TestCase {
         verify(Session.project.createExperiment(), "The data-file witness must create an experiment");
         click("appBar.tab.experiment");
         Ui.expandGroup(test, Probe, appWindow, "group.experiments");
-        const list = control("experiments.list");
-        verify(list !== null, "The Experiments table must show its production ListView");
-        verify(Ui.text(list).includes("Data file"), "The free-width data column must have its Data file header");
-        compare(list.columns[4], -1, "Data file must declare the free-width column");
-        compare(list.fillerIndex, 4, "Data file must own the table's free width");
-        verify(list.columnWidths[4] > 0, "The free-width column must have positive rendered width");
-        const empty = control("experiments.file.0");
-        verify(empty !== null && empty.text === "— no data yet", "An empty experiment shows a passive data placeholder");
-        verify(empty.width > 0, "The placeholder has usable width in the data column");
-        compare(empty.horizontalAlignment, Text.AlignLeft, "The data label must be left aligned");
-        compare(String(empty.color), String(Style.Colors.themeForegroundMinor), "The empty data label uses the muted foreground");
-        open("tests/fixtures/e04_t1/editable-project");
+        const empty = control("experiments.loadData.0");
+        verify(empty !== null && empty.enabled && /^Load(?:…|\.\.\.)$/.test(empty.text),
+               "An empty experiment offers its in-cell Load data action");
+        verify(empty.width > 0, "The empty experiment's Load action has usable width in its column");
+        open("docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project");
         click("appBar.tab.experiment");
-        Ui.expandGroup(test, Probe, appWindow, "group.experiments");
-        const loaded = control("experiments.file.0");
-        verify(loaded !== null && loaded.text.length > 0 && loaded.text !== "— no data yet",
-               "A loaded experiment shows its actual data filename");
+        Ui.expandGroup(test, Probe, appWindow, "group.datasets");
+        const list = control("datasets.list");
+        verify(list !== null, "The Datasets group shows its own production ListView");
+        verify(Ui.text(list).includes("Data file"), "The Datasets table labels the data column");
+        compare(list.columns[5], -1, "Data file declares the free-width column in the Datasets table");
+        compare(list.fillerIndex, 5, "Data file owns the Datasets table's free width");
+        verify(list.columnWidths[5] > 0, "The file column has positive rendered width");
+        const loaded = control("datasets.file.0");
+        verify(loaded !== null && loaded.text.length > 0, "A loaded dataset shows its actual data filename");
         const filename = loaded.text;
-        compare(filename, Probe.rows(Session.project.experiments)[0].file, "The rendered name matches the loaded experiment");
+        compare(loaded.horizontalAlignment, Text.AlignLeft, "The data filename stays left aligned");
+        compare(filename, Probe.rows(Session.project.datasets)[0].file, "The rendered name matches the loaded dataset");
         compare(String(loaded.color), String(Style.Colors.themeForeground), "The filename uses the normal text color");
         const saved = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project");
         verify(Session.saveAs(saved), "The measured experiment must save for reload");
         verify(Session.openProject(saved), "The saved measured experiment must reopen");
         click("appBar.tab.experiment");
-        Ui.expandGroup(test, Probe, appWindow, "group.experiments");
-        compare(control("experiments.file.0").text, filename, "The same filename is displayed after save and reopen");
+        Ui.expandGroup(test, Probe, appWindow, "group.datasets");
+        compare(control("datasets.file.0").text, filename, "The same dataset filename is displayed after save and reopen");
     }
 
     function test_diagnostics_button_matches_the_preferences_control_column() {

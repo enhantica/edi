@@ -54,6 +54,7 @@ AppDialog {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(groupTitle.icon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
+                // A title icon is Medium, as the sidebar groups' (the owner, 2026-12-08)
                 font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 text: resolvedIcon.text
             }
@@ -68,7 +69,9 @@ AppDialog {
         width: dialog.columnWidth
         bottomPadding: dialog.labelSpacing
         elide: Text.ElideRight
-        color: EaStyle.Colors.themeForegroundMinor
+        // In the title role, as every field's title (ADR-0140).
+        color: EaStyle.Colors.textTitle
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
     }
     // A long choice ends with "…", as long table cells do.
     component FieldBox: EaElements.ComboBox {
@@ -136,6 +139,7 @@ AppDialog {
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
         textFormat: Text.PlainText
+        color: EaStyle.Colors.textReadOnly
 
         EaElements.ToolTip {
             text: readOnly.toolTipText
@@ -172,7 +176,9 @@ AppDialog {
         }
     }
 
-    readonly property real columnSpacing: EaStyle.Sizes.fontPixelSize * 2
+    // Side by side fields and buttons as far apart as the sidebar's paired buttons, as Excluded regions'
+    // Add and Estimate (the owner, 2026-12-12).
+    readonly property real columnSpacing: EaStyle.Sizes.fontPixelSize
     readonly property real rowSpacing: EaStyle.Sizes.fontPixelSize
     readonly property real labelSpacing: EaStyle.Sizes.fontPixelSize * 0.3
     readonly property real contentRowWidth: Math.max(0, pages.availableWidth)
@@ -196,6 +202,7 @@ AppDialog {
             ok.objectName = "preferences.ok";
         if (ApplicationInfo.assistantBuilt)
             Session.assistant.refreshSkillSources();
+        DataCache.refresh();
     }
     // A page's Performance line opens the dialog on that tab.
     onAboutToShow: {
@@ -704,7 +711,7 @@ AppDialog {
                                         required property var modelData
                                         label: modelData.label
                                         icon: modelData.glyph
-                                        ink: EaStyle.Colors.isDarkPalette ? modelData.dark : modelData.light
+                                        ink: (EaStyle.Colors.isDarkPalette ? modelData.dark : modelData.light) || EaStyle.Colors.themeForeground
                                     }
                                 }
                             }
@@ -734,30 +741,45 @@ AppDialog {
                             }
                         }
                     }
-                    EaComponents.ListViewButton {
+                    EnableToggle {
+                        // No box in a table row, only the icon or text (the owner, 2026-12-08).
+                        background: Item {}
                         objectName: "preferences.online.source.enabled." + onlineRow.model.id
                         // Square, as in a one-line row, centred in the taller row.
                         height: EaStyle.Sizes.tableRowHeight
-                        fontIcon: onlineRow.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
-                        ToolTip.text: onlineRow.model.enabled ? qsTr("Leave this source out of the From web… popup") : qsTr("Offer this source in the From web… popup")
+                        on: onlineRow.model.enabled
+                        ToolTip.text: onlineRow.model.enabled ? qsTr("Leave this source out of From online database…") : qsTr("Offer this source in From online database…")
                         onClicked: Session.onlineSources.setEnabled(onlineRow.model.id, !onlineRow.model.enabled)
                     }
                     EaComponents.ListViewButton {
                         objectName: "preferences.online.source.remove." + onlineRow.model.id
                         height: EaStyle.Sizes.tableRowHeight
                         fontIcon: "ed:fit-skipped-or-superseded"
+                        background: Item {}
                         enabled: !onlineRow.builtin
                         ToolTip.text: onlineRow.builtin ? qsTr("A built-in source cannot be removed, only disabled") : qsTr("Remove this source")
                         onClicked: Session.onlineSources.remove(onlineRow.model.id)
                     }
                 }
             }
-            FieldButton {
-                objectName: "preferences.online.sources.add"
-                text: qsTr("Add online source")
-                fontIcon: "ed:add-an-item"
-                ToolTip.text: qsTr("Add a collection to search: a URL holding an index.json and the files it names")
-                onClicked: Session.onlineSources.add()
+            // Add a source, and beside it Clear for the linked measured data kept for offline use (ADR-0130), its size in
+            // the label (the owner, 2026-12-12).
+            TabRow {
+                FieldButton {
+                    objectName: "preferences.online.sources.add"
+                    text: qsTr("Add online source")
+                    fontIcon: "ed:add-an-item"
+                    ToolTip.text: qsTr("Add a collection to search: a URL holding an index.json and the files it names")
+                    onClicked: Session.onlineSources.add()
+                }
+                FieldButton {
+                    objectName: "preferences.dataCache.clear"
+                    enabled: !DataCache.empty
+                    text: DataCache.empty ? qsTr("Clear data cache") : qsTr("Clear data cache (%1)").arg(DataCache.size)
+                    fontIcon: "ed:eraser"
+                    ToolTip.text: qsTr("Delete the downloaded copies of linked data; a project downloads them again when it needs them")
+                    onClicked: DataCache.clear()
+                }
             }
         }
 
@@ -866,6 +888,9 @@ AppDialog {
                     label: qsTr("Status")
                     ReadOnlyField {
                         objectName: "preferences.updateStatus"
+                        height: Math.max(dialog.rowHeight, implicitHeight)
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
                         text: DesktopUpdates.status
                     }
                 }
@@ -949,10 +974,12 @@ AppDialog {
                             elide: Text.ElideRight
                             ToolTip.text: text + (sourceRow.status.length ? "\n" + sourceRow.status : "")
                         }
-                        EaComponents.ListViewButton {
+                        EnableToggle {
                             id: sourceEnabled
+                            // No box in a table row, only the icon or text (the owner, 2026-12-08).
+                            background: Item {}
                             objectName: "preferences.ai.source.enabled." + sourceRow.sourceId
-                            fontIcon: sourceRow.model.enabled ? "ed:enable-an-item" : "ed:disable-an-item"
+                            on: sourceRow.model.enabled
                             enabled: ApplicationInfo.assistantAvailable && sourceRow.original && !sourceRow.original.canCancel
                             ToolTip.text: sourceRow.model.enabled ? qsTr("Disable this skill source") : qsTr("Enable this skill source")
                             Accessible.name: ToolTip.text
@@ -973,6 +1000,7 @@ AppDialog {
                             id: sourceRemove
                             objectName: "preferences.ai.source.remove." + sourceRow.sourceId
                             fontIcon: "ed:fit-skipped-or-superseded"
+                            background: Item {}
                             enabled: ApplicationInfo.assistantAvailable && !sourceRow.builtin && sourceRow.original && !sourceRow.original.canCancel
                             ToolTip.text: sourceRow.builtin ? qsTr("The built-in source cannot be removed") : qsTr("Remove this skill source")
                             Accessible.name: ToolTip.text
@@ -1219,7 +1247,6 @@ AppDialog {
                 Field {
                     label: " "
                     TabRow {
-                        spacing: dialog.rowSpacing
                         EaElements.SideBarButton {
                             objectName: "preferences.openSettingsFolder"
                             visible: !WebFiles.available

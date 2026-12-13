@@ -8,6 +8,10 @@
 #include <QQuickItem>
 #include <QtQml/qqmlregistration.h>
 
+#if EDI_UI_INSTRUMENTATION
+#include <atomic>
+#endif
+
 namespace edi_app {
 
 // The measured points and their error bars as one scene-graph item (edi ADR-0017 §15): every marker and every
@@ -41,6 +45,10 @@ class MeasuredLayer : public QQuickItem {
     void setFillColor(const QColor& color);
     int count() const { return static_cast<int>(points_.size()); }
     int revision() const { return revision_; }
+#if EDI_UI_INSTRUMENTATION
+    int traceUploads() const { return trace_uploads_.load(std::memory_order_relaxed); }
+    int traceUploadedRevision() const { return trace_uploaded_revision_.load(std::memory_order_relaxed); }
+#endif
 
     // The points, and per point the bar's low and high ends (a NaN low end runs to the bottom).
     // Whether the layer already shows these points and bars.
@@ -77,6 +85,10 @@ class MeasuredLayer : public QQuickItem {
     QList<QPointF> points_;
     QList<double> low_, high_;
     int revision_ = 0;
+#if EDI_UI_INSTRUMENTATION
+    std::atomic<int> trace_uploads_{0};
+    std::atomic<int> trace_uploaded_revision_{0};
+#endif
 };
 
 }  // namespace edi_app

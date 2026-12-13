@@ -28,6 +28,7 @@ nav:
       - dev/index.md
       - dev/features.md
       - dev/local-crysta.md
+      - dev/app-try.md
       - dev/public-site.md
       - dev/installers.md
       - release-notes/next.md
@@ -164,7 +165,20 @@ nav:
           - "ADR-0126 Loading measured data": dev/adrs/0126-loading-measured-data-essential-values-and-automatic-options.md
           - "ADR-0127 Shared icon fonts": dev/adrs/0127-shared-icon-fonts.md
           - "ADR-0128 Fast dev checks and full CI": dev/adrs/0128-fast-dev-checks-and-full-ci.md
+          - "ADR-0129 Crystallite size and strain per phase": dev/adrs/0129-crystallite-size-and-strain-per-phase.md
+          - "ADR-0129 Instrument resolution and sample broadening": dev/adrs/0129-instrument-resolution-and-sample-broadening.md
+          - "ADR-0130 Copy or link online data": dev/adrs/0130-copy-or-link-online-data.md
+          - "ADR-0131 One HDF5 build for every platform": dev/adrs/0131-one-hdf5-build-for-every-platform.md
           - "ADR-0132 Text fonts with built-in fallback": dev/adrs/0132-text-fonts-with-built-in-fallback.md
+          - "ADR-0133 Reuse dev's Linux native build for focused replays": dev/adrs/0133-focused-native-replays.md
+          - "ADR-0134 Experiments hold datasets": dev/adrs/0134-experiments-hold-datasets.md
+          - "ADR-0135 Instrument files per bank": dev/adrs/0135-instrument-files-per-bank.md
+          - "ADR-0136 GSAS measured data files": dev/adrs/0136-gsas-measured-data-files.md
+          - "ADR-0137 In-place project writes": dev/adrs/0137-in-place-project-writes.md
+          - "ADR-0138 Magnetic reflections group": dev/adrs/0138-magnetic-reflections-group.md
+          - "ADR-0139 Parameter names": dev/adrs/0139-parameter-names.md
+          - "ADR-0140 Text roles": dev/adrs/0140-text-roles.md
+          - "ADR-0143 Peak width model: combined or separate": dev/adrs/0143-peak-width-model.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
@@ -216,6 +230,9 @@ nav:
           - user/cli/pd-neut-cwl_cosio-d20/index.md
           - "Co₂SiO₄, D20, 2.3 K": user/cli/pd-neut-cwl_cosio-d20_2k/index.md
           - "NiO, D20, simulated": user/cli/pd-neut-cwl_nio-d20_synthetic/index.md
+          - "CeB₆, D20": user/cli/pd-neut-cwl_ceb6-d20/index.md
+          - "Ho₂BaNiO₅, D1B": user/cli/pd-neut-cwl_ho2banio5-d1b/index.md
+          - "LaMnO₃, 3T2": user/cli/pd-neut-cwl_lamn-3t2/index.md
           - user/cli/pd-neut-cwl_lmo-echidna/index.md
           - user/cli/pd-neut-cwl_y2o3-spodi/index.md
           - "YAlO₃ and Al₂O₃, SPODI": user/cli/pd-neut-cwl_yalo3-al2o3-spodi/index.md
@@ -224,8 +241,11 @@ nav:
           - user/cli/pd-neut-tof_ceo2-pearl/index.md
           - "LBCO and Si, McStas": user/cli/pd-neut-tof_lbco-si-mcstas/index.md
           - user/cli/pd-neut-tof_ncaf-wish/index.md
+          - "Ho₂BaCuO₅, WISH": user/cli/pd-neut-tof_ho2bacuo5-wish/index.md
           - "Ferrite and austenite, BEER": user/cli/pd-neut-tof_ferrite-austenite-beer/index.md
           - "PbSO₄, laboratory X-ray": user/cli/pd-xray-cwl_pbso4-lab/index.md
+          - "CeO₂ round robin, laboratory X-ray": user/cli/pd-xray-cwl_ceo2-round-robin/index.md
+          - "CeO₂ round robin sample, laboratory X-ray": user/cli/pd-xray-cwl_ceo2-round-robin_sample/index.md
           - "Perovskite, P02.1": user/cli/pd-xray-cwl_lam7o3-p021/index.md
           - "PbSO₄, neutron and X-ray": user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/index.md
           - "Co₂SiO₄ D20 scan": user/cli/pd-neut-cwl_cosio-d20_scan-213f/index.md
@@ -238,8 +258,10 @@ nav:
       - Guides:
           - user/guides/complete-project-loading.md
           - user/guides/reading-cif-files.md
+          - "Copy or link online data": user/guides/copy-or-link-online-data.md
           - user/guides/sequential-fitting-in-the-app.md
           - user/guides/series-of-joint-fits.md
+          - "SrCo₂Fe₁₆O₂₇ joint refinement": user/guides/srco2fe16o27-joint-refinement/index.md
           - "Shared parameters": user/guides/shared-parameters-and-the-parametric-fit.md
           - "Project from scratch": user/guides/projects-from-scratch-in-the-app.md
           - user/guides/the-report.md
@@ -248,6 +270,7 @@ nav:
           - user/guides/the-text-tab.md
           - "Fit quality": user/guides/fit-quality.md
           - user/guides/which-values-a-fit-can-free.md
+          - "Crystallite size and strain": user/guides/crystallite-size-and-strain.md
           - "Rietveld, Le Bail, Pawley": user/guides/rietveld-le-bail-and-pawley.md
           - "Assistant desktop":
               - Overview: user/guides/the-assistant.md
@@ -262,6 +285,10 @@ nav:
           - "Rietveld fit: Co₂SiO₄, D20": user/tutorials/pd-neut-cwl_cosio-d20.ipynb
           - "Co₂SiO₄, D20, 2.3 K": user/tutorials/pd-neut-cwl_cosio-d20_2k.ipynb
           - "NiO, D20, simulated": user/tutorials/pd-neut-cwl_nio-d20_synthetic.ipynb
+          - "CeB₆, D20": user/tutorials/pd-neut-cwl_ceb6-d20.ipynb
+          - "Ho₂BaNiO₅, D1B": user/tutorials/pd-neut-cwl_ho2banio5-d1b.ipynb
+          - "W-type hexaferrite, SuperHRPD and PETRA III": user/tutorials/pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd.ipynb
+          - "LaMnO₃, 3T2": user/tutorials/pd-neut-cwl_lamn-3t2.ipynb
           - "Rietveld fit: LiNiO₂, ECHIDNA": user/tutorials/pd-neut-cwl_lmo-echidna.ipynb
           - "Rietveld fit: Y₂O₃, SPODI": user/tutorials/pd-neut-cwl_y2o3-spodi.ipynb
           - "YAlO₃ and Al₂O₃, SPODI": user/tutorials/pd-neut-cwl_yalo3-al2o3-spodi.ipynb
@@ -270,8 +297,11 @@ nav:
           - "Calibration fit: CeO₂, PEARL": user/tutorials/pd-neut-tof_ceo2-pearl.ipynb
           - "LBCO and Si, McStas": user/tutorials/pd-neut-tof_lbco-si-mcstas.ipynb
           - "Joint fit: Na₂Ca₃Al₂F₁₄, WISH": user/tutorials/pd-neut-tof_ncaf-wish.ipynb
+          - "Symmetry-mode fit: Ho₂BaCuO₅, WISH": user/tutorials/pd-neut-tof_ho2bacuo5-wish.ipynb
           - "Ferrite and austenite, BEER": user/tutorials/pd-neut-tof_ferrite-austenite-beer.ipynb
           - "PbSO₄, laboratory X-ray": user/tutorials/pd-xray-cwl_pbso4-lab.ipynb
+          - "CeO₂ round robin, laboratory X-ray": user/tutorials/pd-xray-cwl_ceo2-round-robin.ipynb
+          - "CeO₂ round robin sample, laboratory X-ray": user/tutorials/pd-xray-cwl_ceo2-round-robin_sample.ipynb
           - "Perovskite, P02.1": user/tutorials/pd-xray-cwl_lam7o3-p021.ipynb
           - "PbSO₄, neutron and X-ray": user/tutorials/pd-neut-xray-cwl_pbso4-d1a-lab.ipynb
           - "Co₂SiO₄ D20 scan": user/tutorials/pd-neut-cwl_cosio-d20_scan-213f.ipynb
@@ -287,6 +317,9 @@ nav:
 # never render as pages. A CLI project's own
 # files (its project/ tree, PROVENANCE.md and any fullprof/ evidence) are inputs, not pages: each project's page is its
 # docs/user/cli/<id>/index.md.
+# A guide's provenance is a page its guide links, not a menu entry.
+not_in_nav: |
+  /user/guides/*/PROVENANCE.md
 exclude_docs: |
   *.py
   /user/cli/*/project/

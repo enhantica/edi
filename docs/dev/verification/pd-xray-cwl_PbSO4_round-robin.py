@@ -140,18 +140,18 @@ _experiment_type.scattering_type bragg
 _experiment_type.beam_mode "constant wavelength"
 _scattering_source.xray_form_factor it1992
 _scattering_source.xray_dispersion sasaki1989
-_peak.type cwl-pseudo-voigt-berar-baldinozzi
-_peak.cutoff_fwhm {FULLPROF_WDT}
-_peak.broad_gauss_u {U_START}
-_peak.broad_gauss_v {V_START}
-_peak.broad_gauss_w {W_START}
-_peak.mixing_eta_0 {ETA_0_START}
-_peak.mixing_eta_1 0
-_peak.asym_beba_a0 {-FULLPROF_ASY_1 - 3.0 * FULLPROF_ASY_2}
-_peak.asym_beba_b0 {-FULLPROF_ASY_2}
-_peak.asym_beba_a1 {-FULLPROF_ASY_3 - 3.0 * FULLPROF_ASY_4}
-_peak.asym_beba_b1 {-FULLPROF_ASY_4}
-_peak.asym_beba_limit {FULLPROF_ASY_LIM}
+_peak_profile.function cwl_pseudo_voigt_berar_baldinozzi
+_peak_profile.cutoff_widths {FULLPROF_WDT}
+_instrument_profile.broad_gauss_u {U_START}
+_instrument_profile.broad_gauss_v {V_START}
+_instrument_profile.broad_gauss_w {W_START}
+_peak_profile.mixing_eta_0 {ETA_0_START}
+_peak_profile.mixing_eta_1 0
+_instrument_profile.asym_bb_a0 {-FULLPROF_ASY_1 - 3.0 * FULLPROF_ASY_2}
+_instrument_profile.asym_bb_b0 {-FULLPROF_ASY_2}
+_instrument_profile.asym_bb_a1 {-FULLPROF_ASY_3 - 3.0 * FULLPROF_ASY_4}
+_instrument_profile.asym_bb_b1 {-FULLPROF_ASY_4}
+_instrument_profile.asym_bb_limit {FULLPROF_ASY_LIM}
 _instrument.calib_twotheta_offset {FULLPROF_ZERO}
 _instrument.setup_wavelength {FULLPROF_WAVELENGTH}
 _instrument.setup_wavelength_2 {FULLPROF_WAVELENGTH_2}
@@ -185,38 +185,25 @@ verify.set_reference_as_measured(project.experiment, x, calc_fullprof)
 # instrument stay at FullProf's values.
 
 # %%
-peak = project.experiment.peak
-for name in (
-    'broad_gauss_u',
-    'broad_gauss_v',
-    'broad_gauss_w',
-    'mixing_eta_0',
-    'mixing_eta_1',
-    'asym_beba_a0',
-    'asym_beba_b0',
-    'asym_beba_a1',
-    'asym_beba_b1',
-):
-    getattr(peak, name).free = True
+experiment = project.experiment
+parameters = (
+    experiment.instrument_profile.broad_gauss_u,
+    experiment.instrument_profile.broad_gauss_v,
+    experiment.instrument_profile.broad_gauss_w,
+    experiment.peak_profile.mixing_eta_0,
+    experiment.peak_profile.mixing_eta_1,
+    experiment.instrument_profile.asym_bb_a0,
+    experiment.instrument_profile.asym_bb_b0,
+    experiment.instrument_profile.asym_bb_a1,
+    experiment.instrument_profile.asym_bb_b1,
+)
+for parameter in parameters:
+    parameter.free = True
 
 project.analysis.fit()
-for name in (
-    'broad_gauss_u',
-    'broad_gauss_v',
-    'broad_gauss_w',
-    'mixing_eta_0',
-    'mixing_eta_1',
-    'asym_beba_a0',
-    'asym_beba_b0',
-    'asym_beba_a1',
-    'asym_beba_b1',
-):
-    print(f'{name} = {getattr(peak, name).value:.6f}')
+for parameter in parameters:
+    print(parameter)
 
-# %% [markdown]
-# ## Calculate the fitted pattern
-
-# %%
 project.analysis.calculate()
 
 # %% [markdown]

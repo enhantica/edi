@@ -14,6 +14,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -43,10 +44,9 @@ std::vector<ParameterTie> structure_ties(const Structure& structure);
 // An edit of one component of a site's moment in a display form (edi ADR-0078): `form` is
 // "crystal_axes", "cartesian" or "spherical", component `k` takes `value` and the other two keep
 // theirs. The edit is tried on a copy of `project` (which holds `structure` and its `moment`): the
-// independent components are written, every relation of the project is applied, and the moment
-// that results, read in the copy's own final cell, must be the one asked for; no value from before
-// the trial enters that comparison. On success `writes` lists the components to write (0, 1,
-// 2 for a, b, c) with their values; otherwise `refusal` says why and nothing is to be written: a
+// independent inputs of the moment's stored form are written, every relation of the project is
+// applied, and the moment in the final cell must equal the requested one. On success `writes`
+// indexes the row's moment_inputs() in order. Otherwise `refusal` explains the rejection: a
 // direction the site symmetry or a declared constraint does not allow, a component they set, a
 // negative modulus or a polar angle outside 0 to 180 degrees.
 // Every magnetic operation and centring vector of the structure read by crysta's one grammar for
@@ -156,12 +156,49 @@ void set_magnetic_space_group(Structure& structure, const std::string& number_bn
 // its BNS number names. That setting becomes the structure's space group, so Wyckoff letters, multiplicities and
 // coordinate ties come from the table and the cell and positions stay fittable. False, and nothing changed, when no
 // setting matches (a type IV group, a setting the table does not hold): the symmetry then comes from the operators.
-bool adopt_magnetic_family_setting(Structure& structure, bool reinfer_letters = false);
+bool adopt_magnetic_family_setting(Structure& structure, bool after_edit = false);
 // Whether the structure's BNS transform, when it parses and the family is a table setting, maps the BNS standard onto
 // its operations (edi ADR-0078). A transform that does not parse is descriptive text and claims nothing.
 bool bns_transform_consistent(const MagneticDescription& magnetic);
 // Crystal or Magnetic (edi ADR-0078). Magnetic: a structure whose symmetry is a magnetic space group.
 bool structure_magnetic(const Structure& structure);
+// Whether the structure is described by symmetry modes: crysta admitted a magnetic, displacive, occupancy or strain
+// mode family, so the structure holds its amplitude rows. A family crysta refuses stays text and leaves the
+// structure atom-based.
+bool structure_mode_based(const Structure& structure);
+// The amplitude rows made to match the families the structure's `_iso_` text holds: one per mode, a magnetic mode's
+// valued as its moments give it, a displacive, occupancy or strain mode's as the text gives it. A file read calls it.
+void sync_mode_amplitudes(Structure& structure);
+// The moments, coordinates, occupancies and cell set to what the amplitudes give, and the family text rewritten to
+// match, so the structure shows what a calculation uses. Returns whether anything changed.
+bool follow_mode_amplitudes(Structure& structure);
+// The fields in an ISODISTORT label. An unrecognised label stays whole in mode.
+struct ModeLabelParts {
+    std::string parent, k, irrep, direction, site, wyckoff, mode;
+};
+ModeLabelParts split_mode_label(std::string_view label);
+
+// One mode of a Mode-based structure, in mode order: its row id, type, number and ISODISTORT label, the label's
+// parts (the irrep, its order-parameter direction, the short name after the site), the sites it moves (empty for
+// strain) and its amplitude parameter.
+struct DistortionModeRow {
+    std::string id;
+    std::string type;
+    std::string number;
+    std::string label;
+    std::string irrep;
+    std::string direction;
+    std::string short_name;
+    std::vector<std::string> sites;
+    const Parameter* amplitude = nullptr;
+};
+std::vector<DistortionModeRow> distortion_mode_rows(const Structure& structure);
+// The mode types crysta can describe a structure by and convert: `displacive`, `occupancy`, `strain`.
+const std::vector<std::string>& distortion_mode_types();
+// Set the selected families (displ, occ, strain, mag), using the structure's own parent record. A refusal leaves the structure
+// and its fit history unchanged. Clearing a family keeps the physical values its amplitudes gave.
+void set_structure_mode_families(Structure& structure, const std::vector<std::string>& families,
+                                 std::vector<std::string>* changed_references = nullptr);
 // Makes a Crystal structure Magnetic with the grey group of its space group (every moment zero by symmetry until a
 // magnetic subgroup is chosen), or a Magnetic one Crystal with its family space group, its moments and other
 // magnetic data dropped. A refusal throws its reason and leaves the structure as it was.

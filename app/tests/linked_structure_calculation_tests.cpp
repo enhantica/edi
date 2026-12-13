@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
@@ -13,13 +14,32 @@
 #endif
 #include "edi/io.hpp"
 #include "edi/live_preview.hpp"
+#include "edi/magnetic_cell.hpp"
+#include "edi/model.hpp"
 #include "edi/selectors.hpp"
+#include "edi/symmetry.hpp"
 #include "edi/threading.hpp"
 #include "engine_setup.hpp"
 #include "project_view_model.hpp"
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
 
 extern "C" Q_NEVER_INLINE void edi_link_probe_phase(const char* text) { qInfo("%s", text); }
+
+// The LBCO example with three magnetic structures added as the symmetry analysis adds them.
+static edi::Project lbcoWithThreeMagneticStructures(
+    edi::MagneticParameters parameters = edi::MagneticParameters::SymmetryModes) {
+    auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+    const auto graph = edi::magnetic_candidate_graph(*project.structures.front(), std::vector<std::string>{"0,0,0"},
+                                                     std::vector<std::string>{"Co"}, false, false);
+    std::vector<std::size_t> nodes;
+    for (std::size_t node = 0; node < graph.nodes.size(); ++node) {
+        const std::string& bns = graph.nodes[node].bns;
+        if (bns == "123.345" || bns == "65.486" || bns == "166.101") nodes.push_back(node);
+    }
+    const auto prepared = edi::prepare_magnetic_candidates(project, 0, graph, nodes, true, false, {}, {}, {}, parameters);
+    edi::Edit::prepare_magnetic_add(edi::snapshot_for_work(project), *prepared)(project)();
+    return project;
+}
 
 class LinkedStructureCalculationTests : public QObject {
     Q_OBJECT
@@ -70,6 +90,159 @@ private slots:
         QVERIFY(cancelled.load());
         QCOMPARE(newestLinks.load(), std::size_t(3));
         QCOMPARE(published, 1);
+        QVERIFY(project.experiment().computed_current());
+    }
+    // Add with Moments and Add with symmetry modes start from moments of the same size, along directions the parent's
+    // symmetry makes equivalent, so each structure gives the same powder pattern. Switching an atom-based structure to
+    // modes afterwards keeps its moments as they are.
+    void momentsAndModesGiveTheSamePattern() {
+        edi::set_engine_threads(2);
+        edi::Project moments = lbcoWithThreeMagneticStructures(edi::MagneticParameters::Moments);
+        edi::Project modes = lbcoWithThreeMagneticStructures(edi::MagneticParameters::SymmetryModes);
+        const auto components = [](const edi::Project& project) {
+            std::vector<double> out;
+            for (const auto& structure : project.structures)
+                for (const auto& row : structure->atom_site_moment)
+                    for (const auto* m : {&row->crystalaxis_x, &row->crystalaxis_y, &row->crystalaxis_z})
+                        out.push_back(m->value.get());
+            return out;
+        };
+        // The cells here are cubic, so a moment's size is the length of its components.
+        const auto sizes = [&components](const edi::Project& project) {
+            std::vector<double> out;
+            const auto held = components(project);
+            for (std::size_t i = 0; i + 2 < held.size(); i += 3) out.push_back(std::hypot(held[i], held[i + 1], held[i + 2]));
+            return out;
+        };
+        // Each magnetic structure's pattern, one enabled at a time.
+        const auto patterns = [](edi::Project& project) {
+            std::vector<double> out;
+            auto& links = project.experiment().linked_structures;
+            for (std::size_t shown = 1; shown < links.size(); ++shown) {
+                for (std::size_t i = 0; i < links.size(); ++i) links[i]->enabled = i == shown;
+                project.calculate();
+                const auto& calc = project.experiment().data->intensity_calc.values();
+                out.insert(out.end(), calc.begin(), calc.end());
+            }
+            return out;
+        };
+        const auto same = [](const std::vector<double>& a, const std::vector<double>& b) {
+            if (a.empty() || a.size() != b.size()) return false;
+            for (std::size_t i = 0; i < a.size(); ++i)
+                if (std::abs(a[i] - b[i]) > 1e-9 * std::max(1.0, std::abs(a[i]))) return false;
+            return true;
+        };
+        QCOMPARE(moments.structures.size(), std::size_t(4));
+        for (std::size_t i = 1; i < 4; ++i) {
+            QVERIFY(moments.structures[i]->mode_families.empty());
+            QVERIFY(moments.structures[i]->mode_amplitudes.empty());
+            QVERIFY(!modes.structures[i]->mode_amplitudes.empty());
+        }
+        const auto started = components(moments);
+        QVERIFY(std::ranges::any_of(started, [](double m) { return std::abs(m) > 1.0; }));
+        QVERIFY(same(sizes(moments), sizes(modes)));
+        const auto atoms = patterns(moments);
+        QVERIFY(same(atoms, patterns(modes)));
+        for (std::size_t i = 1; i < 4; ++i) edi::set_structure_mode_families(*moments.structures[i], {"mag"});
+        QVERIFY(!moments.structures[1]->mode_amplitudes.empty());
+        QVERIFY(same(started, components(moments)));
+        QVERIFY(same(atoms, patterns(moments)));
+    }
+    // Four LBCO structures, three of them magnetic with symmetry modes. Selecting one shows what is there already;
+    // fitting another or editing a scale calculates the pattern once. None of them touches a symmetry, so none works
+    // out a group, a cell's freedom or a mode basis again.
+    void aSwitchWorksOutNoSymmetry() {
+        edi::set_engine_threads(2);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi::Project project = lbcoWithThreeMagneticStructures();
+        QCOMPARE(project.structures.size(), std::size_t(4));
+
+        edi_app::ProjectViewModel model(std::move(project), nullptr);
+        auto* links = model.currentExperiment()->linkedStructures();
+        QCOMPARE(links->count(), 4);
+        const auto settle = [&model] {
+            QTest::qWait(50);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 60000);
+            QTest::qWait(1200);  // the texts and the spelling are published a moment later
+        };
+        settle();
+        QSignalSpy started(&model, &edi_app::ProjectViewModel::calculationStarted);
+        struct Work {
+            qsizetype calculations;
+            std::uint64_t answers, conversions;
+        };
+        const auto work_of = [&](const char* what, const auto& action) {
+            started.clear();
+            const std::uint64_t answers = edi::engine_symmetry_answers();
+            const std::uint64_t conversions = edi::structure_conversions();
+            action();
+            settle();
+            const Work work{started.count(), edi::engine_symmetry_answers() - answers,
+                            edi::structure_conversions() - conversions};
+            qInfo("%s: %lld calculations, %llu symmetry answers, %llu structure conversions", what,
+                  static_cast<long long>(work.calculations), static_cast<unsigned long long>(work.answers),
+                  static_cast<unsigned long long>(work.conversions));
+            return work;
+        };
+        for (const int index : {1, 2, 3, 0}) {
+            const Work work = work_of("select a structure", [&] { model.setCurrentStructureIndex(index); });
+            QCOMPARE(model.currentStructureIndex(), index);
+            QCOMPARE(work.calculations, 0);
+            QCOMPARE(work.answers, std::uint64_t(0));
+            QCOMPARE(work.conversions, std::uint64_t(0));
+        }
+        // Add leaves the first new structure enabled.
+        for (const int row : {2, 3, 0, 1}) {
+            const Work work = work_of("fit another structure", [&] { QVERIFY(links->solo(row)); });
+            QVERIFY2(model.lastError().isEmpty(), qPrintable(model.lastError()));
+            QVERIFY(model.project().experiment().computed_current());
+            QCOMPARE(work.calculations, 1);
+            QCOMPARE(work.answers, std::uint64_t(0));
+        }
+        QObject* scale = links->item(0, QStringLiteral("scale"));
+        QVERIFY(scale != nullptr);
+        const Work work = work_of("change a scale", [&] {
+            QVERIFY(scale->setProperty("value", scale->property("value").toDouble() * 1.001));
+        });
+        QCOMPARE(work.calculations, 1);
+        QCOMPARE(work.answers, std::uint64_t(0));
+    }
+    // A structure no enabled link names is checked when it is edited, not at every calculation.
+    void aDisabledStructureIsCheckedWhenEdited() {
+        edi::Project project = lbcoWithThreeMagneticStructures();
+        auto& links = project.experiment().linked_structures;
+        QCOMPARE(links.size(), std::size_t(4));
+        for (std::size_t row = 0; row < links.size(); ++row) links[row]->enabled = row == 0;
+        project.calculate();
+        const auto conversions_of = [&project](const auto& edit) {
+            edit();
+            const std::uint64_t before = edi::structure_conversions();
+            project.calculate();
+            return edi::structure_conversions() - before;
+        };
+        auto& scale = links[0]->scale.value;
+        QCOMPARE(conversions_of([&] { scale = scale.get() * 1.001; }), std::uint64_t(0));
+        edi::Structure& disabled = *project.structures[1];
+        const double length = disabled.cell.length_b.value.get();
+        QVERIFY(conversions_of([&] { disabled.cell.length_b.value = length * 1.01; }) > 0);
+        // Its four-fold axis is along a, so c follows b.
+        QCOMPARE(disabled.cell.length_b.value.get(), length * 1.01);
+        QCOMPARE(disabled.cell.length_c.value.get(), length * 1.01);
+        QVERIFY(disabled.geometry_current());
+        // One that cannot be calculated is refused as before, and stays refused until it is put right.
+        const edi::MagneticDescription magnetic = disabled.magnetic.get();
+        edi::MagneticDescription incomplete = magnetic;
+        incomplete.operations.pop_back();
+        disabled.magnetic = incomplete;
+        QVERIFY_THROWS_EXCEPTION(std::exception, project.calculate());
+        QVERIFY_THROWS_EXCEPTION(std::exception, project.calculate());
+        disabled.magnetic = magnetic;
+        project.calculate();
+        disabled.cell.length_a.value = -1.0;
+        QVERIFY_THROWS_EXCEPTION(std::exception, project.calculate());
+        disabled.cell.length_a.value = length;
+        project.calculate();
         QVERIFY(project.experiment().computed_current());
     }
     void oneAppendCalculatesOnce() {

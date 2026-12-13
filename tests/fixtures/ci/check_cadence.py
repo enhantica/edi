@@ -128,7 +128,17 @@ def test_dev_schedule_and_push_groups_are_independent():
     workflow = load_workflow(WORKFLOWS / 'ci.yml')
     schedule = load_workflow(WORKFLOWS / 'dev-nightly.yml')
     assert schedule[True]['schedule'] == [{'cron': '0 5 * * *'}, {'cron': '0 13 * * *'}]
-    assert 'gh workflow run ci.yml' in schedule['jobs']['dispatch']['steps'][0]['run']
+    scheduler = schedule['jobs']['dispatch']
+    assert 'gh workflow run ci.yml' in scheduler['steps'][0]['run'], (
+        'The scheduled job still dispatches the full Tests workflow'
+    )
+    for event in schedule[True]:
+        assert active(scheduler, event) is (event == 'schedule'), (
+            'Only a registered scheduled event can dispatch the full Tests workflow'
+        )
+    assert not active(scheduler, 'schedule', repository='outside/edi'), (
+        'The schedule cannot dispatch Tests from another repository'
+    )
     group = workflow['concurrency']['group']
     assert "inputs.scheduled == true && 'schedule' || github.event_name" in group
     cancel = workflow['concurrency']['cancel-in-progress']

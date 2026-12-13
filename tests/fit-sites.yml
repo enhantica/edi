@@ -3,8 +3,31 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_profile_schema_history.py
+    generated_projects: profile_schema_history/generate.py
+    why: Frozen saved projects compare migrated fits with the pre-rename engine.
+  - file: tests/system/py/test_legacy_microstructure_fit.py
+    generated_projects: sample_broadening/legacy_fit/generate.py
+    why: The two-phase SEPD project is an exact historical fit-identity input.
+  - file: tests/system/py/test_balzar_ceria_fit.py
+    generated_projects: sample_broadening/balzar/generate.py
+    why: Annealed and broadened Birmingham, D1A and HRPD observations independently constrain ceria apparent sizes.
+  - file: tests/system/py/test_microstructure_switch.py
+    generated_projects: model_switch/generate.py
+    why: A fit of an independently generated out-of-domain sphere must explain its refusal.
+  - file: tests/system/py/test_crystallite_shape_freedom.py
+    generated_projects: shape_freedom/generate.py
+    why: The CLI exercises the independently derived shape freedom matrix on generated cells.
+  - file: tests/system/py/test_cylinder_size_fit.py
+    generated_projects: sample_broadening/cylinder_series/generate.py
+    why: The cylinder series fits full independent size-distribution profiles generated on demand.
   # ADR-0080 gate 2: a declared example is itself a fitting case. Admit only this
   # exact gate file and a whole canonical example tree; never arbitrary scratch models.
+  - file: tests/integration/py/test_instrument_resolution.py
+    catalogue: true
+    executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
+    why: The CLI fits a disposable byte-identical copy of the measured Le Mans example.
+    assertion_feed: The locked calibration and the published volume-weighted sample size.
   - file: tests/system/py/test_case_regression_pins.py
     catalogue: true
   - file: tests/system/py/test_powder_calculation_cli.py
@@ -36,10 +59,30 @@ sites:
     why: Owner 4cf15ae54 requires successive visible file edits and actual CLI fits of the declared tutorial catalogue.
     assertion_feed: Labelled regression pins and Python stage order; admission freezes canonical input bytes and the actual measured arrays.
     audit: 2026-11-09; exact registered file only, canonical .edi path set, unchanged measured coordinates, intensities and uncertainties after loading.
+  - file: tests/system/py/test_magnetic_iso_count_persistence.py
+    case: cosio-d20-s1
+    why: A measured window from the pinned CoSiO case exercises result publication with the independent ISO structure.
+    assertion_feed: The four explicit zero mode counts survive an actual fit and subsequent edits and saves.
   - file: tests/system/py/test_catalogue_descent.py
     case: lam7o3-p021
   - file: tests/system/py/test_c11_t43_sequential_surfaces.py
     case: cosio-d20-scan-3f
+  - file: tests/system/py/test_online_link_delivery.py
+    case: cosio-d20-scan-3f
+    why: The three corpus patterns are served or staged in disposable projects to exercise link resolution.
+    assertion_feed: Independently checked member bytes, HTTP request logs and the completed scan filenames.
+  - file: tests/integration/py/test_nexus_link_calibration.py
+    case: cosio-d20-s1
+    why: The NeXus link checks need the public fit entry to reject projects without measured data.
+    assertion_feed: The missing-data or calibration diagnostic and the absence of published observations after refusal.
+  - file: tests/integration/py/test_nexus_online_links.py
+    case: cosio-d20-scan-3f
+    why: A reduced NeXus layout carrying the corpus patterns exercises series template admission.
+    assertion_feed: The rejected HDF5 point key from the saved declaration.
+  - file: tests/integration/app/test_online_copy_choice.py
+    case: cosio-d20-scan-3f
+    why: Disposable copies retain the three pinned patterns when the GUI embeds a linked scan.
+    assertion_feed: Raw embedded member bytes and the completed offline scan filenames.
   - file: tests/system/py/test_c11_t43_rejection_classes.py
     case: cosio-d20-scan-3f
   # : the native event gate fits a one-iteration disposable copy, then compares each
@@ -76,6 +119,18 @@ sites:
     case: cosio-d20-scan-3f
   - file: tests/system/py/test_c11_t62_cli_cancel.py
     case: cosio-d20-scan-3f
+  - file: tests/system/py/test_command_publication.py
+    case: cosio-d20-scan-3f
+    why: The CLI runs disposable scan and LiF inputs with an iteration cap to exercise publication and recovery.
+    assertion_feed: The engine's committed scan prefix and the real CLI terminal records.
+  - file: tests/system/py/test_in_place_publication.py
+    case: cosio-d20-scan-3f
+    why: The CLI repeats a completed scan and checks cancellation before the first solver step.
+    assertion_feed: The prior pass's persisted rows and the CLI cancellation contract.
+  - file: tests/system/py/test_native_command_publication.py
+    case: cosio-d20-scan-3f
+    why: The installed CLI runs a disposable scan to exercise the destination during a real file commit.
+    assertion_feed: The engine's committed first scan row and the authored competing project bytes.
   - file: tests/system/py/test_c11_t62_native_scan_io.py
     case: cosio-d20-scan-3f
   - file: tests/system/py/test_c11_t57_minimizer_type.py
@@ -326,6 +381,10 @@ sites:
   - file: tests/system/py/test_joint_bank_ties.py
     case: ncaf-wish-3bank-s5
     why: Two banks of the five-bank FullProf extension isolate the hand-counted equality free set.
+  - file: tests/system/py/test_dotted_experiment_sharing.py
+    case: ncaf-wish-2bank-s3
+    why: The two-bank WISH inputs retain their measurements when the experiment IDs change.
+    assertion_feed: The dotted experiment name in the refusal before a joint calculation or fit.
   - file: tests/system/py/test_joint_series_seeded.py
     case: ncaf-wish-3bank-s5
     why: One point and two banks retain fixed FullProf atomic inputs and independently fitted bank scales.
@@ -338,6 +397,42 @@ sites:
 
   - file: tests/system/py/test_joint_series_derived.py
     case: constraint-covariance
+
+  - file: tests/integration/py/test_symmetry_mode_parameters.py
+    case: cosio-d20-s4
+    why: The independent ISODISTORT children use the pinned D20 observations with only the linked scale free.
+    assertion_feed: Signed values from the external child, file declaration uniqueness, and a fitted signal preserved through reopen.
+
+  - file: tests/system/slow/wish_mode_fullprof.py
+    fullprof:
+      control: symmetry_mode_fitting/wish/fit/wish.pcr
+      companions:
+        - symmetry_mode_fitting/wish/source/44565-2_9raw.gss
+        - symmetry_mode_fitting/wish/source/44565-3_8raw.gss
+        - symmetry_mode_fitting/wish/source/44565-4_7raw.gss
+        - symmetry_mode_fitting/wish/source/44565-5_6raw.gss
+        - symmetry_mode_fitting/wish/source/TOF_irf_LookUpTable.irf
+        - symmetry_mode_fitting/wish/source/TOF_irf_ShapePar.irf
+    why: The FullProf importer fits the four measured WISH banks from a disposable copy of the captured inputs.
+    assertion_feed: FullProf magnetic-mode amplitudes and their standard uncertainties.
+
+  - file: tests/system/slow/fullprof_held_pawley.py
+    fullprof:
+      control: symmetry_mode_fitting/d1b/Sequential-Modes/HoBaCuO-HT_y0modes.pcr
+      companions:
+        - symmetry_mode_fitting/d1b/Sequential-Modes/hkl2_1.hkl
+        - symmetry_mode_fitting/d1b/Data-D1B/hog_62.dat
+    why: The D1B control fits a measured pattern with two held vanadium reflections.
+    assertion_feed: The imported FullProf reflection rows retain their values through the fit.
+
+  - file: tests/system/py/test_lmo_mode_fullprof.py
+    fullprof:
+      control: symmetry_mode_fitting/lmo/fit.pcr
+      filename: LMO_Modes_Pnma.pcr
+      companions:
+        - symmetry_mode_fitting/lmo/lamn_3t2.dat
+    why: The FullProf importer fits the measured LaMnO3 pattern from the conventional-weight capture.
+    assertion_feed: FullProf displacive-mode amplitudes and their standard uncertainties.
 
   - file: tests/integration/py/test_fitting_corpus_witness.py
     case: single-crystal-cwl-tbti-basic

@@ -9,7 +9,12 @@
     },
     "engine": "FullProf 8.40 (references); edi (regression pins)",
     "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-cwl_hs-hrpt/reference.json",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "fast_descent": {
+      "kind": "fit-rerun",
+      "engine": "edi (fast descent regression pins)",
+      "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    }
   },
   "quantities": {
     "n_free": {
@@ -25,7 +30,7 @@
       "tol_rel": 0.05
     },
     "iterations": {
-      "value": 4.0,
+      "value": 7.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
@@ -119,7 +124,7 @@
           "tol_rel": null
         },
         "iterations": {
-          "value": 3.0,
+          "value": 6.0,
           "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null

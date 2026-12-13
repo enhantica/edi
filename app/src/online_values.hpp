@@ -8,6 +8,8 @@
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
+#include "collection_origin.hpp"
+
 namespace edi_app {
 
 /// One entry a search found, as handed to the loaders with its downloaded file.
@@ -27,11 +29,14 @@ struct OnlineEntry {
     Q_PROPERTY(QString description MEMBER description CONSTANT)
     Q_PROPERTY(QStringList structureIds MEMBER structureIds CONSTANT)
     Q_PROPERTY(QList<QUrl> structureFiles MEMBER structureFiles CONSTANT)
+    Q_PROPERTY(edi_app::CollectionOrigin origin MEMBER origin CONSTANT)
    public:
     QString id, kind, name, formula, spaceGroup, radiation, technique, instrument, source, format, description;
     // A full experiment's linked structures: their entry ids, and once downloaded their local files, in one order.
     QStringList structureIds;
     QList<QUrl> structureFiles;
+    // Where a measured-data entry's file came from, once downloaded, so the load may link it (ADR-0130).
+    CollectionOrigin origin;
     bool operator==(const OnlineEntry&) const = default;
 };
 

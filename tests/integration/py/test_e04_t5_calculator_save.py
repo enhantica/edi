@@ -7,6 +7,7 @@ import shlex
 import shutil
 from pathlib import Path
 
+import gemmi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -35,18 +36,25 @@ def calculators(path):
 
 
 def test_e04_t5_writer_emits_calculator_on_each_experiment(tmp_path):
-    project = LIB.Project.load(project_path('ncaf-wish-2bank-s3'))
-    project.save_as(tmp_path / 'first')
-    files = sorted((tmp_path / 'first/experiments').glob('*.edi'))
-    assert len(files) == 2, ' gate 2 writer retains both input experiments'
-    for path in files:
-        assert calculators(path) == ['crysta'], (
-            ' gate 2 the authoritative writer emits _calculator.type crysta per experiment'
+    source = project_path('ncaf-wish-2bank-s3')
+    for stage in ('first', 'second'):
+        saved = tmp_path / stage
+        LIB.Project.load(source).save_as(saved)
+        files = sorted((saved / 'experiments').glob('*.edi'))
+        assert [path.name for path in files] == ['wish.edi'], (
+            'ADR-0134 keeps both banks in their experiment file on each save'
         )
-    LIB.Project.load(tmp_path / 'first').save_as(tmp_path / 'second')
-    assert all(
-        calculators(path) == ['crysta'] for path in (tmp_path / 'second/experiments').glob('*.edi')
-    ), ' gate 2 supported calculator declaration survives another load/save round trip'
+        banks = list(gemmi.cif.read_file(str(files[0])))
+        assert [bank.name for bank in banks] == ['wish_4_7', 'wish_5_6'], (
+            'Saving and reopening retains both original WISH bank blocks in order'
+        )
+        assert [bank.find_value('_edi.dataset_id') for bank in banks] == ['wish', 'wish'], (
+            'Each bank remains in the same measured WISH dataset'
+        )
+        assert [bank.find_value('_calculator.type') for bank in banks] == ['crysta', 'crysta'], (
+            'The authoritative writer saves the crysta calculator per bank on each round trip'
+        )
+        source = saved
 
 
 @pytest.mark.parametrize('declared', ['cryspy', 'unsupported-backend', 'crysta', None])

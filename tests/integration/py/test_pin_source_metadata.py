@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.metadata_transition import d20_background
 from tests.fixtures.metadata_transition import pin_sources as source
 from tests.fixtures.stop_defaults import retention
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[3]
 @pytest.mark.parametrize('name', sorted(source.rows()))
 def test_pin_annotation_retains_its_exact_committed_source_document(name, monkeypatch):
     row = source.rows()[name]
-    live = (ROOT / name).read_bytes()
+    live = experiment_blocks.historical_pin_bytes(name, (ROOT / name).read_bytes())
     data = d20_background.previous_bytes(name, live)
     with zipfile.ZipFile(source.HERE / 'pin-sources.zip') as archive:
         before = archive.read(row['before_sha256'])

@@ -26,7 +26,11 @@ candidates. The core computes the allowed moment components for a node.
 Adding a group validates the graph against the parent and uses the same
 edit as the app, preserving scale and texture transfer. Python returns the
 added structure names and those that yield no intensity at the measured
-reflections. The `add` command saves the edit to a directory. An archive
+reflections. `parameters` chooses what describes each added structure, as
+the app's selector does (2026-12-10): `'moments'`, the default, or
+`'modes'`, which needs the irreps of k and raises with the reason when
+they cannot be computed. The command line's `add` takes
+`--parameters moments|modes`. The `add` command saves the edit to a directory. An archive
 requires an output directory.
 
 ## Consequences

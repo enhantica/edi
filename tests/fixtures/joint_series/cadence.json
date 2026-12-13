@@ -15,10 +15,16 @@
     "tests/system/py/test_scan_native_boundary.py",
     "tests/system/py/test_scan_correlation_save_stability.py",
     "tests/system/py/test_shared_correlation_app_state.py",
-    "tests/system/py/test_project_transactions.py"
+    "tests/system/py/test_project_transactions.py",
+    "tests/system/py/test_tutorial_command_line_workflows.py",
+    "tests/system/py/test_tutorial_recipe_native_states.py",
+    "tests/system/py/test_tutorial_assistant_create.py"
   ],
   "slow_paths": [
-    "tests/system/slow/seeded_series.py"
+    "tests/system/slow/seeded_series.py",
+    "tests/system/slow/wish_mode_fullprof.py",
+    "tests/system/slow/ho2banio5_cli_variants.py",
+    "tests/system/slow/fullprof_held_pawley.py"
   ],
   "authority": "Owner decision 6c4f7a9d9: hundred points and five WISH banks in the slow cadence only."
 }

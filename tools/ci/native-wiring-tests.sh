@@ -38,4 +38,5 @@ if ! QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$runner" -input tests/
   echo "native-wiring-tests: $runner cannot load tests/fixtures/native_ui_script/tst_native_script.qml" >&2
   exit 1
 fi
+python tests/fixtures/scan_fit_scaling/run.py "$runner"
 exec python -m pytest "${files[@]}" -q "$@"

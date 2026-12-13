@@ -15,7 +15,7 @@ struct ControlRoute {
     const char* prefix;  // the id, or its start up to and including a dot
     const char* page;    // project, structure, experiment or analysis; empty: not on one page
     const char* tab;     // the page's sidebar tab, basic (Main) or extras (Extra); empty with no page
-    const char* group;   // empty: the control is outside any group (a tab, a dialog field)
+    const char* group;   // empty: the control is outside any group; a dialog may name the one it opens from
     const char* table;   // empty: not a row control
 };
 
@@ -32,14 +32,15 @@ inline constexpr ControlRoute kControlRoutes[] = {
     {"atomSites.", "structure", "basic", "group.atom_site", "atomSites.list"},
     {"atomSite.", "structure", "basic", "group.atom_site", "atomSites.list"},
     {"experiments.", "experiment", "basic", "group.experiments", "experiments.list"},
-    {"experimentType.", "experiment", "basic", "group.experiments", ""},
+    {"experiments.createDialog.", "experiment", "basic", "group.experiments", ""},
+    {"experiments.typeDialog.", "experiment", "basic", "group.experiments", ""},
     {"linkedStructure.", "experiment", "basic", "group.linked_structure", "linkedStructure.list"},
     {"linkedStructure.phaseRatiosShared", "experiment", "extras", "group.linked_structure", ""},
     {"excludedRegions.", "experiment", "basic", "group.excluded_region", "excludedRegions.list"},
     {"excludedRegion.", "experiment", "basic", "group.excluded_region", "excludedRegions.list"},
     {"instrument.", "experiment", "basic", "group.instrument", ""},
-    {"peak.", "experiment", "basic", "group.peak", ""},
-    {"peak.cutoff_fwhm", "experiment", "extras", "group.peak", ""},
+    {"peak_profile.", "experiment", "basic", "group.peak_profile", ""},
+    {"instrument_profile.", "experiment", "basic", "group.peak_profile", ""},
     {"background.", "experiment", "basic", "group.background", ""},
     {"extinction.", "experiment", "basic", "group.extinction", ""},
     {"absorption.", "experiment", "extras", "group.absorption", ""},

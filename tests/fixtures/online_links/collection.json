@@ -1,0 +1,68 @@
+{
+  "revision": "6a93c460e8164a82c6ef02e92f025d9edb68fa1f",
+  "index": {
+    "schema": "edi-data-index/1",
+    "entries": [
+      {
+        "id": "1530874",
+        "kind": "structure",
+        "name": "LaCoO3",
+        "description": "Rhombohedral perovskite, from the Crystallography Open Database",
+        "formula": "Co La O3",
+        "elements": [
+          "Co",
+          "La",
+          "O"
+        ],
+        "space_group": "R -3 c :R",
+        "cell": [
+          5.3416,
+          5.3416,
+          5.3416,
+          60.99,
+          60.99,
+          60.99
+        ],
+        "source": "COD",
+        "authors": "Thornton, G.; Tofield, B.C.; Hewat, A.W.",
+        "journal": "Journal of Solid State Chemistry",
+        "volume": "61",
+        "first_page": "301",
+        "year": "1986",
+        "files": [
+          {
+            "path": "structures/1530874.cif",
+            "format": "cif",
+            "sha256": "b28b19535f3c826eb3032d23374ed1dd4e8afba8dca28a07633d5464552eba6b",
+            "bytes": 2223
+          }
+        ]
+      },
+      {
+        "id": "pd-neut-cwl_cosio-d20_scan-213f-scan",
+        "kind": "data",
+        "name": "Co₂SiO₄ [Pnma.1]",
+        "description": "Cooling scan · 213 patterns from 497.4 to 2.3 K, fitted from 2.3 K up with the magnetic structure",
+        "formula": "Co O Si",
+        "elements": [
+          "Co",
+          "O",
+          "Si"
+        ],
+        "radiation": "neutron",
+        "technique": "powder constant wavelength",
+        "instrument": "D20",
+        "facility": "ILL",
+        "source": "EasyDiffraction",
+        "files": [
+          {
+            "path": "data/pd-neut-cwl_cosio-d20_scan-213f-scan.zip",
+            "format": "zip",
+            "sha256": "c88dea7c1a3a447da9b3cd1ecefe216fdd3ad5c4c074baeef64449ec60ee3179",
+            "bytes": 3320372
+          }
+        ]
+      }
+    ]
+  }
+}

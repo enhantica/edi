@@ -2,6 +2,7 @@
 #ifndef EDI_APP_STRUCTURE_VIEW_MODEL_HPP
 #define EDI_APP_STRUCTURE_VIEW_MODEL_HPP
 
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -10,8 +11,11 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <random>
+#include <string>
+#include <vector>
 
 #include "block_text.hpp"
 #include "category_list_model.hpp"
@@ -61,7 +65,7 @@ struct ParentGroupView {
     Q_PROPERTY(QString it_number MEMBER it_number CONSTANT)
     Q_PROPERTY(QString transform_pp_abc MEMBER transform_pp_abc CONSTANT)
     Q_PROPERTY(bool differs MEMBER differs CONSTANT)
-    // Whether the parent group (the file's, else the structure's own) is its number's standard setting: To standard,
+    // Whether the resolved parent group is its number's standard setting: To standard,
     // when the file does not give it, then shows the identity greyed, otherwise "not given".
     Q_PROPERTY(bool standard MEMBER standard CONSTANT)
 
@@ -69,6 +73,27 @@ struct ParentGroupView {
     QString name_h_m_alt, it_number, transform_pp_abc;
     bool differs = false;
     bool standard = false;
+};
+
+// One element pair's row of the bond rules table: its rule, whether the structure declares it, and the automatic
+// range a reset returns to.
+struct BondPairView {
+    Q_GADGET
+    QML_VALUE_TYPE(bondPairView)
+    Q_PROPERTY(QString element1 MEMBER element1 CONSTANT)
+    Q_PROPERTY(QString element2 MEMBER element2 CONSTANT)
+    Q_PROPERTY(double minDistance MEMBER minDistance CONSTANT)
+    Q_PROPERTY(double maxDistance MEMBER maxDistance CONSTANT)
+    Q_PROPERTY(bool enabled MEMBER enabled CONSTANT)
+    Q_PROPERTY(bool overridden MEMBER overridden CONSTANT)
+    Q_PROPERTY(double automaticMin MEMBER automaticMin CONSTANT)
+    Q_PROPERTY(double automaticMax MEMBER automaticMax CONSTANT)
+
+   public:
+    QString element1, element2;
+    double minDistance = 0.0, maxDistance = 0.0;
+    bool enabled = true, overridden = false;
+    double automaticMin = 0.0, automaticMax = 0.0;
 };
 
 class ParameterRegistry;
@@ -263,9 +288,8 @@ class AtomSiteMomentListModel : public RowTableModel {
     // then the fitted-covariance flag, undetermined-component mask and uncertainty-input flag.
     // An unavailable s.u. is NaN. A site without a moment returns an empty list.
     Q_INVOKABLE QList<double> components(int row, const QString& form) const;
-    // Sets component `k` of the row's moment in `form`, the other two kept: the core converts it to crystal axes and
-    // refuses a moment the site symmetry does not admit (edi::moment_edit); otherwise the free components are written
-    // in one edit. Returns why it was refused, or an empty text, which `refusal` also holds.
+    // Sets component `k` in the displayed form and converts back to the row's fitted inputs in one
+    // edit. Returns the reason if site symmetry or a constraint refuses the edit.
     Q_INVOKABLE QString setComponent(int row, const QString& form, int k, double value);
     int revision() const { return revision_; }
     // The page shows a refusal once, in the app's error popup, then clears it here.
@@ -360,12 +384,7 @@ class PropagationVectorListModel : public RowTableModel {
     QString refusal_;
 };
 
-// The structure's custom neutron scattering lengths.
-// The structure's magnetic symmetry modes (edi ADR-0078, 2026-11-30): one row per mode of its group, the amplitude
-// derived from the current moments by crysta on every publish. Read-only; crysta's reason when it computes none.
-// The symmetry modes grouped by irrep (the owner, 2026-11-30): an irrep row (kind "irrep") with the direction and
-// the total amplitude of its modes, then its modes (kind "mode") with the short name, type, site and amplitude. An
-// amplitude edit writes the moments the new amplitudes give through the basis; the moments own the value.
+// One row per magnetic mode in the file (ADR-0078).
 class SymmetryModeListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
@@ -374,13 +393,10 @@ class SymmetryModeListModel : public RowTableModel {
     Q_PROPERTY(int modeCount READ modeCount NOTIFY modeCountChanged)
 
    public:
-    SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent);
+    SymmetryModeListModel(edi::Structure& structure, ParameterRegistry& registry, QObject* parent);
     void sync();
     QString refusal() const { return refusal_; }
-    int modeCount() const { return static_cast<int>(modes_.size()); }
-    // Set one mode's amplitude (a "mode" row): the moments of every site follow through the basis, in one edit.
-    // Returns why it was refused, or an empty text.
-    Q_INVOKABLE QString setAmplitude(int row, double value);
+    int modeCount() const { return count(); }
 
    signals:
     void refusalChanged();
@@ -388,9 +404,39 @@ class SymmetryModeListModel : public RowTableModel {
 
    private:
     edi::Structure& structure_;
-    ProjectEditor& editor_;
-    std::vector<edi::SymmetryModeRow> modes_;
+    ParameterRegistry& registry_;
     QString refusal_;
+};
+
+// Displacive, occupancy or strain modes with their ISODISTORT labels and amplitude parameters (ADR-0078).
+class DistortionModeListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to a structure")
+    Q_PROPERTY(QString modeType READ modeType CONSTANT)
+
+   public:
+    DistortionModeListModel(edi::Structure& structure, ParameterRegistry& registry, QString type, QObject* parent);
+    void sync();
+    QString modeType() const { return type_; }
+
+   private:
+    edi::Structure& structure_;
+    ParameterRegistry& registry_;
+    QString type_;
+};
+
+class RotationalModeListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to a structure")
+
+   public:
+    RotationalModeListModel(const edi::Structure& structure, QObject* parent);
+    void sync();
+
+   private:
+    const edi::Structure& structure_;
 };
 
 class ScatteringLengthListModel : public RowTableModel {
@@ -433,6 +479,9 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(edi_app::MagneticFormFactorListModel* magneticFormFactors READ magneticFormFactors CONSTANT)
     Q_PROPERTY(edi_app::PropagationVectorListModel* propagationVectors READ propagationVectors CONSTANT)
     Q_PROPERTY(edi_app::SymmetryModeListModel* symmetryModes READ symmetryModes CONSTANT)
+    Q_PROPERTY(edi_app::DistortionModeListModel* displaciveModes READ displaciveModes CONSTANT)
+    Q_PROPERTY(edi_app::DistortionModeListModel* occupancyModes READ occupancyModes CONSTANT)
+    Q_PROPERTY(edi_app::DistortionModeListModel* strainModes READ strainModes CONSTANT)
     Q_PROPERTY(edi_app::ScatteringLengthListModel* scatteringLengths READ scatteringLengths CONSTANT)
     Q_PROPERTY(edi_app::CategoryListModel* categories READ categories CONSTANT)
     Q_PROPERTY(edi_app::BlockText* text READ text CONSTANT)
@@ -450,6 +499,9 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(edi_app::ParentGroupView parentGroup READ parentGroup NOTIFY parentGroupChanged)
     // Whether any site carries a moment.
     Q_PROPERTY(bool magnetic READ magnetic NOTIFY magneticChanged)
+    // Mode-based (a symmetry-mode family whose amplitudes are fitted) or atom-based: the Structures table's Type.
+    Q_PROPERTY(bool modeBased READ modeBased NOTIFY modeBasedChanged)
+    Q_PROPERTY(QStringList modeFamilies READ modeFamilies NOTIFY modeFamiliesChanged)
     // The propagation vector a Magnetic structure without one has from its magnetic group: k = 0,0,0 for a group in
     // its parent's cell (types I-III, table-resolved); empty when the file gives vectors or none can be derived.
     Q_PROPERTY(QString derivedPropagationVector READ derivedPropagationVector NOTIFY derivedPropagationVectorChanged)
@@ -468,6 +520,13 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(double minBondDistance READ minBondDistance WRITE setMinBondDistance NOTIFY minBondDistanceChanged)
     Q_PROPERTY(double bondDistanceIncrement READ bondDistanceIncrement WRITE setBondDistanceIncrement NOTIFY bondDistanceIncrementChanged)
     Q_PROPERTY(QVariantList bonds READ bonds NOTIFY bondsChanged)
+    // The Bond settings table: one row per element pair, each {"element1", "element2", "minDistance", "maxDistance",
+    // "enabled", "overridden", "automaticMin", "automaticMax"}. A row without a declared rule shows the automatic
+    // range.
+    Q_PROPERTY(QList<edi_app::BondPairView> bondPairs READ bondPairs NOTIFY bondPairsChanged)
+    // Imported rotational modes, read-only (decision record 2026-12-04: crysta has no rigid-unit model to fit them):
+    // Each row carries the number, ISODISTORT label and amplitude text from the file.
+    Q_PROPERTY(edi_app::RotationalModeListModel* rotationalModes READ rotationalModes CONSTANT)
     // How the structure's intensities are calculated (edi ADR-0114): crysta's token, `rietveld`, `le_bail` or
     // `pawley`; the methods crysta offers it, Rietveld first, and its own method after them when crysta no longer
     // offers it; crysta's reason when it offers Rietveld alone (a link to a single crystal or a total-scattering
@@ -475,12 +534,14 @@ class StructureViewModel : public QObject {
     // whether the method takes the intensities from the pattern (Le Bail or Pawley).
     Q_PROPERTY(QString calcMethod READ calcMethod NOTIFY calcMethodChanged)
     Q_PROPERTY(edi_app::OptionListModel* calcMethodOptions READ calcMethodOptions CONSTANT)
+    // The type dialogs' selectors: Model (atom, mode) and Structure (crystal, magnetic), with the current tokens.
+    Q_PROPERTY(edi_app::OptionListModel* kindOptions READ kindOptions CONSTANT)
     Q_PROPERTY(QString calcMethodReason READ calcMethodReason NOTIFY calcMethodReasonChanged)
     Q_PROPERTY(QString calcMethodRefusal READ calcMethodRefusal NOTIFY calcMethodRefusalChanged)
     Q_PROPERTY(bool extractsIntensities READ extractsIntensities NOTIFY extractsIntensitiesChanged)
 
    public:
-    StructureViewModel(const SavedFile& saved, edi::Structure& structure, ProjectEditor& editor,
+    StructureViewModel(const SavedFile& saved, std::shared_ptr<edi::Structure> held, ProjectEditor& editor,
                        ParameterRegistry& registry, QObject* parent);
     QString name() const { return name_; }
     void setName(const QString& name);
@@ -492,6 +553,12 @@ class StructureViewModel : public QObject {
     MagneticFormFactorListModel* magneticFormFactors() const { return magnetic_form_factors_; }
     PropagationVectorListModel* propagationVectors() const { return propagation_vectors_; }
     SymmetryModeListModel* symmetryModes() const { return symmetry_modes_; }
+    DistortionModeListModel* displaciveModes() const { return displacive_modes_; }
+    DistortionModeListModel* occupancyModes() const { return occupancy_modes_; }
+    DistortionModeListModel* strainModes() const { return strain_modes_; }
+    QStringList modeFamilies() const;
+    // Apply the popup's complete selection in one Undo step. An empty result means success.
+    Q_INVOKABLE QString setModeFamilies(const QStringList& families);
     ScatteringLengthListModel* scatteringLengths() const { return scattering_lengths_; }
     CategoryListModel* categories() const { return categories_; }
     BlockText* text() const { return text_; }
@@ -513,6 +580,7 @@ class StructureViewModel : public QObject {
     // admits them with the cell and the propagation vectors, else nothing changes and the refusal is kept.
     Q_INVOKABLE bool setMagneticGroup(int index);
     bool magnetic() const;
+    bool modeBased() const;
     QString derivedPropagationVector() const;
     QString propagationNotDerived() const;
     QStringList atomTypes() const { return atom_types_; }
@@ -523,10 +591,18 @@ class StructureViewModel : public QObject {
     double minBondDistance() const;
     void setMinBondDistance(double distance);
     double bondDistanceIncrement() const;
+    QList<BondPairView> bondPairs() const;
+    // Declares the pair's rule (one Undo step); a range the rule refuses leaves the pair as it was.
+    Q_INVOKABLE void setBondRule(const QString& element1, const QString& element2, double minDistance,
+                                 double maxDistance, bool enabled);
+    // Removes the pair's rule, so the pair follows the automatic rule again (one Undo step).
+    Q_INVOKABLE void resetBondRule(const QString& element1, const QString& element2);
     void setBondDistanceIncrement(double increment);
     QVariantList bonds() const;
+    RotationalModeListModel* rotationalModes() const { return rotational_modes_; }
     QString calcMethod() const { return calc_method_; }
     OptionListModel* calcMethodOptions() const { return calc_method_options_; }
+    OptionListModel* kindOptions() const { return kind_options_; }
     QString calcMethodReason() const { return calc_method_reason_; }
     QString calcMethodRefusal() const { return calc_method_refusal_; }
     bool extractsIntensities() const { return calc_method_ != QLatin1String("rietveld"); }
@@ -540,11 +616,18 @@ class StructureViewModel : public QObject {
     // view-model is created and in the publication hook, and nowhere else. Between an admitted edit that
     // stales the geometry and its publication, the source is marked not current.
     const edi::SceneSource& sceneSource() const { return scene_source_; }
+    // The last capture that had this structure's geometry: what a view shown during a fit draws (ADR-0022 §1).
+    const edi::SceneSource& drawnScene() const { return drawn_scene_; }
+#if EDI_UI_INSTRUMENTATION
+    qint64 traceSceneRevision() const { return trace_scene_revision_; }
+#endif
     void captureScene();
     void markSceneStale();
 
    signals:
     void nameChanged();
+    void modeBasedChanged();
+    void modeFamiliesChanged();
     void magneticChanged();
     void derivedPropagationVectorChanged();
     void propagationNotDerivedChanged();
@@ -554,6 +637,7 @@ class StructureViewModel : public QObject {
     void minBondDistanceChanged();
     void bondDistanceIncrementChanged();
     void bondsChanged();
+    void bondPairsChanged();
     void magneticGroupChanged();
     void magneticGroupRefusalChanged();
     void parentGroupChanged();
@@ -568,8 +652,14 @@ class StructureViewModel : public QObject {
     void syncAtomTypes();
     void syncCalcMethod();
 
+    // Held while this exists: an Undo replaces the project's structures before the lists drop their rows.
+    std::shared_ptr<edi::Structure> held_;
     edi::Structure& structure_;
     edi::SceneSource scene_source_;
+    edi::SceneSource drawn_scene_;
+#if EDI_UI_INSTRUMENTATION
+    qint64 trace_scene_revision_ = 0;
+#endif
     QStringList atom_types_;
     ProjectEditor& editor_;
     QString name_;
@@ -581,11 +671,16 @@ class StructureViewModel : public QObject {
     MagneticFormFactorListModel* magnetic_form_factors_;
     PropagationVectorListModel* propagation_vectors_;
     SymmetryModeListModel* symmetry_modes_;
+    DistortionModeListModel* displacive_modes_;
+    DistortionModeListModel* occupancy_modes_;
+    DistortionModeListModel* strain_modes_;
+    RotationalModeListModel* rotational_modes_;
     ScatteringLengthListModel* scattering_lengths_;
     CategoryListModel* categories_;
     BlockText* text_;
     QString magnetic_group_refusal_;
     OptionListModel* calc_method_options_;
+    OptionListModel* kind_options_ = nullptr;
     QString calc_method_ = QStringLiteral("rietveld");
     QString calc_method_reason_;
     QString calc_method_refusal_;

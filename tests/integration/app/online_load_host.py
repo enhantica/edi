@@ -96,6 +96,7 @@ def run_online_host(  # noqa: PLR0913 - explicit selectors belong to the fixture
     offline_http=False,
     failure_entries=True,
     collection_root=None,
+    collection_url=None,
     session_type='OnlineLoadSession',
     hover_enabled=None,
     request_timeout=30,
@@ -135,11 +136,13 @@ def run_online_host(  # noqa: PLR0913 - explicit selectors belong to the fixture
     cod = 'https://cod.invalid/cod' if offline_http else (mailbox / 'unreachable').as_uri()
     sources = ';'.join((
         f'cod={cod}',
-        f'easydiffraction={collection.as_uri()}',
+        f'easydiffraction={collection_url or collection.as_uri()}',
     ))
     environment = {
         **os.environ,
         'TMPDIR': str(scratch),
+        'TMP': str(scratch),
+        'TEMP': str(scratch),
         'QT_QPA_PLATFORM': 'offscreen',
         'QT_QUICK_BACKEND': 'software',
         'EDI_ONLINE_SOURCES': sources,

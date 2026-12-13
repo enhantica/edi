@@ -3,6 +3,9 @@
 #define EDI_APP_SCAN_LAYER_HPP
 
 #include <QColor>
+#if EDI_UI_INSTRUMENTATION
+#include <QJsonObject>
+#endif
 #include <QPointer>
 #include <QQuickPaintedItem>
 #include <QString>
@@ -74,6 +77,9 @@ class ScanLayer : public QQuickPaintedItem {
     // one, and drawn thinner in it blended toward the background (the owner, 2026-10-27); the Map fades its other bands
     // by `faded`.
     Q_PROPERTY(QColor disabledColour MEMBER disabled_colour_ WRITE setDisabledColour NOTIFY disabledColourChanged)
+    // The highlighted dataset's own colour, when it has one apart from the scan's (a series' selected bank); a
+    // transparent one keeps the scan's colour.
+    Q_PROPERTY(QColor currentColour MEMBER current_colour_ WRITE setCurrentColour NOTIFY currentColourChanged)
     Q_PROPERTY(double faded MEMBER faded_ WRITE setFaded NOTIFY fadedChanged)
     // A fit holds the cores: the painter strokes the lines on one thread, not on every core, so the fit is not slowed.
     Q_PROPERTY(bool busy MEMBER busy_ WRITE setBusy NOTIFY busyChanged)
@@ -151,6 +157,7 @@ class ScanLayer : public QQuickPaintedItem {
     void setSpacing(double spacing);
     void setLabelled(bool labelled);
     void setDisabledColour(const QColor& colour);
+    void setCurrentColour(const QColor& colour);
     // A click on the Stacked legend hides a pattern, or shows it again: a hidden one is not drawn and its legend entry
     // is drawn disabled (the owner, 2026-10-27).
     Q_INVOKABLE void toggleHidden(int dataset);
@@ -193,7 +200,22 @@ class ScanLayer : public QQuickPaintedItem {
     double displayMax() const { return display_max_; }
     int coloursRevision() const { return colours_revision_; }
     int traceBuildCount() const { return trace_builds_; }
+    // Completed drawings (every dataset the view draws reduced) and the times one reached the screen, the lines or the
+    // painted image: the series check's refreshes and uploads.
+    qint64 traceCompletedBuilds() const { return trace_completed_builds_; }
+    qint64 traceUploads() const { return trace_uploads_; }
+    // Shown, every dataset it draws reduced, and that drawing on the screen.
+    bool traceSettled() const {
+        return active_ && !stale_ && !partial_build_ && trace_completed_builds_ > 0 &&
+               trace_uploaded_build_ == trace_completed_builds_;
+    }
     int redrawCount() const { return redraws_.load(); }
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject traceSource() const { return model_ ? model_->traceSource() : QJsonObject(); }
+    const QJsonObject& traceAcceptedPayload() const { return trace_accepted_payload_; }
+    // Read only during synchronization, when the backend has prepared the painted image or GPU geometry.
+    const QJsonObject& traceConsumedPayload() const { return trace_consumed_payload_; }
+#endif
     // The colour map's colour at `t` in [0, 1].
     Q_INVOKABLE QColor mapColour(double t) const;
 
@@ -203,6 +225,7 @@ class ScanLayer : public QQuickPaintedItem {
     void modelChanged();
     void labelledChanged();
     void disabledColourChanged();
+    void currentColourChanged();
     void labelGapChanged();
     void shownLabelsChanged();
     void labelledDatasetsChanged();
@@ -317,6 +340,7 @@ class ScanLayer : public QQuickPaintedItem {
     double spacing_ = 0.75;  // Wide
     bool labelled_ = false;
     QColor disabled_colour_ = QColor(0xBB, 0xBB, 0xBB);
+    QColor current_colour_;
     std::vector<int> hidden_;
     ChartLegendModel* legend_ = nullptr;
     void syncLegend();
@@ -365,7 +389,17 @@ class ScanLayer : public QQuickPaintedItem {
     std::vector<std::size_t> drawingRows() const;
     ReductionKey reduced_for_;
     QString reduced_mode_;
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject traceReductionPayload() const;
+    QJsonObject trace_accepted_payload_;
+    QJsonObject trace_consumed_payload_;
+#endif
     int trace_builds_ = 0;
+    bool partial_build_ = false;
+    qint64 trace_completed_builds_ = 0;
+    qint64 trace_uploaded_build_ = 0;
+    qint64 trace_uploads_ = 0;
+    void noteUpload();  // the drawing just handed to the lines or painted holds the newest completed build
     std::atomic<int> redraws_{0};
     // The stacked colours by dataset, and what they were chosen for.
     std::vector<QColor> colours_;

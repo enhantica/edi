@@ -226,7 +226,11 @@ def _settings_of_saved_tree(tree: Path) -> dict[str, dict[str, dict]]:
             if number:
                 setting = {'value': float(number['value']), 'refined': number['esd'] is not None}
                 settings.setdefault(attribute, {})[where] = setting
-            elif attribute.endswith('type') or category == 'experiment_type':
+            elif (
+                attribute.endswith('type')
+                or category == 'experiment_type'
+                or (category, attribute) == ('peak_profile', 'function')
+            ):
                 settings.setdefault(raw, {})[where] = {'value': raw}
             elif category in {'minimizer', 'sequential_fit'}:
                 # A declared fit condition that is a name, not a number
@@ -242,7 +246,7 @@ def loaded_settings(project_dir: str | Path) -> dict[str, dict[str, dict]]:
     The project is loaded through edi's own loader and re-saved, and only that canonical output is
     read — so a word in a comment, in ``PROVENANCE.md``, on the docs page or in any field the
     loader ignores is not a token. A token is a numeric setting's name (``broad_gauss_sigma_0``,
-    ``scale``), a type value (``tof-jorgensen``) or the item name of a fit condition that is a
+    ``scale``), a profile value (``tof_jorgensen``) or the item name of a fit condition that is a
     name (``descent``, ``template_file``). Returns
     ``{token: {occurrence: setting}}``: the occurrence names the file, item and loop row, so the
     same parameter in two experiments stays two entries; a numeric setting is
@@ -265,7 +269,7 @@ def loaded_settings(project_dir: str | Path) -> dict[str, dict[str, dict]]:
 # ----------------------------------------------------------------------
 
 
-_ASYMMETRY = re.compile(r'(?m)^(_peak\.asym_(?:beba_(?:a0|b0|a1|b1)|fcj_1|fcj_2)) .*$')
+_ASYMMETRY = re.compile(r'(?m)^(_instrument_profile\.asym_(?:bb_[ab][01]|fcj_(?:sl|dl))) .*$')
 
 
 def fix_asymmetry_off(project: Path) -> None:
@@ -280,14 +284,34 @@ def fix_asymmetry_off(project: Path) -> None:
 
 
 def fit_template_only(project: Path) -> None:
-    """Make a scan copy fit its template file alone, as a single fit."""
+    """Make a scan copy fit its template file alone: a single fit, or a joint one of its banks."""
     analysis = project / 'analysis' / 'analysis.edi'
     text = analysis.read_text(encoding='utf-8')
     if not re.search(r'(?m)^_fitting_mode\.type sequential$', text):
         raise ValueError('template: the project is not a scan')
     text = re.sub(r'(?m)^_sequential_fit\.\S+ .*\n', '', text)
-    text = re.sub(r'(?m)^_fitting_mode\.type sequential$', '_fitting_mode.type single', text)
+    mode = 'joint' if '_sequential_fit_experiment.' in text else 'single'
+    text = re.sub(r'(?m)^_fitting_mode\.type sequential$', f'_fitting_mode.type {mode}', text)
     analysis.write_text(text, encoding='utf-8')
+    for path in (project / 'experiments').glob('*.edi'):
+        path.write_text(_template_file_linked(path.read_text(encoding='utf-8')), encoding='utf-8')
+
+
+_SCAN_LINK = re.compile(
+    r'(?m)^_data_source\.file_name (\S+)\n_data_source\.collection_id (\S+)-scan-files\n'
+    r'(?:_data_source\.(?:digest|bytes|file_count) \S+\n)+'
+)
+
+
+def _template_file_linked(experiment: str) -> str:
+    """The experiment reading its template file from the case's `scan` folder."""
+    return _SCAN_LINK.sub(
+        lambda link: (
+            f'_data_source.file_name {link[1]}\n'
+            f'_data_source.path "{(ROOT / CLI_DIR / link[2] / "scan" / link[1]).as_posix()}"\n'
+        ),
+        experiment,
+    )
 
 
 def form_factor_j0(project: Path) -> None:
@@ -442,18 +466,28 @@ def _check_prefix_rows(rows: list[dict], reproduced: list[dict]) -> None:
                 raise ValueError(f'raw scan prefix changed reported {column}')
 
 
+def _experiment_blocks(project) -> list:
+    """Every experiment block the engine reports on: each dataset's, or each detector bank's."""
+    blocks = []
+    for item in project.experiments:
+        for dataset in getattr(item, 'datasets', None) or (item,):
+            blocks.extend(getattr(dataset, 'banks', None) or (dataset,))
+    return blocks
+
+
 def _raw_outcome_columns(project, outcome) -> dict[str, float]:
     values = {
         'fit_result.reduced_chi_square': outcome.reduced_chi_square,
         'fit_result.iterations': outcome.iterations,
         'fit_result.success': float(outcome.success),
     }
+    blocks = _experiment_blocks(project)
     roots = [(f'structures[{item.name}].', item.name + '.') for item in project.structures]
-    roots += [(f'experiments[{item.name}].', item.name + '.') for item in project.experiments]
+    roots += [(f'experiments[{item.name}].', item.name + '.') for item in blocks]
     if len(project.structures):
         roots.append(('structure.', project.structures[0].name + '.'))
-    if len(project.experiments):
-        roots.append(('experiment.', project.experiments[0].name + '.'))
+    if blocks:
+        roots.append(('experiment.', blocks[0].name + '.'))
     for raw_path, value in outcome.values.items():
         matches = [
             label + raw_path[len(head) :] for head, label in roots if raw_path.startswith(head)
@@ -591,6 +625,11 @@ def _measurement(
     return measured, findings
 
 
+def archived(case: Path) -> bool:
+    """Whether the case keeps its project as one NeXus file, ``project.h5``, not a folder."""
+    return (case / 'project.h5').is_file() and not (case / 'project').exists()
+
+
 def run_project(root: Path, pid: str) -> list[str]:
     """Run every unit of one project; return its deviations (empty ⇒ it agrees)."""
     source = root / CLI_DIR / pid
@@ -600,8 +639,16 @@ def run_project(root: Path, pid: str) -> list[str]:
         with tempfile.TemporaryDirectory(
             prefix=f'edi-cli-{pid}-', dir=os.environ.get('RUNNER_TEMP') or None
         ) as scratch:
-            project = Path(scratch) / 'project'
-            shutil.copytree(source / 'project', project, symlinks=True)
+            if archived(source):
+                # A project kept as one NeXus file runs as committed: nothing edits it first.
+                if conditions or change is not None or expected.get('template') is True:
+                    deviations.append(f'{label}: a project.h5 case runs only as committed')
+                    continue
+                project = Path(scratch) / 'project.h5'
+                shutil.copy2(source / 'project.h5', project)
+            else:
+                project = Path(scratch) / 'project'
+                shutil.copytree(source / 'project', project, symlinks=True)
             if expected.get('template') is True:
                 fit_template_only(project)
             if change is not None:

@@ -74,7 +74,7 @@ ScrollView {
             nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason);
             event.accepted = true;
         }
-        color: !enabled ? EaStyle.Colors.themeForegroundDisabled : readOnly && field.dimsWhenReadOnly ? EaStyle.Colors.themeForegroundMinor : hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+        color: !enabled || readOnly && field.dimsWhenReadOnly ? EaStyle.Colors.textReadOnly : hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
         background: Rectangle {
             color: area.enabled && !area.readOnly && (area.activeFocus || area.hovered) ? EaStyle.Colors.appBarComboBoxBackgroundHovered : EaStyle.Colors.appBarComboBoxBackground
             Behavior on color {

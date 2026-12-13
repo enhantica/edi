@@ -121,9 +121,7 @@ def test_linked_sources_survive_every_replacement_and_save(
     assert initial['rows'] == expected_rows(form), (
         'The seed source identity is established with independently authored measurements'
     )
-    assert row['replaced'], (
-        'Every declared common replacement route admits its independent successor input'
-    )
+    assert row['replaced'], 'Each supported first-load or replacement route admits its input'
     assert row['sourcesUnchanged'], (
         'Importing and saving never change either original external input folder'
     )
@@ -138,7 +136,7 @@ def test_linked_sources_survive_every_replacement_and_save(
     )
     if transition.startswith('scan-'):
         assert not saved['declared'], (
-            'Every scan constructor and replacement clears an inherited experiment-file link'
+            'The scan template uses the scan dataset source rather than an ordinary file link'
         )
         assert row['saved']['physicalScan'], (
             'A saved scan retains its admitted dataset-folder identity'

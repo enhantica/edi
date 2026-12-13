@@ -9,7 +9,12 @@
     },
     "engine": "FullProf 8.40 (references); edi (regression pins)",
     "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-xray-cwl_pbso4-d1a-lab/reference.json",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "fast_descent": {
+      "kind": "fit-rerun",
+      "engine": "edi (fast descent regression pins)",
+      "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    }
   },
   "quantities": {
     "n_free": {
@@ -25,13 +30,13 @@
       "tol_rel": 0.05
     },
     "iterations": {
-      "value": 9.0,
+      "value": 12.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 1.957668856,
+      "value": 3.915337712,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
@@ -161,13 +166,13 @@
           "tol_rel": null
         },
         "iterations": {
-          "value": 9.0,
+          "value": 12.0,
           "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null
         },
         "reduced_chi_square": {
-          "value": 4.663834173,
+          "value": 9.327668346,
           "kind": "regression-pin",
           "tol_abs": 1e-06,
           "tol_rel": null

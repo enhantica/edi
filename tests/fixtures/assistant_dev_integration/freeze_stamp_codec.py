@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from active_phase_projection import HEADER, RETIRED_ABSORPTION, project_phase_widths
+
 if sys.argv[1:] not in ([], ['--active-domain'], ['--retire-abscor2']):
     raise SystemExit('usage: freeze_stamp_codec.py [--active-domain | --retire-abscor2]')
 
@@ -19,12 +21,10 @@ if '--active-domain' in sys.argv[1:]:
     digest = '8b300f35b31f9f5b9bf54a5af9e4e470255f8983817ef4f463b91d46707d7800'
     if hashlib.sha256(frozen).hexdigest() != digest:
         raise RuntimeError('The independent frozen codec bytes changed')
-    retired = b'    put_optional_parameter(out, experiment.absorption.abscor2, scope);\n'
-    if frozen.count(retired) != 1:
+    if frozen.count(RETIRED_ABSORPTION) != 1:
         raise RuntimeError('The frozen reference must contain exactly one retired slot')
-    header = b'// Active-domain projection of the immutable frozen codec; see README.md.\n'
     Path(__file__).with_name('active_stamp_codec.inc').write_bytes(
-        header + frozen.replace(retired, b'')
+        project_phase_widths(HEADER + frozen.replace(RETIRED_ABSORPTION, b''))
     )
     raise SystemExit(0)
 
@@ -44,7 +44,9 @@ def write_projection(original, reference):
         + original.replace(retired, '')
     )
     Path(__file__).with_name('prechange_stamp_codec.inc').write_bytes(original.encode())
-    Path(__file__).with_name('active_stamp_codec.inc').write_bytes(projected.encode())
+    Path(__file__).with_name('active_stamp_codec.inc').write_bytes(
+        project_phase_widths(projected.encode())
+    )
     Path(__file__).with_name('stamp_codec_retirement.json').write_text(
         json.dumps(
             {

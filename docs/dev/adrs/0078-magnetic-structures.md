@@ -46,11 +46,19 @@ without computing any of them itself.
 - **Moment forms.** The moments table shows a moment in crystal-axis, Cartesian or spherical form, with |M|, each
   derived value with its s.u. After a fit the s.u. come from the fit's covariance (correlations, and the cell where it
   was fitted, included); before one they are propagated as if the components were uncorrelated, and the tooltip says
-  which. An angle the moment does not fix shows a dash, with the reason in its tooltip. Every form takes its s.u.
+  which. Without an s.u. every column shows five significant digits. A shown symmetry form names the first of its tied
+  components (Mx,Mx,0); the saved one keeps the component the fit varies (My,My,0). An angle the moment does not fix
+  shows a dash, with the reason in its tooltip. Every form takes its s.u.
   from crysta's one function: a free component whose fitted s.u. is undefined is never shown or used as 0, so any value
   that depends on it shows an undefined s.u., and a missing correlation withholds the s.u. it would need rather than
   falling back to uncorrelated propagation. A component no fitted parameter moves contributes nothing; a component
   tied by symmetry or set by a constraint takes its s.u. from the parameters it follows, whatever its free flag says.
+  For a fit in spherical form, the modulus and angles belong to the same moment row as the
+  crystal-axis components. The loader infers the fitted form from the values supplied in the
+  row, so the file needs no separate form field. The moment controls translate edits in
+  the displayed form to the row's stored inputs. The Parameters table edits those inputs
+  directly. The crystal-axis parameters of a spherical row are derived and reject direct
+  writes through the parameter API.
   An edit that changes the inputs to an admitted magnetic mode basis checks the completed candidate
   before writing values or relations. Cell, site and moment inputs include changes propagated from
   other structures or experiments. A new basis is checked on import, and Undo checks the state it
@@ -94,6 +102,8 @@ without computing any of them itself.
   that older declaration must not select different tensor ties. Resolve the magnetic family before completing
   displacement tensors, including when a tensor row is missing. Without a BNS number, a matching declared family
   identifies the magnetic group before a save drops the declaration.
+  For a Crystal structure, the loader infers an omitted Wyckoff letter or bare missing-value marker once from
+  the cell and coordinates before completing the displacement tensors. It uses each supplied letter as written.
   Bundled magnetic CLI inputs retain an explicit matching family declaration for compatibility with readers that
   do not infer the family from BNS metadata, including the independently loaded engine references. The canonical
   writer still omits it; both input forms must load with the same ties and intensities.
@@ -107,9 +117,10 @@ without computing any of them itself.
   multiplicity is the operators' orbit), and an anisotropic site refused, with the reason, at load, at the type change
   and at the group selector, which then keeps the prior model. A type IV structure instead takes crysta's admitted
   site for each atom: its position, displacement and moment ties, its BNS Wyckoff letter (`.` when none applies) and
-  the cell ties the group's metric allows. Its BNS number and name stay while crysta verifies the operators against
-  that entry, a setting change carries the entry through the new transform, and FullProf export and new atoms take
-  their orbits from the operators.
+  the cell ties the group's metric allows, including when its spatial family matches a table setting. A table
+  family moved by a BNS transform uses the metric in its written axes. Its BNS number and name stay while crysta
+  verifies the operators against that entry. A setting change carries the entry through the new transform, and
+  FullProf export and new atoms take their orbits from the operators.
 - **One completion of an edit** (2026-11-27). Every magnetic edit (k, the group, a setting, and a coordinate, cell
   or displacement edit of a type IV structure) builds the structure as it would become and hands it to crysta's
   `complete_magnetic`. Only the completed result replaces the model; a refusal keeps the prior one.
@@ -119,42 +130,151 @@ without computing any of them itself.
   whether to add non-zero starting moments. crysta finds the magnetic groups k allows off the GUI thread; the popup
   draws them as rows of maximal groups and their subgroups with the covering edges, each node with its BNS symbol and
   number, `#n` for a second embedding, its type, FM when a net moment is allowed, and the allowed moment components
-  of each split site. Greyed nodes (groups without moments, unidentified classes) cannot be selected. **Add** makes
+  of each split site. The edges run from the bottom midpoint of the source card to the left midpoint of the child.
+  Where rows wrap, the edge descends through the column gutter to keep the cards clear.
+  Greyed nodes (groups without moments, unidentified classes) cannot be selected. **Add** makes
   one structure per selected group, named `<parent>_<BNS>` (a second embedding `_2`), and, as one undoable change,
   links each to every powder experiment linking the parent at scale S/N² (N parent cells), only the first enabled,
-  keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis. A
-  texture axis component above 1000, a child that cannot be built, or a link to a single-crystal experiment refuses
-  the whole Add, naming the reason.
-- **The irreps on the cards** (2026-11-30, the owner's direction of the same day). Every card of the magnetic popup
-  carries a third line: the irrep of the little group on the arm ±k and the order-parameter direction (`mΓ1⁺ (a)`)
-  the group is the isotropy subgroup of, or, greyed, why it is none: the irreps it needs together (`needs mΓ5⁺ ⊕
-  mΓ7⁺`), the one it sits inside, or another arm of k. The card's tooltip says the same whole, and what a `~` means.
-  The toolbar's `isotropy: Any | Only` filter keeps every group or the isotropy subgroups of one irrep alone, in the
+  keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis and the parent's isotropic size and strain
+  terms, since the sample is the same one. Before
+  publication, Add resolves the candidate's k rows against the live parent through the engine's exact selection
+  and checks that the candidate has the resulting cell. A texture axis component above 1000, a child that cannot
+  be built, or a link to a single-crystal experiment refuses the whole Add, naming the reason.
+  Add reuses the graph's order parameters. The worker builds the children, checks magnetic intensities and validates
+  their constraints on a project snapshot. The application checks that snapshot before publishing the batch. Cancelling an
+  Add drops the pending request before it can publish.
+- **Analysis from a loaded magnetic file.** The Structure Tools action reads a typed result with the Crystal row,
+  ordered vectors and parent choices. It finds the Crystal row with the matching
+  parent group, setting and transformed cell. It matches the symmetry-expanded atoms one to one in the child cell
+  using the declared basis and origin, by species, occupancy and fractional position. The match accounts for
+  crystallographic multiplicity and translations into a supercell. It uses Crysta's admitted site images, including
+  separate type IV cosets at coincident positions. A primitive basis folds only aliases of a parent site related
+  by a child lattice translation. If several Crystal rows match, the user can launch Magnetic from the intended
+  row. Opening that chooser keeps the selected magnetic child's vector order. With no
+  matching child selected, the chooser takes the matching files' vectors when they agree and the crystal has none of
+  its own.
+  A derived child keeps a snapshot of its Crystal parent with the group, setting, cell, site IDs, species,
+  Wyckoff orbits and occupancies. Automatic discovery and confirmation use that snapshot through a fit and
+  reopen. The parent display, setting choices, crystal-site view and FullProf parent record use Crysta's resolved
+  setting for both kinds of file, including an IT-only declaration. The empty vector table reports a missing parent
+  when none is declared and uses the exact child transform when deciding whether to show Gamma. The recorded transform must agree with
+  the declared transform. When several rows match, Tools
+  offers a choice among them. An imported file without a parent snapshot uses the exact affine comparison
+  of the occupied images and the metric.
+- **ISO declarations on save.** Editing or fitting a mode family replaces its typed declarations.
+  Other imported families keep their lexemes, including a zero mode count. Converting a typed family
+  back to atom-based removes that family's declarations.
+- **Magnetic analysis toolbar.** The first line holds the structure and sites, a read-only cell field for the
+  selected vectors, and the arms selector and vector fields together with Remove and Add at the end. A single
+  vector uses `k`. A set names its fields `k1`, `k2`, and so on. Every special-point field includes its star
+  letter. The first field shows a committed custom vector while the graph is calculated and after a refusal.
+  If the first field is being edited, all toolbar actions that search require Enter before submitting that vector.
+  The second line holds the levels, net moment, isotropy, parameters and starting-moment controls, followed by the
+  graph/list toggle. The parent grey group card shows two lines.
+  The Symmetry modes table shows each mode's Fourier support in its k column, beside the site and amplitude.
+- **Moments or symmetry modes** (the owner, 2026-12-10). The toolbar's `parameters: Moments | Symmetry modes`, first in
+  its row because it alone changes which selectors follow it, chooses what describes each structure Add makes. Moments is
+  the default: the structure is Atom-based with no mode family, and each card has two lines, its tooltip giving the
+  allowed moment components of each site, for example `Co (0, 0, Mz)`. The list drops its Irrep column, since it has a column for each site. The isotropy filter, chosen
+  order only and the primary irrep are hidden and have no effect. Symmetry modes shows them and adds Mode-based
+  structures, as below. The groups offered and the sizes of the starting moments are the same for both, apart from
+  chosen order only. Their directions are the same or ones the parent's symmetry makes equivalent, so the powder pattern
+  is the same. The irreps are found when Symmetry modes is first chosen. If they cannot be computed, the dialog returns to
+  Moments with the reason and that choice is disabled for this selection. The Modes column switches an added structure
+  either way and keeps its moments. Saved projects keep the description they were saved with.
+- **The irreps on the cards** (2026-11-30, the owner's direction of the same day). With Symmetry modes every card of
+  the magnetic popup carries a third line: the irrep of the little group on the arm ±k and the order-parameter direction (`mΓ1⁺ (a)`)
+  the group is the isotropy subgroup of, or, greyed, why it is none: the irreps it needs together (`needs mΓ5⁺ ⊕ mΓ7⁺`), the one it sits inside, or the missing arm by name (`only with k2`). A coupled order parameter puts each
+  irrep beside its direction, for example `mR1⁺ (a;0) + mR2⁺ (0;b)`. The card's tooltip includes the full text.
+  The toolbar's `isotropy: Any | Only` filter keeps every group or the isotropy subgroups with an order parameter, in the
   graph and the list, whose Irrep column always shows; the filter's tooltip carries the rule, and there is no note in
   the dialog. The lines stay the covering edges of the hovered or pinned card's lineage, as before; no line is drawn
   for its own sake. crysta computes the irreps and their isotropy subgroups in a second call after the subgroup graph,
-  so a refusal there greys the irrep lines and disables the filter, the reason on their tooltips. The dialog shows
-  labels with Greek letters and superscript signs and keeps ISODISTORT's ASCII spelling (`mGM1+`) in files and
-  comparisons; a label with `~` is crysta's own numbering, not yet aligned with ISODISTORT.
-- **Symmetry modes** (2026-11-30, the owner's direction of the same day). On the Structure page's Main tier a Magnetic
-  structure whose modes crysta computes (a parent record with its child transform, one propagation vector, a group
-  whose pure translations are the vector's kernel) shows **Symmetry modes**, grouped by irrep: an irrep row with its
-  order-parameter direction and the total amplitude of its modes, then one row per magnetic mode of its own group over
-  every Fourier sector of its cell, numbered among the modes, with the mode's short name (`m1(a)`; the full ISODISTORT
-  name is the row's tooltip), its type, its site and its amplitude As with the s.u. the moments carry. The amplitudes
-  are derived from the current moments through the structure's mode basis and recomputed when a moment changes, by an
-  edit or a fit. An amplitude is edited here: the edit sets every moment the amplitudes give through the basis, in one
-  undoable step, since the moments own the value; while a mode family exists the **Magnetic moments** table shows the
-  moments derived, grey and read-only, and the 3D view follows them. Fitting by amplitude is a later task. A structure
-  built from the magnetic dialog carries crysta's canonical basis; an imported ISODISTORT file keeps its own when
-  crysta's checks accept it.
+  so a refusal there leaves the groups and Moments as they are. The dialog shows
+  published ISO-IR labels with Greek letters and superscript signs and keeps the ASCII spelling (`mGM1+`) in files
+  and comparisons. The app shows “Label unavailable” when the engine has no published label for the point.
+- **Mode tables.** Each row represents one mode from the CIF loop. The label supplies the irrep and
+  its order-parameter direction, the short mode name, k, and, for site modes, Site and WP. The family
+  group names the type and shows the parent group once. The Irrep cell's tooltip shows the total
+  amplitude for its irrep, direction and k. Editing or fitting a magnetic amplitude moves the
+  moments through the basis, and the 3D view follows them. The magnetic dialog uses crysta's
+  canonical basis. An imported ISODISTORT file keeps its own basis when crysta accepts it.
+- **Partial magnetic mode selections.** Edi loads and saves `_edi_k_selection.admits` and the `_irrep` rows with
+  the magnetic structure. Crysta uses those declarations to classify the family and adapt mixed columns
+  (Crysta ADR-0143). Edi publishes the resulting amplitude parameters by mode ID. Held columns stay in the saved
+  family at zero.
+- **Mode-based structures.** A structure is Mode-based when at least one family is enabled. An Atom-based structure
+  has editable atom sites and moments and shows no amplitude tables. For each enabled family,
+  the parameters driven by its amplitudes are greyed as derived values. Other families keep their usual controls.
+  The basis stays in the structure's `_iso_` text and each mode's amplitude is a parameter row (`iso_<type>mode`, by
+  mode number). Structure and Analysis use the same parameter and popup, so both show and edit its Free state.
+  Analysis names each amplitude as Irrep · Site · Mode, omitting Site for strain.
+  When those parts repeat, the structure, family and mode number distinguish the names.
+  Every calculation, fit and save takes the values the amplitudes give. The structure's coordinates,
+  occupancies and cell follow them after an
+  edit in the mode group and after a fit, with the family text rewritten to match, so the two never disagree when
+  the file is read back. On Structure, mode tables use the same compact layout as Magnetic moments, with numeric
+  values aligned at the right of their content-width columns. They show the mode label, the sites it moves where
+  applicable, and its amplitude. On Main and in the Analysis category selector, mode groups follow
+  the other structure groups in this order: magnetic, displacive, occupancy, strain and rotational.
+  The Structures table's Modes cell opens the **Symmetry modes** popup, the one control for the displacive,
+  occupancy, strain and magnetic families (the owner, 2026-12-09); applying it is a single undoable edit.
+  The structure block stores its selection in
+  `_edi_structure.mode_families` as a space-separated list in the order `displ occ strain mag`.
+  An absent item takes the selection from the admitted mode loops in an older file. A bare dot
+  selects no families. With any explicit list, unselected loops stay in the file and only the
+  selected families supply amplitudes for calculation and fitting.
+  Magnetic modes require a magnetic structure. Checking a distortion family uses the authored sites in
+  the declared parent frame. With no parent record, the structure's group and identity transform give
+  its zone-centre modes. Clearing a family saves its basis and signed coefficients in inactive
+  ISO loops. The structure keeps a signature of the inputs to that basis in
+  `_edi_structure.mode_reference`. With those inputs unchanged, reactivating the family restores
+  the same basis, signed amplitudes and uncertainties across save and reopen. The popup and Text
+  Apply use the same transition. Text and file readers consume the signature when that family is
+  reactivated. Changing only a target's uncertainty updates the amplitude uncertainties through the
+  held basis. The signed coefficients stay the same. A change to geometry or the admitted magnetic
+  directions gives the family a new reference and a message explains the change. A declared dormant
+  reference requires its family basis in the same file.
+  A fixed cell, coordinate or occupancy uncertainty supplied in a companion item keeps its
+  optional value through Text edits and saves, including when every family is off. A declared
+  companion remains in the structure file when every entry is blank. Saving keeps an explicitly
+  reported zero distinct from an omitted uncertainty.
+  Magnetic conversion uses the zero-moment reference. The magnetic directions use the cell and
+  positions given by the active strain and displacive families. Unchecking a family keeps the
+  physical values its amplitudes gave. For magnetic modes, the current crystal-axis moment
+  components become the per-atom inputs. Applying the whole selection is one
+  edit. If any requested family has no modes or the decomposition is refused, the existing selection, basis
+  and fit state stay in place.
+  Changing a family's basis gives its new amplitudes their own parameter rows with the uncertainties propagated
+  by the decomposition. The edit discards fit starts and relations for the replaced parameters and reports this
+  in Messages. Other families retain their rows and fit history. Fit Undo restores only starts that still belong
+  to the current description. Edit Undo restores the previous family set, basis and fit state together.
+  Replacing a mode basis in Text clears that family's old fit starts and relations. When Text leaves an amplitude
+  and its basis alone, Apply retains its live value and uncertainty at full precision, including when another
+  project file is edited. Apply also retains the full precision of untouched cell, site and moment values when
+  rebuilding a basis from the edited text. A magnetic matrix row names its moment component through the numbered deltamoment
+  table. Changing that assignment changes the basis even when the matrix numbers stay the same.
+  Making a magnetic structure a Crystal removes its magnetic amplitudes and the relations to them and to its
+  removed moments and form factors. Distortion families and their fit state stay when the crystal setting has
+  the same spatial operations. For a different crystal setting the Kind edit clears the incompatible families
+  and their fit state after carrying their derived values into the sites and cell. The confirmation explains this
+  before the change. Adding a grey group to a Crystal keeps its distortion basis and parent. Undo restores the
+  previous Kind and data.
+  A Mode-based structure also lists imported rotational rows with their held amplitudes.
+  The engine adapter keeps the admitted magnetic basis at its original cell. A cell change carries the basis
+  into the new cell using the same rule as the engine.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors
-  for the ticked ones by crysta's search. Only a buildable row can be chosen; it sets k. A row that needs more than
-  24 parent cells, is underdetermined or incommensurate at this resolution says so.
+  for the ticked ones by crysta's search. Only a buildable row can be chosen; it sets k. A row that exceeds the
+  engine's parent-cell limit, is underdetermined or incommensurate at this resolution says so.
   On the experiment pattern, **Find k** applies the last pending plot tap before taking its search snapshot.
-  A double-click on the plot still resets the view.
+  A double-click on the plot still resets the view. The search dialog shows how many candidates or set extensions
+  it has examined. Closing the dialog, cancelling the search or changing the marks stops the worker and discards
+  its unfinished results.
+  Stopping marking keeps the table. The chart then shows only the peak whose row is selected, until the
+  selection is cleared or the user leaves the group. The search uses the current experiment's one linked
+  and enabled Crystal structure, ignoring linked Magnetic structures.
 - **Find k at the command line.** `magnetic peaks` and `magnetic find-k` use the named powder
   bank. The forward calculation uses that bank and its linked phases, after applying any declared
   relations that supply their values. If the bank cannot calculate, measured peak marks still work
@@ -165,6 +285,8 @@ without computing any of them itself.
   otherwise the refusal says to run the magnetic symmetry analysis again from the crystal structure it came from.
 - **Identity.** The magnetic description and the moments are inputs of the structure's geometry and of every
   calculation it takes part in; a structure without them keeps its identity and its saved bytes.
+  A PCR without a parent declaration keeps it absent. Edi preserves its propagation-vector
+  rows in PCR comments. FullProf fits the exported magnetic cell with `Nvk = 0`.
 
 ## Consequences
 
@@ -173,7 +295,7 @@ without computing any of them itself.
 
 ## Alternatives considered
 
-| Alternative | Verdict |
-|---|---|
+| Alternative                                                | Verdict                                                                                                 |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | Drawing moments from the site rows with edi's own symmetry | Rejected: edi computes no positions or symmetry images; crysta's moments in the cell are the one source |
-| The arrow length saved in the project | Rejected: how the app looks is an app setting, not project data |
+| The arrow length saved in the project                      | Rejected: how the app looks is an app setting, not project data                                         |

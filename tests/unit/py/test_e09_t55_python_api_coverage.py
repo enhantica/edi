@@ -142,14 +142,20 @@ def test_cli_human_and_machine_channels_preserve_public_output_contract(
         return 'PARAMETERS\n'
 
     monkeypatch.setattr(cli.edi, 'parameter_table', parameter_table)
+
+    def broadening_summary(_project):
+        assert _project is project, 'The sample-width summary receives the fitted project'
+        return 'BROADENING\n'
+
+    monkeypatch.setattr(cli.edi, 'sample_broadening_summary', broadening_summary)
     monkeypatch.setattr(cli.edi, 'progress_report', lambda _record: 'PROGRESS\n')
     monkeypatch.setattr(cli.edi, 'machine_report', lambda _p, _o, _v: 'MACHINE\n')
 
     assert cli._run_human(project, edi.VerbosityEnum.FULL, 'demo') == 0, (
         'the full human channel must report successful completion'
     )
-    assert capsys.readouterr().out == 'HEADER demo\nITER 9.0\nSUMMARY\nPARAMETERS\n', (
-        'the full human channel must order header iteration summary and parameter table'
+    assert capsys.readouterr().out == 'HEADER demo\nITER 9.0\nSUMMARY\nBROADENING\nPARAMETERS\n', (
+        'The full human channel orders header, iteration, summary, broadening and parameter table'
     )
     assert cli._run_human(project, edi.VerbosityEnum.OFF, 'demo') == 0, (
         'the off human channel must still complete the refinement'

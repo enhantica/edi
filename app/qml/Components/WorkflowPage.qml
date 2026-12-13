@@ -41,6 +41,9 @@ EaComponents.ContentPage {
         active: page.pageView !== null
         sourceComponent: page.pageView
     }
+    readonly property SwipeView defaultMainPages: mainContent.children.length > 1 ? mainContent.children[1] as SwipeView : null
+    readonly property Item displayedMainItem: pageViewItem !== null ? pageViewItem.displayedItem : defaultMainPages && defaultMainPages.currentIndex === mainTabIndex ? defaultMainPages.currentItem : null
+    readonly property Item displayedSidebarItem: basicLoader.SwipeView.view ? basicLoader.SwipeView.view.currentItem : null
     property list<QtObject> mainTabs: pageViewItem === null ? [] : pageViewItem.tabs
     property alias mainItems: mainContent.items
     property alias basicItem: basicLoader.sourceComponent
@@ -59,6 +62,14 @@ EaComponents.ContentPage {
     // The page's Settings tab (edi ADR-0031 §2): its view options, kept in the app's settings under the page's name,
     // never in the project.
     property Component settingsItem: null
+    // Whether any of the tab's groups applies to what the page shows; with none the tab is disabled (the owner,
+    // 2026-12-10), and Main opens if it was the open one.
+    property bool toolsFilled: true
+    property bool settingsFilled: true
+    function leaveEmptyTab(tab) {
+        if (!tab.filled && tab.checked)
+            sideBar.tabs[0].checked = true;
+    }
     property bool extrasEnabled: false
     property bool textEnabled: false
     // Every page shows all six tabs (the owner, 2026-11-10; Tools 2026-11-28; Info 2026-11-30). A tab whose content waits for the page's first block
@@ -396,16 +407,26 @@ EaComponents.ContentPage {
                 text: qsTr("Text")
             },
             IconTabButton {
+                id: toolsTabButton
                 objectName: "sideBar.tab.tools"
                 fontIcon: "ed:tools"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Tools")
+                // Its own state, not the page's: a page not shown is disabled as a whole.
+                readonly property bool filled: page.toolsItem === null || page.toolsFilled
+                enabled: filled
+                onFilledChanged: Qt.callLater(page.leaveEmptyTab, toolsTabButton)
             },
             IconTabButton {
+                id: settingsTabButton
                 objectName: "sideBar.tab.settings"
                 fontIcon: "ed:preferences"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Settings")
+                // Its own state, not the page's: a page not shown is disabled as a whole.
+                readonly property bool filled: page.settingsItem === null || page.settingsFilled
+                enabled: filled
+                onFilledChanged: Qt.callLater(page.leaveEmptyTab, settingsTabButton)
             }
         ]
 
@@ -420,6 +441,7 @@ EaComponents.ContentPage {
             },
             Loader {
                 id: extrasLoader
+                objectName: "sideBar.content.extras"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
                 sourceComponent: page.extrasItem === null ? inviteNote : page.extrasEnabled ? page.extrasItem : waitingNote
             },
@@ -441,6 +463,7 @@ EaComponents.ContentPage {
             // holds an edit not yet applied, until the user discards it.
             Loader {
                 id: textLoader
+                objectName: "sideBar.content.text"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
                 active: SwipeView.isCurrentItem || page.textDirty
                 sourceComponent: page.textItem === null ? inviteNote : page.textEnabled ? page.textItem : waitingNote
@@ -448,11 +471,13 @@ EaComponents.ContentPage {
             },
             Loader {
                 id: toolsLoader
+                objectName: "sideBar.content.tools"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
                 sourceComponent: page.toolsItem ?? inviteNote
             },
             Loader {
                 id: settingsLoader
+                objectName: "sideBar.content.settings"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
                 sourceComponent: page.settingsItem ?? inviteNote
             }

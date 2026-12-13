@@ -2,7 +2,7 @@ _metadata.name             pd-neut-cwl_cosio-d20
 _metadata.title            "Co₂SiO₄ [Pnma] · D20 @ ILL"
 _metadata.description
 ;
-Olivine · Coordinates, displacements and oxygen occupancies
+Olivine · Neutron powder data · Atom positions and site filling
 ;
 _metadata.authors          .
 _metadata.created          "15 Nov 2026 22:57:52"

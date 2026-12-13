@@ -3,6 +3,7 @@
 
 #include "assistant_view_model.hpp"
 
+#include <memory>
 #include <algorithm>
 #include <array>
 
@@ -10,6 +11,7 @@
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QCryptographicHash>
+#include <QDebug>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -43,6 +45,7 @@
 #include <QtQuick/private/qquickrectangle_p_p.h>
 #include <QtQuick/private/qquicktext_p_p.h>
 #include <QScopeGuard>
+#include <QSet>
 #include <QThread>
 #include <QTimer>
 #include <QTextStream>
@@ -64,6 +67,7 @@
 #include "edi/threading.hpp"
 #include "fit_view_model.hpp"
 #include "experiment_view_model.hpp"
+#include "item_locator.hpp"
 #include "option_list_model.hpp"
 #include "parameter_item.hpp"
 #include "parameter_table_model.hpp"
@@ -76,6 +80,7 @@
 #include "session.hpp"
 #include "ui_probe.hpp"
 #include "structure_view_model.hpp"
+#include "tab_content_observer.hpp"
 
 namespace edi_app {
 namespace {
@@ -98,6 +103,16 @@ constexpr int kIdlePollMs = 5;
 constexpr int kUnsettledCaptureMs = 150;
 // A timed change whose frame has not been swapped within this counts as none.
 constexpr int kFrameWaitMs = 5000;
+// A selected tab whose content is still being read (a scan's map reads its datasets in the background) is waited for
+// this long before its incomplete view is recorded, so the step ends on the completed content.
+constexpr int kContentWaitMs = 60000;
+// A next or previous press that has not led to the next step by then fails the run instead of waiting for its timeout.
+constexpr int kNavigationStallMs = 60000;
+
+// The experiment selector's arrows, and the dataset selector's, which step a scan's runs (edi ADR-0134).
+bool is_selector_arrow(const QString& action) {
+    return action.startsWith(QLatin1String("mainArea.blocks.")) || action.startsWith(QLatin1String("mainArea.datasets."));
+}
 
 // The layout contract's numbers (ADR-0103), stated in the 14 px app font; a run in another font logs them unjudged.
 constexpr double kContractFontPx = 14.0;
@@ -129,6 +144,32 @@ QStringList open_cli_project(const QString& id) {
     return {QStringLiteral("appBar.tab.project"), QStringLiteral("open-cli-project:") + id};
 }
 
+void log_navigation_geometry(const QQuickWindow& window, const QString& name, const QQuickItem* target) {
+    const QQuickItem* page = nullptr;
+    for (const auto* tab : window.findChildren<QQuickItem*>()) {
+        if (tab->objectName().startsWith(QLatin1String("appBar.tab.")) && tab->property("checked").toBool()) {
+            page = qvariant_cast<QQuickItem*>(tab->property("page"));
+            qWarning() << "demo navigation page" << tab->objectName() << "bounds" << itemSceneRect(page)
+                       << "visible bounds" << visibleSceneRect(page);
+            break;
+        }
+    }
+    qWarning() << "demo navigation window" << window.size() << "device pixel ratio" << window.devicePixelRatio();
+    // The same name is used on several pages. Report every declared button and the clip rectangles in scene coordinates.
+    for (const auto* item : window.findChildren<QQuickItem*>(name)) {
+        QDebug log = qWarning();
+        log << "demo navigation target" << name << "selected by driver" << (item == target)
+            << "on checked page" << (page && page->isAncestorOf(item)) << "enabled" << item->isEnabled()
+            << "visible" << item->isVisible() << "bounds" << itemSceneRect(item) << "visible bounds" << visibleSceneRect(item);
+        for (auto* ancestor = item->parentItem(); ancestor != nullptr; ancestor = ancestor->parentItem()) {
+            if (ancestor->clip()) {
+                log << "clip" << ancestor->metaObject()->className() << ancestor->objectName()
+                    << ancestor->mapRectToScene(ancestor->clipRect());
+            }
+        }
+    }
+}
+
 }  // namespace
 
 // The copy goes through the engine's project output (ADR-0039), so it refuses to write over anything already there.
@@ -149,6 +190,11 @@ QString copy_cli_project(const QString& id, const QDir& into) {
 
 DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QString& only, QObject* parent)
     : QObject(parent), window_(window), output_dir_(output_dir), only_(only) {
+    navigation_stall_.setSingleShot(true);
+    connect(&navigation_stall_, &QTimer::timeout, this, [this] {
+        if (current_ < steps_.size())
+            fail(QStringLiteral("step %1: the press did not complete within %2 s").arg(steps_[current_].image).arg(kNavigationStallMs / 1000));
+    });
     // A new atom is random (edi::new_atom_site): the demo draws it from one seed, so its images repeat.
     AtomSiteListModel::fixRandomSeed(17);
     const QString experiment = QStringLiteral("appBar.tab.experiment");
@@ -166,8 +212,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // every host, whatever its appearance (a dark Mac rendered every capture dark); the dark and "System"
         // captures below switch through the same seam explicitly.
         {"01-home", {"platform:light"}},
-        // Every foldable group but Get started starts folded (edi ADR-0017 §3), so each capture opens what it
-        // shows; Get started is open already.
+        // Every foldable group but Project starts folded (edi ADR-0017 §3), so each capture opens what it
+        // shows; Project is open already.
         {"02-project-no-project", {"home.start"}},
         {"03-project-examples", {"group.examples"}},
         {"04-project-loaded", {"examples.open.pd-neut-cwl_cosio-d20"}},
@@ -177,7 +223,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         {"08-model-atom-site", {"group.atom_site"}},
         {"09-model-text-mode", {text}},
         {"10-experiment-experiments", {experiment, "expand:group.experiments"}},
-        {"11-experiment-profile-shape", {"group.peak"}},
+        {"11-experiment-profile-shape", {"group.peak_profile"}},
         {"12-experiment-background", {"group.background"}},
         {"13-analysis-basic", {"appBar.tab.analysis"}},
         {"14-analysis-extra-minimizer", {extras, "group.minimizer"}},
@@ -187,11 +233,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // ... then the capabilities edi has and the original had not (§1.7, §5b, §15.4) ...
     steps_.push_back({"17-experiment-profile-selector", QStringList{"choose:OK"}  // close the Preferences dialog
                                                             + open_example("pd-neut-cwl_lbco-hrpt")
-                                                            + QStringList{experiment, basic, "group.peak", "peak.type"}});
+                                                            + QStringList{experiment, basic, "group.peak_profile", "peak_profile.function"}});
     steps_.push_back({"18-experiment-tch", {"choose:Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)"}});
     steps_.push_back({"19-experiment-extras", {extras}});
     steps_.push_back({"20-experiment-tof", open_example("pd-neut-tof_si-sepd")
-                                               + QStringList{experiment, basic, "group.peak"}});
+                                               + QStringList{experiment, basic, "group.peak_profile"}});
     steps_.push_back({"21-structure-extras", {"appBar.tab.structure", extras, "group.scattering_length"}});
     steps_.push_back({"22-analysis-fitting-mode", {"appBar.tab.analysis", extras, "group.fitting_mode"}});
     steps_.push_back({"23-experiment-text", {experiment, text}});
@@ -211,7 +257,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                                                           "group.scattering_source"}});
     // ... then the owner's review notes, each on the page it changed (the note-to-image map is
     // docs/dev/design/app-review-captures.json): the constant-wavelength instrument, the linked structure table,
-    // the Extras peak group, the Analysis sidebar with a parameter selected, and the Report's Text at a
+    // the peak cutoff, the Analysis sidebar with a parameter selected, and the Report's Text at a
     // pinned time; then the dark theme and "system" through the platform seam, the status bar included; then
     // the Project Text tab and the new loop tables; and back to light for the rest.
     const QString analysis = QStringLiteral("appBar.tab.analysis");
@@ -219,7 +265,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t2-01-instrument-cw", open_cli_project("pd-neut-cwl_cosio-d20_start-1")
                                                  + QStringList{experiment, basic, "group.instrument"}});
     steps_.push_back({"t2-02-linked-structure", {"group.linked_structure"}});
-    steps_.push_back({"t2-03-experiment-extras-peak", {extras, "group.peak"}});
+    steps_.push_back({"t2-03-experiment-extras-peak", {extras, "expand:group.peak_profile", "peak_profile.cutoff_widths"}});
     steps_.push_back({"t2-04-analysis-slider", {analysis, basic, "parameters.row.0"}});
     // The Report page's Text tab holds the report's own settings, not the project's CIF, so nothing is scrolled to.
     steps_.push_back({"t2-05-report-text",
@@ -257,7 +303,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         const QStringList theme = crystal || steps_.back().image.startsWith(QLatin1String("t2-"))
                                       ? QStringList{"theme:light"}
                                       : QStringList{};
-        const QString group = crystal ? QStringLiteral("group.extinction") : QStringLiteral("group.peak");
+        const QString group = crystal ? QStringLiteral("group.extinction") : QStringLiteral("group.peak_profile");
         // A scan's Experiments group lists its datasets, which can push the group below the sidebar's fold.
         steps_.push_back({QStringLiteral("ex-") + id,
                           theme + start + open_example(id) + QStringList{experiment, basic, "uncover:" + group, group}});
@@ -268,7 +314,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                         + QStringList{"appBar.tab.structure", basic,
                                                                       "group.atom_site_aniso"}});
     steps_.push_back({"c13-02-adp-uani", {"atomSiteAdp.type.1", "choose:Uani"}});
-    steps_.push_back({"c13-03-adp-view", {settings, "expand:group.appearance", "structure.appearance.atomView", "choose:adp"}});
+    steps_.push_back({"c13-03-adp-view", {"structure.toolbar.atomView", "choose:Displacement"}});
     steps_.push_back({"c13-04-space-group-name", {basic, "group.space_group", "spaceGroup.nameHM"}});
     // A name typed into the search field: red while it matches nothing, then a whole space group, whose
     // structure the view redraws.
@@ -326,7 +372,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t16-08-lif", QStringList{"resize:1280x768"} + start + open_cli_project("pd-xray-cwl_lif_single")
                                          + QStringList{experiment, basic, "expand:group.experiments"}});
     steps_.push_back({"t16-08-create-experiment", {"experiments.create"}});
-    steps_.push_back({"t16-09-create-tof", {"experimentType.beamMode", "choose:time-of-flight"}});
+    steps_.push_back({"t16-09-create-tof", {"experiments.createDialog.type.beamMode", "choose:time-of-flight", "choose:Create"}});
     steps_.push_back({"t16-09-create-text", {text}});
     steps_.push_back({"t16-10-create-undone", {basic, "appBar.button.undo"}});
     steps_.push_back({"t16-11-alias-search", start + open_cli_project("pd-neut-cwl_cosio-d20_scan-3f")
@@ -384,8 +430,125 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"magnetic-09-atoms-in-cell",
                       start + open_example("pd-neut-cwl_cosio-d20_2k")
                           + QStringList{"wait-fit", structure, info, "expand:group.expanded_atom_site"}});
-    // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled fields, the start
-    // values as a read-only table, and a generated calculated table without hover tint. Run only when asked
+    if (only.startsWith(QLatin1String("magnetic-multik-"))) {
+        const QString theme = qEnvironmentVariable("EDI_DEMO_MAGNETIC_THEME", "light");
+        const QString platform = qEnvironmentVariable("EDI_DEMO_MAGNETIC_PLATFORM", theme);
+        const QStringList startMagnetic{"resize:1480x800", "platform:" + platform, "theme:" + theme};
+        const auto openMagnetic = [&](const char* variable, const QString& preset) {
+            return startMagnetic + QStringList{"open-project:" + qEnvironmentVariable(variable), structure,
+                                               "sideBar.tab.tools", "expand:group.magnetic_analysis",
+                                               "spaceGroup.magneticAnalysis", "wait-enabled:magnetic.k",
+                                               "magnetic.k", "choose:" + preset, "wait:magnetic.node.0.card"};
+        };
+        steps_.push_back({"magnetic-multik-ho-01-single-arm",
+                          openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2)")});
+        steps_.push_back({"magnetic-multik-ho-02-two-arms",
+                          {"magnetic.arms", "choose:all", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+        steps_.push_back({"magnetic-multik-ho-03-list", {"magnetic.listView", "wait:magnetic.row.0"}});
+        steps_.push_back({"magnetic-multik-ho-04-hover",
+                          {"magnetic.graphView", "wait:magnetic.node.0.card", "hover:magnetic.node.0.card",
+                           "wait:magnetic.node.0.pin"}});
+        steps_.push_back({"magnetic-multik-ho-05-pinned-card",
+                          {"magnetic.node.0.pin", "magnetic.node.0.card", "hover:magnetic.node.1.card"}});
+        steps_.push_back(
+            {"magnetic-multik-ho-06-child",
+             {"magnetic.parameters", "choose:Symmetry modes", "wait-enabled:magnetic.add",
+              "magnetic.startMoments", "choose:chosen order only", "magnetic.add",
+              "wait-hidden:magnetic.add", structure, basic, "wait:group.parent_propagation_vector",
+              "reveal:group.parent_propagation_vector", "expand:group.parent_propagation_vector",
+              "wait:propagationVectors.list", "assert-table:propagationVectors.list"}});
+        if (qEnvironmentVariableIsSet("EDI_DEMO_MAGNETIC_MODE_TABLE")) {
+            steps_.push_back({"magnetic-multik-ho-07-mode-support",
+                              {"wait:group.iso_magneticmode", "reveal:group.iso_magneticmode",
+                               "expand:group.iso_magneticmode", "assert-table:symmetryModes.list",
+                               "wait:symmetryMode.k.1", "wait-enabled:symmetryMode.amplitude.1"}});
+        }
+        if (only.startsWith(QLatin1String("magnetic-multik-file-"))) {
+            const QString parentFile = qEnvironmentVariable("EDI_DEMO_MAGNETIC_PARENT_CIF");
+            const QString childFile = qEnvironmentVariable("EDI_DEMO_MAGNETIC_CHILD_CIF");
+            steps_.push_back(
+                {"magnetic-multik-file-01-tools",
+                 startMagnetic +
+                     QStringList{
+                         "open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_FILE_PROJECT"),
+                         structure, "load-structure:" + parentFile, "load-structure:" + childFile,
+                         "sideBar.tab.tools", "expand:group.magnetic_analysis",
+                         "wait-enabled:spaceGroup.magneticAnalysis", "spaceGroup.magneticAnalysis",
+                         "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+            steps_.push_back(
+                {"magnetic-multik-file-02-kind",
+                 {"magnetic.cancel", "wait-hidden:magnetic.cancel", basic, "structures.structure.1",
+                  "choose:Magnetic", "choose:OK", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card"}});
+        }
+        steps_.push_back({"magnetic-multik-nio-01-all-four-arms",
+                          openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_NIO", "L (1/2, 1/2, 1/2)")
+                              + QStringList{"magnetic.arms", "choose:all", "wait:magnetic.kChip.3",
+                                            "wait:magnetic.node.0.card"}});
+        steps_.push_back(
+            {"magnetic-multik-search-01-ranked-arms",
+             startMagnetic +
+                 QStringList{
+                     "open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_PROJECT_SEARCH"),
+                     experiment, "mainArea.tab.pattern", "sideBar.tab.tools",
+                     "expand:group.k_search", "kSearch.mark", "wait:kSearch.x.1", "kSearch.findK",
+                     "wait-enabled:kSearch.mode", "kSearch.mode", "choose:multi",
+                     "wait:chart.kVector.0"}});
+        steps_.push_back({"magnetic-multik-search-02-selected-arms",
+                          {"chart.kVector.0.press", "wait-enabled:chart.kVectorPopup.analyse",
+                           "chart.kVectorPopup.analyse", "wait:magnetic.kChip.1",
+                           "wait:magnetic.node.0.card"}});
+        steps_.push_back({"magnetic-multik-search-03-child",
+                          {"magnetic.selectAll", "magnetic.add", "wait-hidden:magnetic.add", structure, basic,
+                           "wait:group.parent_propagation_vector", "reveal:group.parent_propagation_vector",
+                           "expand:group.parent_propagation_vector", "wait:propagationVectors.list",
+                           "assert-table:propagationVectors.list"}});
+        if (only.startsWith(QLatin1String("magnetic-multik-search-cancel-"))) {
+            steps_.push_back(
+                {"magnetic-multik-search-cancel-01-running",
+                 startMagnetic +
+                     QStringList{
+                         "open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_PROJECT_HO"),
+                         experiment, "mainArea.tab.pattern", "sideBar.tab.tools",
+                         "expand:group.k_search", "kSearch.mark", "wait:kSearch.x.1",
+                         "kSearch.findK", "wait-enabled:kSearch.mode", "kSearch.mode",
+                         "choose:multi", "wait-settled"}});
+            steps_.push_back({"magnetic-multik-search-cancel-02-restarted",
+                              {"chart.kVectorPopup.cancel", "kSearch.findK",
+                               "wait-enabled:kSearch.mode", "chart.kVectorPopup.cancel"}});
+        }
+        if (only.startsWith(QLatin1String("magnetic-multik-order-"))) {
+            steps_.push_back(
+                {"magnetic-multik-order-01-single-arm",
+                 openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2)") +
+                     QStringList{"magnetic.levels", "choose:All"}});
+            steps_.push_back({"magnetic-multik-order-02-two-arms",
+                              {"magnetic.arms", "choose:all", "wait:magnetic.kChip.1",
+                               "wait:magnetic.node.0.card"}});
+        }
+        if (only.startsWith(QLatin1String("magnetic-multik-toolbar-"))) {
+            steps_.push_back({"magnetic-multik-toolbar-one-graph",
+                              openMagnetic("EDI_DEMO_MAGNETIC_PROJECT_HO", "R (1/2, 0, 1/2)") +
+                                  QStringList{"hover:magnetic.cell"}});
+            steps_.push_back({"magnetic-multik-toolbar-one-list",
+                              {"magnetic.listView", "wait:magnetic.row.0", "hover:magnetic.cell"}});
+            steps_.push_back({"magnetic-multik-toolbar-one-pinned",
+                              {"magnetic.graphView", "wait:magnetic.node.0.card",
+                               "hover:magnetic.node.0.card", "wait:magnetic.node.0.pin",
+                               "magnetic.node.0.pin", "hover:magnetic.cell"}});
+            steps_.push_back({"magnetic-multik-toolbar-two-graph",
+                              {"magnetic.addK", "wait:magnetic.kChip.1", "wait:magnetic.node.0.card",
+                               "hover:magnetic.cell"}});
+            steps_.push_back({"magnetic-multik-toolbar-two-list",
+                              {"magnetic.listView", "wait:magnetic.row.0", "hover:magnetic.cell"}});
+            steps_.push_back({"magnetic-multik-toolbar-two-pinned",
+                              {"magnetic.graphView", "wait:magnetic.node.0.card",
+                               "hover:magnetic.node.0.card", "wait:magnetic.node.0.pin",
+                               "magnetic.node.0.pin", "hover:magnetic.cell"}});
+        }
+    }
+    // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled
+    // fields, the start values as a read-only table, and a generated calculated table without
+    // hover tint. Run only when asked
     // (`--demo-only fitgroups-`).
     if (only.startsWith(QLatin1String("fitgroups-"))) {
         const QStringList fitted = start + open_cli_project("pd-neut-tof_ncaf-wish")
@@ -461,12 +624,10 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sc-04-tb2ti2o7-analysis-dark", {"theme:dark"}});
     steps_.push_back({"sc-05-tb2ti2o7-experiment-dark", {experiment, basic}});
     steps_.push_back({"sc-05b-tb2ti2o7-reflections-dark", {extras, "expand:group.refln"}});
-    // At this width the quantity is under More, opened and closed again by its button.
-    const auto quantity = [](const QString& choice) {
-        return QStringList{"singleCrystal.toolbar.more", "singleCrystal.toolbar.quantity.overflow", "choose:" + choice, "singleCrystal.toolbar.more"};
-    };
-    steps_.push_back({"sc-05c-tb2ti2o7-f-dark", QStringList{basic} + quantity("F")});
-    steps_.push_back({"sc-05d-tb2ti2o7-narrow-dark", quantity("F²") + QStringList{"resize:960x768"}});
+    steps_.push_back({"sc-05c-tb2ti2o7-f-dark",
+                      {basic, "mainArea.tab.measCalc", "singleCrystal.toolbar.quantity", "choose:F"}});
+    steps_.push_back({"sc-05d-tb2ti2o7-narrow-dark",
+                      {"singleCrystal.toolbar.quantity", "choose:F²", "resize:960x768"}});
     steps_.push_back({"sc-05e-tb2ti2o7-narrow-light", {"theme:light"}});
     steps_.push_back({"sc-05f-tb2ti2o7-isotropic-extinction", QStringList{"resize:1280x768"} + start
                                                                   + QStringList{"appBar.tab.project", "open-cli-project:sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction"}
@@ -488,10 +649,10 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sc-07r1-pr2nio4-report-chart", {QStringLiteral("appBar.tab.report"), "reveal:report.singleCrystal"}});
     const QString sc_report = qEnvironmentVariable("EDI_DEMO_REPORT_DIR");
     steps_.push_back({"sc-07r2-pr2nio4-report-saved",
-                      {"save-as:" + (sc_report.isEmpty() ? QStringLiteral("report-sc") : sc_report), "report.writesPdf",
-                       "report.save"}});
+                      {"save-as:" + (sc_report.isEmpty() ? QStringLiteral("report-sc") : sc_report),
+                       "sideBar.tab.tools", "expand:group.reportExport", "report.writesPdf", "report.save"}});
     steps_.push_back({"sc-07d-pr2nio4-created", {experiment, basic, "expand:group.experiments", "experiments.create"}});
-    steps_.push_back({"sc-07e-pr2nio4-created-single-crystal", {"experimentType.sampleForm", "choose:single crystal"}});
+    steps_.push_back({"sc-07e-pr2nio4-created-single-crystal", {"experiments.createDialog.type.sampleForm", "choose:single crystal", "choose:Create"}});
     steps_.push_back({"sc-07f-pr2nio4-created-loaded", {"load-reflections"}});
     steps_.push_back({"sc-08-pr2nio4-messages", {"statusBar.warnings"}});
     steps_.push_back({"sc-09-pr2nio4-hover", {"choose:OK", "hover:singleCrystal.pointer:0.003,0.997"}});
@@ -506,9 +667,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sccheck-02-tb2ti2o7-report-fitted", fit_sc + sc_report_steps});
     steps_.push_back({"sccheck-03-pr2nio4-report-loaded", start + open_example("sc-neut-cwl_pr2nio4-5c2") + sc_report_steps});
     steps_.push_back({"sccheck-04-pr2nio4-report-fitted", fit_sc + sc_report_steps});
+    // The Pr example starts without extinction for its FullProf comparison.
     steps_.push_back({"sccheck-05-pr2nio4-extinction-free-fitted",
-                      QStringList{analysis, basic, "parameters.nameFilter", "type:extinction", "parameters.free.0", "parameters.free.1",
-                                  "statusBar.fit.button", "wait-fit", "choose:OK"}});
+                      {experiment, basic, "expand:group.extinction", "extinction.type",
+                       "choose:Isotropic Becker-Coppens mixed (analytical)", "wait-settled",
+                       analysis, basic, "parameters.nameFilter", "type:extinction", "wait-settled",
+                       "parameters.free.0", "parameters.free.1", "statusBar.fit.button", "wait-fit", "choose:OK"}});
     steps_.push_back({"sccheck-06-pr2nio4-extinction-fixed-refitted",
                       {"parameters.free.0", "parameters.free.1", "statusBar.fit.button", "wait-fit",
                        "choose:OK"}});
@@ -517,8 +681,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sccheck-09-created-single-crystal",
                       QStringList{"resize:1280x768"} + start + open_example("sc-neut-cwl_pr2nio4-5c2")
                           + QStringList{experiment, basic, "expand:group.experiments", "experiments.create",
-                                        "experimentType.sampleForm", "choose:single crystal"}});
-    steps_.push_back({"sccheck-09b-created-back-to-powder", {"experimentType.sampleForm", "choose:powder"}});
+                                        "experiments.createDialog.type.sampleForm", "choose:single crystal", "choose:Create"}});
+    steps_.push_back({"sccheck-09b-created-back-to-powder", {"experiments.type.1", "experiments.typeDialog.type.sampleForm", "choose:powder"}});
     // A single crystal saved in another project, loaded where its structure is missing: the message, the link in
     // red, the structure's own text, then the link pointed at the project's structure.
     steps_.push_back({"sccheck-09c-loaded-missing-link",
@@ -537,7 +701,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // The files are named by EDI_DEMO_SC_FILES, a folder holding prnio.int, tbti.dat and malformed.dat.
     const QString sc_files = qEnvironmentVariable("EDI_DEMO_SC_FILES");
     const QStringList create_sc{experiment, basic, "expand:group.experiments", "experiments.create",
-                                "experimentType.sampleForm", "choose:single crystal"};
+                                "experiments.createDialog.type.sampleForm", "choose:single crystal", "choose:Create"};
     steps_.push_back({"sccheck-10a-int-loaded", QStringList{"resize:1280x768"} + start + open_example("sc-neut-cwl_pr2nio4-5c2")
                                                     + create_sc + QStringList{"load-reflections:" + sc_files + "/prnio.int"}});
     steps_.push_back({"sccheck-10b-int-message", {"statusBar.warnings"}});
@@ -548,8 +712,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sccheck-10f-dat-loaded", QStringList{"choose:OK"} + start + open_example("sc-neut-cwl_tb2ti2o7-heidi")
                                                     + create_sc + QStringList{"load-reflections:" + sc_files + "/tbti.dat"}});
     steps_.push_back({"sccheck-10g-dat-message", {"statusBar.warnings"}});
-    steps_.push_back({"sccheck-10h-malformed", {"choose:OK", experiment, basic, "experiments.create", "experimentType.sampleForm",
-                                                "choose:single crystal", "load-reflections:" + sc_files + "/malformed.dat"}});
+    steps_.push_back({"sccheck-10h-malformed", {"choose:OK", experiment, basic, "experiments.create", "experiments.createDialog.type.sampleForm",
+                                                "choose:single crystal", "choose:Create", "load-reflections:" + sc_files + "/malformed.dat"}});
     // The extinction type selector: the Tb2Ti2O7 example's mixed type with its three fields, the type choices, and
     // type II with the domain radius alone.
     // Taurine's six datasets: every experiment on one chart on the Stacked tabs, its legend shown, and the Pattern
@@ -589,7 +753,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sccheck-12i-taurine-fit-use-stacked", {"mainArea.tab.stacked"}});
     // On F axes the weak reflections the cutoff leaves out spread away from the origin; then back to F².
     steps_.push_back({"sccheck-12j-taurine-fit-use-on-f",
-                      {"mainArea.tab.pattern", "singleCrystal.toolbar.quantity", "choose:F"}});
+                      {"mainArea.tab.measCalc", "singleCrystal.toolbar.quantity", "choose:F"}});
     steps_.push_back({"sccheck-12k-taurine-back-on-f-squared", {"singleCrystal.toolbar.quantity", "choose:F²"}});
     // Stacked with the selected dataset highlighted (the default), a point's experiment and h k l on hover, a click
     // there selecting that experiment, then every experiment drawn alike with the selection bold in the legend.
@@ -608,7 +772,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t16-40-created-saved-reopened",
                       QStringList{"resize:1280x768"} + start
                           + QStringList{"appBar.tab.project", "open-cli-project:pd-xray-cwl_lif_single", experiment, basic, "expand:group.experiments",
-                      "experiments.create", "save-as:created", "open-project:created", experiment, "mainArea.blocks.box",
+                      "experiments.create", "choose:Create", "save-as:created", "open-project:created", experiment, "mainArea.blocks.box",
                        "choose:experiment1 · experiment1.edi", text, "scroll-to:text.view:_data_range"}});
     // The Correlations tab: empty before a fit, the fitted matrix, a correlation level and a parameter
     // count typed into the toolbar, and a joint fit's two experiments.
@@ -681,9 +845,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t17-76-free-header-fixed", {"parameters.freeHeader.fixed"}});
     // Clear returns to Home with no project (ADR-0017 §13).
     steps_.push_back({"t17-77-reset", {"appBar.button.reset"}});
-    // 8: a created experiment's Load data… button, left-aligned under Data file.
+    // 8: a created experiment's Load button, left-aligned under Datasets.
     steps_.push_back({"t17-24-load-data", start + open_example("pd-neut-cwl_cosio-d20")
-                                              + QStringList{experiment, basic, "expand:group.experiments", "experiments.create"}});
+                                              + QStringList{experiment, basic, "expand:group.experiments", "experiments.create", "choose:Create"}});
     steps_.push_back({"t17-24b-load-data-dark", {"theme:dark"}});
     // Duplicate experiment and Duplicate structure, and the disabled Load from COD (the owner, 2026-10-11).
     steps_.push_back({"t17-60-duplicate-experiment", {"theme:light", "mainArea.blocks.up", "experiments.duplicate"}});
@@ -731,8 +895,151 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({name + "7-advanced", {"preferences.tab.advanced"}});
         }
     }
+    // The instrument resolution views beside their siblings, in every icon style, light and dark (edi ADR-0129; the
+    // owner, 2026-12-05): the experiments table's Instrument file column before and after a FullProf file loads, its
+    // menu, the Peak profile · Instrument group beside the Instrument and Background groups, and the
+    // TOF group. EDI_DEMO_INSTRUMENT_DIR names the .irf files. Run only when asked (`--demo-only instrument-`).
+    if (only.startsWith(QLatin1String("instrument-"))) {
+        const QString irf = qEnvironmentVariable("EDI_DEMO_INSTRUMENT_DIR");
+        steps_.push_back({"instrument-0-open", QStringList{"resize:1480x1100", "theme:light"} + start +
+                                                   open_cli_project("pd-neut-cwl_lbco-hrpt")});
+        steps_.push_back({"instrument-0-table", {experiment, basic}});
+        steps_.push_back({"instrument-0-menu", {"experiments.loadInstrument.0"}});
+        steps_.push_back({"instrument-0-close", {"key:Escape", "load-instrument:" + irf + "/d1a_llb.irf"}, {}, {}, {}, {}, false});
+        for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
+                const QString name = QStringLiteral("instrument-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
+                steps_.push_back({name + "1-table", {"theme:" + theme, "preference:iconStyle=" + style, experiment, basic,
+                                                     "unfold:group.experiments", "wait-settled"}});
+                steps_.push_back({name + "2-menu", {"experiments.instrument.0"}});
+                steps_.push_back({name + "3-instrument", {"key:Escape", "expand:group.instrument"}});
+                steps_.push_back({name + "4-background", {"expand:group.background"}});
+                steps_.push_back({name + "5-peak", {"expand:group.peak_profile"}});
+                // Folded again, so the next style's table is on screen.
+                steps_.push_back({name + "x-restore",
+                                  {"fold:group.peak_profile", "fold:group.background", "fold:group.instrument", "wait-settled"},
+                                  {}, {}, {}, {}, false});
+            }
+        }
+        // Time of flight: σ, γ and α β rows under a FullProf Res=5 file.
+        steps_.push_back({"instrument-y-tof", QStringList{"theme:light", "preference:iconStyle=ed-solid"} +
+                                                  open_cli_project("pd-neut-tof_si-sepd") +
+                                                  QStringList{experiment, basic, "load-instrument:" + irf + "/respol.irf",
+                                                              "expand:group.peak_profile"}});
+        // A look-up table in place of the width laws: the table shows, the law rows do not.
+        steps_.push_back({"instrument-z-table", {"load-instrument:" + irf + "/TOF_irf_LookUpTable.irf", "expand:group.peak_profile"}});
+    }
+    // The Banks group and loading an instrument file into an experiment's banks (edi ADR-0135), in every icon style,
+    // light and dark. EDI_DEMO_INSTRUMENT_DIR names the folder of four_banks.irf, which lacks the 27° bank. Run only
+    // when asked (`--demo-only banks-`).
+    if (only.startsWith(QLatin1String("banks-"))) {
+        const QString file = qEnvironmentVariable("EDI_DEMO_INSTRUMENT_DIR") + "/four_banks.irf";
+        bool first = true;
+        for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
+                const QString name = QStringLiteral("banks-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
+                steps_.push_back({name + "1-group", (first ? QStringList{"resize:1480x1100"} + start : QStringList{}) +
+                                                        (first ? open_cli_project("pd-neut-tof_ncaf-wish") : QStringList{}) +
+                                                        QStringList{"theme:" + theme, "preference:iconStyle=" + style, experiment, basic,
+                                                                    "expand:group.experiments", "expand:group.banks", "wait-settled"}});
+                steps_.push_back({name + "2-preview", {"choose-instrument:" + file, "wait-settled"}});
+                steps_.push_back({name + "3-loaded", {"instrumentBanks.ok", "wait-settled", "banks.name.2", "wait-settled"}});
+                steps_.push_back({name + "4-menu", {"banks.loadInstrument.0"}});
+                steps_.push_back({name + "5-undone", {"key:Escape", "appBar.button.undo", "wait-settled"}});
+                // An experiment without data: its empty Datasets and Instrument file cells.
+                steps_.push_back({name + "6-empty", {"expand:group.experiments", "wait-settled", "experiments.create", "choose:Create", "wait-settled"}});
+                steps_.push_back({name + "7-removed", {"appBar.button.undo", "wait-settled"}});
+                steps_.back().capture = false;
+                first = false;
+            }
+        }
+        steps_.push_back({"banks-single-crystal", open_cli_project("sc-neut-cwl_tb2ti2o7-heidi_basic") +
+                                                      QStringList{experiment, basic, "wait-settled"}});
+    }
     // The one main view (the owner, 2026-11-10): its tabs kept from page to page, the sidebar changing beside it.
     // Run only when asked (`--demo-only mainview-`).
+    // The Microstructure catalogue (owner, 2026-12-06): each project in the folder EDI_DEMO_CATALOGUE names, in name
+    // order, its Peak profile group open on the Experiment page, light, and the popup of the field
+    // EDI_DEMO_CATALOGUE_POPUP names on the first. Run only when asked (`--demo-only mscat-`).
+    if (only.startsWith(QLatin1String("mscat-"))) {
+        const QDir folder(qEnvironmentVariable("EDI_DEMO_CATALOGUE"));
+        const QStringList projects = folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+        bool first = true;
+        for (const QString& project : projects) {
+            const QString open = "open-project:" + folder.filePath(project);
+            const QStringList view = {experiment, basic, "expand:group.peak_profile", "reveal:peak_profile.section.microstructure",
+                                      "wait-settled"};
+            steps_.push_back({"mscat-" + project, (first ? QStringList{"resize:1480x1100", "theme:light"} + start
+                                                         : QStringList{"theme:light"}) +
+                                                      QStringList{open} + view});
+            if (first) {
+                const QString popup = qEnvironmentVariable("EDI_DEMO_CATALOGUE_POPUP");
+                if (!popup.isEmpty()) {
+                    steps_.push_back({"mscat-" + project + "-popup",
+                                      {"theme:light", experiment, basic, "reveal:" + popup, popup, "wait-settled"}});
+                    steps_.push_back({"mscat-" + project + "-popup-closed", {"key:Escape", "wait-settled"}});
+                }
+            }
+            first = false;
+        }
+    }
+    // The size and strain views, light: the Peak profile group on CW and on TOF, the parameter popup
+    // on an instrument field and on a microstructure field, and the Reflections table's size and strain columns with
+    // their Settings group. Run only when asked (`--demo-only t76shots-`).
+    if (only.startsWith(QLatin1String("t76shots-"))) {
+        const QStringList peak = {experiment, basic, "expand:group.peak_profile", "reveal:group.peak_profile", "wait-settled"};
+        steps_.push_back({"t76shots-01-cw-peak", QStringList{"resize:1480x1100", "theme:light"} + start +
+                                                     open_cli_project("pd-neut-cwl_lbco-hrpt") + peak});
+        steps_.push_back({"t76shots-02-cw-popup-instrument",
+                          {"reveal:instrument_profile.broad_gauss_u", "instrument_profile.broad_gauss_u", "wait-settled"}});
+        steps_.push_back({"t76shots-03-cw-popup-microstructure",
+                          {"key:Escape", "wait-settled", "reveal:microstructure.lbco.size.size_lorentz",
+                           "microstructure.lbco.size.size_lorentz", "wait-settled"}});
+        steps_.push_back({"t76shots-04-cw-reflections",
+                          {"key:Escape", "wait-settled", "preference:experimentReflectionSizes=true", info,
+                           "expand:group.refln", "wait-settled"}});
+        steps_.push_back({"t76shots-05-cw-reflection-settings", {settings, "expand:group.reflectionColumns"}});
+        steps_.push_back({"t76shots-06-tof-peak", QStringList{"theme:light"} + open_cli_project("pd-neut-tof_si-sepd") + peak});
+        steps_.push_back({"t76shots-07-tof-popup-instrument",
+                          {"reveal:instrument_profile.broad_gauss_sigma_1", "instrument_profile.broad_gauss_sigma_1", "wait-settled"}});
+        steps_.push_back({"t76shots-07-tof-popup-closed", {"key:Escape", "wait-settled"}});
+    }
+    // The parameter popup with a negative, a long and a large-exponent value, in a field row and in the Analysis table,
+    // every theme and style, then at the smallest window; each input whole (`--demo-only popupnum-`).
+    if (only.startsWith(QLatin1String("popupnum-"))) {
+        const QString field = QStringLiteral("instrument_profile.broad_gauss_v");
+        const QString editor = field + QStringLiteral(".menu.popup.value");
+        const QString cell = QStringLiteral("parameters.value.0");
+        steps_.push_back({"popupnum-0-open", QStringList{"resize:1480x1100", "theme:light"} + start +
+                                                 open_cli_project("pd-neut-cwl_lbco-hrpt") +
+                                                 QStringList{experiment, basic, "expand:group.peak_profile", "wait-settled"}});
+        const QList<QPair<QString, QString>> values = {{"negative", "-0.1342"},
+                                                       {"long", "-0.134215678912345"},
+                                                       {"exponent", "-1.2345678e-25"}};
+        for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
+                const QString name = QStringLiteral("popupnum-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
+                for (const auto& [kind, value] : values) {
+                    steps_.push_back({name + "field-" + kind,
+                                      {"theme:" + theme, "preference:iconStyle=" + style, experiment, basic,
+                                       "reveal:group.peak_profile", field, "wait-settled", "key:Ctrl+A", "type:" + value,
+                                       "key:Return", "wait-settled", "key:Escape", "wait-settled", field, "wait-settled",
+                                       "check-popup-full:" + editor}});
+                    steps_.push_back({name + "table-" + kind,
+                                      {"key:Escape", "wait-settled", analysis, basic, "parameters.nameFilter",
+                                       "key:Ctrl+A", "type:broad_gauss_v", "wait-settled", cell, "wait-settled",
+                                       "check-popup-full:" + cell + ".popup.value"}});
+                    steps_.push_back({name + "table-" + kind + "-closed",
+                                      {"key:Escape", "wait-settled", "parameters.nameFilter", "key:Ctrl+A",
+                                       "key:Backspace"}});
+                }
+            }
+        }
+        steps_.push_back({"popupnum-small-window", {"theme:light", "preference:iconStyle=ed-solid", "resize:360x760",
+                                                    experiment, basic, "reveal:group.peak_profile", field, "wait-settled",
+                                                    "check-popup-full:" + editor}});
+        steps_.push_back({"popupnum-small-window-closed", {"key:Escape", "wait-settled", "resize:1480x1100"}});
+    }
     if (only.startsWith(QLatin1String("mainview-"))) {
         steps_.push_back({"mainview-1-structure", QStringList{"resize:1480x900", "theme:light"} + start +
                                                       open_cli_project("pd-neut-cwl_cosio-d20_2k") +
@@ -754,6 +1061,60 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"importsave-2-load-menu", {"project.load"}});
         steps_.push_back({"importsave-3-save-menu", {"key:Escape", "project.saveAs"}});
         steps_.push_back({"importsave-4-save-menu-dark", {"key:Escape", "theme:dark", "project.saveAs"}});
+    }
+    // A structure described by symmetry modes, in the project EDI_DEMO_IMPORT_PROJECT names, each view in the light
+    // and the dark theme: the Structures table's Type reads Mode-based, each mode type's group on Main, the
+    // amplitudes in the Parameters table and the conversions both ways; then CoSiO's magnetic modes. Run only when
+    // asked (`--demo-only modes-`).
+    if (only.startsWith(QLatin1String("modes-")) && !only.startsWith(QLatin1String("modes-layout-"))) {
+        const QString imported = "open-project:" + qEnvironmentVariable("EDI_DEMO_IMPORT_PROJECT");
+        const auto both = [this](const QString& id, const QStringList& actions) {
+            steps_.push_back({id + "-light", QStringList{"platform:light", "theme:light"} + actions});
+            steps_.push_back({id + "-dark", {"platform:dark", "theme:dark"}});
+        };
+        both("modes-1-structures", QStringList{"resize:1480x1000"} + start +
+                                       QStringList{imported, structure, basic, "reveal:group.structures"});
+        both("modes-2-displacive", {"expand:group.iso_displacivemode"});
+        both("modes-3-types", {"fold:group.iso_displacivemode", "expand:group.iso_mode_type"});
+        // Occupancy and strain Mode-based, decomposed from the parent record.
+        both("modes-4-converted", {"modeTypes.occupancy.description", "choose:Mode-based", "modeTypes.strain.description",
+                                    "choose:Mode-based"});
+        both("modes-5-occupancy", {"fold:group.iso_mode_type", "expand:group.iso_occupancymode"});
+        both("modes-6-strain", {"fold:group.iso_occupancymode", "expand:group.iso_strainmode"});
+        both("modes-7-parameters", {"appBar.tab.analysis", basic});
+        // Displacive back to atom-based: its group goes and the coordinates keep their values.
+        both("modes-8-atom-based", {structure, basic, "fold:group.iso_strainmode", "expand:group.iso_mode_type",
+                                    "modeTypes.displacive.description", "choose:Atom-based"});
+        both("modes-9-magnetic", {"appBar.tab.project", "open-cli-project:pd-neut-cwl_cosio-d20_2k", structure, basic,
+                                  "expand:group.iso_mode_type", "modeTypes.magnetic.description", "choose:Mode-based",
+                                  "reveal:group.iso_magneticmode", "expand:group.iso_magneticmode"});
+    }
+    // Capture the mode tables and their derived values under each appearance setting.
+    if (only.startsWith(QLatin1String("modes-layout-"))) {
+        const QString magnetic = "open-project:" + qEnvironmentVariable("EDI_DEMO_MAGNETIC_MODES");
+        const QString distortions =
+            "open-project:" + qEnvironmentVariable("EDI_DEMO_DISTORTION_MODES");
+        const auto capture = [this](const QString& name, const QStringList& actions) {
+            const QString id = "modes-layout-" + name;
+            steps_.push_back(
+                {id + "-light", QStringList{"platform:light", "theme:light"} + actions});
+            steps_.push_back({id + "-dark", {"platform:dark", "theme:dark"}});
+            steps_.push_back({id + "-system-light", {"platform:light", "theme:system"}});
+            steps_.push_back({id + "-system-dark", {"platform:dark"}});
+        };
+        capture("atom-based",
+                QStringList{"resize:1480x1000"} + start +
+                    QStringList{"open-cli-project:pd-neut-cwl_cosio-d20_2k", structure, basic,
+                                "expand:group.structures", "expand:group.atom_site_moment"});
+        capture("magnetic", {magnetic, structure, basic, "expand:group.structures",
+                             "fold:group.atom_site_moment", "expand:group.iso_magneticmode"});
+        capture("derived-moments",
+                {"fold:group.iso_magneticmode", "expand:group.atom_site_moment"});
+        capture("amplitudes", {"appBar.tab.analysis", basic, "expand:group.parameters"});
+        capture("displacive", {distortions, structure, basic, "expand:group.iso_displacivemode"});
+        capture("occupancy", {"fold:group.iso_displacivemode", "expand:group.iso_occupancymode"});
+        capture("strain", {"fold:group.iso_occupancymode", "expand:group.iso_strainmode"});
+        capture("rotational", {"fold:group.iso_strainmode", "expand:group.iso_rotationalmode"});
     }
     // The one main view on a new empty project, its first visits and its kept tab, and after an example loads; then
     // frames taken while the pages slide,
@@ -930,9 +1291,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     // A scan opened from the file EDI_DEMO_SCAN_PROJECT names, its pages, then Fit and Reset, which stop the run when
     // disabled. Run only when asked (`--demo-only scan-open-`).
-    // The scale check's GUI stall probe (EDI_STALL_PROBE): a series of joint fits, EDI_DEMO_SCAN_PROJECT, opened, its
-    // Stacked and Map views shown, fitted to the end with each view in turn, then its Evolution. Run only when asked
-    // (`--demo-only stall-`).
+    // The scale check's GUI stall probe (EDI_STALL_PROBE): the scan EDI_DEMO_SCAN_PROJECT opened, then fitted with its
+    // Evolution shown, stopped after 1500 files. Run only when asked (`--demo-only stall-`).
     // The synthetic 100-point series opened from the examples list (its collection entry downloaded), then shown on the
     // Experiment page with its views. Run only when asked (`--demo-only examplecheck-`).
     // The chart-consistency review's set: every chart view of the Experiment and Analysis pages for the series
@@ -948,6 +1308,23 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             actions << "open-project:" + folders[i] << analysis;
             steps_.push_back({QStringLiteral("freecheck-%1").arg(i + 1, 2, 10, QLatin1Char('0')), actions});
         }
+    }
+    // The Evolution chart of a long scan whose parameter is switched while it fits: the scan EDI_DEMO_SCAN_PROJECT names,
+    // switched to EDI_DEMO_EVOLUTION_PARAMETER after 1000 files, then seen every 1000 more (`--demo-only evoswitch-`).
+    if (only.startsWith(QLatin1String("evoswitch-"))) {
+        const QString project = qEnvironmentVariable("EDI_DEMO_SCAN_PROJECT");
+        const QString parameter = qEnvironmentVariable("EDI_DEMO_EVOLUTION_PARAMETER");
+        steps_.push_back({"evoswitch-1-before", {"resize:1480x900", "open-project:" + project,
+                                                 "wait-enabled:appBar.tab.analysis", analysis,
+                                                 "statusBar.fit.button", "wait-files:300", "capture-now"}});
+        steps_.push_back({"evoswitch-1-evolution", {"mainArea.tab.evolution", "wait-files:1000", "capture-now"}});
+        steps_.push_back({"evoswitch-2-list", {"evolution.parameters", "capture-now"}});
+        steps_.push_back({"evoswitch-3-switched", {"choose:" + parameter, "capture-now"}});
+        for (int files = 2000; files <= 6000; files += 1000) {
+            steps_.push_back({QStringLiteral("evoswitch-%1-files").arg(files),
+                              {"wait-files:" + QString::number(files), "capture-now"}});
+        }
+        steps_.push_back({"evoswitch-9-stopped", {"statusBar.fit.button", "wait-fit"}});
     }
     // Map's More popup with its colour map box, on the synthetic series (`--demo-only mappopup-`).
     if (only.startsWith(QLatin1String("mappopup-"))) {
@@ -1119,11 +1496,22 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     if (only.startsWith(QLatin1String("examplecheck-"))) {
         steps_.push_back({"examplecheck-1-opened",
                           QStringList{"resize:1480x800", "home.start", "expand:group.examples"} +
-                              open_example("pd-neut-tof_ncaf-wish-5bank_synthetic-100p")});
+                              open_example("pd-neut-tof_y2cugamn4o12-wish_scan-32p")});
         steps_.push_back({"examplecheck-2-experiment", {"appBar.tab.experiment", basic}});
         steps_.push_back({"examplecheck-3-stacked", {"mainArea.tab.stacked"}});
     }
-    // An experiment without data shows Load data… in its row: its menu, open, from a fresh start
+    // The Le Bail or the Pawley example, from a fresh start, in its mode and away from the optimum, so Fit lowers χ²
+    // (`--demo-only modecheck-le-bail-` or `modecheck-pawley-`).
+    if (only.startsWith(QLatin1String("modecheck-"))) {
+        const QString id = only.contains(QLatin1String("pawley")) ? QStringLiteral("pd-xray-cwl_pbso4-lab_pawley")
+                                                                   : QStringLiteral("pd-neut-cwl_lbco-hrpt_le-bail");
+        const QString step = QStringLiteral("modecheck-") + id.section(QLatin1Char('_'), -1) + QStringLiteral("-%1");
+        steps_.push_back({step.arg("1-structure"), QStringList{"resize:1480x800", "home.start", "expand:group.examples"} +
+                                                       open_example(id) + QStringList{"appBar.tab.structure", basic}});
+        steps_.push_back({step.arg("2-before-fit"), {analysis, basic}});
+        steps_.push_back({step.arg("3-fitted"), {"statusBar.fit.button", "wait-fit"}});
+    }
+    // An experiment without data shows Load in its row: its menu, open, from a fresh start
     // (`--demo-only datamenu-`).
     if (only.startsWith(QLatin1String("datamenu-"))) {
         steps_.push_back({"datamenu-1-open", QStringList{"resize:1480x800", "home.start", "expand:group.examples"} +
@@ -1132,7 +1520,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     // The GUI watchdog's scenarios (ADR-0102), run only when asked, each traced with EDI_UI_TRACE=1 for
     // tools/ci/gui_watchdog.py: `e58-pages` shows every page with the scan EDI_DEMO_SCAN_PROJECT open; `e58-banks` steps
-    // through a copy of the five-bank NCAF set's experiments on Experiment and on Analysis; `e58-pattern` presses the
+    // through the five-bank NCAF set's banks, one measured dataset, on Experiment and on Analysis; `e58-pattern` presses the
     // scan's next and previous dataset ten times each on both pages' Pattern, at the driver's 100 ms pace; `e58-series`
     // fits the series EDI_DEMO_SCAN_PROJECT to its end. A step's trace name is the measured step's; the steps before
     // the first named one only set the scenario up and are not measured.
@@ -1266,8 +1654,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 {QStringLiteral("structure/extras"), {"scattering_length", "geom"}},
                 {QStringLiteral("structure/info"), {"space_group_symop", "expanded_atom_site"}},
                 {QStringLiteral("structure/settings"), {"appearance", "polyhedra"}},
-                {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak", "excluded_region", "linked_structure"}},
-                {QStringLiteral("experiment/extras"), {"peak", "absorption", "preferred_orientation", "scattering_source"}},
+                {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak_profile", "excluded_region", "linked_structure"}},
+                {QStringLiteral("experiment/extras"), {"absorption", "preferred_orientation", "scattering_source"}},
                 {QStringLiteral("experiment/info"), {"data", "refln"}},
                 {QStringLiteral("experiment/tools"), {"background_estimate"}},
                 {QStringLiteral("analysis/extras"), {"minimizer", "fitting_mode", "alias", "constraint"}},
@@ -1300,7 +1688,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             {QStringLiteral("structure/basic"), {"structures", "space_group", "cell", "atom_site", "atom_site_aniso"}},
             {QStringLiteral("structure/extras"), {"scattering_length", "geom"}},
             {QStringLiteral("structure/info"), {"space_group_symop", "expanded_atom_site"}},
-            {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak", "excluded_region", "linked_structure"}},
+            {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak_profile", "excluded_region", "linked_structure"}},
             {QStringLiteral("experiment/extras"), {"absorption"}},
             {QStringLiteral("experiment/info"), {"data", "refln"}},
             {QStringLiteral("experiment/tools"), {"background_estimate"}},
@@ -1537,7 +1925,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({"e58-popups-" + field, {field, "wait-settled", "check-popup:" + field + ".menu.popup.value", "key:Escape", "wait-settled"}});
         steps_.push_back({"e58-popups-adp", {"fold:group.cell", "expand:group.atom_site_aniso", "wait-settled", "atomSiteAdp.iso.2", "wait-settled",
                                              "check-popup:atomSiteAdp.iso.2.popup.value", "key:Escape", "wait-settled"}});
-        steps_.push_back({"e58-popups-experiment", {"appBar.tab.experiment", "wait-settled", "fold:group.experiments", "expand:group.peak", "expand:group.instrument", "wait-settled"}});
+        steps_.push_back({"e58-popups-experiment", {"appBar.tab.experiment", "wait-settled", "fold:group.experiments", "expand:group.peak_profile", "expand:group.instrument", "wait-settled"}});
         steps_.back().capture = false;
         for (const QString& field : {QStringLiteral("instrument.calib_twotheta_offset")})
             steps_.push_back({"e58-popups-" + field, {field, "wait-settled", "check-popup:" + field + ".menu.popup.value", "key:Escape", "wait-settled"}});
@@ -1572,7 +1960,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // holds within one mode.
     if (only == QLatin1String("e58-experimentnames")) {
         steps_.push_back({"e58-experimentnames-00-two", {"preference:loggingLevel=Info", "resize:1496x900", "open-cli-project:pd-neut-cwl_lbco-hrpt", "appBar.tab.experiment",
-                                               "wait-settled", "expand:group.experiments", "experiments.create", "wait-settled"}});
+                                               "wait-settled", "expand:group.experiments", "experiments.create", "choose:Create", "wait-settled"}});
         int n = 0;
         for (const QString& name : {QStringLiteral("experiment1"), QStringLiteral("experiment_high_temp"), QStringLiteral("experiment_high_temp_new")}) {
             steps_.push_back({QStringLiteral("e58-experimentnames-%1-name-%2").arg(++n, 2, 10, QLatin1Char('0')).arg(name.size()),
@@ -1594,7 +1982,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         for (const QString& project : projects) {
             const bool scan = !project.contains(QLatin1String("lbco"));
             QStringList open{"preference:loggingLevel=Info", "preference:sideBarWidthMode=auto", "resize:1496x900", project, "appBar.tab.experiment", "wait-settled", "expand:group.experiments"};
-            if (!scan) open << "experiments.create";
+            if (!scan) open << "experiments.create" << "choose:Create";
             steps_.push_back({QStringLiteral("e58-datablocks-%1-open").arg(++n, 2, 10, QLatin1Char('0')),
                               open + QStringList{"wait-settled", "wait-settled"}});
             steps_.push_back({QStringLiteral("e58-datablocks-%1-named").arg(++n, 2, 10, QLatin1Char('0')),
@@ -1612,7 +2000,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         for (const QString& mode : {QStringLiteral("compact"), QStringLiteral("auto")})
             for (const QString& width : {QStringLiteral("1280"), QStringLiteral("1496")}) {
                 steps_.push_back({"e58-fields-structure-" + mode + "-" + width, {"preference:sideBarWidthMode=" + mode, "resize:" + width + "x900", "appBar.tab.structure", "wait-settled", "unfold:group.cell", "wait-settled", "check-fields"}});
-                steps_.push_back({"e58-fields-experiment-" + mode + "-" + width, {"appBar.tab.experiment", "wait-settled", "fold:group.experiments", "expand:group.peak", "wait-settled", "check-fields"}});
+                steps_.push_back({"e58-fields-experiment-" + mode + "-" + width, {"appBar.tab.experiment", "wait-settled", "fold:group.experiments", "expand:group.peak_profile", "wait-settled", "check-fields"}});
             }
     }
     // `e58-case59`: Auto and Full each one width per window size (the owner's case 59, 2026-11-23): at 1280, 1496 and
@@ -1870,7 +2258,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         const QStringList projects = qEnvironmentVariable("EDI_SWEEP_PROJECTS").split(QLatin1Char(','), Qt::SkipEmptyParts);
         const QStringList sizes = qEnvironmentVariable("EDI_SWEEP_SIZES").split(QLatin1Char(','), Qt::SkipEmptyParts);
         int n = 0;
-        // Before any project: the Project page's Get started and Examples, the list at its top and at its end, at every
+        // Before any project: the Project page's Project and Examples groups, the list at its top and at its end, at every
         // size (the owner, 2026-11-22: rows whose tags wrap overlapped, and no frame showed the list).
         for (const QString& size : sizes) {
             // Not skip_unavailable: that test looks for the first action as a control, which a resize is not.
@@ -2000,8 +2388,15 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     // `e58-tabs`: every page, then each of its main and sidebar tabs, as EDI_UI_TAB_INVENTORY declares them (the pages in
     // the app bar's order, each page's tabs in declaration order), with the scan EDI_DEMO_SCAN_PROJECT open.
+    if (only == QLatin1String("save-watchdog-report")) {
+        steps_.push_back({"save-watchdog-report", {"resize:1480x800", "open-project:" + qEnvironmentVariable("EDI_DEMO_SCAN_PROJECT"),
+                                                  "appBar.tab.report", "sideBar.tab.tools", "expand:group.reportExport",
+                                                  "reveal:report.save", "report.save", "wait-settled"}});
+        steps_.back().capture = false;
+    }
     if (only.startsWith(QLatin1String("e58-tabs"))) {
-        steps_.push_back({"e58-tabs-000-opened", {"resize:1480x800", "open-project:" + qEnvironmentVariable("EDI_DEMO_SCAN_PROJECT")}});
+        steps_.push_back({"e58-tabs-000-opened", {"resize:1480x800", "open-project:" + qEnvironmentVariable("EDI_DEMO_SCAN_PROJECT"),
+                                                  "observe-tab-content", analysis, "mainArea.tab.pattern", "wait-settled"}});
         const QJsonObject pages = QJsonDocument::fromJson(qgetenv("EDI_UI_TAB_INVENTORY")).object();
         int n = 0;
         const auto add = [&](const QString& name, const QString& object) {
@@ -2024,8 +2419,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         }
     }
     if (only.startsWith(QLatin1String("e58-banks"))) {
-        const QString banks = copy_cli_project(QStringLiteral("pd-neut-tof_ncaf-wish-5bank_start-5"), QDir(loaded_files_.path()));
-        steps_.push_back({"e58-banks-00-opened", {"resize:1480x800", "open-project:" + banks, "appBar.tab.experiment"}});
+        steps_.push_back({"e58-banks-00-opened", {"resize:1480x800", "open-cli-project:pd-neut-tof_ncaf-wish-5bank_start-5",
+                                                "appBar.tab.experiment"}});
         int n = 0;
         for (const QString& page : {QStringLiteral("experiment"), QStringLiteral("analysis")}) {
             for (const QString& direction : {QStringLiteral("next"), QStringLiteral("previous")}) {
@@ -2033,7 +2428,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                     steps_.push_back({QStringLiteral("e58-banks-%1-to-analysis").arg(++n, 2, 10, QLatin1Char('0')), {"appBar.tab.analysis"}});
                 for (int i = 0; i < 4; ++i) {
                     steps_.push_back({QStringLiteral("e58-banks-%1-%2-%3-%4").arg(++n, 2, 10, QLatin1Char('0')).arg(page, direction).arg(i),
-                                      {direction == QLatin1String("next") ? "mainArea.blocks.down" : "mainArea.blocks.up"}});
+                                      {direction == QLatin1String("next") ? "mainArea.series.bank.down" : "mainArea.series.bank.up"}});
                     named(QStringLiteral("%1-%2-%3").arg(page, direction).arg(i));
                 }
             }
@@ -2052,8 +2447,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 // Ten presses on a 100 ms schedule (run_step), each without a capture or a wait.
                 for (int i = 0; i < 10; ++i) {
                     steps_.push_back({QStringLiteral("e58-pattern-%1-%2-%3-%4").arg(++n, 2, 10, QLatin1Char('0')).arg(page, direction).arg(i),
-                                      {next ? "mainArea.blocks.down" : "mainArea.blocks.up"}});
+                                      {next ? "mainArea.datasets.down" : "mainArea.datasets.up"}});
                     steps_.back().capture = false;
+                    steps_.back().page = page;
                     named(QStringLiteral("%1-%2-%3").arg(page, direction).arg(i), next ? 1 : -1);
                 }
                 steps_.push_back({QStringLiteral("e58-pattern-%1-%2-%3-settled").arg(++n, 2, 10, QLatin1Char('0')).arg(page, direction), {"wait-settled"}});
@@ -2062,26 +2458,64 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     if (only.startsWith(QLatin1String("e58-series"))) {
         steps_.push_back({"e58-series-0-opened", {"resize:1480x800", "open-project:" + qEnvironmentVariable("EDI_DEMO_SCAN_PROJECT"),
+                                                  structure, "mainArea.tab.structure", "wait-settled",
+                                                  experiment, info, "series-lazy-baseline", "expand:group.data",
                                                   analysis, basic, "mainArea.tab.pattern"}});
         steps_.push_back({"e58-series-1-fit-start", {"statusBar.fit.button", "capture-now"}});
         named(QStringLiteral("fit-start"));
-        steps_.push_back({"e58-series-2-fit-running", {"wait-files:50", "capture-now"}});
+        steps_.push_back({"e58-series-2-fit-running", {"wait-files:1", "capture-now"}});
         named(QStringLiteral("fit-running"));
+        steps_.push_back({"e58-series-2b-projection", {"series-fit-projection", "series-resume-follow", "capture-now"}});
+        steps_.back().capture = false;
         steps_.push_back({"e58-series-3-fit-ended", {"wait-fit"}});
         named(QStringLiteral("fit-ended"));
         steps_.push_back({"e58-series-4-end-settled", {"wait-settled"}});
         named(QStringLiteral("end-settled"));
+        steps_.push_back({"e58-series-5-evolution", {"key:Escape", "mainArea.tab.evolution", "wait-series-view:evolution"}});
+        steps_.push_back({"e58-series-6-report", {"appBar.tab.report", "wait-series-view:report"}});
+        steps_.push_back({"e58-series-7-report-pattern", {"wait:report.pattern.0", "reveal:report.pattern.0",
+                                                        "wait-series-view:report-pattern"}});
+        // Revisit retained views through the real workflow controls. The observer determines which native
+        // instances become visible and which inputs and completed jobs they actually use.
+        const QJsonObject pages = QJsonDocument::fromJson(qgetenv("EDI_UI_TAB_INVENTORY")).object();
+        const auto visit = [&](const QString& name, const QString& button) {
+            // Then every hidden view the tab holds, one at a time: a collapsed group or a scrolled list hides some.
+            steps_.push_back({QStringLiteral("e58-series-show-") + name, {button, "wait-settled", "series-reveal-pending"}});
+            steps_.back().capture = false;
+            steps_.back().skip_unavailable = true;
+        };
+        for (const QString& page : {QStringLiteral("home"), QStringLiteral("project"), QStringLiteral("structure"),
+                                    QStringLiteral("experiment"), QStringLiteral("analysis"), QStringLiteral("report")}) {
+            if (!pages.contains(page)) continue;
+            visit(page, QStringLiteral("appBar.tab.") + page);
+            for (const char* area : {"main", "sidebar"}) {
+                for (const auto& value : pages.value(page).toObject().value(QLatin1String(area)).toArray()) {
+                    const QJsonObject tab = value.toObject();
+                    const QString key = tab.value("key").toString();
+                    visit(page + QLatin1Char('-') + QLatin1String(area) + QLatin1Char('-') + key, tab.value("object").toString());
+                    if (QLatin1String(area) != QLatin1String("sidebar")) continue;
+                    if (page == QLatin1String("experiment") && key == QLatin1String("basic"))
+                        steps_.back().actions << "series-reveal:group.experiments|experiments.list";
+                    if (page == QLatin1String("experiment") && key == QLatin1String("info"))
+                        steps_.back().actions << "series-reveal:group.data|data.list";
+                    if (page == QLatin1String("analysis") && key == QLatin1String("basic"))
+                        steps_.back().actions << "series-reveal:group.parameters|parameters.list";
+                }
+            }
+        }
+        steps_.push_back({"e58-series-stale-evolution", {analysis, "mainArea.tab.evolution",
+                                                        "wait-series-view:evolution", "series-evolution-replace"}});
+        steps_.back().capture = false;
     }
     if (only.startsWith(QLatin1String("stall-"))) {
         steps_.push_back({"stall-1-opened",
                           {"resize:1480x800", "open-project:" + qEnvironmentVariable("EDI_DEMO_SCAN_PROJECT"),
                            "appBar.tab.experiment", basic}});
-        steps_.push_back({"stall-2-stacked", {"mainArea.tab.stacked"}});
-        steps_.push_back({"stall-3-map", {"mainArea.tab.map"}});
-        steps_.push_back({"stall-4-fitting", {analysis, basic, "mainArea.tab.stacked", "statusBar.fit.button",
-                                              "wait-files:30", "capture-now"}});
-        steps_.push_back({"stall-5-fitting-map", {"mainArea.tab.map", "wait-files:65", "capture-now"}});
-        steps_.push_back({"stall-6-fitted", {"mainArea.tab.evolution", "wait-files:100", "wait-fit"}});
+        // Fitted with Evolution open, as a long scan is watched: every file's result reaches the window while the
+        // fit goes on (the owner's freeze, 2026-12-09). Stopped after 1500 files.
+        steps_.push_back({"stall-2-evolution", {analysis, "statusBar.fit.button", "wait-files:20", "mainArea.tab.evolution", "capture-now"}});
+        steps_.push_back({"stall-3-fitting", {"wait-files:1500", "capture-now"}});
+        steps_.push_back({"stall-4-stopped", {"statusBar.fit.button", "wait-fit"}});
     }
     if (only.startsWith(QLatin1String("scan-open-"))) {
         steps_.push_back({"scan-open-1-opened",
@@ -2996,7 +3430,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                 : QStringLiteral("open-project:") + prepared;
         steps_.push_back({"perf-162f", {scan, "timed-fit:162", "timed-reset"}});
         steps_.push_back({"perf-control-partial", {scan, "timed-fit:162:40"}});
-        steps_.push_back({"perf-control-refused", {scan, "remove-scan-data", "timed-fit:162"}});
+        // Always the driver's own copy: the prepared one keeps its data.
+        steps_.push_back({"perf-control-refused", {"open-cli-project:pd-neut-cwl_cosio-d20_scan-162f", "remove-scan-data",
+                                                   "timed-fit:162"}});
         // The scan views' frames on the 324-file scan, a 162-file scan's fit with every pattern drawn (the fit waiting
         // for each, or the display catching up) against the adaptive rule (edi ADR-0029), and slider steps on LBCO
         // before and after a fit (edi ADR-0041).
@@ -3090,18 +3526,32 @@ void DemoDriver::run_step() {
         std::fflush(stdout);
     }
     const Step& step = steps_[current_];
+    if (step.navigation != 0)
+        navigation_stall_.start(kNavigationStallMs);
+    else
+        navigation_stall_.stop();
+    const bool continuing = current_ > 0 && steps_[current_ - 1].navigation != 0;
+    if (step.navigation != 0 && !continuing) {
+        if (!navigation_wait_.isValid()) {
+            navigation_wait_.start();
+        }
+        if (!navigation_tab_ || navigation_tab_->objectName() != QStringLiteral("appBar.tab.") + step.page) {
+            navigation_tab_ = find(QStringLiteral("appBar.tab.") + step.page, false);
+        }
+        if (!navigation_item(step.actions.first(), true) && navigation_wait_.elapsed() < kFrameWaitMs) {
+            QTimer::singleShot(20, this, &DemoDriver::run_step);
+            return;
+        }
+        navigation_wait_.invalidate();
+    }
     if (!step.trace.isEmpty()) trace_step_begin(step);
     action_ = 0;
-    // Next and previous presses go out on a 100 ms schedule from the first of a run of them, as a held key would.
     if (step.navigation != 0) {
-        if (!nav_clock_.isValid()) nav_clock_.start();
-        const qint64 now = nav_clock_.elapsed();
-        if (current_ == 0 || steps_[current_ - 1].navigation == 0) {
-            nav_base_ = now;
-            nav_index_ = 0;
-        }
-        const qint64 due = replay_ ? now : nav_base_ + qint64{100} * nav_index_++;
-        QTimer::singleShot(static_cast<int>(std::max<qint64>(0, due - now)), Qt::PreciseTimer, this, [this] { next_action(); });
+        // Space clicks from the previous click so a missed deadline never queues a burst.
+        const int delay = continuing && !replay_
+                              ? static_cast<int>(std::max<qint64>(0, 100 - nav_clock_.elapsed()))
+                              : 0;
+        QTimer::singleShot(delay, Qt::PreciseTimer, this, [this] { next_action(); });
         return;
     }
     next_action();
@@ -3123,9 +3573,216 @@ QImage DemoDriver::grab() {
 
 namespace {
 ProjectViewModel* open_project(QQuickWindow& window);  // below
+QList<QQuickItem*> visual_items(QQuickItem* root);
 }  // namespace
 
 #if EDI_UI_INSTRUMENTATION
+namespace {
+QString trace_tab_key(const QString& object_name) {
+    return object_name.section(QLatin1Char('.'), -1).toLower();
+}
+
+QString trace_item_kind(const QQuickItem* item, const QStringList& kinds) {
+    for (const auto* meta = item->metaObject(); meta; meta = meta->superClass()) {
+        const QString name = QString::fromLatin1(meta->className()).section(QLatin1Char('_'), 0, 0);
+        if (kinds.contains(name)) return name;
+    }
+    return {};
+}
+
+QQuickItem* trace_content_root(QQuickItem* container, const QStringList& kinds) {
+    if (!isItemShown(container)) return nullptr;
+    if (!trace_item_kind(container, kinds).isEmpty()) return container;
+    for (QQuickItem* child : container->childItems()) {
+        if (auto* content = trace_content_root(child, kinds)) return content;
+    }
+    return nullptr;
+}
+
+const QStringList kMainContentKinds{QStringLiteral("DescriptionTab"), QStringLiteral("ReportPreview"),
+    QStringLiteral("StructureView"), QStringLiteral("PatternChart"), QStringLiteral("MeasCalcChart"),
+    QStringLiteral("CorrelationChart"), QStringLiteral("ScanViewChart"), QStringLiteral("EvolutionChart")};
+const QStringList kSidebarContentKinds{QStringLiteral("TextTab"), QStringLiteral("SideBarColumn"), QStringLiteral("TabNote")};
+
+bool same_tab_payload(const QJsonObject& first, const QJsonObject& second) {
+    for (const char* field : {"source", "kind", "mode", "unit", "reason", "digest", "count", "demanded",
+                              "loaded", "covered", "failed"}) {
+        if (first.value(field) != second.value(field)) return false;
+    }
+    return true;
+}
+
+bool settled_tab_render(const QJsonObject& rendered) {
+    return rendered.value("visible").toBool() && rendered.value("visual_count").toInt() > 0 &&
+           rendered.value("loading").toInt(-1) == 0 && rendered.value("pending").toInt(-1) == 0;
+}
+}  // namespace
+
+QQuickItem* DemoDriver::trace_page_item(const QQuickItem* button) const {
+    const auto* loader = button->property("page").value<QQuickItem*>();
+    return loader ? loader->property("item").value<QQuickItem*>() : home_content_.data();
+}
+
+QString DemoDriver::trace_item_id(QQuickItem* item) {
+    auto it = trace_items_.constFind(item);
+    if (it != trace_items_.constEnd()) return it.value();
+    const QString id = QStringLiteral("item-%1").arg(++next_trace_item_);
+    trace_items_.insert(item, id);
+    connect(item, &QObject::destroyed, this, [this, item] { trace_items_.remove(item); });
+    return id;
+}
+
+void DemoDriver::trace_content(const QJsonObject& state) {
+    QQuickItem* page = nullptr;
+    for (const auto& button : page_tabs_) {
+        if (button && button->objectName() == QStringLiteral("appBar.tab.") + state.value("page").toString()) {
+            page = trace_page_item(button);
+            break;
+        }
+    }
+    const auto update = [this](const QString& area, QQuickItem* root, const QString& kind) {
+        auto current = content_visits_.find(area);
+        if (current != content_visits_.end()) {
+            if (current->root && current->root == root) return;
+            EDI_UI_TRACE("content-hidden", {{"root", current->id}, {"visit", current->visit}});
+            content_visits_.erase(current);
+        }
+        if (!root) return;
+        const ContentVisit visit{root, ++next_content_visit_, trace_item_id(root), kind, {}, {}};
+        content_visits_.insert(area, visit);
+        EDI_UI_TRACE("content-shown", {{"root", visit.id}, {"visit", visit.visit}});
+    };
+    auto* main = trace_content_root(page ? page->property("displayedMainItem").value<QQuickItem*>() : nullptr,
+                                    kMainContentKinds);
+    auto* sidebar = trace_content_root(page ? page->property("displayedSidebarItem").value<QQuickItem*>() : nullptr,
+                                       kSidebarContentKinds);
+    update(QStringLiteral("main"), main, main ? trace_item_kind(main, kMainContentKinds) : QString());
+    update(QStringLiteral("sidebar"), sidebar, sidebar ? trace_item_kind(sidebar, kSidebarContentKinds) : QString());
+    const QStringList home_kind{QStringLiteral("HomePage")};
+    auto* home = state.value("page") == QLatin1String("home") ? page : nullptr;
+    while (home && trace_item_kind(home, home_kind).isEmpty()) home = home->parentItem();
+    update(QStringLiteral("page"), home, home ? trace_item_kind(home, home_kind) : QString());
+}
+
+std::optional<DemoDriver::ContentSelection> DemoDriver::trace_content_selection(const Pending& pending,
+                                                                             const QJsonObject& state) {
+    const auto* project = open_project(window_);
+    if (!project) return std::nullopt;
+    const QString page_name = state.value("page").toString();
+    QQuickItem* page = nullptr;
+    QQuickItem* page_button = nullptr;
+    for (const auto& button : page_tabs_) {
+        if (button && button->objectName() == QStringLiteral("appBar.tab.") + page_name) {
+            page = trace_page_item(button);
+            page_button = button;
+            break;
+        }
+    }
+    if (!page_button || !page_button->isEnabled() || !isItemShown(page_button)) return std::nullopt;
+    ContentSelection selection;
+    const auto record = [&](const QString& area, const QString& key, const QList<QPointer<QQuickItem>>& tabs) {
+        const auto visit = content_visits_.find(area);
+        if (visit == content_visits_.end() || !visit->root) return false;
+        if (area == QLatin1String("sidebar")) {
+            const auto* displayed = page ? page->property("displayedSidebarItem").value<QQuickItem*>() : nullptr;
+            if (!displayed || displayed->objectName() != QStringLiteral("sideBar.content.") + key ||
+                (displayed != visit->root && !displayed->isAncestorOf(visit->root))) return false;
+        }
+        QQuickItem* button = nullptr;
+        for (const auto& tab : tabs) {
+            if (page && tab && page->isAncestorOf(tab) && tab->property("checked").toBool() &&
+                trace_tab_key(tab->objectName()) == key && tab->isEnabled() && isItemShown(tab)) {
+                button = tab;
+                break;
+            }
+        }
+        if (!button && area != QLatin1String("page")) return false;
+        const TabContentSample sample = sample_tab_content(*visit->root, page, *project, input_identity_, page_name,
+                                                           visit->kind, false);
+        const bool available = !sample.payload.isEmpty() && sample.payload.value("digest").isString() &&
+                               (sample.payload.value("count").toInteger() > 0 ||
+                                sample.payload.value("mode") == QLatin1String("empty"));
+        QJsonObject accepted = sample.payload;
+        accepted.insert("root", visit->id);
+        accepted.insert("source", sample.source);
+        ContentFrame frame{visit->root, page, page_name, visit->kind, visit->id, {}, accepted, visit->visit};
+        pending_tab_contents_.append(frame);
+        // A selected Loader or view model can be ready before its visible subtree has consumed the payload.
+        // Keep the action open until a real frame for this visit shows the matching settled content.
+        QJsonObject observation;
+        {
+            const std::lock_guard lock(trace_mutex_);
+            for (const auto& candidate : swapped_tab_candidates_) {
+                const QJsonObject native = candidate.toObject();
+                if (native.value("visit").toInt() == visit->visit) {
+                    observation = native;
+                    break;
+                }
+            }
+        }
+        const bool current = !sample.binding.isEmpty() &&
+                             sample.binding.value("data") == sample.source.value("data") &&
+                             sample.binding.value("generation") == sample.source.value("generation");
+        if (!available || !current || !settled_tab_render(observation) ||
+            !same_tab_payload(observation, accepted)) {
+            if (ui_trace_ms() - pending.issued_ms < kContentWaitMs) return false;
+            // Leave the actual observation in the trace and allow the replay to diagnose this incomplete view.
+            EDI_UI_TRACE("content-not-settled", {{"request", pending.request}, {"area", area}, {"kind", visit->kind},
+                                                 {"observation", observation}, {"accepted", accepted},
+                                                 {"source", sample.source}, {"binding", sample.binding}});
+        }
+        if (!sample.source.isEmpty()) selection.sources.insert(area, sample.source);
+        if (!sample.binding.isEmpty()) selection.bindings.insert(sample.role, sample.binding);
+        QJsonObject selected{{"request", pending.request}, {"area", area}, {"key", key}, {"root", visit->id},
+            {"visit", visit->visit}, {"kind", visit->kind}, {"tab_object", button ? button->objectName() : QString()},
+            {"tab_enabled", button ? button->isEnabled() : page_button->isEnabled()},
+            {"tab_visible", isItemShown(button ? button : page_button)},
+            {"witness", "native-selected-content"}};
+        if (!sample.source.isEmpty()) selected.insert("source", sample.source);
+        if (!visit->root->objectName().isEmpty()) selected.insert("object", visit->root->objectName());
+        selection.witnesses.append(selected);
+        if (available && !sample.source.isEmpty()) {
+            if (accepted != visit->accepted) {
+                visit->accepted = accepted;
+                visit->publication = QStringLiteral("content-%1").arg(++next_content_publication_);
+                accepted.insert("id", visit->publication);
+                EDI_UI_TRACE("content-publication", accepted);
+            }
+            frame.publication = visit->publication;
+            selection.frames.append(frame);
+        }
+        return true;
+    };
+    if (pending.page == QLatin1String("home")) {
+        if (!record(QStringLiteral("page"), pending.page, {})) return std::nullopt;
+        return selection;
+    }
+    if ((!pending.page.isEmpty() || pending.object.startsWith(QLatin1String("mainArea."))) &&
+        !record(QStringLiteral("main"), state.value("tab").toString(), view_tabs_)) return std::nullopt;
+    if ((!pending.page.isEmpty() || pending.object.startsWith(QLatin1String("sideBar."))) &&
+        !record(QStringLiteral("sidebar"), state.value("sidebar_tab").toString(), side_tabs_)) return std::nullopt;
+    return selection;
+}
+
+QJsonArray DemoDriver::trace_render_contents(const ProjectViewModel& project, const QList<ContentFrame>& frames) const {
+    QJsonArray contents;
+    for (const ContentFrame& frame : frames) {
+        if (!frame.root) continue;
+        const TabContentSample sample = sample_tab_content(*frame.root, frame.page_item, project, input_identity_,
+                                                          frame.page, frame.kind, true);
+        if (sample.payload.isEmpty() || sample.source.isEmpty()) continue;
+        QJsonObject rendered = sample.payload;
+        rendered.insert("source", sample.source);
+        rendered.insert("root", frame.root_id);
+        rendered.insert("visit", frame.visit);
+        if (!frame.publication.isEmpty() && same_tab_payload(rendered, frame.accepted))
+            rendered.insert("publication", frame.publication);
+        rendered.insert("witness", "native-render-consumer");
+        contents.append(rendered);
+    }
+    return contents;
+}
+
 void DemoDriver::trace_collect_tabs(QQuickItem* root) {
     std::function<void(QQuickItem*)> walk = [&](QQuickItem* item) {
         for (QQuickItem* child : item->childItems()) {
@@ -3159,11 +3816,10 @@ void DemoDriver::trace_tab_inventory() {
                 }
                 for (QQuickItem* child : item->childItems()) {
                     const QString name = child->objectName();
-                    const QString key = name.section(QLatin1Char('.'), -1);
+                    const QString key = trace_tab_key(name);
                     if (name.startsWith(QLatin1String("mainArea.")) && name.contains(QLatin1String(".tab."))) {
-                        const QString spelled = key.toLower();
-                        if (keys == nullptr || keys->contains(spelled))
-                            main.append(QJsonObject{{"key", keys != nullptr ? spelled : key}, {"object", name}});
+                        if (keys == nullptr || keys->contains(key))
+                            main.append(QJsonObject{{"key", key}, {"object", name}});
                     }
                     if (name.startsWith(QLatin1String("sideBar.tab."))) sidebar.append(QJsonObject{{"key", key}, {"object", name}});
                     walk(child, keys);
@@ -3196,6 +3852,10 @@ void DemoDriver::trace_step_begin(const Step& step) {
         trace_scenario_ = only_.section(QLatin1Char('-'), 0, 1);
         trace_watch();  // the observers are in place before the first input
         EDI_UI_TRACE("begin", {{"scenario", trace_scenario_}});
+        if (trace_scenario_ == QLatin1String("e58-series")) {
+            series_view_observer_.writeHierarchy(page_tabs_, trace_state());
+            if (auto* project = open_project(window_)) series_view_observer_.observeScanResults(*project);
+        }
     }
     // A step that only waits (a fit's progress) issues its wait as its action.
     if (step.navigation == 0 && !step.actions.isEmpty() && step.actions.first().startsWith(QLatin1String("wait-"))) {
@@ -3216,23 +3876,34 @@ void DemoDriver::trace_issue(const QString& action) {
     const Step& step = steps_[current_];
     const QJsonObject now = trace_state();
     Pending pending;
+    pending.issued_ms = ui_trace_ms();
     pending.request = ++request_id_;
     pending.name = step.trace;
     if (action.startsWith(QLatin1String("appBar.tab."))) {
         pending.page = action.mid(11);
+        for (const QPointer<QQuickItem>& tab : page_tabs_) {
+            if (tab && tab->objectName() == action) {
+                if (auto* loader = tab->property("page").value<QQuickItem*>()) trace_collect_tabs(loader);
+                break;
+            }
+        }
     } else if ((action.startsWith(QLatin1String("mainArea.")) && action.contains(QLatin1String(".tab."))) ||
                action.startsWith(QLatin1String("sideBar.tab."))) {
         pending.object = action;
         // The button on screen now, the one the press reaches: Structure's and Analysis' tab bars both have a
         // mainArea.tab.structure, and a later lookup by name found the hidden page's, which never became checked.
         pending.button = find(action, true);
-    } else if (action.startsWith(QLatin1String("mainArea.blocks."))) {
+    } else if (is_selector_arrow(action)) {
         pending.before = now.value(QStringLiteral("selection")).toInt();
         if (step.navigation != 0) {
             pending.direction = step.navigation > 0 ? QStringLiteral("next") : QStringLiteral("previous");
             FrameWatch watch;
             watch.request = pending.request;
-            watch.chart = find_held(QStringLiteral("chart"), false);
+            // The page also owns hidden charts named "chart". The displayed Pattern view owns the chart being swapped.
+            const auto* loader = navigation_tab_ ? navigation_tab_->property("page").value<QQuickItem*>() : nullptr;
+            const auto* page = loader ? loader->property("item").value<QQuickItem*>() : nullptr;
+            const auto* view = page ? page->property("displayedMainItem").value<QQuickItem*>() : nullptr;
+            if (view) watch.chart = view->property("chart").value<QQuickItem*>();
             if (watch.chart) watch.controller = watch.chart->findChild<PatternChartController*>();
             if (watch.controller) watch.base = watch.controller->traceGeneration();
             frame_watches_.append(watch);
@@ -3254,13 +3925,24 @@ void DemoDriver::trace_issue(const QString& action) {
                             {"before_selection", now.value(QStringLiteral("selection"))}});
 }
 
-void DemoDriver::trace_issued(const Step&) {
-    if (!ui_trace_on() || pending_.empty()) return;
-    // The press's target is the selection it made, read from the model at once.
-    const int dataset = trace_state().value(QStringLiteral("selection")).toInt();
-    pending_.back().dataset = dataset;
-    if (!frame_watches_.isEmpty() && frame_watches_.last().request == pending_.back().request)
+bool DemoDriver::trace_issued(const Step& step) {
+    if (!ui_trace_on() || pending_.empty()) return true;
+    Pending& pending = pending_.back();
+    const ProjectViewModel* project = open_project(window_);
+    const int dataset = project ? project->currentExperimentIndex() : -1;
+    pending.dataset = dataset;
+    EDI_UI_TRACE("selection-applied", {{"request", pending.request}, {"before_selection", pending.before},
+                                       {"selection", dataset}, {"input", input_identity_}});
+    if (dataset != pending.before + step.navigation) {
+        fail(QStringLiteral("step %1: navigation from %2 selected %3")
+                 .arg(step.image).arg(pending.before).arg(dataset));
+        return false;
+    }
+    if (!frame_watches_.isEmpty() && frame_watches_.last().request == pending.request) {
         frame_watches_.last().dataset = dataset;
+        navigation_request_ = pending.request;
+    }
+    return true;
 }
 
 bool DemoDriver::trace_complete(int code) {
@@ -3294,6 +3976,7 @@ void DemoDriver::trace_watch() {
         }
     };
     walk(window_.contentItem());
+    home_content_ = findNamedItemUnder(window_.contentItem(), QStringLiteral("workflow.home.mainContent"));
     trace_collect_tabs(window_.contentItem());
     input_identity_ = trace_input();
     if (ProjectViewModel* project = open_project(window_); project != nullptr) {
@@ -3311,17 +3994,21 @@ void DemoDriver::trace_watch() {
                                                              [](const auto& bank) { return bank->data.has_value(); }));
         const int series_points = project->property("seriesPointCount").toInt();
         const bool scan = project->scanTemplate() != nullptr;
-        const int points = series_points > 0 ? series_points
-                           : scan && project->experiments() != nullptr ? project->experiments()->rowCount() : 0;
+        const ScanSession* listing = scan ? project->scanSession() : nullptr;
+        const auto patterns = listing ? static_cast<qint64>(listing->datasets().files.size()) : banks;
+        const auto points = listing ? patterns : series_points;
         EDI_UI_TRACE("input", {{"identity", input_identity_}, {"input", input_identity_}, {"banks", banks},
                                {"measured", with_data > 0}, {"measured_banks", with_data},
-                               {"points", points}, {"data_points", data_points},
+                               {"points", points}, {"patterns", patterns}, {"data_points", data_points},
                                {"structures", static_cast<int>(core.structures.size())}});
         if (FitViewModel* fit = project->fit(); fit != nullptr) {
             fit_running_ = fit->running();
             connect(fit, &FitViewModel::runningChanged, this, [this, fit] {
+                const bool was_running = fit_running_;
                 fit_running_ = fit->running();
                 if (fit_running_) ++fit_runs_;
+                if (was_running && !fit_running_ && trace_scenario_ == QLatin1String("e58-series"))
+                    series_view_observer_.finishHiddenInterval();
             });
         }
     }
@@ -3331,13 +4018,15 @@ void DemoDriver::trace_watch() {
     // Both run on the render thread: they are dropped before quitting, so none can run while the driver goes away.
     trace_sync_ = connect(&window_, &QQuickWindow::afterSynchronizing, this, [this] {
         const QJsonObject displayed = trace_state();
+        const int selection = displayed.value(QStringLiteral("selection")).toInt();
         QJsonArray frames, presented;
-        // One observation a swap, so the swap's render names one request: a press's first frame comes first (it must
-        // be the first swap after the press); a settled frame waits for the next swap, which checks it again.
+        // A swap belongs to the newest press that reached synchronization. A press replaced before that point
+        // has no first frame of its own.
         FrameWatch* chosen = nullptr;
         bool settling = false;
         for (FrameWatch& watch : frame_watches_) {
-            if (watch.chart && !watch.first) {
+            if (watch.request == navigation_request_ && watch.dataset == selection && watch.chart &&
+                drawn_on_tab(watch.chart) && on_screen(watch.chart) && !watch.first) {
                 chosen = &watch;
                 break;
             }
@@ -3345,7 +4034,9 @@ void DemoDriver::trace_watch() {
         QString buffers;
         if (chosen == nullptr) {
             for (FrameWatch& watch : frame_watches_) {
-                if (!watch.chart || !watch.presented || watch.settled || !watch.controller) continue;
+                if (watch.request != navigation_request_ || watch.dataset != selection ||
+                    !watch.chart || !drawn_on_tab(watch.chart) || !on_screen(watch.chart) ||
+                    !watch.presented || watch.settled || !watch.controller) continue;
                 // Settled: the chart's current upload was made from the selected dataset's data, the series objects
                 // hold that upload now (read back from them), and every measured point they draw is a point of the
                 // selected data as the project holds it. The generation named is the one drawn.
@@ -3364,6 +4055,7 @@ void DemoDriver::trace_watch() {
             FrameWatch& watch = *chosen;
             QJsonObject frame = trace_geometry(watch.chart);
             frame.insert(QStringLiteral("request"), watch.request);
+            frame.insert(QStringLiteral("dataset"), watch.dataset);
             if (!settling) {
                 watch.first = true;
                 frame.insert(QStringLiteral("phase"), QStringLiteral("first"));
@@ -3382,6 +4074,38 @@ void DemoDriver::trace_watch() {
         const std::lock_guard lock(trace_mutex_);
         synced_frame_ = ui_trace_frame_synced();
         synced_displayed_ = displayed;
+        synced_fit_ = trace_fit_frame();
+        synced_views_ = trace_series_views();
+        if (trace_scenario_ == QLatin1String("e58-series")) {
+            if (series_controller_ && isItemShown(series_pattern_)) {
+                const QJsonObject work = series_controller_->traceConsumedWork();
+                if (!work.isEmpty()) synced_series_work_.append(work);
+            }
+            if (const auto* project = open_project(window_)) {
+                if (isItemShown(series_evolution_)) {
+                    const QJsonObject work = project->evolution()->traceConsumedWork();
+                    if (!work.isEmpty()) synced_series_work_.append(work);
+                }
+                if (isItemShown(series_report_)) {
+                    const auto* report = project->report();
+                    const auto sections = series_report_->property("sections");
+                    const QVariant consumed = sections.metaType() == QMetaType::fromType<QJSValue>()
+                                                  ? sections.value<QJSValue>().toVariant() : sections;
+                    if (consumed == report->traceAcceptedModel().value("sections")) {
+                        const QJsonObject work = report->traceCurrentWork();
+                        if (!work.isEmpty()) synced_series_work_.append(work);
+                    }
+                }
+            }
+        }
+        if (!published_tab_contents_.isEmpty() || !pending_tab_contents_.isEmpty()) {
+            if (const auto* project = open_project(window_)) {
+                synced_tab_contents_ = trace_render_contents(*project, published_tab_contents_);
+                synced_tab_candidates_ = trace_render_contents(*project, pending_tab_contents_);
+            }
+        }
+        published_tab_contents_.clear();
+        pending_tab_contents_.clear();
         synced_transitions_ = std::exchange(published_transitions_, {});
         synced_frames_ = frames;
         synced_presented_ = presented;
@@ -3401,6 +4125,11 @@ void DemoDriver::trace_watch() {
             QJsonObject render{{"frame", synced_frame_},
                                {"transitions", std::exchange(synced_transitions_, {})},
                                {"displayed", synced_displayed_}};
+            if (trace_scenario_ == QLatin1String("e58-series")) last_swapped_series_frame_ = synced_frame_;
+            swapped_tab_candidates_ = std::exchange(synced_tab_candidates_, {});
+            if (!synced_tab_contents_.isEmpty()) render.insert("contents", std::exchange(synced_tab_contents_, {}));
+            for (const auto& transition : render.value(QStringLiteral("transitions")).toArray())
+                swapped_transition_ = std::max(swapped_transition_, transition.toString().mid(1).toInt());
             // The request whose first or settled frame this is, and for a settled one its presentation (request,
             // input, dataset, generation, data and buffer identities), on the render itself.
             const QJsonArray presented = std::exchange(synced_presented_, {});
@@ -3410,9 +4139,59 @@ void DemoDriver::trace_watch() {
                 const QJsonObject shown = presented.first().toObject();
                 for (auto it = shown.begin(); it != shown.end(); ++it) render.insert(it.key(), it.value());
             }
+            QJsonObject content;
+            for (const auto* key : {"page", "tab", "sidebar_tab", "main_content", "sidebar_content"})
+                content.insert(QString::fromLatin1(key), synced_displayed_.value(QString::fromLatin1(key)));
+            const bool tab_transition = trace_scenario_ == QLatin1String("e58-tabs") &&
+                                        !render.value(QStringLiteral("transitions")).toArray().isEmpty();
+            if ((tab_transition || content != rendered_content_) &&
+                !content.value(QStringLiteral("page")).toString().isEmpty()) {
+                rendered_content_ = content;
+                content.insert(QStringLiteral("frame"), synced_frame_);
+                content.insert(QStringLiteral("input"), input_identity_);
+                content.insert(QStringLiteral("transitions"), render.value(QStringLiteral("transitions")));
+                events.emplace_back("selected-content-publication", content);
+            }
+            if (!synced_fit_.isEmpty()) {
+                const auto attempt = synced_fit_.value(QStringLiteral("attempt")).toInteger();
+                if (attempt != drawn_fit_attempt_) {
+                    drawn_fit_attempt_ = attempt;
+                    synced_fit_.insert(QStringLiteral("frame"), synced_frame_);
+                    events.emplace_back("pattern-publication", synced_fit_);
+                    events.emplace_back("fit-completion-render", synced_fit_);
+                    render.insert(QStringLiteral("fit_completion"), synced_fit_);
+                }
+                synced_fit_ = {};
+            }
+            if (!synced_views_.isEmpty()) {
+                if (swapped_views_.isEmpty())
+                    events.emplace_back("view-census", QJsonObject{{"views", synced_views_}, {"frame", synced_frame_}});
+                for (auto it = synced_views_.constBegin(); it != synced_views_.constEnd(); ++it) {
+                    if (swapped_views_.value(it.key()) == it.value()) continue;
+                    QJsonObject view = it.value().toObject();
+                    view.insert(QStringLiteral("frame"), synced_frame_);
+                    view.insert(QStringLiteral("input"), input_identity_);
+                    events.emplace_back("view-render", view);
+                }
+                swapped_views_ = std::exchange(synced_views_, {});
+            }
+            for (const auto& source : std::exchange(synced_series_work_, {})) {
+                const QJsonObject work = source.toObject();
+                const QString view = work.value("view").toString();
+                const auto generation = work.value("generation").toInteger();
+                if (swapped_series_work_.value(view, -1) >= generation) continue;
+                swapped_series_work_.insert(view, generation);
+                events.emplace_back("swap", QJsonObject{{"view", view}, {"frame", synced_frame_},
+                                                        {"generation", generation}, {"sources", QJsonArray{work}}});
+            }
             events.emplace_back("render", render);
         }
-        ui_trace_group(events);
+        if (trace_scenario_ == QLatin1String("e58-series") && QThread::currentThread() != thread()) {
+            // Acknowledge the renderer's completed frame and its work on the GUI owner together.
+            QMetaObject::invokeMethod(this, [events = std::move(events)] { ui_trace_group(events); }, Qt::QueuedConnection);
+        } else {
+            ui_trace_group(events);
+        }
     }, Qt::DirectConnection);
     connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, [this] {
         disconnect(trace_sync_);
@@ -3420,11 +4199,33 @@ void DemoDriver::trace_watch() {
     });
 }
 
+void DemoDriver::trace_wait_tab(int request, int attempts, const std::function<void()>& next) {
+    bool swapped;
+    {
+        const std::lock_guard lock(trace_mutex_);
+        swapped = swapped_transition_ >= request;
+    }
+    if (swapped) {
+        next();
+        return;
+    }
+    if (attempts == 0) {
+        fail(QStringLiteral("step %1: the selected tab did not reach a frame").arg(steps_[current_].image));
+        return;
+    }
+    window_.requestUpdate();
+    QTimer::singleShot(16, this, [this, request, attempts, next] { trace_wait_tab(request, attempts - 1, next); });
+}
+
 QJsonObject DemoDriver::trace_geometry(QQuickItem* chart) const {
-    // The pattern chart's three panes and its three axes (their titles), each a scene rectangle and whether it shows.
+    // The pane and title slots have fixed layout. Record the text separately because series change the title.
     static const std::pair<const char*, const char*> kEntries[] = {
-        {"pattern", "chart.view.main"},  {"bragg", "chart.view.bragg"},      {"residual", "chart.view.residual"},
-        {"x", "chart.title.x"},          {"intensity", "chart.title.y"},     {"residual-axis", "chart.title.residual"}};
+        {"pattern", "chart.view.main"},
+        {"bragg", "chart.view.bragg"},
+        {"residual", "chart.view.residual"},
+        {"x", "chart.title.x"},
+        {"intensity", "chart.titleSlot.y"},
+        {"residual-axis", "chart.titleSlot.residual"}};
     QJsonObject rects, shown;
     for (const auto& [name, object] : kEntries) {
         auto* item = chart->findChild<QQuickItem*>(QString::fromLatin1(object));
@@ -3433,8 +4234,13 @@ QJsonObject DemoDriver::trace_geometry(QQuickItem* chart) const {
         shown.insert(QString::fromLatin1(name),
                      item != nullptr && item->isVisible() && item->opacity() > 0 && r.width() > 0 && r.height() > 0);
     }
+    QJsonObject titles;
+    for (const auto* name : {"chart.title.x", "chart.title.y", "chart.title.residual"}) {
+        if (const auto* label = chart->findChild<QQuickItem*>(QString::fromLatin1(name)))
+            titles.insert(QString::fromLatin1(name), label->property("text").toString());
+    }
     return {{"panes", QJsonArray{"pattern", "bragg", "residual"}}, {"axes", QJsonArray{"x", "intensity", "residual"}},
-            {"geometry", rects}, {"visible", shown}};
+            {"geometry", rects}, {"visible", shown}, {"titles", titles}};
 }
 
 QString DemoDriver::trace_input() {
@@ -3460,20 +4266,42 @@ QString DemoDriver::trace_input() {
 
 QJsonObject DemoDriver::trace_state() {
     QString page;
+    QQuickItem* content = nullptr;
+    qreal largest = 0;
     for (const QPointer<QQuickItem>& tab : page_tabs_) {
-        if (tab && tab->property("checked").toBool()) page = tab->objectName().mid(11);
+        if (!tab) continue;
+        const QString name = tab->objectName().mid(11);
+        auto* item = trace_page_item(tab);
+        const QRectF visible = visibleSceneRect(item);
+        const qreal area = visible.width() * visible.height();
+        if (area > largest) {
+            largest = area;
+            content = item;
+            page = name;
+        }
     }
-    // The shown page's selected main and sidebar tabs: checked, visible and on screen (another page's are off screen).
-    const auto selected = [this](const QList<QPointer<QQuickItem>>& tabs) -> QJsonValue {
+    const auto selected = [content](const QList<QPointer<QQuickItem>>& tabs) -> QJsonValue {
         for (const QPointer<QQuickItem>& tab : tabs) {
-            if (tab && tab->property("checked").toBool() && tab->isVisible() && on_screen(tab))
-                return tab->objectName().section(QLatin1Char('.'), -1);
+            if (content && tab && content->isAncestorOf(tab) && tab->property("checked").toBool() &&
+                isItemShown(tab)) {
+                return trace_tab_key(tab->objectName());
+            }
         }
         return QJsonValue::Null;
     };
+    const auto displayed = [content](const char* property, const QJsonValue& key) -> QJsonValue {
+        if (!content || key.isNull()) return QJsonValue::Null;
+        const auto* item = content->property(property).value<QQuickItem*>();
+        if (!isItemShown(item)) return QJsonValue::Null;
+        return item->objectName().isEmpty() ? key : QJsonValue(item->objectName());
+    };
+    const QJsonValue main = selected(view_tabs_);
+    const QJsonValue sidebar = selected(side_tabs_);
     const ProjectViewModel* project = open_project(window_);
-    return {{"input", input_identity_}, {"page", page}, {"tab", selected(view_tabs_)}, {"sidebar_tab", selected(side_tabs_)},
-            {"selection", project != nullptr ? project->property("currentExperimentIndex").toInt() : -1}};
+    return {{"input", input_identity_}, {"page", page}, {"tab", main}, {"sidebar_tab", sidebar},
+            {"main_content", displayed("displayedMainItem", main)},
+            {"sidebar_content", displayed("displayedSidebarItem", sidebar)},
+            {"selection", project != nullptr ? project->currentExperimentIndex() : -1}};
 }
 
 QString DemoDriver::trace_native_identity() {
@@ -3523,16 +4351,109 @@ bool DemoDriver::trace_matches_expected(const FrameWatch& watch) const {
            watch.expected_presentation.has_value() && controller->traceMatches(*watch.expected_presentation);
 }
 
+QJsonObject DemoDriver::trace_fit_frame() const {
+    const ProjectViewModel* project = open_project(window_);
+    const FitViewModel* fit = project ? project->fit() : nullptr;
+    if (!fit || !series_controller_ || !isItemShown(series_pattern_)) return {};
+    QJsonObject receipt = fit->traceScanCompletion();
+    if (receipt.isEmpty() || receipt.value(QStringLiteral("attempt")).toInteger() == drawn_fit_attempt_ ||
+        receipt.value(QStringLiteral("dataset")).toInt(-1) != project->currentExperimentIndex() ||
+        receipt.value(QStringLiteral("experiment")).toInt(-1) != series_controller_->traceExperimentPlace() ||
+        receipt.value(QStringLiteral("source_generation")).toInteger() != series_controller_->traceSourceGeneration() ||
+        !series_controller_->current() || !series_controller_->hasCalculated()) return {};
+    const QString buffers = series_controller_->traceBufferIdentity();
+    if (buffers.isEmpty() || buffers != series_controller_->traceUploadIdentity()) return {};
+    receipt.insert(QStringLiteral("run"), fit_runs_);
+    receipt.insert(QStringLiteral("generation"), series_controller_->traceGeneration());
+    receipt.insert(QStringLiteral("data_identity"), series_controller_->traceIdentity());
+    receipt.insert(QStringLiteral("buffer_identity"), buffers);
+    receipt.insert(QStringLiteral("input"), input_identity_);
+    return receipt;
+}
+
+QJsonObject DemoDriver::trace_series_views() const {
+    if (trace_scenario_ != QLatin1String("e58-series")) return {};
+    const ProjectViewModel* project = open_project(window_);
+    if (!project || !project->evolution() || !project->report()) return {};
+    const auto scene = [this](QJsonObject view, const QQuickItem* content) {
+        view.insert(QStringLiteral("run"), fit_runs_);
+        view.insert(QStringLiteral("created"), content != nullptr);
+        view.insert(QStringLiteral("drawn"), isItemShown(content));
+        return view;
+    };
+    const QJsonObject report = project->report()->traceViewState();
+    QJsonObject figure = report;
+    figure.insert(QStringLiteral("view"), QStringLiteral("report-pattern"));
+    return {{"pattern", scene({{"view", "pattern"}}, series_pattern_)},
+            {"evolution", scene(project->evolution()->traceViewState(), series_evolution_)},
+            {"report", scene(report, series_report_)},
+            {"report-pattern", scene(figure, series_figure_)}};
+}
+
+void DemoDriver::trace_wait_series_view(const QString& view, int waited_ms, const std::function<void()>& next) {
+    const ProjectViewModel* project = open_project(window_);
+    const FitViewModel* fit = project ? project->fit() : nullptr;
+    const auto index_end = fit ? fit->traceScanCompletion().value(QStringLiteral("index_end")) : QJsonValue();
+    QJsonObject drawn;
+    {
+        const std::lock_guard lock(trace_mutex_);
+        drawn = swapped_views_.value(view).toObject();
+    }
+    const bool evolution = view == QLatin1String("evolution");
+    const bool settled_evolution = !evolution ||
+        (project && !project->evolution()->traceStaleArrivalPending() &&
+         drawn.value("generation") == project->evolution()->traceViewState().value("generation") &&
+         drawn.value("count").toInt() > 0);
+    if (settled_evolution && drawn.value(QStringLiteral("drawn")).toBool() &&
+        !drawn.value(QStringLiteral("dirty")).toBool(true) &&
+        index_end.isDouble() && drawn.value(QStringLiteral("index_end")) == index_end) {
+        next();
+        return;
+    }
+    if (waited_ms >= kAppearWaitMs) {
+        fail(QStringLiteral("step %1: %2 did not draw the final series results").arg(steps_[current_].image, view));
+        return;
+    }
+    window_.requestUpdate();
+    QTimer::singleShot(100, this, [this, view, waited_ms, next] { trace_wait_series_view(view, waited_ms + 100, next); });
+}
+
 void DemoDriver::trace_frame() {
     QJsonObject state = trace_state();
+    if (trace_scenario_ == QLatin1String("e58-tabs")) trace_content(state);
+    if (trace_scenario_ == QLatin1String("e58-series")) {
+        qint64 last_swapped_frame;
+        {
+            const std::lock_guard lock(trace_mutex_);
+            last_swapped_frame = last_swapped_series_frame_;
+        }
+        series_view_observer_.observeVisibleViews(last_swapped_frame);
+        if (!series_evolution_ || !series_report_) {
+            for (const QPointer<QQuickItem>& tab : page_tabs_) {
+                if (!tab) continue;
+                auto* loader = tab->property("page").value<QQuickItem*>();
+                if (!series_evolution_ && tab->objectName() == QLatin1String("appBar.tab.analysis"))
+                    series_evolution_ = findNamedItemUnder(loader, QStringLiteral("evolution"));
+                if (!series_report_ && tab->objectName() == QLatin1String("appBar.tab.report"))
+                    series_report_ = findNamedItemUnder(loader, QStringLiteral("report.preview"));
+            }
+        }
+        if (!series_controller_ && state.value(QStringLiteral("page")).toString() == QLatin1String("analysis")) {
+            series_pattern_ = find_held(QStringLiteral("chart"), false);
+            if (series_pattern_ && isItemShown(series_pattern_))
+                series_controller_ = series_pattern_->findChild<PatternChartController*>();
+        }
+        if (!series_figure_ && isItemShown(series_report_))
+            series_figure_ = findNamedItemUnder(series_report_, QStringLiteral("report.pattern.0"));
+    }
     const int selection = state.value(QStringLiteral("selection")).toInt();
     const QString native = trace_native_identity();
-    // A press's dataset is presented once the chart has uploaded data whose content is that dataset's, as the project
-    // holds it: an upload of anything else, or one made before the press, is not.
+    // Only the latest press can claim an upload, even if it returns to a dataset an earlier press selected.
     for (FrameWatch& watch : frame_watches_) {
-        if (watch.presented || !watch.controller || watch.dataset < 0) continue;
-        if (watch.native.isEmpty() && selection == watch.dataset) watch.native = native;
-        if (!watch.native.isEmpty() && watch.controller->traceGeneration() > watch.base &&
+        if (watch.request != navigation_request_ || watch.settled || !watch.controller ||
+            watch.dataset < 0 || selection != watch.dataset) continue;
+        if (watch.native.isEmpty()) watch.native = native;
+        if (!watch.presented && !watch.native.isEmpty() && watch.controller->traceGeneration() > watch.base &&
             watch.controller->traceIdentity() == watch.native && !watch.controller->traceUploadIdentity().isEmpty()) {
             watch.presented = true;
             watch.generation = watch.controller->traceGeneration();
@@ -3543,7 +4464,10 @@ void DemoDriver::trace_frame() {
                                   {"upload_identity", watch.upload}};
             EDI_UI_TRACE("presented", watch.presentation);
         }
-        if (watch.presented && !watch.settled && watch.controller) trace_expect(watch);
+        if (watch.presented && watch.controller->traceIdentity() == watch.native) {
+            trace_expect(watch);
+            if (!watch.first) window_.requestUpdate();
+        }
     }
     // The steps' actions, in order: each writes its state, its publication and then the step, once the native state
     // shows what it asked for.
@@ -3554,12 +4478,19 @@ void DemoDriver::trace_frame() {
         // data identity: its dataset was never shown.
         bool superseded = false;
         if (!pending.page.isEmpty()) {
-            reached = state.value(QStringLiteral("page")).toString() == pending.page;
+            reached = state.value(QStringLiteral("page")).toString() == pending.page &&
+                      (pending.page == QLatin1String("home") ||
+                       (!state.value(QStringLiteral("main_content")).isNull() &&
+                        !state.value(QStringLiteral("sidebar_content")).isNull()));
         } else if (!pending.object.isEmpty()) {
-            const QQuickItem* button = pending.button ? pending.button.data() : find_held(pending.object, false);
-            reached = button != nullptr && button->property("checked").toBool();
+            const bool sidebar = pending.object.startsWith(QLatin1String("sideBar."));
+            const auto key = QString::fromLatin1(sidebar ? "sidebar_tab" : "tab");
+            const auto item = QString::fromLatin1(sidebar ? "sidebar_content" : "main_content");
+            reached = pending.button && pending.button->property("checked").toBool() && isItemShown(pending.button) &&
+                      state.value(key).toString() == trace_tab_key(pending.object) &&
+                      !state.value(item).isNull();
         } else if (pending.dataset >= 0) {
-            superseded = selection != pending.dataset;
+            superseded = pending.request != navigation_request_ || selection != pending.dataset;
             reached = superseded || !native.isEmpty();
         } else if (pending.before >= 0) {
             reached = selection != pending.before;
@@ -3571,10 +4502,19 @@ void DemoDriver::trace_frame() {
             reached = !fit_running_;
         }
         if (!reached) break;
+        ContentSelection content;
+        if (trace_scenario_ == QLatin1String("e58-tabs")) {
+            // A checked button can precede the selected Loader's native item by a frame.
+            auto selected = trace_content_selection(pending, state);
+            if (!selected) break;
+            content = std::move(*selected);
+        }
         const QString transition = QStringLiteral("t%1").arg(pending.request);
         QJsonObject reached_state = state;
         reached_state.insert(QStringLiteral("request"), pending.request);
         reached_state.insert(QStringLiteral("selected_object"), pending.object);
+        if (!pending.direction.isEmpty())
+            reached_state.insert(QStringLiteral("selection"), pending.dataset);
         if (!pending.page.isEmpty()) {
             // A page visit: its tab buttons are collected once it is built, and the inventory once every page is.
             for (const QPointer<QQuickItem>& tab : page_tabs_) {
@@ -3601,10 +4541,19 @@ void DemoDriver::trace_frame() {
             reached_state.insert(QStringLiteral("run"), fit_runs_);
             publication.insert(QStringLiteral("run"), fit_runs_);
         }
+        if (!content.witnesses.isEmpty()) {
+            reached_state.insert("content_sources", content.sources);
+            reached_state.insert("model_bindings", content.bindings);
+            QJsonArray publications;
+            for (const ContentFrame& frame : content.frames) publications.append(frame.publication);
+            publication.insert("content_publications", publications);
+        }
         EDI_UI_TRACE("state", reached_state);
+        for (const auto& witness : content.witnesses) EDI_UI_TRACE("content-selected", witness.toObject());
         {
             const std::lock_guard lock(trace_mutex_);
             published_transitions_.append(transition);
+            published_tab_contents_.append(content.frames);
         }
         publication.insert(QStringLiteral("frame"), ui_trace_next_frame());
         EDI_UI_TRACE("transition-publication", publication);
@@ -3614,13 +4563,15 @@ void DemoDriver::trace_frame() {
             step.insert(QStringLiteral("dataset"), pending.dataset);
         }
         EDI_UI_TRACE("step", step);
+        if (trace_scenario_ == QLatin1String("e58-series") && pending.name == QLatin1String("fit-running"))
+            series_view_observer_.beginHiddenInterval();
         pending_.pop_front();
     }
 }
 #else
 void DemoDriver::trace_step_begin(const Step&) {}
 void DemoDriver::trace_issue(const QString&) {}
-void DemoDriver::trace_issued(const Step&) {}
+bool DemoDriver::trace_issued(const Step&) { return true; }
 bool DemoDriver::trace_complete(int) { return false; }
 #endif
 
@@ -3631,6 +4582,11 @@ void DemoDriver::wait_joint_then(const std::function<void()>& next, int round, i
                          (round >= 0 ? fit->roundDone() >= round && fit->iterations().isEmpty() : !fit->iterations().isEmpty());
     if (reached) {
         next();
+        return;
+    }
+    // Linked data still downloading: the fit has not begun, and the polls count from its start.
+    if (fit != nullptr && fit->waitingForData()) {
+        QTimer::singleShot(50, this, [this, next, round] { wait_joint_then(next, round); });
         return;
     }
     if (left <= 0 || (fit != nullptr && !fit->running() && left < 1180)) {
@@ -3950,10 +4906,38 @@ void DemoDriver::next_action() {
     const bool unsettled = unsettled_ms >= 0;
     if (action_ < step.actions.size()) {
         const QString& action = step.actions.at(action_);
+        // A dataset publication can temporarily cover or disable the next real button. Keep this delay
+        // inside the measured interval and issue the action only when the button can receive the press.
+        if (step.navigation != 0 && !navigation_item(action, true)) {
+            if (!navigation_wait_.isValid()) {
+                navigation_wait_.start();
+                if (ui_trace_on()) {
+                    const auto* button = navigation_item(action, false);
+                    EDI_UI_TRACE("navigation-wait", {{"name", step.trace}, {"present", button != nullptr},
+                                                     {"enabled", button && button->isEnabled()},
+                                                     {"shown", isItemShown(button)}});
+                }
+            }
+            if (navigation_wait_.elapsed() < kFrameWaitMs) {
+                QTimer::singleShot(20, this, &DemoDriver::next_action);
+                return;
+            }
+        }
+        if (step.navigation != 0) navigation_wait_.invalidate();
         ++action_;
         if (replay_) replay_begin_action(action);
         if (documentation_) documentation_actions_.append(QJsonObject{{"scene", step.image}, {"action", action}});
         if (action == QLatin1String("capture-now") || action.startsWith(QLatin1String("capture-at:"))) {
+            next_action();
+            return;
+        }
+        if (action == QLatin1String("observe-tab-content")) {
+#if EDI_UI_INSTRUMENTATION
+            if (ui_trace_on()) {
+                trace_scenario_ = QStringLiteral("e58-tabs");
+                trace_watch();
+            }
+#endif
             next_action();
             return;
         }
@@ -4598,6 +5582,25 @@ void DemoDriver::next_action() {
             QTimer::singleShot(800 + static_cast<int>(groups->size()) * slot + 300, this, [this] { next_action(); });
             return;
         }
+        if (scripted_demo_ && action.startsWith(QLatin1String("open-example:"))) {
+            const QString id = action.mid(13);
+            auto* engine = qmlEngine(window_.contentItem());
+            auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+            if (session == nullptr) {
+                fail(QStringLiteral("cannot open '%1': no session").arg(id));
+                return;
+            }
+            const auto connected = connect(session, &Session::exampleOpenFinished, this,
+                [this, session, id](const QString&, bool opened) {
+                    if (opened) settle_then([this] { next_action(); });
+                    else fail(QStringLiteral("cannot open '%1': %2").arg(id, session->lastError()));
+                }, Qt::SingleShotConnection);
+            if (!session->openExample(id)) {
+                disconnect(connected);
+                fail(QStringLiteral("cannot open '%1': %2").arg(id, session->lastError()));
+            }
+            return;
+        }
         // The frame settles before the next action: a capture-now after it then shows an animation that starts there.
         if (action == QLatin1String("wait-settled")) {
             settle_then([this] { next_action(); });
@@ -4617,13 +5620,114 @@ void DemoDriver::next_action() {
             tutorial_next_then([this] { settle_then([this] { next_action(); }); });
             return;
         }
+        if (action == QLatin1String("series-lazy-baseline")) {
+#if EDI_UI_INSTRUMENTATION
+            if (ui_trace_on()) series_view_observer_.observeLazyBaseline();
+#endif
+            next_action();
+            return;
+        }
+        if (action == QLatin1String("series-fit-projection") || action == QLatin1String("series-resume-follow")) {
+            const auto* project = open_project(window_);
+            const auto* fit = project ? project->fit() : nullptr;
+            const bool projection = action == QLatin1String("series-fit-projection");
+            if (fit && fit->scanning() && (projection || !fit->following())) {
+                const QString control = projection ? QStringLiteral("mainArea.series.point.down")
+                                                   : QStringLiteral("statusBar.fit.follow");
+                if (auto* button = find(control, true); button && !click_item(button)) return;
+            }
+            // A fit changes the status bar during the projection. Space the two native presses without waiting
+            // for the whole window to stop changing.
+            QTimer::singleShot(kUnsettledCaptureMs, this, [this] { next_action(); });
+            return;
+        }
+        if (action.startsWith(QLatin1String("series-reveal:"))) {
+            const QString names = action.mid(14);
+            const QString group = names.section(u'|', 0, 0);
+            const QString table = names.section(u'|', 1, 1);
+            if (const auto* item = find(group, false); item && item->isVisible() &&
+                !perform(QStringLiteral("expand:") + group)) return;
+            settle_then([this, table] {
+                if (find(table, false) && !perform(QStringLiteral("reveal:") + table)) return;
+                settle_then([this] { next_action(); });
+            });
+            return;
+        }
+        if (action == QLatin1String("series-reveal-pending")) {
+#if EDI_UI_INSTRUMENTATION
+            if (ui_trace_on()) {
+                QList<QPointer<QQuickItem>> items;
+                for (QQuickItem* item : series_view_observer_.pendingShownViews()) {
+                    // A collapsed group hides what it holds: the group is what the tab draws.
+                    QQuickItem* drawn = item;
+                    for (QQuickItem* group = item->parentItem(); group; group = group->parentItem()) {
+                        if (group->property("collapsed").toBool()) {
+                            drawn = group;
+                            break;
+                        }
+                    }
+                    if (drawn_on_tab(drawn)) items.append(item);
+                }
+                auto reveal = std::make_shared<std::function<void(qsizetype)>>();
+                *reveal = [this, items, weak = std::weak_ptr(reveal)](qsizetype i) {
+                    if (i >= items.size()) {
+                        next_action();
+                        return;
+                    }
+                    auto self = weak.lock();
+                    QQuickItem* item = items[i];
+                    if (!item) return (*self)(i + 1);
+                    for (QQuickItem* group = item->parentItem(); group; group = group->parentItem()) {
+                        if (group->property("collapsed").toBool()) group->setProperty("collapsed", false);
+                    }
+                    settle_then([this, self, item = items[i], i] {
+                        if (item) scroll_into_view(item);
+                        settle_then([self, i] { (*self)(i + 1); });
+                    });
+                };
+                (*reveal)(0);
+                return;
+            }
+#endif
+            next_action();
+            return;
+        }
+        if (action == QLatin1String("series-evolution-replace")) {
+#if EDI_UI_INSTRUMENTATION
+            if (auto* project = open_project(window_); ui_trace_on() && project) {
+                auto* evolution = project->evolution();
+                const int count = evolution->parameters()->rowCount();
+                if (count >= 3) {
+                    const int first = (evolution->currentParameter() + 1) % count;
+                    evolution->traceExerciseStaleArrival(first, (first + 1) % count);
+                    trace_wait_series_view(QStringLiteral("evolution"), 0, [this] { next_action(); });
+                    return;
+                }
+            }
+#endif
+            next_action();
+            return;
+        }
+        if (action.startsWith(QLatin1String("wait-series-view:"))) {
+#if EDI_UI_INSTRUMENTATION
+            if (ui_trace_on()) {
+                trace_wait_series_view(action.mid(17), 0, [this] { next_action(); });
+                return;
+            }
+#endif
+            settle_then([this] { next_action(); });
+            return;
+        }
         if (action == QLatin1String("wait-fit")) {
             wait_fit_then([this] { settle_then([this] { next_action(); }); });
             return;
         }
-        // `wait:<objectName>`: the next action once the named item is shown, for a state a worker brings.
-        if (action.startsWith(QLatin1String("wait:"))) {
-            wait_shown_then(action.mid(5), [this] { settle_then([this] { next_action(); }); });
+        // `wait:<objectName>` waits for the item to appear. `wait-enabled:` also waits for it to accept input.
+        const bool wait_enabled = action.startsWith(QLatin1String("wait-enabled:"));
+        const bool wait_hidden = action.startsWith(QLatin1String("wait-hidden:"));
+        if (wait_enabled || wait_hidden || action.startsWith(QLatin1String("wait:"))) {
+            wait_shown_then(action.section(QLatin1Char(':'), 1), [this] { settle_then([this] { next_action(); }); },
+                            wait_enabled, wait_hidden);
             return;
         }
         if (action.startsWith(QLatin1String("wait-joint-round:")) || action == QLatin1String("wait-joint-iteration")) {
@@ -4701,7 +5805,7 @@ void DemoDriver::next_action() {
         const bool tab_button = (action.startsWith(QLatin1String("mainArea.")) && action.contains(QLatin1String(".tab."))) ||
                                 action.startsWith(QLatin1String("sideBar.tab."));
         const bool issues = !step.trace.isEmpty() && (action.startsWith(QLatin1String("appBar.tab.")) ||
-                                                      action.startsWith(QLatin1String("mainArea.blocks.")) ||
+                                                      is_selector_arrow(action) ||
                                                       action == QLatin1String("statusBar.fit.button") || tab_button ||
                                                       action.startsWith(QLatin1String("unfold:")));
         if (issues) trace_issue(action);
@@ -4709,7 +5813,8 @@ void DemoDriver::next_action() {
             return;  // fail() has ended the run
         }
         if (issues && step.navigation != 0) {
-            trace_issued(step);
+            nav_clock_.start();
+            if (!trace_issued(step)) return;
             // The press is the step: the next one follows on its schedule, with no capture or wait in between.
             if (replay_) replay_end_step();
             ++current_;
@@ -4733,6 +5838,7 @@ void DemoDriver::next_action() {
         return;
     }
     const auto save = [this] {
+        if (scripted_demo_) print_status_messages();
         // The fast replay saves no image: the step's receipt, then the next step.
         if (replay_) {
             replay_end_step();
@@ -4776,6 +5882,15 @@ void DemoDriver::next_action() {
         ++current_;
         run_step();
     };
+#if EDI_UI_INSTRUMENTATION
+    if (unsettled && ui_trace_on() && trace_scenario_ == QLatin1String("e58-tabs")) {
+        trace_wait_tab(request_id_, (kContentWaitMs + 1000) / 16, [this, save] {
+            previous_frame_ = grab();
+            save();
+        });
+        return;
+    }
+#endif
     if (unsettled && !replay_) {
         QTimer::singleShot(unsettled_ms, this, [this, save] {
             previous_frame_ = grab();
@@ -4831,7 +5946,7 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
                 dotted.replace(bracket, QStringLiteral(".\\1"));
                 if (dotted != tick.captured(3)) continue;
                 const QObject* item = table->data(table->index(row, 0), parameter_role).value<QObject*>();
-                const QString label = item->property("rowLabel").toString(), name = item->property("shortName").toString();
+                const QString label = item->property("rowLabel").toString(), name = item->property("tableName").toString();
                 const QString shown = label.isEmpty() ? name : label + u' ' + name;
                 if (!current.text.contains(QStringLiteral("**%1**").arg(shown)))
                     problems << QStringLiteral("it names the row otherwise than the table's \"%1\"").arg(shown);
@@ -4917,8 +6032,8 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
             return QStringLiteral("%1: the expected successful fit result is unavailable").arg(title);
         const double pin = current.expectChi2;
         bool ok = false;
-        // "35.86 → 9.88" or "1.19×10³ → 1.06×10³": the value the fit ended at is the last. A value shown with
-        // a power of ten carries three significant digits, so it matches within half its last digit.
+        // "35.86 → 9.88", "1190 → 1060" or "1.42×10⁸": the value the fit ended at is the last. One of 1000 or more
+        // carries three significant digits, so it matches within half its third digit.
         static const QRegularExpression last(QStringLiteral(
             "([0-9]+)(?:\\.([0-9]+))?(?:\u00D710([\u207B]?)([\u2070\u00B9\u00B2\u00B3\u2074-\u2079]+))?\\D*$"));
         const auto match = last.match(fit->goodnessOfFit());
@@ -4934,6 +6049,8 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
                 if (!match.captured(3).isEmpty()) power = -power;
                 chi2 *= std::pow(10.0, power);
                 tolerance = std::max(tolerance, 0.5 * std::pow(10.0, power - static_cast<int>(decimals.size())));
+            } else if (match.captured(1).size() > 3) {
+                tolerance = std::max(tolerance, 0.5 * std::pow(10.0, static_cast<int>(match.captured(1).size()) - 3));
             }
         }
         // The values are read from two decimal strings, so 104.43 - 104.42 is a hair over 0.01.
@@ -5041,18 +6158,27 @@ TutorialLayout tutorial_layout(QQuickWindow& window, const QObject& panel) {
     const auto* content = panel.property("contentItem").value<QQuickItem*>();
     const auto* popup = content ? content->parentItem() : nullptr;
     const auto* outline = panel.property("outlineBox").value<QQuickItem*>();
+    const QRectF page(0, 0, window.width(), window.height());
     TutorialLayout layout;
     const auto visit = [&](auto&& recurse, QQuickItem* item) -> void {
         if (item == popup || item == outline || !item->isVisible()) return;
-        if (item->width() > 0 && item->height() > 0) {
+        // The pages beside the one shown are laid out too, outside the window.
+        if (const QRectF rect = item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); rect.intersects(page)) {
             QString name = item->objectName();
             if (name.isEmpty()) name = QString::fromLatin1(item->metaObject()->className());
-            layout.insert(item, {name, item->mapRectToScene(QRectF(0, 0, item->width(), item->height()))});
+            layout.insert(item, {name, rect});
         }
         for (auto* child : item->childItems()) recurse(recurse, child);
     };
     visit(visit, window.contentItem());
     return layout;
+}
+
+size_t tutorial_layout_hash(const TutorialLayout& layout) {
+    size_t hash = 0;
+    for (auto it = layout.cbegin(); it != layout.cend(); ++it)
+        hash ^= qHashMulti(0, it.key(), it->rect.x(), it->rect.y(), it->rect.width(), it->rect.height());
+    return hash;
 }
 
 QString tutorial_layout_difference(const TutorialLayout& hidden, const TutorialLayout& shown) {
@@ -5161,6 +6287,15 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
                 return;
             }
             const auto without_card = tutorial_layout(window_, *panel);
+            // A page or column can still be sliding in; its own motion is not the card's.
+            const QString settled = card + u'/' + QString::number(tutorial_layout_hash(without_card));
+            if (settled != layout_settled_ && waited_ms < 10000) {
+                layout_settled_ = settled;
+                QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
+                    tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
+                });
+                return;
+            }
             panel->setProperty("inspectionCardHidden", false);
             QTimer::singleShot(kSettleIntervalMs, this, [this, next, step, waited_ms, clicked_ms, id, first, card,
                                                        without_card, guard = QPointer<QObject>(panel)] {
@@ -5231,6 +6366,19 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             list.write(QStringLiteral("%1\t%2\t%3\n").arg(now + 1 - first, 3, 10, QLatin1Char('0')).arg(shown.title, shown.text).toUtf8());
         shot_step_ = now;
     }
+    if (target_checked_ != card && !introduction) {
+        if (panel->property("targetMissing").toBool()) {
+            // As long as a step shot waits: a heavy example's page can take over 8 s to build with software rendering.
+            if (waited_ms > 30000) {
+                fail(QStringLiteral("tutorial %1 step %2 (%3): its control %4 is not on screen")
+                         .arg(id).arg(now + 1 - first).arg(shown.title, shown.target));
+                return;
+            }
+            QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] { tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms); });
+            return;
+        }
+        target_checked_ = card;
+    }
     if (!tutorial_fit_check(panel, now)) return;
     const QString prepared = qEnvironmentVariable("EDI_DEMO_PREPARED_PROJECT");
     if (!prepared.isEmpty() && shown.check.startsWith(QLatin1String("opened-local:"))) {
@@ -5291,8 +6439,11 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             }
             std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(text));
         }
-        if (check_results)
+        if (check_results) {
+            // What the status bar's Messages count stands for.
+            print_status_messages();
             std::fprintf(stderr, "edi_app --demo: tutorial-complete %s %d\n", qPrintable(id), count);
+        }
         qInfo().noquote() << QStringLiteral("edi_app --demo: tutorial %1: reached step %2 of %3 by Next alone")
                                  .arg(id).arg(now + 1 - first).arg(count);
         next();
@@ -5330,26 +6481,90 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     });
 }
 
-void DemoDriver::wait_shown_then(const QString& object_name, const std::function<void()>& next, int waited_ms) {
+void DemoDriver::wait_shown_then(const QString& object_name, const std::function<void()>& next,
+                                bool require_enabled, bool wait_hidden, int waited_ms) {
     // Shown, not on screen: a card below the dialog's fold counts, and `reveal:` scrolls to it.
     QQuickItem* item = locate(object_name, false);
-    if (item != nullptr && item->isVisible() && item->width() > 0) {
+    const bool shown = item != nullptr && item->isVisible() && item->width() > 0;
+    if (wait_hidden ? !shown : shown && (!require_enabled || item->isEnabled())) {
         next();
         return;
     }
     if (waited_ms >= kAppearWaitMs) {
-        fail(QStringLiteral("step %1: '%2' did not appear in %3 s").arg(steps_[current_].image, object_name).arg(kAppearWaitMs / 1000));
+        const auto expected = wait_hidden ? QStringLiteral("disappear")
+                                          : require_enabled ? QStringLiteral("enable") : QStringLiteral("appear");
+        fail(QStringLiteral("step %1: '%2' did not %3 in %4 s")
+                 .arg(steps_[current_].image, object_name, expected)
+                 .arg(kAppearWaitMs / 1000));
         return;
     }
-    QTimer::singleShot(200, this, [this, object_name, next, waited_ms] { wait_shown_then(object_name, next, waited_ms + 200); });
+    QTimer::singleShot(200, this, [this, object_name, next, require_enabled, wait_hidden, waited_ms] {
+        wait_shown_then(object_name, next, require_enabled, wait_hidden, waited_ms + 200);
+    });
+}
+
+struct DemoDriver::FitAttempt {
+    QPointer<FitViewModel> fit;
+    bool started = false;
+    bool stopped = false;  // by a later press of the button
+    QString refusal;       // why it did not start
+};
+
+void DemoDriver::watch_fit_attempt() {
+    const ProjectViewModel* project = open_project(window_);
+    FitViewModel* fit = project != nullptr ? project->fit() : nullptr;
+    // Pressed while a fit runs or downloads its data, the button stops that fit.
+    if (fit != nullptr && (fit->running() || fit->waitingForData())) {
+        if (!fit_attempt_ || fit_attempt_->fit != fit) {
+            fit_attempt_ = std::make_shared<FitAttempt>();
+            fit_attempt_->fit = fit;
+            fit_attempt_->started = fit->running();
+        }
+        fit_attempt_->stopped = true;
+        return;
+    }
+    fit_attempt_.reset();
+    if (fit == nullptr) return;
+    const auto attempt = std::make_shared<FitAttempt>();
+    attempt->fit = fit;
+    fit_attempt_ = attempt;
+    connect(fit, &FitViewModel::runningChanged, this, [attempt] {
+        if (attempt->fit && attempt->fit->running()) attempt->started = true;
+    });
+    connect(fit, &FitViewModel::refused, this, [attempt](const QString& reason) {
+        if (!attempt->started) attempt->refusal = reason;
+    });
+}
+
+bool DemoDriver::fit_not_started() {
+    if (!scripted_demo_ || !fit_attempt_ || fit_attempt_->started) return false;
+    const ProjectViewModel* project = open_project(window_);
+    if (project == nullptr || fit_attempt_->fit != project->fit()) return false;  // another project since
+    const QString why = fit_attempt_->stopped ? QStringLiteral("it was stopped while its data was downloaded") : fit_attempt_->refusal;
+    fail(QStringLiteral("step %1: the fit did not start%2")
+             .arg(steps_[current_].image, why.isEmpty() ? QString() : QStringLiteral(": ") + why));
+    return true;
+}
+
+bool DemoDriver::fit_stopped_short() {
+    if (!scripted_demo_ || !fit_attempt_ || !fit_attempt_->stopped) return false;
+    const ProjectViewModel* project = open_project(window_);
+    if (project == nullptr || fit_attempt_->fit != project->fit()) return false;  // another project since
+    fail(QStringLiteral("step %1: the fit was stopped before it got there").arg(steps_[current_].image));
+    return true;
 }
 
 void DemoDriver::wait_fit_then(const std::function<void()>& next, int waited_ms, int files) {
     QQmlEngine* engine = qmlEngine(window_.contentItem());
     auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
     const FitViewModel* fit = session != nullptr && session->project() != nullptr ? session->project()->fit() : nullptr;
+    // Linked data is downloaded before the fit runs, and an earlier run's file count stands meanwhile.
+    const bool downloading = fit != nullptr && fit->waitingForData();
     const bool running = fit != nullptr && fit->running();
-    if (!running || (files >= 0 && fit->scanFitted() >= files)) {
+    if (!downloading && fit_not_started()) return;
+    const bool reached = files >= 0 && fit != nullptr && fit->scanFitted() >= files;
+    if (!downloading && (!running || reached)) {
+        if (files >= 0 && !reached && fit_stopped_short()) return;
         next();
         return;
     }
@@ -5366,7 +6581,16 @@ void DemoDriver::wait_iteration_then(const std::function<void()>& next, int iter
     QQmlEngine* engine = qmlEngine(window_.contentItem());
     auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
     const FitViewModel* fit = session != nullptr && session->project() != nullptr ? session->project()->fit() : nullptr;
-    if (fit == nullptr || !fit->running() || fit->iterations().toInt() >= iteration) {
+    const bool downloading = fit != nullptr && fit->waitingForData();
+    if (!downloading && fit_not_started()) return;
+    const bool reached = fit != nullptr && fit->iterations().toInt() >= iteration;
+    if (!downloading && (fit == nullptr || !fit->running() || reached)) {
+        if (!reached) {
+            if (!fit_stopped_short())
+                fail(QStringLiteral("step %1: the fit ended at iteration %2, before iteration %3")
+                         .arg(steps_[current_].image).arg(fit != nullptr ? fit->iterations().toInt() : 0).arg(iteration));
+            return;
+        }
         next();
         return;
     }
@@ -5406,15 +6630,9 @@ bool DemoDriver::perform(const QString& action) {
     // Scrolls the view a control is in until the control shows (a sidebar column longer than the window).
     if (action.startsWith(QLatin1String("reveal:"))) {
         QQuickItem* item = find(action.mid(7), false);
-        for (QQuickItem* view = item != nullptr ? item->parentItem() : nullptr; view != nullptr; view = view->parentItem()) {
-            // The first view that scrolls vertically (a swipe view's list scrolls sideways).
-            auto* content = view->inherits("QQuickFlickable") ? view->property("contentItem").value<QQuickItem*>() : nullptr;
-            if (content != nullptr && view->property("contentHeight").toDouble() > view->height()) {
-                const double top = item->mapToItem(content, QPointF(0, 0)).y();
-                const double most = std::max(0.0, view->property("contentHeight").toDouble() - view->height());
-                view->setProperty("contentY", std::clamp(top - view->height() / 2, 0.0, most));
-                return true;
-            }
+        if (item != nullptr) {
+            scroll_into_view(item);
+            return true;
         }
         if (item == nullptr) {
             fail(QStringLiteral("step %1: cannot reveal '%2'").arg(steps_[current_].image, action.mid(7)));
@@ -5504,6 +6722,8 @@ bool DemoDriver::perform(const QString& action) {
         QObject* item = window_.contentItem()->findChild<QObject*>(rest.section(QLatin1Char(':'), 0, 0));
         if (item == nullptr && window_.contentItem()->parentItem() != nullptr)
             item = window_.contentItem()->parentItem()->findChild<QObject*>(rest.section(QLatin1Char(':'), 0, 0));
+        // An item a view or a loader made is not a child object of the window's: found as the other actions find it.
+        if (item == nullptr) item = find(rest.section(QLatin1Char(':'), 0, 0), false);
         const QString assignment = rest.section(QLatin1Char(':'), 1);
         if (item == nullptr || !assignment.contains(QLatin1Char('=')) ||
             !item->setProperty(qPrintable(assignment.section(QLatin1Char('='), 0, 0)), assignment.section(QLatin1Char('='), 1))) {
@@ -5749,6 +6969,15 @@ bool DemoDriver::perform(const QString& action) {
         }
         return true;
     }
+    if (action == QLatin1String("start-fit")) {
+        const ProjectViewModel* project = open_project(window_);
+        const FitViewModel* fit = project != nullptr ? project->fit() : nullptr;
+        if (fit != nullptr && (fit->running() || fit->waitingForData())) {
+            fail(QStringLiteral("step %1: a fit is already running; wait for it first (wait-fit)").arg(steps_[current_].image));
+            return false;
+        }
+        return click(QStringLiteral("statusBar.fit.button"));
+    }
     if (action == QLatin1String("remove-scan-data")) {
         const QDir data(loaded_cli_project_ + QStringLiteral("/experiments/d20_scan"));
         if (loaded_cli_project_.isEmpty() || !QDir(data).removeRecursively()) {
@@ -5848,16 +7077,30 @@ bool DemoDriver::perform(const QString& action) {
         }
         return true;
     }
+    if (action.startsWith(QLatin1String("load-structure:"))) {
+        QQmlEngine* engine = qmlEngine(window_.contentItem());
+        auto* session =
+            engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+        const QString path = action.mid(QStringLiteral("load-structure:").size());
+        if (session != nullptr && session->project() != nullptr &&
+            session->project()->loadStructure(QUrl::fromLocalFile(path))) {
+            return true;
+        }
+        fail(QStringLiteral("step %1: could not load %2").arg(steps_[current_].image, path));
+        return false;
+    }
     if (action.startsWith(QLatin1String("save-as:")) || action.startsWith(QLatin1String("open-project:"))) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());
         auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
         const bool save = action.startsWith(QLatin1String("save-as:"));
         const QString name = action.section(QLatin1Char(':'), 1);
         const QUrl directory = QUrl::fromLocalFile(QDir::isAbsolutePath(name) ? name : loaded_files_.filePath(name));
-        if (!save) {
-            loaded_cli_project_ = directory.toLocalFile();
-        }
-        if (session == nullptr || !(save ? session->saveAs(directory) : session->openProject(directory))) {
+        // Only open-cli-project's copy is the driver's to change (remove-scan-data).
+        if (!save) loaded_cli_project_.clear();
+        const bool copied = scripted_demo_ && QDir::isAbsolutePath(name);
+        if (session == nullptr || !(save     ? session->saveAs(directory)
+                                    : copied ? session->openProjectCopy(directory)
+                                             : session->openProject(directory))) {
             fail(QStringLiteral("step %1: %2 refused: %3")
                      .arg(steps_[current_].image, action, session ? session->lastError() : QStringLiteral("no session")));
             return false;
@@ -5918,6 +7161,38 @@ bool DemoDriver::perform(const QString& action) {
         send(QEvent::MouseButtonPress, Qt::LeftButton);
         send(QEvent::MouseButtonDblClick, Qt::LeftButton);
         send(QEvent::MouseButtonRelease, Qt::NoButton);
+        return true;
+    }
+    if (action.startsWith(QLatin1String("press:")) || action == QLatin1String("release")) {
+        // press:<name>:<x>,<y> holds the left button down on the item, at fractions of its size, until a later step's
+        // `release`, so a capture shows what a held press shows (a slider's value tooltip). Without fractions a slider
+        // is pressed on its handle, which leaves its value where it is.
+        const bool pressing = action != QLatin1String("release");
+        QPointF at = window_.property("demoHeldPoint").toPointF();
+        if (pressing) {
+            const QStringList parts = action.mid(6).split(QLatin1Char(':'));
+            QQuickItem* item = find(parts.value(0), true);
+            auto* handle = item != nullptr ? item->property("handle").value<QQuickItem*>() : nullptr;
+            const QStringList fractions = parts.value(1).split(QLatin1Char(','), Qt::SkipEmptyParts);
+            if (item == nullptr || (fractions.size() != 2 && !fractions.isEmpty())) {
+                fail(QStringLiteral("step %1: cannot %2").arg(steps_[current_].image, action));
+                return false;
+            }
+            at = fractions.size() == 2 ? item->mapToScene(QPointF(fractions[0].toDouble() * item->width(),
+                                                                   fractions[1].toDouble() * item->height()))
+                 : handle != nullptr  ? handle->mapToScene(QPointF(handle->width() / 2, handle->height() / 2))
+                                      : item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+            window_.setProperty("demoHeldPoint", at);
+        } else if (!window_.property("demoHeldPoint").isValid()) {
+            fail(QStringLiteral("step %1: release without a press").arg(steps_[current_].image));
+            return false;
+        } else {
+            window_.setProperty("demoHeldPoint", QVariant());
+        }
+        QMouseEvent event(pressing ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, at,
+                          window_.mapToGlobal(at), Qt::LeftButton, pressing ? Qt::LeftButton : Qt::NoButton,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(&window_, &event);
         return true;
     }
     if (action.startsWith(QLatin1String("hover:"))) {
@@ -6034,6 +7309,11 @@ bool DemoDriver::perform(const QString& action) {
     }
     if (action == QLatin1String("check-layout")) {
         check_layout(steps_[current_].image);
+        return true;
+    }
+    // `check-badges`: every shown value, its badge and its unit lie side by side, none over another.
+    if (action == QLatin1String("check-badges")) {
+        check_badges(steps_[current_].image);
         return true;
     }
     if (action == QLatin1String("check-assistant-panel")) {
@@ -6387,6 +7667,51 @@ bool DemoDriver::perform(const QString& action) {
                      .arg(height, 0, 'f', 0));
         return true;
     }
+    // `check-popup-full:<editor>`: every input of the open parameter popup shows its whole text (no crop, no scroll),
+    // and the popup lies inside the window (the owner, 2026-12-05). A miss goes to the sweep summary.
+    if (action.startsWith(QLatin1String("check-popup-full:"))) {
+        const QString name = action.mid(17);
+        QQuickItem* editor = nullptr;
+        std::function<void(QQuickItem*)> look = [&](QQuickItem* item) {
+            for (QQuickItem* child : item->childItems()) {
+                if (editor != nullptr) return;
+                if (child->objectName() == name) editor = child;
+                else look(child);
+            }
+        };
+        look(window_.contentItem());
+        QStringList misses;
+        if (editor == nullptr) {
+            misses << "no popup";
+        } else {
+            QQuickItem* top = editor;
+            while (top->parentItem() != nullptr && top->parentItem() != window_.contentItem() &&
+                   !top->parentItem()->inherits("QQuickOverlay"))
+                top = top->parentItem();
+            const QRectF box = top->mapRectToScene(QRectF(0, 0, top->width(), top->height()));
+            if (box.left() < -0.5 || box.right() > window_.width() + 0.5)
+                misses << QStringLiteral("popup %1..%2 outside 0..%3").arg(box.left()).arg(box.right()).arg(window_.width());
+            for (QQuickItem* child : visual_items(top)) {
+                if (!child->inherits("QQuickTextField") || !child->isVisible()) continue;
+                const double room = child->width() - child->property("leftPadding").toDouble() -
+                                    child->property("rightPadding").toDouble();
+                const double content = child->property("contentWidth").toDouble();
+                const QString text = child->property("text").toString();
+                const QString full = child->property("fullText").toString();
+                qWarning("check-popup-full %s: '%s' content %.1f room %.1f", qPrintable(child->objectName()), qPrintable(text),
+                         content, room);
+                if (content > room + 0.5 || (!full.isEmpty() && full != text && !child->hasActiveFocus()))
+                    misses << QStringLiteral("'%1' content %2 room %3").arg(text).arg(content).arg(room);
+            }
+        }
+        qWarning("check-popup-full %s: %s", qPrintable(name), misses.isEmpty() ? "whole" : qPrintable(misses.join("; ")));
+        if (!misses.isEmpty()) {
+            QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
+            if (summary.open(QIODevice::Append))
+                QTextStream(&summary) << steps_[current_].image << "\tpopup-full\t" << name << '\t' << misses.join("; ") << '\n';
+        }
+        return true;
+    }
     if (action.startsWith(QLatin1String("check-popup:"))) {
         const QString name = action.mid(12);
         // A popup's items are drawn in the window's overlay, a child of the content item.
@@ -6552,8 +7877,14 @@ bool DemoDriver::perform(const QString& action) {
     if (action.startsWith(QLatin1String("unfold:")) || action.startsWith(QLatin1String("fold:"))) {
         const bool open = action.startsWith(QLatin1String("unfold:"));
         // The shown one: a hidden tab may hold a group of the same name (a category's Extras part).
-        if (QQuickItem* group = find(action.section(QLatin1Char(':'), 1), true); group != nullptr && drawn_on_tab(group))
+        const auto name = action.section(QLatin1Char(':'), 1);
+        auto* group = find(name, true);
+        if (group && drawn_on_tab(group) && (!scripted_demo_ || group->isEnabled())) {
             group->setProperty("collapsed", !open);
+        } else if (scripted_demo_) {
+            fail(QStringLiteral("step %1: group '%2' is unavailable").arg(steps_[current_].image, name));
+            return false;
+        }
         return true;
     }
     if (action.startsWith(QLatin1String("expand:"))) {
@@ -6638,6 +7969,32 @@ bool DemoDriver::perform(const QString& action) {
             }
         }
         return true;
+    }
+    if (action.startsWith(QLatin1String("load-instrument:"))) {
+        QQmlEngine* engine = qmlEngine(window_.contentItem());
+        auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+        ProjectViewModel* project = session != nullptr ? session->project() : nullptr;
+        ExperimentViewModel* experiment = project != nullptr ? project->currentExperiment() : nullptr;
+        const QString file = action.mid(16).section(QLatin1Char('|'), 0, 0);
+        const QString path = QDir::isAbsolutePath(file) ? file : QString::fromUtf8(EDI_CLI_PROJECTS_DIR) + u'/' + file;
+        if (experiment == nullptr || !experiment->loadInstrumentFile(path, action.section(QLatin1Char('|'), 1, 1))) {
+            fail(QStringLiteral("step %1: the instrument file %2 did not load: %3")
+                     .arg(steps_[current_].image, file, experiment != nullptr ? experiment->lastError() : QString()));
+            return false;
+        }
+        return true;
+    }
+    if (action.startsWith(QLatin1String("choose-instrument:"))) {
+        QQmlEngine* engine = qmlEngine(window_.contentItem());
+        auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+        ProjectViewModel* project = session != nullptr ? session->project() : nullptr;
+        QQuickItem* group = find(QStringLiteral("group.experiments"), true);
+        if (project == nullptr || group == nullptr) return false;
+        const QString file = action.mid(18);
+        return QMetaObject::invokeMethod(
+            group, "openInstrumentFile", Q_ARG(edi_app::ExperimentViewModel*, project->currentExperiment()),
+            Q_ARG(QVariant, QVariant::fromValue(project->instrumentBlocks(project->currentExperimentGroup()))),
+            Q_ARG(QString, QDir::isAbsolutePath(file) ? file : QString::fromUtf8(EDI_CLI_PROJECTS_DIR) + u'/' + file));
     }
     if (action.startsWith(QLatin1String("load-experiments:"))) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());
@@ -6782,6 +8139,20 @@ QQuickItem* DemoDriver::locate(const QString& object_name, bool must_be_usable) 
     return matches.isEmpty() ? nullptr : matches.first();  // the caller names why it is unusable
 }
 
+// Scrolls the first view around the item that scrolls vertically (a swipe view's list scrolls sideways) to centre it;
+// with nothing around it that scrolls, it shows as it is.
+void DemoDriver::scroll_into_view(QQuickItem* item) {
+    for (QQuickItem* view = item->parentItem(); view != nullptr; view = view->parentItem()) {
+        auto* content = view->inherits("QQuickFlickable") ? view->property("contentItem").value<QQuickItem*>() : nullptr;
+        if (content != nullptr && view->property("contentHeight").toDouble() > view->height()) {
+            const double top = item->mapToItem(content, QPointF(0, 0)).y();
+            const double most = std::max(0.0, view->property("contentHeight").toDouble() - view->height());
+            view->setProperty("contentY", std::clamp(top - view->height() / 2, 0.0, most));
+            return;
+        }
+    }
+}
+
 bool DemoDriver::drawn_on_tab(QQuickItem* item) const {
     // A tab not shown draws nothing (opacity 0, WorkflowPage, MainView) but stays visible for what reads it.
     if (!item->isVisible()) return false;
@@ -6793,7 +8164,7 @@ bool DemoDriver::drawn_on_tab(QQuickItem* item) const {
 bool DemoDriver::on_screen(QQuickItem* item) const {
     // What is left of the item inside the window and inside every clipping ancestor: a sidebar tab not
     // shown lies within the window, beside the shown one, but its view clips it away (the Extras
-    // `group.peak` beside the Basic one).
+    // `group.peak_profile` beside the Basic one).
     QRectF shown = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()))
                        .intersected(QRectF(QPointF(0, 0), QSizeF(window_.width(), window_.height())));
     for (QQuickItem* ancestor = item->parentItem(); ancestor != nullptr && !shown.isEmpty();
@@ -6814,23 +8185,46 @@ QQuickItem* DemoDriver::find_held(const QString& object_name, bool must_be_usabl
     return held;
 }
 
+QQuickItem* DemoDriver::navigation_item(const QString& object_name, bool must_be_usable) {
+    if (!navigation_tab_ || !navigation_tab_->property("checked").toBool()) return nullptr;
+    const auto* loader = navigation_tab_->property("page").value<QQuickItem*>();
+    const auto* page = loader ? loader->property("item").value<QQuickItem*>() : nullptr;
+    auto* view = page ? page->property("pageViewItem").value<QQuickItem*>() : nullptr;
+    if (!view) return nullptr;
+    QPointer<QQuickItem>& item = held_items_[object_name];
+    if (!item || !view->isAncestorOf(item)) item = findNamedItemUnder(view, object_name);
+    if (!item || (must_be_usable && (!isItemShown(item) || !item->isEnabled()))) return nullptr;
+    return item.data();
+}
+
 bool DemoDriver::click(const QString& object_name) {
-    QQuickItem* item = current_ < steps_.size() && steps_[current_].navigation != 0 ? find_held(object_name, true)
-                                                                                   : find(object_name, true);
-    // A click at an item off screen reaches nothing, so the run stops rather than capture an unchanged page.
-    if (item == nullptr || !item->isVisible() || !item->isEnabled() || !on_screen(item)) {
+    const bool navigation = current_ < steps_.size() && steps_[current_].navigation != 0;
+    QQuickItem* item = navigation ? navigation_item(object_name, false) : find(object_name, true);
+    const QRectF navigation_bounds = navigation ? visibleSceneRect(item) : QRectF();
+    // A partly clipped navigation button can take a press inside the exposed part of its bounds.
+    const bool disabled = item && (!item->isEnabled() ||
+        (scripted_demo_ && item->property("clickable") == QVariant(false)));
+    if (item == nullptr || !item->isVisible() || disabled ||
+        (navigation ? navigation_bounds.isEmpty() : !on_screen(item))) {
+        if (navigation && item && item->isVisible() && item->isEnabled()) {
+            log_navigation_geometry(window_, object_name, item);
+            const QString capture = steps_[current_].image + QStringLiteral("-off-screen.png");
+            if (!grab().save(output_dir_.filePath(capture))) qWarning() << "demo could not save" << capture;
+        }
         fail(QStringLiteral("step %1: control '%2' is %3")
                  .arg(steps_[current_].image, object_name,
                       item == nullptr         ? QStringLiteral("missing")
                       : !item->isVisible()    ? QStringLiteral("hidden")
-                      : !item->isEnabled()    ? QStringLiteral("disabled")
+                      : disabled             ? QStringLiteral("disabled")
                                               : QStringLiteral("off screen")));
         return false;
     }
+    if (object_name == QLatin1String("statusBar.fit.button")) watch_fit_attempt();
+    if (navigation) return click_item(item, navigation_bounds.center());
     return click_item(item);
 }
 
-bool DemoDriver::click_item(QQuickItem* item) {
+bool DemoDriver::click_item(QQuickItem* item, std::optional<QPointF> scene_position) {
     // F2 times a popup from the click itself: every frame for a second after it, the first that draws a parameter
     // popup's value editor (popup-time reports it; the driver's own wait before its next action is not counted).
     mark_.start();
@@ -6861,7 +8255,8 @@ bool DemoDriver::click_item(QQuickItem* item) {
     if (target == nullptr) {
         target = item;
     }
-    const QPointF centre = target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+    const QPointF centre = scene_position ? *scene_position
+                                         : target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
     const QPointF global = window_.mapToGlobal(centre);
     replay_target(target);
     QMouseEvent press(QEvent::MouseButtonPress, centre, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
@@ -6955,7 +8350,7 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
             next();
             return;
         }
-        const int max_attempts = documentation_ && documentation_workflow_ != "creation"
+        const int max_attempts = scripted_demo_ || (documentation_ && documentation_workflow_ != "creation")
                                      ? kSettleMaxAttempts * 10 : kSettleMaxAttempts;
         // A large scan's pages take longer to prepare than any animation runs: the bound starts when they are ready.
         if (preparing && ++preparing_attempts_ <= kSettleMaxAttempts * 20) {
@@ -7478,6 +8873,72 @@ QString contract_rule(const QString& kind, const QString& path, const QString& t
     return QString();
 }
 }  // namespace
+
+// A value's text, its badge (a shared or constrained value's) and its unit, in the window: the unit is the value
+// cell's own placeholder in a field, the row's units cell in the parameter table. Any two that overlap fail the run.
+void DemoDriver::check_badges(const QString& frame) {
+    const QRectF window(0, 0, window_.width(), window_.height());
+    QStringList overlaps;
+    int checked = 0;
+    const auto shown = [](const QQuickItem* item) {
+        for (const QQuickItem* at = item; at != nullptr; at = at->parentItem())
+            if (!at->isVisible() || at->opacity() <= 0.0) return false;
+        return true;
+    };
+    const std::function<QQuickItem*(QQuickItem*, const QString&)> named = [&named](QQuickItem* at, const QString& name) -> QQuickItem* {
+        for (QQuickItem* child : at->childItems()) {
+            if (child->objectName() == name) return child;
+            if (QQuickItem* deeper = named(child, name)) return deeper;
+        }
+        return nullptr;
+    };
+    const auto textRect = [](QQuickItem* host) {
+        QRectF first;
+        QRectF last;
+        const int length = host->property("length").toInt();
+        QMetaObject::invokeMethod(host, "positionToRectangle", Q_RETURN_ARG(QRectF, first), Q_ARG(int, 0));
+        QMetaObject::invokeMethod(host, "positionToRectangle", Q_RETURN_ARG(QRectF, last), Q_ARG(int, length));
+        return host->mapRectToScene(QRectF(first.x(), first.y(), last.x() - first.x(), first.height()));
+    };
+    const auto meets = [](const QRectF& a, const QRectF& b) {
+        const QRectF both = a.intersected(b);
+        return both.width() > 0.5 && both.height() > 0.5;
+    };
+    const std::function<void(QQuickItem*)> walk = [&](QQuickItem* at) {
+        for (QQuickItem* child : at->childItems()) {
+            walk(child);
+            if (!child->property("badgeSpace").isValid() || !child->property("length").isValid() || !shown(child)) continue;
+            if (child->property("length").toInt() == 0) continue;
+            const QRectF value = textRect(child);
+            if (!value.intersects(window)) continue;
+            std::vector<std::pair<QString, QRectF>> parts{{QStringLiteral("value"), value}};
+            for (QQuickItem* inner : child->childItems()) {
+                if (inner->objectName().startsWith(QLatin1String("valueBadge.")) && inner->isVisible())
+                    parts.emplace_back(QStringLiteral("badge"), inner->mapRectToScene(QRectF(0, 0, inner->width(), inner->height())));
+                const QString className = QString::fromLatin1(inner->metaObject()->className());
+                if (className.contains(QLatin1String("PlaceholderText")) && inner->isVisible() && !inner->property("text").toString().isEmpty()) {
+                    const double left = inner->property("leftPadding").toDouble();
+                    parts.emplace_back(QStringLiteral("unit"), inner->mapRectToScene(QRectF(left, 0, inner->property("contentWidth").toDouble(), inner->height())));
+                }
+            }
+            const QString name = child->objectName();
+            if (name.startsWith(QLatin1String("parameters.value."))) {
+                const QString units = QStringLiteral("parameters.units.") + name.mid(17);
+                if (QQuickItem* unit = child->parentItem() != nullptr ? named(child->parentItem(), units) : nullptr;
+                    unit != nullptr && shown(unit) && !unit->property("text").toString().isEmpty())
+                    parts.emplace_back(QStringLiteral("unit"), unit->mapRectToScene(QRectF(unit->property("leftPadding").toDouble(), 0, unit->property("contentWidth").toDouble(), unit->height())));
+            }
+            ++checked;
+            for (std::size_t i = 0; i < parts.size(); ++i)
+                for (std::size_t j = i + 1; j < parts.size(); ++j)
+                    if (meets(parts[i].second, parts[j].second))
+                        overlaps << QStringLiteral("%1 '%2': %3 over %4").arg(item_path(child), child->property("text").toString(), parts[i].first, parts[j].first);
+        }
+    };
+    walk(window_.contentItem());
+    qInfo().noquote() << QStringLiteral("badge check at %1: %2 value(s), %3 overlap(s)").arg(frame).arg(checked).arg(overlaps.size());
+    if (!overlaps.isEmpty()) fail(QStringLiteral("badge check at %1: %2").arg(frame, overlaps.join(QStringLiteral("; "))));
+}
 
 void DemoDriver::check_layout(const QString& frame) {
     // No summary asked for: an ordinary demo run. One asked for but not writable fails the run, so a check that wrote
@@ -8841,7 +10302,41 @@ bool DemoDriver::timed_slider(int count) {
     return true;
 }
 
+void DemoDriver::print_status_messages() {
+    auto* engine = qmlEngine(window_.contentItem());
+    auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+    if (!session || current_ >= steps_.size()) return;
+    auto* messages = session->loadWarnings();
+    const auto roles = messages->roleNames();
+    for (int row = 0; row < messages->rowCount(); ++row) {
+        const auto index = messages->index(row, 0);
+        const auto severity = messages->data(index, roles.key("severity")).toString();
+        const auto text = messages->data(index, roles.key("message")).toString();
+        std::fprintf(stderr, "status-bar [%s] %s: %s\n",
+                     qPrintable(severity), qPrintable(steps_[current_].image), qPrintable(text));
+    }
+}
+
 void DemoDriver::fail(const QString& message) {
+    if (scripted_demo_) {
+        print_status_messages();
+        if (current_ < steps_.size()) {
+            const QString path = output_dir_.filePath(steps_[current_].image + QStringLiteral("-failed.png"));
+            if (!grab().save(path)) qWarning() << "demo could not save" << path;
+        }
+        QSet<QString> controls;
+        const auto collect = [this, &controls](const auto& visit, QQuickItem* item) -> void {
+            if (!item->objectName().isEmpty() && item->isEnabled() && item->property("clickable") != QVariant(false) &&
+                drawn_on_tab(item) && on_screen(item)) {
+                controls.insert(item->objectName());
+            }
+            for (auto* child : item->childItems()) visit(visit, child);
+        };
+        collect(collect, window_.contentItem());
+        auto names = controls.values();
+        names.sort();
+        std::fprintf(stderr, "Valid controls on this screen: %s\n", qPrintable(names.join(QStringLiteral(", "))));
+    }
     if (documentation_) {
         grab().save(output_dir_.filePath("failure.png"));
         saveDocumentationManifest("failed", message);

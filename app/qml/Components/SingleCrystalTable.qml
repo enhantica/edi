@@ -136,6 +136,7 @@ DataTable {
             uid: "refln.wavelength"
         }
         SortTitle {
+            readonly property bool keepsAlignment: true
             role: "fitUse"
             label: qsTr("Fit")
         }
@@ -184,6 +185,8 @@ DataTable {
         }
         NumberLabel {
             horizontalAlignment: Text.AlignHCenter
+            color: EaStyle.Colors.textSecondary
+            basePixelSize: EaStyle.Sizes.textMinorPixelSize
             number: table.shown("refln.intensity_meas_su", row.model.intensityMeasSu)
             full: NumberText.plainFull(row.model.intensityMeasSu)
         }

@@ -48,7 +48,7 @@
         },
         {
           "title": "Open the Load menu",
-          "text": "In **Structures**, click **Load**. The button opens a menu.",
+          "text": "In **Structures**, click **Load structure**. The button opens a menu.",
           "page": "structure",
           "target": "structures.load",
           "tab": "basic",
@@ -56,7 +56,7 @@
         },
         {
           "title": "Choose From file",
-          "text": "Choose **From file…**.",
+          "text": "Choose **From file…**",
           "page": "structure",
           "target": "structures.load.file",
           "tab": "basic",
@@ -86,15 +86,15 @@
         },
         {
           "title": "Open the Load menu",
-          "text": "In **Experiments**, click **Load**. The button opens a menu.",
+          "text": "In **Experiments**, click **Load experiment**. The button opens a menu.",
           "page": "experiment",
           "target": "experiments.load",
           "tab": "basic",
           "check": "menu:experiments.load.experimentWeb"
         },
         {
-          "title": "Choose From web",
-          "text": "Choose **From web…**.",
+          "title": "Choose the online database",
+          "text": "Choose **From online database…**",
           "page": "experiment",
           "target": "experiments.load.experimentWeb",
           "tab": "basic",
@@ -142,7 +142,7 @@
         },
         {
           "title": "Compare with the hand-built pattern",
-          "text": "Compare it with the numbers lesson 2.1 ended on; you need no project saved from that lesson. The tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³, on the same 10° to 160° grid. The CIF holds the same model you built by hand. Next: lesson **2.3. Atom positions and occupancies** in **Home › Tutorials**.",
+          "text": "Compare it with the numbers lesson 2.1 ended on; you need no project saved from that lesson. The tallest peak, (1 1 1) near 2θ = 39°, reaches about 4100, on the same 10° to 160° grid. The CIF holds the same model you built by hand. Next: lesson **2.3. Atom positions and occupancies** in **Home › Tutorials**.",
           "page": "experiment",
           "target": "chart.view.main",
           "expectPattern": {

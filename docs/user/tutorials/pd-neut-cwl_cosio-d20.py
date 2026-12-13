@@ -60,13 +60,13 @@ experiment = project.experiments['d20']
 # %%
 experiment.instrument.setup_wavelength = 1.87
 experiment.instrument.calib_twotheta_offset = 0
-experiment.peak.broad_gauss_u = 0.2
-experiment.peak.broad_gauss_v = -0.5
-experiment.peak.broad_gauss_w = 0.4
-experiment.peak.broad_lorentz_y = 0.01
+experiment.instrument_profile.broad_gauss_u = 0.2
+experiment.instrument_profile.broad_gauss_v = -0.5
+experiment.instrument_profile.broad_gauss_w = 0.4
 for position in (8, 9, 10, 11, 12, 15, 25, 30, 50, 70, 90, 110, 130, 150):
     experiment.background.create(position=position, intensity=340)
 experiment.linked_structures.create(structure_id='cosio', scale=1)
+experiment.microstructure.create(structure_id='cosio', size_model='isotropic', size_lorentz=0.01)
 
 # %%
 project.display.pattern('d20')
@@ -117,17 +117,15 @@ project.display.pattern('d20')
 # %% [markdown]
 # ### Peak widths
 #
-# The profile terms now fit the widths and shapes of the peaks. diffraction-lib's tutorial also
-# fits a peak asymmetry; this case's profile has none.
+# Fit the Gaussian instrument widths and the phase's Lorentzian size together so that the fit
+# can use both the peak cores and their tails. diffraction-lib's tutorial also fits peak
+# asymmetry. This case's profile has no asymmetry term.
 
 # %%
-for parameter in (
-    experiment.peak.broad_gauss_u,
-    experiment.peak.broad_gauss_v,
-    experiment.peak.broad_gauss_w,
-    experiment.peak.broad_lorentz_y,
-):
-    parameter.free = True
+experiment.instrument_profile.broad_gauss_u.free = True
+experiment.instrument_profile.broad_gauss_v.free = True
+experiment.instrument_profile.broad_gauss_w.free = True
+experiment.microstructure['cosio'].size_lorentz.free = True
 
 # %%
 project.analysis.fit()

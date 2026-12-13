@@ -154,6 +154,7 @@ runpy.run_module('edi', run_name='__main__')
                 row['classification'] = (
                     'CLI wiring regression pin, not an independent physics oracle'
                 )
+                row['saved_agreement'] = saved_agreement(private)
                 manifest['cases'] = [
                     row if old['id'] == args.update else old for old in manifest['cases']
                 ]
@@ -161,6 +162,18 @@ runpy.run_module('edi', run_name='__main__')
                 manifest['cases'].append(row)
     write_artifacts(manifest, args.case_id, args.input_path)
     print(f'CLI oracle complete: {len(manifest["cases"])} projects', flush=True)
+
+
+def saved_agreement(project):
+    keys = ('reduced_chi_square', 'prof_wr_factor')
+    fields = dict(
+        line.removeprefix('_fit_result.').split(maxsplit=1)
+        for line in (project / 'analysis/analysis.edi').read_text().splitlines()
+        if line.startswith(tuple(f'_fit_result.{key} ' for key in keys))
+    )
+    if fields.keys() != set(keys):
+        raise ValueError('The CLI save must retain both rounded agreement factors')
+    return {key: fields[key] for key in keys}
 
 
 def require_changed_input(manifest, case_id, source):

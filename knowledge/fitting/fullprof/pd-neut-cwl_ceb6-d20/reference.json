@@ -1,0 +1,5 @@
+{
+  "program": "FullProf",
+  "model_compatible": false,
+  "reason": "FullProf's curve is not captured yet: its fit of these data with the same profile is in the case's fullprof/ folder (Rwp 3.97 %, PROVENANCE.md), without the profile file this page compares."
+}

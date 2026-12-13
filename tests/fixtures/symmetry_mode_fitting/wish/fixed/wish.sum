@@ -1,0 +1,1969 @@
+
+
+        **********************************************************
+        ** PROGRAM FullProf.2k (Version 8.50 - Jun2026-ILL JRC) **
+        **********************************************************
+                       M U L T I -- P A T T E R N                 
+            Rietveld, Profile Matching & Integrated Intensity     
+                 Refinement of X-ray and/or Neutron Data
+
+
+    Date: 04/12/2026  Time: 17:37:22.458                              
+
+ => PCR file code: wish
+ => DAT file code: 44565-5_6raw.gss     -> Relative contribution: 0.2500                                                            
+ => DAT file code: 44565-4_7raw.gss     -> Relative contribution: 0.2500                                                            
+ => DAT file code: 44565-3_8raw.gss     -> Relative contribution: 0.2500                                                            
+ => DAT file code: 44565-2_9raw.gss     -> Relative contribution: 0.2500                                                            
+ => Title: Ho2BaCuO5 T=1.5K (P112_1'/a)  TSample:     1.50 K
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  1
+
+ => Global Refinement of neutron powder data                                                                                        
+ => Neutron Time-Of-Flight data                                                                                                     
+ => Abcisa variable is T.O.F. in microsecs
+ => The    9th default profile function was selected
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  2
+
+ => Global Refinement of neutron powder data                                                                                        
+ => Neutron Time-Of-Flight data                                                                                                     
+ => Abcisa variable is T.O.F. in microsecs
+ => The    9th default profile function was selected
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  3
+
+ => Global Refinement of neutron powder data                                                                                        
+ => Neutron Time-Of-Flight data                                                                                                     
+ => Abcisa variable is T.O.F. in microsecs
+ => The    9th default profile function was selected
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  4
+
+ => Global Refinement of neutron powder data                                                                                        
+ => Neutron Time-Of-Flight data                                                                                                     
+ => Abcisa variable is T.O.F. in microsecs
+ => The    9th default profile function was selected
+ => Invalid instr parameter for pattern:  1
+ => Absorption correction type: 2
+ => Base of peaks: 2.0*HW*   18.00
+ => Invalid instr parameter for pattern:  2
+ => Absorption correction type: 2
+ => Base of peaks: 2.0*HW*   18.00
+ => Invalid instr parameter for pattern:  3
+ => Absorption correction type: 2
+ => Base of peaks: 2.0*HW*   18.00
+ => Invalid instr parameter for pattern:  4
+ => Absorption correction type: 2
+ => Base of peaks: 2.0*HW*   18.00
+ ==> T.O.F. range, and number of points:
+    TOFmin:    7267.568359  TOFmax:  103417.671875
+    No. of points:   4122
+ ==> T.O.F. range, and number of points:
+    TOFmin:    7463.463379  TOFmax:  109083.484375
+    No. of points:   4044
+ ==> T.O.F. range, and number of points:
+    TOFmin:    7549.536621  TOFmax:  117086.195312
+    No. of points:   3972
+ ==> T.O.F. range, and number of points:
+    TOFmin:    5202.200195  TOFmax:  136018.015625
+    No. of points:   4398
+ =>-------> Pattern#  1
+ => Structural & Magnetic model: Refinement in terms of amplitudes of structural/magnetic symmetry modes for phase: 1
+ =>-------> Pattern#  2
+ => Structural & Magnetic model: Refinement in terms of amplitudes of structural/magnetic symmetry modes for phase: 1
+ =>-------> Pattern#  3
+ => Structural & Magnetic model: Refinement in terms of amplitudes of structural/magnetic symmetry modes for phase: 1
+ =>-------> Pattern#  4
+ => Structural & Magnetic model: Refinement in terms of amplitudes of structural/magnetic symmetry modes for phase: 1
+ => The density (volumic mass) of phase 1 is:    8.294 g/cm3
+ =>-------> Pattern#  1
+ => Crystal Structure Refinement for phase: 2
+ =>-------> Pattern#  2
+ => Crystal Structure Refinement for phase: 2
+ =>-------> Pattern#  3
+ => Crystal Structure Refinement for phase: 2
+ =>-------> Pattern#  4
+ => Crystal Structure Refinement for phase: 2
+ => The density (volumic mass) of phase 2 is:    8.485 g/cm3
+ => Scor: 3.3476
+ => Scor: 3.4641
+ => Scor: 4.1166
+ => Scor: 4.2731
+
+ ==> RESULTS OF REFINEMENT:
+
+
+ => No. of fitted parameters:    0
+
+
+------------------------------------------------------------------------------
+ => Phase No.  1 Ho2BaCuO5 (Setting P112_1'/a)  FIX xyz               P2_1'/c  number: 
+------------------------------------------------------------------------------
+
+ =>  No. of reflections for pattern#:   1:  8248  
+
+ =>  No. of reflections for pattern#:   2:  6733  
+
+ =>  No. of reflections for pattern#:   3:  9132  
+
+ =>  No. of reflections for pattern#:   4:  1115  
+
+
+ ==> ATOM PARAMETERS:
+
+  Name      x     sx       y     sy       z      sz      B   sB   occ. socc.  Mult
+ Ho1_1   0.28795(   0)  0.12500(   0)  0.11520(   0)  0.578(  0)  1.000(  0)    4
+ Ho1_2   0.28795(   0)  0.62500(   0)  0.11520(   0)  0.578(  0)  1.000(  0)    4
+ Ho2_1   0.07401(   0)  0.12500(   0)  0.39525(   0)  0.946(  0)  1.000(  0)    4
+ Ho2_2   0.07401(   0)  0.62500(   0)  0.39525(   0)  0.946(  0)  1.000(  0)    4
+ Cu_1    0.66008(   0)  0.12500(   0)  0.71110(   0)  1.151(  0)  1.000(  0)    4
+ Cu_2    0.66008(   0)  0.62500(   0)  0.71110(   0)  1.151(  0)  1.000(  0)    4
+ Ba_1    0.90572(   0)  0.12500(   0)  0.92870(   0)  0.629(  0)  1.000(  0)    4
+ Ba_2    0.90572(   0)  0.62500(   0)  0.92870(   0)  0.629(  0)  1.000(  0)    4
+ O1_1    0.43237(   0)  0.99625(   0)  0.16701(   0)  1.222(  0)  1.000(  0)    4
+ O1_2    0.43237(   0)  0.49625(   0)  0.16701(   0)  1.222(  0)  1.000(  0)    4
+ O1_3    0.93237(   0)  0.25375(   0)  0.33299(   0)  1.222(  0)  1.000(  0)    4
+ O1_4    0.93237(   0)  0.75375(   0)  0.33299(   0)  1.222(  0)  1.000(  0)    4
+ O2_1    0.22778(   0)  0.75305(   0)  0.35570(   0)  1.273(  0)  1.000(  0)    4
+ O2_2    0.22778(   0)  0.25305(   0)  0.35570(   0)  1.273(  0)  1.000(  0)    4
+ O2_3    0.72778(   0)  0.49695(   0)  0.14430(   0)  1.273(  0)  1.000(  0)    4
+ O2_4    0.72778(   0)  0.99695(   0)  0.14430(   0)  1.273(  0)  1.000(  0)    4
+ O3_1    0.10110(   0)  0.12500(   0)  0.08110(   0)  1.217(  0)  1.000(  0)    4
+ O3_2    0.10110(   0)  0.62500(   0)  0.08110(   0)  1.217(  0)  1.000(  0)    4
+
+ => Magnetic Moment Components and Standard Deviations
+
+ Atom        Mx     sMx       My     sMy       Mz     sMz       M        sM
+
+ Ho1_1     7.4565  0.0000   0.5358  0.0000   0.8398  0.0000   7.5227   0.0000
+ Ho1_2    -2.5918  0.0000  -0.5358  0.0000   3.0902  0.0000   4.0686   0.0000
+ Ho2_1     0.8998  0.0000   0.0526  0.0000  -8.6370  0.0000   8.6839   0.0000
+ Ho2_2     0.9689  0.0000  -0.0526  0.0000  -8.7585  0.0000   8.8121   0.0000
+ Cu_1     -0.6126  0.0000   0.0000  0.0000   0.5162  0.0000   0.8011   0.0000
+ Cu_2      0.5555  0.0000   0.0000  0.0000   0.3827  0.0000   0.6746   0.0000
+
+                                            Ma  (sMa)        Mb  (sMb)        Mc  (sMc)
+ => Magnetization Vector per unit cell:   0.000( 0.000)    0.000( 0.000)    0.000( 0.000)
+ => Module of Magnetization per unit cell:   0.000( 0.000)
+
+ => Amplitudes of symmetry modes  ==>
+          Name            Value         Sigma
+     A1_GM1+            -0.035303      0.000000
+     A2_GM1+             0.031022      0.000000
+     A3_GM1+             0.019413      0.000000
+     A4_GM1+             0.020200      0.000000
+     A5_GM1+             0.000000      0.000000
+     A6_GM1+            -0.010126      0.000000
+     A7_GM1+             0.014602      0.000000
+     A8_GM1+            -0.027164      0.000000
+     A9_GM1+             0.048593      0.000000
+     A10_GM1+           -0.017313      0.000000
+     A11_GM1+           -0.018870      0.000000
+     A12_GM1+           -0.016938      0.000000
+     A13_GM1+            0.000000      0.000000
+     A14_GM1+            0.000000      0.000000
+     A15_GM1+            0.029456      0.000000
+     A16_GM1+            0.006773      0.000000
+     A17_GM2+            0.000000      0.000000
+     A18_GM2+            0.000000      0.000000
+     A19_GM2+            0.000000      0.000000
+     A20_GM2+            0.000000      0.000000
+     A21_GM2+            0.000000      0.000000
+     A22_GM2+            0.000000      0.000000
+     A23_GM2+            0.000000      0.000000
+     A24_GM2+            0.000000      0.000000
+     A25_GM2+            0.000000      0.000000
+     A26_GM2+            0.000000      0.000000
+     A27_GM2+            0.000000      0.000000
+     A28_Y1              0.000000      0.000000
+     A29_Y1              0.000000      0.000000
+     A30_Y1              0.000000      0.000000
+     A31_Y1              0.000000      0.000000
+     A32_Y1              0.000000      0.000000
+     A33_Y1              0.000000      0.000000
+     A34_Y1              0.000000      0.000000
+     A35_Y1              0.000000      0.000000
+     A36_Y1              0.000000      0.000000
+     A37_Y1              0.000000      0.000000
+     A38_Y1              0.000000      0.000000
+     A39_Y1              0.000000      0.000000
+     A40_Y1              0.000000      0.000000
+     A41_Y1              0.000000      0.000000
+     A42_Y1              0.000000      0.000000
+     A43_Y1              0.000000      0.000000
+     A44_Y1              0.000000      0.000000
+     A45_Y1              0.000000      0.000000
+     A46_Y1              0.000000      0.000000
+     A47_Y1              0.000000      0.000000
+     A48_Y1              0.000000      0.000000
+     A49_Y1              0.000000      0.000000
+     A50_Y1              0.000000      0.000000
+     A51_Y1              0.000000      0.000000
+     A52_Y1              0.000000      0.000000
+     A53_Y1              0.000000      0.000000
+     A54_Y1              0.000000      0.000000
+
+ => Amplitudes of magnetic symmetry modes ==>
+
+     A1_mY1              0.535942      0.000000
+     A2_mY1              5.026372      0.000000
+     A3_mY1             -1.125278      0.000000
+     A4_mY1              0.052604      0.000000
+     A5_mY1             -0.034563      0.000000
+     A6_mY1              0.060757      0.000000
+     A7_mY1              0.000000      0.000000
+     A8_mY1             -0.584311      0.000000
+     A9_mY1              0.066732      0.000000
+     A10_mGM3-           0.000000      0.000000
+     A11_mGM3-           0.000000      0.000000
+     A12_mGM3-           0.000000      0.000000
+     A13_mGM4-           2.433402      0.000000
+     A14_mGM4-           1.965110      0.000000
+     A15_mGM4-           0.934777      0.000000
+     A16_mGM4-          -8.698438      0.000000
+     A17_mGM4-          -0.028537      0.000000
+     A18_mGM4-           0.449475      0.000000
+
+ 
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Cell parameters      :
+                             12.16136   0.00000
+                             11.30814   0.00000
+                              7.11297   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :     16.512519836     0.000000000
+ => T.O.F. Extinction parameter:    10.893200    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        23.284100    0.000000
+        28.289000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       12.161358    0.000000
+       11.308135    0.000000
+        7.112973    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+       -0.009349    0.000000    0.004990
+        0.000000    0.088546    0.000000
+        0.008116    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                             0.386300E-01   0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  2
+
+ => Cell parameters      :
+                             12.16136   0.00000
+                             11.30814   0.00000
+                              7.11297   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :     17.195610046     0.000000000
+ => T.O.F. Extinction parameter:     5.807800    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        43.060600    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       12.161358    0.000000
+       11.308135    0.000000
+        7.112973    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+        0.000054    0.000000    0.004876
+        0.000000    0.076779    0.000000
+        0.010426    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                             0.332500E-01   0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  3
+
+ => Cell parameters      :
+                             12.16136   0.00000
+                             11.30814   0.00000
+                              7.11297   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :     17.514619827     0.000000000
+ => T.O.F. Extinction parameter:     5.807800    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        44.342201    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       12.161358    0.000000
+       11.308135    0.000000
+        7.112973    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+       -0.005966    0.000000    0.004580
+        0.000000    0.083398    0.000000
+        0.017203    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                             0.266500E-01   0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  4
+
+ => Cell parameters      :
+                             12.16136   0.00000
+                             11.30814   0.00000
+                              7.11297   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :     15.200980186     0.000000000
+ => T.O.F. Extinction parameter:    14.766300    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        37.324402    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       12.161358    0.000000
+       11.308135    0.000000
+        7.112973    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+       -0.006635    0.000000    0.004180
+        0.000000    0.095415    0.000000
+        0.043460    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                             0.107400E-01   0.00000    
+                              0.00000       0.00000    
+
+
+
+------------------------------------------------------------------------------
+ => Phase No.  2 Ho2O3                                                I a -3           
+------------------------------------------------------------------------------
+
+ =>  No. of reflections for pattern#:   1:   801  
+
+ =>  No. of reflections for pattern#:   2:   654  
+
+ =>  No. of reflections for pattern#:   3:   881  
+
+ =>  No. of reflections for pattern#:   4:   107  
+
+
+ ==> ATOM PARAMETERS:
+
+  Name      x     sx       y     sy       z      sz      B   sB   occ. socc.  Mult
+ Ho1     0.25000(   0)  0.25000(   0)  0.25000(   0)  0.239(  0)  1.000(  0)    8
+ Ho2    -0.03252(   0)  0.00000(   0)  0.25000(   0)  0.225(  0)  3.000(  0)   24
+ O       0.39074(   0)  0.15204(   0)  0.38012(   0)  0.267(  0)  6.000(  0)   48
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Cell parameters      :
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :      0.001678470     0.000000000
+ => T.O.F. Extinction parameter:     0.000000    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        23.284100    0.000000
+        28.289000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       10.576678    0.000000
+       10.576678    0.000000
+       10.576678    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+       -0.009349    0.000000    0.004988
+        0.000000    0.088516    0.000000
+        0.008154    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                              0.00000       0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  2
+
+ => Cell parameters      :
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :      0.001696210     0.000000000
+ => T.O.F. Extinction parameter:     0.000000    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        44.342201    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       10.576678    0.000000
+       10.576678    0.000000
+       10.576678    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+        0.000054    0.000000    0.004873
+        0.000000    0.076786    0.000000
+        0.010476    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                              0.00000       0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  3
+
+ => Cell parameters      :
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :      0.002203814     0.000000000
+ => T.O.F. Extinction parameter:     0.000000    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        43.060600    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       10.576678    0.000000
+       10.576678    0.000000
+       10.576678    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+       -0.005966    0.000000    0.004576
+        0.000000    0.083189    0.000000
+        0.017250    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                              0.00000       0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  4
+
+ => Cell parameters      :
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :      0.002907830     0.000000000
+ => T.O.F. Extinction parameter:     0.000000    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        37.324402    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       10.576678    0.000000
+       10.576678    0.000000
+       10.576678    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+       -0.006635    0.000000    0.004180
+        0.000000    0.095449    0.000000
+        0.043405    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                              0.00000       0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:   -17.2080    0.0000
+ => Background Parameters (linear interpolation)  ==>
+                                 180.316        0.00000    
+                                 180.461        0.00000    
+                                 176.337        0.00000    
+                                 209.582        0.00000    
+                                 207.206        0.00000    
+                                 218.384        0.00000    
+                                 279.721        0.00000    
+                                 261.585        0.00000    
+                                 276.109        0.00000    
+                                 252.350        0.00000    
+                                 271.873        0.00000    
+                                 266.837        0.00000    
+                                 290.258        0.00000    
+                                 259.481        0.00000    
+                                 253.669        0.00000    
+                                 251.673        0.00000    
+                                 287.582        0.00000    
+                                 278.897        0.00000    
+                                 257.792        0.00000    
+                                 265.398        0.00000    
+                                 262.612        0.00000    
+                                 271.860        0.00000    
+                                 263.961        0.00000    
+                                 309.196        0.00000    
+                                 298.416        0.00000    
+                                 289.100        0.00000    
+                                 295.101        0.00000    
+                                 277.244        0.00000    
+                                 263.976        0.00000    
+                                 262.328        0.00000    
+                                 261.570        0.00000    
+                                 241.798        0.00000    
+                                 254.768        0.00000    
+                                 236.275        0.00000    
+                                 260.839        0.00000    
+                                 250.360        0.00000    
+                                 248.169        0.00000    
+                                 199.231        0.00000    
+                                 249.247        0.00000    
+                                 238.718        0.00000    
+                                 237.814        0.00000    
+                                 252.442        0.00000    
+                                 238.787        0.00000    
+                                 227.931        0.00000    
+                                 220.992        0.00000    
+                                 229.331        0.00000    
+                                 239.174        0.00000    
+                                 242.396        0.00000    
+                                 214.507        0.00000    
+                                 235.471        0.00000    
+                                 221.181        0.00000    
+                                 208.226        0.00000    
+                                 223.341        0.00000    
+                                 194.102        0.00000    
+                                 209.642        0.00000    
+                                 256.639        0.00000    
+                                 182.327        0.00000    
+                                 194.851        0.00000    
+                                 180.457        0.00000    
+                                 192.002        0.00000    
+                                 144.751        0.00000    
+                                 119.611        0.00000    
+
+ => T.O.F.- dtt1       (    TOFo=dtt1*dsp     ):  20774.09      0.00
+ => T.O.F.- dtt2       (TOF=TOFo+dtt2*dsp*dsp ):     -0.78      0.00
+ => T.O.F.- dtt_1OverD (TOF=TOF+dtt_1overD/dsp):      0.00      0.00
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+  => Cycle:  1 => MaxCycle:  1
+ => N-P+C:  3213
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  2.64     Rwp:  2.77     Rexp:    0.65 Chi2:  17.9      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  5.01     Rwp:  4.65     Rexp:    1.10 Chi2:  17.9    
+ => Deviance:  0.235E+04     Dev*  :  0.7300    
+ => DW-Stat.:    0.2833     DW-exp:     1.8904
+ => N-sigma of the GoF:      678.172
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => N-P+C:  3213
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  2.64     Rwp:  2.77     Rexp:    0.65 Chi2:  17.9      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  5.01     Rwp:  4.65     Rexp:    1.10 Chi2:  17.9    
+ => Deviance:  0.235E+04     Dev*  :  0.7300    
+ => DW-Stat.:    0.2833     DW-exp:     1.8904
+ => N-sigma of the GoF:      678.172
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  2
+
+
+ => Zero-point:   -17.4308    0.0000
+ => Background Parameters (linear interpolation)  ==>
+                                 501.881        0.00000    
+                                 347.396        0.00000    
+                                 136.964        0.00000    
+                                 169.083        0.00000    
+                                 228.806        0.00000    
+                                 219.927        0.00000    
+                                 205.603        0.00000    
+                                 212.336        0.00000    
+                                 207.126        0.00000    
+                                 259.034        0.00000    
+                                 222.980        0.00000    
+                                 229.815        0.00000    
+                                 206.619        0.00000    
+                                 221.854        0.00000    
+                                 210.021        0.00000    
+                                 203.720        0.00000    
+                                 194.830        0.00000    
+                                 191.976        0.00000    
+                                 190.777        0.00000    
+                                 198.165        0.00000    
+                                 195.066        0.00000    
+                                 178.583        0.00000    
+                                 181.404        0.00000    
+                                 168.572        0.00000    
+                                 164.549        0.00000    
+                                 191.182        0.00000    
+                                 162.292        0.00000    
+                                 151.305        0.00000    
+                                 167.633        0.00000    
+                                 183.324        0.00000    
+                                 149.951        0.00000    
+                                 153.360        0.00000    
+                                 139.079        0.00000    
+                                 139.519        0.00000    
+                                 164.393        0.00000    
+                                 207.547        0.00000    
+                                 130.877        0.00000    
+                                 134.081        0.00000    
+                                 132.351        0.00000    
+                                 131.878        0.00000    
+                                 121.276        0.00000    
+                                 113.209        0.00000    
+                                 113.092        0.00000    
+                                 114.397        0.00000    
+                                 111.405        0.00000    
+                                 118.600        0.00000    
+                                 130.102        0.00000    
+                                 190.049        0.00000    
+                                 149.994        0.00000    
+                                 99.3042        0.00000    
+                                 99.4872        0.00000    
+                                 99.8844        0.00000    
+                                 99.9282        0.00000    
+
+ => T.O.F.- dtt1       (    TOFo=dtt1*dsp     ):  18664.67      0.00
+ => T.O.F.- dtt2       (TOF=TOFo+dtt2*dsp*dsp ):     -2.04      0.00
+ => T.O.F.- dtt_1OverD (TOF=TOF+dtt_1overD/dsp):      0.00      0.00
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  2
+
+  => Cycle:  1 => MaxCycle:  1
+ => N-P+C:  3240
+ =>  R-factors (not corrected for background) for Pattern:  2
+ => Rp:  3.02     Rwp:  3.21     Rexp:    0.66 Chi2:  23.7      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  2
+ => Rp:  4.91     Rwp:  4.74     Rexp:    0.97 Chi2:  23.7    
+ => Deviance:  0.314E+04     Dev*  :  0.9679    
+ => DW-Stat.:    0.1998     DW-exp:     1.8908
+ => N-sigma of the GoF:      912.862
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  2
+
+ => N-P+C:  3240
+ =>  R-factors (not corrected for background) for Pattern:  2
+ => Rp:  3.02     Rwp:  3.21     Rexp:    0.66 Chi2:  23.7      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  2
+ => Rp:  4.91     Rwp:  4.74     Rexp:    0.97 Chi2:  23.7    
+ => Deviance:  0.314E+04     Dev*  :  0.9679    
+ => DW-Stat.:    0.1998     DW-exp:     1.8908
+ => N-sigma of the GoF:      912.862
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  3
+
+
+ => Zero-point:   -20.8968    0.0000
+ => Background Parameters (linear interpolation)  ==>
+                                 100.178        0.00000    
+                                 104.082        0.00000    
+                                 190.129        0.00000    
+                                 111.161        0.00000    
+                                 153.676        0.00000    
+                                 224.219        0.00000    
+                                 225.396        0.00000    
+                                 227.296        0.00000    
+                                 244.214        0.00000    
+                                 241.016        0.00000    
+                                 261.305        0.00000    
+                                 232.539        0.00000    
+                                 224.440        0.00000    
+                                 214.969        0.00000    
+                                 207.290        0.00000    
+                                 202.772        0.00000    
+                                 196.229        0.00000    
+                                 190.139        0.00000    
+                                 185.996        0.00000    
+                                 204.862        0.00000    
+                                 162.493        0.00000    
+                                 156.138        0.00000    
+                                 146.911        0.00000    
+                                 164.052        0.00000    
+                                 184.993        0.00000    
+                                 172.722        0.00000    
+                                 154.302        0.00000    
+                                 117.113        0.00000    
+                                 122.793        0.00000    
+                                 117.589        0.00000    
+                                 91.2700        0.00000    
+
+ => T.O.F.- dtt1       (    TOFo=dtt1*dsp     ):  15114.88      0.00
+ => T.O.F.- dtt2       (TOF=TOFo+dtt2*dsp*dsp ):     -0.15      0.00
+ => T.O.F.- dtt_1OverD (TOF=TOF+dtt_1overD/dsp):      0.00      0.00
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  3
+
+  => Cycle:  1 => MaxCycle:  1
+ => N-P+C:  3730
+ =>  R-factors (not corrected for background) for Pattern:  3
+ => Rp:  4.12     Rwp:  3.46     Rexp:    0.68 Chi2:  25.8      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  3
+ => Rp:  6.45     Rwp:  4.97     Rexp:    0.98 Chi2:  25.8    
+ => Deviance:  0.903E+04     Dev*  :   2.418    
+ => DW-Stat.:    0.1307     DW-exp:     1.8983
+ => N-sigma of the GoF:     1071.030
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  3
+
+ => N-P+C:  3730
+ =>  R-factors (not corrected for background) for Pattern:  3
+ => Rp:  4.12     Rwp:  3.46     Rexp:    0.68 Chi2:  25.8      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  3
+ => Rp:  6.45     Rwp:  4.97     Rexp:    0.98 Chi2:  25.8    
+ => Deviance:  0.903E+04     Dev*  :   2.418    
+ => DW-Stat.:    0.1307     DW-exp:     1.8983
+ => N-sigma of the GoF:     1071.030
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  4
+
+
+ => Zero-point:   -26.2482    0.0000
+ => Background Parameters (linear interpolation)  ==>
+                                 80.1033        0.00000    
+                                 82.9430        0.00000    
+                                 80.1500        0.00000    
+                                 80.5434        0.00000    
+                                 163.717        0.00000    
+                                 235.141        0.00000    
+                                 232.469        0.00000    
+                                 257.611        0.00000    
+                                 287.578        0.00000    
+                                 262.358        0.00000    
+                                 258.583        0.00000    
+                                 254.727        0.00000    
+                                 244.252        0.00000    
+                                 240.909        0.00000    
+                                 230.347        0.00000    
+                                 231.388        0.00000    
+                                 226.882        0.00000    
+                                 217.828        0.00000    
+                                 192.658        0.00000    
+                                 189.787        0.00000    
+                                 204.569        0.00000    
+                                 223.583        0.00000    
+                                 227.672        0.00000    
+                                 169.384        0.00000    
+                                 148.225        0.00000    
+                                 151.101        0.00000    
+                                 142.815        0.00000    
+                                 134.147        0.00000    
+                                 131.637        0.00000    
+                                 124.782        0.00000    
+                                 120.201        0.00000    
+                                 114.264        0.00000    
+                                 108.847        0.00000    
+                                 107.319        0.00000    
+                                 103.645        0.00000    
+                                 103.645        0.00000    
+                                 102.171        0.00000    
+                                 104.496        0.00000    
+                                 80.1644        0.00000    
+                                 95.2612        0.00000    
+                                 43.6271        0.00000    
+                                 49.9277        0.00000    
+
+ => T.O.F.- dtt1       (    TOFo=dtt1*dsp     ):  10413.41      0.00
+ => T.O.F.- dtt2       (TOF=TOFo+dtt2*dsp*dsp ):      0.73      0.00
+ => T.O.F.- dtt_1OverD (TOF=TOF+dtt_1overD/dsp):      0.00      0.00
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  4
+
+  => Cycle:  1 => MaxCycle:  1
+ => N-P+C:  3239
+ =>  R-factors (not corrected for background) for Pattern:  4
+ => Rp:  3.44     Rwp:  3.15     Rexp:    0.67 Chi2:  22.5      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  4
+ => Rp:  5.46     Rwp:  4.52     Rexp:    0.95 Chi2:  22.5    
+ => Deviance:  0.508E+04     Dev*  :   1.567    
+ => DW-Stat.:    0.1284     DW-exp:     1.8908
+ => N-sigma of the GoF:      864.424
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  4
+
+ => N-P+C:  3239
+ =>  R-factors (not corrected for background) for Pattern:  4
+ => Rp:  3.44     Rwp:  3.15     Rexp:    0.67 Chi2:  22.5      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  4
+ => Rp:  5.46     Rwp:  4.52     Rexp:    0.95 Chi2:  22.5    
+ => Deviance:  0.508E+04     Dev*  :   1.567    
+ => DW-Stat.:    0.1284     DW-exp:     1.8908
+ => N-sigma of the GoF:      864.424
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   22.5    
+ => Scor: 3.3476
+ => Scor: 3.4641
+ => Scor: 4.1166
+ => Scor: 4.2731
+
+ ==> RESULTS OF REFINEMENT:
+
+
+ => No. of fitted parameters:    0
+
+
+------------------------------------------------------------------------------
+ => Phase No.  1 Ho2BaCuO5 (Setting P112_1'/a)  FIX xyz               P2_1'/c  number: 
+------------------------------------------------------------------------------
+
+ =>  No. of reflections for pattern#:   1:  8248  
+
+ =>  No. of reflections for pattern#:   2:  6733  
+
+ =>  No. of reflections for pattern#:   3:  9132  
+
+ =>  No. of reflections for pattern#:   4:  1115  
+
+
+ ==> ATOM PARAMETERS:
+
+  Name      x     sx       y     sy       z      sz      B   sB   occ. socc.  Mult
+ Ho1_1   0.28795(   0)  0.12500(   0)  0.11520(   0)  0.578(  0)  1.000(  0)    4
+ Ho1_2   0.28795(   0)  0.62500(   0)  0.11520(   0)  0.578(  0)  1.000(  0)    4
+ Ho2_1   0.07401(   0)  0.12500(   0)  0.39525(   0)  0.946(  0)  1.000(  0)    4
+ Ho2_2   0.07401(   0)  0.62500(   0)  0.39525(   0)  0.946(  0)  1.000(  0)    4
+ Cu_1    0.66008(   0)  0.12500(   0)  0.71110(   0)  1.151(  0)  1.000(  0)    4
+ Cu_2    0.66008(   0)  0.62500(   0)  0.71110(   0)  1.151(  0)  1.000(  0)    4
+ Ba_1    0.90572(   0)  0.12500(   0)  0.92870(   0)  0.629(  0)  1.000(  0)    4
+ Ba_2    0.90572(   0)  0.62500(   0)  0.92870(   0)  0.629(  0)  1.000(  0)    4
+ O1_1    0.43237(   0)  0.99625(   0)  0.16701(   0)  1.222(  0)  1.000(  0)    4
+ O1_2    0.43237(   0)  0.49625(   0)  0.16701(   0)  1.222(  0)  1.000(  0)    4
+ O1_3    0.93237(   0)  0.25375(   0)  0.33299(   0)  1.222(  0)  1.000(  0)    4
+ O1_4    0.93237(   0)  0.75375(   0)  0.33299(   0)  1.222(  0)  1.000(  0)    4
+ O2_1    0.22778(   0)  0.75305(   0)  0.35570(   0)  1.273(  0)  1.000(  0)    4
+ O2_2    0.22778(   0)  0.25305(   0)  0.35570(   0)  1.273(  0)  1.000(  0)    4
+ O2_3    0.72778(   0)  0.49695(   0)  0.14430(   0)  1.273(  0)  1.000(  0)    4
+ O2_4    0.72778(   0)  0.99695(   0)  0.14430(   0)  1.273(  0)  1.000(  0)    4
+ O3_1    0.10110(   0)  0.12500(   0)  0.08110(   0)  1.217(  0)  1.000(  0)    4
+ O3_2    0.10110(   0)  0.62500(   0)  0.08110(   0)  1.217(  0)  1.000(  0)    4
+
+ => Magnetic Moment Components and Standard Deviations
+
+ Atom        Mx     sMx       My     sMy       Mz     sMz       M        sM
+
+ Ho1_1     7.4565  0.0000   0.5358  0.0000   0.8398  0.0000   7.5227   0.0000
+ Ho1_2    -2.5918  0.0000  -0.5358  0.0000   3.0902  0.0000   4.0686   0.0000
+ Ho2_1     0.8998  0.0000   0.0526  0.0000  -8.6370  0.0000   8.6839   0.0000
+ Ho2_2     0.9689  0.0000  -0.0526  0.0000  -8.7585  0.0000   8.8121   0.0000
+ Cu_1     -0.6126  0.0000   0.0000  0.0000   0.5162  0.0000   0.8011   0.0000
+ Cu_2      0.5555  0.0000   0.0000  0.0000   0.3827  0.0000   0.6746   0.0000
+
+                                            Ma  (sMa)        Mb  (sMb)        Mc  (sMc)
+ => Magnetization Vector per unit cell:   0.000( 0.000)    0.000( 0.000)    0.000( 0.000)
+ => Module of Magnetization per unit cell:   0.000( 0.000)
+
+ => Amplitudes of symmetry modes  ==>
+          Name            Value         Sigma
+     A1_GM1+            -0.035303      0.000000
+     A2_GM1+             0.031022      0.000000
+     A3_GM1+             0.019413      0.000000
+     A4_GM1+             0.020200      0.000000
+     A5_GM1+             0.000000      0.000000
+     A6_GM1+            -0.010126      0.000000
+     A7_GM1+             0.014602      0.000000
+     A8_GM1+            -0.027164      0.000000
+     A9_GM1+             0.048593      0.000000
+     A10_GM1+           -0.017313      0.000000
+     A11_GM1+           -0.018870      0.000000
+     A12_GM1+           -0.016938      0.000000
+     A13_GM1+            0.000000      0.000000
+     A14_GM1+            0.000000      0.000000
+     A15_GM1+            0.029456      0.000000
+     A16_GM1+            0.006773      0.000000
+     A17_GM2+            0.000000      0.000000
+     A18_GM2+            0.000000      0.000000
+     A19_GM2+            0.000000      0.000000
+     A20_GM2+            0.000000      0.000000
+     A21_GM2+            0.000000      0.000000
+     A22_GM2+            0.000000      0.000000
+     A23_GM2+            0.000000      0.000000
+     A24_GM2+            0.000000      0.000000
+     A25_GM2+            0.000000      0.000000
+     A26_GM2+            0.000000      0.000000
+     A27_GM2+            0.000000      0.000000
+     A28_Y1              0.000000      0.000000
+     A29_Y1              0.000000      0.000000
+     A30_Y1              0.000000      0.000000
+     A31_Y1              0.000000      0.000000
+     A32_Y1              0.000000      0.000000
+     A33_Y1              0.000000      0.000000
+     A34_Y1              0.000000      0.000000
+     A35_Y1              0.000000      0.000000
+     A36_Y1              0.000000      0.000000
+     A37_Y1              0.000000      0.000000
+     A38_Y1              0.000000      0.000000
+     A39_Y1              0.000000      0.000000
+     A40_Y1              0.000000      0.000000
+     A41_Y1              0.000000      0.000000
+     A42_Y1              0.000000      0.000000
+     A43_Y1              0.000000      0.000000
+     A44_Y1              0.000000      0.000000
+     A45_Y1              0.000000      0.000000
+     A46_Y1              0.000000      0.000000
+     A47_Y1              0.000000      0.000000
+     A48_Y1              0.000000      0.000000
+     A49_Y1              0.000000      0.000000
+     A50_Y1              0.000000      0.000000
+     A51_Y1              0.000000      0.000000
+     A52_Y1              0.000000      0.000000
+     A53_Y1              0.000000      0.000000
+     A54_Y1              0.000000      0.000000
+
+ => Amplitudes of magnetic symmetry modes ==>
+
+     A1_mY1              0.535942      0.000000
+     A2_mY1              5.026372      0.000000
+     A3_mY1             -1.125278      0.000000
+     A4_mY1              0.052604      0.000000
+     A5_mY1             -0.034563      0.000000
+     A6_mY1              0.060757      0.000000
+     A7_mY1              0.000000      0.000000
+     A8_mY1             -0.584311      0.000000
+     A9_mY1              0.066732      0.000000
+     A10_mGM3-           0.000000      0.000000
+     A11_mGM3-           0.000000      0.000000
+     A12_mGM3-           0.000000      0.000000
+     A13_mGM4-           2.433402      0.000000
+     A14_mGM4-           1.965110      0.000000
+     A15_mGM4-           0.934777      0.000000
+     A16_mGM4-          -8.698438      0.000000
+     A17_mGM4-          -0.028537      0.000000
+     A18_mGM4-           0.449475      0.000000
+
+ 
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Cell parameters      :
+                             12.16136   0.00000
+                             11.30814   0.00000
+                              7.11297   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :     16.512519836     0.000000000
+ => T.O.F. Extinction parameter:    10.893200    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        23.284100    0.000000
+        28.289000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       12.161358    0.000000
+       11.308135    0.000000
+        7.112973    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+       -0.009349    0.000000    0.004990
+        0.000000    0.088546    0.000000
+        0.008116    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                             0.386300E-01   0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  2
+
+ => Cell parameters      :
+                             12.16136   0.00000
+                             11.30814   0.00000
+                              7.11297   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :     17.195610046     0.000000000
+ => T.O.F. Extinction parameter:     5.807800    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        43.060600    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       12.161358    0.000000
+       11.308135    0.000000
+        7.112973    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+        0.000054    0.000000    0.004876
+        0.000000    0.076779    0.000000
+        0.010426    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                             0.332500E-01   0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  3
+
+ => Cell parameters      :
+                             12.16136   0.00000
+                             11.30814   0.00000
+                              7.11297   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :     17.514619827     0.000000000
+ => T.O.F. Extinction parameter:     5.807800    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        44.342201    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       12.161358    0.000000
+       11.308135    0.000000
+        7.112973    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+       -0.005966    0.000000    0.004580
+        0.000000    0.083398    0.000000
+        0.017203    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                             0.266500E-01   0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  4
+
+ => Cell parameters      :
+                             12.16136   0.00000
+                             11.30814   0.00000
+                              7.11297   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :     15.200980186     0.000000000
+ => T.O.F. Extinction parameter:    14.766300    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        37.324402    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       12.161358    0.000000
+       11.308135    0.000000
+        7.112973    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+       -0.006635    0.000000    0.004180
+        0.000000    0.095415    0.000000
+        0.043460    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                             0.107400E-01   0.00000    
+                              0.00000       0.00000    
+
+
+
+------------------------------------------------------------------------------
+ => Phase No.  2 Ho2O3                                                I a -3           
+------------------------------------------------------------------------------
+
+ =>  No. of reflections for pattern#:   1:   801  
+
+ =>  No. of reflections for pattern#:   2:   654  
+
+ =>  No. of reflections for pattern#:   3:   881  
+
+ =>  No. of reflections for pattern#:   4:   107  
+
+
+ ==> ATOM PARAMETERS:
+
+  Name      x     sx       y     sy       z      sz      B   sB   occ. socc.  Mult
+ Ho1     0.25000(   0)  0.25000(   0)  0.25000(   0)  0.239(  0)  1.000(  0)    8
+ Ho2    -0.03252(   0)  0.00000(   0)  0.25000(   0)  0.225(  0)  3.000(  0)   24
+ O       0.39074(   0)  0.15204(   0)  0.38012(   0)  0.267(  0)  6.000(  0)   48
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Cell parameters      :
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :      0.001678470     0.000000000
+ => T.O.F. Extinction parameter:     0.000000    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        23.284100    0.000000
+        28.289000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       10.576678    0.000000
+       10.576678    0.000000
+       10.576678    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+       -0.009349    0.000000    0.004988
+        0.000000    0.088516    0.000000
+        0.008154    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                              0.00000       0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  2
+
+ => Cell parameters      :
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :      0.001696210     0.000000000
+ => T.O.F. Extinction parameter:     0.000000    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        44.342201    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       10.576678    0.000000
+       10.576678    0.000000
+       10.576678    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+        0.000054    0.000000    0.004873
+        0.000000    0.076786    0.000000
+        0.010476    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                              0.00000       0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  3
+
+ => Cell parameters      :
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :      0.002203814     0.000000000
+ => T.O.F. Extinction parameter:     0.000000    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        43.060600    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       10.576678    0.000000
+       10.576678    0.000000
+       10.576678    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+       -0.005966    0.000000    0.004576
+        0.000000    0.083189    0.000000
+        0.017250    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                              0.00000       0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  4
+
+ => Cell parameters      :
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             10.57668   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :      0.002907830     0.000000000
+ => T.O.F. Extinction parameter:     0.000000    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+        37.324402    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+       10.576678    0.000000
+       10.576678    0.000000
+       10.576678    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         1.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+       -0.006635    0.000000    0.004180
+        0.000000    0.095449    0.000000
+        0.043405    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                              0.00000       0.00000    
+                              0.00000       0.00000    
+
+
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:   -17.2080    0.0000
+ => Background Parameters (linear interpolation)  ==>
+                                 180.316        0.00000    
+                                 180.461        0.00000    
+                                 176.337        0.00000    
+                                 209.582        0.00000    
+                                 207.206        0.00000    
+                                 218.384        0.00000    
+                                 279.721        0.00000    
+                                 261.585        0.00000    
+                                 276.109        0.00000    
+                                 252.350        0.00000    
+                                 271.873        0.00000    
+                                 266.837        0.00000    
+                                 290.258        0.00000    
+                                 259.481        0.00000    
+                                 253.669        0.00000    
+                                 251.673        0.00000    
+                                 287.582        0.00000    
+                                 278.897        0.00000    
+                                 257.792        0.00000    
+                                 265.398        0.00000    
+                                 262.612        0.00000    
+                                 271.860        0.00000    
+                                 263.961        0.00000    
+                                 309.196        0.00000    
+                                 298.416        0.00000    
+                                 289.100        0.00000    
+                                 295.101        0.00000    
+                                 277.244        0.00000    
+                                 263.976        0.00000    
+                                 262.328        0.00000    
+                                 261.570        0.00000    
+                                 241.798        0.00000    
+                                 254.768        0.00000    
+                                 236.275        0.00000    
+                                 260.839        0.00000    
+                                 250.360        0.00000    
+                                 248.169        0.00000    
+                                 199.231        0.00000    
+                                 249.247        0.00000    
+                                 238.718        0.00000    
+                                 237.814        0.00000    
+                                 252.442        0.00000    
+                                 238.787        0.00000    
+                                 227.931        0.00000    
+                                 220.992        0.00000    
+                                 229.331        0.00000    
+                                 239.174        0.00000    
+                                 242.396        0.00000    
+                                 214.507        0.00000    
+                                 235.471        0.00000    
+                                 221.181        0.00000    
+                                 208.226        0.00000    
+                                 223.341        0.00000    
+                                 194.102        0.00000    
+                                 209.642        0.00000    
+                                 256.639        0.00000    
+                                 182.327        0.00000    
+                                 194.851        0.00000    
+                                 180.457        0.00000    
+                                 192.002        0.00000    
+                                 144.751        0.00000    
+                                 119.611        0.00000    
+
+ => T.O.F.- dtt1       (    TOFo=dtt1*dsp     ):  20774.09      0.00
+ => T.O.F.- dtt2       (TOF=TOFo+dtt2*dsp*dsp ):     -0.78      0.00
+ => T.O.F.- dtt_1OverD (TOF=TOF+dtt_1overD/dsp):      0.00      0.00
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+  => Cycle:  1 => MaxCycle:  1
+ => N-P+C:  3213
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  2.64     Rwp:  2.77     Rexp:    0.65 Chi2:  17.9      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  5.01     Rwp:  4.65     Rexp:    1.10 Chi2:  17.9    
+ => Deviance:  0.235E+04     Dev*  :  0.7300    
+ => DW-Stat.:    0.2833     DW-exp:     1.8904
+ => N-sigma of the GoF:      678.172
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => N-P+C:  3213
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  2.64     Rwp:  2.77     Rexp:    0.65 Chi2:  17.9      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  5.01     Rwp:  4.65     Rexp:    1.10 Chi2:  17.9    
+ => Deviance:  0.235E+04     Dev*  :  0.7300    
+ => DW-Stat.:    0.2833     DW-exp:     1.8904
+ => N-sigma of the GoF:      678.172
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  2
+
+
+ => Zero-point:   -17.4308    0.0000
+ => Background Parameters (linear interpolation)  ==>
+                                 501.881        0.00000    
+                                 347.396        0.00000    
+                                 136.964        0.00000    
+                                 169.083        0.00000    
+                                 228.806        0.00000    
+                                 219.927        0.00000    
+                                 205.603        0.00000    
+                                 212.336        0.00000    
+                                 207.126        0.00000    
+                                 259.034        0.00000    
+                                 222.980        0.00000    
+                                 229.815        0.00000    
+                                 206.619        0.00000    
+                                 221.854        0.00000    
+                                 210.021        0.00000    
+                                 203.720        0.00000    
+                                 194.830        0.00000    
+                                 191.976        0.00000    
+                                 190.777        0.00000    
+                                 198.165        0.00000    
+                                 195.066        0.00000    
+                                 178.583        0.00000    
+                                 181.404        0.00000    
+                                 168.572        0.00000    
+                                 164.549        0.00000    
+                                 191.182        0.00000    
+                                 162.292        0.00000    
+                                 151.305        0.00000    
+                                 167.633        0.00000    
+                                 183.324        0.00000    
+                                 149.951        0.00000    
+                                 153.360        0.00000    
+                                 139.079        0.00000    
+                                 139.519        0.00000    
+                                 164.393        0.00000    
+                                 207.547        0.00000    
+                                 130.877        0.00000    
+                                 134.081        0.00000    
+                                 132.351        0.00000    
+                                 131.878        0.00000    
+                                 121.276        0.00000    
+                                 113.209        0.00000    
+                                 113.092        0.00000    
+                                 114.397        0.00000    
+                                 111.405        0.00000    
+                                 118.600        0.00000    
+                                 130.102        0.00000    
+                                 190.049        0.00000    
+                                 149.994        0.00000    
+                                 99.3042        0.00000    
+                                 99.4872        0.00000    
+                                 99.8844        0.00000    
+                                 99.9282        0.00000    
+
+ => T.O.F.- dtt1       (    TOFo=dtt1*dsp     ):  18664.67      0.00
+ => T.O.F.- dtt2       (TOF=TOFo+dtt2*dsp*dsp ):     -2.04      0.00
+ => T.O.F.- dtt_1OverD (TOF=TOF+dtt_1overD/dsp):      0.00      0.00
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  2
+
+  => Cycle:  1 => MaxCycle:  1
+ => N-P+C:  3240
+ =>  R-factors (not corrected for background) for Pattern:  2
+ => Rp:  3.02     Rwp:  3.21     Rexp:    0.66 Chi2:  23.7      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  2
+ => Rp:  4.91     Rwp:  4.74     Rexp:    0.97 Chi2:  23.7    
+ => Deviance:  0.314E+04     Dev*  :  0.9679    
+ => DW-Stat.:    0.1998     DW-exp:     1.8908
+ => N-sigma of the GoF:      912.862
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  2
+
+ => N-P+C:  3240
+ =>  R-factors (not corrected for background) for Pattern:  2
+ => Rp:  3.02     Rwp:  3.21     Rexp:    0.66 Chi2:  23.7      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  2
+ => Rp:  4.91     Rwp:  4.74     Rexp:    0.97 Chi2:  23.7    
+ => Deviance:  0.314E+04     Dev*  :  0.9679    
+ => DW-Stat.:    0.1998     DW-exp:     1.8908
+ => N-sigma of the GoF:      912.862
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  3
+
+
+ => Zero-point:   -20.8968    0.0000
+ => Background Parameters (linear interpolation)  ==>
+                                 100.178        0.00000    
+                                 104.082        0.00000    
+                                 190.129        0.00000    
+                                 111.161        0.00000    
+                                 153.676        0.00000    
+                                 224.219        0.00000    
+                                 225.396        0.00000    
+                                 227.296        0.00000    
+                                 244.214        0.00000    
+                                 241.016        0.00000    
+                                 261.305        0.00000    
+                                 232.539        0.00000    
+                                 224.440        0.00000    
+                                 214.969        0.00000    
+                                 207.290        0.00000    
+                                 202.772        0.00000    
+                                 196.229        0.00000    
+                                 190.139        0.00000    
+                                 185.996        0.00000    
+                                 204.862        0.00000    
+                                 162.493        0.00000    
+                                 156.138        0.00000    
+                                 146.911        0.00000    
+                                 164.052        0.00000    
+                                 184.993        0.00000    
+                                 172.722        0.00000    
+                                 154.302        0.00000    
+                                 117.113        0.00000    
+                                 122.793        0.00000    
+                                 117.589        0.00000    
+                                 91.2700        0.00000    
+
+ => T.O.F.- dtt1       (    TOFo=dtt1*dsp     ):  15114.88      0.00
+ => T.O.F.- dtt2       (TOF=TOFo+dtt2*dsp*dsp ):     -0.15      0.00
+ => T.O.F.- dtt_1OverD (TOF=TOF+dtt_1overD/dsp):      0.00      0.00
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  3
+
+  => Cycle:  1 => MaxCycle:  1
+ => N-P+C:  3730
+ =>  R-factors (not corrected for background) for Pattern:  3
+ => Rp:  4.12     Rwp:  3.46     Rexp:    0.68 Chi2:  25.8      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  3
+ => Rp:  6.45     Rwp:  4.97     Rexp:    0.98 Chi2:  25.8    
+ => Deviance:  0.903E+04     Dev*  :   2.418    
+ => DW-Stat.:    0.1307     DW-exp:     1.8983
+ => N-sigma of the GoF:     1071.030
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  3
+
+ => N-P+C:  3730
+ =>  R-factors (not corrected for background) for Pattern:  3
+ => Rp:  4.12     Rwp:  3.46     Rexp:    0.68 Chi2:  25.8      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  3
+ => Rp:  6.45     Rwp:  4.97     Rexp:    0.98 Chi2:  25.8    
+ => Deviance:  0.903E+04     Dev*  :   2.418    
+ => DW-Stat.:    0.1307     DW-exp:     1.8983
+ => N-sigma of the GoF:     1071.030
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  4
+
+
+ => Zero-point:   -26.2482    0.0000
+ => Background Parameters (linear interpolation)  ==>
+                                 80.1033        0.00000    
+                                 82.9430        0.00000    
+                                 80.1500        0.00000    
+                                 80.5434        0.00000    
+                                 163.717        0.00000    
+                                 235.141        0.00000    
+                                 232.469        0.00000    
+                                 257.611        0.00000    
+                                 287.578        0.00000    
+                                 262.358        0.00000    
+                                 258.583        0.00000    
+                                 254.727        0.00000    
+                                 244.252        0.00000    
+                                 240.909        0.00000    
+                                 230.347        0.00000    
+                                 231.388        0.00000    
+                                 226.882        0.00000    
+                                 217.828        0.00000    
+                                 192.658        0.00000    
+                                 189.787        0.00000    
+                                 204.569        0.00000    
+                                 223.583        0.00000    
+                                 227.672        0.00000    
+                                 169.384        0.00000    
+                                 148.225        0.00000    
+                                 151.101        0.00000    
+                                 142.815        0.00000    
+                                 134.147        0.00000    
+                                 131.637        0.00000    
+                                 124.782        0.00000    
+                                 120.201        0.00000    
+                                 114.264        0.00000    
+                                 108.847        0.00000    
+                                 107.319        0.00000    
+                                 103.645        0.00000    
+                                 103.645        0.00000    
+                                 102.171        0.00000    
+                                 104.496        0.00000    
+                                 80.1644        0.00000    
+                                 95.2612        0.00000    
+                                 43.6271        0.00000    
+                                 49.9277        0.00000    
+
+ => T.O.F.- dtt1       (    TOFo=dtt1*dsp     ):  10413.41      0.00
+ => T.O.F.- dtt2       (TOF=TOFo+dtt2*dsp*dsp ):      0.73      0.00
+ => T.O.F.- dtt_1OverD (TOF=TOF+dtt_1overD/dsp):      0.00      0.00
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  4
+
+  => Cycle:  1 => MaxCycle:  1
+ => N-P+C:  3239
+ =>  R-factors (not corrected for background) for Pattern:  4
+ => Rp:  3.44     Rwp:  3.15     Rexp:    0.67 Chi2:  22.5      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  4
+ => Rp:  5.46     Rwp:  4.52     Rexp:    0.95 Chi2:  22.5    
+ => Deviance:  0.508E+04     Dev*  :   1.567    
+ => DW-Stat.:    0.1284     DW-exp:     1.8908
+ => N-sigma of the GoF:      864.424
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  4
+
+ => N-P+C:  3239
+ =>  R-factors (not corrected for background) for Pattern:  4
+ => Rp:  3.44     Rwp:  3.15     Rexp:    0.67 Chi2:  22.5      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  4
+ => Rp:  5.46     Rwp:  4.52     Rexp:    0.95 Chi2:  22.5    
+ => Deviance:  0.508E+04     Dev*  :   1.567    
+ => DW-Stat.:    0.1284     DW-exp:     1.8908
+ => N-sigma of the GoF:      864.424
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   22.5    
+
+   =======================================================================
+   === FINAL ATOMS POSITIONS CALCULATED FROM SYMMETRY MODES FOR PHASE:   1
+   =======================================================================
+

@@ -130,12 +130,12 @@ TestCase {
         verify(extras !== null, "A simulation keeps its Extras tab for calculation settings");
         exclusions += groups(extras, "excluded_region").length;
         compare(exclusions > 0, measured, "Excluded regions are hidden without measurements and return after loading data");
-        const cutoff = active(extras, item => item.titleArea && (item.categoryId === "peak" || item.objectName === "group.peak" || Render.descendants(item).some(child => child.objectName === "peak.cutoff_fwhm")));
+        const cutoff = active(extras, item => item.titleArea && (item.categoryId === "peak" || item.objectName === "group.peak" || Render.descendants(item).some(child => child.objectName === "peak_profile.cutoff_widths")));
         compare(cutoff.length, 1, "The peak cutoff group remains available with and without measured data");
         exposed(cutoff[0]);
         verify(cutoff[0].title.trim().length > 0 && cutoff[0].title.trim().toLowerCase() !== "peak profile", "The cutoff group has its own name instead of appearing as a second Peak profile group");
         expand(cutoff[0]);
-        const cutoffField = active(cutoff[0], item => item.objectName === "peak.cutoff_fwhm");
+        const cutoffField = active(cutoff[0], item => item.objectName === "peak_profile.cutoff_widths");
         compare(cutoffField.length, 1, "The retained group contains the real peak-cutoff editor");
         verify(cutoffField[0].enabled, "Peak cutoff remains a usable calculation setting without measured data");
         const analysis = page("analysis", "basic");

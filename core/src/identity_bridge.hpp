@@ -1,29 +1,83 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <array>
+#include <cstddef>
+#include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-// ADR-0016: the loader's reach into crysta's ONE identity decision — the identity-column table and
-// the representable-id domain — defined in adapter.cpp, edi's one crysta
-// contact (ADR-0003). core/src-private; never installed.
+// The loader's entry points to crysta through adapter.cpp (ADR-0003), including identity rules (ADR-0016).
+// Private to core/src.
 
 namespace crysta {
 struct KeptDeclaration;
+struct ParentSpaceGroup;
 }
 
+namespace edi {
+struct ExperimentBase;
+struct LinkedStructure;
+struct Structure;
+class Project;
+}  // namespace edi
+
 namespace edi::detail {
+
+inline constexpr char kModeFamiliesKey[] = "_edi_structure.mode_families";
+inline constexpr char kModeReferenceKey[] = "_edi_structure.mode_reference";
+inline constexpr std::array kMomentTargetUncertainties{
+    "_atom_site_moment.crystalaxis_x_uncertainty",
+    "_atom_site_moment.crystalaxis_y_uncertainty",
+    "_atom_site_moment.crystalaxis_z_uncertainty"};
+
+// Remove fit relations that name coordinates replaced by a mode conversion.
+void discard_mode_relations(Structure& structure, const std::string& family,
+                            bool remove_magnetic_rows = false);
+void discard_mode_starts(Structure& structure, const std::string& family);
+std::vector<std::string> changed_mode_bases(const Structure& before, const Structure& after);
+void reconcile_text_magnetic_moments(Structure& structure);
+struct ModeFamilyRead {
+    bool consumed_reference = false;
+    std::vector<std::string> rebased;
+    std::vector<std::string> activated;
+};
+std::vector<std::string> infer_mode_families(const Structure& structure);
+void suspend_text_mode_families(Structure& incoming, const Structure& live, const Structure& saved,
+                               const std::vector<std::string>& listed);
+ModeFamilyRead restore_mode_families(Structure& structure, const std::vector<std::string>& listed);
+
 
 // Whether a lone token is crysta's unknown or inapplicable marker (`?`, `.`) and not a literal; throws
 // std::invalid_argument for text that is no token on its own.
 bool is_kept_marker(const std::string& lexeme);
+using FixedPeakProfile = std::map<std::string, double, std::less<>>;
+FixedPeakProfile parse_fixed_peak_profile(std::string_view token);
+std::string format_fixed_peak_profile(const FixedPeakProfile& profile);
 
 // The `_iso_` declarations a magnetic text holds, kept as crysta reads them (edi ADR-0078); throws
 // std::invalid_argument for a loop that mixes them with other names.
 std::vector<crysta::KeptDeclaration> kept_iso_declarations_of(const std::string& text);
+
+// The sample microstructure's file names, crysta's (ADR-0129): the per-phase category, the loop and shape-loop
+// prefixes, its structure-id column, the coefficient categories, and the category a phase term is listed under.
+const std::string& microstructure_category();
+const std::string& microstructure_loop();
+const std::string& microstructure_shape_loop();
+const std::string& microstructure_structure_id_tag();
+const std::string& size_coefficient_category();
+const std::string& strain_coefficient_category();
+const std::string& size_coefficient_loop();
+const std::string& strain_coefficient_loop();
+std::string microstructure_category_of(const std::string& term);
+
+std::size_t magnetic_coefficients_used(const std::string& approximation);
+// Validates the embedded Crystal document and its agreement with the outer parent declaration.
+void check_magnetic_parent_record(const crysta::ParentSpaceGroup& reference);
 
 // The category a loop column's identity names, or nullptr when `tag` is not an identity column.
 const char* identity_category(const std::string& tag);
@@ -42,9 +96,70 @@ std::string cell_domain_message(double a, double b, double c, double alpha_deg, 
                                 double gamma_deg);
 std::string wavelength_domain_message(double wavelength);
 
+// One special reflection's additions to the bank's TOF terms, and the name a refusal gives the row.
+struct TofSpecialTerms {
+    double sigma_0 = 0.0;
+    double gamma_0 = 0.0;
+    double offset = 0.0;
+    std::string name;
+};
+
+// Crysta's reader checks of a TOF bank and its special rows: the calibration for every profile, and
+// the Ikeda-Carpenter domain over its 14 profile slots. The refusal text, or empty when admissible.
+std::string tof_calibration_load_message(double zero, double dtt1, double dtt2, bool grid_known, double tof_min,
+                                         double tof_max, const std::vector<TofSpecialTerms>& specials);
+std::string ikeda_carpenter_load_message(const std::array<double, 14>& peak, double twotheta_bank, double zero,
+                                         double dtt1, double dtt2, bool grid_known, double tof_min, double tof_max,
+                                         const std::vector<TofSpecialTerms>& specials);
+
 // The current `.edi` name `tag` reads as by crysta's dictionary: an older `.edi` spelling's, and with `every_name` (a
 // structure or experiment block) any name an item lists, `.edi` or CIF, in either notation; else `tag` itself.
 std::string current_edi_name(const std::string& tag, bool every_name);
+
+// Dictionary checks for the instrument reader. Instrument item tags must be canonical .edi names.
+bool is_numeric_dictionary_name(const std::string& tag);
+bool is_single_row_dictionary_name(const std::string& tag);
+bool is_instrument_dictionary_tag(std::string_view tag);
+
+std::optional<double> fullprof_number(std::string_view token);
+std::optional<int> fullprof_integer(std::string_view token);
+const char* resolution_table_problem(const ExperimentBase& experiment);
+std::vector<double> cwl_pseudo_voigt_fcj_peak(const std::vector<double>& two_theta, double centre,
+                                            double fwhm, double eta, double s_over_l, double d_over_l);
+
+// Versioned `.edi` spellings and fit references share the native loader's migration table.
+int experiment_schema_version(std::string_view token);
+int current_experiment_schema_version();
+bool has_legacy_experiment_widths(std::string_view version);
+struct ProjectItemSpelling {
+    std::string name;
+    bool retired;
+};
+ProjectItemSpelling project_item_spelling(const std::string& tag, int version, bool every_name);
+std::string project_item_value(std::string_view tag, std::string_view value, int version);
+std::vector<std::pair<std::string, std::string>> legacy_isotropic_terms(int version);
+// `<experiment>.microstructure.<entry>.<term>`, the phase row `entry`'s copy of a microstructure term.
+std::string microstructure_term_name(const std::string& experiment, const std::string& entry, const std::string& term);
+using LegacyWidthTerms = std::map<std::string, std::vector<std::pair<std::string, std::string>>>;
+const LinkedStructure& legacy_width_owner(const ExperimentBase& experiment);
+// The TCH X and Y before experiment schema 5 and the isotropic term each reads as in every phase (old, new), in
+// crysta::kLegacyTchTerms' order.
+std::array<std::pair<std::string, std::string>, 2> legacy_tch_terms();
+// crysta::microstructure::moves_legacy_tch_widths: whether an older file's TCH X and Y move to the phases.
+bool moves_legacy_tch_widths(std::string_view stated_width_model);
+// crysta::legacy_isotropic_conflict: why an older experiment's isotropic terms cannot move into its phases.
+std::optional<std::string> legacy_isotropic_conflict(const std::function<bool(const std::string&)>& in_loop);
+// ADR-0129, after the analysis is read: an older experiment's term, now every linked phase's copy, is one shared group
+// across its phases (crysta::plan_legacy_isotropic). Throws ValidationError when a follower-only JvD lead cannot keep
+// a Lorentzian term's older fit.
+void group_legacy_isotropic(Project& project, const LegacyWidthTerms& legacy);
+std::map<std::string, std::string> legacy_isotropic_names(const Project& project, const LegacyWidthTerms& legacy,
+                                                        bool slot_ids);
+std::string current_parameter_reference(const std::map<std::string, std::string>& legacy,
+                                        const std::map<std::string, int>& versions, const std::string& name);
+std::string project_constraint_expression(const std::string& expression,
+                                          const std::function<std::string(const std::string&)>& resolve);
+std::string saved_result_profile(std::string_view value);
 
 // Why `value` cannot be the `_structure_view` item `item` by crysta's dictionary (its tokens, a flag, a number in the
 // range the view draws), or empty when it can.
@@ -88,10 +203,6 @@ std::vector<std::string> project_structure_files(const std::string& folder,
 std::vector<std::string> project_experiment_files(const std::string& folder);
 
 }  // namespace edi::detail
-
-namespace edi {
-class Project;
-}  // namespace edi
 
 namespace edi::detail {
 

@@ -26,7 +26,7 @@ EaElements.TextInput {
     // with a color override. Track activeFocus (real keyboard focus) rather than
     // the per-FocusScope `focus` flag used in TextInput.qml, so sibling
     // ListViewDelegates don't stay blue after editing ends.
-    color: enterFlash ? EaStyle.Colors.themeForeground : warned ? EaStyle.Colors.red : !enabled || readOnly || minored ? EaStyle.Colors.themeForegroundMinor : activeFocus || selected || hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+    color: enterFlash ? EaStyle.Colors.themeForeground : warned ? EaStyle.Colors.red : !enabled || readOnly || minored ? EaStyle.Colors.textReadOnly : activeFocus || selected || hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
     Behavior on color {
         EaAnimations.ThemeChange {}
     }
@@ -41,13 +41,14 @@ EaElements.TextInput {
 
     // The cell's one tooltip (edi ADR-0076 point 6): help (ToolTip.text) and the full text while shortened, by
     // default while the text overflows. Not while editing, where the typed text is what the user reads, nor while
-    // `warned`, where the caller's warning shows instead.
+    // `warned`, where the caller's warning shows instead. Where the tooltip level hides help, the full text shows alone.
     readonly property bool overflows: contentWidth > width
     property string fullText: text
     property bool shortened: overflows
     property bool toolTipSelfExplanatory: false
     EaElements.ToolTip {
-        text: EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
+        text: data ? control.fullText : EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
+        data: control.shortened && !(control.ToolTip.text !== "" && EaGlobals.Vars.toolTipAllowed(control.toolTipSelfExplanatory, !control.enabled))
         requested: control.hovered && !control.activeFocus && !control.warned && (control.ToolTip.text !== "" || control.shortened)
         selfExplanatory: control.toolTipSelfExplanatory
     }

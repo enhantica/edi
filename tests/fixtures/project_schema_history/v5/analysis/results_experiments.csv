@@ -1,0 +1,2 @@
+point,experiment,file_path,file_size,file_modified,fit_result.chi_square,fit_result.n_data_points,linked_structure.diamond.scale,linked_structure.diamond.scale.uncertainty,linked_structure.diamond.weight_fraction,linked_structure.diamond.weight_fraction.uncertainty,fit_result.r_p,fit_result.r_wp,fit_result.r_exp,fit_result.r_bragg.diamond
+fit,dream,experiments/dream.edi,131304,1796643746283772446,35000,1948,14.566,0.070,1,nan,0.157468,0.169576,0.0397189,0.157084

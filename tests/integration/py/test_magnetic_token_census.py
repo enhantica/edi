@@ -2,11 +2,13 @@
 
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
 
-from tests.fixtures.magnetic_pnma import token_census, token_inputs
+from tests.conftest import crysta_reference_prefix
+from tests.fixtures.magnetic_pnma import reference, token_census, token_inputs
 
 ENGINE_ROOT = (
     Path(os.environ['CRYSTA_CONSUMER_SRC']) if os.environ.get('CRYSTA_CONSUMER_SRC') else None
@@ -305,18 +307,73 @@ def test_compound_consumer_plan_has_each_field_and_stage():
         )
 
 
-def test_all_declared_magnetic_text_members_have_field_witnesses():
-    engine = ROOT if HOME == 'c18_t1_magnetic' else (ENGINE_ROOT or ROOT / 'build/crysta-src')
+def test_all_declared_magnetic_text_members_have_field_witnesses(tmp_path):
+    sdk = crysta_reference_prefix()
+    engine = ENGINE_ROOT or sdk
     source = (engine / 'include/crysta/magnetic_types.hpp').read_text()
-    required = set()
-    for owner in ('MagneticGroupName', 'MagneticTransform', 'ParentSpaceGroup'):
-        block = source.split('struct ' + owner + ' {', 1)[1].split('bool empty()', 1)[0]
-        required.update(re.findall(r'std::string\s+(\w+)\s*;', block))
+
+    def text_members(owner):
+        body = source.split(f'struct {owner} {{', 1)[1].split('\n};', 1)[0]
+        return set(re.findall(r'std::string\s+(\w+)\s*;', body))
+
+    required = set().union(
+        *(
+            text_members(owner)
+            for owner in ('MagneticGroupName', 'MagneticTransform', 'ParentSpaceGroup')
+        )
+    )
     covered = token_census.FIELD_TAGS.keys() | token_census.TYPED_SHORT_FIELDS.keys()
     assert required <= covered, (
-        'A newly declared stored magnetic text member requires discovery and field/route witnesses before a reader can use it: '  # noqa: E501 — explicit lexical cases and consumer obligations
+        'Each stored magnetic descriptor requires a field witness: '
         + repr(sorted(required - covered))
     )
+
+    columns = {
+        '_irrep_id': 'M1',
+        '_irrep_dimension': '6',
+        '_irrep_small_dimension': '3',
+        '_irrep_direction_type': 'general',
+        '_irrep_action': 'left action',
+        '_irrep_modes_number': '2',
+        '_irrep_presence': 'active',
+        '_irrep_direction': '(a;b)',
+    }
+    assert text_members('IrrepRow') == {tag.removeprefix('_irrep_') for tag in columns} - {'id'}, (
+        'Every typed irrep field requires its own independent column value'
+    )
+    row = ' '.join(f'"{value}"' if ' ' in value else value for value in columns.values())
+    text = token_inputs.BASE + '\nloop_\n' + '\n'.join(columns) + '\n' + row + '\n'
+
+    # The SDK's Undo path saves the admitted structure without running a fit.
+    experiment = (reference.ROOT / 'compound-experiment.edi').read_text()
+    executable = sdk / 'bin' / ('crysta.exe' if os.name == 'nt' else 'crysta')
+    for dialect, contents in [('native', text), ('cif', token_inputs.cif(text))]:
+        project = reference.project(tmp_path / dialect, contents, experiment=experiment)
+        analysis = project / 'analysis'
+        analysis.mkdir()
+        (analysis / 'analysis.edi').write_text(
+            '_edi.schema_version 3\n_fitting_mode.type single\nloop_\n'
+            '_fit_parameter.id\n_fit_parameter.start_value\n'
+            '_fit_parameter.start_uncertainty\n_fit_parameter.start_tied\n'
+            'd20.cosio.scale 2.5 . .\n'
+        )
+        result = subprocess.run(
+            [str(executable), 'undo', str(project)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert result.returncode == 0, (
+            f'The SDK must admit the {dialect} irrep witness: {result.stderr}'
+        )
+        assert 'was_no_op=false' in result.stdout.splitlines(), (
+            'The saved start value must force the SDK to rewrite the project'
+        )
+        saved = reference.columns((project / 'structures/cosio.edi').read_text())
+        assert {tag: saved.get(tag) for tag in columns} == {
+            tag: [value] for tag, value in columns.items()
+        }, f'The {dialect} reader must retain each typed irrep column through native save'
 
 
 def test_a_new_helper_cannot_borrow_a_reviewed_terminal_name():

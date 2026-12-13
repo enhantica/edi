@@ -1,0 +1,46 @@
+{
+  "program": "edi",
+  "crysta_sdk": "crysta 9ede7c91bfe45b0c9af0b9672ca51977388ada98",
+  "banks": [
+    "d20"
+  ],
+  "n_free": 3,
+  "status": "done",
+  "converged": true,
+  "iterations": 2,
+  "rwp": 0.0395294637572509,
+  "reduced_chi_square": 2.390897084417217,
+  "cells": {
+    "ceb6": {
+      "a": [
+        4.13703,
+        0.0
+      ],
+      "b": [
+        4.13703,
+        0.0
+      ],
+      "c": [
+        4.13703,
+        0.0
+      ]
+    },
+    "ceb6_55_360": {
+      "a": [
+        16.5481,
+        0.0
+      ],
+      "b": [
+        16.5481,
+        0.0
+      ],
+      "c": [
+        8.27406,
+        0.0
+      ]
+    }
+  },
+  "artifacts_sha256": {
+    "d20.csv": "1565949155867519bddc1f7c0b7e07e128206f0bc0b5a2a28b601b3d869dcf3e"
+  }
+}

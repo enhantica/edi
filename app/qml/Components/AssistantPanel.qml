@@ -406,7 +406,7 @@ Popup {
                         rightPadding: leftPadding
                         // Signed in, it is a pill like Sessions and Usage that names the provider; otherwise the filled
                         // Connect button.
-                        readonly property color labelColor: accountView ? foregroundColor() : !enabled ? EaStyle.Colors.themeForegroundDisabled : "white"
+                        readonly property color labelColor: accountView ? foregroundColor() : !enabled ? EaStyle.Colors.themeForegroundDisabled : EaStyle.Colors.textOnAccent
                         // The filled Connect button takes the theme's accent, as edi's primary actions do; the dark
                         // theme's accent is too light under white text, so it keeps the light one there.
                         readonly property color fillColor: EaStyle.Colors.isDarkPalette ? "#00a3e3" : EaStyle.Colors.themeAccent
@@ -741,7 +741,7 @@ Popup {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: authCancel.text
                                     font: authCancel.font
-                                    color: panel.assistant.state === "connecting" && authCancel.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : authCancel.foregroundColor()
+                                    color: panel.assistant.state === "connecting" && authCancel.enabled ? EaStyle.Colors.textOnFill : authCancel.foregroundColor()
                                 }
                             }
                             onClicked: panel.assistant.cancel()
@@ -760,7 +760,7 @@ Popup {
                                 visible: signInSteps.details.url.length > 0
                                 fontIcon: "ed:external-link"
                                 text: qsTr("Open sign-in page")
-                                ToolTip.visible: hovered
+                                toolTipSelfExplanatory: true
                                 ToolTip.text: qsTr("If the sign-in page did not open, open it here.")
                                 onClicked: Qt.openUrlExternally(signInSteps.details.url)
                             }
@@ -1207,6 +1207,7 @@ Popup {
                         }
                         EaComponents.ListViewLabel {
                             elide: Text.ElideRight
+                            marksCurrentRow: true
                             text: sessionRow.index + 1
                             horizontalAlignment: Text.AlignHCenter
                         }
@@ -1223,6 +1224,8 @@ Popup {
                         }
                         EaComponents.ListViewButton {
                             id: archiveSessionButton
+                            // No box in a table row, only the icon or text (the owner, 2026-12-08).
+                            background: Item {}
                             objectName: "assistant.session.archive." + sessionRow.index
                             fontIcon: "ed:manage-an-archive"
                             horizontalAlignment: Text.AlignHCenter
@@ -1302,6 +1305,7 @@ Popup {
             footer: EaElements.DialogButtonBox {
                 EaElements.Button {
                     objectName: "assistant.sessionAccountSwitch.switch"
+                    fontIcon: "ed:account"
                     text: qsTr("Switch account")
                     DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                     onClicked: {
@@ -1318,6 +1322,7 @@ Popup {
                 }
                 EaElements.Button {
                     objectName: "assistant.sessionAccountSwitch.cancel"
+                    fontIcon: "ed:close"
                     text: qsTr("Cancel")
                     DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
                 }
@@ -1353,6 +1358,7 @@ Popup {
     // The account dialog's icon button, for the sign-in steps below.
     component SignInButton: EaElements.Button {
         id: signInButton
+        fontIcon: "ed:sign-in"
         contentItem: Row {
             spacing: AppSizes.unit * 0.5
             EaElements.Label {

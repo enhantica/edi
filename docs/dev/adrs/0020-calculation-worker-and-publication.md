@@ -146,6 +146,9 @@ attachment the model has or will have. No caller in the product needs it: each a
 - **The stream is ordered and never dropped.** The preamble, each accepted iteration and the end are deliveries in the
   job's own stream (`work::Emit`), the end last. Nothing of the fit is delivered after its end, and a closed
   `FitJob` delivers nothing.
+- **Joint fit work.** The worker sends stage changes and completed stage counts promptly and paces
+  intermediate counts to one every 100 ms. The owner samples the same solver clock that stamps iterations
+  and supplies the recorded time (ADR-0045). The clock freezes before the result is published.
 - **Frames.** A streamed `IterationRecord` carries the step's parameter values by identity path, read from crysta's
   record. Between iterations, and only after the owner has shown the previous frame (`frame_shown`), the job writes
   those values onto a second copy, completes its symmetry, calculates it and delivers each experiment's pattern as a

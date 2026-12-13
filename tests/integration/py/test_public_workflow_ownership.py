@@ -13,22 +13,26 @@ def test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership(damage
     assert not policy.public_token_findings(documents), (
         'Reviewed producer ownership first admits before every reusable-workflow challenge'
     )
-    changed = copy.deepcopy(documents)
-    if damage == 'missing-producer':
-        changed = [(name, doc) for name, doc in changed if name != 'crysta-sdk.yml']
-    elif damage == 'not-callable':
-        target = next(doc for name, doc in changed if name == 'crysta-sdk.yml')
-        target['on'].pop('workflow_call')
-    else:
-        caller = next(doc for name, doc in changed if name == 'ci.yml')['jobs']['crysta-sdk']
-        caller['uses'] = (
-            './.github/workflows/other.yml'
-            if damage == 'other-local'
-            else 'enhantica/edi/.github/workflows/crysta-sdk.yml@main'
-        )
-    assert 'ci.yml:crysta-sdk:unreviewed reusable workflow' in policy.public_token_findings(
-        changed
-    ), 'A local producer allowance cannot admit remote, absent, uncallable or unrelated authority'
+    for caller, name, producer in (
+        ('ci.yml', 'crysta-sdk', 'crysta-sdk.yml'),
+        ('dev-nightly.yml', 'focused-replay', 'focused-replay.yml'),
+    ):
+        changed = copy.deepcopy(documents)
+        if damage == 'missing-producer':
+            changed = [(filename, doc) for filename, doc in changed if filename != producer]
+        elif damage == 'not-callable':
+            target = next(doc for filename, doc in changed if filename == producer)
+            target['on'].pop('workflow_call')
+        else:
+            job = next(doc for filename, doc in changed if filename == caller)['jobs'][name]
+            job['uses'] = (
+                './.github/workflows/other.yml'
+                if damage == 'other-local'
+                else f'enhantica/edi/.github/workflows/{producer}@main'
+            )
+        assert f'{caller}:{name}:unreviewed reusable workflow' in policy.public_token_findings(
+            changed
+        ), 'Local producer allowances refuse remote, absent, uncallable and unrelated workflows'
 
 
 def test_multiline_crysta_guard_retains_the_fork_boundary():

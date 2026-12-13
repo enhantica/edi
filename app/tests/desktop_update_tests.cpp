@@ -108,6 +108,7 @@ private slots:
         QCOMPARE(values.size(), 3);
         QCOMPARE(values[0].toMap()["version"].toString(), "2026.11.10");
         QCOMPARE(values[1].toMap()["version"].toString(), "2026.11.9");
+        QVERIFY(values[0].toMap()["text"].toString().startsWith(QStringLiteral("## 🐞 Fixed\n\n")));
         QVERIFY(!values[0].toMap()["text"].toString().contains("<image>"));
         QVERIFY(values[0].toMap()["text"].toString().contains("\\[link\\]"));
     }
@@ -120,6 +121,11 @@ private slots:
         QTest::newRow("date") << history({invalid});
         invalid = release("2026.11.0"); invalid["commit"] = "unverified";
         QTest::newRow("commit") << history({invalid});
+        invalid = release("2026.11.0");
+        auto notes = invalid["notes"].toObject();
+        notes["Known issues"] = QJsonArray{};
+        invalid["notes"] = notes;
+        QTest::newRow("known-issues") << history({invalid});
         QTest::newRow("oversize") << QByteArray(1024 * 1024 + 1, 'x');
     }
     void malformedHistory() {

@@ -31,7 +31,7 @@ QStringList bundled_collection() {
 }
 
 QList<OnlineSourcesModel::Source> builtin_sources() {
-    return {
+    QList<OnlineSourcesModel::Source> sources{
         {QStringLiteral("cod"), QStringLiteral("Crystallography Open Database (COD)"), QStringLiteral("https://www.crystallography.net/cod"),
          {QStringLiteral("structure")}, true, true, {}},
         // The names the owner chose (2026-11-04). One EasyDiffraction source, two locations in order: GitHub, then the mirror (the owner, 2026-11-04).
@@ -39,6 +39,15 @@ QList<OnlineSourcesModel::Source> builtin_sources() {
          QStringLiteral("https://raw.githubusercontent.com/enhantica/edi-data/main"), kAllKinds, true, true, {},
          QStringList{QStringLiteral("https://data.easydiffraction.org")} + bundled_collection()},
     };
+#if defined(EDI_APP_LOCAL_COLLECTION_ONLY)
+    // A local build shows the examples of its own checkout: beside an online location, a published file that differs
+    // would replace them (CollectionExamples::checkOnline).
+    if (const QStringList own = bundled_collection(); !own.isEmpty()) {
+        sources.last().url = own.constFirst();
+        sources.last().mirrors.clear();
+    }
+#endif
+    return sources;
 }
 
 QString slug(const QString& name) {

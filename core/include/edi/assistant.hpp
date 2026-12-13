@@ -77,6 +77,8 @@ class Controller {
     Reply provider_event(const JsonText& event);
     JsonText state() const;
     JsonText context() const;
+    /// Selected-file descriptors, bounded independently of the scientific context.
+    JsonText selected_file_context() const;
     /// Check deadlines on the owner thread, driven by the host event loop.
     void poll();
     /// Revoke execution and request cancellation; worker settlement arrives separately.

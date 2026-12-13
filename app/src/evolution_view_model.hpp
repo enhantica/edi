@@ -4,17 +4,22 @@
 
 #include <QHash>
 #include <QObject>
+#if EDI_UI_INSTRUMENTATION
+#include <QJsonObject>
+#endif
 #include <functional>
 #include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
+#include <atomic>
 #include <cstdint>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "edi/scan.hpp"
@@ -74,6 +79,9 @@ class EvolutionViewModel : public QObject {
     Q_PROPERTY(bool series READ series NOTIFY seriesChanged)
     Q_PROPERTY(bool perExperiment READ perExperiment WRITE setPerExperiment NOTIFY perExperimentChanged)
     Q_PROPERTY(QStringList experiments READ experiments NOTIFY experimentsChanged)
+    // The series' experiments are the banks of one measurement (one experiment, ADR-0134): its scope box reads
+    // Common / Per bank; several experiments read All experiments / One experiment (the owner, 2026-12-12).
+    Q_PROPERTY(bool banks READ banks NOTIFY banksChanged)
     Q_PROPERTY(int currentExperiment READ currentExperiment WRITE setCurrentExperiment NOTIFY currentExperimentChanged)
     // The layer the points are drawn on (the chart's).
     Q_PROPERTY(edi_app::MeasuredLayer* layer READ layer WRITE setLayer NOTIFY layerChanged)
@@ -89,6 +97,23 @@ class EvolutionViewModel : public QObject {
     // A parametric fit's latest iterate (ADR-0116): the chosen parameter's every point redrawn from it, without s.u.
     // A parameter the iterate does not carry keeps its points. The fit's end or cancel rebuilds from the files.
     void showIterate(const edi::ParametricIterate& iterate);
+#if EDI_UI_INSTRUMENTATION
+    // A fitted result's index identity and the points handed to the scene and held by the drawing layer.
+    static QJsonObject traceSource(const edi::ScanResultIndex& index);
+    const QJsonObject& traceSource() const { return trace_drawn_source_; }
+    QJsonObject traceAcceptedPayload() const;
+    QJsonObject traceConsumedPayload() const;
+    QJsonObject traceConsumedWork() const;
+    qint64 traceCompletedRefreshes() const { return trace_completed_refreshes_; }
+    // Two real selector changes. The first result waits for the replacement worker, with a timed release fallback.
+    bool traceExerciseStaleArrival(int first_parameter, int replacement_parameter);
+    bool traceStaleArrivalPending() const { return trace_stale_arrival_.has_value(); }
+    QJsonObject traceViewState() const {
+        return {{"view", "evolution"}, {"shown", !layer_.isNull()}, {"dirty", rebuild_owed_ || rebuilding_},
+                {"generation", static_cast<qint64>(rebuild_request_)}, {"index_end", trace_index_end_},
+                {"count", published_count_}};
+    }
+#endif
     // The fit has ended: the chart goes back to the results files.
     void clearIterate();
     // A row a run just appended: its point joins the chart without reading the file again.
@@ -104,6 +129,7 @@ class EvolutionViewModel : public QObject {
     bool perExperiment() const { return per_experiment_; }
     void setPerExperiment(bool on);
     QStringList experiments() const { return experiments_; }
+    bool banks() const { return banks_; }
     int currentExperiment() const { return current_experiment_; }
     void setCurrentExperiment(int index);
     int currentParameter() const { return current_; }
@@ -182,9 +208,13 @@ class EvolutionViewModel : public QObject {
     void fittedChanged();
     void seriesChanged();
     void experimentsChanged();
+    void banksChanged();
     void perExperimentChanged();
     void currentExperimentChanged();
     void layerChanged();
+#if EDI_UI_INSTRUMENTATION
+    void traceIndexInvalidated(qint64 index_end);
+#endif
 
    private:
     // Lists the parameters again; whether the list changed. The shown one stays, else the first.
@@ -225,7 +255,49 @@ class EvolutionViewModel : public QObject {
     // The points of a parameter's column, read from the results (throws when the read refuses).
     static std::vector<Point> readPoints(const Read& read);
     std::uint64_t rebuild_request_ = 0;
+    std::shared_ptr<std::atomic<std::uint64_t>> wanted_rebuild_ = std::make_shared<std::atomic<std::uint64_t>>(0);
+    bool rebuilding_ = false;
+    // Rows that came in while a full read ran, with the index end after each: the read's arrival appends those past its
+    // own end, so a fast fit cannot keep the read from ever landing.
+    struct PendingRow {
+        int dataset;
+        std::vector<std::string> cells;
+        std::int64_t end;
+    };
+    std::vector<PendingRow> pending_rows_;
+    void appendRow(int dataset, const std::vector<std::string>& cells);
+#if EDI_UI_INSTRUMENTATION
+    struct TracedRebuild {
+        std::uint64_t generation;
+        std::atomic<bool> withdrawn{false};
+    };
+    using LayerRevisions = QList<std::pair<QPointer<MeasuredLayer>, int>>;
+    LayerRevisions traceLayerRevisions() const;
+    void traceWithdrawRebuild();
+    void traceDeliverRebuild(std::uint64_t request, const LayerRevisions& before);
+    void traceRouteRebuild(std::uint64_t request, bool successful, std::function<void()> arrive);
+    void traceReleaseStaleArrival();
+    struct StaleArrival {
+        std::uint64_t first_request;
+        std::uint64_t replacement_request = 0;
+        int replacement_parameter;
+        std::function<void()> arrive;
+    };
+    std::optional<StaleArrival> trace_stale_arrival_;
+    bool trace_stale_arrival_exercised_ = false;
+    std::shared_ptr<TracedRebuild> trace_rebuild_;
+    qint64 trace_completed_refreshes_ = 0;
+    std::uint64_t trace_consumed_generation_ = 0;
+    LayerRevisions trace_consuming_layers_;
+    qint64 trace_index_end_ = 0;
+    QJsonObject trace_points_source_;
+    QJsonObject trace_drawn_source_;
+    QJsonObject trace_accepted_payload_;
+    bool tracePending() const { return rebuild_owed_ || rebuilding_ || row_redraw_due_; }
+#endif
     bool rebuild_owed_ = false;  // a rebuild asked for while no chart showed the points (ADR-0102 rule 1)
+    // What the owed rebuild reads: the results index's end, the parameter, the dataset and the per-dataset switch.
+    std::tuple<qint64, int, int, bool> owed_input_{-1, -1, 0, false};
     void draw();
 
     QHash<QString, int> shared_paths_;  // ADR-0089 point 1: path -> leader experiment
@@ -240,6 +312,9 @@ class EvolutionViewModel : public QObject {
     std::function<QObject*(const QString&, bool)> finder_, sibling_;
     std::function<std::vector<Place>(const QStringList&, bool)> placer_;
     QStringList experiments_;  // a series of joint fits' experiments, in project order; empty otherwise
+    bool banks_ = false;
+    // Common's entries for an experiment's own parameter: the experiment's place and its column there.
+    QHash<QString, QPair<int, QString>> experiment_entries_;
     bool per_experiment_ = false;
     int current_experiment_ = 0;
     void syncExperiments();

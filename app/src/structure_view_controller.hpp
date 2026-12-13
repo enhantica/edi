@@ -3,6 +3,7 @@
 #define EDI_APP_STRUCTURE_VIEW_CONTROLLER_HPP
 
 #include <QColor>
+#include <QJsonObject>
 #include <QMatrix4x4>
 #include <QObject>
 #include <QPointF>
@@ -24,6 +25,27 @@
 #include "structure_view_options.hpp"
 
 namespace edi_app {
+
+// The structure view's lights from diffraction-lib's style table (ADR-0017 §16): their directions in the camera's frame
+// and their intensities.
+class SceneLights : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    Q_PROPERTY(QQuaternion keyRotation READ keyRotation CONSTANT)
+    Q_PROPERTY(QQuaternion fillRotation READ fillRotation CONSTANT)
+    Q_PROPERTY(double ambient READ ambient CONSTANT)
+    Q_PROPERTY(double key READ key CONSTANT)
+    Q_PROPERTY(double fill READ fill CONSTANT)
+
+   public:
+    using QObject::QObject;
+    QQuaternion keyRotation() const;
+    QQuaternion fillRotation() const;
+    double ambient() const;
+    double key() const;
+    double fill() const;
+};
 
 // One structure view (edi ADR-0017 §16, ADR-0022). It draws what the core's edi::present_structure and
 // edi::scene_drawing return and computes no geometry: it holds the view (the camera's direction, up,
@@ -73,6 +95,8 @@ class StructureViewController : public QObject {
     // Whether the structure carries magnetic moments, so the toolbar offers to show them.
     Q_PROPERTY(bool hasMoments READ hasMoments NOTIFY hasMomentsChanged)
     Q_PROPERTY(QString substitutedElements READ substitutedElements NOTIFY substitutedElementsChanged)
+    // The polyhedron centre elements the scene used, declared or chosen by the first-shell rule ("Co, Si").
+    Q_PROPERTY(QString polyhedraCentres READ polyhedraCentres NOTIFY polyhedraCentresChanged)
     // The mesh detail (ADR-0017 §16): chosen by the number of drawn atoms.
     Q_PROPERTY(QString detail READ detail NOTIFY detailChanged)
     Q_PROPERTY(int sphereSegments READ sphereSegments NOTIFY sphereSegmentsChanged)
@@ -136,6 +160,12 @@ class StructureViewController : public QObject {
     bool current() const { return current_; }
     int revision() const { return revision_; }
     int atomCount() const { return static_cast<int>(scene_.atoms.size()); }
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject traceTabUpload() const { return trace_tab_upload_; }
+    QJsonObject traceTabBuffer() const;
+    const StructureViewModel* traceTabStructure() const { return trace_tab_structure_; }
+    qint64 traceTabRevision() const { return trace_tab_revision_; }
+#endif
     int bondCount() const { return static_cast<int>(scene_.bonds.size()); }
     int cellEdgeCount() const { return static_cast<int>(scene_.cell_edges.size()); }
     bool hasSites() const { return report_ ? !scene_.atoms.empty() : !source_.site_types.empty(); }
@@ -145,6 +175,7 @@ class StructureViewController : public QObject {
     }
     bool hasMoments() const { return source_.moment_site_id && !source_.moment_site_id->empty(); }
     QString substitutedElements() const;
+    QString polyhedraCentres() const;
     QString detail() const;
     int sphereSegments() const { return sphere_segments_; }
     int sphereRings() const { return sphere_rings_; }
@@ -229,6 +260,7 @@ class StructureViewController : public QObject {
     void hasBondsChanged();
     void hasMomentsChanged();
     void substitutedElementsChanged();
+    void polyhedraCentresChanged();
     void sphereSegmentsChanged();
     void sphereRingsChanged();
     void cylinderSegmentsChanged();
@@ -256,6 +288,7 @@ class StructureViewController : public QObject {
     void draw();           // scene_drawing into the tables; one revision
     void resized();        // a new viewport size: draw when H moves, else only the camera
     void scheduleDraw();   // one draw after the changes arriving together (a theme switch)
+    void nextLayoutPass();  // the first drawing after the view is shown waits for the next frame
     void animateTo(const edi::SceneView& target);  // a button's view: turned and fitted over the duration
     void stopAnimation();  // the pointer takes over from where the view is
     void setColor(QColor& field, const QColor& color, void (StructureViewController::*notify)());
@@ -285,6 +318,12 @@ class StructureViewController : public QObject {
 
     edi::SceneSource source_;
     edi::StructureScene scene_;
+#if EDI_UI_INSTRUMENTATION
+    QJsonObject trace_tab_upload_;
+    QPointer<StructureViewModel> trace_tab_structure_;
+    qint64 trace_source_revision_ = 0;
+    qint64 trace_tab_revision_ = 0;
+#endif
     edi::SceneDrawing drawing_;
     edi::SceneView view_;
     edi::Viewport viewport_;
@@ -298,6 +337,13 @@ class StructureViewController : public QObject {
     QColor edge_color_, label_color_, halo_color_;
     QColor axis_colors_[3];
     bool draw_scheduled_ = false;
+    // The first drawing after the view is shown waits for the page's layout (draw): whether it is waiting, the
+    // viewport the last pass found, and the passes taken.
+    bool laying_out_ = false;
+    bool frame_wait_ = false;  // a layout pass waits for the window's next frame (nextLayoutPass)
+    edi::Viewport laid_out_;
+    int layout_passes_ = 0;
+    static constexpr int kFirstLayoutPasses = 4;
     QVariantAnimation* view_animation_;
     edi::SceneView animation_from_, animation_to_;
     int view_animation_duration_ = 1000;

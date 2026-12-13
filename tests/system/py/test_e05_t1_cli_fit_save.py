@@ -29,12 +29,20 @@ from tests.fixtures.project_save.reference import six_digits
 
 ROOT = Path(__file__).resolve().parents[3]
 CASES = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())['cases']
-# Independent diffraction-lib selection, including fixed parameters and active profiles.
 MODEL_COUNTS = {
-    row['id']: selected_parameter_count(row)
+    row['id']: row
     for row in json.loads((ROOT / 'tests/fixtures/e05_t1/model_counts.json').read_text())['cases']
 }
-SELECTED = [c for c in CASES if c['id'] == 'pd-neut-cwl_lbco-hrpt_start-2']
+LBCO_START_2 = 'pd-neut-cwl_lbco-hrpt_start-2'
+LBCO_MICROSTRUCTURE_FIELDS = (
+    'size_mixing',
+    'strain_mixing',
+    'size_gauss',
+    'strain_gauss',
+    'size_lorentz',
+    'strain_lorentz',
+)
+SELECTED = [c for c in CASES if c['id'] == LBCO_START_2]
 
 
 def scalars(path):
@@ -49,6 +57,34 @@ def scalars(path):
 @pytest.mark.parametrize('case', SELECTED, ids=itemgetter('id'))
 def test_cli_fit_save_reopen_and_undo(case, tmp_path, completion):
     run_cli_fit_save_reopen_and_undo(case, tmp_path, completion=completion)
+
+
+def check_lbco_model_slots(source, model_count):
+    external_names = model_count['diffraction_lib_parameter_names']
+    assert (
+        len(set(external_names))
+        == len(external_names)
+        == model_count['diffraction_lib_n_parameters']
+        == 44
+    ), 'LBCO start-2 retains the 44 distinct slots from the pinned diffraction-lib model'
+    phase_names = [f'hrpt.microstructure.lbco.{field}' for field in LBCO_MICROSTRUCTURE_FIELDS]
+    assert not set(external_names) & set(phase_names), (
+        'The LBCO phase slots extend the external model without counting a slot twice'
+    )
+    assert model_count['parameter_names'] == external_names + phase_names, (
+        'The LBCO model count adds exactly the named phase slots to the external model'
+    )
+    project = edi.Project.load(source)
+    experiment = project.experiments['hrpt']
+    phase = experiment.microstructure['lbco']
+    parameters = [getattr(phase, field) for field in LBCO_MICROSTRUCTURE_FIELDS]
+    assert tuple(parameter.name for parameter in parameters) == LBCO_MICROSTRUCTURE_FIELDS, (
+        'The saved LBCO model exposes each named phase microstructure parameter'
+    )
+    experiment_parameters = experiment.parameters
+    assert all(parameter in experiment_parameters for parameter in parameters), (
+        'All six LBCO phase microstructure parameters belong to the saved HRPT experiment'
+    )
 
 
 def run_cli_fit_save_reopen_and_undo(case, tmp_path, *, completion='reopen'):
@@ -80,7 +116,14 @@ def run_cli_fit_save_reopen_and_undo(case, tmp_path, *, completion='reopen'):
     authority_before = {
         p.relative_to(authority): p.read_bytes() for p in authority.rglob('*') if p.is_file()
     }
-    pin_declared_descent(source / 'analysis/analysis.edi', case['record']['descent'])
+    analysis = source / 'analysis/analysis.edi'
+    pin_declared_descent(analysis, case['record']['descent'])
+    if case['id'] == LBCO_START_2:
+        text = analysis.read_text()
+        assert not any(
+            row.startswith('_minimizer.chi_square_tolerance ') for row in text.splitlines()
+        ), 'The frozen LBCO fixture must own its historical tolerance on the private copy'
+        analysis.write_text(text + '\n_minimizer.chi_square_tolerance 1e-6\n')
     run = subprocess.run(
         [
             sys.executable,
@@ -135,7 +178,10 @@ def run_cli_fit_save_reopen_and_undo(case, tmp_path, *, completion='reopen'):
     assert actual['_fit_result.result_kind'] == 'deterministic', (
         ' gate 8 saved least-squares kind uses diffraction-lib vocabulary'
     )
-    check_projection(actual, reference, MODEL_COUNTS[case['id']])
+    model_count = MODEL_COUNTS[case['id']]
+    if case['id'] == LBCO_START_2:
+        check_lbco_model_slots(source, model_count)
+    check_projection(actual, reference, selected_parameter_count(model_count))
     if case['mode'] == 'joint':
         check_banks(source / 'analysis/analysis.edi', reference, saved=True)
     assert actual.get('_fit_result.descent') == reference['descent'], (

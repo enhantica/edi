@@ -90,6 +90,10 @@ TestCase {
             const source = magneticSource;
             verify(Session.openProject(source), "ADR-0070: the committed cobalt fixture supplies real magnetic selector owners");
             verify(Session.project.currentStructure.magnetic && Session.project.analysis.magnetic, "ADR-0070: the moment and near-zero selectors have actual magnetic model inputs");
+        } else if (record.fixture) {
+            verify(Examples.fixture(Session, record.fixture), "The reflection selectors use a real single-crystal project");
+            const experiment = Session.project.currentExperiment;
+            verify(experiment.sampleForm === ExperimentViewModel.SingleCrystal && experiment.beamMode === ExperimentViewModel.ConstantWavelength, "The admission witness opens a single-crystal experiment with both choices enabled");
         } else {
             verify(Session.openExample("pd-neut-cwl_lbco_simulation"), "Real caller models come from the bundled calculation-only project");
             Examples.waitForOpen(test, Session, "pd-neut-cwl_lbco_simulation");
@@ -111,13 +115,17 @@ TestCase {
         verify(SettingsProof.beginAnimationClock(), "The public animation clock settles exposed caller layouts");
         group = factories[record.component].createObject(app.contentItem);
         verify(group !== null, "The sweep instantiates the original production caller " + record.path);
-        group.width = 400;
+        group.width = record.owner === "appearance" || record.owner === "polyhedra" ? app.width / 2 : 400;
         group.z = 1000;
         if (record.owner === "analysis")
             group.analysis = Session.project.analysis;
         else if (record.owner === "appearance") {
             group.options = Session.project.structureViewOptions;
             group.structure = Session.project.currentStructure;
+            group.collapsed = false;
+        } else if (record.owner === "polyhedra") {
+            group.options = Session.project.structureViewOptions;
+            group.options.polyhedra = true;
             group.collapsed = false;
         } else if (record.owner === "moments") {
             group.options = Session.project.structureViewOptions;
@@ -129,6 +137,7 @@ TestCase {
         } else {
             group.experiment = Session.project.currentExperiment;
             if (record.component === "ExperimentTypeGroup") {
+                group.objectName = "experiments.typeDialog.type";
                 group.project = Session.project;
                 group.experimentIndex = 0;
             }
@@ -152,10 +161,10 @@ TestCase {
         const control = selectors().find(item => item.objectName === "minimizer.descent");
         verify(control !== undefined, "The gate must inspect the real Minimizer descent selector");
         const rows = Probe.rows(control.options);
-        compare(JSON.stringify(rows.map(row => row.token).sort()), JSON.stringify(["auto", "fast_descent", "fast_descent_and_ladder", "ladder"]), "The real GUI offers Auto and exactly the three retained explicit descents");
-        compare(JSON.stringify(rows.filter(row => row.isDefault).map(row => row.token)), JSON.stringify(["auto"]), "Only Auto carries the GUI default role");
-        compare(control.token, "auto", "The omitted project declaration selects Auto in the GUI");
-        compare(rows[0].token, "auto", "The owner decision lists Auto before the explicit modes");
+        compare(JSON.stringify(rows.map(row => row.token).sort()), JSON.stringify(["auto", "fast_descent", "fast_descent_and_ladder", "ladder"]), "The real GUI offers each of the four retained descents exactly once");
+        compare(JSON.stringify(rows.filter(row => row.isDefault).map(row => row.token)), JSON.stringify(["fast_descent"]), "Only Fast descent carries the GUI default role");
+        compare(control.token, "fast_descent", "The omitted project declaration selects Fast descent in the GUI");
+        compare(rows[0].token, "fast_descent", "The owner decision lists Fast descent first");
     }
     function test_caller_policy(data) {
         caller(data);
@@ -172,7 +181,7 @@ TestCase {
             group.y += 180 - at.y;
             verify(control.width > 0 && control.height > 0, "The actual caller has positive hover geometry: " + control.objectName);
             let unavailableReason = "";
-            if (data.record.component === "ExperimentTypeGroup" && typeAxes.some(axis => control.objectName === "experimentType." + axis)) {
+            if (data.record.component === "ExperimentTypeGroup" && typeAxes.some(axis => control.objectName === group.objectName + "." + axis)) {
                 verify(group.experiment.calculationOnly, "ADR-0054: the type selector witness reaches an experiment before measured data");
                 const hasAlternative = Probe.rows(control.options).some(option => option.enabled && option.token !== control.token);
                 compare(control.enabled, hasAlternative, "ADR-0054: a data-free type selector is enabled only with an available alternative: " + control.objectName);

@@ -2,6 +2,11 @@
 #include "scan_view_model.hpp"
 
 #include <QCoreApplication>
+#if EDI_UI_INSTRUMENTATION
+#include <QCryptographicHash>
+#include <QDataStream>
+#include <QIODevice>
+#endif
 #include <QFileInfo>
 #include <QFontMetricsF>
 #include <QMetaObject>
@@ -13,11 +18,13 @@
 #include <stdexcept>
 
 #include "background.hpp"
+#include "edi/hdf5_blocks.hpp"
 #include "edi/display.hpp"
 #include "edi/presentation.hpp"
 #include "edi/scan.hpp"
 #include "edi/selectors.hpp"
 #include "scan_session.hpp"
+#include "ui_probe.hpp"
 
 namespace edi_app {
 
@@ -170,6 +177,26 @@ ScanViewModel::ScanViewModel(QObject* parent) : QObject(parent) {
 
 ScanViewModel::~ScanViewModel() { stop(); }
 
+#if EDI_UI_INSTRUMENTATION
+namespace {
+QJsonObject scan_listing_trace(const std::string& directory, const std::vector<std::string>& files) {
+    if (files.empty()) return {};
+    QByteArray bytes;
+    QDataStream out(&bytes, QIODevice::WriteOnly);
+    out << QByteArray::fromStdString(directory);
+    for (const auto& file : files) out << QByteArray::fromStdString(file);
+    // A listing is immutable. Its data identity changes when the adopted directory or sequence of files changes.
+    return {{"data", QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())},
+            {"generation", 0}};
+}
+}  // namespace
+
+QJsonObject ScanViewModel::traceSource(const edi::ScanDatasets& datasets) {
+    return scan_listing_trace(datasets.directory, datasets.files);
+}
+#endif
+
+
 void ScanViewModel::clear() {
     stop();
     ++generation_;
@@ -180,6 +207,9 @@ void ScanViewModel::clear() {
     value_problem_.clear();
     files_.clear();
     directory_.clear();
+#if EDI_UI_INSTRUMENTATION
+    trace_source_ = {};
+#endif
     source_.reset();
     datasets_.reset();
     session_ = nullptr;
@@ -244,6 +274,9 @@ void ScanViewModel::setScan(const ScanSession* session, const edi::Project* proj
     if (session != nullptr && project != nullptr && !project->experiments.empty()) {
         files_ = session->datasets().files;
         directory_ = session->datasets().directory;
+#if EDI_UI_INSTRUMENTATION
+        if (ui_trace_tab_payloads()) trace_source_ = scan_listing_trace(directory_, files_);
+#endif
         source_ = std::make_shared<const edi::Project>(*project);
         // A series of joint fits draws its points on d: its experiments share no native axis.
         const bool series = session->datasets().joint();
@@ -270,6 +303,8 @@ void ScanViewModel::setScan(const ScanSession* session, const edi::Project* proj
             publish(d_available_, true, &ScanViewModel::dAvailableChanged);
         }
         mode_ = project->experiment().effective_beam_mode();
+        known_ = edi::experiment_calibration(project->experiment());
+        serving_ = {project->linked_series_file, project->linked_series_serving};
         emit timeOfFlightChanged();
     }
     listing_values_ = source_ != nullptr && !source_->sequential_fit.extract.empty() && !extracted_title.isEmpty();
@@ -676,10 +711,11 @@ void ScanViewModel::readNext() {
         batch.push_back(by_bank ? files_.at(at_point) : files_.at(unit.index));
     }
     run_in_background([self, generation, stop, chosen_units, batch = std::move(batch), source = source_, directory = directory_,
-                       mode = mode_, values = has_values_, datasets = datasets_, index, rule = rule_,
+                       mode = mode_, known = known_, serving = serving_, values = has_values_, datasets = datasets_, index, rule = rule_,
                        chosen = rows_experiment_, by_bank,
                        at_point] {
         std::vector<Read> done;
+        const edi::nexus::ServingScope pin(serving.first, serving.second);  // the project's own series registration
         for (std::size_t k = 0; k < batch.size(); ++k) {
             const std::string& key = batch[k];
             if (stop->load()) {
@@ -725,7 +761,7 @@ void ScanViewModel::readNext() {
             // The pattern: unreadable, it is not drawn and is counted as such.
             if (!datasets && !value_only) {
                 try {
-                    const edi::PdDataBase data = edi::read_scan_dataset(directory, file, mode);
+                    const edi::PdDataBase data = edi::read_scan_dataset(directory, file, mode, known);
                     const std::vector<double>& x = data.axis();
                     const std::vector<double>& y = data.intensity_meas.get();
                     if (std::none_of(x.begin(), x.end(), [](double value) { return std::isfinite(value); })) {

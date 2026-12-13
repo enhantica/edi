@@ -22,6 +22,8 @@ EaElements.Dialog {
 
     // Keep a modal dialog's contents above any running tutorial card.
     z: modal ? 2000 : 0
+    // Modal without the base's veil: the window behind stays as it is (the owner, 2026-12-08).
+    T.Overlay.modal: Item {}
 
     // During a tutorial a press outside, such as the status bar's Next, keeps every dialog open: the tutorial's next
     // step may be inside it. Escape still closes it.

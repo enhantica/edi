@@ -69,7 +69,7 @@
         },
         {
           "title": "Read the fit results",
-          "text": "Find **Success** in **Overall status**. The joint reduced χ² is about 1.96, down from 242.73. Press **OK** to close the dialog.",
+          "text": "Find **Success** in **Overall status**. The joint reduced χ² is about 3.92, down from 485.45. Press **OK** to close the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
@@ -90,13 +90,13 @@
         },
         {
           "title": "Read the neutron R values",
-          "text": "The **d1a** pattern has an Rwp of 4.50 %, the weighted misfit for the neutron data alone. The joint reduced χ² of 1.96 refers to both patterns.",
+          "text": "The **d1a** pattern has an Rwp of 4.50 %, the weighted misfit for the neutron data alone. The joint reduced χ² of 3.92 refers to both patterns.",
           "page": "report",
           "target": "report.pattern.0"
         },
         {
           "title": "Read the X-ray R values",
-          "text": "The **lab** pattern has an Rwp of 8.71 %, the weighted misfit for the X-ray data alone. The joint reduced χ² of 1.96 is the same on both charts. Next: lesson 6.3, Several detector banks.",
+          "text": "The **lab** pattern has an Rwp of 8.71 %, the weighted misfit for the X-ray data alone. The joint reduced χ² of 3.92 is the same on both charts. Next: lesson 6.3, Several detector banks.",
           "page": "report",
           "target": "report.pattern.1"
         }

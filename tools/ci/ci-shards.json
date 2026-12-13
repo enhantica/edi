@@ -1,5 +1,5 @@
 {
-  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802.",
+  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802. The native scan/save unit uses a rounded local Linux runtime estimate for both platforms.",
   "shards": {
     "Linux": 4,
     "Windows": 3,
@@ -28,6 +28,7 @@
     "replay": {"app": true, "seconds": {"Linux": 160}},
     "surfaces": {"app": true, "seconds": {"Linux": 7}},
     "app_nightly": {"app": true, "when": "night", "seconds": {"Linux": 0, "macOS": 0}},
+    "scan_save": {"app": true, "when": "night", "seconds": {"Linux": 480, "macOS": 480}},
     "windows_cases": {"app": true, "seconds": {"Windows": 9}}
   }
 }

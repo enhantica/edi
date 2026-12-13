@@ -1415,7 +1415,7 @@ def test_manual_mapped_wyckoff_omission_and_explicit_value_survive_save_reload(
         'beam_mode': 'constant wavelength',
         'radiation_probe': 'neutron',
         'scattering_type': 'bragg',
-        'peak_profile': 'cwl-tch-pseudo-voigt',
+        'peak_profile': 'cwl_tch_pseudo_voigt',
         'wavelength': 1.237,
         'zero_offset': 0.013,
         'phase_scale': 1.1,
@@ -2034,7 +2034,7 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
         'beam_mode': 'constant wavelength',
         'radiation_probe': 'neutron',
         'scattering_type': 'bragg',
-        'peak_profile': 'cwl-tch-pseudo-voigt',
+        'peak_profile': 'cwl_tch_pseudo_voigt',
         'wavelength': 1.237,
         'zero_offset': 0.013,
         'phase_scale': 1.1,
@@ -2724,7 +2724,7 @@ def test_ordinary_measurement_picker_keeps_its_original_experiment_intent(
         actor.command('click', name='assistant.toggle')
     actor.until(lambda _: not _original_toolbar_pane_state(actor)['visible'])
     qml(actor, 'Session.project.currentExperimentIndex = 0')
-    actor.command('click', name='experiments.load')
+    actor.command('click', name='experiments.datasets.0')
     action = 'experiments.load.dataFile'
     actor.until(lambda row: _unique_input_control(row, action) is not None)
     actor.command('click', name=action)
@@ -2735,7 +2735,12 @@ def test_ordinary_measurement_picker_keeps_its_original_experiment_intent(
     previous_load = (
         qml(actor, 'Session.project.startedDataLoad()') if boundary == 'current_changes' else None
     )
-    answer = actor.command('file_answer', path=str(data), reject=boundary == 'rejected')['reply']
+    answer = actor.command(
+        'file_answer',
+        path=str(data),
+        physical=boundary != 'rejected',
+        reject=boundary == 'rejected',
+    )['reply']
     if boundary != 'removed':
         assert answer['answered'], (
             'The actual ordinary FileDialog consumes its real selection or rejection'
@@ -5338,7 +5343,7 @@ def test_direct_compound_population_stop_retains_prefix_without_default_estimate
         'beam_mode': 'constant wavelength',
         'radiation_probe': 'neutron',
         'scattering_type': 'bragg',
-        'peak_profile': 'cwl-tch-pseudo-voigt',
+        'peak_profile': 'cwl_tch_pseudo_voigt',
         'wavelength': 1.237,
         'zero_offset': 0.013,
         'phase_scale': 1.1,
@@ -6438,7 +6443,7 @@ def test_unsaved_native_setup_autonomous_save_uses_original_suggested_folder(
         'beam_mode': 'constant wavelength',
         'radiation_probe': 'neutron',
         'scattering_type': 'bragg',
-        'peak_profile': 'cwl-tch-pseudo-voigt',
+        'peak_profile': 'cwl_tch_pseudo_voigt',
         'wavelength': 1.237,
         'zero_offset': 0.013,
         'phase_scale': 1.1,

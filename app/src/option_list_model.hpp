@@ -31,7 +31,7 @@ class OptionListModel : public QAbstractListModel {
     // the label shows (empty: none).
     void setOptions(const std::vector<std::string>& tokens, const std::string& default_token = {},
                     const std::vector<std::string>& labels = {}, const std::vector<std::string>& short_forms = {});
-    // The same for a selector of the `.edi` item `uid` (`peak.type`): each option shows its name from crysta's
+    // The same for a selector of the `.edi` item `uid` (`peak_profile.function`): each option shows its name from crysta's
     // dictionary (edi ADR-0051), the token itself where the dictionary has none, and its short form from the label
     // registry (`uid=token`).
     void setItemOptions(const std::string& uid, const std::vector<std::string>& tokens,

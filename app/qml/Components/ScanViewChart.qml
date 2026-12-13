@@ -385,6 +385,8 @@ Item {
             highlight: Preferences.chartHighlightSelected
             faded: Preferences.chartFadedOpacity
             disabledColour: chart.colors.themeForegroundDisabled
+            // A series shows one bank of every run: the highlighted run in that bank's colour (the owner, 2026-12-09).
+            currentColour: chart.project !== null && chart.project.series && chart.project.currentBank >= 0 ? AppColors.block("bank", chart.project.currentBank) : "transparent"
             busy: chart.project !== null && chart.project.fit !== null && chart.project.fit.running
             // The stacked patterns' spacing, the project's step (edi::stacked_spacing_share).
             spacing: ApplicationInfo.stackedSpacingShare(chart.project ? chart.project.stackedSpacing : "wide")
@@ -468,7 +470,8 @@ Item {
                         textColor: hoverTip.dataset >= 0 && layer.coloursRevision >= 0 ? layer.colourOf(hoverTip.dataset) : chart.colors.themeForeground
                         segments: [
                             {
-                                "icon": "ed:experiment"
+                                "icon": "ed:experiment",
+                                "color": AppColors.dataset(hoverTip.dataset, Session.project)
                             },
                             {
                                 "text": hoverTip.dataset >= 0 && chart.scan !== null && chart.scan.rowTextsRevision >= 0 ? chart.scan.rowText(hoverTip.dataset) : ""
@@ -553,11 +556,11 @@ Item {
             readonly property bool current: chart.currentRow === dataset
             readonly property bool marked: !Preferences.chartHighlightSelected && current
             readonly property color stackedColour: Preferences.chartHighlightSelected && !current ? chart.colors.themeForegroundDisabled : colour
-            // The icon takes the text's colour, so a new colour changes no piece of the line.
             textColor: chart.mode === "stacked" ? stackedColour : marked ? EaStyle.Colors.themeAccent : colour
             segments: [
                 {
-                    "icon": "ed:experiment"
+                    "icon": "ed:experiment",
+                    "color": AppColors.dataset(dataset, Session.project)
                 },
                 {
                     "text": rowText,
@@ -613,7 +616,8 @@ Item {
         textColor: EaStyle.Colors.themeAccent
         segments: [
             {
-                "icon": "ed:experiment"
+                "icon": "ed:experiment",
+                "color": AppColors.dataset(dataset, Session.project)
             },
             {
                 "text": dataset >= 0 && chart.scan !== null && chart.scan.rowTextsRevision >= 0 ? chart.scan.rowText(dataset) : "",
@@ -696,7 +700,7 @@ Item {
     }
     readonly property var xFormat: axisFormatOf(axisX, axisX.min, axisX.max, axisX.tickInterval)
     readonly property var yFormat: axisFormatOf(axisY, axisY.min, axisY.max, axisY.tickInterval)
-    // The ends in scientific notation with two significant digits, 1.4e4 (the owner, 2026-10-27).
+    // The ends with two significant digits (the owner, 2026-10-27), in the shorter form: 14000, 1.4×10⁷.
     function intensityText(value: real): string {
         return ApplicationInfo.scanIntensityText(value);
     }
@@ -770,9 +774,9 @@ Item {
             toolTip: qsTr("Y axis: the rows' places")
             readonly property var runEntries: ApplicationInfo.scanRowEntries()
             readonly property bool offersBanks: chart.scan !== null && chart.scan.series && chart.project !== null && chart.project.bankLabels.length > 1
-            readonly property var entries: offersBanks ? runEntries.concat([qsTr("Experiment")]) : runEntries
+            readonly property var entries: offersBanks ? runEntries.concat([qsTr("Bank")]) : runEntries
             model: entries
-            closedTexts: offersBanks ? ApplicationInfo.scanClosedTexts(1).concat([qsTr("y: Experiment")]) : ApplicationInfo.scanClosedTexts(1)
+            closedTexts: offersBanks ? ApplicationInfo.scanClosedTexts(1).concat([qsTr("y: Bank")]) : ApplicationInfo.scanClosedTexts(1)
             shownIndex: offersBanks && chart.scan.rowsByBank ? entries.length - 1 : hasValue && !chart.scan.rowsByIndex ? 0 : runEntries.length - 1
             onActivated: index => {
                 if (offersBanks && index === entries.length - 1) {

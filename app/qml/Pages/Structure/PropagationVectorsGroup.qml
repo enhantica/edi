@@ -89,6 +89,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `propagationVector.remove.${row.index}`
                 fontIcon: "ed:fit-skipped-or-superseded"
+                background: Item {}
                 enabled: group.vectors !== null && group.vectors.count > 1
                 ToolTip.text: qsTr("Remove this vector")
                 onClicked: group.vectors.remove(row.index)

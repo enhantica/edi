@@ -56,9 +56,9 @@ _fitting_mode.type joint
 
 loop_
 _parametric_fit_shared.parameter_unique_name
-d20.peak.broad_gauss_u
-d20.peak.broad_gauss_v
-d20.peak.broad_gauss_w
+d20.instrument_profile.broad_gauss_u
+d20.instrument_profile.broad_gauss_v
+d20.instrument_profile.broad_gauss_w
 ```
 
 With results present, the next fit starts each pattern from its own row of `analysis/results.csv`. A value you edit

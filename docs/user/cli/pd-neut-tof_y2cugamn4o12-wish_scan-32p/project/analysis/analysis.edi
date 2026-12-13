@@ -1,0 +1,42 @@
+_minimizer.max_iterations 20
+
+_fitting_mode.type sequential
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+b_mn3o y2cugamn4o12_137_513.atom_site.Mn3O.adp_iso
+b_ga3o y2cugamn4o12_137_513.atom_site.Ga3O.adp_iso
+b_cu3o y2cugamn4o12_137_513.atom_site.Cu3O.adp_iso
+b_ga2t y2cugamn4o12_137_513.atom_site.Ga2T.adp_iso
+b_mn2t y2cugamn4o12_137_513.atom_site.Mn2T.adp_iso
+b_cu1 y2cugamn4o12_137_513.atom_site.Cu1.adp_iso
+b_cu2 y2cugamn4o12_137_513.atom_site.Cu2.adp_iso
+
+loop_
+_constraint.id
+_constraint.expression
+ga3o "b_ga3o = b_mn3o"
+cu3o "b_cu3o = b_mn3o"
+mn2t "b_mn2t = b_ga2t"
+cu2 "b_cu2 = b_cu1"
+
+_sequential_fit.data_dir data
+_sequential_fit.reverse false
+
+loop_
+_sequential_fit_extract.id
+_sequential_fit_extract.target
+_sequential_fit_extract.pattern
+_sequential_fit_extract.required
+temperature diffrn.ambient_temperature ^TEMP\s+([0-9.]+) false
+
+loop_
+_sequential_fit_experiment.experiment_id
+_sequential_fit_experiment.file_pattern
+wish_5_6 *-5_6raw.xye
+wish_4_7 *-4_7raw.xye
+wish_3_8 *-3_8raw.xye
+wish_2_9 *-2_9raw.xye
+
+_edi.schema_version 3

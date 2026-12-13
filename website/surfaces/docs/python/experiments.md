@@ -17,6 +17,12 @@ for experiment in project.experiments:
 
 Keep experimental settings with the measurement they describe. Structural parameters belong to a structure, while [wavelength and zero shift](../physics/calibration.md) and [profile parameters](../physics/profiles/index.md) belong to the experiment model.
 
+Choose the profile function with `experiment.peak_profile.function`. The peak profile also
+holds the cutoff in widths and any pseudo-Voigt mixing terms. Use
+`experiment.instrument_profile` to set the coefficients for that function, such as
+`broad_gauss_u`. A linked phase's own size and strain terms are in
+`experiment.microstructure[structure_id]`.
+
 ## Read a measured powder pattern
 
 For a loaded powder experiment, its data exposes measured intensities and their uncertainties. After a calculation it also carries the calculated intensities:
@@ -49,6 +55,49 @@ experiment = edi.ExperimentFactory.from_data_path(
 The powder reader accepts plain `x y` or `x y sigma` rows, separated by whitespace or commas. It skips nonnumeric lines, estimates uncertainty when omitted, drops nonpositive intensities, sorts the axis and keeps the first repeated-axis point. Review the resulting data when converting an unfamiliar file.
 
 The factory creates the experiment and reads its data. You still need to choose its instrument/profile settings and link a structure before treating it as a complete model.
+
+A [GSAS data file](../user-guide/data-formats.md#gsas) of one bank loads with `from_data_path`, and one of several banks with `ExperimentFactory.banks_from_data_path`, which returns one experiment per bank.
+
+`from_data_path` also reads a NeXus or HDF5 pattern (`.nxs`, `.nx5`, `.h5`, `.hdf5`), with the wavelength or the bank's d-to-TOF calibration the file gives. For a series (a signal with two dimensions) it reads the first pattern only; to fit a series point by point, open a project whose scan already declares the file, for example one set up in the desktop app, and fit it in a scan mode:
+
+```python
+project = edi.Project.load('series-project')
+project.analysis.fitting_mode = 'sequential'
+project.analysis.fit()
+```
+
+ A time-of-flight file of several banks gives one experiment per bank:
+
+```python
+banks = edi.ExperimentFactory.banks_from_data_path(
+    name='measurement',
+    data_path='measurement.nxs',
+    beam_mode='time-of-flight',
+    radiation_probe='neutron',
+)
+```
+
+Each experiment is named `<name>_bank<k>` (for a group `data_bank<k>`) or `<name>_<group>` after its NXdata group, with its own pattern and calibration.
+
+## Values the data file cannot supply
+
+A measured-data file does not say everything the experiment needs: a plain pattern names no wavelength, and a time-of-flight pattern holds times, not the bank's d-to-TOF conversion. `essential_values()` lists these values, as the app's loading popup asks them:
+
+```python
+for value in experiment.essential_values():
+    print(value['label'], value['value'], value['unit'], 'known' if value['known'] else 'to set')
+```
+
+Each row is a dict with `item`, `label`, `unit`, `value`, `known` (set by you, a file or a project, not the start value of a new experiment), `present` and `optional`. For X-ray powder data the list also has the second wavelength and its ratio, which may stay empty. Set a value through its parameter, for example `experiment.instrument.setup_wavelength.value = 1.494`.
+
+The app's automatic starting steps are available too:
+
+```python
+experiment.excluded_regions.auto_detect()  # the direct beam of CW data, the noisy ends of TOF data
+experiment.background.auto_estimate()
+```
+
+`auto_detect()` replaces the excluded regions with the detected ones and returns them; when it finds none, the regions stay as they are. Single-crystal data have no detected regions.
 
 ## Read an experiment from CIF
 

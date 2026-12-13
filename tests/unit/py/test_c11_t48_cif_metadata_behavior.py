@@ -51,7 +51,7 @@ def test_c11_t48_experiment_cif_factories_parse_reference_values(
         'broad_gauss_v': -0.1168,
         'broad_gauss_w': 0.123,
     }.items():
-        assert float(getattr(experiment.peak, member).value) == pytest.approx(
+        assert float(getattr(experiment.instrument_profile, member).value) == pytest.approx(
             expected, abs=1.0e-12
         ), ('the peak value must come from the frozen diffraction-lib CIF reference', member)
 

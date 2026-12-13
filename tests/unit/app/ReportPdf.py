@@ -25,11 +25,19 @@ def inspect(path):  # noqa: PLR0912, PLR0914, PLR0915 - explicit PDF grammar bou
 
     def stream(number):
         obj = objects[number]
-        match = re.search(rb'stream\r?\n(.*?)\r?\nendstream', obj, re.DOTALL)
+        match = re.search(rb'\bstream\r?\n', obj)
         if not match:
             return b''
-        content = match[1]
-        return zlib.decompress(content) if b'/FlateDecode' in obj[: match.start()] else content
+        header = obj[: match.start()]
+        length = re.search(rb'/Length\s+(\d+)(?:\s+0\s+(R)\b)?', header)
+        if not length:
+            raise ValueError('Every PDF stream must declare its byte length')
+        size = int(objects[int(length[1])].strip() if length[2] else length[1])
+        end = match.end() + size
+        if size < 0 or not re.match(rb'\r?\nendstream\b', obj[end:]):
+            raise ValueError('The declared PDF stream length must end at its delimiter')
+        content = obj[match.end() : end]
+        return zlib.decompress(content) if b'/FlateDecode' in header else content
 
     def glyph_map(font):
         reference = re.search(rb'/ToUnicode\s+(\d+)\s+0\s+R', objects[font])
@@ -244,9 +252,12 @@ def inspect(path):  # noqa: PLR0912, PLR0914, PLR0915 - explicit PDF grammar bou
                         'size': size * math.hypot(transform[0], transform[1]),
                     })
                 operands = []
-        lines = {}
-        for f in fragments:
-            lines.setdefault(round(f['y'], 3), []).append(f)
+        lines = []
+        for fragment in sorted(fragments, key=itemgetter('y')):
+            # Qt can shift a numeric run's baseline slightly between fonts on the same row.
+            if not lines or fragment['y'] - lines[-1][0]['y'] > 1.0:
+                lines.append([])
+            lines[-1].append(fragment)
         line_facts = [
             {
                 'text': ' '.join(
@@ -256,7 +267,7 @@ def inspect(path):  # noqa: PLR0912, PLR0914, PLR0915 - explicit PDF grammar bou
                 'y': line[0]['y'],
                 'size': line[0]['size'],
             }
-            for line in lines.values()
+            for line in lines
         ]
         pages.append({
             'image_draws': image_draws,

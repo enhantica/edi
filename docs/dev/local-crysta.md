@@ -18,6 +18,9 @@ Here `../crysta` is a crysta checkout next to edi. When a change spans both, che
   a missing or stale lock rather than falling back to a test environment.
 - The app is built into `build/app` against that install. The next plain `pixi run -e app app` goes back
   to the pinned SDK and configures `build/app` afresh.
+- The examples are this checkout's own, written into `build/collection`, and not the published ones
+  ([ADR-0068](adrs/0068-online-sources-and-collection-index.md)). To see a published edi-data branch instead, set
+  `EDI_LOCAL_COLLECTION_REF`, for example to `main`.
 - Arguments after the checkout go to the app, for example `--demo <dir>`.
 - The first run installs both pixi environments and takes several minutes; later runs rebuild only what
   changed. Set `CMAKE_BUILD_PARALLEL_LEVEL` to limit the crysta build's parallel jobs.

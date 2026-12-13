@@ -12,6 +12,11 @@ import json
 import os
 from pathlib import Path
 
+from tests.fixtures.project_categories.profile_spelling import (
+    historical_profile_candidates,
+    profile_schema_five,
+)
+
 
 def units(data):
     lines = data.splitlines(keepends=True)
@@ -188,7 +193,7 @@ def candidates(data, template=None, *, preferred=None):
             )
 
 
-def prior_digest(data, expected, *, template=None, name=None):
+def prior_digest(data, expected, *, template=None, name=None, historical_profile=False):
     if name is not None and name.endswith('.edi'):
         data = native_edi_bytes(data)
     digest = hashlib.sha256(data).hexdigest()
@@ -196,14 +201,24 @@ def prior_digest(data, expected, *, template=None, name=None):
         return digest
     if name is not None and not name.endswith('.edi'):
         return digest
-    projected = historical_text_units(data, expected)
-    for before in candidates(projected, template, preferred=pin_layouts().get(expected)):
-        if hashlib.sha256(before).hexdigest() == expected:
+    if historical_profile:
+        views = historical_profile_candidates(data)
+    else:
+        views = (profile_schema_five(data),)
+    for view in views:
+        if hashlib.sha256(view).hexdigest() == expected:
             return expected
+        projected = historical_text_units(view, expected)
+        for before in candidates(projected, template, preferred=pin_layouts().get(expected)):
+            if hashlib.sha256(before).hexdigest() == expected:
+                return expected
     return digest  # Preserve the caller's original failure and diagnostics.
 
 
-def prior_bytes(data, expected, *, name):
+def prior_bytes(data, expected, *, name, historical_profile=False):
     """Recover exact reference bytes only across declared category layout changes."""
     digest = hashlib.sha256(expected).hexdigest()
-    return expected if prior_digest(data, digest, template=expected, name=name) == digest else data
+    projected = prior_digest(
+        data, digest, template=expected, name=name, historical_profile=historical_profile
+    )
+    return expected if projected == digest else data

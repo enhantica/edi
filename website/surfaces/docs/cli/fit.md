@@ -50,7 +50,7 @@ For an archive:
     python -m edi fit project.zip --output fitted-project
     ```
 
-Without an output folder, `fit` leaves the input archive unchanged and warns that the results are not written back. See [files and output](files.md).
+Without an output folder, `fit` leaves an input `.zip` unchanged and warns that the results are not written back. For a NeXus `.h5` project the standalone `edi fit` does the same, while `python -m edi fit` saves a successful fit back into the `.h5`; give `--output DIR` or `--dry` to keep it as it was. See [files and output](files.md).
 
 ## Inspect more detail
 

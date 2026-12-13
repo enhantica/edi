@@ -100,6 +100,22 @@ Node {
         objectName: "structure.view.triad.heads"
     }
 
+    // One cylinder mesh for the bonds, the cell edges and the axes' shafts, so all three draw through the same
+    // geometry: on some Windows Direct3D 11 drivers the bonds and edges, with a mesh of their own, were refused
+    // ("Failed to create input layout") while the shafts drew.
+    CylinderGeometry {
+        id: cylinderMesh
+
+        objectName: "structure.view.cylinderMesh"
+        // Built on the spot in the browser: the single-thread build has no thread to build it on, and an
+        // asynchronous mesh there never arrives. The desktop keeps the default.
+        asynchronous: Qt.platform.os !== "wasm"
+        radius: 1
+        length: 1
+        rings: 1
+        segments: scene.controller ? scene.controller.cylinderSegments : 16
+    }
+
     PrincipledMaterial {
         id: solid
 
@@ -133,15 +149,7 @@ Node {
         objectName: "structure.view.cylindersModel"
         visible: cylindersTable.count > 0
         instancing: cylindersTable
-        geometry: CylinderGeometry {
-            // Built on the spot in the browser: the single-thread build has no thread to build it on, and an
-            // asynchronous mesh there never arrives. The desktop keeps the default.
-            asynchronous: Qt.platform.os !== "wasm"
-            radius: 1
-            length: 1
-            rings: 1
-            segments: scene.controller.cylinderSegments
-        }
+        geometry: cylinderMesh
         materials: [solid]
     }
     // The coordination polyhedra, see-through at the chosen opacity, both sides of each face drawn.
@@ -189,15 +197,7 @@ Node {
         objectName: "structure.view.triad.shaftsModel"
         visible: shaftsTable.count > 0
         instancing: shaftsTable
-        geometry: CylinderGeometry {
-            // Built on the spot in the browser: the single-thread build has no thread to build it on, and an
-            // asynchronous mesh there never arrives. The desktop keeps the default.
-            asynchronous: Qt.platform.os !== "wasm"
-            radius: 1
-            length: 1
-            rings: 1
-            segments: 16
-        }
+        geometry: cylinderMesh
         materials: [solid]
     }
     Model {

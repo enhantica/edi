@@ -136,6 +136,7 @@ AppDialog {
                     // 2026-11-29: the small square button).
                     height: table.tableRowHeight
                     fontIcon: "ed:fit-skipped-or-superseded"
+                    background: Item {}
                     ToolTip.text: qsTr("Dismiss this message")
                     onClicked: ApplicationInfo.finishUiEvent(9, undefined)
                 }
@@ -155,14 +156,15 @@ AppDialog {
                 EaElements.Label {
                     anchors.verticalCenter: parent.verticalCenter
                     font.family: EaStyle.Fonts.iconsFamily
-                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-                    color: EaStyle.Colors.themeForegroundDisabled
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                    color: EaStyle.Colors.textSecondary
                     text: "inbox"
                 }
                 EaElements.Label {
                     objectName: "warnings.empty"
                     anchors.verticalCenter: parent.verticalCenter
-                    color: EaStyle.Colors.themeForegroundDisabled
+                    color: EaStyle.Colors.textSecondary
+                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                     text: qsTr("No messages")
                 }
             }

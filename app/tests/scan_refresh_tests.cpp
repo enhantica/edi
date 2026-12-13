@@ -1,16 +1,119 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "crysta/analysis.hpp"
+
+// Qt defines slots as a macro.
 #include <QCoreApplication>
+#include <QTemporaryDir>
 #include <QtTest/QtTest>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "edi/linked_data.hpp"
 #include "edi/io.hpp"
+#include "edi/online_link.hpp"
+#include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 #include "scan_session.hpp"
 #include "scan_view_model.hpp"
 
 class ScanRefreshTests : public QObject {
     Q_OBJECT
-private slots:
+   private slots:
+    void fitReadyReportsUnreachableFileAsARefusal() {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        auto project =
+            edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential",
+                              edi::ProjectLoadMode::Construction);
+        edi::online::DataLink link;
+        link.digest = std::string(64, '0');
+        int requests = 0;
+        project.linked_scan_demand = std::make_shared<edi::ScanDemand>(
+            link,
+            std::vector<edi::online::ListedFile>{
+                {"unreachable-test.xy", std::string(64, '1'), 10}},
+            [&](const edi::online::ListedFile&) {
+                ++requests;
+                return edi::online::MemberReply{false, {}, {}, true};
+            },
+            folder.path().toStdString());
+
+        const auto source = edi::demand_scan_points(project);
+        QVERIFY(source);
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            try {
+                source->ready("unreachable-test.xy");
+                QFAIL("An unreachable scan member should give the fit a refusal");
+            } catch (const std::invalid_argument& error) {
+                QVERIFY(QString::fromUtf8(error.what())
+                            .contains(QStringLiteral("unreachable-test.xy")));
+            }
+        }
+        QCOMPARE(requests, 2);
+        QCOMPARE(project.linked_scan_demand->local_count(), std::size_t(0));
+    }
+
+    // A request its fetcher gave up on (a Stop, a close or a time limit) still holds its slot and its member until its
+    // reply comes: no second request for that member and no third download start meanwhile.
+    void givenUpRequestHoldsItsSlotUntilItsReplyComes() {
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        edi::online::DataLink link;
+        link.digest = std::string(64, '0');
+        std::function<void()> settle;
+        std::atomic<int> requests{0};
+        const auto demand = std::make_shared<edi::ScanDemand>(
+            link,
+            std::vector<edi::online::ListedFile>{{"a.xy", std::string(64, '1'), 10}, {"b.xy", std::string(64, '2'), 10}},
+            [&](const edi::online::ListedFile&) {
+                ++requests;
+                if (!settle) settle = edi::defer_scan_request();
+                return edi::online::MemberReply{false, {}, "no answer in time", true};
+            },
+            folder.path().toStdString());
+        try {
+            demand->ensure("a.xy");
+            QFAIL("a request given up on gives the reader no file");
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the refusal is what is asked for
+        }
+        QVERIFY(settle);
+        QCOMPARE(requests.load(), 1);
+        // While the reply is still out, a reader of either file in that slot waits instead of asking again.
+        for (const char* name : {"a.xy", "b.xy"}) {
+            const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+            const edi::ScanWaitCancel cancel([until] { return std::chrono::steady_clock::now() > until; });
+            QVERIFY_THROWS_EXCEPTION(edi::ScanClosed, demand->ensure(name));
+        }
+        QCOMPARE(requests.load(), 1);
+        // The other slot is free all along.
+        try {
+            demand->ensure("b.xy", edi::ScanDemand::Slot::ahead);
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): it asks, and is refused
+        }
+        QCOMPARE(requests.load(), 2);
+        // Its reply come, the slot asks again.
+        settle();
+        try {
+            demand->ensure("a.xy");
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): it asks, and is refused
+        }
+        QCOMPARE(requests.load(), 3);
+    }
+
     void resultsRefreshKeepsMeasuredPatterns() {
-        auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential",
-                                         edi::ProjectLoadMode::Construction);
+        auto project =
+            edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential",
+                              edi::ProjectLoadMode::Construction);
         edi_app::ScanSession session(nullptr);
         QVERIFY2(session.load(project).isEmpty(), "the scan fixture must load");
         edi_app::ScanViewModel model(nullptr);
@@ -37,6 +140,65 @@ private slots:
         QCOMPARE(changed.size(), 1);
         QVERIFY(!model.patterns()[0].excluded_shown.empty());
         QCOMPARE(model.loaded(), 2);
+    }
+
+    // A joint scan linked from a collection and read on demand: no file is here when the fit
+    // starts, each point's files arrive as the fit asks for them, and the rows it writes name the
+    // files where it read them, which the results reader accepts.
+    void jointLinkedScanFitsWhileItsFilesArrive() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::filesystem::path base = root.path().toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR
+                              "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project",
+                              base / "project", std::filesystem::copy_options::recursive);
+        std::filesystem::rename(base / "project" / "data", base / "source");
+        qputenv("EDI_CACHE_DIR", QByteArray::fromStdString((base / "cache").string()));
+
+        std::vector<edi::online::ListedFile> listing;
+        std::uint64_t bytes = 0;
+        for (const auto& entry : std::filesystem::directory_iterator(base / "source")) {
+            const auto size = std::filesystem::file_size(entry.path());
+            listing.push_back({entry.path().filename().string(),
+                               edi::online::file_sha256(entry.path().string()),
+                               static_cast<long long>(size)});
+            bytes += size;
+        }
+        std::sort(listing.begin(), listing.end(),
+                  [](const auto& a, const auto& b) { return a.name < b.name; });
+        auto project =
+            edi::load_project((base / "project").string(), edi::ProjectLoadMode::Construction);
+        auto& linked = *project.experiments.front();
+        linked.collection_id = "test-scan-files";
+        linked.data_digest = edi::online::file_list_digest(listing);
+        linked.data_bytes = bytes;
+        linked.data_file_count = listing.size();
+        project.minimizer_max_iterations = 2;
+
+        std::atomic<int> fetched{0};
+        const auto fetch = [&](const edi::online::ListedFile& member) {
+            std::ifstream input(base / "source" / member.name, std::ios::binary);
+            std::string content((std::istreambuf_iterator<char>(input)),
+                                std::istreambuf_iterator<char>());
+            ++fetched;
+            return edi::online::MemberReply{true, std::move(content), {}, false};
+        };
+        edi::online::CollectionReader reader;
+        reader.members = [&](const std::string&) { return listing; };
+        reader.member = [&](const std::string&, const edi::online::ListedFile& member) { return fetch(member); };
+        edi::set_linked_scans_on_demand(true);
+        const edi::online::PreparedData prepared = edi::online::prepare_linked_data(project, reader, {});
+        edi::set_linked_scans_on_demand(false);
+        QVERIFY(project.linked_scan_demand);
+        // Only the template's file may be here before the fit.
+        QVERIFY(project.linked_scan_demand->local_count() <= 1);
+
+        project.fit_sequential();
+        QCOMPARE(fetched.load(), static_cast<int>(listing.size()));
+        const edi::ScanResultIndex index =
+            edi::index_scan_results(project, edi::scan_datasets(project));
+        QVERIFY2(index.error.empty(), index.error.c_str());
+        QCOMPARE(index.fitted, std::size_t(6));
     }
 };
 

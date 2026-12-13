@@ -1,0 +1,72 @@
+  
+ =>         **********************************************************
+ =>         ** PROGRAM FullProf.2k (Version 8.50 - Jun2026-ILL JRC) **
+ =>         **********************************************************
+ =>                        M U L T I -- P A T T E R N
+ =>             Rietveld, Profile Matching & Integrated Intensity
+ =>                  Refinement of X-ray and/or Neutron Data
+ =>                      (Multi_Pattern: Linux-version)
+  
+  
+ => START Date:06/12/2026  Time => 19:19:15.935
+ => Reading control file *.PCR ... HoBaCuO-HT_y0modes
+ => Reading intensity file of pattern  1  ../Data-D1B/hog_62.dat
+ => Generating reflections for pattern:       1
+ =>                       Phase number:       1
+ => Reading reflections for pattern:       1
+ =>                    Phase number:       2
+ => end of preliminary calculations !
+  
+    ===================>>> CYCLE:       1
+  
+ => Control file *.pcr: HoBaCuO-HT_y0modes
+ => Pattern:   1  ../Data-D1B/hog_62
+ => Ordering reflections contributing to each point for pattern:       1
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ =>  Solving L.S. equations...
+ => Writing results for cycle       1
+ => R-Factors:   1.18      1.69     Chi2:  3.86     DW-Stat.:  1.4127   Patt#:  1
+ => Expected :           0.860                                1.9783
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  8.58     Rwp:  6.96     Rexp:    3.54                        Chi2:  3.86
+    => Global user-weigthed Chi2 (Bragg contrib.):   3.859
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.401
+    =>    RF-factor     :   3.691
+    =>      Nuclear  R-factor:   3.323
+    =>      Magnetic R-factor:   8303.
+    => Pure Magnetic R-factor:   8303.
+    => Phase:       2
+    =>    Bragg R-factor:   6.156
+    =>    RF-factor     :   3.012
+  
+ => Convergence reached at this CYCLE !!!!: CYCLE No.       1
+ => R-Factors:   1.18      1.69     Chi2:  3.86     DW-Stat.:  1.4127   Patt#:  1
+ => Expected :           0.860                                1.9783
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  8.58     Rwp:  6.96     Rexp:    3.54                        Chi2:  3.86
+    => Global user-weigthed Chi2 (Bragg contrib.):   3.859
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   3.401
+    =>    RF-factor     :   3.691
+    =>      Nuclear  R-factor:   3.323
+    =>      Magnetic R-factor:   8303.
+    => Pure Magnetic R-factor:   8303.
+    => Phase:       2
+    =>    Bragg R-factor:   6.156
+    =>    RF-factor     :   3.012
+ => Normal end, final calculations and writing...
+forrtl: severe (174): SIGSEGV, segmentation fault occurred
+Image              PC                Routine            Line        Source             
+libc.so.6          00007F7E680EF4B0  Unknown               Unknown  Unknown
+fp2k               000000000062F943  Unknown               Unknown  Unknown
+fp2k               0000000000656B5D  Unknown               Unknown  Unknown
+fp2k               0000000000686B0B  Unknown               Unknown  Unknown
+fp2k               00000000006912BC  Unknown               Unknown  Unknown
+fp2k               0000000000405B3D  Unknown               Unknown  Unknown
+libc.so.6          00007F7E680D6D90  Unknown               Unknown  Unknown
+libc.so.6          00007F7E680D6E40  __libc_start_main     Unknown  Unknown
+fp2k               0000000000405A55  Unknown               Unknown  Unknown

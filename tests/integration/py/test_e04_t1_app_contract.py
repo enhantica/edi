@@ -19,10 +19,16 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e04_t1.project_actor import is_verification
+from tests.fixtures import experiment_blocks
+from tests.fixtures.e04_t1.project_actor import ORACLE, REGISTRY, is_verification
+from tests.fixtures.e04_t1.wish_start_inputs import previous_wish_start
 from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
-from tests.fixtures.metadata_transition import d20_background
-from tests.fixtures.metadata_transition.source_bytes import read_previous
+from tests.fixtures.metadata_transition import d20_background, example_starts, schema_six_inputs
+from tests.fixtures.metadata_transition.source_bytes import (
+    previous_example_description,
+    read_previous,
+)
+from tests.fixtures.online_links.hdf5 import archive_members
 from tests.fixtures.stop_defaults import example_inputs
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 
@@ -1141,17 +1147,28 @@ def test_adr_records_the_decision_and_comparison_plan():
 
 
 def oracle_input_bytes(path):
-    # The two magnetic additions were first captured at their contemporary input
-    # epoch. Earlier witnesses keep the exact archived metadata/stop-rule bridge.
-    relative = path.relative_to(ROOT).parts
+    # The magnetic additions and the WISH retake bind their current input epochs.
+    # Earlier witnesses keep the exact archived metadata and stop-rule bridge.
+    name = path.relative_to(ROOT)
+    if name.as_posix() in example_starts.rows():
+        return experiment_blocks.read_source(path)
+    relative = name.parts
+    if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
+        'pd-neut-tof_ferrite-austenite-beer',
+        'pd-neut-tof_ho2bacuo5-wish',
+    }:
+        data = previous_wish_start(name, experiment_blocks.read_source(path))
+        if name.as_posix() in schema_six_inputs.rows():
+            data = schema_six_inputs.previous_bytes(name, data, require_current=True)
+        return previous_example_description(data)
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
         'pd-neut-cwl_cosio-d20_2k',
         'pd-neut-cwl_cosio-d20_scan-213f',
         'sc-neut-cwl_tb2ti2o7-heidi_simulation',
         'sc-neut-cwl_cosio-heidi',
     }:
-        name = path.relative_to(ROOT)
-        pattern = d20_background.previous_bytes(name, path.read_bytes())
+        schema_before = schema_six_inputs.previous_profile_bytes(name, path.read_bytes())
+        pattern = d20_background.previous_bytes(name, schema_before)
         return example_inputs.previous_bytes(name, pattern)
     return read_previous(path)
 
@@ -1161,8 +1178,7 @@ def test_frozen_oracle_inputs_are_the_committed_fixture_bytes():
     # the original numerical/display expectations retained by adapt_oracles.py.
     # Before: fixed zero-radius/mosaicity Becker-Coppens (deb6c159). After:
     # explicit none (f46766cc); adapt_single_crystal_inputs.py retains all reflection bytes.
-    text = (ROOT / 'tests/fixtures/e04_t1/oracle.js').read_text()
-    oracle = json.loads(text.split('var frozen = ', 1)[1].removesuffix(';\n'))
+    oracle = ORACLE
     assert oracle['corpus'], 'I7: the independent frozen category corpus cannot be empty'
     for case in oracle['corpus']:
         file = ROOT / case['project'] / 'experiments' / (case['experiment'] + '.edi')
@@ -1211,9 +1227,11 @@ def assert_series_oracle_sources(project):
         'Each declared public series retains its independently authored point population'
     )
     for relative, digest in series['files'].items():
-        assert (
-            hashlib.sha256((ROOT / project['path'] / relative).read_bytes()).hexdigest() == digest
-        ), 'Each series bank and point is bound to its independent measured input bytes'
+        name = Path(project['path']) / relative
+        source = schema_six_inputs.previous_bytes(name, (ROOT / name).read_bytes())
+        assert hashlib.sha256(source).hexdigest() == digest, (
+            'Each series bank and point is bound to its independent measured input bytes'
+        )
 
 
 def assert_nio_catalogue_input(nio, case):
@@ -1230,9 +1248,68 @@ def assert_nio_catalogue_input(nio, case):
     assert {ROOT / path for path in nio['sources']} == inputs and all(
         path.is_file() for path in inputs
     ), 'The App uses all four committed NiO starting files'
-    assert hashlib.sha256((directory / 'experiments/d20.edi').read_bytes()).hexdigest() == (
+    experiment = directory / 'experiments/d20.edi'
+    preimage = schema_six_inputs.previous_profile_bytes(
+        experiment.relative_to(ROOT), experiment.read_bytes()
+    )
+    assert hashlib.sha256(preimage).hexdigest() == (
         '3af147f8abc444a3ba6cd79b6c86553adb48c7df784dd3bddd1c27b2712f23b2'
     ), 'The simulated observations match the independent case provenance'
+
+
+def registry_order_with_additions(oracle):
+    from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
+        CEB6,
+        HO_NI,
+        LAMN_3T2,
+        LBCO_WEB,
+        LE_BAIL_APP,
+        NIO_TYPE_IV,
+        PAWLEY_APP,
+        SYNTHETIC_WISH_SERIES,
+        WISH_SERIES,
+    )
+
+    expected_ids = [
+        project['id']
+        for project in oracle['projects']
+        if project['id'] not in {LE_BAIL_APP, PAWLEY_APP}
+    ]
+    for predecessor, addition in [
+        ('pd-neut-cwl_cosio-d20_2k', NIO_TYPE_IV),
+        (NIO_TYPE_IV, CEB6),
+        (CEB6, HO_NI),
+        (HO_NI, LAMN_3T2),
+        ('pd-neut-tof_ncaf-wish-5bank_start-5', 'pd-neut-tof_lamn-pol-str'),
+        ('pd-neut-cwl_lbco-hrpt', LBCO_WEB),
+        (LBCO_WEB, 'pd-neut-cwl_lbco-hrpt_nexus'),
+        ('pd-neut-cwl_lbco-hrpt_nexus', 'pd-neut-cwl_lbco-hrpt_h5'),
+        ('pd-neut-cwl_lbco-hrpt_h5', LE_BAIL_APP),
+        ('pd-xray-cwl_pbso4-lab', PAWLEY_APP),
+        (SYNTHETIC_WISH_SERIES, WISH_SERIES),
+    ]:
+        expected_ids.insert(expected_ids.index(predecessor) + 1, addition)
+    return expected_ids
+
+
+def assert_cli_project_inventory(ids):
+    cli = ROOT / 'docs/user/cli'
+    folders = {p.parent.name for p in cli.glob('*/project') if p.is_dir()}
+    archives = {p.parent.name for p in cli.glob('*/project.h5') if p.is_file()}
+    assert set(ids) == folders | archives and folders.isdisjoint(archives), (
+        'I19: every registered case has exactly one committed project, folder or NeXus archive'
+    )
+    hrpt = cli / 'pd-neut-cwl_lbco-hrpt'
+    hrpt_archive = cli / 'pd-neut-cwl_lbco-hrpt_h5'
+    assert archive_members(hrpt_archive / 'project.h5') == sorted(
+        path.relative_to(hrpt / 'project').as_posix()
+        for path in (hrpt / 'project').rglob('*')
+        if path.is_file()
+    ), 'The NeXus case contains the full HRPT project inventory'
+    assert (
+        json.loads((hrpt_archive / 'expected.json').read_text())['quantities']
+        == json.loads((hrpt / 'expected.json').read_text())['quantities']
+    ), 'The HRPT archive parity regression retains the folder references and regression pins'
 
 
 def test_existing_projects_oracle_covers_the_registry_without_filters():
@@ -1240,20 +1317,24 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     # all project-block values, other files and the complete registry stay pinned.
     # The Pr2NiO4 deb6c159 -> f46766cc zero-effect extinction normalization is
     # separately bounded by adapt_single_crystal_inputs.py; all other input pins remain.
-    text = (ROOT / 'tests/fixtures/e04_t1/oracle.js').read_text()
-    oracle = json.loads(text.split('var frozen = ', 1)[1].removesuffix(';\n'))
-    registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())
+    oracle = ORACLE
+    registry = REGISTRY
     ids = [p['id'] for p in registry['projects']]
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
+        APP_ONLY_IDS,
+        LAMN_3T2,
+        NEW_PROJECTS,
         NIO_TYPE_IV,
         public_case_ids,
     )
 
     expected_app_ids = public_case_ids()
-    historic_app_ids = [case for case in expected_app_ids if case != NIO_TYPE_IV]
-    app_only_ids = ['pd-neut-tof_ncaf-wish-5bank_synthetic-100p']
+    historic_app_ids = [
+        case for case in expected_app_ids if case not in {NIO_TYPE_IV, LAMN_3T2, *NEW_PROJECTS}
+    ]
+    app_only_ids = list(APP_ONLY_IDS)
     assert oracle['app_only_ids'] == app_only_ids, (
-        'The declared synthetic series is the sole app-only example beside the shared catalogue'
+        'The oracle retains the declared app-only cases beside the shared catalogue'
     )
     assert [row['id'] for row in registry['projects'] if row.get('app-only')] == app_only_ids, (
         'The registry must refuse every app-only entry outside the declared list'
@@ -1274,12 +1355,10 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     ] == expected_app_ids, (
         'App membership must agree with the independent catalogue; fixtures remain registered'
     )
-    assert [p['id'] for p in oracle['projects']] == [
-        case for case in ids if case != NIO_TYPE_IV
-    ], 'I19: the historical fixture follows registry order without executing/offline filters'
-    assert set(ids) == {p.parent.name for p in (ROOT / 'docs/user/cli').glob('*/project')}, (
-        'I19: every committed project directory is registered and exercised'
+    assert ids == registry_order_with_additions(oracle), (
+        'I19: the registry retains the frozen corpus and the declared additions in order'
     )
+    assert_cli_project_inventory(ids)
     display = json.loads(
         (ROOT / 'tests/fixtures/e04_t1/display_oracle.js')
         .read_text()
@@ -1289,6 +1368,13 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     for project in oracle['projects']:
         cases = [case for case in display['cases'] if case['path'] == project['path']]
         corpus = [row for row in oracle['corpus'] if row['project'] == project['path']]
+        if project['id'] == 'pd-neut-tof_ho2bacuo5-wish':
+            assert [row['experiment'] for row in corpus] == [
+                'wish_2_9',
+                'wish_3_8',
+                'wish_4_7',
+                'wish_5_6',
+            ], 'The FullProf WISH fixture has a unique oracle for each of its four bank pairs'
         data_group = (
             'extinction' if all(row.get('singleCrystal', False) for row in corpus) else 'data'
         )
@@ -1310,8 +1396,12 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
         if project.get('series'):
             assert_series_oracle_sources(project)
         for dataset in project.get('datasets', []):
-            directory = project['analysis']['_sequential_fit.data_dir']
-            source = ROOT / project['path'] / directory / dataset['file']
+            folder = ROOT / project['path']
+            if project['id'] == 'pd-xray-cwl_latp-bm01_scan':
+                folder = folder.parent / 'scan'
+            else:
+                folder /= project['analysis']['_sequential_fit.data_dir']
+            source = folder / dataset['file']
             assert hashlib.sha256(source.read_bytes()).hexdigest() == dataset['sha256'], (
                 'Dataset catalogue and ranges retain independent measured ASCII provenance'
             )

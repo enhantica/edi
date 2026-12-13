@@ -900,7 +900,9 @@ def require_datablock_regression_pins(tmp_path: Path) -> None:
             expected_sha256 = carried_file_hash(
                 historical, relative_path, 'corpus:si-sepd-s2/project'
             )
-        actual_sha256 = prior_digest(data, expected_sha256, name=relative_path)
+        actual_sha256 = prior_digest(
+            data, expected_sha256, name=relative_path, historical_profile=True
+        )
         assert actual_sha256 == expected_sha256, (
             f"{relative_path} must remain byte-identical to the packet's labelled pre-fix "
             'regression pin apart from the separately checked  minimizer, '

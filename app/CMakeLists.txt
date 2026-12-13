@@ -125,6 +125,7 @@ qt_add_qml_module(edi_app_module
         src/assistant_step_folds.hpp
         src/assistant_values.hpp
         src/data_load_values.hpp
+        src/instrument_load_values.hpp
         src/magnetic_values.hpp
         src/assistant_panel_presentation.hpp
         src/assistant_data.hpp
@@ -135,8 +136,11 @@ qt_add_qml_module(edi_app_module
         src/engine_setup.hpp src/engine_setup.cpp
         src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp
         src/run_log.hpp src/run_log.cpp
+        src/graphics_adapter.hpp src/graphics_adapter.cpp
         src/stall_probe.hpp src/stall_probe.cpp
         src/ui_probe.hpp src/ui_probe.cpp
+        src/series_view_observer.hpp src/series_view_observer.cpp
+        src/tab_content_observer.hpp src/tab_content_observer.cpp
         src/item_locator.hpp src/item_locator.cpp
         src/view_rows.hpp src/view_rows.cpp
         src/popup_retirement.hpp src/popup_retirement.cpp
@@ -172,15 +176,18 @@ qt_add_qml_module(edi_app_module
         src/measured_layer.hpp src/measured_layer.cpp
         src/evolution_view_model.hpp src/evolution_view_model.cpp
         src/scan_view_model.hpp src/scan_view_model.cpp
+        src/scan_downloader.hpp src/scan_downloader.cpp
         src/scan_draw_rows.hpp
         src/scan_layer.hpp src/scan_layer.cpp
         src/range_animation.hpp src/range_animation.cpp
         src/scan_lines.hpp src/scan_lines.cpp
         src/rendering_info.hpp src/rendering_info.cpp
+        src/data_cache.hpp src/data_cache.cpp
         src/correlation_view_model.hpp src/correlation_view_model.cpp
         src/scan_session.hpp src/scan_session.cpp
         src/experiment_view_model.hpp src/experiment_view_model.cpp
         src/analysis_view_model.hpp src/analysis_view_model.cpp
+        src/time_left.hpp
         src/fit_view_model.hpp src/fit_view_model.cpp
         src/parameter_table_model.hpp src/parameter_table_model.cpp
         src/report_view_model.hpp src/report_view_model.cpp
@@ -191,12 +198,18 @@ qt_add_qml_module(edi_app_module
         src/load_attempt.hpp src/load_attempt.cpp
         src/online_sources.hpp src/online_sources.cpp
         src/collection_origin.hpp
+        src/data_file_types.hpp
+        src/file_places.hpp src/file_places.cpp
+        src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
         src/online_values.hpp
         src/online_fetch.hpp src/online_fetch.cpp
+        src/range_fetch.hpp src/range_fetch.cpp
+        src/web_fetch.hpp src/web_fetch.cpp
         src/collection_examples.hpp src/collection_examples.cpp
         src/web_files.hpp src/web_files.cpp
         src/web_storage.hpp src/web_storage.cpp
+        src/web_data_cache.hpp src/web_data_cache.cpp
     QML_FILES
         qml/Main.qml
         feedback/Payload.js
@@ -210,9 +223,13 @@ qt_add_qml_module(edi_app_module
         qml/Components/AppPreferencesDialog.qml
         qml/Components/LoadMenuHeader.qml
         qml/Components/LoadMenuItem.qml
+        qml/Components/TableFileSelector.qml
         qml/Components/OnlineLoadDialog.qml
+        qml/Components/OnlineDelivery.qml
+        qml/Components/WebAddressDialog.qml
         ${EDI_APP_ASSISTANT_QML}
         qml/Components/BlockSelector.qml
+        qml/Components/ChoiceNote.qml
         qml/Components/ChoiceRadioButton.qml
         qml/Components/CategoryGroup.qml
         qml/Components/SideBarGroup.qml
@@ -223,6 +240,11 @@ qt_add_qml_module(edi_app_module
         qml/Components/DiagnosticsDialog.qml
         qml/Components/InfoDialog.qml
         qml/Components/TagChip.qml
+        qml/Components/TypeTagsCell.qml
+        qml/Components/ChipMenuCell.qml
+        qml/Components/LoadCellButton.qml
+        qml/Components/EnableToggle.qml
+        qml/Components/RowButtonCell.qml
         qml/Components/TagRowsWidth.qml
         qml/Components/DataLoadOptionsDialog.qml
         qml/Components/FeedbackDialog.qml
@@ -252,8 +274,11 @@ qt_add_qml_module(edi_app_module
         qml/Components/MeasCalcChart.qml
         qml/Components/NumberLabel.qml
         qml/Components/DerivedCell.qml
+        qml/Components/ModeAmplitudeCell.qml
+        qml/Components/ModeTable.qml
         qml/Components/ParameterCell.qml
         qml/Components/ParameterField.qml
+        qml/Components/ValueBadge.qml
         qml/Components/ParameterGrid.qml
         qml/Components/PaletteStrip.qml
         qml/Components/KVectorPopup.qml
@@ -341,18 +366,27 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Experiment/ExcludedRegionsGroup.qml
         qml/Pages/Experiment/KSearchGroup.qml
         qml/Pages/Structure/MagneticAnalysisGroup.qml
+        qml/Pages/Structure/MagneticParentDialog.qml
         qml/Pages/Experiment/ExperimentPage.qml
         qml/Pages/Experiment/ExperimentTypeGroup.qml
+        qml/Pages/Experiment/BanksGroup.qml
+        qml/Pages/Experiment/DatasetsGroup.qml
+        qml/Pages/Experiment/InstrumentBanksDialog.qml
+        qml/Pages/Experiment/InstrumentFileCell.qml
         qml/Pages/Experiment/ExperimentsGroup.qml
+        qml/Pages/Experiment/ExperimentTypeDialog.qml
         qml/Pages/Experiment/InstrumentGroup.qml
         qml/Pages/Experiment/LinkedStructureGroup.qml
         qml/Pages/Experiment/PhaseRatiosGroup.qml
+        qml/Pages/Experiment/MagneticReflectionsGroup.qml
         qml/Pages/Experiment/DataStatusRows.qml
         qml/Pages/Experiment/MeasuredRangeGroup.qml
         qml/Pages/Experiment/PeakExtrasGroup.qml
         qml/Pages/Experiment/BackgroundExtrasGroup.qml
         qml/Pages/Experiment/PeakGroup.qml
+        qml/Pages/Experiment/MicrostructureTable.qml
         qml/Pages/Experiment/PreferredOrientationGroup.qml
+        qml/Pages/Experiment/ReflectionColumnsGroup.qml
         qml/Pages/Experiment/ReflectionsGroup.qml
         qml/Pages/Experiment/ScatteringSourceGroup.qml
         qml/Pages/Home/AboutDialog.qml
@@ -387,15 +421,19 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/ParentSpaceGroupGroup.qml
         qml/Pages/Structure/PolyhedraGroup.qml
         qml/Pages/Structure/PropagationVectorsGroup.qml
+        qml/Pages/Structure/DistortionModesGroup.qml
+        qml/Pages/Structure/RotationalModesGroup.qml
         qml/Pages/Structure/SymmetryModesGroup.qml
         qml/Pages/Structure/AtomSitesGroup.qml
         qml/Pages/Structure/CellGroup.qml
         qml/Pages/Structure/GeomGroup.qml
+        qml/Pages/Structure/BondRulesGroup.qml
         qml/Pages/Structure/BondsGroup.qml
         qml/Pages/Structure/ScatteringLengthsGroup.qml
         qml/Pages/Structure/SpaceGroupGroup.qml
         qml/Pages/Structure/StructurePage.qml
         qml/Pages/Structure/StructuresGroup.qml
+        qml/Pages/Structure/StructureTypeDialog.qml
         qml/Style/AppColors.qml
         qml/Style/AppSizes.qml
     RESOURCES
@@ -424,6 +462,9 @@ target_compile_definitions(edi_app_module PUBLIC EDI_UI_INSTRUMENTATION=$<IF:$<B
 target_link_libraries(edi_app_module
     PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::Graphs Qt6::Quick3D Qt6::Concurrent Qt6::Network edi::core
     PRIVATE ${EDI_GUI_BASE_TARGETS} Qt6::CorePrivate Qt6::QuickPrivate Qt6::QmlModelsPrivate)
+if(WIN32)
+    target_link_libraries(edi_app_module PRIVATE dxgi d3d11)  # the run log's adapter line
+endif()
 find_package(Qt6QmlPrivate REQUIRED)
 target_link_libraries(edi_app_module PRIVATE Qt6::QmlPrivate)
 # A replaced project's popup is closed for good through Qt's own popup state (app/src/popup_retirement.cpp).
@@ -454,7 +495,8 @@ set(_verification_ids)
 foreach(line IN LISTS _registry_lines)
     if(line MATCHES "^  - id: *(.+)$")
         set(id ${CMAKE_MATCH_1})
-        if(NOT IS_DIRECTORY ${_cli}/${id}/project)
+        # A case keeps its project as a folder, or as one NeXus file (project.h5, ADR-0130).
+        if(NOT IS_DIRECTORY ${_cli}/${id}/project AND NOT EXISTS ${_cli}/${id}/project.h5)
             message(FATAL_ERROR "docs/user/cli/projects.yml lists '${id}', which has no docs/user/cli/${id}/project/")
         endif()
         list(APPEND _registered_ids ${id})
@@ -497,7 +539,8 @@ foreach(id IN LISTS EDI_APP_EXAMPLE_IDS)
     endif()
 endforeach()
 # Keep small lesson starts that require the current app's version of the project (ADR-0068).
-set(_lesson_starts pd-neut-cwl_nio-d20_synthetic sc-neut-tof_taurine-senju pd-neut-tof_ferrite-austenite-beer)
+set(_lesson_starts pd-neut-cwl_nio-d20_synthetic pd-neut-cwl_lamn-3t2 sc-neut-tof_taurine-senju
+                   pd-neut-tof_ferrite-austenite-beer pd-xray-cwl_latp-bm01_scan)
 set(_lesson_archives)
 foreach(id IN LISTS _lesson_starts)
     set(_lesson_project "${_cli}/${id}/project")
@@ -519,12 +562,14 @@ qt_add_resources(edi_app_module "edi_tutorials" PREFIX "/edi/tutorials"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/tutorials
                  FILES tutorials/manifest.json tutorials/tour.json tutorials/tour-sidebar.json tutorials/tour-preferences.json
                        tutorials/introduction.json ${EDI_LESSON_STEPS})
-# The tutorials' two input files (tutorials/files) are not bundled either: the session fetches them from the
+# The tutorials' input files (tutorials/files) are not bundled either: the session fetches them from the
 # collection, which `build_collection.py populate` writes them into.
 qt_add_resources(edi_app_module "edi_documentation_script" PREFIX "/edi/docs"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/docs FILES docs/y2o3-spodi.js)
-# The label registry: every label's long and short forms and icon (Session.labelForms).
-qt_add_resources(edi_app_module "edi_labels" PREFIX "/edi" BASE ${CMAKE_CURRENT_SOURCE_DIR}/data FILES data/labels.tsv)
+# The label registry: every label's long and short forms and icon (Session.labelForms), and the three names of each
+# fittable parameter.
+qt_add_resources(edi_app_module "edi_labels" PREFIX "/edi" BASE ${CMAKE_CURRENT_SOURCE_DIR}/data
+                 FILES data/labels.tsv data/parameter_names.tsv)
 qt_add_resources(edi_app_module "edi_example_metadata" PREFIX "/edi/examples"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/examples FILES ${CMAKE_CURRENT_SOURCE_DIR}/examples/metadata.json
                  ${CMAKE_CURRENT_SOURCE_DIR}/examples/tags.json)
@@ -613,6 +658,11 @@ if(NOT EMSCRIPTEN)
     if(TARGET edi_assistant_native)
         target_link_libraries(edi_linked_structure_calculation_tests PRIVATE edi_assistant_native)
     endif()
+    qt_add_executable(edi_time_left_tests EXCLUDE_FROM_ALL tests/time_left_tests.cpp)
+    target_link_libraries(edi_time_left_tests PRIVATE Qt6::Core Qt6::Test)
+    target_include_directories(edi_time_left_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    set_target_properties(edi_time_left_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE
+        QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
     qt_add_executable(edi_scan_save_tests EXCLUDE_FROM_ALL tests/scan_save_tests.cpp)
     target_link_libraries(edi_scan_save_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Test)
     target_include_directories(edi_scan_save_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -679,7 +729,7 @@ set_target_properties(edi_app_ui_compare PROPERTIES WIN32_EXECUTABLE FALSE MACOS
 file(GLOB EDI_APP_TEST_SUPPORT CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/unit/app/test_*.cpp)
 # The implementation's own support for its visible cases in tests/fixtures/app_cases (`edi_app_tests -input tests/fixtures/app_cases`).
 list(APPEND EDI_APP_TEST_SUPPORT ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_drop_events.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp)
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_server.cpp)
 # The runner prints the commit it was built from (`<sha>-dirty` when tracked files differed), so the latency
 # bank attributes the frame times it prints to a revision; regenerated on every build, as lib's.
 set(EDI_APP_BUILD_COMMIT_CPP "${CMAKE_BINARY_DIR}/edi_app_build_commit.cpp")
@@ -780,7 +830,8 @@ install(FILES ${EDI_APP_LICENCE_FILES} DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPO
 # The EasyDiffraction data collection (enhantica/edi-data), installed with the desktop app: examples open from it at
 # once, and the online collection is asked in the background only for what is new or changed (edi ADR-0068). A file
 # over EDI_BUNDLED_ITEM_LIMIT is left out, its index entry kept: the app downloads it the first time it is opened
-# (two 30 MB WISH zips made the macOS update archive too large to publish). Empty installs none.
+# (two 30 MB WISH zips made the macOS update archive too large to publish). A linked scan's files, a folder of data/,
+# are left out too: the app reads them one by one into its data cache. Empty installs none.
 set(EDI_BUNDLED_COLLECTION "" CACHE PATH "A copy of the edi-data collection to install as the app's offline copy")
 if(EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     if(NOT EXISTS "${EDI_BUNDLED_COLLECTION}/index.json")
@@ -806,6 +857,9 @@ if(EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
         if(relative MATCHES "^(structures|experiments|data|projects)/" AND edi_collection_bytes GREATER EDI_BUNDLED_ITEM_LIMIT)
             continue()
         endif()
+        if(relative MATCHES "^data/[^/]+/")
+            continue()
+        endif()
         get_filename_component(edi_collection_subdirectory "${relative}" DIRECTORY)
         install(FILES "${EDI_BUNDLED_COLLECTION}/${relative}"
                 DESTINATION "${edi_collection_destination}/${edi_collection_subdirectory}" COMPONENT desktop)
@@ -813,15 +867,19 @@ if(EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                  "EDI_APP_BUNDLED_COLLECTION=\"${edi_collection_from_binary}\"")
 endif()
-# A local build reads a copy of the collection where it is, so it opens examples as the installed app does
-# (tools/ci/app-build.sh sets it; the owner, 2026-11-17).
+# A local build reads a copy of the collection where it is (tools/ci/app-build.sh sets it; the owner, 2026-11-17). With
+# EDI_LOCAL_COLLECTION_ONLY, for the copy made from this checkout, no online copy replaces its files.
 set(EDI_LOCAL_COLLECTION "" CACHE PATH "A copy of the edi-data collection the app in the build tree reads in place")
+option(EDI_LOCAL_COLLECTION_ONLY "Read the EasyDiffraction collection from EDI_LOCAL_COLLECTION alone" OFF)
 if(EDI_LOCAL_COLLECTION AND NOT EDI_BUNDLED_COLLECTION AND NOT EMSCRIPTEN)
     if(NOT EXISTS "${EDI_LOCAL_COLLECTION}/index.json")
         message(FATAL_ERROR "EDI_LOCAL_COLLECTION ${EDI_LOCAL_COLLECTION} has no index.json")
     endif()
     set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                  "EDI_APP_BUNDLED_COLLECTION=\"${EDI_LOCAL_COLLECTION}\"")
+    if(EDI_LOCAL_COLLECTION_ONLY)
+        set_property(SOURCE src/online_sources.cpp APPEND PROPERTY COMPILE_DEFINITIONS EDI_APP_LOCAL_COLLECTION_ONLY)
+    endif()
 endif()
 
 if(TARGET edi_assistant_native AND EDI_APP_ASSISTANT)

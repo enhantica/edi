@@ -16,41 +16,36 @@ Grid {
 
     property StructureViewModel structure: null
     readonly property CellViewModel cell: structure ? structure.cell : null
+    enabled: structure === null || structure.modeFamilies.indexOf("strain") < 0
 
     ParameterField {
         width: row.fieldWidth
         objectName: "cell.length_a"
         item: row.cell ? row.cell.lengthA : null
-        label: "a"
     }
     ParameterField {
         width: row.fieldWidth
         objectName: "cell.length_b"
         item: row.cell ? row.cell.lengthB : null
-        label: "b"
     }
     ParameterField {
         width: row.fieldWidth
         objectName: "cell.length_c"
         item: row.cell ? row.cell.lengthC : null
-        label: "c"
     }
     ParameterField {
         width: row.fieldWidth
         objectName: "cell.angle_alpha"
         item: row.cell ? row.cell.angleAlpha : null
-        label: "α"
     }
     ParameterField {
         width: row.fieldWidth
         objectName: "cell.angle_beta"
         item: row.cell ? row.cell.angleBeta : null
-        label: "β"
     }
     ParameterField {
         width: row.fieldWidth
         objectName: "cell.angle_gamma"
         item: row.cell ? row.cell.angleGamma : null
-        label: "γ"
     }
 }

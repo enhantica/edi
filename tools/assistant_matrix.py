@@ -44,6 +44,9 @@ from pathlib import Path
 from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools/dev'))
+from example_metadata import experiment_blocks  # noqa: E402
+
 CASES = ROOT / 'docs/user/cli'
 FIXTURES = ROOT / 'tests/fixtures/assistant_matrix'
 CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
@@ -227,7 +230,7 @@ def lower_objective_limit(
 def report_parameters(case: str, report: dict) -> dict:
     project = CASES / case / 'project'
     structures = len(list((project / 'structures').glob('*.edi'))) or 1
-    experiments = len(list((project / 'experiments').glob('*.edi'))) or 1
+    experiments = len(experiment_names(case)) or 1
     parameters = {}
     for parameter in report.get('parameters', []):
         mapped = label(parameter['name'], structures, experiments)
@@ -337,13 +340,9 @@ def planned_stages(case: str, family: str) -> list[tuple[str, str]]:
     local = {'background', 'calibration', 'profile', 'asymmetry', 'wavelength_ratio', 'absorption'}
     scopes = sorted(experiment_names(case)) if family == 'powder_joint' else []
     tof_scopes = set()
-    for path in (project / 'experiments').glob('*.edi'):
-        text = path.read_text(encoding='utf-8')
-        first = text.split('\n', 1)[0]
-        if first.startswith('data_') and re.search(
-            r'^_experiment_type\.beam_mode\s+["\x27]?time-of-flight', text, re.MULTILINE
-        ):
-            tof_scopes.add(first.removeprefix('data_').strip())
+    for name, text in experiment_texts(case):
+        if re.search(r'^_experiment_type\.beam_mode\s+["\x27]?time-of-flight', text, re.MULTILINE):
+            tof_scopes.add(name)
     return [
         (name, scope)
         for name in names
@@ -749,14 +748,14 @@ def fixture_digest(case: str, *, hashes: dict[str, str] | None = None) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def experiment_texts(case: str) -> list[tuple[str, str]]:
+    """Each experiment of the case by name, with its text; a file may hold several."""
+    files = sorted((CASES / case / 'project' / 'experiments').glob('*.edi'))
+    return [block for path in files for block in experiment_blocks(path)]
+
+
 def experiment_names(case: str) -> set[str]:
-    """The case's experiments, each named by its file's data_ block."""
-    names = set()
-    for path in (CASES / case / 'project' / 'experiments').glob('*.edi'):
-        first = path.read_text(encoding='utf-8').split('\n', 1)[0]
-        if first.startswith('data_'):
-            names.add(first.removeprefix('data_').strip())
-    return names
+    return {name for name, _ in experiment_texts(case)}
 
 
 def canonical_arguments(case: str, tool: str, arguments: dict) -> dict:

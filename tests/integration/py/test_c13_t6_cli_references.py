@@ -162,13 +162,13 @@ def test_cli_projects_execute_and_pin_independent_parameters_with_sum_bounds(cas
         assert boron.type_symbol in {'B11', '11B'} or lengths.get(boron.type_symbol) == 6.65, (
             ' LaB6 must declare 11B or an explicit 6.65 fm override'
         )
-        assert project.experiment.peak.asym_fcj_1.value == pytest.approx(0.08, rel=0, abs=0), (
-            ' the owner LaB6 model must retain fixed S_L=0.08'
-        )
-        assert project.experiment.peak.asym_fcj_2.value == pytest.approx(0.08, rel=0, abs=0), (
-            ' the owner LaB6 model must retain fixed D_L=0.08'
-        )
+        assert project.experiment.instrument_profile.asym_fcj_sl.value == pytest.approx(
+            0.08, rel=0, abs=0
+        ), ' the owner LaB6 model must retain fixed S_L=0.08'
+        assert project.experiment.instrument_profile.asym_fcj_dl.value == pytest.approx(
+            0.08, rel=0, abs=0
+        ), ' the owner LaB6 model must retain fixed D_L=0.08'
         assert (
-            not project.experiment.peak.asym_fcj_1.free
-            and not project.experiment.peak.asym_fcj_2.free
+            not project.experiment.instrument_profile.asym_fcj_sl.free
+            and not project.experiment.instrument_profile.asym_fcj_dl.free
         ), ' fixed FCJ geometry must not absorb omitted background/shift fitting columns'

@@ -1,0 +1,31 @@
+{
+  "program": "edi",
+  "banks": [
+    "pattern"
+  ],
+  "n_free": 27,
+  "status": "done",
+  "converged": true,
+  "iterations": 1,
+  "rwp": 0.06248144429,
+  "reduced_chi_square": 2.475587971,
+  "cells": {
+    "LaMnO3": {
+      "a": [
+        5.535820112,
+        8.492702201e-05
+      ],
+      "b": [
+        5.746334347,
+        9.523968375e-05
+      ],
+      "c": [
+        7.691622701,
+        0.0001204299278
+      ]
+    }
+  },
+  "artifacts_sha256": {
+    "pattern.csv": "2f871d4c9840bee457f01b377ac7a3d949940a51a9fcd3e32b3ebc9892b11cec"
+  }
+}

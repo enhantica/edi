@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import QtQuick.Controls
 
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Style as EaStyle
@@ -29,10 +30,12 @@ EaElements.MenuItem {
     }
     TextMetrics {
         id: hintMetrics
-        font: item.font
+        font.family: item.font.family
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
         text: item.hint
     }
     property string toolTip: ""
+    ToolTip.text: toolTip
 
     readonly property color foreground: !item.enabled ? EaStyle.Colors.themeForegroundDisabled : item.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
 
@@ -73,21 +76,19 @@ EaElements.MenuItem {
         EaElements.Label {
             Accessible.ignored: true
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(0, item.availableWidth - EaStyle.Sizes.fontPixelSize * 2.25 - item.labelWidth)
+            width: Math.max(0, item.availableWidth - EaStyle.Sizes.mediumIconPixelSize - 2 * parent.spacing - item.labelWidth)
             leftPadding: EaStyle.Sizes.fontPixelSize * 0.75
             horizontalAlignment: item.hintRight ? Text.AlignRight : Text.AlignLeft
             elide: Text.ElideRight
-            font: item.font
-            color: EaStyle.Colors.themeForegroundMinor
+            // In the hint role (ADR-0140).
+            font.family: item.font.family
+            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+            color: EaStyle.Colors.textSecondary
             text: item.hint
         }
     }
     HoverHandler {
         enabled: item.enabled
         cursorShape: Qt.PointingHandCursor
-    }
-    EaElements.ToolTip {
-        text: item.toolTip
-        requested: item.hovered
     }
 }

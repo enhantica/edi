@@ -20,6 +20,8 @@
 #include <system_error>
 
 #include "edi/io.hpp"
+#include "edi/scan.hpp"
+#include "edi/nexus.hpp"
 #include "edi/safe_names.hpp"
 #include "miniz.h"
 
@@ -269,21 +271,62 @@ std::string archive_bytes(const std::vector<std::pair<std::string, std::string>>
         [&](std::size_t) { return now; });
 }
 
+namespace {
+// A project saved as HDF5 (ADR-0130) rather than as a .zip: by its name's extension, `.h5` in any case.
+bool h5_name(const fs::path& path) {
+    std::string extension = path.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return extension == ".h5";
+}
+}  // namespace
+
+// The folder `parent`, made when missing and resolved, again on each attempt: another writer may remove an empty
+// parent it made between the two.
+static fs::path made_parent(const fs::path& parent) {
+    std::error_code error;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        fs::create_directories(parent, error);
+        const fs::path resolved = fs::canonical(parent, error);
+        if (!error) return resolved;
+    }
+    throw IoError("cannot make the folder " + parent.string() + ": " + error.message());
+}
+
 static void write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace) {
     const fs::path folder = fs::weakly_canonical(fs::path(directory));
     const fs::path requested=fs::path(archive);
-    const fs::path target=replace?fs::weakly_canonical(requested):fs::weakly_canonical(requested.parent_path())/requested.filename();
+    const fs::path target=replace?fs::weakly_canonical(requested)
+                                 :made_parent(fs::absolute(requested).parent_path())/requested.filename();
     const auto [inner, outer] =
         std::mismatch(folder.begin(), folder.end(), target.begin(), target.end());
     if (inner == folder.end()) {
         throw IoError("cannot write the archive " + archive +
                       " inside the project folder it archives");
     }
-    const std::string bytes = project_archive_bytes(directory);
-    const std::string private_root=replace?std::string{}:detail::fresh_archive_directory_at("publish",target.parent_path().string());
+    const bool h5 = h5_name(target);
+    // ADR-0137: the members are read under the project's lock, after any write left part way is settled, so the
+    // archive holds one state of the folder.
+    const std::shared_ptr<void> project_lock = lock_project(directory);
+    recover_project_writes(directory);
+    recover_scan_publication(directory);  // a stopped results publication too, so the archive holds whole results
+    const std::string bytes = h5 ? std::string() : project_archive_bytes(directory);
+    // Every save writes its draft in a folder of its own beside the archive (ADR-0137): a draft two saves of the
+    // same archive shared could be renamed into place while the other still writes it. Replacing or fresh, only
+    // the last rename differs.
+    const std::string private_root=detail::fresh_archive_directory_at("publish",target.parent_path().string());
     struct Release {std::string root;~Release() noexcept {try{if(!root.empty())remove_archive_directory(root);}catch(...){}}} release{private_root};
-    const fs::path staged = replace?target.parent_path()/(target.filename().string()+".edi-staged"):fs::path(private_root)/"archive";
-    {
+    const fs::path staged = fs::path(private_root)/"archive";
+    if (h5) {
+        // The same members a .zip holds, each a dataset of the HDF5 project.
+        try {
+            nexus::write_project_h5(directory, project_archive_members(directory), staged.string());
+        } catch (const std::invalid_argument& error) {
+            std::error_code ignored;
+            fs::remove(staged, ignored);
+            throw IoError(error.what());
+        }
+    } else {
         std::ofstream stream(staged, std::ios::binary | std::ios::trunc);
         const bool written = stream && stream.write(bytes.data(), static_cast<std::streamsize>(bytes.size())) &&
                              stream.flush();
@@ -325,25 +368,66 @@ void write_member(const fs::path& path, const void* data, std::size_t size, cons
     if (std::fclose(out) != 0 || !written || !flushed) throw IoError(std::string("cannot unpack ") + name);
 }
 
+// Each missing folder of `path` under `root` is made owner-only in one step; the caller that publishes the tree gives
+// it its final permissions. An existing entry must be a real folder.
+void make_member_folders(const fs::path& root, const fs::path& path, const char* name) {
+    std::error_code error;
+    fs::path made;
+    for (const fs::path& part : path.lexically_relative(root)) {
+        made /= part;
+        const fs::path at = root / made;
+        if (fs::is_directory(fs::symlink_status(at, error))) continue;
+#if defined(_WIN32)
+        if (!fs::create_directory(at, error) || error) throw IoError(std::string("cannot unpack ") + name);
+#else
+        if (::mkdir(at.c_str(), S_IRWXU) != 0) throw IoError(std::string("cannot unpack ") + name);
+#endif
+    }
+}
+
+// The project folder in an unpacked tree: `root` holding project.edi, or its one folder that does.
+std::string unpacked_project_folder(const fs::path& root) {
+    std::error_code error;
+    if (fs::is_regular_file(root / "project.edi")) {
+        return root.string();
+    }
+    std::vector<fs::path> folders;
+    for (const fs::directory_entry& child : fs::directory_iterator(root, error)) {
+        if (child.is_directory()) {
+            folders.push_back(child.path());
+        }
+    }
+    if (folders.size() == 1 && fs::is_regular_file(folders.front() / "project.edi")) {
+        return folders.front().string();
+    }
+    throw IoError("the archive holds no project: no project.edi at its top or in its one folder");
+}
+
+// `target` made as an empty folder to unpack into; refuses one that holds anything.
+fs::path empty_unpack_root(const std::string& target) {
+    const fs::path root(target);
+    std::error_code error;
+    if (fs::exists(root, error) && !fs::is_empty(root, error)) {
+        throw IoError("cannot unpack into " + target + ": the folder is not empty");
+    }
+    fs::create_directories(root, error);
+    if (error) {
+        throw IoError("cannot create " + target + ": " + error.message());
+    }
+    return root;
+}
+
+void empty_folder(const fs::path& root) {
+    std::error_code error;
+    for (const fs::directory_entry& child : fs::directory_iterator(root, error)) {
+        fs::remove_all(child.path(), error);
+    }
+}
+
 // Writes every checked member under `root` and answers the project folder in it. Every directory, open, write,
 // flush and close is checked; the first failure throws.
 std::string unpack_members(Reader& reader, const std::vector<mz_zip_archive_file_stat>& entries, const fs::path& root) {
-    std::error_code error;
-    // Each missing folder is made owner-only in one step; the caller that publishes the tree gives it its final
-    // permissions. An existing entry must be a real folder.
-    const auto directory = [&](const fs::path& path, const char* name) {
-        fs::path made;
-        for (const fs::path& part : path.lexically_relative(root)) {
-            made /= part;
-            const fs::path at = root / made;
-            if (fs::is_directory(fs::symlink_status(at, error))) continue;
-#if defined(_WIN32)
-            if (!fs::create_directory(at, error) || error) throw IoError(std::string("cannot unpack ") + name);
-#else
-            if (::mkdir(at.c_str(), S_IRWXU) != 0) throw IoError(std::string("cannot unpack ") + name);
-#endif
-        }
-    };
+    const auto directory = [&](const fs::path& path, const char* name) { make_member_folders(root, path, name); };
     const mz_uint count = static_cast<mz_uint>(entries.size());
     for (mz_uint index = 0; index < count; ++index) {
         const mz_zip_archive_file_stat& entry = entries[index];
@@ -365,19 +449,55 @@ std::string unpack_members(Reader& reader, const std::vector<mz_zip_archive_file
         directory(path.parent_path(), entry.m_filename);
         write_member(path, data.data(), data.size(), entry.m_filename);
     }
-    if (fs::is_regular_file(root / "project.edi")) {
-        return root.string();
+    return unpacked_project_folder(root);
+}
+
+// An HDF5 project's members, each checked as a .zip's are before anything is written, then streamed to its file.
+std::string unpack_h5_members(const std::string& path, const fs::path& root) {
+    std::FILE* out = nullptr;
+    const auto release = [&out] {
+        if (out != nullptr) std::fclose(out);
+        out = nullptr;
+    };
+    try {
+        nexus::read_project_h5(
+            path,
+            [](const std::vector<nexus::ProjectH5Member>& members) {
+                if (members.empty()) throw IoError("the .h5 project holds no files");
+                for (const nexus::ProjectH5Member& member : members) {
+                    if (!admitted_member(member.name, NameRule::project))
+                        throw IoError("the .h5 project names a member that is not a plain name inside its folder: " +
+                                      shown_name(member.name));
+                }
+            },
+            [&](const std::string& name, std::string_view chunk, bool last) {
+                if (out == nullptr) {
+                    const fs::path file = root / fs::path(name);
+                    make_member_folders(root, file.parent_path(), name.c_str());
+#if defined(_WIN32)
+                    if (_wfopen_s(&out, file.c_str(), L"wbx") != 0) out = nullptr;
+#else
+                    out = std::fopen(file.c_str(), "wbx");  // a new file only
+#endif
+                    if (out == nullptr) throw IoError("cannot unpack " + name);
+                }
+                if (!chunk.empty() && std::fwrite(chunk.data(), 1, chunk.size(), out) != chunk.size())
+                    throw IoError("cannot unpack " + name);
+                if (last) {
+                    const bool flushed = std::fflush(out) == 0;
+                    const bool closed = std::fclose(out) == 0;
+                    out = nullptr;
+                    if (!flushed || !closed) throw IoError("cannot unpack " + name);
+                }
+            });
+    } catch (const std::invalid_argument& error) {
+        release();
+        throw IoError(error.what());
+    } catch (...) {
+        release();
+        throw;
     }
-    std::vector<fs::path> folders;
-    for (const fs::directory_entry& child : fs::directory_iterator(root, error)) {
-        if (child.is_directory()) {
-            folders.push_back(child.path());
-        }
-    }
-    if (folders.size() == 1 && fs::is_regular_file(folders.front() / "project.edi")) {
-        return folders.front().string();
-    }
-    throw IoError("the archive holds no project: no project.edi at its top or in its one folder");
+    return unpacked_project_folder(root);
 }
 }  // namespace
 
@@ -407,22 +527,12 @@ std::string unpack_project_archive(std::string_view bytes, const std::string& ta
                 entries[index].m_filename);
         }
     }
-    const fs::path root(target);
-    std::error_code error;
-    if (fs::exists(root, error) && !fs::is_empty(root, error)) {
-        throw IoError("cannot unpack into " + target + ": the folder is not empty");
-    }
-    fs::create_directories(root, error);
-    if (error) {
-        throw IoError("cannot create " + target + ": " + error.message());
-    }
+    const fs::path root = empty_unpack_root(target);
     // On any failure the folder is emptied again, so a half-unpacked project is never left to be opened.
     try {
         return unpack_members(reader, entries, root);
     } catch (...) {
-        for (const fs::directory_entry& child : fs::directory_iterator(root, error)) {
-            fs::remove_all(child.path(), error);
-        }
+        empty_folder(root);
         throw;
     }
 }
@@ -432,7 +542,28 @@ bool is_project_archive(const std::string& path) {
     std::transform(extension.begin(), extension.end(), extension.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     std::error_code error;
-    return extension == ".zip" && fs::is_regular_file(fs::path(path), error);
+    return (extension == ".zip" || extension == ".h5") && fs::is_regular_file(fs::path(path), error);
+}
+
+std::string unpack_project_file(const std::string& path, const std::string& target) {
+    if (h5_name(path)) {
+        // The HDF5 project's members, through the archive's own checks: the same names admitted, the same folder
+        // left, or nothing. Each is streamed to its file, never held whole.
+        const fs::path root = empty_unpack_root(target);
+        try {
+            return unpack_h5_members(path, root);
+        } catch (...) {
+            empty_folder(root);
+            throw;
+        }
+    }
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw IoError("cannot read " + path);
+    // Through rdbuf rather than istreambuf_iterator, which GCC 14 reports as a null dereference once inlined.
+    std::ostringstream bytes;
+    bytes << in.rdbuf();
+    if (in.bad()) throw IoError("cannot read " + path);
+    return unpack_project_archive(std::move(bytes).str(), target);
 }
 
 namespace {
@@ -505,15 +636,17 @@ std::string fresh_archive_directory(const std::string& kind) {
 std::string detail::fresh_archive_directory_at(const std::string& kind,const std::string& parent) {
     static std::atomic<unsigned> counter{0};
     std::error_code error;
-    fs::create_directories(fs::path(parent),error);
-    if(error)throw IoError("cannot create the native save parent");
-    const fs::path base=fs::canonical(fs::path(parent));
     std::random_device seed;
+    // A bare file name such as `-o x.zip` has an empty parent: that is the working folder.
+    const fs::path at = parent.empty() ? fs::path(".") : fs::path(parent);
+    // The parent is made and resolved again on every attempt: another writer may remove a parent it made meanwhile.
     for (int attempt = 0; attempt < 100; ++attempt) {
+        fs::create_directories(at, error);
+        const fs::path base = fs::canonical(at, error);
+        if (error) continue;
         const fs::path path =
             base / (kind + "-" + std::to_string(this_process()) + "-" + std::to_string(seed()) +
                     "-" + std::to_string(counter.fetch_add(1)));
-        fs::create_directories(base, error);
         if (fs::create_directory(path, error) && !error) {
             fs::permissions(path,fs::perms::owner_all,fs::perm_options::replace,error);
             if(error){std::error_code ignored;fs::remove(path,ignored);throw IoError("cannot protect the native staging directory");}
@@ -535,7 +668,7 @@ void publish_fresh_project_path(const std::string& staged,const std::string& des
     fs::path target=fs::absolute(fs::path(destination)).lexically_normal();
     while(target.filename().empty() && target.has_parent_path() && target.parent_path()!=target)target=target.parent_path();
     if(target.filename().empty() || target.filename()=="." || target.filename()=="..")throw IoError("invalid fresh project destination");
-    const auto parent=fs::canonical(target.parent_path());
+    const auto parent=made_parent(target.parent_path());
     target=parent/target.filename();
     std::error_code error;const auto status=fs::symlink_status(from,error);
     if(error || (!fs::is_regular_file(status) && !fs::is_directory(status)))throw IoError("native fresh staging entry is unavailable");
@@ -555,12 +688,22 @@ void rename_directory_no_replace(const std::string& from_path,const std::string&
     const fs::path to=fs::absolute(fs::path(to_path)).lexically_normal();
     if(from.filename().empty() || to.filename().empty())throw IoError("invalid folder to publish");
 #if defined(_WIN32)
-    if(!::MoveFileW(from.c_str(),to.c_str()))throw IoError("cannot publish "+to.string()+" without replacing an existing entry");
+    if(!::MoveFileW(from.c_str(),to.c_str())) {
+        const DWORD code=::GetLastError();
+        throw IoError(code==ERROR_ALREADY_EXISTS||code==ERROR_FILE_EXISTS
+                          ?"cannot publish "+to.string()+" without replacing an existing entry"
+                          :"cannot publish "+to.string()+": "+std::system_category().message(static_cast<int>(code)));
+    }
 #elif !defined(__EMSCRIPTEN__)
     struct Directory {int fd;explicit Directory(const fs::path& path):fd(::open(path.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC)){}
         ~Directory(){if(fd>=0)::close(fd);}} source(from.parent_path()),output(to.parent_path());
-    if(source.fd<0 || output.fd<0 || atomic_publish(source.fd,from.filename().c_str(),output.fd,to.filename().c_str(),false))
-        throw IoError("cannot publish "+to.string()+" without replacing an existing entry");
+    if(source.fd<0 || output.fd<0 || atomic_publish(source.fd,from.filename().c_str(),output.fd,to.filename().c_str(),false)) {
+        const int code=errno;
+        // The reason, so a folder made read-only is not reported as another writer.
+        throw IoError(code==EEXIST||code==ENOTEMPTY
+                          ?"cannot publish "+to.string()+" without replacing an existing entry"
+                          :"cannot publish "+to.string()+": "+std::generic_category().message(code));
+    }
 #else
     throw IoError("atomic folder publication is unavailable on this platform");
 #endif

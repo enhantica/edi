@@ -129,6 +129,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.remove.${row.index}`
                 fontIcon: "ed:fit-skipped-or-superseded"
+                background: Item {}
                 ToolTip.text: qsTr("Remove this region")
                 onClicked: group.regions.remove(row.index)
             }
@@ -181,7 +182,8 @@ Column {
         visible: text !== ""
         width: EaStyle.Sizes.sideBarContentWidth
         wrapMode: Text.Wrap
-        color: EaStyle.Colors.themeForegroundMinor
+        color: EaStyle.Colors.textSecondary
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
 
         Connections {
             target: group.regions

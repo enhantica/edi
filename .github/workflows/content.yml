@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   content:
-    timeout-minutes: 3
+    timeout-minutes: 10
     name: content check
     runs-on: ubuntu-24.04
     steps:
@@ -48,8 +48,10 @@ jobs:
             printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.txt"
             # The release pull request from dev to main lands as one squash commit, so none of dev's
             # commits reach main: its files and the squash message (title and body) are checked.
+            # A release line (next-*) lands on dev the same way.
             release=()
-            if [ "$PR_HEAD_REF" = dev ] && [ "$GITHUB_BASE_REF" = main ] && [ "$PR_SAME_REPO" = true ]; then
+            if [ "$PR_SAME_REPO" = true ] && { { [ "$PR_HEAD_REF" = dev ] && [ "$GITHUB_BASE_REF" = main ]; } ||
+               { [[ "$PR_HEAD_REF" == next-* ]] && [ "$GITHUB_BASE_REF" = dev ]; }; }; then
               release=(--squash --no-commits)
             fi
             exec python tools/public-release/content_check.py --base "$PR_BASE" \

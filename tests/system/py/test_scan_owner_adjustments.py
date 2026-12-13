@@ -22,22 +22,30 @@ def fit_button_states(text):
         '{running:false,available:false,continuable:false},'
         '{running:true,available:false,continuable:true,outOfDate:true},'
         '{running:false,available:true,continuable:false,outOfDate:true},'
-        '{running:false,available:true,continuable:true,outOfDate:true}].map(fit=>{'
-        'const running=!!fit&&fit.running;return ['
+        '{running:false,available:true,continuable:true,outOfDate:true},'
+        '{running:false,waitingForData:true},{running:true},{running:false,waitingForData:true}]'
+        '.map((fit,index)=>{const loading=index>=8;const running=('
+        + property_value(text, 'running')
+        + ');return ['
         + property_value(text, 'valueText')
         + ','
         + property_value(text, 'clickable')
+        + ','
+        + property_value(text, 'operation')
         + '];})',
         'const qsTr=s=>s;',
     )
     assert result == [
-        ['Fit', False],
-        ['Fit', True],
-        ['Continue', True],
-        ['Fit', False],
-        ['Stop', True],
-        ['Refit', True],
-        ['Refit', True],
+        ['Fit', False, 'fit'],
+        ['Fit', True, 'fit'],
+        ['Continue', True, 'fit'],
+        ['Fit', False, 'fit'],
+        ['Stop', True, 'stopFit'],
+        ['Refit', True, 'fit'],
+        ['Refit', True, 'fit'],
+        ['Downloading… Stop', True, 'stopFit'],
+        ['Stop', True, 'stopLoad'],
+        ['Stop', True, 'stopLoad'],
     ], (
         'Status Fit labels and availability follow absent, idle, partial, '
         'complete, running and outdated fits'
@@ -49,20 +57,13 @@ def button_states(text):
     reset = item(text, 'statusBar.fit.reset')
     enabled = 'clickable' if re.search(r'(?m)^\s*clickable:', reset) else 'enabled'
     shown = 'shown' if re.search(r'(?m)^\s*shown:', reset) else 'visible'
-    group_state = ''
-    if property_value(reset, shown) == 'fitButtons.scanMode':
-        position = text.index('id: fitButtons')
-        begin, end = min(
-            ((a, b) for a, b in spans(text) if a < position < b),
-            key=lambda span: span[1] - span[0],
-        )
-        group_state = (
-            'const fitButtons={scanMode:(' + property_value(text[begin:end], 'scanMode') + ')};'
-        )
+    group = item(text, 'statusBar.fit.buttons')
+    group_state = 'const fitButtons={scanMode:(' + property_value(group, 'scanMode') + ')};'
     result = evaluate(
         '[null,{scanMode:false,canReset:false},{scanMode:false,canReset:true},'
-        '{scanMode:true,canReset:false},{scanMode:true,canReset:true}].map(fit=>{'
-        'const bar={fit};'
+        '{scanMode:true,canReset:false},{scanMode:true,canReset:true},'
+        '{scanMode:true,canReset:true}].map((fit,index)=>{'
+        'const bar={fit,onHome:index===5};'
         + group_state
         + 'return ['
         + property_value(reset, shown)
@@ -76,7 +77,8 @@ def button_states(text):
         [False, True],
         [True, False],
         [True, True],
-    ], 'Status Reset is scan-only and its availability follows retained results'
+        [False, True],
+    ], 'Status Reset is scan-only, hidden on Home, and its availability follows retained results'
     calls = evaluate(
         '(()=>{(' + property_value(reset, 'onClicked') + ');return calls;})()',
         'let calls=[];const bar={fit:{reset:()=>calls.push("reset")}};',
@@ -296,7 +298,7 @@ def test_owner_observers_reject_live_disconnected_or_constant_consumers(channel)
             'qml/Components/StatusBar.qml',
             button_states,
             'fit.reset()',
-            'fit.disconnected()',
+            'fit.canReset',
         ),
         'progress': (
             'qml/Components/StatusBar.qml',

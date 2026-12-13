@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Start on the Project page",
-          "text": "Click **Start** to return to the Project page. Have the `lbco_hrpt_fitted` folder from lesson 3.3 ready.",
+          "text": "Click **Start** to return to the Project page. This lesson builds on lessons 2.5 and 3.4. Have the `lbco_hrpt_fitted` folder from lesson 3.3 ready.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -122,14 +122,14 @@
         },
         {
           "title": "Show parameter names",
-          "text": "If the axes are numbered, turn on **Show the parameter names along the axes** (the letter icon in the chart toolbar or in **More chart options**).",
+          "text": "If the axes are numbered, turn on **Show the parameter names along the axes** (the tag icon in the chart toolbar or in **More chart options**).",
           "page": "analysis",
           "target": "correlations.toolbar.names",
           "check": "checked:correlations.toolbar.names=true"
         },
         {
           "title": "Find the La/Ba correlation",
-          "text": "Find the cell whose axes name La B iso and Ba B iso. It reads **−1.00** to the displayed precision. Raise one and lower the other and the calculated pattern changes too little for these data to separate the two.",
+          "text": "Find the cell where the La B iso row or column meets the Ba B iso one; their names on the axes end in **La.adp_iso** and **Ba.adp_iso**. It reads **−1.00** to the displayed precision. Raise one and lower the other and the calculated pattern changes too little for these data to separate the two.",
           "page": "analysis",
           "target": "correlations.cell@La.adp_iso|Ba.adp_iso"
         },
@@ -275,7 +275,7 @@
         },
         {
           "title": "Compare the La uncertainty",
-          "text": "The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against more than 10 Å² before the tie. Ba B iso has left this table: it follows La and is no longer a free parameter. Next: lesson 3.6, **3.6. Peak profile and asymmetry**, in **Home › Tutorials**.",
+          "text": "The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against more than 10 Å² before the tie. Ba B iso has left this table: it follows La and is no longer a free parameter. Next: lesson **3.6. Peak profile and asymmetry**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "parameters.su@structure.atom_sites.La.adp_iso",
           "tab": "basic"

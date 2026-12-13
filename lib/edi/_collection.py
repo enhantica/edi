@@ -14,6 +14,7 @@ import urllib.error as _error
 import urllib.request as _request
 from pathlib import Path as _Path
 
+from edi._edi import Project as _Project
 from edi._edi import (
     _collection_defaults,
     _collection_download,
@@ -24,6 +25,7 @@ from edi._edi import (
     _collection_read_index,
     _collection_resolve,
     _collection_search,
+    _fill_linked_data,
 )
 
 # EasyDiffraction's collection: one source, two locations in order; a request uses the first and
@@ -44,23 +46,100 @@ _FIELDS = frozenset({
 })
 
 
-def _transport(url: str) -> tuple[bytes | None, str, bool]:
+def _read_bounded(url: str, limit: int) -> bytes | None:
+    """The body at ``url`` (http(s), a path or ``file://``); ``None`` past ``limit`` bytes.
+
+    Never more than one byte past ``limit`` is read, and a local file's size is checked first.
+    """
+    if url.startswith(('http://', 'https://')):
+        with _request.urlopen(url, timeout=30) as answer:  # noqa: S310 - http(s) only
+            body = answer.read(limit + 1)
+    else:
+        local = _Path(url.removeprefix('file://'))
+        if local.stat().st_size > limit:
+            return None
+        with local.open('rb') as source:
+            body = source.read(limit + 1)
+    return None if len(body) > limit else body
+
+
+def _transport(url: str, limit: int) -> tuple[bytes | None, str, bool]:
     """Read one URL or file for the core: its bytes, or why not and whether it was an outage.
 
     A server error (5xx), a transport failure or a missing local folder is an outage, after which
-    the core tries the next location; a 404 or a refusal is an answer.
+    the core tries the next location; a 404 or a refusal is an answer. A body longer than
+    ``limit`` bytes is refused.
     """
     try:
-        if url.startswith(('http://', 'https://')):
-            with _request.urlopen(url, timeout=30) as answer:  # noqa: S310 - http(s) only
-                return answer.read(), '', False
-        return _Path(url.removeprefix('file://')).read_bytes(), '', False
+        body = _read_bounded(url, limit)
     except _error.HTTPError as problem:
         return None, f'{url} answered {problem.code}', problem.code >= 500
     except (_error.URLError, TimeoutError, ConnectionError, FileNotFoundError) as problem:
         return None, f'{url}: {problem}', True
     except OSError as problem:
         return None, f'{url}: {problem}', False
+    if body is None:
+        return None, f'{url} is longer than the {limit} bytes expected', False
+    return body, '', False
+
+
+def _range_transport(url: str, first: int, last: int) -> tuple[bytes | None, int, str, str, bool]:
+    """Read bytes ``first`` to ``last`` of a web file for the core's block reads.
+
+    Answers the bytes with the status and ``Content-Range``, which the core checks against the
+    range asked; or no bytes, why not and whether it was an outage. Never more than one byte past
+    the range is read, so a host that ignores the range costs one block.
+    """
+    if not url.startswith(('http://', 'https://')):
+        return None, 0, '', f'{url} is not a web address', False
+    asked = _request.Request(url, headers={'Range': f'bytes={first}-{last}'})  # noqa: S310 - http(s) only
+    try:
+        with _request.urlopen(asked, timeout=30) as answer:  # noqa: S310 - http(s) only
+            body = answer.read(last - first + 2)
+            return body, answer.status, answer.headers.get('Content-Range', ''), '', False
+    except _error.HTTPError as problem:
+        return None, problem.code, '', f'{url} answered {problem.code}', problem.code >= 500
+    except (_error.URLError, TimeoutError, ConnectionError) as problem:
+        return None, 0, '', f'{url}: {problem}', True
+    except OSError as problem:
+        return None, 0, '', f'{url}: {problem}', False
+
+
+def _copy_bounded(source: object, path: str, limit: int) -> int | None:
+    """Copy ``source`` to ``path`` a MiB at a time; ``None`` once it passes ``limit`` bytes."""
+    written = 0
+    with _Path(path).open('wb') as out:
+        while piece := source.read(1 << 20):
+            written += len(piece)
+            if written > limit:
+                return None
+            out.write(piece)
+    return written
+
+
+def _file_transport(url: str, path: str, limit: int) -> tuple[int | None, str, bool]:
+    """Write the file at ``url`` to ``path`` as it arrives, for a whole read of a large file.
+
+    Answers how many bytes were written, or none, why not and whether it was an outage. A body
+    longer than ``limit`` bytes, the size its link records, stops the transfer.
+    """
+    web = url.startswith(('http://', 'https://'))
+    try:
+        with (
+            _request.urlopen(url, timeout=60)  # noqa: S310 - http(s) only
+            if web
+            else _Path(url.removeprefix('file://')).open('rb')
+        ) as source:
+            written = _copy_bounded(source, path, limit)
+    except _error.HTTPError as problem:
+        return None, f'{url} answered {problem.code}', problem.code >= 500
+    except (_error.URLError, TimeoutError, ConnectionError, FileNotFoundError) as problem:
+        return None, f'{url}: {problem}', True
+    except (OSError, ValueError) as problem:
+        return None, f'{url}: {problem}', False
+    if written is None:
+        return None, f'{url} is longer than the {limit} bytes its link records', False
+    return written, '', False
 
 
 def _reached(call: object, *args: object, **kwargs: object) -> object:
@@ -69,6 +148,29 @@ def _reached(call: object, *args: object, **kwargs: object) -> object:
         return call(*args, **kwargs)
     except RuntimeError as problem:
         raise ConnectionError(str(problem)) from None
+
+
+class LinkedDataUnavailableError(ConnectionError, RuntimeError):
+    """Linked data a fit needs is neither in the data cache nor reachable.
+
+    A ConnectionError like every collection read, and a RuntimeError like the fit's other refusals.
+    """
+
+
+def _fill_linked(project: object) -> None:
+    """Read a project's linked collection data before a fit (edi ADR-0130).
+
+    Each file comes from the cache the app and command line share, else it is downloaded once
+    from ``EDI_COLLECTION`` or EasyDiffraction's collection and checked against its digest.
+    """
+    if not isinstance(project, _Project):
+        return  # only a loaded core project carries links
+    given = _os.environ.get('EDI_COLLECTION')
+    sources = [given] if given else list(DEFAULT_SOURCES)
+    try:
+        _fill_linked_data(project, sources, _transport, _range_transport, _file_transport)
+    except RuntimeError as problem:
+        raise LinkedDataUnavailableError(str(problem)) from None
 
 
 class Collection:

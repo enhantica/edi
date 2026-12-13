@@ -8,6 +8,8 @@ description: >-
 
 Fit silicon to time-of-flight neutron powder data from SEPD at Argonne, with the Jorgensen-Von Dreele profile.
 
+Lesson 3.14 refits the same data with the Ikeda-Carpenter profile, so the two results can be compared.
+
 The app lists it as **Silicon [Fd-3m] · SEPD @ Argonne**.
 
 ## Three ways to run it

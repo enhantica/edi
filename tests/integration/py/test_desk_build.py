@@ -86,6 +86,22 @@ def test_failed_configure_preserves_attempt_for_next_no_export_build(tmp_path):
     root = tmp_path / 'desk'
     (root / 'tools/ci').mkdir(parents=True)
     shutil.copy2(ROOT / 'tools/ci/app-build.sh', root / 'tools/ci/app-build.sh')
+    (root / 'tools/dev').mkdir()
+    shutil.copy2(ROOT / 'tools/dev/tree-collection.sh', root / 'tools/dev/tree-collection.sh')
+    # Give the real helper an up-to-date collection in this disposable checkout.
+    for path in ('docs/user', 'app/examples', 'app/tutorials', 'data/collection'):
+        (root / path).mkdir(parents=True)
+    for path in (
+        'tools/data/build_collection.py',
+        'tools/dev/example_metadata.py',
+        'tools/checks/case_records.py',
+    ):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).touch()
+    collection = root / 'build/collection'
+    collection.mkdir(parents=True)
+    (collection / 'index.json').write_text('{"entries": []}\n', encoding='utf-8')
+    (collection / '.made').touch()
     executable(root / 'tools/ci/build-crysta.sh', 'exit 0\n')
     bin_dir = root / 'bin'
     bin_dir.mkdir()
@@ -107,7 +123,15 @@ exit 0
     prefix = root / 'env'
     (prefix / 'conda-meta').mkdir(parents=True)
     env = os.environ.copy()
-    for name in ('EDI_GUI_COMPONENTS_SRC', 'GH_TOKEN', 'GITHUB_TOKEN', 'EDI_CRYSTA_PREFIX', 'CI'):
+    for name in (
+        'EDI_GUI_COMPONENTS_SRC',
+        'GH_TOKEN',
+        'GITHUB_TOKEN',
+        'EDI_CRYSTA_PREFIX',
+        'CI',
+        'EDI_LOCAL_COLLECTION',
+        'EDI_LOCAL_COLLECTION_REF',
+    ):
         env.pop(name, None)
     env.update(PATH=f'{bin_dir}:/usr/bin:/bin', CONDA_PREFIX=str(prefix), CXX=str(bin_dir / 'c++'))
     command = [environment_bash(), 'tools/ci/app-build.sh']
@@ -115,7 +139,9 @@ exit 0
         command, cwd=root, env=env, capture_output=True, text=True, timeout=10, check=False
     )
     assert failed.returncode == 9, (
-        'The configure recovery witness must reach its authored first-attempt refusal'
+        'The configure recovery witness must reach its authored first-attempt refusal. Observed: '
+        + failed.stdout
+        + failed.stderr
     )
     proof = root / 'build/app/attempt-proof'
     before = proof.stat().st_ino

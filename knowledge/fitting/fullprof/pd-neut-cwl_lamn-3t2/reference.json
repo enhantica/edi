@@ -1,0 +1,20 @@
+{
+  "program": "FullProf",
+  "version": "8.50 Jun2026",
+  "same_start": true,
+  "start_project": "docs/user/cli/pd-neut-cwl_lamn-3t2/project",
+  "banks": [
+    "pattern"
+  ],
+  "phases": [
+    "LaMnO3"
+  ],
+  "n_free": 27,
+  "profiles": [
+    "lamn_str.prf"
+  ],
+  "summary": "../../../../docs/user/cli/pd-neut-cwl_lamn-3t2/fullprof/lamn_str.sum",
+  "artifacts_sha256": {
+    "lamn_str.prf": "107035c7ee5b0d0ad3666d6454be93dcabd3edeb4ea36ef298021b7fcd28ea11"
+  }
+}

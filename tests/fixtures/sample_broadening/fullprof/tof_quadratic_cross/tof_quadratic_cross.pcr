@@ -1,0 +1,62 @@
+COMM  LaMnO3 (Pbnm) Polaris RT (Bank: backscattering)
+! Current global Chi2 (Bragg contrib.) =      2.197
+! Files => DAT-file: lamn_pol.dat, PCR-file: tof_quadratic
+!Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut
+-1 9 1 0 2 0 0 1 1 0 1 0 0 0 0 1 0 0 0
+!
+!Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana
+0 0 1 0 0 0 4 0 0 3 10 1 1 0 0 0 0
+!
+!  Bkpos        Wdt    Iabscor for Pattern#  1
+    7000.000    3.20     2
+!NCY  Eps  R_at  R_an  R_pr  R_gl    TOF-min      <Step>       TOF-max
+  5  0.20  1.00  1.00  1.00  1.00    2007.9600      4.6120  19473.5078
+!
+! Excluded regions (LowT  HighT) for Pattern#  1
+2000.10 2700.00
+19100.00 20000.00
+!
+!
+       0    !Number of refined parameters
+!
+!    Zero    Code      Dtt1    Code      Dtt2    Code   2ThetaBank  -> Patt# 1
+    -0.375   21.00  4570.600    0.00    -0.680    0.00    28.955
+!   Background coefficients/codes  for Pattern#  1  (Polynomial of 6th degree)
+     201.863      37.458     138.001    -335.814     208.165     -37.164
+       31.00       71.00       81.00       91.00      101.00      111.00
+!-------------------------------------------------------------------------------
+!  Data for PHASE number:   1  ==> Current R_Bragg for Pattern#  1:   1.7689
+!-------------------------------------------------------------------------------
+LaMnO3
+!
+!Nat Dis Ang Pr1 Pr2 Pr3 Jbt Irf Isy Str Furth       ATZ    Nvk Npr More
+1 0 0 0.0 0.0 1.0 0 0 0 2 0 967.367 0 9 0
+!
+!
+P -1   <--Space group symbol
+!Atom   Typ       X        Y        Z     Biso       Occ     In Fin N_t Spc /Codes
+La LA 0.173 0.231 0.317 0.45 1.0 0 0 0 0
+0 0 0 0 0
+!-------> Profile Parameters for Pattern #  1
+!  Scale       Extinc      Bov     Str1     Str2     Str3    Strain-Model
+404.86 0 0.0000 0.0000 0.0000 0.0000 0
+11.00000 0 0.00 0.00 0.00 0.00
+!     Sig-2      Sig-1      Sig-0        Xt         Yt         Z1      Z0      Size-Model
+1.730 51.819 4.092 0.000 0.000 0.000 0.000 0
+     181.00     171.00       0.00       0.00       0.00       0.00       0.00
+!    Gam-2     Gam-1     Gam-0     LStr       LSiz
+     0.000     5.364     0.000     0.000     0.000
+      0.00    261.00      0.00      0.00      0.00
+!     a          b         c        alpha      beta       gamma      #Cell Info
+5.6 6.1 7.3 84 104 93
+   41.00000   51.00000   61.00000    0.00000    0.00000    0.00000
+!      Pref1      Pref2        alph0       beta0       alph1       beta1
+    0.000000    0.000000    0.000000    0.053580    0.297100    0.007770
+        0.00        0.00        0.00        0.00        0.00        0.00
+!Absorption correction parameters
+   0.12125  121.00   0.00000    0.00            ABS: ABSCOR1  ABSCOR2
+! SZ1 SZ2 SZ3 SZ4 SZ5 SZ6
+0.65 0.72 0.58 0.18 0 0
+0 0 0 0 0 0
+!  2Th1/TOF1    2Th2/TOF2  Pattern to plot
+2700.00 19100.00 1

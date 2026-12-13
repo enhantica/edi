@@ -28,8 +28,9 @@ if operation == 'save':
 elif operation == 'save-as':
     project.save_as(destination)
 elif operation == 'cli-output':
-    cli = importlib.import_module('edi.__main__')
-    project = cli._open(cli.build_parser().parse_args(['calc', source, '--output', destination]))
+    from tests.fixtures.project_save.boundaries import save_cli_output
+
+    project = save_cli_output(source, destination)
 else:
     message = 'Unknown save operation'
     raise ValueError(message)

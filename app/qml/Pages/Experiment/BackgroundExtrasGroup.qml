@@ -11,7 +11,8 @@ import edi.app
 // `background` in Extras: the settings of the background estimate (`_background_estimate`, edi ADR-0040) that
 // Estimate and the auto mode use, for every background type. Two columns, as the minimizer's (the owner,
 // 2026-10-20): first the calculated peaks and the type's own count (points for a line-segment background, the most
-// terms for a polynomial or Chebyshev one), then the method and the numbers that go with it. A blank field stays
+// terms for a polynomial or Chebyshev one), then the estimation mode beside the method (the owner, 2026-12-10), and
+// the numbers that go with the method. A blank field stays
 // empty and shows, in grey until something is typed, the value the estimate derives from the data (for the points
 // and terms, how many it places; for the tolerance, its default); emptying a field makes it blank again. The
 // smoothing applies to arpls and fabc only, so it is disabled for snip. Each box set to auto shows, in grey after it,
@@ -94,6 +95,18 @@ Column {
             accepts: "integer"
             clearable: true
             onCommitted: text => group.experiment.backgroundEstimateMaxTerms = text === "" ? 0 : Number(text)
+        }
+        // Manual keeps the points or terms as they are and lets them be edited; auto re-estimates them when the data
+        // or the estimate settings change, and keeps them from hand edits (ADR-0040). Beside the method, as an
+        // advanced choice (the owner, 2026-12-10).
+        SelectorField {
+            objectName: "background_estimate.mode"
+            width: fields.fieldWidth
+            uid: "background_estimate.mode"
+            options: group.experiment ? group.experiment.backgroundEstimateModes : null
+            token: group.experiment ? group.experiment.backgroundEstimateMode : ""
+            onSelected: token => group.experiment.backgroundEstimateMode = token
+            helpText: qsTr("Manual: you edit the background, and Estimate replaces it when you ask. Auto: it is estimated again when the data or these settings change; choose Manual to edit it.")
         }
         SelectorField {
             objectName: "background_estimate.method"

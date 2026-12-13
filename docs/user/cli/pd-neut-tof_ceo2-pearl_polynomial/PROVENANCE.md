@@ -6,7 +6,7 @@
 
 - **Occupancy.** A `.pcr` `Occ` is site occupancy x site multiplicity / general multiplicity; the project
   declares the site occupancy.
-- **`Wdt`** is `_peak.cutoff_fwhm`.
+- **`Wdt`** is `_peak_profile.cutoff_widths`.
 - **Scattering lengths.** Sears (1992), `sears1992`: FullProf's own table.
 - **Background.** FullProf `Nba 0` is `_background.type polynomial` with `_background.origin` = `Bkpos` = 7000 µs and
   the six coefficients as `_background.order` 0..5.

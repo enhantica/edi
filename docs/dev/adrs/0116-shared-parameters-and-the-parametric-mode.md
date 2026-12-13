@@ -56,9 +56,12 @@ equality (TOPAS, GSAS-II, FullProf, Jana); general fitting tools put a Share col
    - The words follow the app's: Evolution's box reads "Common" / "Per experiment", and the selector above the charts
      names experiments, never banks.
 
-8. **Colours**. Free check boxes take the free value's green; Shared's check boxes
-   and its values on every page and popup are indigo; a value a user constraint computes is magenta on every page that
-   shows it (the Analysis page hides those rows). Each has a light and a dark tone and does not depend on the palette.
+8. **Colours and badges** (amended 2026-12-08). Free check boxes take the free value's green; Shared's check boxes are
+   indigo. A shared value is indigo with a small rounded square indigo badge before it, Font Awesome `link`; its tooltip
+   says how many values it stands for. A value a user constraint computes is grey with a grey badge, Font Awesome
+   `equals` (the Analysis page hides those rows); no magenta. The badges carry no numbers and appear wherever a
+   parameter value shows: tables, fields and their popups, through one component (`ValueBadge`). Each colour has a
+   light and a dark tone and does not depend on the palette.
 9. **Sidebar**. While the table shows Shared, the sidebar's Auto and Full widths grow by that
    column, from the same width rule, so no other column gives way.
 10. **A running fit.** A Joint fit of a scan redraws the selected pattern, Meas vs calc and Evolution from each iteration

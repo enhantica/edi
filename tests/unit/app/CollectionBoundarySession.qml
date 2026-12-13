@@ -226,7 +226,7 @@ OnlineLoadSession {
             if (data.outcome === "fallback") OnlineHttpFixture.exampleText(200, index, true);
             if (data.outcome === "both-fail") OnlineHttpFixture.exampleText(status, "");
         }
-        OnlineHttpFixture.useDefaultLocations(Session);
+        OnlineHttpFixture.useReleaseCollectionLocations(Session);
         settle();
         if (examples && !fileStage && data.outcome === "fallback") {
             tryVerify(() => OnlineHttpFixture.exampleRequests().length === 2, 3000, "Example discovery reaches the pending mirror reply");

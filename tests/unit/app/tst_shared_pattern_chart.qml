@@ -55,9 +55,11 @@ Item {
             Session.closeProject();
         }
         function openExample() {
-            verify(Examples.fixture(Session, "pd-neut-tof_ferrite-austenite-beer_joint"), "The shared-view vehicle is the committed two-experiment BEER project");
+            verify(Examples.fixture(Session, "pd-neut-tof_ferrite-austenite-beer_joint"), "The shared-view vehicle is the committed two-bank BEER project");
             tryCompare(Session.project, "calculating", false, 10000, "The actual project calculation completes before chart interaction");
-            compare(Session.project.experiments.count, 2, "The selector witness has two distinct experiments");
+            compare(Session.project.experimentGroups.count, 1, "The two banks share one BEER experiment");
+            compare(Session.project.datasets.count, 1, "The two bank curves belong to one measured dataset");
+            compare(Array.from(Session.project.bankLabels), ["expt_n2", "expt_s2"], "The selector witness has both authored banks");
         }
         function page(name) {
             return Render.descendants(app.contentItem).find(item => item.pageName === name);
@@ -270,10 +272,13 @@ Item {
             clickToolbar(named(chart, "chart.toolbar.pan"));
             select(named(chart, "chart.toolbar.yscale"), before.yScale === 0 ? 1 : 0);
             select(named(chart, "chart.toolbar.xaxis"), before.xAxis === 0 ? 1 : 0);
-            const actualSelector = Render.descendants(page(data.origin)).find(item => item.model === Session.project.experiments && typeof item.currentIndex === "number" && item.visible);
-            verify(actualSelector !== undefined, "Every Pattern page offers a real experiment selector over the current project");
+            let actualSelector;
+            tryVerify(() => {
+                actualSelector = Ui.find(page(data.origin), "mainArea.series.bank.box", true);
+                return actualSelector !== null && actualSelector.enabled;
+            }, 2000, "Every Pattern page offers the real bank selector for the BEER measurement");
             select(actualSelector, actualSelector.currentIndex === 0 ? 1 : 0);
-            tryVerify(() => chart.experiment === Session.project.currentExperiment, 1000, "The chart follows the new experiment selected through its real control");
+            tryVerify(() => chart.experiment === Session.project.currentExperiment, 1000, "The chart follows the new bank selected through its real control");
             const pointer = named(chart, "chart.pointer");
             verify(pointer.width > 100 && pointer.height > 50, "The zoom witness has a real nonempty chart plot");
             clickToolbar(named(chart, "chart.toolbar.zoom"));

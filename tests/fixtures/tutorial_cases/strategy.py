@@ -165,8 +165,11 @@ def assert_code_group_actions(plan):
         if event['kind'] == 'fit':
             named.clear()
         elif event['kind'] in {'free', 'fix'} and not event['collective']:
-            key = (event['kind'], group(event['parameter']))
-            named[key].add(event['parameter'])
+            parameter = event['parameter']
+            # Phase widths have a different owner from the instrument widths.
+            phase_width = bool(re.search(r'\.microstructure[.\[]', parameter))
+            key = (event['kind'], group(parameter), phase_width)
+            named[key].add(parameter)
             assert len(named[key]) <= NAMED_LIMIT, (
                 'Gate 3/4: larger parameter groups use one collection action, '
                 'not a per-member flag list'
@@ -300,6 +303,8 @@ def assert_app_names(source, labels, table_names=(), datablock_names=()):
         'peak profile',
         'peak broadening',
         'peak mixing',
+        'instrument profile',
+        'microstructure',
         'absorption',
         'peak asymmetry',
         'magnetic form factors',

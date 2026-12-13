@@ -60,8 +60,11 @@ edi consumes crysta strictly through its **public API**:
 
 - nonlinear least-squares minimization across the engine boundary — Donald W. Marquardt, *An Algorithm for Least-Squares Estimation of Nonlinear Parameters*, doi:10.1137/0111030 (physics:docs/dev/08-refinement-minimization.md).
 
-The file reader obtains engine-owned resolution-limit spelling/parsing and retired-descent
-recognition through the existing private identity bridge in adapter.cpp, beside threshold
-parsing and kept magnetic declarations. io.cpp remains free of direct SDK headers/symbols;
-magnetic value types already arrive through the product model. These forwarding functions
-retain the engine's exact validation and messages, with one delegated writer and no new parser.
+The file reader uses the private identity bridge in `adapter.cpp` for engine-owned spellings
+and validation. This includes experiment schema admission, versioned tags, selector values,
+fit references and the phase that owns a migrated width. The bridge keeps the native spelling
+table and diagnostics. The reader delegates project saves to the native writer.
+
+The FullProf and GSAS-II converters pass polynomial and tensor values through the adapter.
+The App uses the adapter to stage carried scan files and resolve old result headers before
+publication. Both interfaces expose Edi types.

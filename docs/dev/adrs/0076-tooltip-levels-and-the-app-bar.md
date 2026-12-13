@@ -81,6 +81,7 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
    | `ListViewTextInput` | `ToolTip.text`, on hover without focus | `fullText` while `shortened` (overflowing) | `warned` steps aside | `TextCell`: `fullText` as the file writes it or in full, `shortened` while shown shorter or overflowing, `warned` and its `WarningToolTip` for a refusal |
    | `TextField` | `ToolTip.text`, on hover | `fullText` while `shortened` (no default) | `warned` steps aside | `ValueField`: help or its disabled reason, `warned` and the refusal or its rule; `ParameterField`: the item's help or its hint, `fullText` its value while shown shorter, `warned` and the warning |
    | `ComboBox` | `ToolTip.text`, on hover while closed | none | `toolTipWarning`, in the same popup | `SelectorField`: its help (the caller's `helpText`, else the dictionary's option help) or its disabled reason, and the refusal in `toolTipWarning`; `ToolbarComboBox` and callers: `ToolTip.text` |
+   | `MenuItem` | `ToolTip.text`, on hover | `elidedToolTipText` | `warned` displays `ToolTip.text` as a refusal and hides full text | Load menus and selectors supply text to the base item |
    | `Slider` | `ToolTip.text` while disabled (the reason) | `toolTipText` while enabled, the value by default | none | callers: the reason and, if they want, `toolTipText` |
 
    Every base owner above also takes `toolTipSelfExplanatory`.

@@ -81,17 +81,19 @@ def collect(app, output, scan, series, *, archive=None):
                     timeout=1200,
                     check=False,
                 )
-            if result.returncode:
-                raise RuntimeError('The actual UI scenario failed: ' + key)
             records = [
                 json.loads(line.split(CONTRACT['prefix'], 1)[1])
                 for line in (folder / 'app.log').read_text().splitlines()
                 if CONTRACT['prefix'] in line
             ]
+            trace = folder / 'trace.jsonl'
+            # Retain partial traces for diagnosis. Only successful runs enter the manifest.
+            if records:
+                trace.write_text(''.join(json.dumps(row) + '\n' for row in records))
+            if result.returncode:
+                raise RuntimeError('The actual UI scenario failed: ' + key)
             if not records:
                 raise RuntimeError('The actual app emitted no UI observations: ' + key)
-            trace = folder / 'trace.jsonl'
-            trace.write_text(''.join(json.dumps(row) + '\n' for row in records))
             manifest['runs'][key] = {
                 'path': str(trace.relative_to(output)),
                 'sha256': digest(trace),

@@ -15,6 +15,7 @@
 #include <sstream>
 
 #include "edi/edits.hpp"
+#include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/display.hpp"
@@ -248,6 +249,20 @@ void finish_imported_project(Project& project, const ProjectImporter& importer, 
     for (const auto& experiment : project.experiments) {
         canonicalize_peak_specs(experiment->peak);
         require_peak_slots_fit_type(*experiment);
+        // Every constant-wavelength powder instrument lists both sample shifts, as an .edi file loads them: a program
+        // that has none gives crysta's default, 0 and fixed.
+        const auto& type = experiment->experiment_type;
+        if (type.effective_sample_form() == SampleFormEnum::POWDER &&
+            type.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH) {
+            for (auto [slot, spec] : {std::pair{&experiment->instrument.calib_sample_displacement, &spec::instrument_sample_displacement},
+                                      std::pair{&experiment->instrument.calib_sample_transparency, &spec::instrument_sample_transparency}}) {
+                if (!*slot) {
+                    *slot = Parameter{};
+                    (*slot)->spec = spec;
+                }
+            }
+        }
+        refuse_ikeda_carpenter_domain(*experiment, filename);
     }
     const auto parameters = project.parameters();
     for (std::size_t i = 0; i < parameters.size(); ++i) {

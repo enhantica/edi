@@ -278,7 +278,9 @@ NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std:
     // The one native plain-data reader owns filtering, sorting, sigma and range.
     // Its actual diagnostics accompany the candidate; no observations/weights
     // are invented or adjusted to improve a fit.
-    auto measured = edi::experiment_with_plain_data(experiment, data, false);
+    edi::DatasetBanks banks;
+    banks.made_for_file = true;
+    auto measured = edi::experiment_with_plain_data(experiment, data, data, false, banks);
     candidate.points = measured.points; candidate.skipped = measured.skipped;
     candidate.nonpositive = measured.nonpositive; candidate.duplicates = measured.duplicates;
     candidate.reordered = measured.reordered; candidate.derived_sigma = measured.derived;

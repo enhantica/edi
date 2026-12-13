@@ -7,6 +7,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+from tests.fixtures.example_catalogue.current_selection import APP_ONLY_IDS
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -39,9 +41,9 @@ def test_declared_utf8_mode_reads_and_emits_the_real_catalogue_in_a_legacy_local
     )
     rows = json.loads(run.stdout.decode('utf-8'))
     registry = json.loads((ROOT / 'app/examples/metadata.json').read_text(encoding='utf-8'))
-    app_only = {'pd-neut-tof_ncaf-wish-5bank_synthetic-100p'}
+    app_only = set(APP_ONLY_IDS)
     assert app_only <= set(registry['examples']), (
-        'The desktop catalogue retains the declared synthetic series example'
+        'The desktop catalogue includes the measured WISH series'
     )
     assert {row['id'] for row in rows} == set(registry['examples']) - app_only, (
         'Legacy-locale CLI output retains every shared example and excludes the app-only series'

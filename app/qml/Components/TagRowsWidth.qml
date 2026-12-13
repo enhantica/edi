@@ -11,19 +11,15 @@ Item {
     id: measure
 
     property var model: null
-    readonly property real widest: Math.max(0, ...widths)
-    property list<real> widths: []
+    readonly property real widest: Math.max(0, ...rows.map(row => row.implicitWidth))
+    property list<Item> rows: []
 
     visible: false
 
     Repeater {
-        id: rows
         model: measure.model
-        onItemAdded: (index, item) => {
-            const next = measure.widths.slice();
-            next[index] = item.implicitWidth;
-            measure.widths = next;
-        }
+        onItemAdded: (index, item) => measure.rows = [...measure.rows, item]
+        onItemRemoved: (index, item) => measure.rows = measure.rows.filter(row => row !== item)
         delegate: Row {
             id: tagRow
             required property list<string> tagLabels

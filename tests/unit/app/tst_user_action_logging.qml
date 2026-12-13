@@ -95,7 +95,7 @@ TestCase {
     function click(name) {
         if (["project.create", "project.load", "project.saveAs"].includes(name)) {
             const group = Ui.find(Ui.page(app), "group.getStarted", true);
-            verify(group !== null, "The project logging witness reaches the active Get started group");
+            verify(group !== null, "The project logging witness reaches the active Project group");
             if (group.collapsed)
                 press(group.titleArea);
             tryVerify(() => Ui.control(Probe, app, name) !== null, 2000,

@@ -73,6 +73,9 @@ Item {
     // new accessible element, and that rebuild held the window for most of a second.
     property var labels: []
     property var values: []
+    // How many times the drawn cells took the model's values, for the UI checks.
+    property int refreshes: 0
+    onValuesChanged: ++refreshes
     Binding {
         target: chart
         property: "values"
@@ -89,7 +92,47 @@ Item {
     }
     readonly property int count: labels.length
     // With the names hidden, each parameter's number in the Analysis table labels its ticks (the owner, 2026-10-27).
-    readonly property var numbers: ApplicationInfo.correlationNumbers()
+    readonly property var numbers: {
+        const project = Session.project;
+        const rows = chart.rowModel;
+        if (!rows)
+            return ApplicationInfo.correlationNumbers();
+        rows.shownGroups; // a Settings switch renumbers the rows
+        chart.rowsRevision; // as does a table filter, or a row added or removed
+        return labels.map(name => {
+            const row = project ? rows.rowOf(project.parameterNamed(name)) : -1;
+            return row >= 0 ? String(row + 1) : "";
+        });
+    }
+    // The rows the Analysis table shows, its filters applied, so each number is the one the table prints beside that
+    // parameter, and a parameter it hides has none. Before the table is made, its rows with the Settings groups only.
+    property ParameterFilterModel rowModel: AppState.analysisRows ?? tableRows
+    property int rowsRevision: 0
+    Connections {
+        target: chart.rowModel
+        function onRowsInserted() {
+            ++chart.rowsRevision;
+        }
+        function onRowsRemoved() {
+            ++chart.rowsRevision;
+        }
+        function onModelReset() {
+            ++chart.rowsRevision;
+        }
+        function onLayoutChanged() {
+            ++chart.rowsRevision;
+        }
+    }
+    ParameterFilterModel {
+        id: tableRows
+        sourceModel: Session.project ? Session.project.parameters : null
+        readonly property var wanted: [Preferences.analysisShowNotMeasured, Preferences.analysisShowBySymmetry, Preferences.analysisShowByConstraint, Preferences.analysisShowFixedSettings]
+        function follow() {
+            wanted.forEach((shown, i) => tableRows.setShownGroup(i + 1, shown));
+        }
+        onWantedChanged: follow()
+        Component.onCompleted: follow()
+    }
     function edgeText(index: int): string {
         return ApplicationInfo.correlationEdgeText(index);
     }
@@ -330,7 +373,7 @@ Item {
                     EaElements.Label {
                         anchors.centerIn: parent
                         visible: !isNaN(parent.value) && area.cell >= chart.em * 2.6
-                        color: Math.abs(parent.value) >= 0.5 ? "#f5f5f5" : EaStyle.Colors.chartLabels
+                        color: Math.abs(parent.value) >= 0.5 ? EaStyle.Colors.textOnColour : EaStyle.Colors.chartLabels
                         text: isNaN(parent.value) ? "" : Session.display("fit_parameter_correlation.correlation", parent.value)
                     }
                 }

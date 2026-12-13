@@ -28,36 +28,55 @@ def test_excluded_regions_are_in_the_basic_category_tier():
     )
 
 
-def test_cwl_width_row_combines_uvw_xy_and_keeps_tof_lorentzian_separate():
-    # Previously U V W and X Y occupied separate rows; TCH now shares one width row.
-    # TOF Lorentzian gamma, size and strain still use their separate family row.
+def test_cwl_width_row_combines_uvw_xyz_and_keeps_mixing_and_tof_separate():
     text = source('src/experiment_view_model.cpp')
     match = re.search(r'int peak_family\([^)]*\)\s*\{(.*?)\n\}', text, re.DOTALL)
-    assert match, 'the profile row classifier must remain inspectable by the static layout gate'
-    body = match.group(1)
-    width = re.search(r'if\s*\(([^\n{};]+)\)\s*\{\s*return\s+1\s*;', body)
-    assert width and 'starts("broad_gauss_")' in width.group(1), (
-        'U, V and W must share the profile width row'
+    assert match, 'The layout gate must reach the ordinary instrument classifier'
+    family = match.group(1)
+    width = re.search(r'if\s*\(([^\n{};]+)\)\s*\{\s*return\s+1\s*;', family)
+    assert width and all(
+        f'starts("{prefix}")' in width.group(1) for prefix in ('broad_gauss_', 'broad_lorentz_')
+    ), 'CW U V W X Y Z must share the instrument width row'
+    assert 'mixing_' not in family and re.search(r'return\s+3\s*;\s*$', family), (
+        'Mixing parameters must stay outside the instrument widths and TOF exponentials'
     )
-    for name in ('broad_lorentz_x', 'broad_lorentz_y'):
-        assert re.search(r'name\s*==\s*"' + name + '"', width.group(1)), (
-            'both TCH X and Y must join U V W in the profile width row'
-        )
-    assert 'starts("broad_lorentz_")' not in width.group(1), (
-        'the shared CWL width row must not absorb all TOF Lorentzian fields'
-    )
-    assert re.search(r'if\s*\([^{};]*"broad_lorentz_"[^{};]*\)\s*\{\s*return\s+2\s*;', body), (
-        'TOF Lorentzian gamma, size and strain must retain their separate row'
-    )
-    grid = source('qml/Components/ParameterGrid.qml')
-    columns = re.search(r'property int maxColumns:\s*(\d+)', grid)
-    assert columns and int(columns.group(1)) >= 5, (
-        'one profile width row must have room for all five U V W X Y fields'
+    view = source('src/experiment_view_model.hpp')
+    assert re.search(r'peakOther\(\) const \{ return peak_families_\[3\]; \}', view), (
+        'The profile consumes the separate classifier family for mixing parameters'
     )
     peak = source('qml/Pages/Experiment/PeakGroup.qml')
-    assert 'peakGaussian' in peak and 'peakLorentzian' in peak, (
-        'the peak group must consume the shared width row and the TOF Lorentzian row'
+    assert re.search(
+        r'fields:[^\n]*peakOther[^\n]*\n\s*prefix: "peak_profile"\n'
+        r'\s*sharedColumns: group\.gridColumns',
+        peak,
+    ), 'Mixing must appear in its own profile grid'
+    assert re.search(
+        r'fields:[^\n]*peakGaussian[^\n]*\n\s*prefix: "instrument_profile"\n'
+        r'\s*sharedColumns:[^\n]*group\.gridColumns',
+        peak,
+    ), 'The instrument width row must consume the shared six-column grid'
+
+
+def test_profile_instrument_display_places_each_beams_widths_before_asymmetry():
+    text = source('src/experiment_view_model.cpp')
+    match = re.search(r'int peak_family\([^)]*\)\s*\{(.*?)\n\}', text, re.DOTALL)
+    assert match, 'The layout gate must reach the ordinary instrument classifier'
+    family = match.group(1)
+    width = re.search(r'if\s*\(([^\n{};]+)\)\s*\{\s*return\s+1\s*;', family)
+    assert width and all(
+        f'starts("{prefix}")' in width.group(1) for prefix in ('broad_gauss_', 'broad_lorentz_')
+    ), 'CW U V W X Y and TOF sigma and gamma belong to their respective width rows'
+    exponentials = re.search(r'if\s*\(([^\n{};]+)\)\s*\{\s*return\s+0\s*;', family)
+    assert exponentials and all(
+        f'starts("{prefix}")' in exponentials.group(1) for prefix in ('rise_', 'decay_')
+    ), 'The TOF rising and falling exponentials remain in a separate family'
+    peak = source('qml/Pages/Experiment/PeakGroup.qml')
+    assert re.search(r'gridColumns: AppSizes.fieldColumns\(6,\s*6,', peak), (
+        'The instrument width grid admits the six TOF sigma and gamma fields on one line'
     )
+    assert re.search(
+        r'\[group\.experiment\.peakGaussian,.*peakBackToBack,.*peakAsymmetry\]', peak
+    ), 'The Instrument shows the width families before the asymmetry families'
 
 
 @pytest.mark.parametrize(
@@ -266,9 +285,15 @@ def test_analysis_text_uses_the_saved_core_block_and_invalidates_after_edits():
     assert 'std::make_shared<edi::Project>(*operation.snapshot)' in staged.group(1), (
         'A staged save writes its own frozen canonical snapshot without rereading live state'
     )
-    assert 'edi::save_project_as(*copy, staged.folder.toStdString())' in staged.group(1), (
-        'The canonical staged snapshot reaches the actual core writer'
-    )
+    body = staged.group(1)
+    assert body.count('edi::save_project_as(') == 1 and (
+        'edi::save_project_as(*copy, staged.folder.toStdString(), migratedResults)' in body
+    ), 'The frozen snapshot reaches the shared writer exactly once with its migration receipt'
+    assert (
+        'if (!migratedResults.empty() && !sameInputs(operation))' in body
+        and 'for (const auto& file : migratedResults)' in body
+        and 'carriedBytesDiffer(operation.inputs, staged.folder, written)' in body
+    ), 'Staging rechecks the frozen inputs and validates carried bytes against the exact writes'
     assert re.search(
         r'savedModel\(\) const { return scan_template_ \? \*scan_template_ : \*project_; }',
         source('src/project_view_model.hpp'),

@@ -1,8 +1,10 @@
-"""Owner 7dea80601: actual parameter-table notation at both magnitude boundaries."""
+"""ADR-0017 parameter notation across the app, report and notebook."""
 
+import importlib
 import json
 import re
 import shutil
+from contextlib import suppress
 from decimal import Decimal
 from pathlib import Path
 
@@ -35,6 +37,13 @@ HEADERS = [
 ]
 
 
+@pytest.fixture(scope='module', autouse=True)
+def notebook_runtime():
+    # IPython's optional startup is shared by the module's notebook observations.
+    with suppress(ImportError):
+        importlib.import_module('IPython.display')
+
+
 def project(tmp_path, value, su, rule):
     directory = tmp_path / 'project'
     shutil.copytree(ROOT / 'tests/fixtures/loop_parameter_ids/line-segment', directory)
@@ -56,6 +65,7 @@ def cells(loaded, surface):
         row = next(row for row in rows if row['unique_name'] == 'bank.background.pA.intensity')
         return row['value_cell'], row.get('su_cell', ''), row.get('start_cell', '')
     if surface == 'notebook':
+        loaded.report.html_offline = False
         soup = document(loaded.display.parameters.all())
     else:
         soup = BeautifulSoup(loaded.report.as_html(offline=False), 'html.parser')
@@ -91,24 +101,15 @@ def cells(loaded, surface):
 
 
 def check_plain(text, value):
-    actual, power = parse(text)
-    expected, expected_power = expected_plain(value)
-    assert (actual, power) == (expected, expected_power), (
-        'Parameter notation: decimal at 0.001 inclusive to 1000 '
-        'exclusive, scientific otherwise; zero is zero'
+    assert text == expected_plain(value), (
+        'Parameter notation: the value keeps its display digits and uses decimals '
+        'unless a power of ten is strictly shorter'
     )
-    if value == 0:
-        assert str(text).strip() == '0', 'Parameter notation: zero is written as the literal 0'
-    if power is not None:
-        assert len(actual.as_tuple().digits) == 3, (
-            'Parameter notation: a number without s.u. has exactly three '
-            'scientific significant digits'
-        )
 
 
 @pytest.mark.parametrize('surface', ['model', 'report', 'notebook'])
 @pytest.mark.parametrize('value', VALUES)
-def test_plain_value_and_start_obey_exact_owner_magnitude_boundaries(tmp_path, surface, value):
+def test_plain_value_and_start_use_the_shorter_form(tmp_path, surface, value):
     loaded, parameter = project(tmp_path, value, 0.0, 'iucr_19')
     before = parameter.value.hex()
     shown, _su, start = cells(loaded, surface)
@@ -124,32 +125,35 @@ def test_plain_value_and_start_obey_exact_owner_magnitude_boundaries(tmp_path, s
 @pytest.mark.parametrize('surface', ['model', 'report', 'notebook'])
 @pytest.mark.parametrize('rule', ['iucr_19', 'iucr_99'])
 @pytest.mark.parametrize('value', SU_VALUES)
-def test_value_and_su_keep_iucr_rounding_and_share_the_value_power(tmp_path, surface, rule, value):
+def test_value_and_su_keep_iucr_rounding_in_their_own_forms(tmp_path, surface, rule, value):
     su = 0.00000201 if abs(value) < 1 else 0.00201
     loaded, parameter = project(tmp_path, value, su, rule)
     before = parameter.value.hex(), parameter.uncertainty.hex()
     shown, uncertainty, _start = cells(loaded, surface)
     # Reports always use recommendation 12, including their shared notebook/model views.
     # The project rule still governs app fields and saved files.
-    expected_value, expected_su, expected_power = expected_pair(value, su, 'iucr_19')
-    assert parse(shown) == (expected_value, expected_power), (
-        'Parameter notation: s.u.-bearing values retain the IUCr last '
-        'place when switching notation'
+    expected_value, expected_su = expected_pair(value, su, 'iucr_19')
+    assert shown == expected_value, (
+        'Parameter notation: the shorter form retains every digit implied by the rounded s.u.'
     )
-    assert parse(shown)[0].as_tuple().exponent == expected_value.as_tuple().exponent, (
-        'Parameter notation: value mantissas retain every last-place digit implied by the s.u.'
-    )
-    assert parse(uncertainty) == (expected_su, expected_power), (
-        'Parameter notation: the s.u. uses the value exponent, including '
-        'negative powers and decimal-range values'
-    )
+    if surface == 'report':
+        bracket, bracket_power = parse(uncertainty)
+        expected_error, error_power = parse(expected_su)
+        assert bracket.scaleb(bracket_power or 0) == expected_error.scaleb(error_power or 0), (
+            'Parameter notation: the HTML report bracket denotes the rounded s.u. '
+            'in units of the last digit of the value'
+        )
+    else:
+        assert uncertainty == expected_su, (
+            'Parameter notation: each separate s.u. cell chooses its own shorter form'
+        )
     assert (parameter.value.hex(), parameter.uncertainty.hex()) == before, (
-        'Parameter notation: shared-power display does not change either scientific input double'
+        'Parameter notation: display preserves both scientific input doubles bit for bit'
     )
 
 
 @pytest.mark.parametrize('value', VALUES)
-def test_actual_app_parameter_table_has_the_same_boundaries(value, app_observations):
+def test_actual_app_parameter_table_uses_the_shorter_form(value, app_observations):
     check_plain(app_observations['plain'][VALUES.index(value)], value)
 
 
@@ -191,18 +195,17 @@ def app_observations():
 
 @pytest.mark.parametrize('rule', ['iucr_19', 'iucr_99'])
 @pytest.mark.parametrize('value', SU_VALUES)
-def test_actual_app_value_and_su_use_the_same_power(value, rule, app_observations):
+def test_actual_app_value_and_su_choose_their_forms_independently(value, rule, app_observations):
     row = next(
         item
         for item in app_observations['pairs']
         if item['value'] == value and item['rule'] == rule
     )
-    shown, error, power = expected_pair(value, row['su'], rule)
-    assert parse(row['shown']) == (shown, power), (
-        'Parameter notation: the actual app keeps the project IUCr '
-        'rounded value in the selected power'
+    su = 0.00000201 if abs(value) < 1 else 0.00201
+    shown, error = expected_pair(value, su, rule)
+    assert row['shown'] == shown, (
+        'Parameter notation: the app shows the project IUCr rounded value in its shorter form'
     )
-    assert parse(row['error']) == (error, power), (
-        'Parameter notation: the actual app s.u. has the value power, '
-        'including both range boundaries'
+    assert row['error'] == error, (
+        'Parameter notation: the actual app standard uncertainty chooses its own shorter form'
     )

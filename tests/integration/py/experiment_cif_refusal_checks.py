@@ -22,7 +22,7 @@ def main_values(experiment):
         'Main already imports the frozen diffraction-lib nonzero angular offset'
     )
     assert [
-        getattr(experiment.peak, 'broad_gauss_' + axis).value for axis in 'uvw'
+        getattr(experiment.instrument_profile, 'broad_gauss_' + axis).value for axis in 'uvw'
     ] == pytest.approx([0.0834, -0.1168, 0.123]), (
         'Main already imports the classic CIF Gaussian profile coefficients'
     )

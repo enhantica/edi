@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "generated_category.hpp"
+#include "category_list_model.hpp"
 #include "label_case.hpp"
+#include "label_registry.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -108,7 +110,7 @@ QVariantList option_identities(const QList<OptionListModel*>& options) {
 QList<GeneratedCell> GeneratedCategory::cells() const {
     QList<GeneratedCell> cells;
     for (qsizetype column = 0; column < names_.size(); ++column) {
-        cells.append({names_.at(column), static_cast<int>(column), kinds_.value(column, QStringLiteral("text"))});
+        cells.append({names_.at(column), static_cast<int>(column), kinds_.value(column, QStringLiteral("text")), uids_.value(column)});
     }
     return cells;
 }
@@ -168,7 +170,7 @@ void GeneratedCategory::read() {
     });
     const std::string id = id_.toStdString();
     edi::TextCategory category =
-        source_ != nullptr && !id.empty() ? edi::text_category(source_->text().toStdString(), id) : edi::TextCategory{};
+        source_ != nullptr && !id.empty() ? edi::text_category(source_->blockText(), id) : edi::TextCategory{};
     // The atoms in the cell number shared positions in `cluster_id`; with no position shared it only repeats the row
     // number, so the column shows only when some position is shared.
     if (id == "expanded_atom_site") {
@@ -191,16 +193,17 @@ void GeneratedCategory::read() {
         }
     }
     if (id == "expanded_atom_site" && source_ != nullptr) {
-        zero_coordinate_noise(category, source_->text().toStdString());
+        zero_coordinate_noise(category, source_->blockText());
     }
     publication = ++notification_publication_;
     if (publication == 0) publication = ++notification_publication_;
     loop_ = category.loop;
     // The magnetic operators and centrings follow the magnetic space group, so they are shown read-only, as the
     // symmetry operators are (edi ADR-0078; the owner, 2026-11-03).
-    output_ = edi::category_is_output(id) || id == "space_group_symop_magn_operation" ||
+    output_ = category_read_only(QString::fromStdString(id)) || id == "space_group_symop_magn_operation" ||
               id == "space_group_symop_magn_centering";
     names_.clear();
+    uids_.clear();
     labels_.clear();
     units_.clear();
     descriptions_.clear();
@@ -210,17 +213,22 @@ void GeneratedCategory::read() {
     for (const std::string& name : category.names) {
         // A file spells some names as CIF does (`name_H-M_alt`, `IT_number`), so the item is found by its `.edi` name,
         // compared as CIF compares names, and the dictionary's uid is used from there; the name is kept as written.
+        // A mode CIF's ISODISTORT names are whole tags (`_iso_magneticmodenorm_ID`), found as written.
         const crysta::DictionaryItem* item = crysta::find_dictionary_item_by_edi_name(std::string("_").append(id).append(".").append(name));
+        if (item == nullptr && name.starts_with('_')) item = crysta::find_dictionary_item_by_edi_name(name);
         const std::string uid = item != nullptr ? item->uid : std::string(id).append(".").append(name);
         const bool known = edi::has_item(uid);
         names_.append(QString::fromStdString(name));
+        uids_.append(QString::fromStdString(uid));
         // A name the dictionary does not hold (a loop's key, `experiment_id`) reads as words: "Experiment".
         QString shown = QString::fromStdString(known ? edi::shown_label(uid) : name);
         if (!known) {
             shown.replace(u'_', u' ');
             if (shown.endsWith(QStringLiteral(" id"))) shown.chop(3);
         }
-        labels_.append(label_case(shown));
+        // The app's label for the item where it has one (app/data/labels.tsv), as every designed group reads it.
+        const LabelForms* forms = known ? find_label_forms(QString::fromStdString(uid)) : nullptr;
+        labels_.append(forms != nullptr && !forms->long_text.isEmpty() ? forms->long_text : label_case(shown));
         units_.append(QString::fromStdString(known ? edi::units_label(uid) : std::string()));
         descriptions_.append(QString::fromStdString(known ? edi::shown_description(uid) : std::string()));
         // The control the dictionary's type asks for: a selector shows its options, as every designed selector does.
@@ -266,9 +274,10 @@ QString GeneratedCategory::editedText(int row, const QString& name, const QStrin
     if (source_ == nullptr || row < 0) {
         return {};
     }
-    return QString::fromStdString(edi::with_text_value(source_->text().toStdString(), id_.toStdString(),
-                                                       static_cast<std::size_t>(row), name.toStdString(),
-                                                       value.toStdString()));
+    // In a file of several datasets the edit stays in this one's block.
+    return QString::fromStdString(source_->withBlockText(edi::with_text_value(source_->blockText(), id_.toStdString(),
+                                                                              static_cast<std::size_t>(row),
+                                                                              name.toStdString(), value.toStdString())));
 }
 
 }  // namespace edi_app

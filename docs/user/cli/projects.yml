@@ -41,6 +41,9 @@ projects:
   - id: pd-neut-tof_ncaf-wish-5bank_start-5
     # The five-bank project with the original FullProf free set and excluded regions.
     executing: true
+  - id: pd-neut-tof_lamn-pol-str
+    # FullProf's lamn_pol_str file: per-phase Stephens strain on time of flight, from FullProf's own start.
+    executing: true
   - id: pd-neut-tof_ncaf-wish-5bank_start-fullprof
     # The same project started at every value of FullProf's own .pcr.
     executing: true
@@ -99,14 +102,6 @@ projects:
     executing: true
   - id: pd-neut-tof_diamond-dream_mcstas
     executing: true
-  - id: pd-neut-cwl_lbco-hrpt_le-bail
-    # The LBCO HRPT project as a Le Bail fit, its atoms kept for the switch back to Rietveld, against FullProf's Le Bail
-    # fit.
-    executing: true
-  - id: pd-xray-cwl_pbso4-lab_pawley
-    # PbSO4 laboratory X-ray as a Pawley fit of a structure without atoms: its cell against FullProf's Rietveld fit of
-    # the same pattern, its R_wp against FullProf's Le Bail fit.
-    executing: true
   # The example catalogue: its user-facing cases in the order the app lists them, simplest first:
   # calculations, constant-wavelength neutron, time-of-flight neutron, X-ray, joint, scans.
   - id: pd-neut-cwl_lbco_simulation
@@ -130,6 +125,21 @@ projects:
     diffraction-lib: refine-lbco-hrpt-from-data
     executing: true
     user-facing: true
+  - id: pd-neut-cwl_lbco-hrpt_web
+    # pd-neut-cwl_lbco-hrpt with its pattern linked by a web address (ADR-0130); it downloads it, so it runs on request.
+    executing: true
+    offline: true
+  - id: pd-neut-cwl_lbco-hrpt_nexus
+    # pd-neut-cwl_lbco-hrpt with its pattern read from a NeXus file in the project (ADR-0130).
+    executing: true
+  - id: pd-neut-cwl_lbco-hrpt_h5
+    # pd-neut-cwl_lbco-hrpt kept as one NeXus file, project.h5, instead of a folder (ADR-0130).
+    executing: true
+  - id: pd-neut-cwl_lbco-hrpt_le-bail
+    # The LBCO HRPT project as a Le Bail fit, its atoms kept for the switch back to Rietveld, against FullProf's Le Bail
+    # fit.
+    executing: true
+    app-only: "a Le Bail fit to open in the app, without its tutorials yet"
   - id: pd-neut-cwl_hs-hrpt
     title: "ZnCu₃(OD)₆Cl₂ on HRPT"
     short-name: "HS"
@@ -153,6 +163,26 @@ projects:
     short-name: "NiO"
     # A Type IV magnetic structure fitted to a pattern calculated by edi with counting noise added.
     follows-diffraction-lib: refine-cosio-d20
+    executing: true
+    user-facing: true
+  - id: pd-neut-cwl_ceb6-d20
+    title: "CeB₆ on D20"
+    short-name: "CeB₆"
+    # A magnetic structure with two propagation vectors, fitted to a measured difference pattern.
+    follows-diffraction-lib: refine-cosio-d20
+    executing: true
+    user-facing: true
+  - id: pd-neut-cwl_ho2banio5-d1b
+    title: "Ho₂BaNiO₅ on D1B"
+    short-name: "Ho₂BaNiO₅"
+    follows-diffraction-lib: refine-cosio-d20
+    executing: true
+    user-facing: true
+  - id: pd-neut-cwl_lamn-3t2
+    title: "LaMnO₃ on 3T2"
+    short-name: "LaMnO₃"
+    follows-diffraction-lib: refine-lmo-echidna
+    # FullProf's lamn_str example: per-phase Stephens strain, from FullProf's own start.
     executing: true
     user-facing: true
   - id: pd-neut-cwl_lmo-echidna
@@ -180,6 +210,10 @@ projects:
     diffraction-lib: refine-si-sepd
     executing: true
     user-facing: true
+  - id: pd-neut-tof_si-sepd_ikeda-carpenter
+    # The Ikeda-Carpenter profile on the same data, its four pulse terms fixed as FullProf fixes them: the FullProf
+    # reference for lesson 3.14, which switches pd-neut-tof_si-sepd to this profile in the app.
+    executing: true
   - id: pd-neut-tof_cecoal-polaris
     title: "CeCoAl₃ on POLARIS"
     short-name: "CeCoAl₃"
@@ -204,6 +238,13 @@ projects:
     diffraction-lib: refine-ncaf-wish
     executing: true
     user-facing: true
+  - id: pd-neut-tof_ho2bacuo5-wish
+    title: "Ho₂BaCuO₅ on WISH"
+    short-name: "Ho₂BaCuO₅"
+    # FullProf's own example, opened from its .pcr: four banks, structure and magnetic order as mode amplitudes.
+    follows-diffraction-lib: refine-ncaf-wish
+    executing: true
+    user-facing: true
   - id: pd-neut-tof_ferrite-austenite-beer
     title: "Ferrite and austenite on BEER"
     short-name: "α-Fe+γ-Fe"
@@ -214,6 +255,27 @@ projects:
     title: "PbSO₄ on a laboratory diffractometer"
     short-name: "PbSO₄"
     diffraction-lib: refine-pbso4-xray
+    executing: true
+    user-facing: true
+  - id: pd-xray-cwl_pbso4-lab_pawley
+    # PbSO4 laboratory X-ray as a Pawley fit of a structure without atoms: its cell against FullProf's Rietveld fit of
+    # the same pattern, its R_wp against FullProf's Le Bail fit.
+    executing: true
+    app-only: "a Pawley fit to open in the app, without its tutorials yet"
+  - id: pd-xray-cwl_ceo2-round-robin
+    title: "CeO₂ round robin standard on a laboratory diffractometer"
+    short-name: "CeO₂ round robin standard"
+    # Lesson 3.15's first part: the annealed standard alone, its cell fixed at the certified value, the instrument
+    # fitted and exported as an instrument file.
+    follows-diffraction-lib: refine-pbso4-xray
+    executing: true
+    user-facing: true
+  - id: pd-xray-cwl_ceo2-round-robin_sample
+    title: "CeO₂ round robin sample with the Le Mans instrument file"
+    short-name: "CeO₂ round robin sample"
+    # Lesson 3.15's second part: the broadened sample with the instrument file loaded and fixed, only its size
+    # terms, scale, zero, cell and background free.
+    follows-diffraction-lib: refine-pbso4-xray
     executing: true
     user-facing: true
   - id: pd-xray-cwl_lam7o3-p021
@@ -241,9 +303,14 @@ projects:
     # The 213f scan fitted as one with U, V and W shared; executing once its expected.json is measured.
     executing: false
   - id: pd-neut-tof_ncaf-wish-5bank_synthetic-100p
-    # The six-point five-bank series at 100 points, to look at a long series in the app; too slow to execute in CI.
-    executing: false
-    app-only: "a synthetic series for looking at a long series of joint fits in the app"
+    # The six-point five-bank series at 100 points, for local replay and tests.
+    executing: true
+    offline: true
+  - id: pd-neut-tof_y2cugamn4o12-wish_scan-32p
+    # A measured series of joint fits: 32 temperatures, four detector banks; the template point fitted alone.
+    executing: true
+    offline: true
+    app-only: "a measured series of joint fits on detector banks, without its tutorials yet"
   - id: pd-xray-cwl_latp-bm01_scan
     title: "LATP and AlPO₄ on BM01"
     short-name: "LATP+AlPO₄"

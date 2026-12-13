@@ -5,7 +5,7 @@ icon: fa5/database
 # Get data and tutorials
 
 Both command lines list EasyDiffraction's collection and download from it, the same collection the
-application's **Load ▾ From web…** reads. The commands are the same with `edi` (the standalone
+application's **Load ▾ From online database…** reads. The commands are the same with `edi` (the standalone
 executable) and `python -m edi`.
 
 === "Standalone executable"

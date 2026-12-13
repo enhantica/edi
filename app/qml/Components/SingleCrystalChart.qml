@@ -153,8 +153,8 @@ Item {
         immediate: pointer.pressed && Preferences.patternPointerMode !== "zoom"
     }
 
-    // An axis' ticks, every whole step from 0 within its range, and how its labels write them: each tick on its own by
-    // the rule for numbers (NumberText.axisFormat). The step leaves room for the widest label as written in the labels'
+    // An axis' ticks, every whole step from 0 within its range, and how its labels write them: all in one form
+    // (NumberText.axisFormat). The step leaves room for the widest label as written in the labels'
     // font (NumberText.axisStep), nearest xTicks or yTicks ticks.
     function ticks(low, high, step) {
         const out = [];

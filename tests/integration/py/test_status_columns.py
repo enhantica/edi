@@ -1,4 +1,4 @@
-"""Status columns retain icon cells; the Fit column uses its declared checkbox.
+"""Status columns use read-only shared icon cells and word tooltips.
 
 The closed census is a mechanical convention gate, paired with live delegate
 checks in TableInteractions and TableNotes. It does not claim pixel correctness.
@@ -13,9 +13,13 @@ from tests.integration.py.test_scan_app_contract import block
 
 ROOT = Path(__file__).resolve().parents[3]
 PAGES = ROOT / 'app/qml/Pages'
+EXPERIMENTS = 'Experiment/ExperimentsGroup.qml'
+DATASETS = 'Experiment/DatasetsGroup.qml'
+STATUS_TITLES = r'text\s*:\s*qsTr\("(Status|status|Fit|Fitted)"\)'
 COLUMNS = {
     'Project/RecentProjectsGroup.qml': ('', 2),
-    'Experiment/ExperimentsGroup.qml': ('Fit', 3),
+    EXPERIMENTS: ('Fitted', 2),
+    DATASETS: ('Fitted', 2),
     'Experiment/MeasuredRangeGroup.qml': ('status', 8),
 }
 # Mask comments and string interiors before balancing QML braces. Keep positions.
@@ -79,7 +83,7 @@ def test_every_status_column_is_in_the_convention_census():
             continue
         start = declaration.start()
         header = contents[start : start + len(block(mask(contents[start:]), 'header:'))]
-        headings = re.findall(r'text\s*:\s*qsTr\("(Status|status|Fit)"\)', header)
+        headings = re.findall(STATUS_TITLES, header)
         if re.search(r'HeaderLabel\s*\{[^}]*uid:\s*"data.calc_status"', header):
             headings.append('status')
         relative = path.relative_to(PAGES).as_posix()
@@ -102,16 +106,19 @@ def test_every_status_column_is_in_the_convention_census():
     )
 
 
-@pytest.mark.parametrize('path', COLUMNS)
-def test_status_columns_use_shared_icons_with_word_tooltips(path):
-    source = (PAGES / path).read_text()
-    # MouseArea and TapHandler are overlays, not table cells; Item is a real cell.
-    cells = [
+def rendered_cells(path):
+    # MouseArea and TapHandler are overlays. Item is a real cell.
+    return [
         (kind, body)
-        for kind, body in table_cells(source)
+        for kind, body in table_cells((PAGES / path).read_text())
         if kind in {'IconCell', 'TextCell', 'NumberLabel', 'ParameterCell', 'Item'}
         or kind.startswith('EaComponents.ListView')
     ]
+
+
+@pytest.mark.parametrize('path', [path for path in COLUMNS if path != DATASETS])
+def test_status_columns_use_shared_icons_with_word_tooltips(path):
+    cells = rendered_cells(path)
     if any(kind == 'NumberLabel' for kind, _ in cells):
         numeric_cell = (ROOT / 'app/qml/Components/NumberLabel.qml').read_text()
         text_cell = (ROOT / 'app/qml/Components/CellLabel.qml').read_text()
@@ -121,18 +128,8 @@ def test_status_columns_use_shared_icons_with_word_tooltips(path):
     index = COLUMNS[path][1]
     assert len(cells) > index, 'The declared status column has an actual row cell'
     kind, body = cells[index]
-    if path == 'Experiment/ExperimentsGroup.qml':
-        assert kind == 'Item' and 'EaElements.CheckBox {' in body, (
-            'The experiment Fit column uses its declared checkbox with a separate word tooltip'
-        )
-        checkbox = block(body, 'EaElements.CheckBox {')
-        assert 'FitOutcomes.color(row.fitOutcome)' in checkbox, (
-            'The Fit checkbox retains its row outcome colour'
-        )
-        assert 'FitOutcomes.word(row.fitOutcome)' in body, (
-            'The Fit checkbox retains the outcome word in its hover tooltip'
-        )
-        # The preceding unnamed data-status icon is a distinct retained column.
+    if path == EXPERIMENTS:
+        assert_fitted_columns(cells[index], cells[index - 1])
         kind, body = cells[index - 1]
     assert kind == 'IconCell', 'Other status columns retain the shared icon and word tooltip cell'
     for binding in ('icon', 'iconColor', 'toolTip'):
@@ -142,6 +139,37 @@ def test_status_columns_use_shared_icons_with_word_tooltips(path):
     assert not re.search(r'(?m)^\s*text\s*:', body), (
         'Status words remain in tooltips rather than visible text columns'
     )
+
+
+def assert_fitted_columns(experiment, experiment_data_status):
+    dataset_cells = rendered_cells(DATASETS)
+    dataset_index = COLUMNS[DATASETS][1]
+    assert len(dataset_cells) > dataset_index, 'The Datasets table has its Fitted cell'
+    dataset = dataset_cells[dataset_index]
+    for kind, body in (experiment, dataset):
+        assert kind == 'IconCell', 'Fitted status uses the shared read-only icon cell'
+        assert not re.search(r'\b(CheckBox|onClicked|onToggled)\b', mask(body)), (
+            'Fitted status cannot edit the inclusion state'
+        )
+        assert re.search(r'(?m)^\s*toolTip:.*FitOutcomes\.word\(row\.fitOutcome\)', body), (
+            'Both fitted marks keep the outcome word in their hover tooltip'
+        )
+    _, body = experiment
+    assert 'FitOutcomes.experimentMark(row.fittedCount, row.datasetCount)' in mask(body), (
+        'Experiment fitted status summarizes its fitted and total dataset counts'
+    )
+    assert 'qsTr("%1 of %2 datasets fitted").arg(row.fittedCount).arg(row.datasetCount)' in body, (
+        'The partial-fit tooltip names both dataset counts'
+    )
+    assert experiment_data_status[0] == 'IconCell', 'Data availability keeps its distinct icon'
+    _, body = dataset
+    assert 'FitOutcomes.datasetMark(row.fitted)' in mask(body), (
+        'Dataset fitted status follows its own fitted state'
+    )
+    for binding, member in (('icon', 'icon'), ('iconColor', 'color'), ('ring', 'ring')):
+        assert re.search(rf'(?m)^\s*{binding}: mark\.{member}\s*$', mask(body)), (
+            'Dataset fitted status takes its glyph, colour, and ring from the shared mark'
+        )
 
 
 def test_nested_declarations_and_comment_icons_cannot_fake_a_status_cell():
@@ -172,6 +200,6 @@ def test_status_header_census_ignores_comment_quotes_and_balances_literal_braces
     }"""
     start = source.index('header:')
     header = source[start : start + len(block(mask(source), 'header:'))]
-    assert re.findall(r'text\s*:\s*qsTr\("(Status|status|Fit)"\)', header) == ['Status'], (
+    assert re.findall(STATUS_TITLES, header) == ['Status'], (
         'the header census ignores comment punctuation and excludes headings outside the header'
     )

@@ -19,6 +19,10 @@ from tests.fixtures.loop_parameter_ids.historical_bytes import (
     old_fit_state_bytes,
     without_nonjoint_weights,
 )
+from tests.fixtures.project_categories.profile_spelling import (
+    historical_fit_profile,
+    historical_profile_candidates,
+)
 from tests.fixtures.saved_spelling.reference import historical_spelling
 from tests.fixtures.table_display.stored_id_bytes import ordinal_copy
 from tests.fixtures.weight_fractions.single_phase_bytes import COLUMN, historical_single_fraction
@@ -145,9 +149,12 @@ def require_frozen_simulation_roundtrip(model, tmp_path):
 
 def require_profile_replacement_roundtrip(source, tmp_path):
     model = engine.Project.load(source)
-    assert hasattr(model.experiments[0].peak, 'mixing_eta_0'), (
-        'The replacement for the retired combined profile must select Npr5 mixing'
-    )
+    profile = model.experiments[0].peak_profile
+    assert (
+        profile.function == engine.PeakProfileTypeEnum.CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI
+        and profile.mixing_eta_0.value == 0.25
+        and profile.mixing_eta_0.free
+    ), 'The replacement selects Npr5 and retains its archived free mixing on the peak profile'
     first = observe(source, tmp_path / 'first')
     second = observe(tmp_path / 'first', tmp_path / 'second')
     assert first == second, 'The Npr5 replacement preserves the complete second-save fixed point'
@@ -186,20 +193,48 @@ def prepare_recorded_current_format(row, tmp_path, record_property):
     record_property('format_after', 'declared-row fit-state slots; every other byte is retained')
 
 
+def current_analysis_order(archived):
+    """Move the archived analysis preamble without projecting any emitted bytes away."""
+    version = b'_edi.schema_version 3'
+    if not archived.startswith(version + b'\n\n'):
+        return archived
+    _, *blocks = archived.removesuffix(b'\n').split(b'\n\n')
+    boundaries = (b'_fit_result.', b'loop_\n_fit_', b'loop_\n_alias.', b'loop_\n_constraint.')
+    split = next(
+        (i for i, block in enumerate(blocks) if block.startswith(boundaries)), len(blocks)
+    )
+    preamble, trailing = blocks[:split], blocks[split:]
+    minimizer = [block for block in preamble if block.startswith(b'_minimizer.')]
+    settings = [block for block in preamble if not block.startswith(b'_minimizer.')]
+    prefix = [b'\n'.join(minimizer)] if minimizer else []
+    return b'\n\n'.join([*prefix, *settings, version, *trailing]) + b'\n'
+
+
 def comparison_records(name, previous, emitted, source):
     a = historical_spelling(name, normalized_record(name, previous))
     if name == 'analysis/analysis.edi':
         a = without_nonjoint_weights(a)
-    b = normalized_record(
-        name,
-        without_new_geom(
+    variants = [emitted]
+    if name.startswith('experiments/') and name.endswith('.edi'):
+        variants.extend(historical_profile_candidates(emitted))
+    for candidate in dict.fromkeys(variants):
+        b = normalized_record(
             name,
-            source / name,
-            without_calculator(name, historical_single_fraction(name, emitted)),
-        ),
-    )
-    if name == 'analysis/analysis.edi':
-        b = old_fit_state_bytes(a, b, source)
+            without_new_geom(
+                name,
+                source / name,
+                without_calculator(name, historical_single_fraction(name, candidate)),
+            ),
+        )
+        if name == 'analysis/analysis.edi':
+            b = old_fit_state_bytes(a, historical_fit_profile(b), source)
+            expected = current_analysis_order(a)
+            if b == expected:
+                return expected, b
+        if a == b:
+            break
+        if len(variants) > 1 and delimiter_only(a.decode(), b.decode()):
+            break
     return a, b
 
 

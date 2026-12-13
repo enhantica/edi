@@ -2,6 +2,11 @@
 #include "evolution_view_model.hpp"
 
 #include <QCoreApplication>
+#if EDI_UI_INSTRUMENTATION
+#include <QCryptographicHash>
+#include <QDataStream>
+#include <QIODevice>
+#endif
 #include <QMetaObject>
 #include <QPointer>
 #include <algorithm>
@@ -14,12 +19,15 @@
 #include <optional>
 #include <map>
 #include <tuple>
+#include <utility>
 
 #include "background.hpp"
 #include "edi/categories.hpp"
+#include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "edi/scan.hpp"
 #include "edi/sharing.hpp"
+#include "ui_probe.hpp"
 
 namespace edi_app {
 
@@ -68,7 +76,154 @@ void EvolutionParameterListModel::setNames(const QStringList& names, const QStri
 
 namespace {
 constexpr int kRowRedrawMs = 250;
+
+#if EDI_UI_INSTRUMENTATION
+QJsonObject evolution_work(std::uint64_t generation) {
+    return {{"view", "evolution"}, {"builder", "evolution-snapshot"}, {"generation", static_cast<qint64>(generation)}};
+}
+
+class EvolutionPayloadTrace {
+public:
+    EvolutionPayloadTrace() : stream_(&bytes_, QIODevice::WriteOnly) {}
+
+    void add(const QList<QPointF>& points, const QList<double>& low, const QList<double>& high) {
+        stream_ << quint64(points.size()) << quint64(low.size()) << quint64(high.size());
+        for (const QPointF& point : points) stream_ << point;
+        for (const double value : low) stream_ << value;
+        for (const double value : high) stream_ << value;
+        count_ += points.size();
+    }
+
+    QJsonObject payload(int pending) const {
+        return {{"count", static_cast<qint64>(count_)}, {"pending", pending},
+                {"digest", QString::fromLatin1(QCryptographicHash::hash(bytes_, QCryptographicHash::Sha256).toHex())}};
+    }
+
+private:
+    QByteArray bytes_;
+    QDataStream stream_;
+    qsizetype count_ = 0;
+};
+#endif
 }  // namespace
+
+#if EDI_UI_INSTRUMENTATION
+QJsonObject EvolutionViewModel::traceSource(const edi::ScanResultIndex& index) {
+    if (index.fitted == 0 || !index.error.empty()) return {};
+    QByteArray bytes;
+    QDataStream out(&bytes, QIODevice::WriteOnly);
+    for (const std::string& column : index.header) out << QByteArray::fromStdString(column);
+    out << quint64(index.rows.size());
+    for (const auto& row : index.rows) out << qint64(row.offset) << quint64(row.digest);
+    return {{"generation", qint64(index.end)},
+            {"data", QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())}};
+}
+
+QJsonObject EvolutionViewModel::traceAcceptedPayload() const {
+    QJsonObject payload = trace_accepted_payload_;
+    if (!payload.isEmpty()) payload.insert("pending", tracePending() ? 1 : 0);
+    return payload;
+}
+
+QJsonObject EvolutionViewModel::traceConsumedPayload() const {
+    if (!layer_) return {};
+    EvolutionPayloadTrace trace;
+    if (allBanks()) {
+        for (const auto& layer : bank_layers_) {
+            if (layer) trace.add(layer->points(), layer->lowEnds(), layer->highEnds());
+        }
+    } else {
+        trace.add(layer_->points(), layer_->lowEnds(), layer_->highEnds());
+    }
+    return trace.payload(tracePending() ? 1 : 0);
+}
+
+EvolutionViewModel::LayerRevisions EvolutionViewModel::traceLayerRevisions() const {
+    LayerRevisions revisions;
+    if (!layer_) return revisions;
+    if (allBanks()) {
+        for (const auto& layer : bank_layers_) {
+            if (layer) revisions.append({layer, layer->revision()});
+        }
+    } else {
+        revisions.append({layer_, layer_->revision()});
+    }
+    return revisions;
+}
+
+QJsonObject EvolutionViewModel::traceConsumedWork() const {
+    if (!layer_ || trace_consuming_layers_.isEmpty() || trace_consumed_generation_ != rebuild_request_) return {};
+    for (const auto& [layer, revision] : trace_consuming_layers_) {
+        if (!layer || layer->revision() != revision || layer->traceUploadedRevision() != revision) return {};
+    }
+    return evolution_work(trace_consumed_generation_);
+}
+
+void EvolutionViewModel::traceWithdrawRebuild() {
+    if (auto work = std::exchange(trace_rebuild_, {})) {
+        work->withdrawn.store(true);
+        EDI_UI_TRACE("request-withdrawn", evolution_work(work->generation));
+    }
+}
+
+void EvolutionViewModel::traceDeliverRebuild(std::uint64_t request, const LayerRevisions& before) {
+    trace_rebuild_.reset();
+    ++trace_completed_refreshes_;
+    trace_consumed_generation_ = request;
+    trace_consuming_layers_.clear();
+    for (const auto& entry : traceLayerRevisions()) {
+        if (!before.contains(entry)) trace_consuming_layers_.append(entry);
+    }
+    EDI_UI_TRACE("deliver", evolution_work(request));
+}
+
+bool EvolutionViewModel::traceExerciseStaleArrival(int first_parameter, int replacement_parameter) {
+    if (!ui_trace_series_work() || trace_stale_arrival_exercised_ || tracePending() || !layer_ || !session_ ||
+        session_->index().fitted == 0 || first_parameter == current_ || first_parameter == replacement_parameter ||
+        first_parameter < 0 || first_parameter >= names_.size() ||
+        replacement_parameter < 0 || replacement_parameter >= names_.size()) return false;
+
+    const auto first_request = rebuild_request_ + 1;
+    trace_stale_arrival_ = StaleArrival{first_request, 0, replacement_parameter, {}};
+    trace_stale_arrival_exercised_ = true;
+    const QPointer<EvolutionViewModel> self(this);
+    setCurrentParameter(first_parameter);
+    if (!self) return false;
+    if (!trace_rebuild_ || trace_rebuild_->generation != first_request) {
+        traceReleaseStaleArrival();
+        return false;
+    }
+
+    // A withdrawn or refused replacement may never produce a callback. Release the real held arrival in that case.
+    QTimer::singleShot(1000, this, [this, first_request] {
+        if (trace_stale_arrival_ && trace_stale_arrival_->first_request == first_request) traceReleaseStaleArrival();
+    });
+    return true;
+}
+
+void EvolutionViewModel::traceReleaseStaleArrival() {
+    auto held = std::exchange(trace_stale_arrival_, std::nullopt);
+    if (held && held->arrive) held->arrive();
+}
+
+void EvolutionViewModel::traceRouteRebuild(std::uint64_t request, bool successful, std::function<void()> arrive) {
+    if (trace_stale_arrival_ && request == trace_stale_arrival_->first_request && successful &&
+        request == rebuild_request_) {
+        // The worker has really completed. Hold only its owner delivery, then ask for another parameter's points.
+        trace_stale_arrival_->arrive = std::move(arrive);
+        const auto replacement_request = request + 1;
+        trace_stale_arrival_->replacement_request = replacement_request;
+        const QPointer<EvolutionViewModel> self(this);
+        setCurrentParameter(trace_stale_arrival_->replacement_parameter);
+        if (self && (!trace_rebuild_ || trace_rebuild_->generation != replacement_request)) traceReleaseStaleArrival();
+        return;
+    }
+
+    if (trace_stale_arrival_ && (request == trace_stale_arrival_->replacement_request ||
+                                 request == trace_stale_arrival_->first_request)) traceReleaseStaleArrival();
+    arrive();  // the normal handler rejects the stale result against the real newest request
+}
+#endif
 
 EvolutionViewModel::EvolutionViewModel(QObject* parent)
     : QObject(parent), parameters_(new EvolutionParameterListModel(this)) {
@@ -85,6 +240,13 @@ EvolutionViewModel::EvolutionViewModel(QObject* parent)
 }
 
 void EvolutionViewModel::finishRow() {
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_tab_payloads()) trace_points_source_ = session_ && !live_ ? traceSource(session_->index()) : QJsonObject();
+#endif
+    if (!layer_) {
+        rebuild();
+        return;
+    }
     if (row_redraw_.isActive()) {
         row_redraw_due_ = true;
         return;
@@ -218,8 +380,18 @@ void EvolutionViewModel::syncFitted() {
 
 void EvolutionViewModel::syncExperiments() {
     QStringList names;
+    // The banks of one measurement are the datasets of one experiment, saved in one file (ADR-0134).
+    std::set<std::string> files;
     if (project_ != nullptr && project_->sequential_fit.joint()) {
-        for (const auto& experiment : project_->experiments) names.append(QString::fromStdString(experiment->name));
+        for (const auto& experiment : project_->experiments) {
+            names.append(QString::fromStdString(experiment->name));
+            files.insert(edi::experiment_file(*project_, experiment->name));
+        }
+    }
+    const bool banks = files.size() == 1;
+    if (banks != banks_) {
+        banks_ = banks;
+        emit banksChanged();
     }
     if (names != experiments_) {
         experiments_ = names;
@@ -247,7 +419,10 @@ void EvolutionViewModel::setCurrentExperiment(int index) {
     if (index == current_experiment_ || index < -1 || index >= experiments_.size()) return;
     current_experiment_ = index;
     emit currentExperimentChanged();
-    if (per_experiment_) rebuild();
+    if (per_experiment_) {
+        syncNames();
+        rebuild();
+    }
 }
 
 QStringList EvolutionViewModel::ordered(const QStringList& columns, QStringList& groups) const {
@@ -304,30 +479,58 @@ bool EvolutionViewModel::syncNames() {
     // ADR-0089 point 1: an experiment parameter tied equal across experiments is listed once, under Shared, and read
     // from its leader's rows; Per experiment leaves it out.
     shared_paths_.clear();
+    experiment_entries_.clear();
     if (project_ != nullptr && series()) {
         for (const auto& [path, leader] : edi::experiment_shared_paths(*project_)) {
             shared_paths_.insert(QString::fromStdString(path), static_cast<int>(leader));
         }
     }
+    // The recorded choices come from the session's checked index, the one the curve is read from; without a session
+    // (or with its listing refused) only the planned ones.
+    static const edi::ScanResultIndex kNoResults;
+    static const edi::ScanDatasets kNoDatasets;
+    const edi::ScanResultIndex& results = session_ != nullptr ? session_->index() : kNoResults;
+    const edi::ScanDatasets& datasets = session_ != nullptr ? session_->datasets() : kNoDatasets;
     if (project_ != nullptr && per_experiment_) {
-        for (const std::string& name : edi::evolution_experiment_parameters(*project_)) {
+        // One experiment shown lists only the columns it has a curve in; every experiment shown, any of theirs.
+        const std::vector<std::vector<std::string>> lists =
+            edi::evolution_experiment_parameter_lists(*project_, results, datasets);
+        const bool one = current_experiment_ >= 0 && static_cast<std::size_t>(current_experiment_) < lists.size();
+        for (const std::string& name :
+             one ? lists[static_cast<std::size_t>(current_experiment_)]
+                 : edi::evolution_experiment_parameters(*project_, results, datasets)) {
             if (!shared_paths_.contains(QString::fromStdString(name))) columns.append(QString::fromStdString(name));
         }
     } else if (project_ != nullptr) {
-        static const edi::ScanResultIndex kNoResults;
         // ADR-0116: a parameter shared across the series has one value, so it is no curve.
         std::set<std::string> series_shared;
         if (edi::fit_kind(*project_) == "parametric") {
             for (const auto& row : project_->sequential_fit.shared) series_shared.insert(row->parameter_unique_name.value());
         }
         for (const std::string& name :
-             edi::evolution_parameters(*project_, session_ != nullptr ? session_->index() : kNoResults)) {
+             edi::evolution_parameters(*project_, results)) {
             if (!series_shared.contains(name)) columns.append(QString::fromStdString(name));
         }
-        const std::vector<std::string> recorded = edi::evolution_experiment_parameters(*project_);
+        const std::vector<std::string> recorded =
+            edi::evolution_experiment_parameters(*project_, results, datasets);
         for (auto shared = shared_paths_.cbegin(); shared != shared_paths_.cend(); ++shared) {
             if (std::find(recorded.begin(), recorded.end(), shared.key().toStdString()) != recorded.end()) {
                 columns.append(shared.key());
+            }
+        }
+        // Each experiment's own parameters too, by their full names, one group per experiment (the owner,
+        // 2026-12-12): picking one shows that experiment's curve (setCurrentParameter).
+        if (series()) {
+            const std::vector<std::vector<std::string>> lists =
+                edi::evolution_experiment_parameter_lists(*project_, results, datasets);
+            for (std::size_t e = 0; e < lists.size() && e < static_cast<std::size_t>(experiments_.size()); ++e) {
+                for (const std::string& column : lists[e]) {
+                    const QString name = QString::fromStdString(column);
+                    if (name.startsWith(QLatin1String("fit_result.")) || shared_paths_.contains(name)) continue;
+                    const QString full = experiments_[static_cast<qsizetype>(e)] + QLatin1Char('.') + name;
+                    columns.append(full);
+                    experiment_entries_.insert(full, {static_cast<int>(e), name});
+                }
             }
         }
     }
@@ -378,6 +581,18 @@ void EvolutionViewModel::addRow(int dataset, const std::vector<std::string>& cel
         rebuild();
         return;
     }
+    if (!layer_) {
+        rebuild();
+        return;
+    }
+    if (rebuilding_) {
+        pending_rows_.push_back({dataset, cells, static_cast<std::int64_t>(session_->index().end)});
+        return;
+    }
+    appendRow(dataset, cells);
+}
+
+void EvolutionViewModel::appendRow(int dataset, const std::vector<std::string>& cells) {
     // Per experiment the row's points are in results_experiments.csv, written before the point's row: that point's
     // rows alone are read (edi ADR-0089 point 7), as the rebuild would read them.
     if (per_experiment_) {
@@ -477,6 +692,26 @@ void EvolutionViewModel::setOutOfDate(bool out_of_date) {
 }
 
 void EvolutionViewModel::setCurrentParameter(int index) {
+    // An experiment's own parameter listed under Common: its experiment's view, on that parameter.
+    const auto entry = !per_experiment_ && index >= 0 && index < names_.size() ? experiment_entries_.constFind(names_[index])
+                                                                                  : experiment_entries_.constEnd();
+    if (entry != experiment_entries_.constEnd()) {
+        const auto [experiment, column] = entry.value();
+        current_experiment_ = experiment;
+        emit currentExperimentChanged();
+        per_experiment_ = true;
+        emit perExperimentChanged();
+        syncNames();
+        const int at = static_cast<int>(names_.indexOf(column));
+        if (at >= 0 && at != current_) {
+            current_ = at;
+            emit currentParameterChanged();
+            emit yTitleChanged();
+            emit yLabelChanged();
+        }
+        rebuild();
+        return;
+    }
     if (index != current_ && index >= 0 && index < names_.size()) {
         current_ = index;
         emit currentParameterChanged();
@@ -510,15 +745,19 @@ QString EvolutionViewModel::yLabel() const {
 }
 
 void EvolutionViewModel::setLayer(MeasuredLayer* layer) {
-    if (layer != layer_) {
-        layer_ = layer;
-        emit layerChanged();
-        if (layer_ && rebuild_owed_) {
-            rebuild();
-            return;
-        }
-        draw();
+    if (layer == layer_) return;
+    layer_ = layer;
+    EDI_UI_TRACE("view-visibility", {{"view", "evolution"}, {"shown", layer != nullptr}});
+    const QPointer<EvolutionViewModel> self(this);
+    emit layerChanged();
+    if (!self || layer != layer_) return;
+    if (!layer_) {
+        row_redraw_.stop();
+        if (std::exchange(row_redraw_due_, false) || rebuilding_) rebuild();
+        return;
     }
+    if (rebuild_owed_) rebuild();
+    else draw();
 }
 
 void EvolutionViewModel::rebuild() {
@@ -526,18 +765,40 @@ void EvolutionViewModel::rebuild() {
     // the read waits until one does, so a series' runs and a fit's end cost nothing here while it is hidden
     // (ADR-0102 rule 1).
     if (!layer_) {
+        const std::tuple input{session_ ? static_cast<qint64>(session_->index().end) : qint64{-1}, current_,
+                               current_experiment_, per_experiment_};
+        // Already owed for this same input: a repeat notice changes nothing the shown chart will read.
+        if (rebuild_owed_ && !rebuilding_ && input == owed_input_) return;
+        owed_input_ = input;
+#if EDI_UI_INSTRUMENTATION
+        traceWithdrawRebuild();
+#endif
+        rebuilding_ = false;
         rebuild_owed_ = true;
-        ++rebuild_request_;  // a read in flight is no longer wanted
+        wanted_rebuild_->store(++rebuild_request_);
+        EDI_UI_TRACE("view-invalidation", {{"view", "evolution"}, {"shown", false},
+                                          {"generation", static_cast<qint64>(rebuild_request_)}});
+#if EDI_UI_INSTRUMENTATION
+        if (ui_trace_series_work() && session_) emit traceIndexInvalidated(static_cast<qint64>(session_->index().end));
+#endif
         return;
     }
+    rebuilding_ = false;
     rebuild_owed_ = false;
     const std::uint64_t request = ++rebuild_request_;
+    wanted_rebuild_->store(request);
+    pending_rows_.clear();  // the read covers every row so far
+    // Not announced: the chart keeps its last drawing until the read is in.
     points_.clear();
     template_point_ = per_experiment_ ? std::nullopt : templatePoint();
     if (template_point_) {
         points_.push_back(*template_point_);
     }
     if (template_point_ || session_ == nullptr || project_ == nullptr || current_ < 0) {
+#if EDI_UI_INSTRUMENTATION
+        traceWithdrawRebuild();
+        trace_points_source_ = {};
+#endif
         finish();
         return;
     }
@@ -558,8 +819,45 @@ void EvolutionViewModel::rebuild() {
     read.experiment = current_experiment_;
     read.all_banks = allBanks();
     const std::int64_t end = read.index->end;
+    rebuilding_ = true;
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_series_work()) {
+        auto prior = std::exchange(trace_rebuild_, std::make_shared<TracedRebuild>());
+        trace_rebuild_->generation = request;
+        std::vector<std::pair<const char*, QJsonObject>> events{{"request", evolution_work(request)}};
+        if (prior) {
+            auto superseded = evolution_work(prior->generation);
+            superseded.insert("replacement", static_cast<qint64>(request));
+            events.emplace_back("supersede", std::move(superseded));
+        }
+        ui_trace_group(events);
+    }
+#endif
+    EDI_UI_TRACE("view-refresh", {{"view", "evolution"}, {"generation", static_cast<qint64>(request)},
+                                  {"index_end", static_cast<qint64>(end)}});
     const QPointer<EvolutionViewModel> self(this);
-    run_in_background([self, request, end, read = std::move(read)]() {
+    run_in_background([self, request, end, wanted = wanted_rebuild_, read = std::move(read)
+#if EDI_UI_INSTRUMENTATION
+                       , work = trace_rebuild_
+#endif
+    ]() {
+        if (wanted->load() != request) {
+#if EDI_UI_INSTRUMENTATION
+            if (work) QMetaObject::invokeMethod(QCoreApplication::instance(), [work] {
+                if (!work->withdrawn.load()) EDI_UI_TRACE("cancel", evolution_work(work->generation));
+            }, Qt::QueuedConnection);
+#endif
+            return;
+        }
+#if EDI_UI_INSTRUMENTATION
+        if (work) {
+            auto started = evolution_work(request);
+            started.insert("scales", true);
+            EDI_UI_TRACE("build", started);
+        }
+#endif
+        EDI_UI_TRACE("view-build", {{"view", "evolution"}, {"generation", static_cast<qint64>(request)},
+                                    {"index_end", static_cast<qint64>(end)}});
         std::vector<Point> points;
         QString error;
         try {
@@ -568,24 +866,77 @@ void EvolutionViewModel::rebuild() {
             points.clear();
             error = QString::fromUtf8(refusal.what());
         }
-        QMetaObject::invokeMethod(
-            QCoreApplication::instance(),
-            [self, request, end, points = std::move(points), error]() mutable {
+#if EDI_UI_INSTRUMENTATION
+        if (work) EDI_UI_TRACE("built", evolution_work(request));
+#endif
+        auto arrive = [self, request, end, points = std::move(points),
+#if EDI_UI_INSTRUMENTATION
+             work,
+             source = ui_trace_tab_payloads() ? traceSource(*read.index) : QJsonObject(),
+#endif
+             error]() mutable {
+#if EDI_UI_INSTRUMENTATION
+                if (work) EDI_UI_TRACE("result-arrival", evolution_work(request));
+#endif
                 if (!self || request != self->rebuild_request_) {
+#if EDI_UI_INSTRUMENTATION
+                    if (work) EDI_UI_TRACE("discard", evolution_work(request));
+#endif
                     return;  // a newer read was asked for, or the view is gone
                 }
+                self->rebuilding_ = false;
+                // Rows the fit added during the read are appended after it, not read again: a whole read of a long
+                // series takes longer than the next row, so starting over would never finish.
+                std::vector<PendingRow> later;
+                for (PendingRow& row : std::exchange(self->pending_rows_, {})) {
+                    if (row.end > end) later.push_back(std::move(row));
+                }
                 self->points_ = std::move(points);
+#if EDI_UI_INSTRUMENTATION
+                self->trace_points_source_ = error.isEmpty() ? source : QJsonObject();
+                const auto before = work ? self->traceLayerRevisions() : LayerRevisions{};
+#endif
                 if (!error.isEmpty()) {
+#if EDI_UI_INSTRUMENTATION
+                    if (work) {
+                        self->trace_rebuild_.reset();
+                        EDI_UI_TRACE("request-refused", evolution_work(request));
+                    }
+#endif
                     emit self->refused(error);
                     if (!self || request != self->rebuild_request_) return;  // deleted or superseded by an observer
                 }
-                self->finish();
-                if (!self || request != self->rebuild_request_) return;
-                if (self->session_ != nullptr && self->session_->index().end != end) {
-                    self->rebuild();
+                if (!self->finish() || request != self->rebuild_request_ || !error.isEmpty()) {
+#if EDI_UI_INSTRUMENTATION
+                    if (work && error.isEmpty()) EDI_UI_TRACE("discard", evolution_work(request));
+#endif
+                    return;
                 }
-            },
-            Qt::QueuedConnection);
+#if EDI_UI_INSTRUMENTATION
+                self->trace_index_end_ = end;
+                if (work) self->traceDeliverRebuild(request, before);
+                EDI_UI_TRACE("view-publication", self->traceViewState());
+#endif
+                for (const PendingRow& row : later) {
+                    if (!self || request != self->rebuild_request_) return;  // deleted, or a row asked for a new read
+                    if (self->rebuilding_) {
+                        self->pending_rows_.push_back(row);
+                    } else {
+                        self->appendRow(row.dataset, row.cells);
+                    }
+                }
+            };
+#if EDI_UI_INSTRUMENTATION
+        if (work) {
+            QMetaObject::invokeMethod(QCoreApplication::instance(),
+                [self, request, successful = error.isEmpty(), arrive = std::move(arrive)]() mutable {
+                    if (self) self->traceRouteRebuild(request, successful, std::move(arrive));
+                    else arrive();
+                }, Qt::QueuedConnection);
+            return;
+        }
+#endif
+        QMetaObject::invokeMethod(QCoreApplication::instance(), std::move(arrive), Qt::QueuedConnection);
     });
 }
 
@@ -778,6 +1129,11 @@ void EvolutionViewModel::draw() {
             high.append(point.y + bar_of(point.error));
         }
     }
+#if EDI_UI_INSTRUMENTATION
+    const bool tracing = ui_trace_tab_payloads();
+    EvolutionPayloadTrace trace;
+    if (tracing) trace_drawn_source_ = live_ ? QJsonObject() : trace_points_source_;
+#endif
     // Every bank shown: each bank's points on its own layer, the chart's own layer empty.
     if (allBanks()) {
         for (int bank = 0; bank < bank_layers_.size(); ++bank) {
@@ -792,14 +1148,26 @@ void EvolutionViewModel::draw() {
                     own_high.append(point.y + bar_of(point.error));
                 }
             }
+#if EDI_UI_INSTRUMENTATION
+            if (tracing) trace.add(own, own_low, own_high);
+#endif
             bank_layers_[bank]->setData(own, own_low, own_high);
         }
         layer_->setData({}, {}, {});
+#if EDI_UI_INSTRUMENTATION
+        if (tracing) trace_accepted_payload_ = trace.payload(0);
+#endif
         return;
     }
     for (const QPointer<MeasuredLayer>& layer : bank_layers_) {
         if (layer) layer->setData({}, {}, {});
     }
+#if EDI_UI_INSTRUMENTATION
+    if (tracing) {
+        trace.add(points, low, high);
+        trace_accepted_payload_ = trace.payload(0);
+    }
+#endif
     layer_->setData(points, low, high);
 }
 

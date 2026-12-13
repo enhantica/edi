@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "source": {
+    "pins": {
+      "commit": "fc2276c31a4d0fd6aad1f2c4d19c34e396b79879",
+      "reason": "First fit of the new Ikeda-Carpenter case, measured with python -m edi fit --report machine (tools/cli_projects/catalogue_expected.py). See PROVENANCE.md.",
+      "kind": "measured"
+    },
+    "engine": "edi (regression pins; no FullProf fit of this start)",
+    "artifact": "machine record (python -m edi fit --report machine)",
+    "provenance": "PROVENANCE.md",
+    "fast_descent": {
+      "kind": "fit-rerun",
+      "engine": "edi (fast descent regression pins)",
+      "reason": "Refresh drifted pins after fast descent became the default. The iteration count comes from CI run 49013322069 and the fit quality from the local fast descent CLI replay."
+    }
+  },
+  "quantities": {
+    "n_free": {
+      "value": 21.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "rwp": {
+      "value": 0.06851278302,
+      "kind": "regression-pin",
+      "tol_abs": null,
+      "tol_rel": 1e-06
+    },
+    "iterations": {
+      "value": 8.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "reduced_chi_square": {
+      "value": 3.516925926,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    }
+  }
+}

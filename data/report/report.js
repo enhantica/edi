@@ -238,8 +238,7 @@ function patternLabels(figure, labels) {
   const items = labels.map(label => {
     const element = document.createElement('div');
     element.className = 'pattern-row-label';
-    const icon = label.magnetic ? 'ed:magnetic-form-factors' : 'ed:structure';
-    element.innerHTML = iconMarkup(icon) + label.text;
+    element.innerHTML = iconMarkup(label.icon) + label.text;
     const colour = /color:([^;"]+)/.exec(label.text)?.[1];
     if (colour) element.style.color = colour;
     figure.appendChild(element);

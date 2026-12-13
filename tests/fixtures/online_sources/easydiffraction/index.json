@@ -89,7 +89,7 @@
    "id": "lbco-hrpt-project",
    "kind": "project",
    "name": "La₀.₅Ba₀.₅CoO₃ [Pm-3m]",
-   "description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements",
+   "description": "La and Ba share 1 site · Neutron powder data · Peak shape fit",
    "formula": "Ba0.5 Co La0.5 O3",
    "elements": [
     "Ba",
@@ -106,8 +106,8 @@
     {
      "path": "projects/lbco-hrpt.zip",
      "format": "zip",
-     "sha256": "9c59e42b0efd7f0f81345600519771fea4d659a0b305a51d5014976ef17323f9",
-     "bytes": 15873
+     "sha256": "085d7f7c7976edc64edb528d62310c35452d9598bde9b1f10458049979ee0498",
+     "bytes": 15856
     }
    ]
   }

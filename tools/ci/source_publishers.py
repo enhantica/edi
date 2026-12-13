@@ -116,6 +116,7 @@ CRYSTA_PYTHON_FULL = {
 }
 CACHES = {
     **dict.fromkeys([f'ci.yml/{job}' for job in ('audit', 'notebooks', 'docs')], CORE),
+    'focused-replay.yml/replay': {'~/.cache/edi-ccache': APP['~/.cache/edi-ccache']},
     # Windows keeps separate native and app compiler caches for the next build.
     'ci.yml/build-windows': {
         **CORE,

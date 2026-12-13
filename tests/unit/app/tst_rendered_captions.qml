@@ -160,7 +160,18 @@ TestCase {
         compare(Session.project.currentExperimentIndex, experimentIndices[data.experiment], "The actual page shows the selected independent caption model");
         click("appBar.tab." + data.page);
         click("sideBar.tab." + data.tab);
-        console.info("RENDERED_CAPTIONS " + JSON.stringify({context: data.tag, rows: census(null, data.part || 0, data.parts || 1)}));
+        const rows = census(null, data.part || 0, data.parts || 1);
+        if (["measured", "cwl", "tof", "single"].includes(data.tag)) {
+            const type = Ui.openExperimentType(test, Probe, app, experimentIndices[data.experiment], () => settle());
+            app.update();
+            verify(waitForRendering(app.contentItem), "The Type popup fields are painted before the caption census");
+            for (const field of Render.descendants(type.contentItem).filter(item => Captions.field(item) && item.visible))
+                rows.push(...Captions.fields(field, OnboardingProbe, Style.Fonts.iconsFamily));
+            type.close();
+            settle();
+            tryCompare(type, "visible", false, 2000, "The Type popup releases input before the next caption context");
+        }
+        console.info("RENDERED_CAPTIONS " + JSON.stringify({context: data.tag, rows: rows}));
     }
     function test_probe_controls() {
         const control = probeControl.createObject(app.contentItem);

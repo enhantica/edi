@@ -74,36 +74,19 @@ def test_compatible_native_states_may_share_rendered_completion(tokens):
 
 def independent_views():
     trace = scenario_trace('e58-series')
-    final = [r for r in trace if r['event'] == 'transition-publication'][-1]
-    work = final['work']
-    trace = [r for r in trace if r['event'] != 'swap']
-    final['t_ms'] = 310
-    completed_render = next(
-        r for r in trace if r['event'] == 'render' and r['frame'] == final['frame']
+    completion = next(r for r in trace if r['event'] == 'fit-completion-render')
+    terminal = next(
+        r for r in trace if r['event'] == 'render' and r['frame'] == completion['frame']
     )
-    completed_render['t_ms'] = 311
-    for index, source in enumerate(work):
-        source['view'] = 'independent-' + str(index)
-        for row in trace:
-            if (
-                row['event'] in {'request', 'built', 'deliver'}
-                and row.get('builder') == source['builder']
-            ):
-                row['view'] = source['view']
-                if row['event'] == 'deliver':
-                    row['t_ms'] = 302 + index * 3
-        frame = 50 + index
-        trace += [
-            {
-                'event': 'swap',
-                'view': source['view'],
-                'sources': [dict(source)],
-                'frame': frame,
-                'thread': 'gui',
-                't_ms': 303 + index * 3,
-            },
-            {'event': 'render', 'frame': frame, 't_ms': 303 + index * 3},
-        ]
+    terminal.pop('fit_completion')
+    completion['frame'] = 50
+    trace.append({
+        'event': 'render',
+        'frame': completion['frame'],
+        't_ms': completion['t_ms'],
+        'fit_completion': dict(completion),
+    })
+    terminal['t_ms'] = completion['t_ms'] + 1
     return trace
 
 
@@ -115,20 +98,30 @@ def test_series_views_may_finish_in_separate_frames_before_completion():
 @pytest.mark.parametrize('escape', ['missing-render', 'late-render', 'premature-completion'])
 def test_each_independent_view_must_finish_inside_measurement(view, escape):
     trace = independent_views()
-    swap = next(r for r in trace if r['event'] == 'swap' and r['view'] == view)
-    rendered = next(r for r in trace if r['event'] == 'render' and r['frame'] == swap['frame'])
-    if escape == 'missing-render':
-        trace.remove(rendered)
-    elif escape == 'late-render':
-        swap['t_ms'] = rendered['t_ms'] = 1000
+    fit = next(r for r in trace if r['event'] == 'fit-completion-render')
+    pattern_swap = next(r for r in trace if r['event'] == 'render' and r['frame'] == fit['frame'])
+    index = next(r for r in trace if r['event'] == 'results-index-publication')
+    end = next(r for r in trace if r['event'] == 'complete')
+    terminal = next(r for r in trace if r['event'] == 'render' and r['t_ms'] == fit['t_ms'] + 1)
+    if view == 'independent-0':
+        if escape == 'missing-render':
+            trace.remove(index)
+            reason = 'one native event per operation: results-index-publication'
+        else:
+            completion = next(r for r in trace if r['event'] == 'fit-completion')
+            index['t_ms'] = (
+                end['t_ms'] + 1 if escape == 'late-render' else completion['t_ms'] + 0.5
+            )
+            reason = 'measurement contains index publication and the actual final Pattern swap'
+    elif escape == 'missing-render':
+        trace.remove(pattern_swap)
+        reason = 'one native event per operation: render'
     else:
-        final = [r for r in trace if r['event'] == 'transition-publication'][-1]
-        completion = next(
-            r for r in trace if r['event'] == 'render' and r['frame'] == final['frame']
+        fit['t_ms'] = pattern_swap['t_ms'] = (
+            end['t_ms'] + 1 if escape == 'late-render' else terminal['t_ms'] + 0.5
         )
-        completion['t_ms'] = swap['t_ms'] - 0.5
-        final['t_ms'] = completion['t_ms'] - 0.5
-    with pytest.raises(AssertionError):
+        reason = 'measurement contains index publication and the actual final Pattern swap'
+    with pytest.raises(AssertionError, match=reason):
         actions(trace, 'e58-series', CONTRACT['scenarios']['e58-series'])
 
 

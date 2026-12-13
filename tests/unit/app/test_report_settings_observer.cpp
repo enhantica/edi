@@ -40,12 +40,14 @@
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QScreen>
+#include <QSemaphore>
 #include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTextLayout>
 #include <QTextStream>
+#include <QThreadPool>
 #include <QUrl>
 #include <QVariantMap>
 #include <algorithm>
@@ -70,6 +72,41 @@
 #include "project_view_model.hpp"
 #include "scan_session.hpp"
 #include "session.hpp"
+#include "time_left.hpp"
+
+namespace edi_app {
+// This app test executable uses the same view-model friend as the trial lock probe.
+class TrialLockTests {
+    template <typename Preamble>
+    static void setWorkerStart(Preamble& preamble, std::chrono::steady_clock::time_point at) {
+        if constexpr (requires { preamble.started_at = at; }) preamble.started_at = at;
+    }
+
+public:
+    static QString scanClockSample(double deliveryLag, bool resumed) {
+        using Clock = std::chrono::steady_clock;
+        using namespace std::chrono_literals;
+        ProjectViewModel project(edi::Project{}, nullptr);
+        auto& fit = *project.fit();
+        const auto delivered = Clock::now();
+        const auto firstEnd = delivered - std::chrono::duration_cast<Clock::duration>(
+                                              std::chrono::duration<double>(deliveryLag));
+        const auto workerStart = firstEnd - 6s;
+        // Keep the GUI's elapsed origin distinct from the scan worker's start.
+        fit.scan_began_ = workerStart - 12s;
+        edi::ScanPreamble preamble;
+        preamble.total_files = resumed ? 11 : 10;
+        if (resumed) preamble.completed_rows.emplace_back();
+        setWorkerStart(preamble, workerStart);
+        fit.scanStarted(preamble);
+        // Replay one worker completion with the same conversion used by the GUI's batched callback.
+        fit.time_left_.fitted(fit.sinceScanBegan(firstEnd));
+        ++fit.scan_.fitted;
+        fit.showTimeLeft();
+        return fit.eta();
+    }
+};
+}  // namespace edi_app
 
 namespace {
 // Only this normal app-test carrier installs this existing process-wide observer.
@@ -680,6 +717,49 @@ public:
         directories_.push_back(std::move(directory));
         return result;
     }
+    Q_INVOKABLE void withBackgroundWorkHeld(const QJSValue& action) const {
+        auto* pool = QThreadPool::globalInstance();
+        const int threads = pool->maxThreadCount();
+        auto gate = std::make_shared<QSemaphore>();
+        pool->setMaxThreadCount(1);
+        pool->start([gate] { gate->acquire(); });
+        const auto restore = qScopeGuard([&] {
+            gate->release();
+            pool->setMaxThreadCount(threads);
+        });
+        const QJSValue result = action.call();
+        if (result.isError()) qjsEngine(this)->throwError(result);
+    }
+
+    Q_INVOKABLE QString scanClockSample(double deliveryLag, bool resumed) const {
+        return edi_app::TrialLockTests::scanClockSample(deliveryLag, resumed);
+    }
+
+    Q_INVOKABLE QVariantList timeLeftSamples(double phase, double delay, const QList<double>& completionTimes,
+                                             int ticks) const {
+        // Replay the same external clock before and after the estimator gained completion timestamps.
+        return [&]<typename Estimate>(Estimate estimate) {
+            constexpr bool recordsCompletionTime = requires { estimate.fitted(0.0); };
+            const int total = static_cast<int>(completionTimes.size());
+            if constexpr (recordsCompletionTime) estimate.start(0.0);
+            else estimate.start(0.0, 0);
+            QVariantList samples;
+            int next = 0;
+            for (int tick = 0; tick < ticks; ++tick) {
+                const double now = phase + tick;
+                while (next < total && completionTimes[next] + delay <= now) {
+                    if constexpr (recordsCompletionTime) estimate.fitted(completionTimes[next]);
+                    ++next;
+                }
+                std::optional<int> seconds;
+                if constexpr (recordsCompletionTime) seconds = estimate.tick(now, total - next);
+                else seconds = estimate.tick(now, next, total);
+                samples.append(seconds.value_or(-1));
+            }
+            return samples;
+        }(edi_app::TimeLeft{});
+    }
+
     Q_INVOKABLE bool beginAnimationClock() {
         if (animation_driver_) return false;
         animation_driver_ = std::make_unique<AcceptanceAnimationDriver>();

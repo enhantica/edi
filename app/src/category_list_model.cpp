@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QMetaMethod>
 #include <QScopedValueRollback>
+#include <QSet>
 #include <algorithm>
 #include <string>
 #include <string_view>
@@ -13,6 +14,12 @@
 #include "edi/display.hpp"
 
 namespace edi_app {
+
+bool category_read_only(const QString& id) {
+    static const QSet<QString> bookkeeping{QStringLiteral("iso_magneticmodenorm"), QStringLiteral("iso_deltamoment"),
+                                           QStringLiteral("iso_moment"), QStringLiteral("iso_magneticmodematrix")};
+    return edi::category_is_output(id.toStdString()) || bookkeeping.contains(id);
+}
 
 CategoryPresentation category_presentation(const QString& id) {
     using T = CategoryListModel::Tier;
@@ -34,9 +41,16 @@ CategoryPresentation category_presentation(const QString& id) {
         // The magnetic symmetry modes on Main, grouped by irrep with editable amplitudes (edi ADR-0078; the owner,
         // 2026-11-30).
         {QStringLiteral("iso_magneticmode"), {T::Basic}},
+        // A Mode-based structure's mode types and each type's modes (edi ADR-0078).
+        {QStringLiteral("iso_displacivemode"), {T::Basic}},
+        {QStringLiteral("iso_occupancymode"), {T::Basic}},
+        {QStringLiteral("iso_strainmode"), {T::Basic}},
+        {QStringLiteral("iso_rotationalmode"), {T::Basic}},
         {QStringLiteral("atom_site_moment"), {T::Basic}},
         {QStringLiteral("data_range"), {T::Basic}},       {QStringLiteral("instrument"), {T::Basic}},
-        {QStringLiteral("peak"), {T::Basic, true}},
+        // Peak profile: the profile, the instrument's part and each phase's microstructure in one group (owner,
+        // 2026-12-06). Its Extra part: the cutoff (owner, 2026-12-10).
+        {QStringLiteral("peak_profile"), {T::Basic, true}},
         {QStringLiteral("background"), {T::Basic}},
         // The estimate's settings, of use only with measured data (the owner, 2026-10-27).
         {QStringLiteral("background_estimate"), {T::Extras, false, true}},
@@ -52,21 +66,76 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("sequential_fit"), {T::Extras, false, true}},
         {QStringLiteral("sequential_fit_extract"), {T::Extras, false, true}},
         {QStringLiteral("fit_parameter"), {T::Extras, false, true}},
+        // ISODISTORT's bookkeeping in a mode CIF, which the user only reads (category_read_only).
+        {QStringLiteral("iso_deltamoment"), {T::Info}}, {QStringLiteral("iso_magneticmodematrix"), {T::Info}},
+        {QStringLiteral("iso_magneticmodenorm"), {T::Info}}, {QStringLiteral("iso_moment"), {T::Info}},
+        // What the program writes (the dictionary marks it output, so category_read_only puts it on Info anyway).
+        {QStringLiteral("atom_sites_cartn_transform"), {T::Info}}, {QStringLiteral("data"), {T::Info}},
+        {QStringLiteral("data_source"), {T::Info}}, {QStringLiteral("edi"), {T::Info}},
+        {QStringLiteral("expanded_atom_site"), {T::Info}}, {QStringLiteral("expanded_atom_site_moment"), {T::Info}},
+        {QStringLiteral("fit_parameter_correlation"), {T::Info}}, {QStringLiteral("fit_result"), {T::Info}},
+        {QStringLiteral("fit_result_bank"), {T::Info}}, {QStringLiteral("fit_result_phase"), {T::Info}},
+        {QStringLiteral("geom_bond"), {T::Info}}, {QStringLiteral("pd_calc"), {T::Info}},
+        {QStringLiteral("pd_calc_overall"), {T::Info}}, {QStringLiteral("refln"), {T::Info}},
+        {QStringLiteral("report_file"), {T::Info}}, {QStringLiteral("space_group_symop"), {T::Info}},
+        {QStringLiteral("space_group_symop_magn_centering"), {T::Info}},
+        {QStringLiteral("space_group_symop_magn_operation"), {T::Info}},
+        // Every other category of the model, on Extra: settings, the program's records and blocks that show no group.
+        {QStringLiteral("absorption"), {T::Extras}}, {QStringLiteral("alias"), {T::Extras}},
+        {QStringLiteral("atom_type_scat"), {T::Extras}}, {QStringLiteral("calculator"), {T::Extras}},
+        {QStringLiteral("carried_refln"), {T::Extras}}, {QStringLiteral("constraint"), {T::Extras}},
+        {QStringLiteral("correlation_chart"), {T::Extras}}, {QStringLiteral("edi_crystal_identity"), {T::Extras}},
+        {QStringLiteral("edi_k_selection"), {T::Extras}}, {QStringLiteral("edi_parent_identity"), {T::Extras}},
+        {QStringLiteral("evolution_chart"), {T::Extras}}, {QStringLiteral("excluded_reflection"), {T::Extras}},
+        {QStringLiteral("experiment"), {T::Extras}}, {QStringLiteral("experiment_set"), {T::Extras}},
+        {QStringLiteral("experiment_set_member"), {T::Extras}}, {QStringLiteral("extracted_intensity"), {T::Extras}},
+        {QStringLiteral("geom"), {T::Extras}}, {QStringLiteral("geom_bond_rule"), {T::Extras}},
+        {QStringLiteral("instrument_correction"), {T::Extras}},
+        {QStringLiteral("instrument_file"), {T::Extras}}, {QStringLiteral("instrument_file_item"), {T::Extras}},
+        {QStringLiteral("instrument_profile"), {T::Extras}}, {QStringLiteral("instrument_profile_table"), {T::Extras}},
+        {QStringLiteral("irrep"), {T::Extras}}, {QStringLiteral("magnetic_form_factor"), {T::Extras}},
+        {QStringLiteral("microstructure"), {T::Extras}}, {QStringLiteral("microstructure_shape"), {T::Extras}},
+        {QStringLiteral("microstructure_size_coefficient"), {T::Extras}},
+        {QStringLiteral("microstructure_strain_coefficient"), {T::Extras}},
+        {QStringLiteral("parametric_fit_shared"), {T::Extras}}, {QStringLiteral("parametric_fit_start"), {T::Extras}},
+        {QStringLiteral("parent_space_group"), {T::Extras}}, {QStringLiteral("pattern_chart"), {T::Extras}},
+        {QStringLiteral("peak_correction"), {T::Extras}}, {QStringLiteral("preferred_orientation"), {T::Extras}},
+        {QStringLiteral("project"), {T::Extras}}, {QStringLiteral("project_structure_view"), {T::Extras}},
+        {QStringLiteral("reflns"), {T::Extras}}, {QStringLiteral("rendering_plot"), {T::Extras}},
+        {QStringLiteral("report"), {T::Extras}}, {QStringLiteral("scattering_length"), {T::Extras}},
+        {QStringLiteral("scattering_source"), {T::Extras}}, {QStringLiteral("sequential_fit_experiment"), {T::Extras}},
+        {QStringLiteral("space_group_magn_transforms"), {T::Extras}},
+        {QStringLiteral("special_reflection"), {T::Extras}}, {QStringLiteral("structure"), {T::Extras}},
+        {QStringLiteral("structure_view"), {T::Extras}}, {QStringLiteral("su_format"), {T::Extras}},
     };
     // What the program writes and the user only reads goes on Info (edi ADR-0118): the categories the dictionary marks
     // output, the ones the Text tab shows under Everything but not under Editable, and the magnetic group's derived
     // symbols. A single crystal's reflections keep their include and exclude control on Extra (ExperimentPage).
-    const bool info = edi::category_is_output(id.toStdString()) || id == QStringLiteral("space_group_magn_symbols");
+    const bool info = category_read_only(id) || id == QStringLiteral("space_group_magn_symbols");
+    // Every category of the model has its place above (tools/checks/category_tiers.py); one the dictionary adds later
+    // sits on Extra until it is given one.
     const Place place = info ? Place{T::Info} : places.value(id, {T::Extras});
     const std::string key = id.toStdString();
     const QString icon = QString::fromStdString(edi::category_icon(key));
     // Extra's peak group holds only the cutoff, so it is not read as a second profile group.
-    const QString extras_title = id == QStringLiteral("peak")               ? QObject::tr("Peak cutoff")
+    const QString extras_title = id == QStringLiteral("peak_profile")               ? QObject::tr("Peak cutoff")
                                  : id == QStringLiteral("linked_structure") ? QObject::tr("Phase ratios")
                                                                             : QString();
     // The magnetic space group's derived symbols, one CIF category with the BNS group but a group of their own on
     // Extra (edi ADR-0078).
     const bool symbols = id == QStringLiteral("space_group_magn_symbols");
+    // The lower d of each linked magnetic structure's reflections: columns of the linked structures, a group of their
+    // own on Extra (the owner, 2026-12-10).
+    if (id == QStringLiteral("magnetic_reflections")) {
+        return {T::Extras,
+                QObject::tr("Magnetic reflections"),
+                QString::fromStdString(edi::category_icon("atom_site_moment")),
+                false,
+                QObject::tr("Down to which d each linked magnetic structure's reflections are calculated"),
+                false,
+                false,
+                QString()};
+    }
     return {place.tier,
             symbols ? QObject::tr("Magnetic group symbols") : QString::fromStdString(edi::category_label(key)),
             symbols ? QStringLiteral("ed:magnetic-group-symbols") : icon.isEmpty() ? QStringLiteral("question") : icon,
@@ -78,39 +147,47 @@ CategoryPresentation category_presentation(const QString& id) {
 }
 
 namespace {
-// Where a category stands on its tab: crystal groups first, in the dictionary's order (its order number, the files'
-// order), then the magnetic ones in the app's order, so no magnetic group sits between crystal ones (the owner,
-// 2026-11-30): on Main the magnetic group, propagation vectors, symmetry modes and moments; on Extra the form
-// factors, the parent group and the setting transforms; on Info the operators, centring vectors, moments in the
-// cell and the group symbols. Categories the dictionary does not order keep the core's order, after the ordered
-// crystal ones.
+// Mode groups follow the structure's other groups (ADR-0078).
 std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
-    static constexpr std::string_view kMagnetic[] = {"space_group_magn",
-                                                     "parent_propagation_vector",
-                                                     "iso_magneticmode",
-                                                     "atom_site_moment",
-                                                     "magnetic_form_factor",
-                                                     "parent_space_group",
-                                                     "space_group_magn_transforms",
-                                                     "space_group_symop_magn_operation",
-                                                     "space_group_symop_magn_centering",
-                                                     "expanded_atom_site_moment",
-                                                     "space_group_magn_symbols"};
-    const auto* found = std::find(std::begin(kMagnetic), std::end(kMagnetic), id);
-    if (found != std::end(kMagnetic)) return {1, static_cast<int>(found - std::begin(kMagnetic)), 0};
+    const auto mode = std::find(kModeCategoryOrder.begin(), kModeCategoryOrder.end(), id);
+    if (mode != kModeCategoryOrder.end()) {
+        return {2, static_cast<int>(mode - kModeCategoryOrder.begin()), 0};
+    }
+
+    static constexpr std::string_view kAfterCrystal[] = {"space_group_magn",
+                                                         "parent_propagation_vector",
+                                                         "atom_site_moment",
+                                                         "magnetic_form_factor",
+                                                         "parent_space_group",
+                                                         "space_group_magn_transforms",
+                                                         "space_group_symop_magn_operation",
+                                                         "space_group_symop_magn_centering",
+                                                         "expanded_atom_site_moment",
+                                                         "space_group_magn_symbols"};
+    const auto* found = std::find(std::begin(kAfterCrystal), std::end(kAfterCrystal), id);
+    if (found != std::end(kAfterCrystal))
+        return {1, static_cast<int>(found - std::begin(kAfterCrystal)), 0};
     const auto [order, declared] = edi::category_order(id);
     return {0, order, declared};
 }
 
+// A category another group shows: the experiment type is edited in the Experiments explorer, a structure's saved view
+// (`_structure_view`) in Extra's Appearance group, and the instrument profile and the microstructure loops in the Peak
+// profile group.
+bool shown_elsewhere(std::string_view id) {
+    static constexpr std::string_view kShownElsewhere[] = {
+        "experiment_type",    "structure_view",       "instrument_profile",
+        "microstructure",     "microstructure_shape", "microstructure_size_coefficient",
+        "microstructure_strain_coefficient"};
+    return std::find(std::begin(kShownElsewhere), std::end(kShownElsewhere), id) != std::end(kShownElsewhere);
+}
+
 // The sidebar's order (sidebar_order), so the app keeps no order of its own beyond the magnetic groups'. A category
-// shown elsewhere has no sidebar group: the experiment type is edited in the Experiments explorer, and a
-// structure's saved view (`_structure_view`) in Extra's Appearance group.
+// shown elsewhere has no sidebar group.
 std::vector<const edi::Category*> presentation_order(const std::vector<edi::Category>& categories) {
-    // A Magnetic structure's parent space group has its own group on Extra (edi ADR-0078).
-    static const char* const kShownElsewhere[] = {"experiment_type", "structure_view"};
     std::vector<const edi::Category*> ordered;
     for (const edi::Category& category : categories) {
-        if (std::find(std::begin(kShownElsewhere), std::end(kShownElsewhere), category.id) == std::end(kShownElsewhere)) {
+        if (!shown_elsewhere(category.id)) {
             ordered.push_back(&category);
         }
     }
@@ -203,17 +280,16 @@ void CategoryListModel::setCategories(const std::vector<edi::Category>& categori
     // Only what a user sets or reads gets a group (the owner, 2026-10-27): not the file header, the Cartesian
     // transform, the calculator (there is one), the curves' presentation order, the block list or the correlations,
     // which the Correlations tab shows. The bond settings and the bonds they give have a designed group of their own
-    // (the structure lists `geom`), and the type is shown elsewhere.
-    // Nor what another group shows: a structure's saved view (Appearance). The magnetic form factors have their own
-    // group, which the core lists for a magnetic structure. The parent group gets a group in Extra with both its
-    // transforms, the one to the magnetic cell included; Main shows it only when it differs from the space group.
+    // (the structure lists `geom`). Nor what another group shows (shown_elsewhere). The magnetic form factors have
+    // their own group, which the core lists for a magnetic structure. The parent group gets a group in Extra with both
+    // its transforms, the one to the magnetic cell included; Main shows it only when it differs from the space group.
     // A structure's calculation method is chosen in the Structures table (edi ADR-0114).
-    static const char* const kNotGenerated[] = {"geom",     "experiment_type",           "edi",
-                                                "calculator", "atom_sites_cartn_transform", "pd_calc_overall",
-                                                "pd_block", "fit_parameter_correlation", "structure_view",
+    static const char* const kNotGenerated[] = {"geom", "edi", "calculator", "atom_sites_cartn_transform",
+                                                "pd_calc_overall", "pd_block", "fit_parameter_correlation",
                                                 "magnetic_form_factor", "geom_bond", "structure"};
     const auto generates = [this](const std::string& id) {
-        return std::find(std::begin(kNotGenerated), std::end(kNotGenerated), id) == std::end(kNotGenerated) &&
+        return !shown_elsewhere(id) &&
+               std::find(std::begin(kNotGenerated), std::end(kNotGenerated), id) == std::end(kNotGenerated) &&
                std::find(hidden_.begin(), hidden_.end(), id) == hidden_.end() && !edi::category_label(id).empty();
     };
     if (text) {

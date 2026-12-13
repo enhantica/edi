@@ -10,7 +10,13 @@ namespace edi::detail {
 std::optional<SpaceGroupSettingName> fullprof_default_space_group(const std::string& symbol);
 Project import_fullprof_project(const std::string& path, const WarningSink& on_warning = {});
 double fullprof_range_tolerance(double value);
+double native_tof_cutoff_from_fullprof(double cutoff);
+double fullprof_tof_cutoff_from_native(double cutoff);
 double fullprof_powder_scale_in_native_units(const Structure& structure);
+
+inline std::string_view fullprof_phase_peak_key(const ParameterSpec& spec) {
+    return std::string_view(spec.category) == "peak_correction" ? spec.edi_names.front() : spec.name;
+}
 
 struct FullProfRelationDirection {
     const Parameter* target = nullptr;
@@ -56,9 +62,20 @@ FullProfMagneticOperators fullprof_magnetic_operators(const Structure& structure
 std::vector<int> fullprof_orbit_multiplicities(const Structure& structure, const std::vector<std::array<int, 3>>& hkls);
 // Leads the comment lines that carry a magnetic Le Bail phase's magnetic group beside its
 // reflection list (Irf=1). FullProf skips them; the import rebuilds the group from them.
+inline constexpr std::string_view fullprof_wave_marker = "Edi propagation vector ";
+inline constexpr std::string_view fullprof_parent_transform_marker = "Edi parent setting transform ";
+inline constexpr std::string_view fullprof_parent_record_marker = "Edi parent record ";
+inline constexpr std::string_view fullprof_native_type_marker = "Edi scattering type ";
+enum class FullProfIonDeclaration { Explicit, Defaulted, Omitted };
 inline constexpr std::string_view fullprof_listed_group_marker =
     "Magnetic group of the reflection list:";
 crysta::MagneticGroupName fullprof_magnetic_group(const std::string& bns);
+// A phase with Jbt=-6 takes its operators from FullProf's group database: table group `bns`, every signed operation
+// carried into the setting `pp_abc` names (x_current = P x_standard + p, the "Transform to standard" line).
+std::vector<std::string> fullprof_magnetic_operations(const std::string& bns, const std::string& pp_abc);
+// The propagation vector of a phase's non-Gamma modes, in the parent's reciprocal axes: the one point with halves
+// whose phase the child cell `child_transform` makes whole. Empty when there is not exactly one.
+std::string fullprof_mode_k(const std::string& child_transform);
 }
 
 #endif

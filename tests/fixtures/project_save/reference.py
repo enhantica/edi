@@ -214,7 +214,7 @@ def require_saved_parameters(parameters, reference, *, model, phase):
         )
         if index in derived:
             assert math.isclose(got[0], wanted[0], rel_tol=2e-14, abs_tol=2e-14), (
-                'The isotropic mirror follows the tensor trace with the independently rounded cell'
+                'The dependent parameter follows the independent projection of its saved model'
             )
         else:
             assert got[0] == wanted[0], (

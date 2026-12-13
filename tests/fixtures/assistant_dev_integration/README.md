@@ -74,11 +74,18 @@ SDK compatibility, or numerical correctness claim.
 The original `prechange_stamp_codec.inc` remains byte-identical historical data
 (SHA-256 `8b300f35b31f9f5b9bf54a5af9e4e470255f8983817ef4f463b91d46707d7800`).
 Run `freeze_stamp_codec.py --active-domain` to generate `active_stamp_codec.inc`
-from that frozen snapshot. The original upstream source revision is not required
-by this mode. Its exact one-site projection removes only the retired absorption
-optional slot, with no substituted absent marker. Every surviving traversal,
-scalar representation and field order remains the historical algorithm, with no
-bytes derived from the current encoder. Native equality and stale-publication
-controls explicitly exercise both current TOF and CW absorption coefficients.
+from that frozen snapshot. The first projection still removes one retired
+absorption slot. `phase-stamp-codec.json` binds that exact intermediate and the
+schema-six projection. The ten instrument slots use `instrument_profile`.
+The four sample slots move from `peak.broad_gauss_size`,
+`peak.broad_gauss_strain`, `peak.broad_lorentz_size` and
+`peak.broad_lorentz_strain` to the linked phase as `microstructure.size_gauss`,
+`microstructure.strain_gauss`, `microstructure.size_lorentz` and
+`microstructure.strain_lorentz`. The encoder spells out their order and the
+shape and coefficient rows, includes their row identities and covers optional
+instrument Z. Both receipt stages preserve every byte outside their declared
+edits. The active fixture never reads the current encoder. Native equality and
+stale-publication controls exercise both absorption coefficients and all four
+moved phase widths.
 The source census treats the old include as hash-checked data and rejects direct
 compilation of it. Legacy reader strings remain data rather than typed members.

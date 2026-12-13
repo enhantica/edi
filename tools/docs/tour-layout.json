@@ -108,13 +108,13 @@
             "group.excluded_region",
             "group.background",
             "group.linked_structure",
-            "group.peak"
+            "group.peak_profile"
           ]
         },
         {
           "tab": "sideBar.tab.extras",
           "groups": [
-            "group.peak",
+            "group.peak_profile",
             "group.absorption",
             "group.preferred_orientation",
             "group.scattering_source"
@@ -204,7 +204,8 @@
         {
           "tab": "sideBar.tab.basic",
           "groups": [
-            "group.reportContents"
+            "group.reportContents",
+            "group.reportExport"
           ]
         },
         {
@@ -221,9 +222,7 @@
         },
         {
           "tab": "sideBar.tab.tools",
-          "groups": [
-            "group.reportExport"
-          ]
+          "groups": []
         },
         {
           "tab": "sideBar.tab.settings",

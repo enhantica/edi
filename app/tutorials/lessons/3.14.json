@@ -1,0 +1,118 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Before this: lesson 3.8. This lesson opens the silicon SEPD example again, so it needs nothing saved from it. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_si-sepd**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-tof_si-sepd"
+        },
+        {
+          "title": "Open the silicon example",
+          "text": "Click **Silicon [Fd-3m] · SEPD @ Argonne**, the example of lesson 3.8.",
+          "page": "project",
+          "target": "examples.open.pd-neut-tof_si-sepd",
+          "check": "example:pd-neut-tof_si-sepd"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Read the present profile",
+          "text": "**Function** reads **Jorgensen-Von Dreele**: back-to-back exponentials, a sharp rise and a slower decay, on a pseudo-Voigt.",
+          "page": "experiment",
+          "target": "peak_profile.function",
+          "tab": "basic"
+        },
+        {
+          "title": "Choose Ikeda-Carpenter",
+          "text": "Choose **Ikeda-Carpenter** in **Function**. It describes the neutron pulse leaving the moderator: a fast rise, a slow decay and a storage term that mixes the two, again on a pseudo-Voigt.",
+          "page": "experiment",
+          "target": "peak_profile.function",
+          "tab": "basic",
+          "check": "token:peak_profile.function=tof_ikeda_carpenter"
+        },
+        {
+          "title": "Read the pulse terms",
+          "text": "The second row holds the pulse. The rise rate is α = 1/(α₀ + λ·α₁), with λ the neutron wavelength, the decay rate β = 1/β₀, and **Storage κ** sets the storage term. α₀ reads 0, α₁ 0.5971 and β₀ 0.04: the values the Jorgensen-Von Dreele fields had, which mean something else here. κ starts at 0, which turns the storage term off.",
+          "page": "experiment",
+          "target": "instrument_profile.rise_alpha_1",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter α₁",
+          "text": "Enter `0.879` as **α₁**. With α₀ at 0, this gives the same rise on this bank as the Jorgensen-Von Dreele fit.",
+          "page": "experiment",
+          "target": "instrument_profile.rise_alpha_1",
+          "tab": "basic",
+          "check": "field:instrument_profile.rise_alpha_1=0.879"
+        },
+        {
+          "title": "Enter β₀",
+          "text": "Enter `21.668` as **β₀**.",
+          "page": "experiment",
+          "target": "instrument_profile.decay_beta_0",
+          "tab": "basic",
+          "check": "field:instrument_profile.decay_beta_0=21.668"
+        },
+        {
+          "title": "Enter Storage κ",
+          "text": "Enter `75.32` as **Storage κ**.",
+          "page": "experiment",
+          "target": "instrument_profile.storage_kappa",
+          "tab": "basic",
+          "check": "field:instrument_profile.storage_kappa=75.32"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Fix β₀",
+          "text": "Clear **Free** for **β₀**. It was free in the Jorgensen-Von Dreele start.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.instrument_profile.decay_beta_0",
+          "check": "untick:experiment.instrument_profile.decay_beta_0",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit result",
+          "text": "**Overall status** reads **Success**, **Goodness-of-fit (reduced χ²)** is about 3.52 and Rwp about 6.85 %. The Jorgensen-Von Dreele fit of lesson 3.8 ended at 3.61 and 6.94 %, with two more free parameters.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog. Next: lesson **3.15. Instrument from a standard**, in **Home › Tutorials**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        }
+      ]
+    }
+  ]
+}

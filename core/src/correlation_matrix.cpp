@@ -126,11 +126,15 @@ std::set<std::string> correlation_hidden_names(Project& project, std::optional<s
         for (const auto& link : experiment.linked_structures) {
             if (link->enabled.get()) continue;
             left_out.push_back(&link->scale);
+            if (link->has_extinction()) left_out.push_back(&link->extinction);
             for (const auto& row : experiment.preferred_orientation) {
                 if (row->structure_id.value() == link->structure_id.value()) {
                     left_out.push_back(&row->march_r);
                     left_out.push_back(&row->march_random_fract);
                 }
+            }
+            for (Parameter* parameter : project.experiments[*bank]->broadening_parameters(link->structure_id.value())) {
+                left_out.push_back(parameter);
             }
         }
     }

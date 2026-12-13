@@ -289,6 +289,7 @@ AppDialog {
                     width: parent !== null ? parent.width : 0
                     height: EaStyle.Sizes.comboBoxHeight
                     font.family: accountBox.font.family
+                    fontIcon: index < dialog.providerAccounts.length ? "ed:account" : "ed:add-an-item"
                     textFormat: Text.RichText
                     text: dialog.shownAccountLabel(index)
                     highlighted: accountBox.highlightedIndex === index
@@ -315,7 +316,8 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 visible: dialog.hostShown && dialog.typedHost !== null
-                color: EaStyle.Colors.themeForegroundMinor
+                color: EaStyle.Colors.textSecondary
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 text: qsTr("For GitHub Enterprise Cloud, enter your host, such as name.ghe.com. Leave empty for github.com.")
             }
             EaElements.Label {
@@ -324,7 +326,8 @@ AppDialog {
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
                 visible: dialog.hostShown && dialog.typedHost === null
-                color: EaStyle.Colors.themeForegroundMinor
+                color: EaStyle.Colors.textSecondary
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 text: qsTr("Enter github.com or a GitHub Enterprise host such as name.ghe.com.")
             }
             EaElements.Label {

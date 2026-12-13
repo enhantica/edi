@@ -200,13 +200,13 @@ TestCase {
         tryVerify(() => {
             group = Ui.control(Probe, app, "group.getStarted");
             return group !== null;
-        }, 4000, "The working project exposes its actual Get started group");
+        }, 4000, "The working project exposes its actual Project group");
         Ui.expandGroup(test, Probe, app, "group.getStarted");
         const actions = Render.descendants(group).filter(item => item.objectName.startsWith("project.") && typeof item.text === "string");
         const visible = actions.filter(item => item.visible);
         compare(visible.filter(item => item.objectName === "project.load").length, 1, "The Project page has one Load project action for native projects and imports");
         compare(visible.filter(item => item.objectName === "project.saveAs").length, 1, "The Project page has one Save project as action");
-        compare(visible.filter(item => item.enabled).map(item => item.objectName).sort().join(","), ["project.create", "project.load", "project.saveAs"].sort().join(","), "Create, Load and Save as are the three working Get started actions");
+        compare(visible.filter(item => item.enabled).map(item => item.objectName).sort().join(","), ["project.create", "project.load", "project.saveAs"].sort().join(","), "Create, Load and Save as are the three working Project actions");
         clickControl("project.load");
         const url = Ui.find(Ui.windowRoot(app), "project.load.url");
         verify(url !== null && !url.enabled, "Open from URL stays present and disabled inside Load project");
@@ -386,7 +386,7 @@ TestCase {
             tryVerify(() => {
                 dialogs = SettingsProof.projectFileDialogs(app, false);
                 return dialogs.length === 1;
-            }, 2000, "The Get started Open project button exposes one real native file chooser");
+            }, 2000, "The Project Open project button exposes one real native file chooser");
             verify(SettingsProof.chooseProjectLocation(dialogs[0], input, false), "The native chooser accepts the actual browser-produced ZIP");
         } else {
             RecentProjects.remember(SettingsProof.localPath(input));

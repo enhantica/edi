@@ -90,6 +90,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `scatteringLength.remove.${row.index}`
                 fontIcon: "ed:fit-skipped-or-superseded"
+                background: Item {}
                 ToolTip.text: qsTr("Remove this scattering length")
                 onClicked: group.lengths.remove(row.index)
             }

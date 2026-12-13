@@ -165,6 +165,7 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `alias.remove.${row.index}`
                 fontIcon: "ed:fit-skipped-or-superseded"
+                background: Item {}
                 ToolTip.text: qsTr("Remove this alias")
                 onClicked: group.aliases.remove(row.index)
             }

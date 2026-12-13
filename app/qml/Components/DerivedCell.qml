@@ -23,38 +23,45 @@ EaComponents.ListViewParameter {
     property string uncertainty: ""
     // The name the popup shows: its `.edi` full name, where it is an item.
     property string derivedName: ""
+    property string shortName: ""
+    // A fitted parameter the value is derived from: the popup's first line takes its icons and row label.
+    property ParameterItem sourceItem: null
+    readonly property string categoryIcon: uid === "" ? "" : ParameterNames.categoryIcon(uid.split(".")[0], Session.categoryIcon(uid.split(".")[0]))
+    readonly property var nameIcons: sourceItem ? ParameterNames.segments(sourceItem).slice(0, -1) : categoryIcon === "" ? [] : [
+        {
+            icon: categoryIcon,
+            color: String(EaStyle.Colors.themeForegroundMinor)
+        }
+    ]
+    nameSegments: shortName === "" ? [] : nameIcons.concat([
+        {
+            text: shortName
+        }
+    ])
     // The item's `.edi` identity, `category.name`, for its documentation link.
     property string uid: ""
     property string derivedUnits: ""
     // Typed into the popup, starting from `editText`, a number.
     property bool editable: false
-    property string editText: ""
+    property string editText: menuValue
     signal committed(real number)
     property int columnAlignment: Text.AlignRight
 
-    // The value as its column has room for it: fewer digits, then ×10ⁿ, never cut. Set from the changes it follows, and
-    // the cell as wide as the whole value until its table sizes it (as ParameterCell).
-    property string fittedValue: shownValue
-    function refit() {
-        const unit = shownValue.endsWith("\u00b0") ? "\u00b0" : "";
-        fittedValue = width > 0 && Math.abs(width - implicitWidth) >= 0.5 ? NumberText.fitted(shownValue.slice(0, shownValue.length - unit.length), width - leftPadding - rightPadding - cellMetrics.advanceWidth(unit), cellMetrics) + unit : shownValue;
-    }
-    implicitWidth: Math.ceil(cellMetrics.advanceWidth(shownValue)) + leftPadding + rightPadding
-    onShownValueChanged: refit()
-    onWidthChanged: refit()
-    onLeftPaddingChanged: refit()
-    onRightPaddingChanged: refit()
-    Component.onCompleted: refit()
+    // A value wider than its column is drawn smaller, its text unchanged (ADR-0017 §21).
+    font.pixelSize: NumberText.fittedPixelSize(shownValue, width - leftPadding - rightPadding, cellMetrics)
+    implicitWidth: Math.ceil(NumberText.renderedWidth(shownValue, cellMetrics)) + leftPadding + rightPadding
     FontMetrics {
         id: cellMetrics
-        font: cell.font
+        font.family: cell.font.family
+        font.bold: cell.font.bold
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
 
     errorTitle: qsTr("s.u.")
     fitTitle: qsTr("Free")
     horizontalAlignment: columnAlignment
     parameter: ({
-            "value": cell.fittedValue,
+            "value": cell.shownValue,
             "error": cell.uncertainty,
             "fittable": true,
             "fit": false,
@@ -67,7 +74,8 @@ EaComponents.ListViewParameter {
     clickOpensMenu: shownValue !== "" && (editable || shownValue !== "—")
     // Nothing is typed into the cell itself.
     readOnly: true
-    color: !enabled ? EaStyle.Colors.themeForegroundMinor : hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+    // A value the popup cannot change is read-only text, as in every other read-only cell (ADR-0140).
+    color: !enabled || !editable ? EaStyle.Colors.textReadOnly : hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.textEditable
     activeFocusOnPress: false
     activeFocusOnTab: editable
     Keys.onReturnPressed: if (clickOpensMenu)
@@ -98,45 +106,52 @@ EaComponents.ListViewParameter {
             // The unit inside the field, as in a parameter's own popup.
             rightPadding: unit.width
             readOnly: !cell.editable
-            readonly property real room: width - leftPadding - rightPadding
+            horizontalAlignment: TextInput.AlignRight
+            // The popup widens the field to the whole value, so it is never drawn smaller.
+            font.pixelSize: EaStyle.Sizes.fontPixelSize
             fullText: cell.menuValue
             shortened: !activeFocus && text !== fullText
             property string refusal: ""
             warned: refusal !== ""
-            onTextEdited: refusal = ""
+            property bool edited: false
+            onTextEdited: {
+                edited = true;
+                refusal = "";
+            }
             onAccepted: focus = false
             // Escape drops the draft before the menu closes, which would otherwise commit it.
             Keys.onShortcutOverride: event => {
-                if (event.key === Qt.Key_Escape && cell.editable)
+                if (event.key === Qt.Key_Escape && cell.editable) {
+                    edited = false;
                     text = cell.editText;
+                }
             }
             Binding {
                 target: field
                 property: "text"
-                value: cell.editable ? cell.editText : NumberText.fitted(cell.menuValue, field.room, valueMetrics)
+                value: cell.editable ? cell.editText : cell.menuValue
             }
             onEditingFinished: {
-                if (!cell.editable || text === cell.editText)
+                if (!cell.editable || !edited)
+                    return;
+                edited = false;
+                if (text === cell.editText)
                     return;
                 refusal = TypedInput.refusal(text, "number");
                 if (refusal === "")
                     cell.committed(Number(text));
                 text = cell.editText;
             }
-            FontMetrics {
-                id: valueMetrics
-                font: field.font
-            }
+            // The unit one size smaller, on the value's baseline, as in a parameter's own field.
             PlaceholderText {
                 id: unit
                 x: field.width - width
-                height: field.height
+                y: field.baselineOffset - baselineOffset
                 leftPadding: text !== "" ? EaStyle.Sizes.fontPixelSize * 0.5 : 0
                 rightPadding: EaStyle.Sizes.fontPixelSize * 0.75
-                verticalAlignment: Text.AlignVCenter
                 font.family: field.font.family
-                font.pixelSize: field.font.pixelSize
-                color: field.placeholderTextColor
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+                color: EaStyle.Colors.textUnits
                 text: cell.units
                 textFormat: Text.RichText
             }

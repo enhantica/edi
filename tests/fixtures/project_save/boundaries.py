@@ -1,16 +1,49 @@
 """Authored save-boundary witnesses; numeric expectations come from decimals and rationals."""
 
 import copy
+import importlib
 import math
 import re
 import shutil
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 from tests.fixtures.project_save.reference import expected_pair, six_digits
 
 HERE = Path(__file__).resolve().parent
 MEASURED = ((20, 1.23, 1), (30, 1.24, 2), (40, 1.25, 1), (50, 1.26, 2))
+
+
+def save_cli_output(source, destination):
+    """Observe the adopted copy before fitting, then let fit publish the initial save."""
+    cli = importlib.import_module('edi.__main__')
+    saved = []
+    observed_exit = 42
+
+    def observe(project, _verbosity, **_report_options):
+        saved.append((project, Path(destination).exists()))
+        return observed_exit
+
+    with patch.object(cli, '_run_machine', observe):
+        result = cli.main([
+            'fit',
+            str(source),
+            '--output',
+            str(destination),
+            '--report',
+            'machine',
+        ])
+
+    assert result == observed_exit and len(saved) == 1, (
+        'Fit must reach the initial adopting save and return the observed solver disposition'
+    )
+    project, was_visible = saved[0]
+    assert not was_visible, 'The adopting save must stay private until fit ends'
+    assert Path(destination).is_dir(), (
+        'Fit must publish the adopted copy even without a fit result'
+    )
+    return project
 
 
 def agreement(calculated):

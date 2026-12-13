@@ -48,33 +48,24 @@ def test_required_completion_witness_cannot_be_absent_unmatched_or_late(scenario
 
 
 @pytest.mark.parametrize(
-    'escape',
+    ('event', 'field', 'value'),
     [
-        'missing-work',
-        'unmatched-work',
-        'wrong-run',
-        'late-delivery',
-        'late-publication',
-        'late-fit',
+        ('results-index-publication', 'attempt', 2),
+        ('fit-completion-render', 'attempt', 2),
+        ('fit-completion-render', 'index_end', 43),
+        ('fit-completion-render', 'view_request', 5),
+        ('fit-completion-render', 'dataset', 5),
+        ('fit-completion-render', 'run', 'previous-run'),
+        ('fit-completion-render', 'frame', 'unrelated-frame'),
+        ('fit-completion-render', 't_ms', 10000),
+        ('fit-completion', 'completed', 99),
+        ('fit-completion', 't_ms', 10000),
     ],
 )
-def test_series_completion_binds_actual_run_work_not_navigation_tags(escape):
+def test_series_completion_binds_the_published_index_and_rendered_fit(event, field, value):
     trace = scenario_trace('e58-series')
-    publication = [r for r in trace if r['event'] == 'transition-publication'][-1]
-    delivered = next(r for r in trace if r['event'] == 'deliver')
-    end = next(r for r in trace if r['event'] == 'complete')['t_ms']
-    if escape == 'missing-work':
-        publication.pop('work')
-    elif escape == 'unmatched-work':
-        publication['work'] = [{'view': 'foreign', 'builder': 'results-index', 'generation': 99}]
-    elif escape == 'wrong-run':
-        delivered['run'] = 'previous-run'
-    elif escape == 'late-delivery':
-        delivered['t_ms'] = end + 1000
-    elif escape == 'late-publication':
-        publication['t_ms'] = end + 1000
-    else:
-        next(r for r in trace if r['event'] == 'fit-finished')['t_ms'] = end + 1000
+    receipt = next(r for r in trace if r['event'] == event)
+    receipt[field] = value
     with pytest.raises(AssertionError):
         actions(trace, 'e58-series', CONTRACT['scenarios']['e58-series'])
 
@@ -155,14 +146,14 @@ def test_shared_snapshot_entry_requires_an_actual_gui_identity():
         snapshots(trace, {}, {})
 
 
-@pytest.mark.parametrize('escape', ['missing-swap', 'unmatched-sources', 'late-swap'])
-def test_series_work_keyed_swap_cannot_escape_the_window(escape):
+@pytest.mark.parametrize('escape', ['missing-fit-receipt', 'unmatched-scene', 'late-swap'])
+def test_series_fit_swap_contains_its_completion_receipt(escape):
     trace = scenario_trace('e58-series')
-    swap = next(r for r in trace if r['event'] == 'swap')
-    if escape == 'missing-swap':
-        trace.remove(swap)
-    elif escape == 'unmatched-sources':
-        swap['sources'] = [{'view': 'other', 'builder': 'results-index', 'generation': 99}]
+    swap = next(r for r in trace if r['event'] == 'render' and 'fit_completion' in r)
+    if escape == 'missing-fit-receipt':
+        del swap['fit_completion']
+    elif escape == 'unmatched-scene':
+        swap['fit_completion']['view_request'] += 1
     else:
         swap['t_ms'] = 10000
     with pytest.raises(AssertionError):

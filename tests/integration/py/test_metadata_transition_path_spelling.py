@@ -5,6 +5,8 @@ from pathlib import Path, PureWindowsPath
 
 import pytest
 
+from tests.fixtures import experiment_blocks
+from tests.fixtures.c06_t8.seed_updates import seed_update_rows
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -42,3 +44,7 @@ def test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths(s
     )
     with pytest.raises(AssertionError):
         retained_bytes(native, raw + b' ')
+    if 'grouped' in seed_update_rows().get(key, {}):
+        pre_grouping = experiment_blocks.historical_pin_bytes(key, raw)
+        with pytest.raises(AssertionError, match='first authenticates every current'):
+            retained_bytes(native, pre_grouping)

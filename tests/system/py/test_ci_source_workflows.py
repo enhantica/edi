@@ -85,7 +85,7 @@ CACHE_ROUTES = [
     ('ci.yml', 'build-macos', 'app', '~/.cache/edi-ccache'),
     ('ci.yml', 'build-windows', 'app-windows', '${{ runner.temp }}/edi-ccache'),
     ('installers.yml', 'installers', 'installer', '${{ runner.temp }}/edi-ccache'),
-    ('ci.yml', 'app-wasm', 'wasm', '~/.cache/edi-ccache'),
+    ('ci.yml', 'build-webassembly', 'wasm', '~/.cache/edi-ccache'),
     ('pages.yml', 'wasm', 'wasm', '~/.cache/edi-ccache'),
 ]
 ROUTE_IDS = [
@@ -223,21 +223,30 @@ def compiler_save_inputs(workflow, job, family, path):
     ]
     assert len(stores) == 1, 'The actual workflow selects a single checked save for this cache'
     store = stores[0]
-    runner_os = {'windows': 'Windows', 'macos': 'macOS'}.get(job, 'Linux')
-    assert active(
-        store,
-        'pull_request',
-        bindings={'runner.os': runner_os},
-        outputs={
-            ('ccache', 'outcome'): 'success',
-            ('app-ccache', 'outcome'): 'success',
-            ('compiler-inputs', 'outcome'): 'success',
-            ('compiler-cache', 'outcome'): 'success',
-            ('cache', 'cache-hit'): 'false',
-            ('inputs', 'run'): 'true',
-            ('wasm-cache', 'outcome'): 'success',
-        },
-    ), 'The actual workflow reaches the checked save on its declared build route'
+    runner_os = {'build-windows': 'Windows', 'build-macos': 'macOS'}.get(job, 'Linux')
+    bindings = {'runner.os': runner_os, 'inputs.diagnostic': False}
+    outputs = {
+        ('ccache', 'outcome'): 'success',
+        ('app-ccache', 'outcome'): 'success',
+        ('build', 'outcome'): 'success',
+        ('compiler-inputs', 'outcome'): 'success',
+        ('compiler-cache', 'outcome'): 'success',
+        ('cache', 'cache-hit'): 'false',
+        ('have', 'sdk'): 'false',
+        ('inputs', 'run'): 'true',
+        ('wasm-cache', 'outcome'): 'success',
+    }
+    assert active(store, 'pull_request', bindings=bindings, outputs=outputs), (
+        'The actual workflow reaches the checked save on its declared build route'
+    )
+    if workflow == 'ci.yml' and family == 'app':
+        for outcome in ('failure', 'skipped', 'cancelled'):
+            assert not active(
+                store,
+                'pull_request',
+                bindings=bindings,
+                outputs={**outputs, ('build', 'outcome'): outcome},
+            ), 'The reusable desktop compiler cache is saved only after a successful build'
     restore = workflow_cache_restore(
         action_steps(ROOT, 'wasm-cache') if family == 'wasm' else steps, family, path
     )
@@ -330,6 +339,7 @@ def rewrite_policy_file(root, path, document):
 def test_actual_compiler_restore_rejects_foreign_cache_family(
     policy_checkout, workflow, job, family, path
 ):
+    compiler_save_inputs(workflow, job, family, path)
     root, check = policy_checkout
     target = ACTIONS / 'wasm-cache/action.yml' if family == 'wasm' else WORKFLOWS / workflow
     document = yaml_file(root, target)

@@ -42,9 +42,9 @@ static std::filesystem::path admission_fixture(int damage) {
 static edi::Project admission_model(int damage, const std::filesystem::path& source) {
     auto project = edi::load_project(source.string());
     auto& peak = project.experiment().peak;
-    if (damage == 0) peak.type = std::string("cwl-pseudo-voigt");
+    if (damage == 0) peak.type = std::string("cwl_pseudo_voigt");
     // ADR-0080 makes eta optional/default-zero, but the TCH X/Y pair remains required.
-    if (damage == 1) peak.type = std::string("cwl-tch-pseudo-voigt");
+    if (damage == 1) peak.type = std::string("cwl_tch_pseudo_voigt");
     if (damage == 2) peak.broad_lorentz_x = edi::Parameter(.023);
     if (damage == 3) peak.broad_lorentz_y = edi::Parameter(.047);
     if (damage == 4) peak.mixing_eta_0 = edi::Parameter(.23);
@@ -141,7 +141,7 @@ TEST_CASE("CW native free admits only a matching token and slot block") {
 }
 
 TEST_CASE("CW native optional profile slots use declared defaults") {
-    for (const std::string type : {"cwl-pseudo-voigt", "cwl-pseudo-voigt-berar-baldinozzi"}) {
+    for (const std::string type : {"cwl_pseudo_voigt", "cwl_pseudo_voigt_berar_baldinozzi"}) {
         const test_support::ProjectCopy fixture(admission_root() / "gaussian");
         auto project = edi::load_project(fixture.path().string());
         auto& peak = project.experiment().peak;
@@ -200,7 +200,7 @@ TEST_CASE("CW native fixed BeBa setting stays outside Edi free walks") {
     CHECK_THROWS_WITH_AS_MESSAGE(
         project.fit(),
         doctest::Contains(
-            "bank.peak.asym_beba_limit cannot be fitted: a descriptor, never fitted"),
+            "bank.instrument_profile.asym_bb_limit cannot be fitted: a descriptor, never fitted"),
         std::invalid_argument, "A descriptor marked free in memory must be refused at fit entry");
     CHECK_MESSAGE(peak.asym_beba_limit->free,
                   "A fit refusal preserves the caller's descriptor free flag");
@@ -220,14 +220,15 @@ TEST_CASE("CW native fixed BeBa setting stays outside Edi free walks") {
     CHECK_MESSAGE(loaded_limit.uncertainty == doctest::Approx(.4),
                   "Loading a free descriptor preserves its uncertainty");
     CHECK_MESSAGE(
-        std::count_if(warnings.begin(), warnings.end(),
-                      [](const std::string& warning) {
-                          return warning.find("crysta.domain.unfittable_free_ignored") !=
-                                     std::string::npos &&
-                                 warning.find(
-                                     "bank.peak.asym_beba_limit cannot be fitted: a descriptor, "
-                                     "never fitted; loaded fixed") != std::string::npos;
-                      }) == 1,
+        std::count_if(
+            warnings.begin(), warnings.end(),
+            [](const std::string& warning) {
+                return warning.find("crysta.domain.unfittable_free_ignored") !=
+                           std::string::npos &&
+                       warning.find(
+                           "bank.instrument_profile.asym_bb_limit cannot be fitted: a descriptor, "
+                           "never fitted; loaded fixed") != std::string::npos;
+            }) == 1,
         "Loading a free descriptor emits one coded note with its name and reason");
     std::filesystem::remove_all(destination);
     peak.asym_beba_limit->free = false;

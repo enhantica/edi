@@ -13,7 +13,6 @@ import edi.app
 SideBarGroup {
     id: group
     // The tab's last shown group draws no bottom border (edi ADR-0017 section 3).
-    last: SideBarGroups.isLast(group)
     objectName: "group.examples"
     title: qsTr("Examples")
     icon: "ed:examples"
@@ -55,7 +54,7 @@ SideBarGroup {
             sourceModel: Session.examples
             // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
             columnKinds: ["index", "name"]
-            // Widths from column types, not rows (ADR-0103 rule 4): the name and description.
+            spreadColumns: [1]
             header: EaComponents.ListViewHeader {
                 visible: false
                 implicitHeight: 0
@@ -79,6 +78,7 @@ SideBarGroup {
                 required property list<string> tagIcons
                 required property list<string> tagColors
                 required property list<string> tagDarkColors
+                required property list<string> tagOutlined
                 objectName: `examples.open.${exampleId}`
                 // As tall as its own lines, at least the table's row: a row whose tags wrap to a second line overlapped
                 // the next one when every row took the first row's height (the owner, 2026-11-22).
@@ -111,6 +111,7 @@ SideBarGroup {
                     tagIcons: row.tagIcons
                     tagColors: row.tagColors
                     tagDarkColors: row.tagDarkColors
+                    tagOutlined: row.tagOutlined
                     detail: row.detail
                 }
             }

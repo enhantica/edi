@@ -66,5 +66,6 @@ one of them lost parameter metadata by replacing whole parameters during convers
 | Alternative | Verdict (why rejected / deferred) |
 |---|---|
 | Keep each importer's own detection in the loader and the session | Rejected: every new program would touch shared code, and the checks drift apart. |
-| Add options to crysta that copy one program's calculation (FullProf's FCJ limit, Bérar–Baldinozzi point evaluation, IRF split) | Rejected by the owner: program-specific maths in crysta. The FullProf branch's crysta changes were reverted. |
+| Add options to crysta that copy one program's calculation (FullProf's FCJ limit, Bérar–Baldinozzi point evaluation) | Rejected by the owner: program-specific maths in crysta. The FullProf branch's crysta changes were reverted. |
+| IRF split | Reversed by the owner on 2026-12-04: the instrument resolution and the sample broadening are kept apart ([ADR-0129](0129-instrument-resolution-and-sample-broadening.md)). |
 | Run the round-trip check on every import | Deferred: it writes a full project to disk. Tools and tests run it instead. |

@@ -64,13 +64,14 @@ def require_input(source, before, after):
 def require_saved(directory, before, after):
     contents = historical_single_fraction(EXPERIMENT, (directory / EXPERIMENT).read_bytes())
     data = legacy.without_saved_calculator(EXPERIMENT, contents)
-    assert prior_digest(data, after, name=EXPERIMENT) == after, (
+    assert prior_digest(data, after, name=EXPERIMENT, historical_profile=True) == after, (
         'The manual estimate output retains every byte apart from the declared category ordering'
     )
     # Validate the category independently before removing it; block spacing is still exact.
-    assert prior_digest(without_category(data), before, name=EXPERIMENT) == before, (
-        'Removing only the declared manual estimate block recovers the immutable prior output'
-    )
+    assert (
+        prior_digest(without_category(data), before, name=EXPERIMENT, historical_profile=True)
+        == before
+    ), 'Removing only the declared manual estimate block recovers the immutable prior output'
 
 
 def main():

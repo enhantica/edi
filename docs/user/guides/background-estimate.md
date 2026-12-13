@@ -8,10 +8,11 @@ series follows the curve closely enough.
 ## In the app
 
 On the Experiment page, the **Background** group's **Estimate** button replaces the points or terms with an
-estimate; Undo brings the old ones back. The **estimation mode** beside the type says whether the points or terms
+estimate; Undo brings the old ones back. The **estimation mode**, on the Tools tab beside the baseline method, says
+whether the points or terms
 stay as they are and can be edited (manual) or are estimated again whenever the measured data or the settings change
-(auto). In auto mode the table only shows them: choose manual to edit them. You can still free or fix a value from its
-context menu.
+(auto). In auto mode the table only shows them: choose manual to edit them. You can still free or fix a value from the popup a
+click on it opens.
 
 The settings are in the **Tools** tab's **Background estimation** group. Leave a field empty to let the estimate
 choose; the grey value is what it would use, and a box set to `auto` shows in grey what auto chose (`auto · arpls`).

@@ -16,8 +16,7 @@ import edi.app
 //
 // A selector above the table shows and edits the moments in crystal axes, Cartesian (x along a, z along c*) or
 // spherical form (modulus, polar and azimuthal angles in degrees), each with a read-only |M| (the owner, 2026-11-03).
-// The moments are stored, saved and fitted in crystal axes whatever the form; the choice is saved with the
-// structure's view.
+// The display form is saved with the view. Edits use the moment's fitted form.
 Column {
     id: group
 
@@ -26,49 +25,38 @@ Column {
     readonly property AtomSiteMomentListModel moments: structure ? structure.atomSiteMoments : null
     readonly property string form: options ? options.momentForm : "crystal_axes"
     readonly property bool crystalAxes: form === "crystal_axes"
-    // Moments remain directly editable until mode-based structures are available.
-    readonly property bool derivedFromModes: false
-    // The decimals a value shows as its cell writes it (up to six significant digits).
-    function decimalsOf(value) {
-        if (typeof value !== "number" || !isFinite(value))
-            return 0;
-        const text = String(Number(value.toPrecision(6)));
-        const point = text.indexOf(".");
-        return point < 0 || text.indexOf("e") >= 0 ? 0 : text.length - point - 1;
-    }
+    // With symmetry modes, the amplitudes are edited and the moments follow through the basis (the owner,
+    // 2026-11-30): the table shows them derived, read-only.
+    readonly property bool derivedFromModes: structure !== null && structure.modeFamilies.indexOf("mag") >= 0
     // A value derived from the moment (|M|, a Cartesian or spherical component): rounded by its s.u. under the
-    // project's rule, or without one to the most decimals the crystal-axis components show (the owner, 2026-11-03).
-    function derivedText(value, su, crystal) {
+    // project's rule, or without one to the digits the crystal-axis components show.
+    readonly property int significantDigits: 5
+    function derivedText(value, su) {
         if (typeof value !== "number" || !isFinite(value))
             return "";
-        // Outside 0.001 to 1000 the rule for numbers writes it with a power of ten, its s.u. on hover.
-        if (value !== 0 && (Math.abs(value) < 0.001 || Math.abs(value) >= 1000))
-            return NumberText.parameter(value, su);
         // The value alone, rounded by its s.u.; the s.u. shows in its popup (DerivedCell; the owner, 2026-11-23).
-        const text = NumberText.ruled(value, su);
-        if (text)
-            return text.value;
-        const decimals = Math.max(0, ...(crystal ?? []).slice(0, 3).map(group.decimalsOf));
-        return value.toFixed(decimals);
+        // The rule for numbers writes the rest, with a power of ten where that is shorter.
+        const text = value === 0 || Math.abs(value) >= 0.001 && Math.abs(value) < 1000 ? NumberText.ruled(value, su) : null;
+        return text ? text.value : NumberText.parameter(value, su, significantDigits);
     }
     // An angle with its unit, a dash as it is.
     function degrees(text) {
         return text === "" || text === "\u2014" ? text : `${text}\u00b0`;
     }
-    // The |M| column's text, from the row's components in any form (index 6, its s.u. 7) and its crystal-axis ones.
-    function modulusText(parts, crystal) {
+    // The |M| column's text, from the row's components in any form (index 6, its s.u. 7).
+    function modulusText(parts) {
         if (!parts || parts.length < 8)
             return "";
-        return group.derivedText(parts[6], parts[7], crystal);
+        return group.derivedText(parts[6], parts[7]);
     }
     // Value k of a form (0-2): a dash where the moment does not fix it (index 9 marks them, bit k), else the value
     // with its s.u.
-    function formText(parts, k, crystal) {
+    function formText(parts, k) {
         if (!parts || parts.length < 6)
             return "";
         if (group.undetermined(parts, k))
             return "\u2014";
-        return group.derivedText(parts[k], parts[k + 3], crystal);
+        return group.derivedText(parts[k], parts[k + 3]);
     }
     function undetermined(parts, k) {
         return parts.length > 9 && (parts[9] & (1 << k)) !== 0;
@@ -109,8 +97,67 @@ Column {
     function componentTip(parts, k) {
         return group.undetermined(parts, k) ? group.undeterminedTip(parts) : group.suTip(parts, parts[k + 3]);
     }
+    // A spherical value's tooltip: its full name (app/data/parameter_names.tsv), then its s.u. or why it has none.
+    function namedTip(uid, tip) {
+        if (uid === "")
+            return tip;
+        const name = Session.tooltip(uid);
+        return tip !== "" ? `${name}\n${tip}` : name;
+    }
 
     spacing: AppSizes.groupContentSpacing
+
+    component AxisCell: Loader {
+        id: axisCell
+
+        required property int axis
+        required property int siteRow
+        required property string axisName
+        required property var momentParameter
+        required property bool magnetic
+        required property bool spherical
+        readonly property string cellName: "atomSiteMoment." + axisName + "." + siteRow
+        property int columnAlignment: Text.AlignHCenter
+        // The loaded parameter cell takes its parent's height.
+        height: parent ? parent.height : 0
+        sourceComponent: spherical ? sphericalEditor : componentEditor
+
+        Component {
+            id: componentEditor
+
+            ParameterCell {
+                columnAlignment: axisCell.columnAlignment
+                significantDigits: group.significantDigits
+                objectName: axisCell.cellName
+                enabled: axisCell.magnetic && !!item && refinable && !group.derivedFromModes
+                muteDisabledValue: group.derivedFromModes
+                item: axisCell.momentParameter ?? null
+                ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits) : ""
+                helpToolTip: true
+            }
+        }
+
+        Component {
+            id: sphericalEditor
+
+            DerivedCell {
+                readonly property var componentItem: axisCell.momentParameter
+                columnAlignment: axisCell.columnAlignment
+                objectName: axisCell.cellName
+                shownValue: componentItem ? componentItem.fileValue : ""
+                fullValue: componentItem ? NumberText.plainFull(componentItem.value) : ""
+                uid: componentItem ? componentItem.uid : ""
+                derivedName: componentItem ? componentItem.fullName : ""
+                shortName: componentItem ? componentItem.tableName : ""
+                sourceItem: componentItem ?? null
+                derivedUnits: componentItem ? componentItem.displayUnits : ""
+                editText: fullValue
+                editable: axisCell.magnetic && !group.derivedFromModes
+                enabled: !group.derivedFromModes
+                onCommitted: number => group.moments.setComponent(axisCell.siteRow, "crystal_axes", axisCell.axis, number)
+            }
+        }
+    }
 
     SelectorField {
         objectName: "atomSiteMoments.form"
@@ -165,21 +212,18 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 uid: "atom_site_moment.crystalaxis_z"
             }
-            EaComponents.ListViewLabel {
-                elide: Text.ElideRight
+            HeaderLabel {
                 horizontalAlignment: Text.AlignRight
-                text: Session.label("atom_site_moment.spherical_modulus")
+                uid: "atom_site_moment.spherical_modulus"
             }
-            EaComponents.ListViewLabel {
-                elide: Text.ElideRight
+            // The angles without units, which the cells show, so the title is never cut (the owner, 2026-11-23).
+            HeaderLabel {
                 horizontalAlignment: Text.AlignRight
-                // The angle alone, its unit in the cells, so the title is never cut (the owner, 2026-11-23).
-                text: qsTr("θ")
+                uid: "atom_site_moment.spherical_polar"
             }
-            EaComponents.ListViewLabel {
-                elide: Text.ElideRight
+            HeaderLabel {
                 horizontalAlignment: Text.AlignRight
-                text: qsTr("φ")
+                uid: "atom_site_moment.spherical_azimuthal"
             }
             HeaderLabel {
                 horizontalAlignment: Text.AlignRight
@@ -205,6 +249,7 @@ Column {
             required property var my
             required property var mz
             required property string symmform
+            required property bool sphericalForm
             // The site's element: the ion choices follow it.
             required property string type
             readonly property bool magnetic: ion !== "none"
@@ -226,6 +271,8 @@ Column {
                 SearchableComboBox {
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSiteMoment.ion.${row.index}`
+                    // Set by the magnetic modes: shown, not chosen here.
+                    readOnly: group.derivedFromModes
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
                     model: group.moments ? group.moments.ions(row.index, row.type) : []
@@ -241,35 +288,29 @@ Column {
                     ToolTip.text: qsTr("The magnetic ion whose form factor the moment takes, shared by every site of the atom type; none: the site has no moment")
                 }
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
-                objectName: `atomSiteMoment.mx.${row.index}`
-                enabled: row.magnetic && !!row.mx && refinable && !group.derivedFromModes
-                item: row.mx ? row.mx : null
-                text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_atom_site_moment.crystalaxis_x") : ""
-                helpToolTip: true
+            AxisCell {
+                axis: 0
+                siteRow: row.index
+                axisName: "mx"
+                momentParameter: row.mx
+                magnetic: row.magnetic
+                spherical: row.sphericalForm
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
-                objectName: `atomSiteMoment.my.${row.index}`
-                enabled: row.magnetic && !!row.my && refinable && !group.derivedFromModes
-                item: row.my ? row.my : null
-                text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_atom_site_moment.crystalaxis_y") : ""
-                helpToolTip: true
+            AxisCell {
+                axis: 1
+                siteRow: row.index
+                axisName: "my"
+                momentParameter: row.my
+                magnetic: row.magnetic
+                spherical: row.sphericalForm
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
-                objectName: `atomSiteMoment.mz.${row.index}`
-                enabled: row.magnetic && !!row.mz && refinable && !group.derivedFromModes
-                item: row.mz ? row.mz : null
-                text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_atom_site_moment.crystalaxis_z") : ""
-                helpToolTip: true
+            AxisCell {
+                axis: 2
+                siteRow: row.index
+                axisName: "mz"
+                momentParameter: row.mz
+                magnetic: row.magnetic
+                spherical: row.sphericalForm
             }
             // The moment's modulus, read only.
             DerivedCell {
@@ -281,35 +322,41 @@ Column {
                         return [];
                     return group.moments.components(row.index, "crystal_axes");
                 }
-                shownValue: group.modulusText(parts, parts)
+                shownValue: group.modulusText(parts)
                 fullValue: parts.length > 7 ? NumberText.plainFull(parts[6]) : ""
                 uncertainty: parts.length > 7 ? group.suText(parts, parts[6], parts[7]) : ""
-                ToolTip.text: group.suTip(parts, parts[7])
+                ToolTip.text: group.namedTip(uid, group.suTip(parts, parts[7]))
                 uid: "atom_site_moment.spherical_modulus"
                 derivedName: group.itemName(row.mx, "spherical_modulus")
+                shortName: Session.parameterTitle(uid)
+                sourceItem: row.mx ?? null
                 derivedUnits: row.mx ? row.mx.displayUnits : ""
             }
             // The polar and azimuthal angles, read only: the spherical form's own, a dash where the moment fixes none.
             DerivedCell {
                 objectName: `atomSiteMoment.angle1.${row.index}`
                 readonly property var parts: row.sphericalParts
-                shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 1, parts)) : ""
+                shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 1)) : ""
                 fullValue: parts.length > 5 && !group.undetermined(parts, 1) ? NumberText.plainFull(parts[1]) : ""
                 uncertainty: parts.length > 5 && !group.undetermined(parts, 1) ? group.suText(parts, parts[1], parts[4]) : ""
-                ToolTip.text: group.componentTip(parts, 1)
+                ToolTip.text: group.namedTip(uid, group.componentTip(parts, 1))
                 uid: "atom_site_moment.spherical_polar"
                 derivedName: group.itemName(row.mx, "spherical_polar")
+                shortName: Session.parameterTitle(uid)
+                sourceItem: row.mx ?? null
                 derivedUnits: "\u00b0"
             }
             DerivedCell {
                 objectName: `atomSiteMoment.angle2.${row.index}`
                 readonly property var parts: row.sphericalParts
-                shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 2, parts)) : ""
+                shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 2)) : ""
                 fullValue: parts.length > 5 && !group.undetermined(parts, 2) ? NumberText.plainFull(parts[2]) : ""
                 uncertainty: parts.length > 5 && !group.undetermined(parts, 2) ? group.suText(parts, parts[2], parts[5]) : ""
-                ToolTip.text: group.componentTip(parts, 2)
+                ToolTip.text: group.namedTip(uid, group.componentTip(parts, 2))
                 uid: "atom_site_moment.spherical_azimuthal"
                 derivedName: group.itemName(row.mx, "spherical_azimuthal")
+                shortName: Session.parameterTitle(uid)
+                sourceItem: row.mx ?? null
                 derivedUnits: "\u00b0"
             }
             // Derived from the site and the magnetic group: read only. Aligned as the components are, so the table
@@ -335,7 +382,8 @@ Column {
         sourceModel: group.moments
 
         readonly property bool spherical: group.form === "spherical"
-        readonly property var titles: spherical ? [Session.label("atom_site_moment.spherical_modulus"), qsTr("θ (deg)"), qsTr("φ (deg)")] : [qsTr("Mx (x ‖ a)"), qsTr("My"), qsTr("Mz (z ‖ c*)")]
+        // The Cartesian titles; the spherical ones are the parameters' own (app/data/parameter_names.tsv).
+        readonly property var titles: [qsTr("Mx (x ‖ a)"), qsTr("My"), qsTr("Mz (z ‖ c*)")]
 
         // In spherical form the modulus is the first component, so the |M| column takes no width and is hidden.
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
@@ -357,20 +405,29 @@ Column {
                 // "Ion": the group's title already says magnetic (no title repeats its group's, N10).
                 longText: qsTr("Ion")
             }
-            EaComponents.ListViewLabel {
-                elide: Text.ElideRight
+            HeaderLabel {
+                id: formTitle0
                 horizontalAlignment: Text.AlignHCenter
-                text: converted.titles[0]
+                uid: converted.spherical ? "atom_site_moment." + group.sphericalItems[0] : ""
+                withUnits: false
+                longText: formTitle0.uid !== "" ? (formTitle0.parameterTitle || formTitle0.registryLong) + formTitle0.unitsText : converted.titles[0]
+                shortText: formTitle0.uid !== "" && formTitle0.registryShort !== "" ? formTitle0.registryShort + formTitle0.unitsText : ""
             }
-            EaComponents.ListViewLabel {
-                elide: Text.ElideRight
+            HeaderLabel {
+                id: formTitle1
                 horizontalAlignment: Text.AlignHCenter
-                text: converted.titles[1]
+                uid: converted.spherical ? "atom_site_moment." + group.sphericalItems[1] : ""
+                withUnits: true
+                longText: formTitle1.uid !== "" ? (formTitle1.parameterTitle || formTitle1.registryLong) + formTitle1.unitsText : converted.titles[1]
+                shortText: formTitle1.uid !== "" && formTitle1.registryShort !== "" ? formTitle1.registryShort + formTitle1.unitsText : ""
             }
-            EaComponents.ListViewLabel {
-                elide: Text.ElideRight
+            HeaderLabel {
+                id: formTitle2
                 horizontalAlignment: Text.AlignHCenter
-                text: converted.titles[2]
+                uid: converted.spherical ? "atom_site_moment." + group.sphericalItems[2] : ""
+                withUnits: true
+                longText: formTitle2.uid !== "" ? (formTitle2.parameterTitle || formTitle2.registryLong) + formTitle2.unitsText : converted.titles[2]
+                shortText: formTitle2.uid !== "" && formTitle2.registryShort !== "" ? formTitle2.registryShort + formTitle2.unitsText : ""
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -397,8 +454,6 @@ Column {
             // The site's element: the ion choices follow it.
             required property string type
             readonly property bool magnetic: ion !== "none"
-            // The crystal-axis components, whose decimals a derived value without an s.u. shows.
-            readonly property var crystal: parts.length > 0 && group.moments ? group.moments.components(index, "crystal_axes") : []
             // The moment in the chosen form, read again whenever a crystal-axis value or s.u. changes.
             readonly property var parts: {
                 const changes = [mx, my, mz].map(item => item ? [item.value, item.uncertainty] : null);
@@ -419,6 +474,9 @@ Column {
             }
             function name(k): string {
                 return converted.spherical ? group.itemName(mx, group.sphericalItems[k]) : qsTr("%1 of %2").arg(["Mx", "My", "Mz"][k]).arg(label);
+            }
+            function short(k): string {
+                return converted.spherical ? Session.parameterTitle(uid(k)) : ["Mx", "My", "Mz"][k];
             }
             function unit(k): string {
                 return converted.spherical && k > 0 ? "\u00b0" : mx ? mx.displayUnits : "";
@@ -443,53 +501,64 @@ Column {
             // Each component opens its popup, as every value's cell does: typed there, converted back to the crystal axes.
             DerivedCell {
                 objectName: `atomSiteMoment.form.0.${formRow.index}`
-                shownValue: group.formText(formRow.parts, 0, formRow.crystal)
+                shownValue: group.formText(formRow.parts, 0)
                 fullValue: formRow.full(0)
                 uncertainty: formRow.su(0)
                 uid: formRow.uid(0)
                 derivedName: formRow.name(0)
+                shortName: formRow.short(0)
+                sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.unit(0)
                 editable: formRow.magnetic && !group.derivedFromModes
+                enabled: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 0)
-                ToolTip.text: group.componentTip(formRow.parts, 0)
+                ToolTip.text: group.namedTip(formRow.uid(0), group.componentTip(formRow.parts, 0))
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 0, number)
             }
             DerivedCell {
                 objectName: `atomSiteMoment.form.1.${formRow.index}`
-                shownValue: group.formText(formRow.parts, 1, formRow.crystal)
+                shownValue: group.formText(formRow.parts, 1)
                 fullValue: formRow.full(1)
                 uncertainty: formRow.su(1)
                 uid: formRow.uid(1)
                 derivedName: formRow.name(1)
+                shortName: formRow.short(1)
+                sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.unit(1)
                 editable: formRow.magnetic && !group.derivedFromModes
+                enabled: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 1)
-                ToolTip.text: group.componentTip(formRow.parts, 1)
+                ToolTip.text: group.namedTip(formRow.uid(1), group.componentTip(formRow.parts, 1))
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 1, number)
             }
             DerivedCell {
                 objectName: `atomSiteMoment.form.2.${formRow.index}`
-                shownValue: group.formText(formRow.parts, 2, formRow.crystal)
+                shownValue: group.formText(formRow.parts, 2)
                 fullValue: formRow.full(2)
                 uncertainty: formRow.su(2)
                 uid: formRow.uid(2)
                 derivedName: formRow.name(2)
+                shortName: formRow.short(2)
+                sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.unit(2)
                 editable: formRow.magnetic && !group.derivedFromModes
+                enabled: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 2)
-                ToolTip.text: group.componentTip(formRow.parts, 2)
+                ToolTip.text: group.namedTip(formRow.uid(2), group.componentTip(formRow.parts, 2))
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 2, number)
             }
             // Derived, as |M| in the crystal-axes table: its value alone, its s.u. in the popup a click opens (F3a).
             DerivedCell {
                 objectName: `atomSiteMoment.formModulus.${formRow.index}`
                 visible: !converted.spherical
-                shownValue: group.modulusText(formRow.parts, formRow.crystal)
+                shownValue: group.modulusText(formRow.parts)
                 fullValue: formRow.parts.length > 7 ? NumberText.plainFull(formRow.parts[6]) : ""
                 uncertainty: formRow.parts.length > 7 ? group.suText(formRow.parts, formRow.parts[6], formRow.parts[7]) : ""
                 ToolTip.text: group.suTip(formRow.parts, formRow.parts[7])
                 uid: "atom_site_moment.spherical_modulus"
                 derivedName: group.itemName(formRow.mx, "spherical_modulus")
+                shortName: Session.label(uid)
+                sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.mx ? formRow.mx.displayUnits : ""
             }
             TextCell {

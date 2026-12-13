@@ -62,15 +62,15 @@ project.experiments.add_from_data_path(
 )
 bank_s2 = project.experiments['expt_s2']
 bank_s2.neutron_scattering_length = 'sears1992'
-bank_s2.peak.type = 'tof-pseudo-voigt'
+bank_s2.peak_profile.function = 'tof_pseudo_voigt'
 bank_s2.absorption.type = 'none'
 bank_s2.instrument.name = 'BEER'
 bank_s2.instrument.facility = 'ESS'
-bank_s2.peak.cutoff_fwhm = 12
-bank_s2.peak.broad_gauss_sigma_0 = 900
-bank_s2.peak.broad_gauss_sigma_1 = 1000
-bank_s2.peak.broad_gauss_sigma_2 = 300
-bank_s2.peak.broad_lorentz_gamma_0 = 5
+bank_s2.peak_profile.cutoff_widths = 12
+bank_s2.instrument_profile.broad_gauss_sigma_0 = 900
+bank_s2.instrument_profile.broad_gauss_sigma_1 = 1000
+bank_s2.instrument_profile.broad_gauss_sigma_2 = 300
+bank_s2.instrument_profile.broad_lorentz_gamma_0 = 5
 bank_s2.instrument.setup_twotheta_bank = 90.0
 bank_s2.instrument.calib_d_to_tof_linear = 54902.1875
 bank_s2.excluded_regions.create(start=20000.0, end=40158.2305)
@@ -123,15 +123,15 @@ project.experiments.add_from_data_path(
 )
 bank_n2 = project.experiments['expt_n2']
 bank_n2.neutron_scattering_length = 'sears1992'
-bank_n2.peak.type = 'tof-pseudo-voigt'
+bank_n2.peak_profile.function = 'tof_pseudo_voigt'
 bank_n2.absorption.type = 'none'
 bank_n2.instrument.name = 'BEER'
 bank_n2.instrument.facility = 'ESS'
-bank_n2.peak.cutoff_fwhm = 12
-bank_n2.peak.broad_gauss_sigma_0 = 900
-bank_n2.peak.broad_gauss_sigma_1 = 1000
-bank_n2.peak.broad_gauss_sigma_2 = 300
-bank_n2.peak.broad_lorentz_gamma_0 = 5
+bank_n2.peak_profile.cutoff_widths = 12
+bank_n2.instrument_profile.broad_gauss_sigma_0 = 900
+bank_n2.instrument_profile.broad_gauss_sigma_1 = 1000
+bank_n2.instrument_profile.broad_gauss_sigma_2 = 300
+bank_n2.instrument_profile.broad_lorentz_gamma_0 = 5
 bank_n2.instrument.setup_twotheta_bank = 90.0
 bank_n2.instrument.calib_d_to_tof_linear = 54902.1875
 bank_n2.excluded_regions.create(start=20000.0, end=40158.2305)
@@ -246,14 +246,14 @@ project.display.pattern('expt_n2')
 
 # %%
 for parameter in (
-    bank_s2.peak.broad_gauss_sigma_0,
-    bank_s2.peak.broad_gauss_sigma_1,
-    bank_s2.peak.broad_gauss_sigma_2,
-    bank_s2.peak.broad_lorentz_gamma_0,
-    bank_n2.peak.broad_gauss_sigma_0,
-    bank_n2.peak.broad_gauss_sigma_1,
-    bank_n2.peak.broad_gauss_sigma_2,
-    bank_n2.peak.broad_lorentz_gamma_0,
+    bank_s2.instrument_profile.broad_gauss_sigma_0,
+    bank_s2.instrument_profile.broad_gauss_sigma_1,
+    bank_s2.instrument_profile.broad_gauss_sigma_2,
+    bank_s2.instrument_profile.broad_lorentz_gamma_0,
+    bank_n2.instrument_profile.broad_gauss_sigma_0,
+    bank_n2.instrument_profile.broad_gauss_sigma_1,
+    bank_n2.instrument_profile.broad_gauss_sigma_2,
+    bank_n2.instrument_profile.broad_lorentz_gamma_0,
 ):
     parameter.free = True
 

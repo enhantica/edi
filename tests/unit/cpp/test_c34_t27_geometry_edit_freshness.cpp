@@ -144,7 +144,17 @@ void check_alias_assignment(const std::string& route,
     project.experiments.push_back(edi::experiment_from_edi_text(
         fixture_text("tests/fixtures/c11_t4_cw_selection/cases/cwl_valid.edi")));
     auto& structure = project.structure();
-    project.experiment().linked_structure().structure_id = structure.name;
+    const auto& experiment = project.experiment();
+    const std::string phase = experiment.linked_structure().structure_id.value();
+    structure.name = phase;
+    REQUIRE_MESSAGE(experiment.sample_broadening.size() == 1,
+                    "the legacy CW Y must migrate to one phase width row");
+    const auto& width = *experiment.sample_broadening.front();
+    REQUIRE_MESSAGE(width.structure_id.value() == phase,
+                    "the migrated Y must remain on the linked phase");
+    REQUIRE_MESSAGE(width.broad_lorentz_size.value == 0.054515,
+                    "the migrated phase width must retain the authored CW Y value");
+    const auto structure_file = std::filesystem::path("structures") / (phase + ".edi");
     auto neighbour = std::make_shared<edi::AtomSite>(*structure.atom_sites[0]);
     neighbour->id = "Si2";
     neighbour->fract_x.value = 0.6;
@@ -158,7 +168,7 @@ void check_alias_assignment(const std::string& route,
 
     SavedGeometryTree current = saved_geometry_tree(route + "-current");
     edi::save_project(project, current.path.string());
-    const auto current_text = fixture_text(current.path / "structures/structure.edi");
+    const auto current_text = fixture_text(current.path / structure_file);
     REQUIRE_MESSAGE((current_text.find("_expanded_atom_site.") != std::string::npos &&
                      current_text.find("_geom_bond.") != std::string::npos),
                     " delegated save includes both categories while geometry is current");
@@ -168,7 +178,7 @@ void check_alias_assignment(const std::string& route,
 
     SavedGeometryTree stale = saved_geometry_tree(route + "-stale");
     edi::save_project(project, stale.path.string());
-    const auto stale_text = fixture_text(stale.path / "structures/structure.edi");
+    const auto stale_text = fixture_text(stale.path / structure_file);
     CHECK_MESSAGE((stale_text.find("_expanded_atom_site.") == std::string::npos &&
                    stale_text.find("_geom_bond.") == std::string::npos),
                   " delegated save omits geometry after an aliased collection commit");

@@ -27,12 +27,21 @@ std::string canonical_encoding(const Project& project);
 std::string calculation_inputs(const ItemVec<Structure>& structures,
                                const ExperimentBase& experiment);
 
+// The values calculation_inputs and relation_inputs encode, without the identity of any write, so a copy of a
+// project, or one written to the same values, encodes as the project does: equal texts mean the same calculation.
+std::string calculation_values(const ItemVec<Structure>& structures, const ExperimentBase& experiment);
+std::string relation_values(const ItemVec<ParameterAlias>& aliases, const ItemVec<ParameterConstraint>& constraints);
+
 // The same encoding narrowed to what a structure's computed geometry reads — its cell, space group
 // and atom sites (values, never an uncertainty or a free flag), `geom`, and the identity of every
 // object among them. Equal encodings mean the structure's stored geometry still describes it. It
 // is wider than crysta's own input set by the Wyckoff letter, the name and the scattering lengths,
 // which is the conservative direction.
 std::string geometry_inputs(const Structure& structure);
+
+// Everything of a structure its conversion to crysta reads or its relations set, but the magnetic description, which
+// has its own comparison: values and states, never the identity of a write, so a copy gives the same text.
+std::string conversion_text(const Structure& structure);
 
 // Refill an existing encoding buffer. Publication reserves its complete unchanged-shape width before
 // scalar writes; values and write identities have fixed encoded widths, so refilling cannot grow it.

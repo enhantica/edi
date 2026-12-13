@@ -162,14 +162,14 @@ steps:
   action: Inspect the common peak profile.
   python: |-
     # One peak profile for the whole experiment, shared by both phases
-    print(experiment.peak.type)
-    print('broad_gauss_u', experiment.peak.broad_gauss_u.value)
-    print('broad_gauss_v', experiment.peak.broad_gauss_v.value)
-    print('broad_gauss_w', experiment.peak.broad_gauss_w.value)
-    print('mixing_eta_0', experiment.peak.mixing_eta_0.value)
+    print(experiment.peak_profile.function)
+    print('broad_gauss_u', experiment.instrument_profile.broad_gauss_u.value)
+    print('broad_gauss_v', experiment.instrument_profile.broad_gauss_v.value)
+    print('broad_gauss_w', experiment.instrument_profile.broad_gauss_w.value)
+    print('mixing_eta_0', experiment.peak_profile.mixing_eta_0.value)
   cli: '# one set of peak widths for the whole experiment, shared by both phases
 
-    grep ''^_peak\.'' yap/experiments/spodi.edi'
+    grep -E ''^_(peak_profile|instrument_profile)\.'' yap/experiments/spodi.edi'
   interfaces:
   - app
   - python
@@ -179,7 +179,7 @@ steps:
     text: This model uses one **Peak profile** for both phases. They share the instrument contribution. Different crystallite
       sizes or strain could give the phases different widths.
     page: experiment
-    target: group.peak
+    target: group.peak_profile
     tab: basic
 - id: step-06
   action: Read the cylinder absorption correction.
@@ -208,7 +208,7 @@ steps:
     target: absorption.type
     tab: extras
   - title: Read μR
-    text: '**μR** is fixed at 0.0221. It is the absorption coefficient times the radius of the sample.'
+    text: '**Absorption μR** is fixed at 0.0221. It is the absorption coefficient times the radius of the sample.'
     page: experiment
     target: absorption.mu_r
     tab: extras
@@ -238,7 +238,7 @@ steps:
   - title: Read the fit results
     expectChi2: 9.73
     text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.73 (it was 204.85 before
-      this fit). Then close the results with **OK** in the dialog.
+      this fit). A message in the status bar says that the B iso of Al1 fell below 0; a later card returns to it. Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
@@ -367,7 +367,7 @@ steps:
     target: sideBar.tab.extras
     check: open:sideBar.tab.extras
   - title: Turn off the correction
-    text: Choose **None** as the **Type** under **Absorption**. The **μR** field disappears.
+    text: Choose **None** as the **Type** under **Absorption**. The **Absorption μR** field disappears.
     page: experiment
     target: absorption.type
     tab: extras
@@ -401,7 +401,8 @@ steps:
     check: fit-done
   - title: Compare the fit
     expectChi2: 9.73
-    text: The reduced χ² is still about 9.73. The correction changes the intensity by almost the same factor at every angle.
+    text: The reduced χ² starts at about 13.93 without the correction and ends at about 9.73, as with it. The correction changes
+      the intensity by almost the same factor at every angle.
     page: analysis
     target: fit.results.list
   - title: Close the fit results

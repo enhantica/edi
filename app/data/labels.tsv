@@ -41,8 +41,8 @@ assistant.question.sending	Sending…
 assistant.reportPageUnavailable	Report page unavailable		
 assistant.send	Send		arrow-up
 assistant.sessionAccountSwitch	Switch account		
-assistant.sessionAccountSwitch.cancel	Cancel		
-assistant.sessionAccountSwitch.switch	Switch account		
+assistant.sessionAccountSwitch.cancel	Cancel		ed:close
+assistant.sessionAccountSwitch.switch	Switch account		ed:account
 assistant.sessions	Sessions		history
 assistant.sessionsDialog	Assistant sessions		
 assistant.showActions	Show actions		eye
@@ -74,10 +74,14 @@ atom_site.adp_type=Uani	U aniso
 atom_site.adp_type=Uiso	U iso		
 atom_site.adp_type=beta	β		
 atom_site.fract_x	x		map-marker-alt
+atom_site.fract_x_uncertainty	x s.u.		
 atom_site.fract_y	y		map-marker-alt
+atom_site.fract_y_uncertainty	y s.u.		
 atom_site.fract_z	z		map-marker-alt
+atom_site.fract_z_uncertainty	z s.u.		
 atom_site.id	ID		
 atom_site.occupancy	Occ		fill
+atom_site.occupancy_uncertainty	Occupancy s.u.		
 atom_site.type_symbol	Type		
 atom_site.wyckoff_letter	WP		
 atom_site_aniso	Atomic displacement		arrows-alt
@@ -108,8 +112,11 @@ atom_site_aniso.adp_33@beta	β₃₃		arrows-alt
 atom_site_aniso.id	ID		
 atom_site_moment	Magnetic moments		location-arrow
 atom_site_moment.crystalaxis_x	Mx		
+atom_site_moment.crystalaxis_x_uncertainty	Mx s.u.		
 atom_site_moment.crystalaxis_y	My		
+atom_site_moment.crystalaxis_y_uncertainty	My s.u.		
 atom_site_moment.crystalaxis_z	Mz		
+atom_site_moment.crystalaxis_z_uncertainty	Mz s.u.		
 atom_site_moment.label	Label		
 atom_site_moment.spherical_azimuthal	φ		
 atom_site_moment.spherical_modulus	|M|		
@@ -203,16 +210,23 @@ background_estimate.use_model=auto	Auto
 background_estimate.use_model=ignore	Ignore		
 background_estimate.use_model=subtract	Subtract		
 background_estimate.width	Peak width		
+banks.header.instrument	Instrument file		
 calculator	Calculator		calculator
 calculator.type	Calculator		
 calculator.type=crysta	crysta		
 cell	Cell		cube
 cell.angle_alpha	α		ruler
+cell.angle_alpha_uncertainty	Alpha s.u.		
 cell.angle_beta	β		ruler
+cell.angle_beta_uncertainty	Beta s.u.		
 cell.angle_gamma	γ		ruler
+cell.angle_gamma_uncertainty	Gamma s.u.		
 cell.length_a	a		ruler
+cell.length_a_uncertainty	a s.u.		
 cell.length_b	b		ruler
+cell.length_b_uncertainty	b s.u.		
 cell.length_c	c		ruler
+cell.length_c_uncertainty	c s.u.		
 change.error	The change was not made		
 chart.findK.addedDialog	Magnetic structures added		
 chart.findK.addedDialog.close	Close		times
@@ -236,6 +250,8 @@ crash.popup	The last session ended unexpectedly
 crash.report	Send to developers		paper-plane
 create.error	The project was not saved		
 createProject.replace	Replace project?		
+crystal_identity	Crystal identity		cube
+crystal_identity.preserve	Preserve		
 data	Measured data		arrows-alt-h
 data.calc_status	Status		
 data.calc_status=excl	Excluded		
@@ -248,7 +264,8 @@ data.intensity_meas_su	s.u.		mountain
 data.time_of_flight	TOF		
 data.two_theta	2θ		
 dataLoad.background	Automatic background		
-dataLoad.background.note	Estimates the background from the new data and keeps it estimated. You can remove, re-estimate or adjust it in the sidebar's Background group.		
+dataLoad.background.note	Estimates the background once from the new data. You can remove, re-estimate or adjust it in the sidebar's Background group.		
+dataLoad.copy	Copy data into the project		
 dataLoad.excludedRegions	Automatic excluded regions		
 dataLoad.options	Load measured data		
 dataLoad.scale	Automatic scale		
@@ -266,15 +283,29 @@ data_range.two_theta_max	Max
 data_range.two_theta_min	Min		
 data_range.two_theta_step	Step		
 data_source	Data source		file-import
+data_source.blocks	Block table		
+data_source.blocks_digest	Block table digest		
+data_source.bytes	Data size		
 data_source.collection_id	Collection entry		
 data_source.digest	Data digest		
+data_source.file_count	File count		
 data_source.file_name	Data file		
+data_source.member	Data member		
 data_source.path	Data path		
+data_source.url	Data address		
 datasets.copy	Copy data into the project		
+datasets.copy.note	GSAS data files are converted when they are loaded, so they are always copied.		
+datasets.fileSeries.all	Sequential fit: one experiment for all patterns		
+datasets.fileSeries.copy	Copy data into the project		
+datasets.fileSeries.first	First pattern only		
+datasets.fileSeries.first.note	The experiment gets the first pattern in the file. The others are not loaded.		
+datasets.header.fitted	Fitted		
+datasets.load	Load data		ed:upload
 datasets.replaceScan	Replace the scan		
 datasets.scan	Sequential fit: one experiment for all datasets		
-datasets.separate	Joint fit: one experiment per file, fitted together		
+datasets.scan.note	First fit the template dataset in Single mode. When it is ready, choose Sequential in Analysis to fit the folder. Evolution is available as soon as the scan is loaded.		
 datasets.series	Series of joint fits: one experiment per file name pattern, each point fitted jointly		
+datasets.series.note	Each experiment shows its first point. Choose Sequential in Analysis to fit the points one after another.		
 diagnostics	Diagnostics		
 edi	File header		file-code
 edi.schema_version	Schema version		
@@ -321,6 +352,7 @@ expanded_atom_site_moment.crystalaxis_x	Mx
 expanded_atom_site_moment.crystalaxis_y	My		
 expanded_atom_site_moment.crystalaxis_z	Mz		
 expanded_atom_site_moment.site_symmetry	Sym		
+experiment.show.reflectionSizes	Sizes and strain		
 experiment_set	Experiment sets		link
 experiment_set.id	Set		
 experiment_set.template_experiment_id	Template		
@@ -345,17 +377,27 @@ experiment_type.sample_form=single crystal	Single crystal
 experiment_type.scattering_type	Scattering type		
 experiment_type.scattering_type=bragg	Bragg		
 experiment_type.scattering_type=total	Total		
-experiments.cancelReading	Cancel		
 experiments.create	Create experiment	Create	plus-circle
+experiments.createDialog.loadData	Load data		ed:upload
+experiments.createDialog.loadResolution	Load instrument file		ed:upload
 experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
-experiments.load	Load		upload
+experiments.header.datasets	Datasets		
+experiments.header.fitted	Fitted		
+experiments.header.instrument	Instrument file		
+experiments.header.name	Name		
+experiments.header.type	Type		
+experiments.instrument.export	Save instrument file as…		ed:save
+experiments.instrument.fromFile	Load instrument file…		ed:settings-file
+experiments.load	Load experiment	Load	upload
+experiments.load.dataAddress	From web address…		globe
 experiments.load.dataFile	From file…		file
 experiments.load.dataFolder	Folder as a series…		folder-open
 experiments.load.dataSeries	Several files as a series…		clone
-experiments.load.dataWeb	From web…		globe
+experiments.load.dataWeb	From online database…		globe
+experiments.load.experimentAddress	From web address…		globe
 experiments.load.experimentFile	From file…		file
-experiments.load.experimentWeb	From web…		globe
+experiments.load.experimentWeb	From online database…		globe
 experiments.locateFile	Locate file…		
 experiments.locateFolder	Locate folder…		
 extinction	Extinction		gem
@@ -464,7 +506,7 @@ fitting_mode.type=joint	Joint: all patterns as one fit
 fitting_mode.type=sequential	Sequential: each from the previous		
 fitting_mode.type=single	Single experiment		
 geom	Bond settings		ruler-combined
-geom.bond_distance_inc	Tolerance		
+geom.bond_distance_inc	Bond length margin		
 geom.min_bond_distance_cutoff	Minimum distance		
 geom_bond	Bonds		grip-lines
 geom_bond.atom_site_label_1	Site 1		
@@ -475,24 +517,25 @@ geom_bond.expanded_atom_site_id_2	Atom 2
 geom_bond.site_symmetry_1	Symmetry 1	Sym 1	
 geom_bond.site_symmetry_2	Symmetry 2	Sym 2	
 group.examples	Examples		database
-group.getStarted	Get started		rocket
+group.getStarted	Project		ed:project
 group.magnetic_analysis	Magnetic symmetry analysis		magnet
 group.patternUpdates	Pattern updates during a scan		chart-line
 group.performance	Performance		tachometer-alt
 group.polyhedra	Polyhedra		dice-d20
 group.recentProjects	Recent projects		archive
+group.reflectionColumns	Reflection columns		
 group.reportContents	Contents		list
 group.reportExport	Export		download
 group.save_data	Data on save		database
 group.shownParameters	Parameters shown		filter
+header.2θ	2θ		
+header.bank	Bank		
+header.bank_in_the_file	Bank in the file		
 header.bns	BNS		
 header.change	Change		
 header.component	Component		
 header.data_file	Data file		
-header.datablock	Datablock		
 header.dataset	Dataset		
-header.experiment	Experiment		
-header.fit	Fit		
 header.formula	Formula		
 header.group	Group		
 header.h_k_l	h k l		
@@ -505,6 +548,7 @@ header.licence	Licence
 header.magnetic_cell	Magnetic cell		
 header.max	Max		
 header.min	Min		
+header.modes	Modes		
 header.name	Name		
 header.name_description	Name / description		
 header.net_moment	Net moment		
@@ -512,7 +556,6 @@ header.residual	Residual
 header.role	Role		
 header.s_u	s.u.		
 header.session	Session		
-header.site	Site		
 header.source	Source		
 header.special_point	Special point		
 header.start	Start		
@@ -534,10 +577,18 @@ home.survey	Take the user survey		external-link-alt
 home.tutorials	Tutorials		graduation-cap
 home.update	Update available		arrow-circle-up
 instrument	Instrument		microscope
+instrument.calib_crossover_position	Crossover position		
+instrument.calib_crossover_width	Crossover width		
+instrument.calib_d_to_tof_law	TOF calibration law		
+instrument.calib_d_to_tof_law=crossover	Thermal/epithermal crossover		
+instrument.calib_d_to_tof_law=polynomial	Polynomial		
 instrument.calib_d_to_tof_linear	TOF linear		radiation
 instrument.calib_d_to_tof_offset	TOF offset		arrows-alt-h
 instrument.calib_d_to_tof_quadratic	TOF quadratic		radiation
 instrument.calib_d_to_tof_reciprocal	TOF reciprocal		radiation
+instrument.calib_d_to_tof_thermal_linear	TOF thermal linear		
+instrument.calib_d_to_tof_thermal_offset	TOF thermal offset		
+instrument.calib_d_to_tof_thermal_reciprocal	TOF thermal reciprocal		
 instrument.calib_sample_displacement	Sample displacement		arrows-alt-h
 instrument.calib_sample_transparency	Sample transparency		arrows-alt-h
 instrument.calib_twotheta_offset	2θ offset		arrows-alt-h
@@ -550,13 +601,103 @@ instrument.setup_wavelength	Wavelength		radiation
 instrument.setup_wavelength@doublet	Wavelength 1		radiation
 instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
+instrumentBanks	Load instrument file		
+instrument_correction	Instrument correction		sliders-h
+instrument_correction.calib_crossover_position	ΔCrossover position		
+instrument_correction.calib_crossover_width	ΔCrossover width		
+instrument_correction.calib_d_to_tof_linear	ΔTOF linear		
+instrument_correction.calib_d_to_tof_quadratic	ΔTOF quadratic		
+instrument_correction.calib_d_to_tof_thermal_linear	ΔTOF thermal linear		
+instrument_correction.calib_d_to_tof_thermal_offset	ΔTOF thermal offset		
+instrument_correction.calib_d_to_tof_thermal_reciprocal	ΔTOF thermal reciprocal		
+instrument_file	Instrument file		file-import
+instrument_file.bank	Bank		
+instrument_file.format	File format		
+instrument_file.locked	Locked		
+instrument_file.name	Instrument file		
+instrument_file.note	Note		
+instrument_file_item	Instrument file items		list
+instrument_file_item.id	ID		
+instrument_file_item.tag	Item		
+instrument_file_item.value	File value		
+instrument_profile	Instrument profile		shapes
+instrument_profile.asym_bb_a0	A₀		balance-scale-left
+instrument_profile.asym_bb_a1	A₁		balance-scale-left
+instrument_profile.asym_bb_b0	B₀		balance-scale-left
+instrument_profile.asym_bb_b1	B₁		balance-scale-left
+instrument_profile.asym_bb_limit	AsyLim		balance-scale-left
+instrument_profile.asym_fcj_dl	D/L		balance-scale-left
+instrument_profile.asym_fcj_sl	S/L		balance-scale-left
+instrument_profile.broad_gauss_law	Gaussian width law		
+instrument_profile.broad_gauss_law=tan_theta	tan(theta) (Caglioti)		
+instrument_profile.broad_gauss_law=two_theta	2theta polynomial		
+instrument_profile.broad_gauss_sigma_0	σ₀²		shapes
+instrument_profile.broad_gauss_sigma_1	σ₁²		shapes
+instrument_profile.broad_gauss_sigma_2	σ₂²		shapes
+instrument_profile.broad_gauss_u	U		shapes
+instrument_profile.broad_gauss_v	V		shapes
+instrument_profile.broad_gauss_w	W		shapes
+instrument_profile.broad_lorentz_gamma_0	γ₀		shapes
+instrument_profile.broad_lorentz_gamma_1	γ₁		shapes
+instrument_profile.broad_lorentz_gamma_2	γ₂		shapes
+instrument_profile.broad_lorentz_law	Lorentzian width law		
+instrument_profile.broad_lorentz_law=tan_theta	tan(theta) (Caglioti)		
+instrument_profile.broad_lorentz_law=two_theta	2theta polynomial		
+instrument_profile.broad_lorentz_x	X		shapes
+instrument_profile.broad_lorentz_y	Y		shapes
+instrument_profile.broad_lorentz_z	Z		shapes
+instrument_profile.decay_beta_0	β₀		shapes
+instrument_profile.decay_beta_1	β₁		shapes
+instrument_profile.decay_time_epithermal_0	Decay time ε₀		
+instrument_profile.decay_time_epithermal_1	Decay time ε₁		
+instrument_profile.decay_time_thermal_0	Decay time θ₀		
+instrument_profile.decay_time_thermal_1	Decay time θ₁		
+instrument_profile.kind	Resolution		
+instrument_profile.kind=law	law		
+instrument_profile.kind=table	table		
+instrument_profile.rise_alpha_0	α₀		shapes
+instrument_profile.rise_alpha_1	α₁		shapes
+instrument_profile.rise_time_epithermal_0	Rise time ε₀		
+instrument_profile.rise_time_epithermal_1	Rise time ε₁		
+instrument_profile.rise_time_thermal_0	Rise time θ₀		
+instrument_profile.rise_time_thermal_1	Rise time θ₁		
+instrument_profile.storage_kappa	κ		shapes
+instrument_profile_table	Instrument profile table		table
+instrument_profile_table.broad_gauss_fwhm	H_G		
+instrument_profile_table.broad_gauss_variance	σ²		
+instrument_profile_table.broad_lorentz_fwhm	H_L		
+instrument_profile_table.broad_lorentz_fwhm@constant wavelength	H_L		
+instrument_profile_table.broad_lorentz_fwhm@time-of-flight	H_L		
+instrument_profile_table.centre_shift	Shift		
+instrument_profile_table.centre_shift@constant wavelength	Shift		
+instrument_profile_table.centre_shift@time-of-flight	Shift		
+instrument_profile_table.d_spacing	d		
+instrument_profile_table.decay_beta	β		
+instrument_profile_table.id	ID		
+instrument_profile_table.rise_alpha	α		
+instrument_profile_table.two_theta	2θ		
+irrep	Order parameters		long-arrow-alt-right
+irrep.action	Action		
+irrep.dimension	Dimension		
+irrep.direction	Direction		
+irrep.direction_type	Direction type		
+irrep.id	Irrep		
+irrep.modes_number	Modes		
+irrep.presence	Presence		
+irrep.small_dimension	Small dimension		
 iso_deltamoment	Deltamoments		wave-square
 iso_deltamoment.id	ID		
 iso_deltamoment.label	Component		
 iso_deltamoment.value	Deltamoment		
-iso_magneticmode	Symmetry modes		wave-square
+iso_displacivemode	Displacive modes		wave-square
+iso_displacivemode.id	ID		
+iso_displacivemode.label	Mode		
+iso_displacivemode.uncertainty	Standard uncertainty		
+iso_displacivemode.value	Amplitude		
+iso_magneticmode	Magnetic modes		wave-square
 iso_magneticmode.id	ID		
 iso_magneticmode.label	Mode		
+iso_magneticmode.uncertainty	Standard uncertainty		
 iso_magneticmode.value	Amplitude		
 iso_magneticmodematrix	Mode matrix		wave-square
 iso_magneticmodematrix.col	Column		
@@ -568,9 +709,25 @@ iso_magneticmodenorm.value	Norm
 iso_moment	Moment formulas		wave-square
 iso_moment.formula	Formula		
 iso_moment.label	Component		
+iso_occupancymode	Occupancy modes		wave-square
+iso_occupancymode.id	ID		
+iso_occupancymode.label	Mode		
+iso_occupancymode.uncertainty	Standard uncertainty		
+iso_occupancymode.value	Amplitude		
+iso_rotationalmode	Rotational modes		wave-square
+iso_rotationalmode.id	ID		
+iso_rotationalmode.label	Mode		
+iso_rotationalmode.value	Amplitude		
+iso_strainmode	Strain modes		wave-square
+iso_strainmode.id	ID		
+iso_strainmode.label	Mode		
+iso_strainmode.uncertainty	Standard uncertainty		
+iso_strainmode.value	Amplitude		
 joint_fit	Joint-fit weights		link
 joint_fit.weight	Weight		
 kSearch.findK	Find k		search
+k_selection	k selection		long-arrow-alt-right
+k_selection.admits	Admits		
 likes.no	Not really		thumbs-down
 likes.unsure	Not sure		question
 likes.yes	Yes		thumbs-up
@@ -579,13 +736,21 @@ linkedStructure.estimate	Estimate		magic
 linkedStructure.phaseRatiosShared	Share phase ratios		
 linked_structure	Linked structures		link
 linked_structure.enabled	Enabled		
+linked_structure.extinction	Extinction		
+linked_structure.magnetic_d_min	Min d		
+linked_structure.magnetic_d_min_mode	Mode		
+linked_structure.magnetic_d_min_mode=auto	Auto		
+linked_structure.magnetic_d_min_mode=full	Full		
+linked_structure.magnetic_d_min_mode=manual	Manual		
 linked_structure.scale	Scale		weight
 linked_structure.structure_id	Structure		
-linked_structure.weight_fraction	Weight fraction		
+linked_structure.weight_fraction	Weight fraction	Fraction	
 magnetic.cancel	Cancel		times
 magnetic.clear	Clear		eraser
 magnetic.parentHeader	Parent grey group		
 magnetic.selectAll	Select all		check-double
+magneticParent.confirm	Choose Crystal parent		
+magneticReflections.count	Reflections	Refl.	
 magneticSpaceGroup.nameBns	Name BNS		
 magneticSpaceGroup.numberBns	Number BNS		
 magneticSpaceGroup.setting	Setting		
@@ -617,6 +782,78 @@ metadata.name	Name
 metadata.path	Location		
 metadata.timestamp	Timestamp		
 metadata.title	Title		
+microstructure	Microstructure		shapes
+microstructure.form	Form	Form	
+microstructure.size_axial_form	Axial form		
+microstructure.size_axial_form=needle	Needle		
+microstructure.size_axial_form=platelet	Platelet		
+microstructure.size_axial_form=spheroid	Spheroid		
+microstructure.size_ellipsoid_form	Ellipsoid form		
+microstructure.size_ellipsoid_form=inverse_direct	Direct-axes frame		
+microstructure.size_ellipsoid_form=quadratic_hkl	Quadratic form in hkl		
+microstructure.size_ellipsoid_form=reciprocal	Cartesian frame		
+microstructure.size_gauss	Size G	Gₛ	shapes
+microstructure.size_gauss@constant wavelength	Size G	Gₛ	
+microstructure.size_gauss@time-of-flight	Size G	Gₛ	
+microstructure.size_index_h	h		
+microstructure.size_index_k	k		
+microstructure.size_index_l	l		
+microstructure.size_lorentz	Size L	Lₛ	shapes
+microstructure.size_lorentz@constant wavelength	Size L	Lₛ	
+microstructure.size_lorentz@time-of-flight	Size L	Lₛ	
+microstructure.size_mixing	ξ size	ξₛ	
+microstructure.size_model	Size model		
+microstructure.size_model=ellipsoid	Ellipsoid		
+microstructure.size_model=harmonic	Spherical harmonics		
+microstructure.size_model=isotropic	Isotropic		
+microstructure.size_model=none	None		
+microstructure.size_model=shape	Crystallite shape		
+microstructure.size_model=uniaxial	Uniaxial		
+microstructure.strain_gauss	Strain G	Gₑ	shapes
+microstructure.strain_gauss@constant wavelength	Strain G	Gₑ	
+microstructure.strain_gauss@time-of-flight	Strain G	Gₑ	
+microstructure.strain_lorentz	Strain L	Lₑ	shapes
+microstructure.strain_lorentz@constant wavelength	Strain L	Lₑ	
+microstructure.strain_lorentz@time-of-flight	Strain L	Lₑ	
+microstructure.strain_mixing	ξ strain	ξₑ	
+microstructure.strain_model	Strain model		
+microstructure.strain_model=isotropic	Isotropic		
+microstructure.strain_model=none	None		
+microstructure.strain_model=stephens	Stephens		
+microstructure.structure_id	Structure		
+microstructure_shape	Crystallite shapes		shapes
+microstructure_shape.angle_1	φ₁		
+microstructure_shape.angle_2	φ₂		
+microstructure_shape.angle_3	φ₃		
+microstructure_shape.crystallite_diameter	D sphere		
+microstructure_shape.crystallite_larea_1	LArea 1		
+microstructure_shape.crystallite_larea_2	LArea 2		
+microstructure_shape.crystallite_larea_3	LArea 3		
+microstructure_shape.crystallite_lvol_1	LVol 1		
+microstructure_shape.crystallite_lvol_2	LVol 2		
+microstructure_shape.crystallite_lvol_3	LVol 3		
+microstructure_shape.crystallite_volume	V		
+microstructure_shape.length_1	L₁		
+microstructure_shape.length_2	L₂		
+microstructure_shape.length_3	L₃		
+microstructure_shape.shape	Shape		
+microstructure_shape.shape=cylinder	Cylinder		
+microstructure_shape.shape=ellipsoid	Ellipsoid		
+microstructure_shape.shape=prism	Prism		
+microstructure_shape.shape_axis	Shape axis		
+microstructure_shape.shape_axis=a	a		
+microstructure_shape.shape_axis=b	b		
+microstructure_shape.shape_axis=c	c		
+microstructure_shape.size_tau	τ		
+microstructure_shape.structure_id	Structure		
+microstructure_size_coefficient	Size coefficients		shapes
+microstructure_size_coefficient.basis_label	Basis label		
+microstructure_size_coefficient.structure_id	Structure		
+microstructure_size_coefficient.value	Value		
+microstructure_strain_coefficient	Strain coefficients		shapes
+microstructure_strain_coefficient.basis_label	Basis label		
+microstructure_strain_coefficient.structure_id	Structure		
+microstructure_strain_coefficient.value	Value		
 minimizer	Minimizer		level-down-alt
 minimizer.chi_square_tolerance	χ² change tolerance		
 minimizer.descent	Descent		
@@ -685,29 +922,60 @@ peak.broad_lorentz_size	Size L		shapes
 peak.broad_lorentz_strain	Strain L		shapes
 peak.broad_lorentz_x	X		shapes
 peak.broad_lorentz_y	Y		shapes
-peak.cutoff_fwhm	Cutoff (FWHM)		
 peak.cutoff_fwhm.auto	Set automatically		magic
 peak.decay_beta_0	β₀		shapes
 peak.decay_beta_1	β₁		shapes
-peak.mixing_eta_0	Eta0		
-peak.mixing_eta_1	Eta1		
 peak.rise_alpha_0	α₀		shapes
 peak.rise_alpha_1	α₁		shapes
-peak.type	Profile		
-peak.type=cwl-gaussian	Gaussian		
-peak.type=cwl-lorentzian	Lorentzian		
-peak.type=cwl-pseudo-voigt	Pseudo-Voigt		
-peak.type=cwl-pseudo-voigt-berar-baldinozzi	Pseudo-Voigt + Bérar-Baldinozzi asymmetry		
-peak.type=cwl-tch-pseudo-voigt	Thompson-Cox-Hastings pseudo-Voigt (TCH)		
-peak.type=cwl-tch-pseudo-voigt-fcj	Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)		
-peak.type=tof-jorgensen	Jorgensen		
-peak.type=tof-jorgensen-von-dreele	Jorgensen-Von Dreele		
-peak.type=tof-pseudo-voigt	Pseudo-Voigt		
+peak.storage_kappa	κ		shapes
+peak_correction	Peak correction		sliders-h
+peak_correction.broad_gauss_sigma_0	Δσ₀²		
+peak_correction.broad_gauss_sigma_1	Δσ₁²		
+peak_correction.broad_gauss_sigma_2	Δσ₂²		
+peak_correction.broad_gauss_u	ΔU		
+peak_correction.broad_gauss_v	ΔV		
+peak_correction.broad_gauss_w	ΔW		
+peak_correction.broad_lorentz_gamma_0	Δγ₀		
+peak_correction.broad_lorentz_gamma_1	Δγ₁		
+peak_correction.broad_lorentz_gamma_2	Δγ₂		
+peak_correction.broad_lorentz_x	ΔX		
+peak_correction.broad_lorentz_y	ΔY		
+peak_correction.decay_beta_0	Δβ₀		
+peak_correction.decay_beta_1	Δβ₁		
+peak_correction.decay_time_epithermal_0	ΔDecay time ε₀		
+peak_correction.decay_time_epithermal_1	ΔDecay time ε₁		
+peak_correction.decay_time_thermal_0	ΔDecay time θ₀		
+peak_correction.decay_time_thermal_1	ΔDecay time θ₁		
+peak_correction.rise_alpha_0	Δα₀		
+peak_correction.rise_alpha_1	Δα₁		
+peak_correction.rise_time_epithermal_0	ΔRise time ε₀		
+peak_correction.rise_time_epithermal_1	ΔRise time ε₁		
+peak_correction.rise_time_thermal_0	ΔRise time θ₀		
+peak_correction.rise_time_thermal_1	ΔRise time θ₁		
+peak_profile	Peak profile		shapes
+peak_profile.cutoff_widths	Cutoff widths		
+peak_profile.cutoff_widths.auto	Set automatically		magic
+peak_profile.function	Function		
+peak_profile.function=cwl_gaussian	Gaussian		
+peak_profile.function=cwl_lorentzian	Lorentzian		
+peak_profile.function=cwl_pseudo_voigt	Pseudo-Voigt		
+peak_profile.function=cwl_pseudo_voigt_berar_baldinozzi	Pseudo-Voigt + Bérar-Baldinozzi asymmetry		
+peak_profile.function=cwl_pseudo_voigt_fcj	Pseudo-Voigt + Finger-Cox-Jephcoat asymmetry (FCJ)		
+peak_profile.function=cwl_tch_pseudo_voigt	Thompson-Cox-Hastings pseudo-Voigt (TCH)		
+peak_profile.function=cwl_tch_pseudo_voigt_fcj	Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)		
+peak_profile.function=tof_ikeda_carpenter	Ikeda-Carpenter		
+peak_profile.function=tof_jorgensen	Jorgensen		
+peak_profile.function=tof_jorgensen_von_dreele	Jorgensen-Von Dreele		
+peak_profile.function=tof_pseudo_voigt	Pseudo-Voigt		
+peak_profile.mixing_eta_0	Eta0		
+peak_profile.mixing_eta_1	Eta1		
+peak_table	Resolution table		table
 performance.preferences	Preferences		cog
 preferences	Preferences		
 preferences.ai.sources.add	Add skill source		plus-circle
 preferences.ai.sources.folder	Choose a skill folder or collection		
 preferences.ai.sources.webDialog	Add skills from web		
+preferences.dataCache.clear	Clear data cache		eraser
 preferences.diagnostics	Show diagnostics		info-circle
 preferences.includeTestBuilds	Include test builds		
 preferences.online.sources.add	Add online source		plus-circle
@@ -743,6 +1011,7 @@ project.openZipChooser	Open an edi project archive
 project.saveAs	Save project as		file-export
 project.saveAs.copy	Save a copy		
 project.saveAs.folder	As project folder…		folder-open
+project.saveAs.h5	As NeXus file…		archive
 project.saveAs.zip	As project zip…		archive
 propagationVectors.append	Add vector		plus-circle
 refine_ls	Fitted reflections		cut
@@ -763,6 +1032,9 @@ refln.intensity_calc	F² calc		mountain
 refln.intensity_meas	F² meas		mountain
 refln.intensity_meas_su	s.u.		mountain
 refln.sin_theta_over_lambda	sin θ/λ		
+refln.size_larea	LArea		
+refln.size_lvol	LVol		
+refln.strain	Strain		
 refln.structure_id	Structure		
 refln.time_of_flight	TOF		
 refln.two_theta	2θ		
@@ -805,6 +1077,7 @@ saveAs.copy	Save a copy
 saveAs.dataCopy	Copy into the project		
 saveAs.dataLinked	Keep linked		
 saveAs.folder	Folder		
+saveAs.h5	NeXus file (.h5)		
 saveAs.zip	Zip archive		
 scatteringLengths.append	Append a scattering length		plus-circle
 scattering_length	Scattering lengths		ruler
@@ -877,16 +1150,22 @@ space_group_symop_magn_centering.xyz	Operation
 space_group_symop_magn_operation	Magnetic operators		sync-alt
 space_group_symop_magn_operation.id	ID		
 space_group_symop_magn_operation.xyz	Operation		
+special_reflection	Special reflections		shapes
+special_reflection.broad_gauss_sigma_0	Δσ₀²		
+special_reflection.broad_lorentz_gamma_0	Δγ₀		
+special_reflection.calib_d_to_tof_offset	Δ TOF		
+special_reflection.index_h	h		
+special_reflection.index_k	k		
+special_reflection.index_l	l		
+special_reflection.structure_id	Structure		
 structure	Calculation		calculator
-structure.appearance.axes	Axes		
-structure.appearance.bonds	Bonds		
 structure.appearance.cell	Cell		
-structure.appearance.labels	Labels		
-structure.appearance.polyhedra	Polyhedra		
 structure.calc_method	Calculation	Calc.	
 structure.calc_method=le_bail	Le Bail		
 structure.calc_method=pawley	Pawley		
 structure.calc_method=rietveld	Rietveld		
+structure.mode_families	Symmetry modes		
+structure.mode_reference	Dormant mode reference		
 structure.view.unavailable	The structure view needs a 3D graphics API, which this display does not provide		
 structure_view	Appearance		palette
 structure_view.adp_probability	Probability		arrows-alt
@@ -931,12 +1210,14 @@ structure_view.polyhedra_max_distance	Max distance
 structure_view.polyhedra_opacity	Opacity		
 structure_view.show_moments	Moments		
 structures.create	Create structure	Create	plus-circle
+structures.createDialog	Create structure		
 structures.duplicate	Duplicate structure	Duplicate	clone
-structures.load	Load		upload
+structures.load	Load structure	Load	upload
+structures.load.address	From web address…		globe
 structures.load.file	From file…		file
-structures.load.web	From web…		globe
+structures.load.web	From online database…		globe
 structures.magneticPopup	Magnetic symmetry analysis		
-structures.toCrystal	Make the structure a crystal		
+structures.typeDialog.confirm	Change the structure		
 su_format	Standard uncertainties		balance-scale
 su_format.rule	Rule		
 su_format.rule=iucr_19	IUCr recommendation: 1 digit, or 2 from 10 to 19		
@@ -951,5 +1232,8 @@ tutorials	Tutorials
 warnings	Messages		
 warnings.dismissAll	Dismiss all		eye-slash
 warnings.empty	No messages		
+webAddress.cancel	Cancel		
+webAddress.copy	Copy data into the project		
+webAddress.ok	OK		
 webFiles.error	The browser could not use the file		
 whatsNew.page	The full page on the website		external-link-alt

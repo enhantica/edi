@@ -23,6 +23,8 @@ Flickable {
     // moments, subgroups}.
     property var nodes: []
     property var selected: []
+    property var missingArms: []
+    property bool multipleArms: false
     property bool maximalOnly: true
     // The net-moment filter (owner, 2026-11-28): 0 any, 1 ferromagnetic (FM on the cards), 2 zero.
     property int netMoment: 0
@@ -38,8 +40,11 @@ Flickable {
     // The irreps (ADR-0078; the owner, 2026-11-30): every card carries a third line, the irrep and order-parameter
     // direction it is the isotropy subgroup of, or, greyed, what it would need (two irreps, or another arm of k);
     // the lines stay the covering edges of the hovered or pinned card's lineage. `isotropyOnly` hides the cards
-    // that are no isotropy subgroup of one irrep (the toolbar's `isotropy: Only`).
+    // without an order parameter on the current selection.
     property bool isotropyOnly: false
+    // With Moments (ADR-0078) a card has two lines; its tooltip gives each site's allowed moment components, and no
+    // irrep is shown (the owner, 2026-12-10).
+    property bool symmetryModes: false
     // crysta's reason when the irreps were not computed: every card is then greyed.
     property string isotropyRefusal: ""
     // The k point's letter (`GM`) and the largest real dimension of its irreps: what an empty level under
@@ -48,9 +53,13 @@ Flickable {
     property int irrepDimension: 0
     // Why a level holds no isotropy subgroup. A one-dimensional irrep has one direction, (a), whose isotropy subgroup
     // is maximal; a group below maximal is one irrep's only along a special direction of a larger irrep.
-    readonly property string emptyLevelNote: irrepDimension === 1 ? qsTr("No isotropy subgroups below maximal at %1: every irrep is one-dimensional, so its isotropy subgroup is maximal").arg(displayLabel(irrepPoint)) : qsTr("No isotropy subgroups here: each of these groups needs two irreps or another arm of k")
+    readonly property string emptyLevelNote: {
+        if (multipleArms)
+            return qsTr("No groups at this level have an order parameter on the selected arms");
+        return irrepDimension === 1 ? qsTr("No isotropy subgroups below maximal at %1: every irrep is one-dimensional, so its isotropy subgroup is maximal").arg(displayLabel(irrepPoint)) : qsTr("No isotropy subgroups here: each of these groups needs two irreps or another arm of k");
+    }
     function isotropyOf(n) {
-        return isotropyRefusal === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
+        return symmetryModes && isotropyRefusal === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
     }
     // The display spelling of a label (IrrepLabels, the one mapping the app has).
     function displayLabel(s) {
@@ -58,7 +67,7 @@ Flickable {
     }
     // The irreps whose directions the group fixes without being any one's isotropy subgroup (crysta's `needs`).
     function needsOf(n) {
-        return isotropyRefusal === "" && n !== undefined && n.needs !== undefined ? n.needs : [];
+        return symmetryModes && isotropyRefusal === "" && n !== undefined && n.needs !== undefined ? n.needs : [];
     }
     function isIsotropy(n) {
         return isotropyOf(n).length > 0;
@@ -74,17 +83,31 @@ Flickable {
             return qsTr("needs %1").arg(needs.join(" \u2295 "));
         if (needs.length === 1)
             return qsTr("inside %1").arg(needs[0]);
-        return qsTr("needs another arm of k");
+        if (n?.momentAllowed && missingArms.length > 0)
+            return missingArms.length === 1 ? qsTr("only with %1").arg(missingArms[0]) : qsTr("only with additional arms");
+        return qsTr("No order parameter");
     }
-    // The third line's tooltip: every label whole, why a greyed group is not one irrep's isotropy subgroup, and
-    // what a `~` means.
+    // `Co (0, 0, Mz)` for each site, from the engine's `Co 0,0,Mz · …`.
+    function momentsLineOf(n) {
+        return String(n?.moments ?? "").split(" · ").map(site => {
+            const at = site.indexOf(" ");
+            return n.bns === "" || !n.momentAllowed || at < 0 ? "" : `${site.slice(0, at)} (${site.slice(at + 1).split(",").join(", ")})`;
+        }).filter(text => text !== "").join(" · ");
+    }
+    function thirdLineOf(n) {
+        return symmetryModes ? irrepLineOf(n) : "";
+    }
+    function thirdToolTipOf(n) {
+        return symmetryModes ? irrepToolTipOf(n) : momentsLineOf(n).split(" · ").join("\n");
+    }
+    // The third line's tooltip explains the order parameter of the group.
     function irrepToolTipOf(n) {
         if (isotropyRefusal !== "")
             return qsTr("The irreps were not computed: %1").arg(isotropyRefusal);
         const labels = isotropyOf(n).map(s => displayLabel(s));
         let lines = [];
         if (labels.length > 0) {
-            lines = [qsTr("The isotropy subgroup of %1 on the arm \u00b1k, with the order-parameter direction").arg(labels.join(", "))];
+            lines = [qsTr("Order parameter: %1").arg(labels.join(" · "))];
         } else {
             const needs = needsOf(n).map(s => displayLabel(s));
             if (needs.length > 1)
@@ -92,10 +115,8 @@ Flickable {
             else if (needs.length === 1)
                 lines = [qsTr("Not the isotropy subgroup of %1 itself: a larger group fixes the same directions").arg(needs[0])];
             else
-                lines = [qsTr("No irrep on the arm \u00b1k fixes a direction for it: it needs another arm of k")];
+                lines = [irrepLineOf(n)];
         }
-        if (labels.concat(needsOf(n)).some(s => String(s).indexOf("~") >= 0))
-            lines.push(qsTr("~: crysta's own numbering; not yet aligned with ISODISTORT"));
         return lines.join("\n");
     }
     onIsotropyOnlyChanged: pinned = -1
@@ -123,7 +144,7 @@ Flickable {
                 cells.push(site.slice(0, at), site.slice(at + 1));
         }
         for (const s of isotropyOf(n))
-            cells.push(qsTr("Isotropy subgroup of"), displayLabel(s) + (s.indexOf("~") >= 0 ? " · " + qsTr("crysta's own numbering; not yet confirmed against ISODISTORT") : ""));
+            cells.push(qsTr("Isotropy subgroup of"), displayLabel(s));
         return cells;
     }
     onNodesChanged: pinned = -1
@@ -270,9 +291,9 @@ Flickable {
         }
         return Math.ceil(Math.max(EaStyle.Sizes.fontPixelSize * 6, widest) + 2 * cardPadding + 2);
     }
-    // As tall as its two lines with the left padding above the capitals and below the lowest descender, so all four
-    // inner paddings read the same (owner, 2026-11-28).
-    readonly property int nodeHeight: Math.ceil(cardMargin + nameMetrics.height + cardSpacing + lineMetrics.height + cardSpacing + lineMetrics.height + cardPadding)
+    readonly property real twoLineHeight: cardMargin + nameMetrics.height + cardSpacing + lineMetrics.height + cardPadding
+    readonly property int rootHeight: Math.ceil(twoLineHeight)
+    readonly property int nodeHeight: Math.ceil(symmetryModes ? twoLineHeight + cardSpacing + lineMetrics.height : twoLineHeight)
     // About twice the earlier spacing between cards, in the font's units as the app's other spacings.
     readonly property int gap: Math.round(EaStyle.Sizes.fontPixelSize * 1.4)
     readonly property int headerHeight: Math.round(EaStyle.Sizes.fontPixelSize * 2)
@@ -353,7 +374,7 @@ Flickable {
     // Each level's top, its header first and its cards in lines of perLine.
     readonly property var levelTops: {
         const out = [];
-        let y = gap + (rootShown ? headerHeight + nodeHeight + levelGap : 0);
+        let y = gap + (rootShown ? headerHeight + rootHeight + levelGap : 0);
         for (const level of levels) {
             out.push(y);
             // The same edge-routing band below every level as below the parent's card (owner, 2026-11-29).
@@ -371,16 +392,14 @@ Flickable {
         }
         return Qt.point(0, 0);
     }
-    // An edge's corners from parent i to child j, through the gaps only: down into the band above the child's level,
-    // across to the gap left of the child's column, down that gap to the child's middle and onto its left side (owner,
-    // 2026-11-27: shorter lines), so no edge crosses a card.
+    // Covering edges use the gaps between cards and the band above the child's level (ADR-0078).
     function route(i, j) {
-        return routeFrom(positionOf(i), j);
+        return routeFrom(positionOf(i), nodeHeight, j);
     }
     readonly property point rootPosition: Qt.point(gap, gap + headerHeight)
     // The maximal groups shown, which the parent's card has an edge to.
     readonly property var maximalShown: levels.length > 0 ? levels[0].filter(i => Math.max(1, nodes[i].row) === 1) : []
-    function routeFrom(from, j) {
+    function routeFrom(from, fromHeight, j) {
         const to = positionOf(j);
         let top = to.y;
         for (let l = 0; l < levels.length; ++l)
@@ -390,8 +409,20 @@ Flickable {
         const band = Math.round(top - levelGap / 2);
         const lane = Math.round(to.x - gap / 2);
         const middle = Math.round(to.y + nodeHeight / 2);
-        const down = Math.round(from.x + nodeWidth / 2);
-        return [Qt.point(down, from.y + nodeHeight), Qt.point(down, band), Qt.point(lane, band), Qt.point(lane, middle), Qt.point(to.x, middle)];
+        const bottom = from.y + fromHeight;
+        const start = Math.round(from.x + nodeWidth / 2);
+        const corners = [Qt.point(start, bottom)];
+        if (band > bottom + gap) {
+            // Go around the rows below the source before descending through the column gutter.
+            const turn = Math.round(bottom + gap / 2);
+            const gutter = Math.round(from.x - gap / 2);
+            corners.push(Qt.point(start, turn), Qt.point(gutter, turn));
+            if (gutter !== lane)
+                corners.push(Qt.point(gutter, band));
+        } else {
+            corners.push(Qt.point(start, band));
+        }
+        return corners.concat([Qt.point(lane, band), Qt.point(lane, middle), Qt.point(to.x, middle)]);
     }
     // The shown card's whole lineage (owner, 2026-11-27): every ancestor up to the maximal level and every descendant
     // down to the last, each as a set of node indices, the card itself in both.
@@ -487,7 +518,7 @@ Flickable {
         delegate: Shape {
             id: rootEdge
             required property int modelData
-            readonly property var corners: graph.routeFrom(graph.rootPosition, modelData)
+            readonly property var corners: graph.routeFrom(graph.rootPosition, graph.rootHeight, modelData)
             visible: graph.shownNode >= 0 && graph.ancestors[modelData] === true
             z: -1
             preferredRendererType: Shape.CurveRenderer
@@ -510,7 +541,7 @@ Flickable {
         x: graph.rootPosition.x
         y: graph.rootPosition.y
         width: graph.nodeWidth
-        height: graph.nodeHeight
+        height: graph.rootHeight
         radius: 2
         color: EaStyle.Colors.chartBackground
         // In the shown lineage it takes the accent border its relatives take.
@@ -526,18 +557,18 @@ Flickable {
                 width: parent.width
                 height: Math.ceil(implicitHeight)
                 font.family: EaStyle.Fonts.fontFamily
-                font.pixelSize: EaStyle.Sizes.fontPixelSize
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 elide: Text.ElideRight
-                color: EaStyle.Colors.themeForegroundDisabled
+                color: EaStyle.Colors.textSecondary
                 text: graph.rootNode ? graph.nameOf(graph.rootNode) : ""
             }
             Text {
                 width: parent.width
                 height: Math.ceil(implicitHeight)
                 font.family: EaStyle.Fonts.fontFamily
-                font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                 elide: Text.ElideRight
-                color: EaStyle.Colors.themeForegroundDisabled
+                color: EaStyle.Colors.textSecondary
                 text: graph.rootNode ? graph.lineOf(graph.rootNode) : ""
             }
         }
@@ -624,7 +655,8 @@ Flickable {
             y: (graph.levelTops[index] ?? 0) + graph.headerHeight
             width: noteMeasure.width
             wrapMode: Text.WordWrap
-            color: EaStyle.Colors.themeForegroundDisabled
+            color: EaStyle.Colors.textSecondary
+            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
             text: graph.emptyLevelNote
         }
     }
@@ -669,7 +701,7 @@ Flickable {
             Behavior on hoverTextColor {
                 EaAnimations.ThemeChange {}
             }
-            readonly property color textColor: !selectable ? EaStyle.Colors.themeForegroundDisabled : chosen ? "white" : hoverTextColor
+            readonly property color textColor: !selectable ? EaStyle.Colors.themeForegroundDisabled : chosen ? EaStyle.Colors.textOnAccent : hoverTextColor
             color: chosen ? EaStyle.Colors.themeAccent : EaStyle.Colors.chartBackground
             property real selectedShown: chosen ? 1 : 0
             Behavior on selectedShown {
@@ -691,7 +723,7 @@ Flickable {
             Look {
                 data_: node.data_
                 color: EaStyle.Colors.themeAccent
-                ink: "white"
+                ink: EaStyle.Colors.textOnAccent
                 opacity: node.selectedShown
                 visible: opacity > 0
             }
@@ -755,7 +787,7 @@ Flickable {
                     x: parent.width - width - cardArea.iconGap
                     y: Math.round(graph.capMiddle - height / 2)
                     rotation: on ? 0 : 45
-                    color: node.chosen ? "white" : on ? EaStyle.Colors.themeAccent : pinArea.containsMouse ? EaStyle.Colors.themeForegroundHovered : node.textColor
+                    color: node.chosen ? EaStyle.Colors.textOnAccent : on ? EaStyle.Colors.themeAccent : pinArea.containsMouse ? EaStyle.Colors.themeForegroundHovered : node.textColor
                     text: "thumbtack"
                     // A mouse area inside the card's own: the pointer stays on the card while it presses the pin, so
                     // the pin stays shown and the click pins.
@@ -776,13 +808,13 @@ Flickable {
                         }
                     }
                 }
-                // The card's irrep line explained on hover: its labels whole, or why the group is greyed (the owner,
+                // The card's third line explained on hover: its labels whole, or why the group is greyed (the owner,
                 // 2026-11-30), and what a `~` means.
                 Loader {
-                    active: cardArea.containsMouse && !eyeArea.containsMouse && !pinArea.containsMouse && graph.irrepLineOf(node.data_) !== ""
+                    active: cardArea.containsMouse && !eyeArea.containsMouse && !pinArea.containsMouse && graph.thirdToolTipOf(node.data_) !== ""
                     sourceComponent: EaElements.ToolTip {
                         parent: node
-                        text: graph.irrepToolTipOf(node.data_)
+                        text: graph.thirdToolTipOf(node.data_)
                         requested: true
                     }
                 }
@@ -799,7 +831,7 @@ Flickable {
                     visible: opacity > 0
                     x: pin.x - width - Math.round(cardArea.iconGap * 0.5)
                     y: Math.round(graph.capMiddle - height / 2)
-                    color: node.chosen ? "white" : eyeArea.containsMouse ? EaStyle.Colors.themeForegroundHovered : node.textColor
+                    color: node.chosen ? EaStyle.Colors.textOnAccent : eyeArea.containsMouse ? EaStyle.Colors.themeForegroundHovered : node.textColor
                     text: "eye"
                     MouseArea {
                         id: eyeArea
@@ -865,8 +897,9 @@ Flickable {
                 font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
                 horizontalAlignment: Text.AlignLeft
                 // Greyed when the group is no irrep's isotropy subgroup (the owner, 2026-11-30).
+                visible: graph.symmetryModes
                 color: graph.isIsotropy(look.data_) ? look.ink : EaStyle.Colors.themeForegroundDisabled
-                text: graph.irrepLineOf(look.data_)
+                text: graph.thirdLineOf(look.data_)
             }
         }
     }

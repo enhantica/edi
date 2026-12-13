@@ -15,12 +15,20 @@ struct DataLoadEssential {
     Q_PROPERTY(double value MEMBER value CONSTANT)
     Q_PROPERTY(bool present MEMBER present CONSTANT)
     Q_PROPERTY(bool optional MEMBER optional CONSTANT)
+    // The value asked for, and the detector bank it is for when every bank has its own, with the bank's file when the load
+    // has several. `item` is the key of the answer, one for each field.
+    Q_PROPERTY(QString name MEMBER name CONSTANT)
+    Q_PROPERTY(QString bank MEMBER bank CONSTANT)
+    Q_PROPERTY(QString file MEMBER file CONSTANT)
 
    public:
     QString item;
     double value = 0;
     bool present = false;
     bool optional = false;
+    QString name;
+    QString bank;
+    QString file;
     bool operator==(const DataLoadEssential&) const = default;
 };
 
@@ -33,6 +41,9 @@ struct DataLoadQuestion {
     Q_PROPERTY(bool powder MEMBER powder CONSTANT)
     Q_PROPERTY(bool timeOfFlight MEMBER timeOfFlight CONSTANT)
     Q_PROPERTY(bool hasRegions MEMBER hasRegions CONSTANT)
+    Q_PROPERTY(bool linkable MEMBER linkable CONSTANT)
+    Q_PROPERTY(bool copy MEMBER copy CONSTANT)
+    Q_PROPERTY(bool online MEMBER online CONSTANT)
 
    public:
     bool active = false;
@@ -41,6 +52,11 @@ struct DataLoadQuestion {
     bool powder = false;
     bool timeOfFlight = false;
     bool hasRegions = false;
+    // ADR-0130: one measured-data file from a data collection or a web address may be linked instead of copied; the
+    // storage choice's preset, ADR-0069's rule (copied up to 50 MiB).
+    bool linkable = false;
+    bool copy = true;
+    bool online = false;  // the file came from a collection or a web address, not from a local file
     bool operator==(const DataLoadQuestion&) const = default;
 };
 

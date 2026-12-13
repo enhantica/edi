@@ -9,7 +9,13 @@
     },
     "engine": "FullProf 8.40 (references); edi (regression pins)",
     "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-tof_ncaf-wish/reference.json",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "bank_blocks": "project/experiments/wish.edi",
+    "fast_descent": {
+      "kind": "fit-rerun",
+      "engine": "edi (fast descent regression pins)",
+      "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    }
   },
   "quantities": {
     "n_free": {
@@ -121,7 +127,7 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 10.0,
+      "value": 13.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null

@@ -16,7 +16,7 @@
 namespace {
 namespace fs = std::filesystem;
 using Paths = std::set<std::string>;
-const std::string lorentz_y = "experiment.peak.broad_lorentz_y";
+const std::string lorentz_y = "experiment.instrument_profile.broad_lorentz_y";
 
 struct FitSource {
     fs::path directory =
@@ -67,7 +67,7 @@ void check_trace(bool narrow) {
     if (narrow) {
         source.narrow_peak_range();
         options.subset = {"experiment.linked_structures[lbco].scale",
-                          "experiment.peak.broad_lorentz_x", lorentz_y};
+                          "experiment.instrument_profile.broad_lorentz_x", lorentz_y};
     }
     auto project = edi::load_project(source.directory.string());
     std::vector<Trial> trials;
@@ -102,15 +102,18 @@ void check_trace(bool narrow) {
             REQUIRE_MESSAGE(trials.size() == visited + 1,
                             "Each terminal decision must account for one native attempt");
             CHECK_MESSAGE(trials.back().population == adding(accepted, stage.tried),
-                          "Terminal trials must retain every accepted direction and try only their declared additions");
+                          "Terminal trials must retain every accepted direction and try only "
+                          "their declared additions");
             if (stage.name == "reintroduction") {
-                CHECK_MESSAGE(stage.status == "rejected",
-                              "The correlated whole-model retry must leave the reduced fit in place");
+                CHECK_MESSAGE(
+                    stage.status == "rejected",
+                    "The correlated whole-model retry must leave the reduced fit in place");
             }
             if (stage.status == "accepted") {
                 const double objective = trials.back().objective;
                 CHECK_MESSAGE(
-                    (std::isfinite(objective) && objective <= previous + 1e-12 * std::max(1.0, previous)),
+                    (std::isfinite(objective) &&
+                     objective <= previous + 1e-12 * std::max(1.0, previous)),
                     "An accepted terminal trial must preserve the weighted objective bound");
             }
             visited = trials.size();
@@ -158,7 +161,8 @@ void check_trace(bool narrow) {
         narrow ? std::vector<std::string>{"reintroduction", "plateau"}
                : std::vector<std::string>{"plateau"};
     CHECK_MESSAGE(terminal_trials == expected_terminal_trials,
-                  "Terminal callbacks must identify reintroduction and plateau separately from the family stages");
+                  "Terminal callbacks must identify reintroduction and plateau separately from "
+                  "the family stages");
     REQUIRE_MESSAGE(trials.size() == settled + (narrow ? 2 : 1),
                     "One whole-model retry follows an undo and precedes the one plateau fit");
     if (narrow) {

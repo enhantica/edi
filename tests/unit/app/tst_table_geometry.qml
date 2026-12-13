@@ -1052,29 +1052,25 @@ Item {
             });
             verify(input !== null && waitForPolish(input), "Both actual parameter consumers complete the narrow layout");
             input.focus = false;
-            ink.font = input.font;
+            const isCell = data.tag === "table-cell";
+            ink.font = input.fullMetrics.font;
             const widthOf = text => {
                 ink.text = text;
                 return ink.advanceWidth;
             };
             const plain = "22900000";
-            const scientific = ["2.290×10⁷", "2.29×10⁷", "2.3×10⁷"];
-            const box = widthOf(scientific[1]) + 0.5;
-            const isCell = data.tag === "table-cell";
-            input.width = (isCell ? box : Math.ceil(widthOf(plain) / 2)) + input.leftPadding + input.rightPadding;
+            const normalSize = ink.font.pixelSize;
+            input.width = Math.ceil(widthOf(plain) * 0.6) + input.leftPadding + input.rightPadding;
             verify(waitForPolish(input), "The production narrow number finishes real layout");
             compare(Ui.numericText(input.item.fileValue), 22900000, "The supplied IUCr99 pair retains its canonical written value");
             compare(Ui.numericText(input.item.fileSu), 100000, "The supplied pair retains its written uncertainty");
             const room = input.width - input.leftPadding - input.rightPadding;
             verify(widthOf(plain) > room, "The allocated width cannot show the complete ordinary token");
-            if (isCell) {
-                const expected = scientific.find(text => widthOf(text) <= room);
-                verify(expected !== undefined, "The table column has room for at least two significant digits in scientific notation");
-                tryCompare(input, "text", expected, 2000, "The table displays the most authored digits that fit without clipping");
-                verify(input.contentWidth <= room + 0.5, "The entire compact number fits the native cell");
-            } else {
+            tryCompare(input, "text", plain, 2000, "The narrow numeric input keeps the chosen decimal and every digit");
+            verify(input.font.pixelSize < normalSize, "The narrow numeric input reduces its font size");
+            verify(input.contentWidth <= room + 0.5, "The entire scaled number fits the native input");
+            if (!isCell)
                 compare(input.cursorPosition, 0, "The narrow standalone field retains its leading digit");
-            }
             verify(!String(input.text).includes("…"), "Numeric text does not substitute an ellipsis");
             const ownerWindow = parent.Window.window;
             verify(ownerWindow !== null && ownerWindow === surface.Window.window

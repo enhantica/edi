@@ -333,14 +333,22 @@ TestCase {
         const helpTips = visibleSelectorPopups(control);
         compare(helpTips.map(tip => tip.text), data.level === "Off" ? [] : [help],
                 "The selector has exactly one visible owner for its help when tooltips are enabled");
+        if (data.level !== "Off") {
+            compare(helpTips[0].parent, control, "The selector anchors its help popup to itself");
+            verify(!helpTips[0].warning, "Selector help has the ordinary tooltip style");
+        }
         control.refusal = refusal;
         compare(control.ToolTip.text, help, "The selector retains semantic help while the popup gives refusal priority");
         const refusedTips = visibleSelectorPopups(control);
         compare(refusedTips.map(tip => tip.text), data.level === "Off" ? [] : [refusal],
                 "A refused choice replaces the text of the only visible selector tooltip");
-        if (data.level !== "Off")
-            verify(refusedTips[0] === helpTips[0], "Help and refusal use the same rendered popup owner");
+        if (data.level !== "Off") {
+            compare(refusedTips[0].parent, control, "The selector also anchors its refusal popup to itself");
+            verify(refusedTips[0].warning, "The selector refusal has the warning tooltip style");
+        }
         control.refusal = "";
+        compare(visibleSelectorPopups(control).map(tip => tip.text), data.level === "Off" ? [] : [help],
+                "Clearing the refusal restores the selector's help without moving the pointer");
         control.popup.open();
         const list = control.popup;
         wait(0);
@@ -375,6 +383,7 @@ TestCase {
             verify(Session.project.setExperimentType(Session.project.experiments.count - 1, "sampleForm", "single crystal"), "The actual experiment enters the single-crystal reason state");
         compare(Session.project.currentExperiment.sampleFormToken, data.sample, "The ExperimentType witness reaches the requested real sample-form state");
         const group = Qt.createQmlObject('import QtQuick; import edi.app; ExperimentTypeGroup { project: Session.project; experiment: Session.project.currentExperiment; experimentIndex: Session.project.experiments.count - 1 }', app.contentItem);
+        group.objectName = "experiments.typeDialog.type";
         group.x = 300;
         group.y = 200;
         group.z = 1000;
@@ -384,7 +393,7 @@ TestCase {
         for (const level of ["Off", "Important", "All"]) {
             setLevel(level);
             for (const name of ["sampleForm", "beamMode", "radiationProbe", "scatteringType", "dimensionality", "polarisation"]) {
-                const control = findChild(group, "experimentType." + name);
+                const control = findChild(group, group.objectName + "." + name);
                 verify(control !== null, "The actual ExperimentType group exposes selector " + name);
                 for (const refused of [false, true]) {
                     verify(TooltipClock.movePointer(app.contentItem, 1100, 500), "The pointer leaves the previous ExperimentType selector");
@@ -432,17 +441,18 @@ TestCase {
         verify(Session.createProject("Disabled selector reasons", ""), "The supported-only witness creates an actual project");
         verify(Session.project.createExperiment(), "The supported-only witness creates an actual calculation-only experiment");
         const group = Qt.createQmlObject('import QtQuick; import edi.app; ExperimentTypeGroup { project: Session.project; experiment: Session.project.currentExperiment; experimentIndex: Session.project.experiments.count - 1 }', app.contentItem);
+        group.objectName = "experiments.typeDialog.type";
         group.x = 300;
         group.y = 200;
         group.z = 1000;
         verify(waitForPolish(group), "The actual supported-only selectors finish layout before hover");
-        const form = findChild(group, "experimentType.sampleForm");
+        const form = findChild(group, group.objectName + ".sampleForm");
         verify(form !== null && form.enabled, "The calculation-only sample-form selector has an available alternative");
         compare(Probe.rows(form.options).filter(row => row.enabled).map(row => row.token).sort(), ["powder", "single crystal"], "Both supported sample forms remain available in the real option model");
         verify(SettingsProof.beginAnimationClock(), "Selector reasons are observed after popup transitions settle");
         const failures = [];
         for (const name of ["scatteringType", "dimensionality", "polarisation"]) {
-            const control = findChild(group, "experimentType." + name);
+            const control = findChild(group, group.objectName + "." + name);
             verify(control !== null, "The real ExperimentType group exposes its supported-only selector " + name);
             verify(!control.enabled, "A supported-only selector remains disabled while there is no alternative value");
             if (name === "scatteringType")

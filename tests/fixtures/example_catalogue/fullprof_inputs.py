@@ -200,14 +200,23 @@ def register_parameters(codes, structures, experiments):  # noqa: PLR0912 - expl
     for experiment in experiments:
         bank, values, loops = experiment['id'], experiment['values'], experiment['loops']
         for key, token in values.items():
-            if key.startswith(('_peak.', '_instrument.', '_absorption.')) and re.match(
-                r'[-+\d.]', token
-            ):
+            if key.startswith((
+                '_peak_profile.',
+                '_instrument_profile.',
+                '_instrument.',
+                '_absorption.',
+            )) and re.match(r'[-+\d.]', token):
                 parameters[f'{bank}.{key[1:]}'] = token
         for linked in rows(loops, '_linked_structure'):
             parameters[
                 f'{bank}.linked_structure.{linked["_linked_structure.structure_id"]}.scale'
             ] = linked['_linked_structure.scale']
+        for sample in rows(loops, '_microstructure'):
+            phase = sample['_microstructure.structure_id']
+            for field in ('size_lorentz', 'strain_lorentz'):
+                width = sample.get(f'_microstructure.{field}', '.')
+                if width != '.':
+                    parameters[f'{bank}.{phase}.{field}'] = width
         for row in rows(loops, '_background'):
             field = 'coef' if '_background.coef' in row else 'intensity'
             parameters[f'{bank}.background.{row["_background.id"]}.{field}'] = row[
@@ -278,7 +287,7 @@ class Writer:
             'tof-jorgensen': 9,
             'tof-jorgensen-von-dreele': 9,
             'tof-pseudo-voigt': 7,
-        }[experiment['values']['_peak.type']]
+        }[experiment['values']['_peak_profile.function'].replace('_', '-')]
 
     @staticmethod
     def background_number(experiment):
@@ -366,7 +375,7 @@ class Writer:
         for i, exp in enumerate(self.experiments, 1):
             v = exp['values']
             origin = number(v.get('_background.origin', str(np.mean(exp['data'][:, 0]))))
-            width = max(48, number(v.get('_peak.cutoff_fwhm', '30')) * 2)
+            width = max(48, number(v.get('_peak_profile.cutoff_widths', '30')) * 2)
             if exp['tof']:
                 self.put(f'! Bkpos Wdt Iabscor for Pattern# {i}', line([origin, width, 2]))
             else:
@@ -548,31 +557,36 @@ class Writer:
         )
         factor = 0.5 if number(v.get('_instrument.setup_polarization_coefficient', '0')) else 1
         scale, scale_code = self.pair(f'{bank}.linked_structure.{phase}.scale', factor=factor)
-        mixing, mixing_code = self.pair(f'{bank}.peak.mixing_eta_0') if npr == 5 else (0, 0)
+        mixing, mixing_code = (
+            self.pair(f'{bank}.peak_profile.mixing_eta_0') if npr == 5 else (0, 0)
+        )
         self.put(line([scale, mixing, 0, 0, 0, 0, 0]), line([scale_code, mixing_code, 0, 0, 0, 0]))
         if tof:
             self.put(
                 '! Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model'
             )
-            names = [f'{bank}.peak.broad_gauss_sigma_{j}' for j in [2, 1, 0]] + ['absent'] * 4
+            names = [f'{bank}.instrument_profile.broad_gauss_sigma_{j}' for j in [2, 1, 0]] + [
+                'absent'
+            ] * 4
             self.paired(names, extra=1)
             self.put('! Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize')
             self.paired(
-                [f'{bank}.peak.broad_lorentz_gamma_{j}' for j in [2, 1, 0]] + ['absent'] * 2
+                [f'{bank}.instrument_profile.broad_lorentz_gamma_{j}' for j in [2, 1, 0]]
+                + ['absent'] * 2
             )
         else:
             self.put('! U V W X Y GauSiz LorSiz Size-Model')
-            names = [
-                f'{bank}.peak.{name}'
-                for name in [
-                    'broad_gauss_u',
-                    'broad_gauss_v',
-                    'broad_gauss_w',
-                    'broad_lorentz_x',
-                    'broad_lorentz_y',
-                ]
-            ] + ['absent'] * 2
-            self.paired(names, extra=1)
+            widths = [self.pair(f'{bank}.instrument_profile.broad_gauss_{axis}') for axis in 'uvw']
+            for axis, term in (('x', 'strain_lorentz'), ('y', 'size_lorentz')):
+                instrument, instrument_code = self.pair(
+                    f'{bank}.instrument_profile.broad_lorentz_{axis}'
+                )
+                sample, sample_code = self.pair(f'{bank}.{phase}.{term}')
+                if instrument_code and sample_code:
+                    raise ValueError(f'FullProf {axis.upper()} cannot encode two free widths')
+                widths.append((instrument + sample, instrument_code or sample_code))
+            values, codes = zip(*widths, strict=True)
+            self.put(line([*values, 0, 0, 0]), line([*codes, 0, 0]))
         self.put('! a b c alpha beta gamma')
         self.paired([
             f'{phase}.cell.{name}'
@@ -590,7 +604,7 @@ class Writer:
             self.paired(
                 ['absent'] * 2
                 + [
-                    f'{bank}.peak.{name}'
+                    f'{bank}.instrument_profile.{name}'
                     for name in ['rise_alpha_0', 'decay_beta_0', 'rise_alpha_1', 'decay_beta_1']
                 ]
                 + ['absent'] * 2
@@ -608,11 +622,14 @@ class Writer:
             acodes = [0, 0, 0, 0]
             if npr == 5:
                 for j in [0, 1]:
-                    a, ca = self.pair(f'{bank}.peak.asym_beba_a{j}')
-                    b, cb = self.pair(f'{bank}.peak.asym_beba_b{j}')
+                    a, ca = self.pair(f'{bank}.instrument_profile.asym_bb_a{j}')
+                    b, cb = self.pair(f'{bank}.instrument_profile.asym_bb_b{j}')
                     asym[2 * j : 2 * j + 2] = [-a + 3 * b, -b]
                     acodes[2 * j : 2 * j + 2] = [ca or cb, cb]
-            fcj = [self.pair(f'{bank}.peak.{name}') for name in ['asym_fcj_1', 'asym_fcj_2']]
+            fcj = [
+                self.pair(f'{bank}.instrument_profile.{name}')
+                for name in ['asym_fcj_sl', 'asym_fcj_dl']
+            ]
             self.put(
                 '! Pref1 Pref2 Asy1 Asy2 Asy3 Asy4 S_L D_L',
                 line([0, 0, *asym] + ([] if npr == 5 else [fcj[0][0], fcj[1][0]])),

@@ -15,14 +15,7 @@ Item {
     id: surface
     width: 1100
     height: 900
-    TextMetrics {
-        id: numberInk
-    }
-    FontMetrics {
-        id: fittedMetrics
-        font.family: EaStyle.Fonts.fontFamily
-        font.pixelSize: EaStyle.Sizes.fontPixelSize
-    }
+    Component { id: numberLabel; NumberLabel {} }
     ListModel {
         id: scrollRows
     }
@@ -156,82 +149,78 @@ Item {
                 {
                     tag: "below-large",
                     value: 999999,
-                    text: "999999",
-                    capped: "1000000"
+                    text: "1000000"
                 },
                 {
                     tag: "at-large",
                     value: 1000000,
-                    text: "1.000e6",
-                    capped: "1.000e6"
+                    text: "1000000"
                 },
                 {
                     tag: "at-small",
                     value: 0.0001,
-                    text: "0.0001",
-                    capped: "0.0001"
+                    text: "0.000100"
                 },
                 {
                     tag: "below-small",
                     value: 0.00009999,
-                    text: "9.999e-5",
-                    capped: "9.999e-5"
+                    text: "0.000100"
                 },
                 {
                     tag: "zero",
                     value: 0,
-                    text: "0",
-                    capped: "0"
+                    text: "0"
                 },
                 {
                     tag: "negative-large",
                     value: -1000000,
-                    text: "-1.000e6",
-                    capped: "-1.000e6"
+                    text: "-1000000"
                 },
                 {
                     tag: "negative-small",
                     value: -0.00001,
-                    text: "-1.000e-5",
-                    capped: "-1.000e-5"
+                    text: "-0.0000100"
                 },
                 {
                     tag: "owner-intensity",
                     value: 22900000,
-                    text: "2.290e7",
-                    capped: "2.290e7"
+                    text: "22900000"
                 }
             ];
         }
         function test_number_thresholds(data) {
-            compare(NumberText.parameter(data.value, 0, 64), data.text, "Scientific display uses the owner's magnitude thresholds and four significant digits");
-            compare(NumberText.parameter(data.value, 0, 3), data.capped, "The third argument is a significant-digit cap, independently of viewport fitting");
+            compare(NumberText.parameter(data.value, 0, 64), data.text, "The display uses decimals when they are shorter or tie the three-digit power of ten");
+            compare(NumberText.parameter(data.value, 0, 3), data.text, "The three-digit boundary cases give the same shorter form at either cap");
         }
         function test_explicit_digit_caps_data() {
             return [
-                {tag: "positive-three", value: 12345.6, digits: 3, text: "12300"},
-                {tag: "negative-three", value: -12345.6, digits: 3, text: "-12300"},
-                {tag: "positive-five", value: 12345.6, digits: 5, text: "12346"},
+                {tag: "positive-three", value: 123.456, digits: 3, text: "123"},
+                {tag: "negative-three", value: -123.456, digits: 3, text: "-123"},
+                {tag: "positive-five", value: 123.456, digits: 5, text: "123.46"},
                 {tag: "small-three", value: 0.00123456, digits: 3, text: "0.00123"},
                 {tag: "zero", value: 0, digits: 3, text: "0"},
-                {tag: "carry-one", value: 999999, digits: 1, text: "1000000"}
+                {tag: "carry-one", value: 999.999, digits: 1, text: "1000"}
             ];
         }
         function test_explicit_digit_caps(data) {
             compare(NumberText.parameter(data.value, 0, data.digits), data.text, "The original no-SU decimal cap rounds the authored sign, scale and carry cases");
         }
-        function test_pixel_room_preserves_the_most_digits_that_fit() {
-            const text = "23456789";
-            const ordinary = fittedMetrics.advanceWidth(text);
-            compare(NumberText.fitted(text, Math.ceil(ordinary) + 1, fittedMetrics),
-                    text, "A roomy fitted number preserves the complete original literal");
-            const candidates = ["2.346×10⁷", "2.35×10⁷", "2.3×10⁷"];
-            const room = fittedMetrics.advanceWidth(candidates[2]) + 0.25;
-            verify(room < ordinary, "Two-digit scientific text fits where the full value does not");
-            const expected = candidates.find(candidate => fittedMetrics.advanceWidth(candidate) <= room);
-            verify(expected !== undefined, "The independent font witness can fit a two-digit scientific number");
-            compare(NumberText.fitted(text, room, fittedMetrics), expected,
-                    "The fitting seam displays the greatest number of scientific digits that fit");
+        function test_pixel_room_preserves_all_digits_by_scaling_the_font() {
+            const text = "12500000";
+            const label = createTemporaryObject(numberLabel, surface, {number: text, width: 240});
+            verify(label !== null && waitForPolish(label), "The shared numeric label reaches its ordinary layout");
+            compare(label.text, text, "A roomy label displays the complete selected decimal token");
+            const ordinary = label.contentWidth;
+            const normalSize = label.font.pixelSize;
+            const room = Math.ceil(ordinary * 0.65);
+            verify(room < ordinary, "The narrowed label has less room than the full-size decimal needs");
+            label.width = room + label.leftPadding + label.rightPadding;
+            tryVerify(() => label.font.pixelSize < normalSize, 2000, "The narrow label reduces its live font size");
+            compare(label.text, text, "The narrow label keeps the chosen decimal and all its digits");
+            verify(label.contentWidth <= room + 0.5, "The complete numeric token fits after scaling");
+            label.width = 240;
+            tryVerify(() => label.font.pixelSize === normalSize, 2000, "The wider label restores the ordinary font");
+            compare(label.text, text, "Widening keeps the same chosen token");
         }
         function test_scientific_uncertainty_editing_and_clipping() {
             verify(Session.openProject(Qt.resolvedUrl("../../fixtures/table_display")), Session.lastError);
@@ -245,15 +234,8 @@ Item {
             compare(Ui.numericText(cell.item.fileValue), 22900000, "The supplied pair has its independently specified written value");
             compare(Ui.numericText(cell.item.fileSu), 100000, "The supplied IUCr99 uncertainty has its independent written value");
             compare(cell.error, cell.item.fileSu, "The editable cell's menu retains the canonical written uncertainty");
-            numberInk.font = cell.font;
-            const candidates = ["2.290×10⁷", "2.29×10⁷", "2.3×10⁷"];
             const room = cell.width - cell.leftPadding - cell.rightPadding;
-            const expected = candidates.find(text => {
-                numberInk.text = text;
-                return numberInk.advanceWidth <= room + 0.5;
-            });
-            verify(expected !== undefined, "The column fits at least the two-digit scientific spelling");
-            compare(cell.text, expected, "The actual table retains the most digits supported by the measured ink room");
+            compare(cell.text, "22900000", "The actual table keeps the chosen rounded integer and all its digits");
             verify(cell.contentWidth <= room + 0.5 && !cell.text.includes("…"), "The shown numeric token is fully visible");
             const popup = Ui.parameterPopup(this, cell);
             const editor = Ui.parameterValue(this, cell, popup);

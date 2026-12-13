@@ -98,10 +98,13 @@ def test_shipped_driver_executes_exact_selection_and_preserves_exit(tmp_path, mo
         ['--ignore=' + path for path in deferred] if skip and mode != 'nightly' else []
     )
     if REPO == 'edi':
-        # The app and app-wasm jobs execute this module on their real build outputs.
-        expected_ignored.append('--ignore=' + LICENCE_MODULE)
+        expected_ignored.extend([
+            '--ignore=tests/system/app',
+            '--ignore=' + LICENCE_MODULE,
+            '--ignore=tests/system/py/test_survey_events.py',
+        ])
     assert ignored == expected_ignored, (
-        'only the independently shipped nightly paths and the staged licence delegation '
+        'only the independently declared nightly, app, licence and browser paths '
         'can leave the declared system cohort'
     )
     selected = [arg for arg in args if arg.startswith('tests/')]

@@ -11,9 +11,10 @@
 namespace edi_app {
 
 // The shared shape of edi's list models: each row is keyed by the core object it shows and carries
-// one value per role. `setTableRows` moves the model to a new table by single-row removals,
-// inserts and moves — never a reset — and emits one dataChanged per row whose values changed,
-// naming only the changed roles. A role holding a ParameterItem keeps the same object while the
+// one value per role. `setTableRows` moves the model to a new table by removals, inserts and
+// single-row moves — never a reset — and emits one dataChanged per row whose values changed,
+// naming only the changed roles. Neighbouring rows are removed or inserted together: a view does its
+// work once for a scan's thousands of rows, not once for each. A role holding a ParameterItem keeps the same object while the
 // parameter is shown, so a value edit needs no model signal at all.
 class RowTableModel : public QAbstractListModel {
     Q_OBJECT

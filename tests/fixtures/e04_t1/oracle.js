@@ -85,6 +85,22 @@ var frozen = {
       "broad_lorentz_gamma_2",
       "broad_lorentz_size",
       "broad_lorentz_strain"
+    ],
+    "tof-ikeda-carpenter": [
+      "rise_alpha_0",
+      "rise_alpha_1",
+      "decay_beta_0",
+      "storage_kappa",
+      "broad_gauss_sigma_0",
+      "broad_gauss_sigma_1",
+      "broad_gauss_sigma_2",
+      "broad_gauss_size",
+      "broad_gauss_strain",
+      "broad_lorentz_gamma_0",
+      "broad_lorentz_gamma_1",
+      "broad_lorentz_gamma_2",
+      "broad_lorentz_size",
+      "broad_lorentz_strain"
     ]
   },
   "instrument": {
@@ -7503,7 +7519,7 @@ var frozen = {
         },
         "_metadata.name": "pd_neut_cwl_yap_spodi_3k",
         "_metadata.title": "YAlO₃ [Pbnm] / Al₂O₃ [R-3c] · SPODI @ FRM II",
-        "_metadata.description": "2 phases at 3 K · Shared Bérar-Baldinozzi profile · Cylinder absorption",
+        "_metadata.description": "2 phases at 3 K · Neutron powder data · Shared peak shape fit",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
         "_metadata.instrument": "SPODI",
@@ -8667,7 +8683,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-cwl_lbco_simulation",
         "_metadata.title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
-        "_metadata.description": "Cubic perovskite · Simulated pattern without measured data",
+        "_metadata.description": "Cubic perovskite · No measured data · Simulated neutron pattern",
         "_metadata.authors": ".",
         "_metadata.purpose": "simulation",
         "_metadata.dimensionality": "1D",
@@ -8731,7 +8747,7 @@ var frozen = {
         },
         "_metadata.name": "sc-neut-cwl_tb2ti2o7-heidi_simulation",
         "_metadata.title": "Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)",
-        "_metadata.description": "Single crystal · Calculated reflections without measured data",
+        "_metadata.description": "Terbium titanate crystal · No measured data · Simulated reflections",
         "_metadata.authors": "."
       },
       "analysis": {
@@ -8773,7 +8789,7 @@ var frozen = {
       "datasets": [],
       "loaderWarning": "",
       "files": {
-        "project.edi": "809d244a2e74c82f9756dc24a739de363e804ac25126ed39ce9a081e60150b46",
+        "project.edi": "90d31b729d7fc79d0340362e62f600dc0cf33d4cc022382f4edd630a301ce787",
         "structures/tb2ti2o7.edi": "745e6cd90c21ab52226e3dc3fc5693682b5570a4e0515fc0f780f4c47b3c499e",
         "experiments/heidi.edi": "0b599ca8ca6006b41ed3529601d1f598a27ab90e54629b2457835da65db1ca19",
         "analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3"
@@ -8790,7 +8806,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-cwl_lbco-hrpt",
         "_metadata.title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
-        "_metadata.description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements",
+        "_metadata.description": "La and Ba share 1 site · Neutron powder data · Peak shape fit",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -8859,7 +8875,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-cwl_hs-hrpt",
         "_metadata.title": "ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI",
-        "_metadata.description": "Herbertsmithite · Deuterated kagome antiferromagnet · Bérar-Baldinozzi asymmetry",
+        "_metadata.description": "Herbertsmithite · Neutron powder data · Peak asymmetry fit",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -8928,7 +8944,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-cwl_cosio-d20",
         "_metadata.title": "Co₂SiO₄ [Pnma] · D20 @ ILL",
-        "_metadata.description": "Olivine · Coordinates, displacements and oxygen occupancies",
+        "_metadata.description": "Olivine · Neutron powder data · Atom positions and site filling",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -8998,7 +9014,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-cwl_cosio-d20_2k",
         "_metadata.title": "Co₂SiO₄ [Pnma.1] · D20 @ ILL",
-        "_metadata.description": "Olivine at 2.3 K · Magnetic structure, k = 0",
+        "_metadata.description": "Olivine at 2.3 K · Neutron powder data · Magnetic structure fit",
         "_metadata.authors": "."
       },
       "analysis": {
@@ -9045,7 +9061,7 @@ var frozen = {
       "datasets": [],
       "loaderWarning": "",
       "files": {
-        "project.edi": "eccdcf0e86a1801524f44a5abe2b7201bab88d9d19517e1e3af88cd9ef5b5555",
+        "project.edi": "bcb55b853b1749afe382630a97f67448fc2b608cf84a300674ff46b054d8739d",
         "structures/cosio.edi": "1e2166e842987e3577181981ce8901641f646e7c3ca8fd22b32420b52c4d9cce",
         "experiments/d20.edi": "50e40518f4864b3e310c0b76de5d43d5f48af1a8b89191a6f03cfd9ab87e280d",
         "analysis/analysis.edi": "fc3edb415512ca536353f603603646ad83eddedd88d50a81019b54e4e165a616"
@@ -9062,7 +9078,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-cwl_lmo-echidna",
         "_metadata.title": "LiNiO₂ [R-3m] · ECHIDNA @ ANSTO",
-        "_metadata.description": "Layered oxide · Li/Ni site mixing · Occupancy constraints · TCH × FCJ asymmetry",
+        "_metadata.description": "Layered lithium nickel oxide · Neutron data · Li/Ni site mixing fit",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -9131,7 +9147,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-cwl_y2o3-spodi",
         "_metadata.title": "Y₂O₃ [Ia-3] · SPODI @ FRM II",
-        "_metadata.description": "Anisotropic β tensors tied by site symmetry · Coordinates, profile and background",
+        "_metadata.description": "Yttrium oxide · Neutron powder data · Directional atom motion fit",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -9200,7 +9216,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-cwl_yalo3-al2o3-spodi",
         "_metadata.title": "YAlO₃ [Pbnm] / Al₂O₃ [R-3c] · SPODI @ FRM II",
-        "_metadata.description": "2 phases at 3 K · Shared Bérar-Baldinozzi profile · Cylinder absorption",
+        "_metadata.description": "2 phases at 3 K · Neutron powder data · Shared peak shape fit",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -9292,7 +9308,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-tof_si-sepd",
         "_metadata.title": "Silicon [Fd-3m] · SEPD @ Argonne",
-        "_metadata.description": "Silicon standard · Jorgensen–Von Dreele profile · Time-of-flight neutron powder data",
+        "_metadata.description": "Silicon standard · Neutron time-of-flight data · Peak shape fit",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -9351,6 +9367,66 @@ var frozen = {
       }
     },
     {
+      "id": "pd-neut-tof_si-sepd_ikeda-carpenter",
+      "path": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project",
+      "metadata": {
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_metadata.name": "pd-neut-tof_si-sepd_ikeda-carpenter",
+        "_metadata.title": "Silicon [Fd-3m] · SEPD @ Argonne",
+        "_metadata.description": "Silicon standard · Ikeda–Carpenter profile · Neutron time-of-flight data",
+        "_metadata.authors": "."
+      },
+      "analysis": {
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_fitting_mode.type": "single",
+        "_minimizer.type": "crysta"
+      },
+      "structures": [
+        {
+          "name": "si",
+          "atoms": 1,
+          "cellA": 5.431,
+          "displayCell": [
+            5.431,
+            5.431,
+            5.431,
+            90.0,
+            90.0,
+            90.0
+          ],
+          "spaceGroup": "F d -3 m",
+          "cell": [
+            5.431,
+            5.431,
+            5.431,
+            90.0,
+            90.0,
+            90.0
+          ]
+        }
+      ],
+      "experiments": [
+        "sepd"
+      ],
+      "datasets": [],
+      "series": null,
+      "loaderWarning": "",
+      "files": {
+        "project.edi": "5f28c8d191816f7b57e5f318116467ddeec97287cdeb988e2640c0ac7a2f81fb",
+        "structures/si.edi": "a873319a522398a2c26fbd3b155bb8974a9af54f4fe381277f66f72777f448bc",
+        "experiments/sepd.edi": "d975bf8819c28c82594637840368eee15522b899d1a37917bc68c59ea5af613e",
+        "analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3"
+      }
+    },
+    {
       "id": "pd-neut-tof_cecoal-polaris",
       "path": "docs/user/cli/pd-neut-tof_cecoal-polaris/project",
       "metadata": {
@@ -9361,7 +9437,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-tof_cecoal-polaris",
         "_metadata.title": "CeCoAl₃ [Pmma] · POLARIS @ ISIS",
-        "_metadata.description": "Structure and time-of-flight profile fit · 24-term Chebyshev background",
+        "_metadata.description": "CeCoAl₃ · Neutron time-of-flight data · Structure and background fit",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -9435,7 +9511,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-tof_ceo2-pearl",
         "_metadata.title": "CeO₂ [Fm-3m] · PEARL @ ISIS",
-        "_metadata.description": "NBS SRM 674a standard · Calibration and profile fit · 6-term polynomial background",
+        "_metadata.description": "Ceria standard · Neutron time-of-flight data · Instrument calibration",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -9509,7 +9585,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-tof_lbco-si-mcstas",
         "_metadata.title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] / Silicon [Fd-3m] · McStas simulation",
-        "_metadata.description": "2 phases · Simulated TOF pattern · Jorgensen profile",
+        "_metadata.description": "Perovskite and silicon · Simulated time-of-flight data · 2-phase fit",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -9601,7 +9677,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-tof_ncaf-wish",
         "_metadata.title": "Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS",
-        "_metadata.description": "All five detector bank pairs fitted jointly · Jorgensen–Von Dreele profile · Per-bank calibration",
+        "_metadata.description": "Fluoride powder · 5 neutron bank pairs · Joint instrument calibration",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -9673,6 +9749,102 @@ var frozen = {
       }
     },
     {
+      "id": "pd-neut-tof_ho2bacuo5-wish",
+      "path": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "metadata": {
+        "_metadata.name": "pd-neut-tof_ho2bacuo5-wish",
+        "_metadata.title": "Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS",
+        "_metadata.description": "2 oxides · 4 neutron bank pairs · Joint fit of moments and shifts",
+        "_metadata.created": "06 Dec 2026 03:20:38",
+        "_metadata.last_modified": "06 Dec 2026 03:20:46",
+        "_metadata.timestamp": "?",
+        "_su_format.rule": "iucr_99",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        }
+      },
+      "analysis": {
+        "_minimizer.max_iterations": {
+          "value": 10.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_fitting_mode.type": "joint",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        }
+      },
+      "structures": [
+        {
+          "name": "Ho2BaCuO5",
+          "atoms": 18,
+          "cellA": 12.1614,
+          "displayCell": [
+            12.1614,
+            11.3081,
+            7.11298,
+            90.0,
+            90.0,
+            90.0
+          ],
+          "spaceGroup": "P 1 21/c 1",
+          "cell": [
+            12.1614,
+            11.3081,
+            7.11298,
+            90.0,
+            90.0,
+            90.0
+          ]
+        },
+        {
+          "name": "Ho2O3",
+          "atoms": 3,
+          "cellA": 10.545,
+          "displayCell": [
+            10.545,
+            10.545,
+            10.545,
+            90.0,
+            90.0,
+            90.0
+          ],
+          "spaceGroup": "I a -3",
+          "cell": [
+            10.545,
+            10.5767,
+            10.5767,
+            90.0,
+            90.0,
+            90.0
+          ]
+        }
+      ],
+      "experiments": [
+        "wish_2_9",
+        "wish_3_8",
+        "wish_4_7",
+        "wish_5_6"
+      ],
+      "datasets": [],
+      "series": null,
+      "loaderWarning": "",
+      "files": {
+        "project.edi": "ecc5e9772c25fa0fe878b1237a783e143465f5c6100df4a5a70e4abbaf8e78ef",
+        "structures/Ho2BaCuO5.edi": "3f99490d74a513dfe461729e72d22c4a10dd27a0013d4634e3b215aced859d9c",
+        "structures/Ho2O3.edi": "74735a204681079c7788be9ba98479227ee322089683dea20e9e4418193a47aa",
+        "experiments/wish_2_9.edi": "8c7394035aa9ba1ec11d7f7792afaebb1fade705d9735d1eaa9c3dbb37a5be60",
+        "experiments/wish_3_8.edi": "01479673fe22eac6e5c437a8b8e9bfe843d3e75080bbc8714b9018e7437a8e20",
+        "experiments/wish_4_7.edi": "023e509136f9ccf9df174550a55948b5070861190e772e7bbc0cdfa316026243",
+        "experiments/wish_5_6.edi": "0c9a299c6ab8cff424f5d96010ecb8f067bcaad9f968b2e29fdb673cb1c7293d",
+        "analysis/analysis.edi": "5929d1f4e5ea8292d4a2b10af2cc19def97d63a1118c76da5cf9f93c4c4a6011"
+      }
+    },
+    {
       "id": "pd-neut-tof_ferrite-austenite-beer",
       "path": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project",
       "metadata": {
@@ -9683,13 +9855,8 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-tof_ferrite-austenite-beer",
         "_metadata.title": "Ferrite [Im-3m] / Austenite [Fm-3m] · BEER @ ESS",
-        "_metadata.description": "Instrument calibration · 2 McStas-simulated banks fitted jointly · Per-bank zero and resolution",
-        "_metadata.authors": ".",
-        "_metadata.purpose": "refinement",
-        "_metadata.dimensionality": "1D",
-        "_metadata.instrument": "BEER",
-        "_metadata.facility": "ESS",
-        "_metadata.polarisation": "none"
+        "_metadata.description": "Duplex steel · 2 simulated neutron banks · Joint calibration",
+        "_metadata.authors": "."
       },
       "analysis": {
         "_edi.schema_version": {
@@ -9698,12 +9865,7 @@ var frozen = {
           "uncertainty": 0.0
         },
         "_fitting_mode.type": "joint",
-        "_minimizer.type": "crysta",
-        "_minimizer.max_iterations": {
-          "value": 1000.0,
-          "free": false,
-          "uncertainty": 0.0
-        }
+        "_minimizer.type": "crysta"
       },
       "structures": [
         {
@@ -9756,14 +9918,15 @@ var frozen = {
         "expt_s2"
       ],
       "datasets": [],
+      "series": null,
       "loaderWarning": "",
       "files": {
-        "project.edi": "431d213ca71f62f608cc3ebd9b78c10e015f1e3ac1dd547f7c44eb65ce14f052",
+        "project.edi": "2a854ec9cb4f684645cf7589e13b2e4c0998341edbdc6047872af4d3120dac89",
         "structures/austenite.edi": "8a0d6a8a8b3c20dea4553d4eec01e109d3e7f142038baaabe2d9f19442cb74eb",
         "structures/ferrite.edi": "ec49d823d61e5c7224a554dd51a842edd9465868af93a6b94209ae775e20d5d0",
-        "experiments/expt_n2.edi": "3c963915d618f98cf845e8d45b2b5171debc9628fec033e144df231355c913aa",
-        "experiments/expt_s2.edi": "ec5dcf452a79597dfb7d97c2ff4b3d44100dbba834c5da8b914329d5f21fe792",
-        "analysis/analysis.edi": "1c24e1088d024dfe9edfd8784920133ad4476690edf8d925284411ef3c65700b"
+        "experiments/expt_n2.edi": "c58fe0e38e1b7e747eba9b6daad4e9711e1d278a6cc0e7e470a1b8b3529e7562",
+        "experiments/expt_s2.edi": "d2ec37dd7d1769a7fe2a33909f9345a7265cef6d927a700e90f6459090f2a582",
+        "analysis/analysis.edi": "cafe1d09f75e0c207ed710cc3a318494739069cf459dcc3fb79d536a9e89e78c"
       }
     },
     {
@@ -9777,7 +9940,7 @@ var frozen = {
         },
         "_metadata.name": "pd-xray-cwl_pbso4-lab",
         "_metadata.title": "PbSO₄ [Pnma] · Laboratory X-ray",
-        "_metadata.description": "Rietveld round-robin data · Cu Kα doublet · Bérar-Baldinozzi asymmetry",
+        "_metadata.description": "Lead sulfate · Lab X-ray powder data · Peak asymmetry fit",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -9835,6 +9998,132 @@ var frozen = {
       }
     },
     {
+      "id": "pd-xray-cwl_ceo2-round-robin",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project",
+      "metadata": {
+        "_metadata.name": "pd-xray-cwl_ceo2-round-robin",
+        "_metadata.title": "CeO₂ [Fm-3m] · Laboratory X-ray",
+        "_metadata.description": "Size-strain round robin · the standard",
+        "_metadata.authors": ".",
+        "_metadata.created": "10 Dec 2026 01:04:05",
+        "_metadata.last_modified": "10 Dec 2026 01:04:06",
+        "_metadata.timestamp": "?",
+        "_su_format.rule": "iucr_99",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        }
+      },
+      "analysis": {
+        "_fitting_mode.type": "single",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        }
+      },
+      "structures": [
+        {
+          "name": "annealed",
+          "atoms": 2,
+          "cellA": 5.41153,
+          "displayCell": [
+            5.41153,
+            5.41153,
+            5.41153,
+            90.0,
+            90.0,
+            90.0
+          ],
+          "spaceGroup": "F m -3 m",
+          "cell": [
+            5.41153,
+            5.41153,
+            5.41153,
+            90.0,
+            90.0,
+            90.0
+          ]
+        }
+      ],
+      "experiments": [
+        "standard"
+      ],
+      "datasets": [],
+      "series": null,
+      "loaderWarning": "",
+      "files": {
+        "project.edi": "665996108bffe93de5d4be72a0f21de1f1935e9ac34ea58535c9ed6981b6e72d",
+        "structures/annealed.edi": "0585e963838d29cad6d7e512135a4ea4d282b69a45e86c0519a4e660e3a6dac3",
+        "experiments/standard.edi": "422cecd7a807a89089e3c371a10b01b978d6e55b1f1bb2d4aee77a6057565efa",
+        "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9"
+      }
+    },
+    {
+      "id": "pd-xray-cwl_ceo2-round-robin_sample",
+      "path": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project",
+      "metadata": {
+        "_metadata.name": "pd-xray-cwl_ceo2-round-robin_sample",
+        "_metadata.title": "CeO₂ [Fm-3m] · Laboratory X-ray",
+        "_metadata.description": "Size-strain round robin · the sample",
+        "_metadata.authors": ".",
+        "_metadata.created": "10 Dec 2026 01:04:06",
+        "_metadata.last_modified": "10 Dec 2026 01:04:07",
+        "_metadata.timestamp": "?",
+        "_su_format.rule": "iucr_99",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        }
+      },
+      "analysis": {
+        "_fitting_mode.type": "single",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        }
+      },
+      "structures": [
+        {
+          "name": "broadened",
+          "atoms": 2,
+          "cellA": 5.41,
+          "displayCell": [
+            5.41,
+            5.41,
+            5.41,
+            90.0,
+            90.0,
+            90.0
+          ],
+          "spaceGroup": "F m -3 m",
+          "cell": [
+            5.41,
+            5.41,
+            5.41,
+            90.0,
+            90.0,
+            90.0
+          ]
+        }
+      ],
+      "experiments": [
+        "sample"
+      ],
+      "datasets": [],
+      "series": null,
+      "loaderWarning": "",
+      "files": {
+        "project.edi": "d3a47ad51240379f0cdea21e549081d6a5e48bdca8edade8882d6baa37e48702",
+        "structures/broadened.edi": "5316ca61ef5be0636c7d8fcb2bf600e1d9886afa75c9a946497f56eab6f272a3",
+        "experiments/sample.edi": "73d37c9014589d06db7ff5e9b488f9a7e70addd04251e3c8c3444daa4898dca4",
+        "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9"
+      }
+    },
+    {
       "id": "pd-xray-cwl_lam7o3-p021",
       "path": "docs/user/cli/pd-xray-cwl_lam7o3-p021/project",
       "metadata": {
@@ -9845,7 +10134,7 @@ var frozen = {
         },
         "_metadata.name": "pd-xray-cwl_lam7o3-p021",
         "_metadata.title": "La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III",
-        "_metadata.description": "High-entropy perovskite · Seven cations on one site · Synchrotron X-ray",
+        "_metadata.description": "7 metals share 1 site · Synchrotron X-rays · Fit of atom positions",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -9914,7 +10203,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-xray-cwl_pbso4-d1a-lab",
         "_metadata.title": "PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray",
-        "_metadata.description": "Rietveld round-robin data · Neutron and X-ray patterns fitted jointly",
+        "_metadata.description": "Lead sulfate · Neutron and X-ray data · Joint structure fit",
         "_metadata.authors": ".",
         "_metadata.purpose": "refinement",
         "_metadata.dimensionality": "1D",
@@ -11686,7 +11975,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-cwl_cosio-d20_scan-213f",
         "_metadata.title": "Co₂SiO₄ [Pnma.1] · D20 @ ILL",
-        "_metadata.description": "Cooling scan · 213 patterns from 497.4 to 2.3 K, fitted from 2.3 K up with the magnetic structure",
+        "_metadata.description": "Olivine · 213 cooling patterns · Magnetic fit in sequence",
         "_metadata.authors": "."
       },
       "analysis": {
@@ -13946,7 +14235,7 @@ var frozen = {
       ],
       "loaderWarning": "",
       "files": {
-        "project.edi": "31a2fef1db78d2aefaadc8da4cabec19f2d3ed134a7a1b50beaa0e2ef29027e6",
+        "project.edi": "de91262dd92e4a4364d6d8df978572878d09e333572acedb325a477162f32b79",
         "structures/cosio.edi": "cbc2ba0b5d6242ea14082ddc0d96cd3a81c6b6ef5fec7b1fe04b3542b0a21269",
         "experiments/d20.edi": "f647dd3cc5b10ab31a05ed5660f635c9df6090c44986cc8c0857db992fe4076f",
         "analysis/analysis.edi": "38509b411c3da6e12738df723bf64732d13c1c955a4a5b36ff1d464c3d99c0d8"
@@ -16236,7 +16525,7 @@ var frozen = {
         },
         "_metadata.name": "pd-neut-tof_ncaf-wish-5bank_synthetic-100p",
         "_metadata.title": "Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS",
-        "_metadata.description": "100 points × 5 banks · Synthetic series of joint fits"
+        "_metadata.description": "Fluoride powder · 100 points × 5 simulated banks · Joint fits"
       },
       "analysis": {
         "_edi.schema_version": {
@@ -17083,7 +17372,7 @@ var frozen = {
       },
       "loaderWarning": "",
       "files": {
-        "project.edi": "b6766e709c00db8a4c1395cd69b8635af5d6fb17902a9488d2a613913653f71b",
+        "project.edi": "427d078f688303f123416c3c225784164d9daa9d68ff38b7bc7a4b1eadd6f807",
         "structures/ncaf.edi": "9284b3f18accd3a1adbd037fbaa7171e7569bf8189298096232f04cf31f497ad",
         "experiments/wish_1_10.edi": "cb38712d8492a3aa8d56b2dfba65d4cc0f5a3e0c1dbda6a694c0b9de45be63df",
         "experiments/wish_2_9.edi": "8e22671a10bb13c284529298b2f754e8a177499d8323d2dd5dd67b476b2b94ca",
@@ -17104,7 +17393,7 @@ var frozen = {
         },
         "_metadata.name": "pd-xray-cwl_latp-bm01_scan",
         "_metadata.title": "LATP [R-3c] / AlPO₄ [C222₁] / AlPO₄ [P6₃mc] · BM01 @ ESRF",
-        "_metadata.description": "3 phases · 73 synchrotron patterns · Linked displacement parameters",
+        "_metadata.description": "3 phosphate phases · 73 X-ray patterns · Linked atom motion fit",
         "_metadata.authors": ".",
         "_metadata.created": "22 Oct 2026 09:50:09",
         "_metadata.last_modified": "22 Oct 2026 14:01:42",
@@ -18348,7 +18637,7 @@ var frozen = {
         },
         "_metadata.name": "sc-neut-cwl_tb2ti2o7-heidi",
         "_metadata.title": "Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)",
-        "_metadata.description": "Single crystal · Anisotropic displacements and extinction from a rough start",
+        "_metadata.description": "Terbium titanate crystal · Neutron data · Atom motion and extinction",
         "_metadata.authors": ".",
         "_metadata.created": "22 Oct 2026 18:00:00",
         "_metadata.last_modified": "22 Oct 2026 18:00:00",
@@ -18414,7 +18703,7 @@ var frozen = {
         },
         "_metadata.name": "sc-neut-cwl_pr2nio4-5c2",
         "_metadata.title": "Pr₂NiO₄ [Fmmm] · 5C2 @ LLB",
-        "_metadata.description": "Single crystal · Anisotropic displacements and coordinates from a rough start",
+        "_metadata.description": "Layered nickelate crystal · Neutron data · Atom position fit",
         "_metadata.authors": ".",
         "_metadata.created": "22 Oct 2026 18:00:00",
         "_metadata.last_modified": "22 Oct 2026 18:00:00",
@@ -18545,7 +18834,7 @@ var frozen = {
         },
         "_metadata.name": "sc-neut-tof_taurine-senju",
         "_metadata.title": "Taurine [P2₁/c] · SENJU @ J-PARC",
-        "_metadata.description": "Single crystal · Time of flight · Six datasets · Anisotropic displacements",
+        "_metadata.description": "Taurine crystal · 6 time-of-flight sets · Joint atom motion fit",
         "_metadata.authors": ".",
         "_metadata.created": "22 Oct 2026 18:00:00",
         "_metadata.last_modified": "22 Oct 2026 18:00:00",
@@ -18626,7 +18915,7 @@ var frozen = {
         },
         "_metadata.name": "sc-neut-cwl_cosio-heidi",
         "_metadata.title": "Co₂SiO₄ [Pnma] at 300 K, 55 K and 2.5 K · HEiDi @ MLZ (FRM II)",
-        "_metadata.description": "Single crystal · Three temperatures fitted independently, moments at 2.5 K",
+        "_metadata.description": "Olivine crystal · Neutron data at 3 temperatures · Separate fits",
         "_metadata.authors": ".",
         "_metadata.created": "09 Nov 2026 18:00:00",
         "_metadata.last_modified": "09 Nov 2026 18:00:00",
@@ -18716,7 +19005,7 @@ var frozen = {
       "datasets": [],
       "loaderWarning": "",
       "files": {
-        "project.edi": "0790df1cacc3dcbc81dc8e744e2b732ab295ebc32141347d5a1e222206a5f94a",
+        "project.edi": "83975c78228e7f770e897c6be2d63eabe177815fda071dca681a3dc511595dfc",
         "structures/cosio_2k5.edi": "28360b1e07555b0f6d3e2dadb5b318000a3641f3b1d90a1ce986a82e21dd6426",
         "structures/cosio_300k.edi": "278251e75d461519be857862be274fed499d430f6b5b784fbf6901bf93e6c73e",
         "structures/cosio_55k.edi": "ed04d27870adc978ada4a16e0b4bdb9362435e13179baf3bf1e3f2e340ac6757",
@@ -130940,7 +131229,7 @@ var frozen = {
     {
       "project": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project",
       "experiment": "expt_n2",
-      "sha256": "3c963915d618f98cf845e8d45b2b5171debc9628fec033e144df231355c913aa",
+      "sha256": "c58fe0e38e1b7e747eba9b6daad4e9711e1d278a6cc0e7e470a1b8b3529e7562",
       "peakType": "tof-pseudo-voigt",
       "mode": "tof",
       "peakFields": [
@@ -130980,6 +131269,10 @@ var frozen = {
         "_experiment_type.beam_mode": "time-of-flight",
         "_experiment_type.radiation_probe": "neutron",
         "_experiment_type.scattering_type": "bragg",
+        "_experiment_type.dimensionality": "1d",
+        "_experiment_type.polarisation": "unpolarised",
+        "_instrument.name": "BEER",
+        "_instrument.facility": "ESS",
         "_scattering_source.neutron_scattering_length": "sears1992",
         "_peak.type": "tof-pseudo-voigt",
         "_peak.cutoff_fwhm": {
@@ -131070,7 +131363,7 @@ var frozen = {
     {
       "project": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project",
       "experiment": "expt_s2",
-      "sha256": "ec5dcf452a79597dfb7d97c2ff4b3d44100dbba834c5da8b914329d5f21fe792",
+      "sha256": "d2ec37dd7d1769a7fe2a33909f9345a7265cef6d927a700e90f6459090f2a582",
       "peakType": "tof-pseudo-voigt",
       "mode": "tof",
       "peakFields": [
@@ -131110,6 +131403,10 @@ var frozen = {
         "_experiment_type.beam_mode": "time-of-flight",
         "_experiment_type.radiation_probe": "neutron",
         "_experiment_type.scattering_type": "bragg",
+        "_experiment_type.dimensionality": "1d",
+        "_experiment_type.polarisation": "unpolarised",
+        "_instrument.name": "BEER",
+        "_instrument.facility": "ESS",
         "_scattering_source.neutron_scattering_length": "sears1992",
         "_peak.type": "tof-pseudo-voigt",
         "_peak.cutoff_fwhm": {
@@ -287101,6 +287398,1116 @@ var frozen = {
         }
       },
       "loops": {}
+    },
+    {
+      "project": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project",
+      "experiment": "sepd",
+      "sha256": "d975bf8819c28c82594637840368eee15522b899d1a37917bc68c59ea5af613e",
+      "peakType": "tof-ikeda-carpenter",
+      "mode": "tof",
+      "peakFields": [
+        "rise_alpha_0",
+        "rise_alpha_1",
+        "decay_beta_0",
+        "storage_kappa",
+        "broad_gauss_sigma_0",
+        "broad_gauss_sigma_1",
+        "broad_gauss_sigma_2",
+        "broad_gauss_size",
+        "broad_gauss_strain",
+        "broad_lorentz_gamma_0",
+        "broad_lorentz_gamma_1",
+        "broad_lorentz_gamma_2",
+        "broad_lorentz_size",
+        "broad_lorentz_strain"
+      ],
+      "unusedFreeFields": [],
+      "peakDefaults": {},
+      "instrumentFields": [
+        "setup_twotheta_bank",
+        "calib_d_to_tof_offset",
+        "calib_d_to_tof_linear",
+        "calib_d_to_tof_quadratic",
+        "calib_d_to_tof_reciprocal"
+      ],
+      "range": [
+        2000.0,
+        29995.0,
+        5.0,
+        5600
+      ],
+      "scalars": {
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_experiment_type.sample_form": "powder",
+        "_experiment_type.beam_mode": "time-of-flight",
+        "_experiment_type.radiation_probe": "neutron",
+        "_experiment_type.scattering_type": "bragg",
+        "_experiment_type.dimensionality": "1d",
+        "_experiment_type.polarisation": "unpolarised",
+        "_instrument.name": "SEPD",
+        "_instrument.facility": "Argonne",
+        "_scattering_source.neutron_scattering_length": "sears1992",
+        "_peak.type": "tof-ikeda-carpenter",
+        "_peak.cutoff_fwhm": {
+          "value": 8.2,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.rise_alpha_0": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.rise_alpha_1": {
+          "value": 0.879,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.decay_beta_0": {
+          "value": 21.668488,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.storage_kappa": {
+          "value": 75.321373,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_sigma_0": {
+          "value": 8.0,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_sigma_1": {
+          "value": 30.0,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_sigma_2": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_0": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_1": {
+          "value": 3.0,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_lorentz_gamma_2": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_size": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_size": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.setup_twotheta_bank": {
+          "value": 144.845,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_offset": {
+          "value": 0.0,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.calib_d_to_tof_linear": {
+          "value": 7476.91,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_quadratic": {
+          "value": -1.54,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_reciprocal": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_absorption.type": "none",
+        "_background.type": "line-segment"
+      },
+      "loops": {}
+    },
+    {
+      "project": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "experiment": "wish_2_9",
+      "sha256": "8c7394035aa9ba1ec11d7f7792afaebb1fade705d9735d1eaa9c3dbb37a5be60",
+      "peakType": "tof-jorgensen-von-dreele",
+      "mode": "tof",
+      "peakFields": [
+        "rise_alpha_0",
+        "rise_alpha_1",
+        "decay_beta_0",
+        "decay_beta_1",
+        "broad_gauss_sigma_0",
+        "broad_gauss_sigma_1",
+        "broad_gauss_sigma_2",
+        "broad_gauss_size",
+        "broad_gauss_strain",
+        "broad_lorentz_gamma_0",
+        "broad_lorentz_gamma_1",
+        "broad_lorentz_gamma_2",
+        "broad_lorentz_size",
+        "broad_lorentz_strain"
+      ],
+      "unusedFreeFields": [],
+      "peakDefaults": {},
+      "instrumentFields": [
+        "setup_twotheta_bank",
+        "calib_d_to_tof_offset",
+        "calib_d_to_tof_linear",
+        "calib_d_to_tof_quadratic",
+        "calib_d_to_tof_reciprocal"
+      ],
+      "range": [
+        6061.67816,
+        135614.77415,
+        30.949139032489253,
+        4187
+      ],
+      "scalars": {
+        "_experiment_type.sample_form": "powder",
+        "_experiment_type.beam_mode": "time-of-flight",
+        "_experiment_type.radiation_probe": "neutron",
+        "_experiment_type.scattering_type": "bragg",
+        "_experiment_type.dimensionality": "1d",
+        "_experiment_type.polarisation": "unpolarised",
+        "_instrument.name": "WISH",
+        "_instrument.facility": "ISIS",
+        "_instrument.setup_twotheta_bank": {
+          "value": 58.33,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_offset": {
+          "value": -26.2496,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.calib_d_to_tof_linear": {
+          "value": 10413.4,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_quadratic": {
+          "value": 0.73335,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.calib_d_to_tof_reciprocal": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_background.type": "line-segment",
+        "_peak.rise_alpha_0": {
+          "value": -0.006635,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.rise_alpha_1": {
+          "value": 0.095416,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.decay_beta_0": {
+          "value": 0.00418,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.decay_beta_1": {
+          "value": 0.04346,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_sigma_0": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_sigma_1": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_sigma_2": {
+          "value": 52.2547,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_size": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_0": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_1": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_2": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_size": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.cutoff_fwhm": {
+          "value": 18.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.type": "tof-jorgensen-von-dreele",
+        "_absorption.type": "cylinder",
+        "_absorption.abscor1": {
+          "value": 0.01074,
+          "free": true,
+          "uncertainty": null
+        },
+        "_scattering_source.neutron_scattering_length": "sears1992",
+        "_calculator.type": "crysta",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_data_source.file_name": "44565-2_9raw.gss"
+      },
+      "loops": {}
+    },
+    {
+      "project": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "experiment": "wish_3_8",
+      "sha256": "01479673fe22eac6e5c437a8b8e9bfe843d3e75080bbc8714b9018e7437a8e20",
+      "peakType": "tof-jorgensen-von-dreele",
+      "mode": "tof",
+      "peakFields": [
+        "rise_alpha_0",
+        "rise_alpha_1",
+        "decay_beta_0",
+        "decay_beta_1",
+        "broad_gauss_sigma_0",
+        "broad_gauss_sigma_1",
+        "broad_gauss_sigma_2",
+        "broad_gauss_size",
+        "broad_gauss_strain",
+        "broad_lorentz_gamma_0",
+        "broad_lorentz_gamma_1",
+        "broad_lorentz_gamma_2",
+        "broad_lorentz_size",
+        "broad_lorentz_strain"
+      ],
+      "unusedFreeFields": [],
+      "peakDefaults": {},
+      "instrumentFields": [
+        "setup_twotheta_bank",
+        "calib_d_to_tof_offset",
+        "calib_d_to_tof_linear",
+        "calib_d_to_tof_quadratic",
+        "calib_d_to_tof_reciprocal"
+      ],
+      "range": [
+        7549.53656,
+        117086.19199,
+        27.584148937295396,
+        3972
+      ],
+      "scalars": {
+        "_experiment_type.sample_form": "powder",
+        "_experiment_type.beam_mode": "time-of-flight",
+        "_experiment_type.radiation_probe": "neutron",
+        "_experiment_type.scattering_type": "bragg",
+        "_experiment_type.dimensionality": "1d",
+        "_experiment_type.polarisation": "unpolarised",
+        "_instrument.name": "WISH",
+        "_instrument.facility": "ISIS",
+        "_instrument.setup_twotheta_bank": {
+          "value": 90.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_offset": {
+          "value": -20.898,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.calib_d_to_tof_linear": {
+          "value": 15114.9,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_quadratic": {
+          "value": -0.15317,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.calib_d_to_tof_reciprocal": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_background.type": "line-segment",
+        "_peak.rise_alpha_0": {
+          "value": -0.005966,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.rise_alpha_1": {
+          "value": 0.083398,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.decay_beta_0": {
+          "value": 0.00458,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.decay_beta_1": {
+          "value": 0.017203,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_sigma_0": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_sigma_1": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_sigma_2": {
+          "value": 62.0792,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_size": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_0": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_1": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_2": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_size": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.cutoff_fwhm": {
+          "value": 18.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.type": "tof-jorgensen-von-dreele",
+        "_absorption.type": "cylinder",
+        "_absorption.abscor1": {
+          "value": 0.02665,
+          "free": true,
+          "uncertainty": null
+        },
+        "_scattering_source.neutron_scattering_length": "sears1992",
+        "_calculator.type": "crysta",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_data_source.file_name": "44565-3_8raw.gss"
+      },
+      "loops": {}
+    },
+    {
+      "project": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "experiment": "wish_4_7",
+      "sha256": "023e509136f9ccf9df174550a55948b5070861190e772e7bbc0cdfa316026243",
+      "peakType": "tof-jorgensen-von-dreele",
+      "mode": "tof",
+      "peakFields": [
+        "rise_alpha_0",
+        "rise_alpha_1",
+        "decay_beta_0",
+        "decay_beta_1",
+        "broad_gauss_sigma_0",
+        "broad_gauss_sigma_1",
+        "broad_gauss_sigma_2",
+        "broad_gauss_size",
+        "broad_gauss_strain",
+        "broad_lorentz_gamma_0",
+        "broad_lorentz_gamma_1",
+        "broad_lorentz_gamma_2",
+        "broad_lorentz_size",
+        "broad_lorentz_strain"
+      ],
+      "unusedFreeFields": [],
+      "peakDefaults": {},
+      "instrumentFields": [
+        "setup_twotheta_bank",
+        "calib_d_to_tof_offset",
+        "calib_d_to_tof_linear",
+        "calib_d_to_tof_quadratic",
+        "calib_d_to_tof_reciprocal"
+      ],
+      "range": [
+        7463.46356,
+        109083.48535,
+        25.134806279990105,
+        4044
+      ],
+      "scalars": {
+        "_experiment_type.sample_form": "powder",
+        "_experiment_type.beam_mode": "time-of-flight",
+        "_experiment_type.radiation_probe": "neutron",
+        "_experiment_type.scattering_type": "bragg",
+        "_experiment_type.dimensionality": "1d",
+        "_experiment_type.polarisation": "unpolarised",
+        "_instrument.name": "WISH",
+        "_instrument.facility": "ISIS",
+        "_instrument.setup_twotheta_bank": {
+          "value": 121.66,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_offset": {
+          "value": -17.4307,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.calib_d_to_tof_linear": {
+          "value": 18664.7,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_quadratic": {
+          "value": -2.03646,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.calib_d_to_tof_reciprocal": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_background.type": "line-segment",
+        "_peak.rise_alpha_0": {
+          "value": 5.4e-05,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.rise_alpha_1": {
+          "value": 0.076781,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.decay_beta_0": {
+          "value": 0.004876,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.decay_beta_1": {
+          "value": 0.010426,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_sigma_0": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_sigma_1": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_sigma_2": {
+          "value": 60.2855,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_size": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_0": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_1": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_2": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_size": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.cutoff_fwhm": {
+          "value": 18.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.type": "tof-jorgensen-von-dreele",
+        "_absorption.type": "cylinder",
+        "_absorption.abscor1": {
+          "value": 0.03325,
+          "free": true,
+          "uncertainty": null
+        },
+        "_scattering_source.neutron_scattering_length": "sears1992",
+        "_calculator.type": "crysta",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_data_source.file_name": "44565-4_7raw.gss"
+      },
+      "loops": {}
+    },
+    {
+      "project": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+      "experiment": "wish_5_6",
+      "sha256": "0c9a299c6ab8cff424f5d96010ecb8f067bcaad9f968b2e29fdb673cb1c7293d",
+      "peakType": "tof-jorgensen-von-dreele",
+      "mode": "tof",
+      "peakFields": [
+        "rise_alpha_0",
+        "rise_alpha_1",
+        "decay_beta_0",
+        "decay_beta_1",
+        "broad_gauss_sigma_0",
+        "broad_gauss_sigma_1",
+        "broad_gauss_sigma_2",
+        "broad_gauss_size",
+        "broad_gauss_strain",
+        "broad_lorentz_gamma_0",
+        "broad_lorentz_gamma_1",
+        "broad_lorentz_gamma_2",
+        "broad_lorentz_size",
+        "broad_lorentz_strain"
+      ],
+      "unusedFreeFields": [],
+      "peakDefaults": {},
+      "instrumentFields": [
+        "setup_twotheta_bank",
+        "calib_d_to_tof_offset",
+        "calib_d_to_tof_linear",
+        "calib_d_to_tof_quadratic",
+        "calib_d_to_tof_reciprocal"
+      ],
+      "range": [
+        7295.71962,
+        103417.67253,
+        23.358919297691372,
+        4116
+      ],
+      "scalars": {
+        "_experiment_type.sample_form": "powder",
+        "_experiment_type.beam_mode": "time-of-flight",
+        "_experiment_type.radiation_probe": "neutron",
+        "_experiment_type.scattering_type": "bragg",
+        "_experiment_type.dimensionality": "1d",
+        "_experiment_type.polarisation": "unpolarised",
+        "_instrument.name": "WISH",
+        "_instrument.facility": "ISIS",
+        "_instrument.setup_twotheta_bank": {
+          "value": 152.83,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_offset": {
+          "value": -17.2103,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.calib_d_to_tof_linear": {
+          "value": 20774.1,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_d_to_tof_quadratic": {
+          "value": -0.77806,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.calib_d_to_tof_reciprocal": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_background.type": "line-segment",
+        "_peak.rise_alpha_0": {
+          "value": -0.009349,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.rise_alpha_1": {
+          "value": 0.088545,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.decay_beta_0": {
+          "value": 0.00499,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.decay_beta_1": {
+          "value": 0.008116,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_sigma_0": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_sigma_1": {
+          "value": 39.5947,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_sigma_2": {
+          "value": 32.5982,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_size": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_0": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_1": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_gamma_2": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_size": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.cutoff_fwhm": {
+          "value": 18.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.type": "tof-jorgensen-von-dreele",
+        "_absorption.type": "cylinder",
+        "_absorption.abscor1": {
+          "value": 0.03863,
+          "free": true,
+          "uncertainty": null
+        },
+        "_scattering_source.neutron_scattering_length": "sears1992",
+        "_calculator.type": "crysta",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_data_source.file_name": "44565-5_6raw.gss"
+      },
+      "loops": {}
+    },
+    {
+      "project": "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project",
+      "experiment": "sample",
+      "sha256": "73d37c9014589d06db7ff5e9b488f9a7e70addd04251e3c8c3444daa4898dca4",
+      "peakType": "cwl-tch-pseudo-voigt-fcj",
+      "mode": "cwl",
+      "peakFields": [
+        "broad_gauss_u",
+        "broad_gauss_v",
+        "broad_gauss_w",
+        "broad_lorentz_x",
+        "broad_lorentz_y",
+        "asym_fcj_1",
+        "asym_fcj_2"
+      ],
+      "unusedFreeFields": [
+        "broad_gauss_size",
+        "broad_lorentz_size"
+      ],
+      "peakDefaults": {},
+      "instrumentFields": [
+        "setup_wavelength",
+        "calib_twotheta_offset",
+        "setup_polarization_coefficient",
+        "setup_monochromator_twotheta",
+        "setup_wavelength_2",
+        "setup_wavelength_2_to_1_ratio"
+      ],
+      "range": [
+        20.0,
+        150.0,
+        0.01,
+        13001
+      ],
+      "scalars": {
+        "_experiment_type.sample_form": "powder",
+        "_experiment_type.beam_mode": "constant wavelength",
+        "_experiment_type.radiation_probe": "xray",
+        "_experiment_type.scattering_type": "bragg",
+        "_instrument.setup_wavelength": {
+          "value": 1.54056,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_twotheta_offset": {
+          "value": 0.0,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.setup_polarization_coefficient": {
+          "value": 0.5,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.setup_monochromator_twotheta": {
+          "value": 26.57,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.setup_wavelength_2": {
+          "value": 1.5444,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.setup_wavelength_2_to_1_ratio": {
+          "value": 0.5,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument_file.name": "lemans.irf",
+        "_instrument_file.format": "fullprof-irf",
+        "_background.type": "chebyshev",
+        "_background.x_min": {
+          "value": 20.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_background.x_max": {
+          "value": 150.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_u": {
+          "value": -8.03533e-05,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_v": {
+          "value": 0.000375838,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_w": {
+          "value": 0.00101586,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_x": {
+          "value": 0.0375782,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_y": {
+          "value": 0.0116211,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.asym_fcj_1": {
+          "value": 0.0198824,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.asym_fcj_2": {
+          "value": 0.0198824,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_size": {
+          "value": 0.03,
+          "free": true,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_size": {
+          "value": 0.1,
+          "free": true,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_strain": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_lorentz_z": {
+          "value": 0.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.cutoff_fwhm": {
+          "value": 30.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.type": "cwl-tch-pseudo-voigt-fcj",
+        "_absorption.type": "none",
+        "_calculator.type": "crysta",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        }
+      },
+      "loops": {}
+    },
+    {
+      "project": "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project",
+      "experiment": "standard",
+      "sha256": "422cecd7a807a89089e3c371a10b01b978d6e55b1f1bb2d4aee77a6057565efa",
+      "peakType": "cwl-tch-pseudo-voigt-fcj",
+      "mode": "cwl",
+      "peakFields": [
+        "broad_gauss_u",
+        "broad_gauss_v",
+        "broad_gauss_w",
+        "broad_lorentz_x",
+        "broad_lorentz_y",
+        "asym_fcj_1",
+        "asym_fcj_2"
+      ],
+      "unusedFreeFields": [],
+      "peakDefaults": {},
+      "instrumentFields": [
+        "setup_wavelength",
+        "calib_twotheta_offset",
+        "calib_sample_displacement",
+        "setup_polarization_coefficient",
+        "setup_monochromator_twotheta",
+        "setup_wavelength_2",
+        "setup_wavelength_2_to_1_ratio"
+      ],
+      "range": [
+        20.0,
+        150.0,
+        0.01,
+        13001
+      ],
+      "scalars": {
+        "_experiment_type.sample_form": "powder",
+        "_experiment_type.beam_mode": "constant wavelength",
+        "_experiment_type.radiation_probe": "xray",
+        "_experiment_type.scattering_type": "bragg",
+        "_instrument.setup_wavelength": {
+          "value": 1.54056,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.calib_twotheta_offset": {
+          "value": 0.0,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.calib_sample_displacement": {
+          "value": 0.0,
+          "free": true,
+          "uncertainty": null
+        },
+        "_instrument.setup_polarization_coefficient": {
+          "value": 0.5,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.setup_monochromator_twotheta": {
+          "value": 26.57,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.setup_wavelength_2": {
+          "value": 1.5444,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_instrument.setup_wavelength_2_to_1_ratio": {
+          "value": 0.5,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_background.type": "chebyshev",
+        "_background.x_min": {
+          "value": 20.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_background.x_max": {
+          "value": 150.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.broad_gauss_u": {
+          "value": 0.004,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_v": {
+          "value": -0.002,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_gauss_w": {
+          "value": 0.002,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_lorentz_x": {
+          "value": 0.01,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.broad_lorentz_y": {
+          "value": 0.02,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.asym_fcj_1": {
+          "value": 0.02,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.asym_fcj_2": {
+          "value": 0.02,
+          "free": true,
+          "uncertainty": null
+        },
+        "_peak.cutoff_fwhm": {
+          "value": 30.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_peak.type": "cwl-tch-pseudo-voigt-fcj",
+        "_absorption.type": "none",
+        "_calculator.type": "crysta",
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        }
+      },
+      "loops": {}
     }
   ],
   "catalogue_ids": [
@@ -287118,8 +288525,11 @@ var frozen = {
     "pd-neut-tof_ceo2-pearl",
     "pd-neut-tof_lbco-si-mcstas",
     "pd-neut-tof_ncaf-wish",
+    "pd-neut-tof_ho2bacuo5-wish",
     "pd-neut-tof_ferrite-austenite-beer",
     "pd-xray-cwl_pbso4-lab",
+    "pd-xray-cwl_ceo2-round-robin",
+    "pd-xray-cwl_ceo2-round-robin_sample",
     "pd-xray-cwl_lam7o3-p021",
     "pd-neut-xray-cwl_pbso4-d1a-lab",
     "pd-neut-cwl_cosio-d20_scan-213f",
@@ -287130,12 +288540,15 @@ var frozen = {
     "sc-neut-cwl_cosio-heidi"
   ],
   "app_only_ids": [
-    "pd-neut-tof_ncaf-wish-5bank_synthetic-100p"
+    "pd-neut-cwl_lbco-hrpt_le-bail",
+    "pd-xray-cwl_pbso4-lab_pawley",
+    "pd-neut-tof_y2cugamn4o12-wish_scan-32p"
   ],
   "app_ids": [
     "pd-neut-cwl_lbco_simulation",
     "sc-neut-cwl_tb2ti2o7-heidi_simulation",
     "pd-neut-cwl_lbco-hrpt",
+    "pd-neut-cwl_lbco-hrpt_le-bail",
     "pd-neut-cwl_hs-hrpt",
     "pd-neut-cwl_cosio-d20",
     "pd-neut-cwl_cosio-d20_2k",
@@ -287147,12 +288560,16 @@ var frozen = {
     "pd-neut-tof_ceo2-pearl",
     "pd-neut-tof_lbco-si-mcstas",
     "pd-neut-tof_ncaf-wish",
+    "pd-neut-tof_ho2bacuo5-wish",
     "pd-neut-tof_ferrite-austenite-beer",
     "pd-xray-cwl_pbso4-lab",
+    "pd-xray-cwl_pbso4-lab_pawley",
+    "pd-xray-cwl_ceo2-round-robin",
+    "pd-xray-cwl_ceo2-round-robin_sample",
     "pd-xray-cwl_lam7o3-p021",
     "pd-neut-xray-cwl_pbso4-d1a-lab",
     "pd-neut-cwl_cosio-d20_scan-213f",
-    "pd-neut-tof_ncaf-wish-5bank_synthetic-100p",
+    "pd-neut-tof_y2cugamn4o12-wish_scan-32p",
     "pd-xray-cwl_latp-bm01_scan",
     "sc-neut-cwl_tb2ti2o7-heidi",
     "sc-neut-cwl_pr2nio4-5c2",

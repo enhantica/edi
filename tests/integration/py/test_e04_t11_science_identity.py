@@ -9,6 +9,7 @@ from pathlib import Path
 import gemmi
 import pytest
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes
 from tests.fixtures.web_parallel import science_identity as bridge
 from tests.fixtures.web_parallel.numeric import compare_scientific
@@ -20,10 +21,9 @@ CAPTURES = ROOT / 'tests/fixtures/e04_t11_wasm/catalogue_scientific'
 def assert_declared_source(project, expected):
     """Same existing catalogue lineage, never the older first-bank token reversal."""
     digest = hashlib.sha256()
-    for path in sorted(project.rglob('*')):
-        if path.is_file():
-            digest.update(path.relative_to(project).as_posix().encode() + b'\0')
-            digest.update(pre_catalogue_bytes(path))
+    for path in sorted(experiment_blocks.source_files(project)):
+        digest.update(path.relative_to(project).as_posix().encode() + b'\0')
+        digest.update(pre_catalogue_bytes(path))
     assert digest.hexdigest() == expected, 'Independent declared science input changed'
 
 
@@ -40,7 +40,9 @@ def declarations(project, documents, expected):
             ).sole_block()
             blocks[document] = ''
             continue
-        block = gemmi.cif.read_file(str(project / document)).sole_block()
+        block = gemmi.cif.read_string(
+            experiment_blocks.read_source(project / document).decode()
+        ).sole_block()
         blocks[document] = block.name
         if document.startswith('experiments/'):
             banks[document] = (

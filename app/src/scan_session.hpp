@@ -37,6 +37,7 @@ class ScanSession : public QObject {
         bool mixed = false;        // the rows came from more than one template (a Continue after an edit)
         bool invalid = false;      // a provenance file was there but did not read as one (`error` says why)
         QString error{};
+        std::string single_file{};  // the dataset the last single fit measured
     };
     // The result files a fresh run replaces, as they were (absent: none): a series' bank rows and a Le Bail or Pawley
     // scan's intensities among them.
@@ -100,15 +101,17 @@ class ScanSession : public QObject {
 
     // The run provenance file.
     const Run& run() const { return run_; }
+    bool outOfDate(const std::function<std::string()>& templateIdentity) const;
     QString writeRun(const edi::Project& project, const Run& run);
+    void rememberRun(Run run) { run_ = std::move(run); }
+    // Called at open, while the model still represents the saved template.
+    void migrateRunIdentity(const edi::Project& project, std::string current);
     // Results without a provenance file are taken as the template's they were opened with (kept in memory; a
     // save writes it).
     void assumeIdentity(std::string identity) { run_.identity = std::move(identity); }
     // A digest of what the template saves as (its structures, experiments and analysis): equal digests, equal
     // templates.
     static std::string templateIdentity(const edi::Project& project);
-    // The same from the project's saved files (edi::project_edi_files of an uncalculated copy), made elsewhere.
-    static std::string templateIdentity(const std::vector<std::pair<std::string, std::string>>& files);
 
     // A fresh run's start or Reset fits: reads the three result files and sets them aside, all or none; the
     // in-memory provenance goes with them. The refusal, if any; a refusal that could not put everything back says
@@ -178,6 +181,11 @@ class ScanSession : public QObject {
     // A series' rule for its results_experiments.csv rows (edi::SeriesBankRule), made once per load when first asked.
     mutable edi::SeriesBankRule bank_rule_;
     Run run_;
+    struct MigratedRunIdentity {
+        std::string before;
+        std::string after;
+    };
+    std::optional<MigratedRunIdentity> migrated_run_;
     std::vector<std::optional<std::vector<std::string>>> metadata_;
     std::unordered_map<int, QString> metadata_errors_;
     std::vector<bool> asked_;
@@ -193,6 +201,7 @@ class ScanSession : public QObject {
     std::shared_ptr<std::atomic<bool>> metadata_stop_;
     void readWanted();
     QString readRun(const edi::Project& project);
+    void migrateRunBytes(std::optional<std::string>& bytes) const;
     static QString decodeRun(const std::optional<std::string>& bytes, Run& run);
 };
 

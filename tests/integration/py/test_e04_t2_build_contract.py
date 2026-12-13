@@ -20,8 +20,10 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures import wish_banks
 from tests.fixtures.cwl_family.historical import original_tokens
 from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value, load_workflow
+from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.native_process import environment_bash, fixture_program
 from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes
@@ -271,7 +273,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         )
         required |= {'crysta', 'motif · Linux', 'Fast gate', 'Report'}
         replay_names = {f'replay · {platform}' for platform in desktop_platforms}
-        required |= replay_names
+        required |= replay_names | {'Qualify App cases · Linux'}
         replay_rows = [(key, name, job) for key, name, job in rows if name.startswith('replay · ')]
         assert sorted(name for _, name, _ in replay_rows) == sorted(replay_names), (
             'ADR-0121 requires one separately named replay per desktop platform'
@@ -284,6 +286,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         event = 'workflow_dispatch'
         replay_route = ci_route(workflow_jobs, event, bindings={'inputs.replay_app_from': '123/1'})
         assert active(replay, event, **replay_route), 'A dev dispatch can replay a named attempt'
+        assert_linux_qualification(workflow_jobs, replay)
         for route_name in CADENCE_ROUTES:
             event, route, _ = cadence_route(workflow_jobs, route_name)
             assert not active(replay, event, **route), (
@@ -312,6 +315,23 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
     assert cli_keys == {'cli-native'}, 'The native CLI placeholders share their dispatch matrix'
 
 
+def assert_linux_qualification(jobs, replay):
+    event = 'workflow_dispatch'
+    focused = jobs['qualify-app-linux']
+    ordinary = ci_route(jobs, event, bindings={'inputs.replay_app_from': '123/1'})
+    selected = ci_route(
+        jobs,
+        event,
+        bindings={'inputs.replay_app_from': '123/1', 'inputs.qualify_app_cases': True},
+    )
+    assert active(focused, event, **selected) and not active(replay, event, **selected), (
+        'An explicitly focused replay selects Linux qualification alone'
+    )
+    assert not active(focused, event, **ordinary), (
+        'An ordinary replay does not run Linux qualification'
+    )
+
+
 def assert_platform_routes(workflow_jobs):
     for route_name in CADENCE_ROUTES:
         event, route, full = cadence_route(workflow_jobs, route_name)
@@ -338,10 +358,13 @@ def test_native_cli_placeholder_is_dispatch_only_and_honest():
     rows = [(name, job) for _, name, job in expanded_jobs() if name.startswith('cli-native · ')]
     assert rows, 'note 18: disabled native CLI placeholder is declared now'
     for _, job in rows:
-        assert re.fullmatch(
-            r"\s*(?:\$\{\{\s*)?github.event_name\s*==\s*'workflow_dispatch'(?:\s*\}\})?\s*",
-            job.get('if', ''),
-        ), 'note 18: native CLI placeholder executes only on manual dispatch'
+        for event in ('push', 'pull_request', 'schedule', 'workflow_dispatch'):
+            assert active(job, event) is (event == 'workflow_dispatch'), (
+                'note 18: native CLI placeholder executes only on manual dispatch'
+            )
+        assert not active(job, 'workflow_dispatch', bindings={'inputs.qualify_app_cases': True}), (
+            'A focused Linux App qualification omits the native CLI placeholder'
+        )
         scripts = '\n'.join(step.get('run', '') for step in job['steps'])
         assert re.search(r'not yet|placeholder|not.*exercis', scripts, re.IGNORECASE), (
             'note 18: placeholder states that native CLI coverage is not exercised'
@@ -362,11 +385,7 @@ def test_loop_expectations_cover_fixture_bytes(source):
     frozen = json.loads((ROOT / 'tests/fixtures/e04_t2/loops.json').read_text())
     cases = [case for case in frozen['loops'] if case['file'] == source]
     path = ROOT / source
-    parsed = generator['loops'](path)
     assert cases, 'gate 3: independent per-file loop inventory is nonempty'
-    assert len(cases) == len(parsed), (
-        'gate 3: no input-file loop is omitted from the frozen inventory'
-    )
     modes = {case.get('source_bytes') for case in cases}
     assert len(modes) == 1 and modes <= {None, 'current'}, (
         'Gate 3 all loops in one file must share one exact current or archived input identity'
@@ -384,8 +403,18 @@ def test_loop_expectations_cover_fixture_bytes(source):
             contents, cases[0]['sha256'], receipt['after']['input_sha256']
         )
         contents = estimate_bytes.without_category(contents)
+    if source in schema_six_inputs.rows():
+        # Authenticate the whole schema-six file, including its new phase loop,
+        # before comparing the archived loop topology.
+        schema_six_inputs.previous_bytes(
+            source, wish_banks.read_source(path), require_current=True
+        )
+    parsed = generator['parse_loops'](contents.decode(), path)
     actual_digest = hashlib.sha256(contents).hexdigest()
     replacement = json.loads((ROOT / 'tests/fixtures/e04_t2/replacement-input.json').read_text())
+    assert len(cases) == len(parsed), (
+        'gate 3: no input-file loop is omitted from the frozen inventory'
+    )
     for case in cases:
         digest = case['sha256']
         if source == replacement['file']:
@@ -393,7 +422,9 @@ def test_loop_expectations_cover_fixture_bytes(source):
                 'Gate 3 retains the exact original retired-model input receipt'
             )
             assert re.search(
-                r'^_peak\.type\s+' + re.escape(replacement['after_selector']) + r'$',
+                r'^_peak_profile\.function\s+'
+                + re.escape(replacement['after_selector'].replace('-', '_'))
+                + r'$',
                 path.read_text(),
                 re.MULTILINE,
             ), 'Gate 3 replacement input must declare the owner-selected Npr5 shape'
@@ -450,8 +481,9 @@ def test_desktop_ci_builds_once_and_recovery_is_change_scoped():
         'assistant_independent_lock',
         'assistant_misfit_probe',
         'assistant_research_probe',
+        'edi_scan_save_tests',
     } <= set(targets), (
-        'The transferred app must provide the assistant probes the app group executes'
+        'The transferred app provides the assistant probes and the native scan/save executable'
     )
 
 
@@ -641,6 +673,12 @@ def sequence_sandbox(tmp_path, *, copy_fixtures=True):
     script('build/app/app/edi_app', 'echo check:app-ui-test >> "$E04_CALLS"')
     script('build/app/app/edi_app_ui_compare', 'echo compare >> "$E04_CALLS"')
     script(
+        'bin/cmake',
+        'test "$*" = "--build build/app --target edi_scan_save_tests -j 4"\n'
+        'echo build:edi_scan_save_tests >> "$E04_CALLS"',
+    )
+    script('build/app/app/edi_scan_save_tests', 'echo check:app-test-scan-save >> "$E04_CALLS"')
+    script(
         'tools/ci/app-platform.sh', 'app_capture_platform() { export QT_QPA_PLATFORM=offscreen; }'
     )
     for directory in ('build/app/qml/edi/app', 'tests/unit/app', 'app/qml'):
@@ -795,7 +833,7 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
 def assert_app_shard_cadence(jobs, job, platform, event, route, full):
     steps = job['steps']
     checks = {}
-    for task in ('app-lint', 'app-format-check', 'group-app', 'app-test', 'app-ui-test'):
+    for task in (*CHECKS, 'app-test-scan-save'):
         matches = [step for step in steps if step.get('run', '').endswith(' ' + task)]
         assert len(matches) == 1, f'The desktop test job declares one {task} step'
         checks[task] = matches[0]
@@ -806,7 +844,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
         and group_env['EDI_APP_TEST_PLATFORM'] == '${{ env.APP_PLATFORM }}'
         and '-p tools.ci.app_test_shard' in group_env['PYTEST_ADDOPTS']
     ), 'Every Python App invocation runs its own slice for this platform'
-    cohorts = qml_cohorts = 0
+    cohorts = qml_cohorts = scan_save_cohorts = 0
     for switches in app_shard_outputs(jobs, job, platform, event, route, full):
         bindings = {
             **route['bindings'],
@@ -819,6 +857,9 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
         )
         native_due = switches['steps.shard.outputs.app_nightly'] == 'true'
         cohorts += native_due
+        scan_due = switches['steps.shard.outputs.scan_save'] == 'true'
+        scan_save_cohorts += scan_due
+        assert not (native_due and scan_due), 'Native scan/save runs apart from the Qt Quick tier'
         qml_shard = switches['steps.shard.outputs.qml'] == 'true'
         qml_cohorts += qml_shard
         expected = {
@@ -827,6 +868,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             'group-app': full,
             'app-test': native_due,
             'app-ui-test': native_due,
+            'app-test-scan-save': scan_due,
             'images': native_due,
         }
         for task, step in checks.items():
@@ -837,6 +879,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
                 step, event, outputs=APP_OUTPUTS, bindings={**bindings, 'runner.os': 'Windows'}
             ), f'{task} stays on its hosted Unix platform'
     assert qml_cohorts == 1, 'The planner identifies one QML shard at each cadence'
+    assert scan_save_cohorts == int(full), 'One nightly shard exercises native scan/save'
     assert cohorts == int(full), (
         'Qt Quick Test, UI Test and image upload share one shard on each full-route host'
     )

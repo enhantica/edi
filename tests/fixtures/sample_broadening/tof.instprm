@@ -1,0 +1,20 @@
+#GSAS-II instrument parameter file; do not add/delete items!
+Type:PNT
+Bank:1.0
+fltPath:45.0
+2-theta:154.0
+difC:16000.0
+difA:0.0
+difB:0.0
+Zero:0.0
+alpha:0.09
+beta-0:0.025
+beta-1:0.03
+beta-q:0.0
+sig-0:16.0
+sig-1:24.0
+sig-2:1.25
+sig-q:0.0
+X:1.2
+Y:2.5
+Z:0.0

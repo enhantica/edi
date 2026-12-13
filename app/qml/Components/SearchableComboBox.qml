@@ -28,6 +28,11 @@ EaElements.ComboBox {
     // In a table row: no border and no background, as the base's TableViewComboBox, which every other table
     // cell picker is (the owner, 2026-10-06).
     property bool inTable: false
+    // A value the user cannot change here: read-only text in the read-only role, with no arrow and no list (the
+    // owner, 2026-12-12). A box only disabled for now (its row switched off) keeps the disabled colour and arrow.
+    property bool readOnly: false
+    enabled: !readOnly
+    foregroundColor: readOnly ? EaStyle.Colors.textReadOnly : _foregroundColor()
     // Table cells declare the same alignment as their header.
     property int horizontalAlignment: Text.AlignHCenter
     property int searchThreshold: 10
@@ -58,7 +63,19 @@ EaElements.ComboBox {
     // The family the list's entries are drawn in: the box's own, unless its entries need characters only another
     // bundled font has (the Wyckoff positions' fractions; never a platform fallback).
     property string listFontFamily: font.family
-    popup.width: inTable ? Math.min(Math.max(width, optionWidth), Math.max(width, control.Window.width - popup.leftMargin - popup.rightMargin)) : width
+    // As wide as its longest entry, in a form as in a table, within the window.
+    popup.width: Math.min(Math.max(width, optionWidth), Math.max(width, control.Window.width - popup.leftMargin - popup.rightMargin))
+    // A value cut short in the closed box shows whole in its tooltip; a box with its own tooltip keeps that one.
+    T.ToolTip.text: contentItemLabel?.truncated ?? false ? displayText : ""
+    // A value the list does not hold (a file's own setting): `heldChoices` lists it first, so the open list holds what
+    // the closed box shows, selected; `choiceIndex` turns a row of that list back into one of `choices`, -1 for it.
+    property string heldValue: ""
+    property var choices: []
+    readonly property bool holdsExtra: heldValue !== "" && choices.indexOf(heldValue) < 0
+    readonly property var heldChoices: holdsExtra ? [heldValue].concat(choices) : choices
+    function choiceIndex(index) {
+        return holdsExtra ? index - 1 : index;
+    }
     readonly property bool searchable: count > searchThreshold
     // What the list says when the search matches no entry.
     property string noMatchText: qsTr("No entry matches")
@@ -260,10 +277,11 @@ EaElements.ComboBox {
     EaElements.Label {
         visible: control.title !== ""
         anchors.left: control.left
-        anchors.leftMargin: FieldTitles.inset
-        width: control.width - FieldTitles.inset
+        width: control.width
         elide: Text.ElideRight
-        color: EaStyle.Colors.themeForegroundMinor
+        // In the title role, as every field's title (ADR-0140).
+        color: EaStyle.Colors.textTitle
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
         text: control.title
     }
 
@@ -283,7 +301,8 @@ EaElements.ComboBox {
         textFormat: control.textFormat
         elide: control.elide
         text: control.textRole ? (Array.isArray(control.model) ? entry.model.modelData[control.textRole] : entry.model[control.textRole]) : entry.model.modelData
-        highlighted: control.highlightedIndex === entry.index
+        // The entry the keys or the pointer are on; while none is, the box's own value, so it shows selected on opening.
+        highlighted: control.highlightedIndex >= 0 ? control.highlightedIndex === entry.index : control.currentIndex === entry.index
         hoverEnabled: control.hoverEnabled
     }
 
@@ -339,7 +358,8 @@ EaElements.ComboBox {
                     padding: field.leftPadding
                     visible: control.searchable && !control.anyMatch
                     wrapMode: Text.WordWrap
-                    color: EaStyle.Colors.themeForegroundMinor
+                    color: EaStyle.Colors.textSecondary
+                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                     text: control.noMatchText
                 }
             }
@@ -359,6 +379,7 @@ EaElements.ComboBox {
         control.popup.focus = Qt.binding(() => control.searchable);
     }, () => {
         control.indicator.x = Qt.binding(() => control.width - control.indicator.width - control.padding);
+        control.indicator.visible = Qt.binding(() => !control.readOnly);
     })
 
     Timer {

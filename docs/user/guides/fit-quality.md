@@ -1,8 +1,8 @@
 # Fit quality against FullProf and diffraction-lib
 
-Each example with measured data was fitted three times from the same start: by edi, by FullProf and by
-diffraction-lib. All three fits use the same structure model, data, excluded regions, background points, peak
-profile and free parameters. The tables below compare where each program ended.
+The tables compare fits by edi, FullProf and diffraction-lib from the same starting project. The programs use the
+same structure model, data, excluded regions, background points, peak profile and free parameters wherever they
+can express them. A missing comparison has a reason below the table.
 
 ## How the numbers are computed
 
@@ -75,6 +75,15 @@ counts are below 1, its factors carry that rounding.
 | [`pd-neut-cwl_nio-d20_synthetic`](../cli/pd-neut-cwl_nio-d20_synthetic/index.md) | edi | 1401 | 4 | 3.73 | 5.04 | 4.92 | 1.049 |
 |  | FullProf | – | – | – | – | – | not compared¹ |
 |  | diffraction-lib | – | – | – | – | – | not compared¹ |
+| [`pd-neut-cwl_ceb6-d20`](../cli/pd-neut-cwl_ceb6-d20/index.md) | edi | 533 | 3 | 3.19 | 3.95 | 2.56 | 2.391 |
+|  | FullProf | – | – | – | – | – | not compared¹ |
+|  | diffraction-lib | – | – | – | – | – | not compared¹ |
+| [`pd-neut-cwl_ho2banio5-d1b`](../cli/pd-neut-cwl_ho2banio5-d1b/index.md) | edi | 400 | 16 | 3.92 | 5.49 | 0.81 | 45.62 |
+|  | FullProf | 400 | 22 | 3.96 | 5.52 | 0.81 | 46.8 |
+|  | diffraction-lib | – | – | – | – | – | not compared¹ |
+| [`pd-neut-cwl_lamn-3t2`](../cli/pd-neut-cwl_lamn-3t2/index.md) | edi | 2279 | 27 | 5.29 | 6.25 | 3.97 | 2.476 |
+|  | FullProf | 2279 | 27 | 5.29 | 6.25 | 3.97 | 2.48 |
+|  | diffraction-lib | – | – | – | – | – | not compared¹ |
 | [`pd-neut-cwl_lmo-echidna`](../cli/pd-neut-cwl_lmo-echidna/index.md) | edi | 3002 | 24 | 3.90 | 4.99 | 3.23 | 2.386 |
 |  | FullProf | 3002 | 24 | 4.00 | 5.07 | 3.23 | 2.457 |
 |  | diffraction-lib | 3002 | 24 | 4.04 | 5.13 | 3.23 | 2.52 |
@@ -99,11 +108,20 @@ counts are below 1, its factors carry that rounding.
 | [`pd-neut-tof_ncaf-wish`](../cli/pd-neut-tof_ncaf-wish/index.md) | edi | 18973 | 193 | 8.69 | 7.69 | 2.50 | 9.497 |
 |  | FullProf | 18973 | 193 | 8.70 | 7.70 | 2.50 | 9.504 |
 |  | diffraction-lib | – | – | – | – | – | not compared¹ |
+| [`pd-neut-tof_ho2bacuo5-wish`](../cli/pd-neut-tof_ho2bacuo5-wish/index.md) | edi | 13426 | 248 | 3.31 | 3.16 | 0.66 | 22.93 |
+|  | FullProf | – | – | – | – | – | not compared¹ |
+|  | diffraction-lib | – | – | – | – | – | not compared¹ |
 | [`pd-neut-tof_ferrite-austenite-beer`](../cli/pd-neut-tof_ferrite-austenite-beer/index.md) | edi | 5642 | 73 | 4.97 | 7.13 | 1.92 | 13.78 |
 |  | FullProf | 5642 | 73 | 4.98 | 7.25 | 1.92 | 14.24 |
 |  | diffraction-lib | 5642 | 73 | 4.98 | 7.13 | 1.92 | 13.77 |
 | [`pd-xray-cwl_pbso4-lab`](../cli/pd-xray-cwl_pbso4-lab/index.md) | edi | 5799 | 33 | 6.39 | 8.40 | 4.87 | 2.976 |
 |  | FullProf | 5799 | 33 | 6.41 | 8.42 | 4.87 | 2.986 |
+|  | diffraction-lib | – | – | – | – | – | not compared¹ |
+| [`pd-xray-cwl_ceo2-round-robin`](../cli/pd-xray-cwl_ceo2-round-robin/index.md) | edi | 13001 | 14 | 6.36 | 9.34 | 4.28 | 4.767 |
+|  | FullProf | – | – | – | – | – | not compared¹ |
+|  | diffraction-lib | – | – | – | – | – | not compared¹ |
+| [`pd-xray-cwl_ceo2-round-robin_sample`](../cli/pd-xray-cwl_ceo2-round-robin_sample/index.md) | edi | 13001 | 11 | 10.27 | 12.31 | 4.23 | 8.479 |
+|  | FullProf | – | – | – | – | – | not compared¹ |
 |  | diffraction-lib | – | – | – | – | – | not compared¹ |
 | [`pd-xray-cwl_lam7o3-p021`](../cli/pd-xray-cwl_lam7o3-p021/index.md) | edi | 1236 | 39 | 1.21 | 1.64 | 3.80 | 0.1867 |
 |  | FullProf | 1236 | 39 | 1.24 | 1.70 | 3.80 | 0.1999 |
@@ -124,11 +142,21 @@ counts are below 1, its factors carry that rounding.
 - [`pd-neut-cwl_cosio-d20_2k`](../cli/pd-neut-cwl_cosio-d20_2k/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
 - [`pd-neut-cwl_nio-d20_synthetic`](../cli/pd-neut-cwl_nio-d20_synthetic/index.md), FullProf: No FullProf run: the pattern is simulated by edi, and the fit is compared with the values it was calculated from (the case's PROVENANCE.md).
 - [`pd-neut-cwl_nio-d20_synthetic`](../cli/pd-neut-cwl_nio-d20_synthetic/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
+- [`pd-neut-cwl_ceb6-d20`](../cli/pd-neut-cwl_ceb6-d20/index.md), FullProf: FullProf's curve is not captured yet: its fit of these data with the same profile is in the case's fullprof/ folder (Rwp 3.97 %, PROVENANCE.md), without the profile file this page compares.
+- [`pd-neut-cwl_ceb6-d20`](../cli/pd-neut-cwl_ceb6-d20/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
+- [`pd-neut-cwl_ho2banio5-d1b`](../cli/pd-neut-cwl_ho2banio5-d1b/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
+- [`pd-neut-cwl_lamn-3t2`](../cli/pd-neut-cwl_lamn-3t2/index.md), diffraction-lib: The comparison uses a phase-specific Stephens strain model. The diffraction-lib comparison supports isotropic sample broadening.
 - [`pd-neut-cwl_yalo3-al2o3-spodi`](../cli/pd-neut-cwl_yalo3-al2o3-spodi/index.md), diffraction-lib: Bérar-Baldinozzi asymmetry: diffraction-lib's profile carries the TCH widths X and Y beside it, edi's a pseudo-Voigt mixing eta, so the two programs fit different models and their minima are not compared.
 - [`pd-neut-tof_cecoal-polaris`](../cli/pd-neut-tof_cecoal-polaris/index.md), diffraction-lib: Time-of-flight absorption: the fit frees the cylinder absorption ABSCOR1, and diffraction-lib has no time-of-flight absorption.
 - [`pd-neut-tof_ceo2-pearl`](../cli/pd-neut-tof_ceo2-pearl/index.md), diffraction-lib: Polynomial background: diffraction-lib reads line-segment and Chebyshev backgrounds only.
 - [`pd-neut-tof_ncaf-wish`](../cli/pd-neut-tof_ncaf-wish/index.md), diffraction-lib: Time-of-flight absorption: banks 1+10, 2+9 and 3+8 carry a cylinder absorption, and diffraction-lib has no time-of-flight absorption.
+- [`pd-neut-tof_ho2bacuo5-wish`](../cli/pd-neut-tof_ho2bacuo5-wish/index.md), FullProf: FullProf 8.50 evaluates the cylinder absorption of every pattern at the last pattern's angle, where edi uses each bank's own angle, so its calculated curves are not the same model on three of the four banks; the fit is compared on FullProf's magnetic mode amplitudes instead (the case's PROVENANCE.md).
+- [`pd-neut-tof_ho2bacuo5-wish`](../cli/pd-neut-tof_ho2bacuo5-wish/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures and no symmetry-mode amplitudes.
 - [`pd-xray-cwl_pbso4-lab`](../cli/pd-xray-cwl_pbso4-lab/index.md), diffraction-lib: Bérar-Baldinozzi asymmetry: diffraction-lib's profile carries the TCH widths X and Y beside it, edi's a pseudo-Voigt mixing eta, so the two programs fit different models and their minima are not compared.
+- [`pd-xray-cwl_ceo2-round-robin`](../cli/pd-xray-cwl_ceo2-round-robin/index.md), FullProf: The FullProf exporter refuses the sample's X-ray scattering tables.
+- [`pd-xray-cwl_ceo2-round-robin`](../cli/pd-xray-cwl_ceo2-round-robin/index.md), diffraction-lib: There is no sound diffraction-lib fit of this example yet.
+- [`pd-xray-cwl_ceo2-round-robin_sample`](../cli/pd-xray-cwl_ceo2-round-robin_sample/index.md), FullProf: The FullProf exporter refuses the sample's X-ray scattering tables.
+- [`pd-xray-cwl_ceo2-round-robin_sample`](../cli/pd-xray-cwl_ceo2-round-robin_sample/index.md), diffraction-lib: The CW profile has no separate Gaussian or Lorentzian sample-size term, both of which the broadened pattern uses.
 - [`pd-neut-xray-cwl_pbso4-d1a-lab`](../cli/pd-neut-xray-cwl_pbso4-d1a-lab/index.md), diffraction-lib: Bérar-Baldinozzi asymmetry: diffraction-lib's profile carries the TCH widths X and Y beside it, edi's a pseudo-Voigt mixing eta, so the two programs fit different models and their minima are not compared.
 - [`pd-neut-cwl_cosio-d20_scan-213f`](../cli/pd-neut-cwl_cosio-d20_scan-213f/index.md), FullProf: No FullProf run of the scan: FullProf fits the 2.3 K pattern in pd-neut-cwl_cosio-d20_2k.
 - [`pd-neut-cwl_cosio-d20_scan-213f`](../cli/pd-neut-cwl_cosio-d20_scan-213f/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
@@ -141,6 +169,7 @@ Examples where edi's R<sub>wp</sub> exceeds FullProf's by more than 5 %:
 Examples whose programs free different numbers of parameters:
 
 - `pd-neut-cwl_cosio-d20_2k`: edi 42, FullProf 40
+- `pd-neut-cwl_ho2banio5-d1b`: edi 16, FullProf 22
 
 ### Cell lengths
 
@@ -151,6 +180,11 @@ Examples whose programs free different numbers of parameters:
 | `pd-neut-cwl_cosio-d20` | cosio | 10.30873(25), 6.00379(15), 4.78665(12) | 10.30872, 6.00378, 4.78665 | 10.30844, 6.00358, 4.78671 |
 | `pd-neut-cwl_cosio-d20_2k` | cosio | 10.31470(33), 6.00590(20), 4.79064(16) | 10.31593, 6.00680, 4.79115 | – |
 | `pd-neut-cwl_nio-d20_synthetic` | nio | 8.35000 | – | – |
+| `pd-neut-cwl_ceb6-d20` | ceb6 | 4.13703 | – | – |
+| `pd-neut-cwl_ceb6-d20` | ceb6_55_360 | 16.54810, 8.27406 | – | – |
+| `pd-neut-cwl_ho2banio5-d1b` | Ho2BaNiO5 | 3.75413, 5.72995, 11.26930 | 3.75413, 5.72995, 11.26929 | – |
+| `pd-neut-cwl_ho2banio5-d1b` | Ho2BaNiO5_14_80 | 7.50825, 5.72995, 22.53860 | – | – |
+| `pd-neut-cwl_lamn-3t2` | LaMnO3 | 5.535820(85), 5.746334(95), 7.69162(12) | 5.53586, 5.74638, 7.69168 | – |
 | `pd-neut-cwl_lmo-echidna` | lmo | 2.874880(62), 14.18191(37) | 2.87516, 14.18333 | 2.875718(17), 14.18651(15) |
 | `pd-neut-cwl_y2o3-spodi` | y2o3 | 10.604451(72) | 10.60445 | 10.604524(71) |
 | `pd-neut-cwl_yalo3-al2o3-spodi` | Al2O3 | 4.75840(43), 12.9668(22) | 4.75674, 12.97262 | – |
@@ -161,9 +195,13 @@ Examples whose programs free different numbers of parameters:
 | `pd-neut-tof_lbco-si-mcstas` | lbco | 3.89027(14) | 3.89027 | 3.89044(14) |
 | `pd-neut-tof_lbco-si-mcstas` | si | 5.43249(64) | 5.43245 | 5.43271(64) |
 | `pd-neut-tof_ncaf-wish` | ncaf | 10.25026 | 10.25026 | – |
+| `pd-neut-tof_ho2bacuo5-wish` | Ho2BaCuO5 | 12.16127(27), 11.30805(25), 7.11292(16) | – | – |
+| `pd-neut-tof_ho2bacuo5-wish` | Ho2O3 | 10.57655(97) | – | – |
 | `pd-neut-tof_ferrite-austenite-beer` | austenite | 3.64680 | 3.64680 | 3.64680 |
 | `pd-neut-tof_ferrite-austenite-beer` | ferrite | 2.88600 | 2.88600 | 2.88600 |
 | `pd-xray-cwl_pbso4-lab` | pbso4 | 8.480763(89), 5.398867(58), 6.960385(75) | 8.48066, 5.39888, 6.96026 | – |
+| `pd-xray-cwl_ceo2-round-robin` | annealed | 5.41153 | – | – |
+| `pd-xray-cwl_ceo2-round-robin_sample` | broadened | 5.413558(44) | – | – |
 | `pd-xray-cwl_lam7o3-p021` | lam7o3 | 5.46218(11), 7.73302(16), 5.49022(11) | 5.46218, 7.73294, 5.49018 | 5.46225(10), 7.73308(16), 5.49026(11) |
 | `pd-neut-xray-cwl_pbso4-d1a-lab` | pbso4 | 8.479965(85), 5.398120(56), 6.959593(73) | 8.48004, 5.39848, 6.95972 | – |
 | `pd-neut-cwl_cosio-d20_scan-213f` | cosio | 10.31488(27), 6.00600(17), 4.79073(13) | – | – |

@@ -4,6 +4,7 @@ import hashlib
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
+from tests.fixtures.metadata_transition import schema_six_inputs
 from tests.fixtures.table_display import source_uncertainties
 
 
@@ -13,6 +14,8 @@ def reader_values(name, expected, source):
     from tests.fixtures.project_save.reference import six_digits  # noqa: PLC0415
 
     row = source_uncertainties.source_rows().get(name)
+    if row is not None:
+        source = schema_six_inputs.previous_profile_bytes(name, source)
     if row is None or hashlib.sha256(source).hexdigest() == row['before_sha256']:
         return expected
     before = source_uncertainties.previous_bytes(name, source)

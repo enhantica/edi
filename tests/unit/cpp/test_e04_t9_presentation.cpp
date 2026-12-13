@@ -130,12 +130,22 @@ void exercise_decimator(const std::vector<double>& x, const std::vector<double>&
 }  // namespace
 
 TEST_CASE("E04-T9 gate 1 every CLI presentation equals crysta's independently loaded categories") {
+    auto latp = edi::load_project(e04_t9::linked_latp_scan);
+    CHECK_MESSAGE((latp.sequential_fit.template_file == "latp_312.dat" &&
+                   latp.experiment().collection_id == "pd-xray-cwl_latp-bm01_scan-scan-files" &&
+                   latp.experiment().data_file_count == 73 && !latp.experiment().data),
+                  "The linked LATP scan retains its declared template and remote members without opening measurements");
+    auto wish = edi::load_project(e04_t9::linked_wish_scan);
+    CHECK_MESSAGE((wish.experiment().collection_id == "pd-neut-tof_y2cugamn4o12-wish_scan-32p-scan-files" &&
+                   wish.experiment().data_file_count == 128 && !wish.experiment().data),
+                  "The linked WISH scan retains its declared remote members without opening measurements");
     const auto paths = e04_t9::projects();
     REQUIRE_MESSAGE((!paths.empty()), " gate 1 committed CLI corpus is nonempty");
     for (const auto& path : paths) {
         INFO(path);
-        auto reference = crysta::load_project(path);
-        auto project = edi::load_project(path);
+        auto reference = crysta::load_project(e04_t9::reference_project(path));
+        e04_t9::load_scan_observations(reference, path);
+        auto project = e04_t9::load_calculation_input(path);
         project.calculate();
         REQUIRE_MESSAGE((project.experiments.size() == reference.experiments.size()),
                         " gate 1 every independently loaded bank is covered");
@@ -202,26 +212,45 @@ TEST_CASE("E04-T9 gate 1 every CLI presentation equals crysta's independently lo
                                   " I16 upper bar is the independent measured plus one su");
                 }
             }
-            std::set<std::size_t> tick_rows;
-            for (const auto& s : p.series) if (s.kind == edi::SeriesKind::BraggTicks)
-                for (std::size_t i = 0; i < s.rows.size(); ++i) if (s.rows[i] < computed.refln().size()) {
-                    CHECK_MESSAGE((identical(s.points[i].x, computed.refln().position[s.rows[i]])),
-                                  " gate 1 ticks carry crysta reflection positions");
-                    tick_rows.insert(s.rows[i]);
+            const auto& reflections = computed.refln();
+            std::set<std::pair<std::size_t, bool>> tick_rows;
+            for (const auto& tick : p.series) {
+                if (tick.kind != edi::SeriesKind::BraggTicks) continue;
+                for (std::size_t i = 0; i < tick.rows.size(); ++i) {
+                    const auto row = tick.rows[i];
+                    if (row >= reflections.size()) continue;
+                    CHECK_MESSAGE(identical(tick.points[i].x, reflections.position[row]),
+                                  "Bragg tick positions match the independent Crysta reflections");
+                    tick_rows.emplace(row, tick.id.ends_with("/magnetic"));
                 }
-            std::set<std::size_t> visible_ticks;
+            }
+
+            std::set<std::pair<std::size_t, bool>> visible_ticks;
             const auto exclusions = crysta::excluded_region_ranges(experiment.excluded_regions);
-            for (std::size_t r=0;r<computed.refln().size();++r) {
-                const double position = computed.refln().position[r];
+            const bool has_contributions = reflections.f_squared_calc.size() == reflections.size() &&
+                                           reflections.f_m_perp_squared_calc.size() == reflections.size();
+            for (std::size_t row = 0; row < reflections.size(); ++row) {
+                const double position = reflections.position[row];
                 const bool excluded = std::any_of(exclusions.begin(), exclusions.end(), [=](const auto& bounds) {
                     return position >= std::min(bounds.first, bounds.second) &&
                            position <= std::max(bounds.first, bounds.second);
                 });
-                if (position>=data.grid[0] && position<=data.grid[data.grid.size()-1] && !excluded)
-                    visible_ticks.insert(r);
+                if (!(position >= data.grid[0] && position <= data.grid[data.grid.size() - 1]) || excluded) continue;
+                if (!has_contributions) {
+                    visible_ticks.emplace(row, false);
+                    continue;
+                }
+                const double nuclear = reflections.f_squared_calc[row];
+                const double magnetic = reflections.f_m_perp_squared_calc[row];
+                if ((!std::isfinite(nuclear) && !std::isfinite(magnetic)) || nuclear > 0.0) {
+                    visible_ticks.emplace(row, false);
+                }
+                if (magnetic > 0.0) {
+                    visible_ticks.emplace(row, true);
+                }
             }
-            CHECK_MESSAGE((tick_rows == visible_ticks),
-                          " gate 1 full-resolution Bragg ticks cover exactly the viewport reflections outside excluded regions (ADR-0044)");
+            CHECK_MESSAGE(tick_rows == visible_ticks,
+                          "Full-resolution Bragg ticks cover each visible positive contribution and each unsplit extraction row");
         }
     }
 }
@@ -231,9 +260,11 @@ TEST_CASE("E04-T9 gate 2 independent pixel extrema over corpus and stress measur
     paths.push_back("D3");
     for (const auto& path : paths) {
         INFO(path);
-        auto project = path == "D3" ? e04_t9_fixture::stress() : edi::load_project(path);
+        auto project = path == "D3" ? e04_t9_fixture::stress() : e04_t9::load_calculation_input(path);
         project.calculate();
-        const auto reference = crysta::load_project(path == "D3" ? e04_t9_fixture::echidna : path);
+        const auto reference_path = path == "D3" ? e04_t9_fixture::echidna : path;
+        auto reference = crysta::load_project(e04_t9::reference_project(reference_path));
+        e04_t9::load_scan_observations(reference, reference_path);
         REQUIRE_MESSAGE((project.experiments.size() == reference.experiments.size()),
                         " gate 2 independently loaded experiment modes cover every bank");
         for (std::size_t b = 0; b < project.experiments.size(); ++b) {

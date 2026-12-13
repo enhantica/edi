@@ -56,12 +56,23 @@ def test_cli_delivery_requires_the_executed_identity_and_unchanged_zip(tmp_path)
 
 
 def test_preview_notes_use_canonical_interfaces_and_recover_early_cli_drafts():
-    notes = json.loads((ROOT / 'data/installer-preview-notes.json').read_text(encoding='utf-8'))
+    committed_notes = json.loads(
+        (ROOT / 'data/installer-preview-notes.json').read_text(encoding='utf-8')
+    )
+    assert all(
+        PLAN.note_interfaces(entry) for entries in committed_notes.values() for entry in entries
+    ), 'Every committed preview note declares canonical interfaces.'
+
+    cli = {'title': 'Run projects from the standalone CLI.', 'interfaces': ['cli-standalone']}
+    notes = {
+        'Added': [cli],
+        'Fixed': [{'title': 'Show the installer icon.', 'interfaces': ['desktop']}],
+        'Changed': [],
+    }
     assert all(PLAN.note_interfaces(entry) for entries in notes.values() for entry in entries), (
         'Preview notes use canonical interfaces and recover early CLI drafts.'
     )
     expected = PREVIEW._preview_notes({'notes': notes})
-    cli = next(entry for entry in notes['Added'] if entry['interfaces'] == ['cli-standalone'])
     cli['interfaces'] = ['cli']
     assert PREVIEW._preview_notes({'notes': notes}) == expected, (
         'Preview notes use canonical interfaces and recover early CLI drafts.'

@@ -120,18 +120,24 @@ TestCase {
     }
     function test_separate_adp_table_and_isotropic_controls() {
         const atoms = reveal("structure", "basic", "atom_site", "atomSites.list");
-        compare(JSON.stringify(headers(atoms)), JSON.stringify(["", "id", "type", "x", "y", "z", "WP", "occ", ""]), "owner 2026-10-08: Atom sites has an unlabelled index, WP, and no ADP columns");
+        compare(JSON.stringify(headers(atoms)), JSON.stringify(["", "ID", "Type", "x", "y", "z", "WP", "Occ", ""]), "Atom sites has title-cased headers, an unlabelled index, WP, and no ADP columns");
         const picker = control("atomSite.typeSymbol.0");
         const icon = control("atomSite.icon.0");
         verify(picker !== null && icon !== null && icon.parent === picker.contentItem, "owner 2026-10-06: atom icon sits inside the type picker without a separate column");
-        verify(atoms.resolvedColumnWidths[2] < atoms.resolvedColumnWidths[3], "owner 2026-10-06: atom type column is compact beside coordinates");
+        verify(picker.indicator !== null && picker.indicator.visible, "The atom type picker retains its arrow alongside the selected type");
+        const arrowGap = picker.indicator.mapToItem(picker, 0, 0).x - icon.mapToItem(picker, icon.implicitWidth, 0).x;
+        verify(arrowGap >= 0 && arrowGap <= Style.Sizes.fontPixelSize, "The picker fits its icon and type without overlap or excess space before the arrow");
+        const atomLabel = control("atomSite.label.0");
+        verify(atomLabel !== null && atomLabel.enabled && !atomLabel.readOnly, "The site ID is editable in Atom sites");
         const table = reveal("structure", "basic", "atom_site_aniso", "atomSiteAdps.list");
-        compare(JSON.stringify(headers(table)), JSON.stringify(["", "id", "ADP type", "iso/eq", "11", "22", "33", "12", "13", "23"]), "owner 2026-10-12: Atomic displacement retains its columns with iso/eq and component-index headers");
+        compare(JSON.stringify(headers(table)), JSON.stringify(["", "ID", "Type", "Iso/eq", "11", "22", "33", "12", "13", "23"]), "Atomic displacement has a Type column, Iso/eq, and six component-index headers");
         const sites = Probe.rows(Session.project.currentStructure.atomSites);
         const adps = Probe.rows(Session.project.currentStructure.atomSiteAdps);
         compare(JSON.stringify(adps.map(row => row.label)), JSON.stringify(sites.map(row => row.label)), "owner 2026-10-06: ADP labels copy Atom sites in exactly the same order");
-        verify(control("atomSiteAdp.label.0").enabled, "owner 2026-10-09: ADP id is editable through the atom-site rename");
-        verify(control("atomSiteAdp.iso.0").enabled, "owner 2026-10-06: Biso scalar is editable");
+        const adpLabel = control("atomSiteAdp.label.0");
+        verify(adpLabel !== null && adpLabel.readOnly, "Atomic displacement displays the matching ID as read-only");
+        const iso = control("atomSiteAdp.iso.0");
+        verify(iso !== null && iso.enabled && !iso.readOnly, "owner 2026-10-06: Biso scalar is editable");
         for (const component of ["11", "22", "33", "12", "13", "23"]) {
             const field = control("atomSiteAdp.ani" + component + ".0");
             verify(field !== null && !field.enabled && field.text === "", "owner 2026-10-06: isotropic sites leave all tensor fields empty and disabled");
@@ -199,11 +205,14 @@ TestCase {
             const field = control("parameters.nameFilter");
             verify(field !== null, "Analysis: the displayed table exposes its real name filter");
             filterText(field, labels[siteIndex]);
+            compare(field.text.toLowerCase(), labels[siteIndex].toLowerCase(), "Analysis: the name editor receives the site's ID");
+            tryCompare(table.sourceModel, "nameFilter", field.text, 2000, "Analysis: the debounced name filter applies the typed site ID");
             const filtered = Probe.rows(table.model).filter(row => row.category === "atom_site" || row.category === "atom_site_aniso");
             compare(JSON.stringify(filtered.map(row => row.path)), JSON.stringify(ownRows.map(row => row.path)), "Analysis: filtering a site retains the same ordered scalar and tensor parameter identities");
             field.forceActiveFocus();
             keyClick(Qt.Key_A, Qt.ControlModifier);
             keyClick(Qt.Key_Backspace);
+            tryCompare(table.sourceModel, "nameFilter", "", 2000, "Analysis: clearing the name editor resets the applied filter before changing sites");
         }
     }
     function test_atom_filter_recovers_from_red_and_commits_element() {
@@ -350,12 +359,18 @@ TestCase {
     function test_minimizer_is_two_rows_of_two() {
         const type = reveal("analysis", "extras", "minimizer", "minimizer.type");
         const descent = control("minimizer.descent");
+        const stopRule = control("minimizer.stopRule");
+        const chiSquare = control("minimizer.chiSquareTolerance");
+        const shift = control("minimizer.shiftTolerance");
         const iterations = control("minimizer.maxIterations");
-        const tolerance = control("minimizer.chiSquareTolerance");
-        const positions = [type, descent, iterations, tolerance].map(item => item.mapToItem(appWindow.contentItem, 0, 0));
-        compare(positions[0].y, positions[1].y, "owner 2026-10-06: minimizer and descent share the first row");
-        compare(positions[2].y, positions[3].y, "owner 2026-10-06: iteration bound and tolerance share the second row");
-        verify(positions[2].y > positions[0].y && positions[1].x > positions[0].x, "owner 2026-10-06: minimizer uses two rows and two columns");
+        const fields = [type, descent, stopRule, chiSquare, shift, iterations];
+        verify(fields.every(item => item !== null), "The full-size minimizer shows both default stop tolerances and the iteration limit");
+        const [enginePos, descentPos, rulePos, chiPos, shiftPos, iterationsPos] = fields.map(item => item.mapToItem(appWindow.contentItem, 0, 0));
+        compare(enginePos.y, descentPos.y, "The minimizer and descent share the first row");
+        compare(rulePos.y, chiPos.y, "The stop rule and chi-square tolerance share the second row");
+        compare(shiftPos.y, iterationsPos.y, "The shift tolerance and iteration bound share the third row");
+        verify(enginePos.y < rulePos.y && rulePos.y < shiftPos.y && enginePos.x < descentPos.x, "The three row pairs are ordered top to bottom and left to right");
+        verify(rulePos.x === enginePos.x && shiftPos.x === enginePos.x && chiPos.x === descentPos.x && iterationsPos.x === descentPos.x, "All minimizer rows align to the same two columns");
         verify(descent.width >= type.width && descent.width >= iterations.width, "owner 2026-10-06: descent names have a full half-row");
     }
 }

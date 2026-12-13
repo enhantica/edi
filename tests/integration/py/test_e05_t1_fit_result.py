@@ -15,14 +15,16 @@ import shutil
 import sys
 from operator import itemgetter
 from pathlib import Path
-from types import SimpleNamespace
 
 import edi
 import pytest
 import yaml
 
-from tests.fixtures.e05_t1 import declarations, generate_joint_scan
+from tests.fixtures import experiment_blocks
+from tests.fixtures.e05_t1 import declarations, generate_joint_scan, wish_save
+from tests.fixtures.example_catalogue.current_selection import NEW_PROJECTS, WISH_MODE_FIT
 from tests.fixtures.metadata_transition.source_bytes import read_previous
+from tests.fixtures.online_links.hdf5 import archive_members, committed_project_source
 from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import (
     declared_rule,
@@ -34,6 +36,10 @@ from tests.fixtures.project_save.rounded_input import materialize as rounded_inp
 
 ROOT = Path(__file__).resolve().parents[3]
 CASES = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())['cases']
+WISH_LEGACY_CASES = [case for case in CASES if case['id'] == WISH_MODE_FIT]
+OTHER_LEGACY_CASES = [case for case in CASES if case['id'] not in {WISH_MODE_FIT, *NEW_PROJECTS}]
+# This ADR-0130 transport case uses the ordinary model's persisted fit witness.
+ARCHIVE_FIT_WITNESSES = {'pd-neut-cwl_lbco-hrpt_h5': 'pd-neut-cwl_lbco-hrpt'}
 # Independent diffraction-lib selection, including fixed parameters and active profiles.
 MODEL_COUNTS = {
     row['id']: row['n_parameters']
@@ -53,11 +59,14 @@ def scalars(text, prefix='_fit_result.'):
 
 def declared_background(case):
     # The authored project declaration owns identity, independently of its producer.
+    project = ROOT / case['path']
     models = set()
-    for experiment in sorted((ROOT / case['path'] / 'experiments').glob('*.edi')):
+    for experiment in experiment_blocks.source_files(project):
+        if experiment.parent != project / 'experiments' or experiment.suffix != '.edi':
+            continue
         tags = [
             shlex.split(line)[1]
-            for line in experiment.read_text().splitlines()
+            for line in experiment_blocks.read_source(experiment).decode().splitlines()
             if line.startswith('_background.type ')
         ]
         models.add(tags[0] if tags else 'line-segment')
@@ -85,42 +94,47 @@ def projection(case):
         'covariance_available': 'true',
         'exit_reason': record['status'],
         'prof_wr_factor': record['rwp'],
-        'profile_function': 'cwl-tch-pseudo-voigt-fcj',
+        'profile_function': 'cwl_tch_pseudo_voigt_fcj',
         'background_function': declared_background(case),
     }
 
 
 def test_cli_fixture_inventory():
-    registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
+    cli = ROOT / 'docs/user/cli'
+    registry = yaml.safe_load((cli / 'projects.yml').read_text())['projects']
     synthetic = 'pd-neut-cwl_nio-d20_synthetic'
     [synthetic_row] = [row for row in registry if row['id'] == synthetic]
     assert synthetic_row['title'] == 'NiO on D20, simulated pattern', (
         'The Type IV witness uses a simulated pattern with counting noise'
     )
+    sources = {row['id']: committed_project_source(cli / row['id']) for row in registry}
+    archives = {name for name, source in sources.items() if source.is_file()}
+    assert archives == set(ARCHIVE_FIT_WITNESSES), (
+        ' gate 1 every registered NeXus project must name its persisted fit witness'
+    )
     # Inventory admission follows declared inputs, independently of the loader under test.
     expected = {
-        row['id']
-        for row in registry
-        if row['id'] != synthetic
+        name
+        for name, source in sources.items()
+        if name != synthetic
+        and name not in archives
         and scalars(
-            (ROOT / 'docs/user/cli' / row['id'] / 'project/analysis/analysis.edi').read_text(),
+            (source / 'analysis/analysis.edi').read_text(),
             '_fitting_mode.',
         ).get('_fitting_mode.type', 'single')
         in {'single', 'joint'}
-        and scalars(
-            read_previous(ROOT / 'docs/user/cli' / row['id'] / 'project/project.edi').decode(),
-            '_metadata.',
-        ).get('_metadata.purpose')
+        and scalars(read_previous(source / 'project.edi').decode(), '_metadata.').get(
+            '_metadata.purpose'
+        )
         != 'simulation'
-        and declarations.has_measured_data(ROOT / 'docs/user/cli' / row['id'] / 'project')
+        and declarations.has_measured_data(source)
     }
     # A Joint scan reports one CSV result per input pattern, unlike the ordinary
     # fits below which exercise the project's single persisted fit category.
     scans = {
         name
         for name in expected
-        if '_sequential_fit.data_dir '
-        in (ROOT / 'docs/user/cli' / name / 'project/analysis/analysis.edi').read_text()
+        if '_sequential_fit.data_dir ' in (sources[name] / 'analysis/analysis.edi').read_text()
     }
     witness = json.loads(generate_joint_scan.OUTPUT.read_text())
     assert scans == {witness['id']}, (
@@ -133,6 +147,17 @@ def test_cli_fixture_inventory():
         'The registered CoSiO scan must retain all 213 independent pattern identities'
     )
     expected -= scans
+    for archive, witness in ARCHIVE_FIT_WITNESSES.items():
+        assert witness in expected, ' gate 1 each archive must name an admitted fitted folder'
+        folder = sources[witness]
+        assert archive_members(sources[archive]) == sorted(
+            path.relative_to(folder).as_posix() for path in folder.rglob('*') if path.is_file()
+        ), ' gate 1 the NeXus project must carry the complete fitted folder inventory'
+        archived_fit = json.loads((cli / archive / 'expected.json').read_text())['quantities']
+        folder_fit = json.loads((cli / witness / 'expected.json').read_text())['quantities']
+        assert archived_fit == folder_fit, (
+            ' gate 1 the NeXus case must retain the fitted folder references and regression pins'
+        )
     assert len(CASES) == len(expected) and {row['id'] for row in CASES} == expected, (
         ' gate 1 every registered measured single and joint project has exactly one CLI fixture; '
         f'missing={sorted(expected - {row["id"] for row in CASES})}'
@@ -168,15 +193,27 @@ def test_cli_fixture_inventory():
 
 
 def codec_copy(case, target):
-    shutil.copytree(ROOT / case['path'], target)
+    source = ROOT / case['path']
+    packed = experiment_blocks.packed_experiment(source)
+    shutil.copytree(source, target)
+
     # Retain a small real measured table and the complete model. Carried-result
     # sources recalculate it on Save; codec-only metadata retains its historical provenance.
-    for experiment in (target / 'experiments').glob('*.edi'):
-        lines = experiment.read_text().splitlines()
+    def short_pattern(data):
+        lines = data.decode().splitlines()
         first = next(i for i, line in enumerate(lines) if line.startswith(('_data.', '_refln.')))
         while first < len(lines) and (not lines[first].strip() or lines[first].startswith('_')):
             first += 1
-        experiment.write_text('\n'.join(lines[: first + 3]) + '\n')
+        return '\n'.join(lines[: first + 3]) + '\n'
+
+    for experiment in (target / 'experiments').glob('*.edi'):
+        data = experiment.read_bytes()
+        blocks = (
+            experiment_blocks.unpack(data).values()
+            if packed is not None and experiment.name == packed.name
+            else (data,)
+        )
+        experiment.write_text('\n'.join(short_pattern(block) for block in blocks))
     return target
 
 
@@ -216,7 +253,14 @@ def carried_codec_reference(source, control_path, case, reference):
 @pytest.mark.parametrize('case', CASES, ids=itemgetter('id'))
 def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     source = tmp_path / 'source'
-    codec_copy(case, source)
+    # A small model keeps the scalar record roundtrip independent of the mode solve.
+    codec_inputs = {
+        WISH_MODE_FIT: 'pd-neut-tof_ncaf-wish-3bank_start-5',
+        **dict.fromkeys(NEW_PROJECTS, 'pd-neut-cwl_cosio-d20_start-1'),
+    }
+    codec_id = codec_inputs.get(case['id'], case['id'])
+    codec_case = next(row for row in CASES if row['id'] == codec_id)
+    codec_copy(codec_case, source)
     analysis = source / 'analysis/analysis.edi'
     reference = projection(case)
     analysis.write_text(
@@ -275,20 +319,28 @@ def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     )
 
 
-@pytest.mark.parametrize('case', CASES, ids=itemgetter('id'))
+@pytest.mark.parametrize('case', OTHER_LEGACY_CASES, ids=itemgetter('id'))
 def test_legacy_project_without_fit_result_keeps_model_state(case, tmp_path):
-    project = edi.Project.load(codec_copy(case, tmp_path / 'source'))
-    before = [(p.value, p.uncertainty, p.free) for p in project.parameters]
-    expected = saved_parameters(project, declared_rule(tmp_path / 'source'))
+    check_legacy_save(case, tmp_path)
+
+
+def check_legacy_save(case, tmp_path):
+    source = codec_copy(case, tmp_path / 'source')
+    project = edi.Project.load(source)
+    expected = saved_parameters(project, declared_rule(source))
     target = tmp_path / 'saved'
     project.save_as(target)
     assert not scalars((target / 'analysis/analysis.edi').read_text()), (
         ' gate 8 saving a legacy project invents no fit result'
     )
     after = edi.Project.load(target)
-    actual = [(p.value, p.uncertainty, p.free) for p in after.parameters]
-    assert len(actual) == len(before), ' gate 8 legacy persistence retains every model parameter'
-    require_saved_parameters(after.parameters, expected, model=after, phase='loaded')
+    after_parameters = after.parameters
+    assert len(after_parameters) == len(expected[0]['loaded']), (
+        ' gate 8 legacy persistence retains every model parameter'
+    )
+    if case['id'] == WISH_MODE_FIT:
+        wish_save.project_mode_parameters(expected, after, source, target, after_parameters)
+    require_saved_parameters(after_parameters, expected, model=after, phase='loaded')
     require_saved_parameters(project.parameters, expected, model=project, phase='completed')
 
 
@@ -344,30 +396,7 @@ def test_result_descent_provenance_survives_current_setting_change(status, tmp_p
 def test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses(escape, monkeypatch):
     module = sys.modules[__name__]
     project_id = 'pd-neut-cwl_yap-spodi_3k'
-    original_project = edi.Project
-    observed_modes = {}
-
-    def observed_load(path):
-        project = original_project.load(path)
-        observed_modes[path] = str(project.fitting_mode)
-        return project
-
-    # The positive caller loads every real registered input once. The negative
-    # caller reuses those observed modes while changing only its fixture witness;
-    # this avoids repeating unrelated scientific parsing for each escape.
-    monkeypatch.setattr(
-        module, 'edi', SimpleNamespace(Project=SimpleNamespace(load=observed_load))
-    )
     test_cli_fixture_inventory()
-    monkeypatch.setattr(
-        module,
-        'edi',
-        SimpleNamespace(
-            Project=SimpleNamespace(
-                load=lambda path: SimpleNamespace(fitting_mode=observed_modes[path])
-            )
-        ),
-    )
     if escape == 'cli-omission':
         monkeypatch.setattr(module, 'CASES', [row for row in CASES if row['id'] != project_id])
     elif escape == 'cli-duplicate':
@@ -509,17 +538,17 @@ def test_materialized_stop_keeps_actual_cwl_profile_and_refuses_its_removal(tmp_
     assert scalars(text, '_experiment_type.')['_experiment_type.beam_mode'] == (
         'constant wavelength'
     ), 'The independently declared original CWL beam is retained rather than retagged'
-    assert scalars(text, '_peak.')['_peak.type'] == 'cwl-tch-pseudo-voigt', (
+    assert scalars(text, '_peak_profile.')['_peak_profile.function'] == 'cwl_tch_pseudo_voigt', (
         'The actual saved profile must survive the synthetic background/data replacement'
     )
     assert edi.Project.load(str(target)) is not None, (
         'The complete real saved profile/calibration source loads before its typed adversary'
     )
     lines = text.splitlines()
-    profile = [line for line in lines if line.split()[:1] == ['_peak.type']]
+    profile = [line for line in lines if line.split()[:1] == ['_peak_profile.function']]
     assert len(profile) == 1, 'The normal writer supplies one actual profile declaration'
     experiment.write_text('\n'.join(line for line in lines if line not in profile) + '\n')
     with pytest.raises(
-        edi.DomainValidationError, match=r'_experiment_type\.beam_mode.*_peak\.type'
+        edi.DomainValidationError, match=r'_experiment_type\.beam_mode.*_peak_profile\.function'
     ):
         edi.Project.load(str(target))

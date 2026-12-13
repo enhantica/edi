@@ -19,6 +19,7 @@ from tests.conftest import (
     _build_native_observer,  # noqa: PLC2701 - shared native input observer
     corpus_case_dir,
 )
+from tests.fixtures.project_output import command_publication
 from tests.fixtures.scan_app.harness import (
     FULL,
     SMALL,
@@ -48,7 +49,7 @@ SCAN_FREE_PARAMETER_NAMES = {
     ),
     *(f'cosio.atom_site.O3.{field}' for field in ('fract_x', 'fract_y', 'fract_z', 'adp_iso')),
     *(
-        f'd20.peak.{field}'
+        f'd20.instrument_profile.{field}'
         for field in ('broad_gauss_u', 'broad_gauss_v', 'broad_gauss_w', 'broad_lorentz_y')
     ),
     'd20.instrument.calib_twotheta_offset',
@@ -77,6 +78,59 @@ def scan_app_harness(tmp_path_factory):
     root = tmp_path_factory.mktemp('scan-app-execution')
     library, preload = _build_native_observer(root)
     return Harness(root, library, preload)
+
+
+command_fault = command_publication.command_fault
+
+
+@pytest.mark.parametrize('operation', ['reset', 'undo-reset', 'restore-run'])
+def test_scan_result_publication_holds_the_project_lock(
+    tmp_path, scan_app_harness, command_fault, monkeypatch, operation
+):
+    project = copy_project(SMALL, tmp_path / 'project')
+    analysis = project / 'analysis'
+    results = analysis / 'results.csv'
+    record = analysis / 'scan-run.json'
+    rows = 'file_path,rwp\n./experiments/d20_scan/observation.dat,1.25\n'
+    earlier_run = json.dumps({
+        'template': 'earlier',
+        'last': 'scan',
+        'seconds': 2,
+        'outcome': 'success',
+    })
+    results.write_text(rows)
+    record.write_text(
+        json.dumps({'template': 'later', 'last': 'scan', 'seconds': 7, 'outcome': 'success'})
+    )
+    if operation == 'restore-run':
+        kept = analysis / '.edi-set-aside/earlier-run'
+        kept.mkdir(parents=True)
+        (kept / record.name).write_text(earlier_run)
+    receipt = tmp_path / 'receipt'
+    direction = 'FROM' if operation == 'reset' else 'TO'
+    for key, value in command_fault.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv('EDI_COMMAND_PUBLICATION_RECEIPT', str(receipt))
+    monkeypatch.setenv(
+        'EDI_COMMAND_PUBLICATION_OBSERVE_LOCK_FILE',
+        str(command_publication.project_lock_file(project)),
+    )
+    monkeypatch.setenv(
+        f'EDI_COMMAND_PUBLICATION_OBSERVE_LOCK_{direction}',
+        str(record if operation == 'restore-run' else results),
+    )
+    result = scan_app_harness.invoke('scan-result-publication', project, operation, deadline=15)
+    assert result['reached'] and not result['error'], (
+        'The app result route must complete its real move across the project boundary'
+    )
+    assert result['results'] == ('' if operation == 'reset' else rows), (
+        'Reset must remove the public results, and Undo must restore the whole saved result set'
+    )
+    if operation == 'restore-run':
+        assert result['run'] == earlier_run, 'The app must restore the earlier complete run record'
+    assert receipt.is_file() and receipt.read_text() == 'result move holds the project lock\n', (
+        'The actual scan result move must hold the same lock as folder Save and calc'
+    )
 
 
 @pytest.fixture(scope='module')
@@ -851,16 +905,7 @@ def authored_batch_scan(target, *, mode, count):
     fixture = Path(cases.__file__).parent / 'cubic'
     shutil.copytree(fixture, target)
     experiment = target / 'experiments/0_zeta.edi'
-    fixed = (
-        experiment
-        .read_text()
-        .replace('_peak.broad_gauss_u 0.1()', '_peak.broad_gauss_u 0.12')
-        .replace('_peak.broad_gauss_v -0.02()', '_peak.broad_gauss_v -0.03')
-        .replace('_peak.broad_gauss_w 0.17()', '_peak.broad_gauss_w 0.15')
-    )
-    if mode == 'joint':
-        fixed = fixed.replace('_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.26()')
-    experiment.write_text(fixed)
+    cases.set_cubic_widths(experiment, '0.26()' if mode == 'joint' else '0.15')
     model = target / 'structures/phase.edi'
     model.write_text(model.read_text().replace('()', ''))
     analysis = target / 'analysis/analysis.edi'
@@ -870,7 +915,7 @@ def authored_batch_scan(target, *, mode, count):
         '_sequential_fit.data_dir scan\n_sequential_fit.file_pattern p?.xy\n'
     )
     if mode == 'joint':
-        cases.append_shared(target, ['zeta.peak.broad_gauss_w'])
+        cases.append_shared(target, ['zeta.instrument_profile.broad_gauss_w'])
     x, y, sigma = np.loadtxt(fixture / 'scan/p0.xy').T
     for path in (target / 'scan').glob('*.xy'):
         path.unlink()
@@ -947,18 +992,19 @@ def test_joint_fit_projects_the_actual_iterate_slice_for_the_selected_bank(
     from tests.fixtures.parametric_series import cases as sharing  # noqa: PLC0415
 
     root = cases.generated_series(tmp_path / 'joint-banks', edi, mode='joint')
-    sharing.append_shared(root, ['zeta.peak.broad_gauss_w'])
+    sharing.append_shared(root, ['zeta.instrument_profile.broad_gauss_w'])
     experiment = root / 'experiments/0_zeta.edi'
     experiment.write_text(
-        experiment.read_text().replace('_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.17()')
+        sharing.replace_line(
+            experiment.read_text(), '_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.17()'
+        )
     )
     if axis == 'd-constant':
         # Hold the later bank's positive phase scale so its accepted curve still varies.
         later = root / 'experiments/1_alpha.edi'
         scale = f'phase {cases.SCALES[0][1]}'
         text = later.read_text()
-        assert scale + '()' in text, 'The later bank declares a positive free scale'
-        later.write_text(text.replace(scale + '()', scale))
+        later.write_text(sharing.replace_line(text, scale + '()', scale))
         for path in (root / 'scan').glob('*_b1.xy'):
             triples = (row.split() for row in path.read_text().splitlines())
             path.write_text(''.join(f'{x} 30.75 {sigma}\n' for x, _, sigma in triples))

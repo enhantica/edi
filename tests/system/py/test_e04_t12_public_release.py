@@ -599,6 +599,24 @@ def private_credential_step(step):
     )
 
 
+def focused_replay_ownership(filename, name, job, target):
+    permissions = {'actions': 'read', 'contents': 'read'}
+    inputs = {'head', 'nodes', 'native', 'dev_run', 'no_conftest', 'cold'}
+    call = target['on']['workflow_call']
+    guards = str(job.get('if', '')).strip().removeprefix('${{').removesuffix('}}').strip()
+    return (
+        (filename, name) == ('dev-nightly.yml', 'focused-replay')
+        and guards == "github.event_name == 'workflow_dispatch'"
+        and job.get('permissions') == target.get('permissions') == permissions
+        and job.get('with') == {key: '${{ inputs.' + key + ' }}' for key in inputs}
+        and 'secrets' not in job
+        and isinstance(call, dict)
+        and set(call) == {'inputs'}
+        and isinstance(call['inputs'], dict)
+        and set(call['inputs']) == inputs
+    )
+
+
 def public_token_findings(documents):
     from tests.fixtures.e09_t75_workflow import ci_route, resolve_runner_matrix  # noqa: PLC0415
 
@@ -613,6 +631,7 @@ def public_token_findings(documents):
             'release-publish.yml',
         },
         'crysta.yml': {'ci.yml', 'crysta-diagnostic.yml'},
+        'focused-replay.yml': {'dev-nightly.yml'},
     }
     publisher_environments = {
         ('pages.yml', 'publish-docs'): 'public-site',
@@ -632,6 +651,10 @@ def public_token_findings(documents):
                     and filename in allowed.get(producer, set())
                     and isinstance(called, dict)
                     and 'workflow_call' in called
+                    and (
+                        producer != 'focused-replay.yml'
+                        or focused_replay_ownership(filename, name, job, target)
+                    )
                 ):
                     findings.append(filename + ':' + name + ':unreviewed reusable workflow')
                 continue

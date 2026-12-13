@@ -13,10 +13,14 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import crysta_reference_prefix
 from tests.fixtures.plain_data.build_probe import build_host
 from tests.integration.py.test_plain_data_picker import require_picker
-from tests.integration.py.test_scan_app_contract import require_availability, source
+from tests.integration.py.test_scan_app_contract import (
+    item,
+    property_value,
+    require_availability,
+    source,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/plain_data'
@@ -25,6 +29,9 @@ CASES = json.loads((FIXTURE / 'cases.json').read_text())
 
 @pytest.fixture(scope='module')
 def native_probe(tmp_path_factory):
+    # Source wiring can run with only the built app.
+    from tests.conftest import crysta_reference_prefix  # noqa: PLC0415
+
     header = (ROOT / 'app/src/project_view_model.hpp').read_text()
     assert 'createStructure(' in header and 'loadData(' in header, (
         'Create structure / Load data: the product view model must expose the actions '
@@ -747,10 +754,13 @@ def test_desktop_browser_picker_and_editability_bindings_share_load_path():
         'experiment.calculationOnly' in range_qml and 'experiment.calculationOnly' in type_qml
     ), 'Load data editability: measured data disables both range and type selectors'
     structure_qml = source('qml/Pages/Structure/StructuresGroup.qml')
-    assert 'Create structure' in structure_qml and '.createStructure()' in structure_qml, (
-        'Create structure button: replace the disabled manual-definition '
-        'action in the shipped page'
-    )
+    create = item(structure_qml, 'structures.create')
+    dialog = source('qml/Pages/Structure/StructureTypeDialog.qml')
+    assert (
+        'Create structure' in property_value(create, 'text')
+        and property_value(create, 'onClicked') == 'typeDialog.openCreate()'
+        and '.createStructure()' in property_value(dialog, 'onAccepted')
+    ), 'The Structure Create button opens its dialog and confirmation creates the structure'
     cmake = (ROOT / 'app/CMakeLists.txt').read_text()
     assert 'src/web_files.cpp' in cmake, (
         'Load data browser build: the common app target compiles its picker implementation'

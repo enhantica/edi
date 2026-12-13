@@ -9,8 +9,10 @@ import pytest
 from tests.fixtures.cwl_family import profiles
 from tests.fixtures.cwl_family.historical import current_tokens, original_tokens
 
+CW_PROFILES = (*profiles.TOKENS, 'cwl-pseudo-voigt-fcj')
 
-@pytest.mark.parametrize('token', profiles.TOKENS)
+
+@pytest.mark.parametrize('token', CW_PROFILES)
 def test_each_declared_profile_calculates_and_roundtrips(tmp_path, token):
     project = engine.Project.load(profiles.write_project(tmp_path / 'input', token))
     project.analysis.calculate()
@@ -19,9 +21,10 @@ def test_each_declared_profile_calculates_and_roundtrips(tmp_path, token):
     assert np.any(before > 0), 'Every declared CW profile must calculate a finite nonzero pattern'
     project.save_as(tmp_path / 'saved')
     text = (tmp_path / 'saved/experiments/bank.edi').read_text()
-    assert re.search(r'_peak.type\s+["\']?' + re.escape(token) + r'["\']?\s', text), (
-        'Saving must retain the exact selected CW token'
-    )
+    assert re.search(
+        r'_peak_profile.function\s+["\']?' + re.escape(profiles.selector(token)) + r'["\']?\s',
+        text,
+    ), 'Saving must retain the exact selected CW token'
     reopened = engine.Project.load(tmp_path / 'saved')
     reopened.analysis.calculate()
     np.testing.assert_array_equal(
@@ -31,12 +34,12 @@ def test_each_declared_profile_calculates_and_roundtrips(tmp_path, token):
     )
 
 
-def test_supported_cw_inventory_contains_exactly_the_six_profiles(tmp_path, capsys):
-    project = engine.Project.load(profiles.write_project(tmp_path, 'cwl-pseudo-voigt'))
-    project.experiments[0].peak.show_supported()
-    tokens = set(re.findall(r'cwl-[a-z-]+', capsys.readouterr().out))
-    assert tokens == set(profiles.TOKENS), (
-        'The selectable CW inventory must be exactly the declared six profiles'
+def test_supported_cw_inventory_matches_the_declared_profiles(tmp_path, capsys):
+    project = engine.Project.load(profiles.write_project(tmp_path, 'cwl_pseudo_voigt'))
+    project.experiments[0].peak_profile.show_supported()
+    tokens = set(re.findall(r'cwl_[a-z_]+', capsys.readouterr().out))
+    assert tokens == {profiles.selector(token) for token in CW_PROFILES}, (
+        'The CW inventory exactly covers the declared profiles, including both FCJ functions'
     )
 
 
@@ -55,12 +58,14 @@ def test_npr_family_refuses_tch_lorentz_widths(tmp_path, token):
     engine.Project.load(profiles.write_project(tmp_path / 'valid', token))
     with pytest.raises((ValueError, RuntimeError)) as failure:
         engine.Project.load(
-            profiles.write_project(tmp_path / 'foreign', token, extra='_peak.broad_lorentz_y .031')
+            profiles.write_project(
+                tmp_path / 'foreign', token, extra='_instrument_profile.broad_lorentz_y .031'
+            )
         )
     assert 'broad_lorentz_y' in str(failure.value), (
         'A foreign-width refusal must name the parameter'
     )
-    assert token in str(failure.value), (
+    assert profiles.selector(token) in str(failure.value), (
         'A foreign TCH width must be refused by name and declared profile type'
     )
 
@@ -72,7 +77,7 @@ def test_npr_shapes_match_absolute_normalized_closed_forms(tmp_path, token, wave
     centre, width, grid, area = profiles.geometry(wavelength)
     eta = int(token != profiles.TOKENS[0])
     if token == profiles.TOKENS[2]:
-        intercept, slope = profiles.mixing_parameters(project.experiments[0].peak)
+        intercept, slope = profiles.mixing_parameters(project.experiments[0].peak_profile)
         intercept.value, slope.value = profiles.ETA, profiles.SLOPE
         eta = profiles.ETA + profiles.SLOPE * centre
     project.analysis.calculate()

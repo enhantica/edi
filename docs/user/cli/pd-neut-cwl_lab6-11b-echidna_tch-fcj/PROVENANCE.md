@@ -9,7 +9,7 @@ The reference is the **owner-authored** FullProf refinement of the 11B LaB6 data
 
 - **Occupancy.** A `.pcr` `Occ` is site occupancy x site multiplicity / general multiplicity; the project
   declares the site occupancy.
-- **`Wdt`** is `_peak.cutoff_fwhm`.
+- **`Wdt`** is `_peak_profile.cutoff_widths`.
 - **Scattering lengths.** crysta's default table has no 11B. The structure declares the two values FullProf
   used: La 8.24 fm (its table, Sears 1992) and 11B 6.65 fm (the `.pcr`'s `Additional scattering factors`,
   0.665e-12 cm). They are declared together because a declared map and a declared source cannot be

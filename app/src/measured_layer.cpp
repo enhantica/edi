@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "ui_probe.hpp"
+
 namespace edi_app {
 
 MeasuredLayer::MeasuredLayer(QQuickItem* parent) : QQuickItem(parent) {
@@ -141,8 +143,17 @@ QSGNode* MeasuredLayer::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*dat
         node->setOwnsTexture(true);
         node->setFiltering(QSGTexture::Nearest);
     }
-    node->setTexture(window()->createTextureFromImage(image, QQuickWindow::TextureHasAlphaChannel));
+    auto* texture = window()->createTextureFromImage(image, QQuickWindow::TextureHasAlphaChannel);
+    node->setTexture(texture);
     node->setRect(0, 0, width(), height());
+#if EDI_UI_INSTRUMENTATION
+    // Count data entering the scene graph. Resizing or moving the axes can repaint a texture
+    // without replacing the point buffers, and updates combined into one texture are one upload.
+    if (texture != nullptr && ui_trace_on() &&
+        trace_uploaded_revision_.exchange(revision_, std::memory_order_relaxed) != revision_) {
+        trace_uploads_.fetch_add(1, std::memory_order_relaxed);
+    }
+#endif
     return node;
 }
 

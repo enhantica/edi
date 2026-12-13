@@ -16,6 +16,8 @@ DataTable {
     id: table
 
     property ProjectViewModel project: null
+    // A series' joint fit fits its dataset's banks (the owner, 2026-12-09).
+    readonly property bool banks: project !== null && project.series
 
     objectName: "jointFit.list"
     defaultInfoText: qsTr("No joint-fit weights")
@@ -42,7 +44,7 @@ DataTable {
         EaComponents.ListViewLabel {
             elide: Text.ElideRight
             horizontalAlignment: Text.AlignLeft
-            text: qsTr("Experiment")
+            text: table.banks ? qsTr("Bank") : qsTr("Experiment")
         }
         HeaderLabel {
             horizontalAlignment: Text.AlignHCenter
@@ -65,8 +67,8 @@ DataTable {
         IconCell {
             horizontalAlignment: Text.AlignHCenter
             objectName: `jointFit.color.${row.index}`
-            icon: "ed:experiment"
-            iconColor: AppColors.experiment(row.index)
+            icon: table.banks ? "ed:measured-data" : "ed:experiment"
+            iconColor: String(AppColors.dataset(row.index, table.project))
             toolTip: qsTr("Measured pattern color")
         }
         EaComponents.ListViewLabel {

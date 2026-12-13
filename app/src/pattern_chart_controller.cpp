@@ -13,18 +13,12 @@
 #include <set>
 #include <utility>
 
+#include "edi/report.hpp"
 #include "ui_probe.hpp"
 
 namespace edi_app {
 
 namespace {
-QString superscript_power(int power) {
-    static const QString digits = QStringLiteral("⁰¹²³⁴⁵⁶⁷⁸⁹");
-    QString exponent = power < 0 ? QStringLiteral("⁻") : QString();
-    for (const QChar digit : QString::number(std::abs(power))) exponent += digits.at(digit.digitValue());
-    return QStringLiteral("×10") + exponent;
-}
-
 bool in_decimal_range(double size) { return size >= 0.001 && size < 1000.0; }
 
 // A tick without the rounding its computation left: to the quantum, and 0 below it.
@@ -46,7 +40,7 @@ QString axis_label(double value, const AxisLabels& format) {
     if (!std::isfinite(value)) return QString::number(value);
     if (value == 0.0) return QStringLiteral("0");
     const double size = std::fabs(value);
-    if (in_decimal_range(size)) {
+    if (!format.scientific && in_decimal_range(size)) {
         QString text = QString::number(value, 'f', format.decimals);
         return text;
     }
@@ -60,11 +54,15 @@ QString axis_label(double value, const AxisLabels& format) {
         while (mantissa.endsWith(u'0')) mantissa.chop(1);
         if (mantissa.endsWith(u'.')) mantissa.chop(1);
     }
-    return mantissa + superscript_power(power);
+    return QString::fromStdString(format.scientific ? edi::power_form(mantissa.toStdString(), power)
+                                                    : edi::plain_form(mantissa.toStdString(), power));
 }
 
-AxisLabels axis_labels(const std::vector<double>& ticks) {
+namespace {
+// The format of `ticks` all written with a power of ten, or all plainly.
+AxisLabels labels_in_form(const std::vector<double>& ticks, bool scientific) {
     AxisLabels format;
+    format.scientific = scientific;
     double largest = 0.0;
     for (const double tick : ticks) {
         if (std::isfinite(tick)) largest = std::max(largest, std::fabs(tick));
@@ -81,13 +79,14 @@ AxisLabels axis_labels(const std::vector<double>& ticks) {
             return !std::isfinite(value) || value == 0.0 || test(value);
         });
     };
-    // Decimals for the ticks inside the decimal range, significant digits for the others.
+    const auto decimal = [&](double v) { return !scientific && in_decimal_range(std::fabs(v)); };
+    // Decimals for the plain ticks inside the decimal range, significant digits for the others.
     while (format.decimals < 6 && !all([&](double v) {
-               return !in_decimal_range(std::fabs(v)) || exact(v, 1.0, format.decimals, format.quantum);
+               return !decimal(v) || exact(v, 1.0, format.decimals, format.quantum);
            }))
         ++format.decimals;
     while (format.digits < 6 && !all([&](double v) {
-               if (in_decimal_range(std::fabs(v))) return true;
+               if (decimal(v)) return true;
                const double power = std::pow(10.0, std::floor(std::log10(std::fabs(v))));
                return exact(v / power, power, format.digits - 1, format.quantum);
            }))
@@ -99,17 +98,31 @@ AxisLabels axis_labels(const std::vector<double>& ticks) {
     return format;
 }
 
+}  // namespace
+
+AxisLabels axis_labels(const std::vector<double>& ticks) {
+    const auto longest = [&](const AxisLabels& format) {
+        qsizetype length = 0;
+        for (const double tick : ticks) length = std::max(length, axis_label(tick, format).size());
+        return length;
+    };
+    const AxisLabels plain = labels_in_form(ticks, false);
+    const AxisLabels scientific = labels_in_form(ticks, true);
+    return longest(scientific) < longest(plain) ? scientific : plain;
+}
+
 QString axis_labels_text(const AxisLabels& format) {
-    return QStringLiteral("%1|%2|%3").arg(format.decimals).arg(format.digits).arg(format.quantum, 0, 'g', 17);
+    return QStringLiteral("%1|%2|%3|%4").arg(format.decimals).arg(format.digits).arg(format.quantum, 0, 'g', 17).arg(format.scientific ? 1 : 0);
 }
 
 AxisLabels axis_labels_from_text(const QString& text) {
     AxisLabels format;
     const QStringList parts = text.split(u'|');
-    if (parts.size() == 3) {
+    if (parts.size() == 4) {
         format.decimals = parts[0].toInt();
         format.digits = parts[1].toInt();
         format.quantum = parts[2].toDouble();
+        format.scientific = parts[3] == QLatin1String("1");
     }
     return format;
 }
@@ -356,6 +369,12 @@ bool holds(const QPointer<QXYSeries>& target, const QList<QPointF>& list) {
 
 PatternChartController::PatternChartController(QObject* parent)
     : QObject(parent), legend_(new ChartLegendModel(this)), excluded_bands_(new ChartBandModel(this)) {
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_series_work()) {
+        static qint64 next_view = 0;
+        trace_view_id_ = QStringLiteral("pattern-view-%1").arg(++next_view);
+    }
+#endif
     // A series the QML just handed over is filled at once.
     for (const auto changed :
          {&PatternChartController::measuredSeriesChanged, &PatternChartController::measuredLayerChanged,
@@ -550,10 +569,10 @@ void PatternChartController::setBraggSeries(int place, QXYSeries* series) {
 }
 
 void PatternChartController::setExperiment(ExperimentViewModel* experiment) {
-    keeps_panes_ = false;
     if (experiment == experiment_) {
         return;
     }
+    keeps_panes_ = false;
     if (experiment_) {
         disconnect(experiment_, nullptr, this, nullptr);
         experiment_->setChartShown(this, false);
@@ -677,7 +696,8 @@ std::vector<edi::SeriesStyle> PatternChartController::styles() const {
                 : edi::colour_positions(scheme(), experiments, structures);
             const auto& positions = allocated.empty() ? configured : allocated;
             ScanStyles next{scheme(), experiments, structures, {},
-                edi::pattern_style_table(scheme(), experiments, structures, positions, true, selected)};
+                edi::pattern_style_table(scheme(), experiments, structures, positions, true, selected,
+                                         experiment_->structureMarks())};
             if (positions.size() == experiments + structures)
                 next.structure_positions.assign(positions.begin() + static_cast<std::ptrdiff_t>(experiments), positions.end());
             scan_styles_ = std::move(next);
@@ -689,25 +709,12 @@ std::vector<edi::SeriesStyle> PatternChartController::styles() const {
         return scan_styles_->table;
     }
     const std::size_t structures = experiment_ ? experiment_->structureCount() : 0;
-    // A single crystal's chart shows one experiment and one structure: its magnetic part takes the colour it would in a
-    // project of that structure alone, as the powder chart gives it (the owner, 2026-11-16).
-    std::vector<std::size_t> spare;
-    if (experiment_ && experiment_->sampleForm() == ExperimentViewModel::SingleCrystal) {
-        const edi::PatternSource& source = experiment_->singleCrystalPattern(axis_, squared_);
-        const std::vector<std::size_t> held = experiment_->colourPositions().size() == experiments + structures
-                                                  ? experiment_->colourPositions()
-                                                  : edi::colour_positions(scheme(), experiments, structures);
-        const std::size_t place = experiment_->colourPlace();
-        if (!experiment_->showsDataset() && !source.phases.empty() && place < experiments && source.phases.front().place < structures) {
-            spare = {held[place], held[experiments + source.phases.front().place]};
-        }
-    }
     return edi::pattern_style_table(scheme(), experiments, structures,
                                     experiment_ ? experiment_->colourPositions() : std::vector<std::size_t>{},
                                     experiment_ != nullptr && experiment_->showsDataset(),
                                     experiment_ && experiment_->showsDataset()
                                         ? std::optional<std::size_t>(experiment_->colourPlace()) : std::nullopt,
-                                    spare);
+                                    experiment_ ? experiment_->structureMarks() : std::vector<edi::StructureMark>{});
 }
 
 void PatternChartController::setPlotWidth(qreal width) {
@@ -923,6 +930,7 @@ QColor PatternChartController::color(const QString& styleKey) const {
 }
 
 void PatternChartController::invalidate() {
+    ++changes_;
     dirty_ = true;
     if (active_) {
         refresh();
@@ -932,6 +940,7 @@ void PatternChartController::invalidate() {
 void PatternChartController::invalidateLater() {
     // A series the chart makes is handed over while a drawing publishes the colours that made it: drawing again
     // there would replace the presentation the drawing still reads, so the next drawing waits for the event loop.
+    ++changes_;
     dirty_ = true;
     QMetaObject::invokeMethod(this, [this] {
         if (dirty_ && active_) {
@@ -1177,6 +1186,13 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
 
 void PatternChartController::refresh() {
     dirty_ = false;
+    // The first drawing waits for the chart's layout: its axes, panes, legend and titles change the plot's size, and
+    // drawing the series at each size drew a new chart two or three times. Until a pass leaves the size where the one
+    // before left it (a few passes at most), a pass publishes everything but the series' points, and the next turn
+    // passes again. New data in between (a running scan) is drawn at once.
+    const QSizeF plot_size(plot_width_, plot_height_);
+    const bool laying_out = !drawn_once_ && !animating_ && plot_size != laid_out_size_ &&
+                            layout_passes_ < kFirstLayoutPasses && (layout_passes_ == 0 || changes_ == laid_out_changes_);
     const bool was_drawing = std::exchange(drawing_, true);
     const auto drawn_out = qScopeGuard([this, was_drawing] { drawing_ = was_drawing; });
     // A linear axis' step leaves room for its labels as they are written, once the plot's size and font are known.
@@ -1433,16 +1449,16 @@ void PatternChartController::refresh() {
     // left alone: Qt Graphs triangulates an area each time it is set, the largest part of a step (edi ADR-0070).
     const Fills fills = fillsOf(shown_, held, clear_fills);
     for (const auto& [series, points] : fills.series) {
-        if (!held || !holds(series, points)) replace(series, points);
+        if (!laying_out && (!held || !holds(series, points))) replace(series, points);
     }
-    if (fills.marks_set && !(held && measured_layer_->holds(fills.marks, fills.marks_low, fills.marks_high)))
+    if (!laying_out && fills.marks_set && !(held && measured_layer_->holds(fills.marks, fills.marks_low, fills.marks_high)))
         measured_layer_->setData(fills.marks, fills.marks_low, fills.marks_high);
     if (std::isfinite(fills.bar_width) && fills.bar_width != bar_width_) {
         bar_width_ = fills.bar_width;
         emit barWidthChanged();
     }
     publish(component_bars_, fills.component_bars, &PatternChartController::componentBarsChanged);
-    for (std::size_t place = 0; place < ticks.size(); ++place) {
+    for (std::size_t place = 0; !laying_out && place < ticks.size(); ++place) {
         replace(bragg_series_[static_cast<qsizetype>(place)], ticks[place]);
     }
     QList<QColor> curve_colours, curve_fills;
@@ -1504,7 +1520,8 @@ void PatternChartController::refresh() {
         return text;
     };
     publish(y_title_, styled(shown_.y_main), &PatternChartController::yTitleChanged);
-    publish(residual_title_, styled(shown_.y_residual), &PatternChartController::residualTitleChanged);
+    if (!pending || residual != nullptr)
+        publish(residual_title_, styled(shown_.y_residual), &PatternChartController::residualTitleChanged);
     // Each Bragg row's label at its left: the structure's name in its colour, at the row's centre.
     QList<BraggLabel> labels;
     for (const edi::BraggRowLabel& label : shown_.bragg_labels) {
@@ -1513,17 +1530,32 @@ void PatternChartController::refresh() {
             return series.kind == edi::SeriesKind::BraggTicks && series.style == label.style;
         });
         labels.append({QString::fromStdString(label.text), colour_of(label.style), label.centre,
-                       tickSeries != shown_.series.end() && hiddenId(tickSeries->id), label.magnetic});
+                       tickSeries != shown_.series.end() && hiddenId(tickSeries->id), label.magnetic,
+                       QString::fromStdString(std::string(edi::structure_icon(label.magnetic)))});
     }
     publish(bragg_labels_, labels, &PatternChartController::braggLabelsChanged);
     const bool subtractable = !report_ && experiment_ != nullptr && edi::has_background(*experiment_->experiment());
     publish(background_available_, subtractable, &PatternChartController::backgroundAvailableChanged);
+    if (laying_out) {
+        laid_out_size_ = plot_size;
+        laid_out_changes_ = changes_;
+        ++layout_passes_;
+        dirty_ = true;
+        QMetaObject::invokeMethod(this, [this] {
+            if (dirty_ && active_) {
+                refresh();
+            }
+        }, Qt::QueuedConnection);
+        return;
+    }
+    drawn_once_ = true;
     ++revision_;
     emit revisionChanged();
 #if EDI_UI_INSTRUMENTATION
     if (ui_trace_on()) {
         ++trace_generation_;
         const edi::PatternSource* source = !report_ && experiment_ ? &shownSource() : nullptr;
+        trace_source_generation_ = source ? static_cast<qint64>(experiment_->patternGeneration()) : 0;
         trace_identity_ = source != nullptr ? ui_trace_identity(source->meas.get()) : QString();
         trace_series_.clear();
         for (const auto* series : {&measured_series_, &calculated_series_, &background_series_, &residual_series_})
@@ -1535,11 +1567,49 @@ void PatternChartController::refresh() {
             for (const auto* series : {&curve.upper, &curve.lower, &curve.outline}) trace_series_.append(*series);
         }
         trace_upload_identity_ = traceBufferIdentity();
+        if (ui_trace_tab_payloads()) {
+            trace_tab_experiment_ = experiment_;
+            trace_tab_upload_ = source && source->current && source->calc && !source->calc->empty()
+                                    ? traceTabBuffer() : QJsonObject{};
+        }
     }
 #endif
 }
 
 #if EDI_UI_INSTRUMENTATION
+QJsonObject PatternChartController::traceConsumedWork() const {
+    if (!active_ || report_ || !experiment_ || !current_ ||
+        trace_source_generation_ != static_cast<qint64>(experiment_->patternGeneration())) return {};
+    const QJsonObject& work = experiment_->tracePatternWork(axis_);
+    if (work.isEmpty() || work.value("view").toString() != trace_view_id_ ||
+        trace_upload_identity_.isEmpty() || trace_upload_identity_ != traceBufferIdentity()) return {};
+    return work;
+}
+
+QJsonObject PatternChartController::traceTabBuffer() const {
+    QCryptographicHash digest(QCryptographicHash::Sha256);
+    qsizetype count = 0;
+    const auto add = [&](const auto& points) {
+        const qint64 size = points.size();
+        digest.addData(QByteArrayView(reinterpret_cast<const char*>(&size), sizeof(size)));
+        digest.addData(QByteArrayView(reinterpret_cast<const char*>(points.constData()),
+                                     points.size() * static_cast<qsizetype>(sizeof(*points.constData()))));
+    };
+    if (measured_layer_) {
+        count += measured_layer_->count();
+        add(measured_layer_->points());
+        add(measured_layer_->lowEnds());
+        add(measured_layer_->highEnds());
+    }
+    for (const auto& series : trace_series_) {
+        const QList<QPointF> points = series && series->isVisible() ? series->points() : QList<QPointF>{};
+        count += points.size();
+        add(points);
+    }
+    if (!count) return {};
+    return {{"count", count}, {"digest", QString::fromLatin1(digest.result().toHex())}};
+}
+
 QString PatternChartController::traceBufferIdentity() const {
     // Every point of every filled series and of the measured markers, read from the scene objects: what the scene
     // draws for this chart. Empty while no measured point is drawn: the measured data are the required fill.

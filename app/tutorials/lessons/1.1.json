@@ -95,7 +95,7 @@
         },
         {
           "title": "Save as a project folder",
-          "text": "Choose **As project folder…**. Leave **Save a copy** unticked: with it ticked, the app writes the copy and keeps you on the example.",
+          "text": "Choose **As project folder…** Leave **Save a copy** unticked: with it ticked, the app writes the copy and keeps you on the example.",
           "page": "project",
           "target": "project.saveAs.folder",
           "tab": "basic",
@@ -111,7 +111,7 @@
         },
         {
           "title": "Check the new location",
-          "text": "**Location** now ends in **lbco_hrpt_copy**: from here on you work on the copy, and the example stays as it was.",
+          "text": "**Location** now ends in **lbco_hrpt_copy**: the project keeps its name, but from here on you work on the copy, and the example stays as it was.",
           "page": "project",
           "target": "project.location"
         },

@@ -18,9 +18,12 @@ start follows the catalogue rule (`build_catalogue_projects.py`), read for time 
 
 from __future__ import annotations
 
+import sys
+
 from catalogue_common import (
     BISO,
     CLI,
+    ROOT,
     cell_lines,
     flat_level,
     free,
@@ -29,6 +32,9 @@ from catalogue_common import (
     structure,
     text,
 )
+
+sys.path.insert(0, str(ROOT / 'tools/dev'))
+from example_metadata import experiment_blocks
 
 
 def sig1(value: float) -> str:
@@ -40,10 +46,18 @@ def maybe_free(value: float | str, *, is_free: bool) -> str:
     return free(value) if is_free else str(value)
 
 
+def source_bank(pid: str, name: str) -> list[str]:
+    folder = CLI / pid / 'project' / 'experiments'
+    for path in sorted(folder.glob('*.edi')):
+        for bank, block in experiment_blocks(path):
+            if bank == name:
+                return block.splitlines()
+    raise ValueError(f'{folder}: no bank {name}')
+
+
 def source_rows(pid: str, experiment: str) -> list[tuple[str, str, str, float, float]]:
-    """The measured points of a source project's experiment: (x, y, su, x, y) rows."""
-    path = CLI / pid / 'project' / 'experiments' / f'{experiment}.edi'
-    lines = path.read_text(encoding='utf-8').splitlines()
+    """The measured points of a source project's bank: (x, y, su, x, y) rows."""
+    lines = source_bank(pid, experiment)
     start = next(i for i, line in enumerate(lines) if line.startswith('_data.'))
     columns = []
     i = start
@@ -111,18 +125,9 @@ def instrument_lines(
 
 
 def peak_lines(peak_type: str, cutoff: float, profile: dict) -> list[str]:
-    """The `_peak` items; `profile` maps an item to its start text (free or fixed)."""
-    if peak_type.startswith('tof-jorgensen'):
-        # Jorgensen profiles carry the size and strain terms; these cases leave them at 0.
-        sizes = (
-            'broad_gauss_size',
-            'broad_gauss_strain',
-            'broad_lorentz_size',
-            'broad_lorentz_strain',
-        )
-        profile = {**profile, **{item: 0 for item in sizes if item not in profile}}
-    return [f'_peak.type {peak_type}', f'_peak.cutoff_fwhm {cutoff}'] + [
-        f'_peak.{item} {value}' for item, value in profile.items()
+    """Write the profile selector, cutoff and instrument terms with their start flags."""
+    return [f'_peak_profile.function {peak_type}', f'_peak_profile.cutoff_widths {cutoff}'] + [
+        f'_instrument_profile.{item} {value}' for item, value in profile.items()
     ]
 
 
@@ -151,7 +156,7 @@ def tof_experiment(
 ) -> str:
     """One TOF experiment; `setup` is its instrument and absorption lines."""
     return text(
-        [f'data_{name}', '', '_edi.schema_version 3'],
+        [f'data_{name}', '', '_edi.schema_version 6'],
         [
             '_experiment_type.sample_form powder',
             '_experiment_type.beam_mode "time-of-flight"',
@@ -262,7 +267,7 @@ def pd_neut_tof_si_sepd() -> dict[str, str]:
             'sepd',
             rows,
             setup=instrument_lines(144.845, 7476.91, difa=-1.54) + NO_ABSORPTION,
-            peak=peak_lines('tof-jorgensen-von-dreele', 8.2, profile),
+            peak=peak_lines('tof_jorgensen_von_dreele', 8.2, profile),
             scales=[('si', free(sig1(600.0)))],
             excluded=[],
             background=line_segment(positions, flat_level(rows)),
@@ -365,8 +370,7 @@ NCAF_BANKS = {
 
 def source_background(pid: str, experiment: str) -> list[tuple[str, bool]]:
     """The source's background points: [(position, free)]."""
-    path = CLI / pid / 'project' / 'experiments' / f'{experiment}.edi'
-    lines = path.read_text(encoding='utf-8').splitlines()
+    lines = source_bank(pid, experiment)
     i = lines.index('_background.intensity') + 1
     points = []
     while i < len(lines) and len(lines[i].split()) == 3:
@@ -406,7 +410,7 @@ def ncaf_bank(name: str, spec: dict) -> str:
         rows,
         setup=instrument_lines(spec['bank'], spec['difc'], difc_free=True, difa=spec['difa'])
         + cylinder(is_free=spec['absorption_free']),
-        peak=peak_lines('tof-jorgensen-von-dreele', 8, dict(sorted(profile.items()))),
+        peak=peak_lines('tof_jorgensen_von_dreele', 8, dict(sorted(profile.items()))),
         scales=[('ncaf', free(sig1(37.0)))],
         excluded=spec['excluded'],
         background=line_segment(
@@ -446,8 +450,9 @@ def pd_neut_tof_ncaf_wish() -> dict[str, str]:
             'ncaf', cell_lines(10.250256, 10.250256, 10.250256), 'I 21 3', sites, system='1'
         ),
     }
-    for name, spec in NCAF_BANKS.items():
-        files[f'experiments/{name}.edi'] = ncaf_bank(name, spec)
+    files['experiments/wish.edi'] = text(
+        *(ncaf_bank(name, NCAF_BANKS[name]).rstrip() for name in sorted(NCAF_BANKS))
+    )
     return files
 
 
@@ -491,7 +496,7 @@ def diamond_dream() -> dict[str, str]:
             'dream',
             rows,
             setup=instrument_lines(90, 28385.86133) + NO_ABSORPTION,
-            peak=peak_lines('tof-jorgensen', 30, profile),
+            peak=peak_lines('tof_jorgensen', 30, profile),
             scales=[('diamond', free(sig1(14.569629)))],
             excluded=excluded,
             background=line_segment(
@@ -534,7 +539,7 @@ def pd_neut_tof_cecoal_polaris() -> dict[str, str]:
         'project.edi': project_record(
             'pd-neut-tof_cecoal-polaris',
             'CeCoAl₃ [Pmma] · POLARIS @ ISIS',
-            'Structure and time-of-flight profile fit · 24-term Chebyshev background',
+            'CeCoAl₃ · Neutron time-of-flight data · Structure and background fit',
             instrument='POLARIS',
             facility='ISIS',
         ),
@@ -546,7 +551,7 @@ def pd_neut_tof_cecoal_polaris() -> dict[str, str]:
             'polaris',
             rows,
             setup=instrument_lines(145.0, 6176.03076, difa=-1.92194, difa_free=True) + cylinder(),
-            peak=peak_lines('tof-jorgensen-von-dreele', 4.2, profile),
+            peak=peak_lines('tof_jorgensen_von_dreele', 4.2, profile),
             scales=[('cecoal', free(sig1(16658.97)))],
             excluded=excluded,
             background=series(
@@ -584,7 +589,7 @@ def pd_neut_tof_ceo2_pearl() -> dict[str, str]:
         'project.edi': project_record(
             'pd-neut-tof_ceo2-pearl',
             'CeO₂ [Fm-3m] · PEARL @ ISIS',
-            'NBS SRM 674a standard · Calibration and profile fit · 6-term polynomial background',
+            'Ceria standard · Neutron time-of-flight data · Instrument calibration',
             instrument='PEARL',
             facility='ISIS',
         ),
@@ -601,7 +606,7 @@ def pd_neut_tof_ceo2_pearl() -> dict[str, str]:
             rows,
             setup=instrument_lines(90.0, 4680, difc_free=True, difa=1.7621, difa_free=True)
             + cylinder(),
-            peak=peak_lines('tof-jorgensen-von-dreele', 8.0, profile),
+            peak=peak_lines('tof_jorgensen_von_dreele', 8.0, profile),
             scales=[('ceo2', free(sig1(2115.274)))],
             excluded=excluded,
             background=series(
@@ -634,7 +639,7 @@ def beer_bank(name: str, difc: float, *, scales_free: bool) -> str:
         name,
         rows,
         setup=instrument_lines(90.0, difc) + NO_ABSORPTION,
-        peak=peak_lines('tof-pseudo-voigt', 12, profile),
+        peak=peak_lines('tof_pseudo_voigt', 12, profile),
         # Both banks use the shared phase scales declared on S2 in analysis.edi.
         scales=[
             ('ferrite', maybe_free(sig1(401.4629), is_free=scales_free)),
@@ -650,11 +655,10 @@ def beer_bank(name: str, difc: float, *, scales_free: bool) -> str:
 
 
 def beer_difc(name: str) -> float:
-    path = CLI / BEER_SOURCE / 'project' / 'experiments' / f'{name}.edi'
-    for line in path.read_text(encoding='utf-8').splitlines():
+    for line in source_bank(BEER_SOURCE, name):
         if line.startswith('_instrument.calib_d_to_tof_linear'):
             return float(line.split()[1])
-    raise ValueError(f'{path}: no DIFC')
+    raise ValueError(f'{BEER_SOURCE}: no DIFC for {name}')
 
 
 def pd_neut_tof_ferrite_austenite_beer() -> dict[str, str]:
@@ -688,8 +692,10 @@ def pd_neut_tof_ferrite_austenite_beer() -> dict[str, str]:
         # The two phases' cells are known; the calibration finds each bank's zero and resolution.
         'structures/ferrite.edi': iron('ferrite', 2.886, 'I m -3 m', free(BISO)),
         'structures/austenite.edi': iron('austenite', 3.6468, 'F m -3 m', str(BISO)),
-        'experiments/expt_s2.edi': beer_bank('expt_s2', beer_difc('expt_s2'), scales_free=True),
-        'experiments/expt_n2.edi': beer_bank('expt_n2', beer_difc('expt_n2'), scales_free=False),
+        'experiments/beer.edi': text(
+            beer_bank('expt_n2', beer_difc('expt_n2'), scales_free=False).rstrip(),
+            beer_bank('expt_s2', beer_difc('expt_s2'), scales_free=True).rstrip(),
+        ),
     }
 
 

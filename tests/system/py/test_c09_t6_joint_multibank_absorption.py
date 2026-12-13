@@ -9,7 +9,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -19,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from tests.fixtures.engine_fit_records.records import record as engine_record
-from tests.fixtures.loop_parameter_ids.reference_paths import reference_paths
+from tests.fixtures.loop_parameter_ids.reference_paths import joint_fit_path, reference_paths
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/c09_t6_ncaf_5bank_absorption'
@@ -42,22 +41,6 @@ BANK_COUNTS = {
     'wish_4_7': 38,
     'wish_5_6': 37,
 }
-PROFILE_FIELDS = (
-    'peak.rise_alpha_0',
-    'peak.rise_alpha_1',
-    'peak.decay_beta_0',
-    'peak.decay_beta_1',
-    'peak.broad_gauss_sigma_0',
-    'peak.broad_gauss_sigma_1',
-    'peak.broad_gauss_sigma_2',
-    'peak.broad_gauss_size',
-    'peak.broad_gauss_strain',
-    'peak.broad_lorentz_gamma_0',
-    'peak.broad_lorentz_gamma_1',
-    'peak.broad_lorentz_gamma_2',
-    'peak.broad_lorentz_size',
-    'peak.broad_lorentz_strain',
-)
 
 
 def _sha256(path: Path) -> str:
@@ -66,39 +49,6 @@ def _sha256(path: Path) -> str:
 
 def _oracle() -> dict[str, Any]:
     return json.loads(ORACLE.read_text(encoding='utf-8'))
-
-
-def _edi_path(label: str, reference) -> str:
-    bank_match = re.fullmatch(r'([^.]*)\.(.*)', label)
-    if bank_match is not None and bank_match.group(1) in BANKS:
-        bank, field = bank_match.groups()
-        aliases = {
-            'calib_d_to_tof_offset': 'instrument.calib_d_to_tof_offset',
-            'calib_d_to_tof_linear': 'instrument.calib_d_to_tof_linear',
-            'calib_d_to_tof_quadratic': 'instrument.calib_d_to_tof_quadratic',
-            'scale': f'linked_structures[{reference[bank]["structure"]}].scale',
-            'abscor1': 'absorption.abscor1',
-        }
-        background = re.fullmatch(r'background\[(\d+)\]', field)
-        if background is not None:
-            identity = reference[bank]['background'][int(background.group(1))]
-            field = f'background[{identity}].intensity'
-        elif field in aliases:
-            field = aliases[field]
-        elif not field.startswith((
-            'peak.',
-            'instrument.',
-            'linked_structure.',
-            'absorption.',
-        )):
-            field = f'peak.{field}'  # profile leaves live under the peak category
-        return f'experiments[{bank}].{field}'
-    if label == 'cell_length_a':
-        return 'structure.cell.length_a'
-    site, field = label.split('.', maxsplit=1)
-    allowed = {'fract_x', 'fract_y', 'fract_z', 'adp_iso', 'occupancy'}
-    assert field in allowed, f'unmapped crysta structural label in frozen oracle: {label!r}'
-    return f'structure.atom_sites[{site}].{field}'
 
 
 def _outcome(result: Any) -> dict[str, tuple[float, float]]:
@@ -152,21 +102,45 @@ def test_c09_t6_cli_oracle_has_exact_joint_layout_and_metrics() -> None:
     assert all(bank['n_points'] > 3000 for bank in oracle['banks'])
 
 
-def _frec_expected() -> dict[str, dict[str, float]]:
-    """Read current pinned-engine parity values qualified against FullProf.
+def _current_crysta_record(source: Path) -> dict[str, str]:
+    from conftest import crysta_reference_prefix
 
-    The added TOF tails change the model; the old F-rec transcript remains a codec fixture.
-    """
-    # The added TOF tails change the live model; retain the historical codec transcript.
-    record = engine_record('joint-tail-default')
-    reference = reference_paths(_project())
+    fit = subprocess.run(
+        [
+            str(crysta_reference_prefix() / 'bin/crysta'),
+            'fit',
+            str(source),
+            '--dry',
+            '--verbosity',
+            'full',
+        ],
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=30,
+        env={**os.environ, 'OMP_NUM_THREADS': '1'},
+    )
+    current = dict(line.split('=', 1) for line in fit.stdout.splitlines())
+    assert current['descent'] == 'fast_descent' and current['converged'] == 'true', (
+        'The independent Crysta CLI converges through the default fast descent'
+    )
+    for name, spec in _fullprof_references(source.parent).items():
+        bound = max(spec['tol_abs'] or 0, (spec['tol_rel'] or 0) * abs(spec['value']))
+        assert abs(float(current[name]) - spec['value']) <= bound, (
+            'The fast-descent parity record must satisfy every unchanged FullProf bound'
+        )
+    return current
+
+
+def _frec_expected(record: dict[str, str], source: Path) -> dict[str, dict[str, float]]:
+    reference = reference_paths(source)
     expected: dict[str, dict[str, float]] = {}
     for key, value in record.items():
         if key.startswith('param.') and key.endswith('.value'):
             label = key.removeprefix('param.').removesuffix('.value')
-            expected[_edi_path(label, reference)] = {
+            expected[joint_fit_path(label, reference)] = {
                 'value': float(value),
-                'esd': float(record[f'param.{label}.esd']),
+                'esd': float(record[f'param.{label}.uncertainty']),
             }
     assert expected, 'the F-rec golden must carry the full parameter table'
     return expected
@@ -179,11 +153,16 @@ def test_c09_t6_joint_refit_matches_the_full_value_set_from_the_shared_producer(
 
     Renamed from `matches_all_193` with the re-frozen oracle (ruling 7a consumer 1): the
     5-bank-derived payload is RE-DERIVED on `ncaf-wish-3bank-s5` — the expected table is the
-    committed F-rec golden of the like-config crysta CLI record, so cross-surface parity of
+    Crysta CLI record under the current omitted-selector default, so cross-surface parity of
     the converged result holds through a shared, independently-anchored reference (the case's
     FullProf-referenced `expected.json` holds the physics anchor, I16).
     """
-    expected = _frec_expected()
+    assert session_joint_fit.project.analysis.descent == 'fast_descent', (
+        'The joint project resolves its omitted descent to fast descent'
+    )
+    source = _project()
+    golden = _current_crysta_record(source)
+    expected = _frec_expected(golden, source)
     outcome = session_joint_fit.outcome
     record = session_joint_fit.record
 
@@ -206,24 +185,23 @@ def test_c09_t6_joint_refit_matches_the_full_value_set_from_the_shared_producer(
         )
         _assert_physical(write_back[path][1], row['esd'], f'{path}.write_back.uncertainty')
 
-    golden = engine_record('joint-tail-default')
     _assert_physical(float(outcome.rwp), float(golden['rwp']), 'rwp')
     _assert_physical(
         float(outcome.reduced_chi_square),
-        float(golden['reduced_chi2']),
+        float(golden['reduced_chi_square']),
         'reduced_chi_square',
     )
     # The complete ladder/tail golden still governs every value, uncertainty and metric.
-    # Only iteration identity follows the independently captured current default policy.
+    # The two historical policy receipts retain every original capture byte.
     snapshot = json.loads(
         (ROOT / 'tests/fixtures/engine_fit_records/joint-two-probe-default.json').read_text()
     )
     assert snapshot['provenance']['previous_policy_record_sha256'] == _sha256(
         ROOT / 'tests/fixtures/engine_fit_records/joint-tail-default.json'
     ), 'The default-policy receipt retains the complete historical ladder reference unchanged'
-    default = engine_record('joint-two-probe-default')
-    assert default['descent'] == 'multistart_prune' and default['iterations'] == '4', (
-        'The CLI receipt separates the actual two-probe default from the historical ladder'
+    previous = engine_record('joint-two-probe-default')
+    assert previous['descent'] == 'multistart_prune' and previous['iterations'] == '4', (
+        'The earlier CLI receipt separates the two-probe option from historical ladder'
     )
     canonical_snapshot = json.loads(
         (ROOT / 'tests/fixtures/engine_fit_records/joint-canonical-default.json').read_text()
@@ -237,12 +215,12 @@ def test_c09_t6_joint_refit_matches_the_full_value_set_from_the_shared_producer(
         'Only the selector name may change; every historical mechanism, value and uncertainty '
         'row remains exact'
     )
-    default = engine_record('joint-canonical-default')
-    assert default['descent'] == 'fast_descent_and_ladder' and default['iterations'] == '4', (
-        'The canonical CLI receipt retains the exact four-iteration two-probe default'
+    previous = engine_record('joint-canonical-default')
+    assert previous['descent'] == 'fast_descent_and_ladder' and previous['iterations'] == '4', (
+        'The canonical CLI receipt retains the exact historical four-iteration two-probe run'
     )
-    assert outcome.iterations == int(default['iterations']), (
-        'The shared default fit must match the exact independently captured CLI iteration count'
+    assert outcome.iterations == int(golden['iterations']), (
+        'The shared default fit must match the exact current Crysta CLI iteration count'
     )
     assert outcome.converged is True
     assert golden['converged'] == 'true'
@@ -360,6 +338,11 @@ def test_c09_t6_joint_refit_performs_no_native_file_io_or_subprocess(
     )
 
 
+def _fullprof_references(case: Path) -> dict:
+    expected = json.loads((case / 'expected.json').read_text())['variants']['ladder']['quantities']
+    return {name: spec for name, spec in expected.items() if spec['kind'] == 'reference'}
+
+
 def test_current_tail_record_retains_the_fullprof_reference_bounds():
     from conftest import corpus_case_dir
 
@@ -379,8 +362,7 @@ def test_current_tail_record_retains_the_fullprof_reference_bounds():
         for path in sorted((case / 'fullprof').iterdir())
         if path.is_file()
     }, 'The tail adaptation retains every frozen external FullProf artifact byte'
-    expected = json.loads((case / 'expected.json').read_text())['variants']['ladder']['quantities']
-    reference = {name: spec for name, spec in expected.items() if spec['kind'] == 'reference'}
+    reference = _fullprof_references(case)
     assert reference and set(provenance['independent_checks']) == set(reference), (
         'Every original independent reference participates in the tail-model qualification'
     )

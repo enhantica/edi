@@ -430,7 +430,7 @@ def test_experiment_multiblock_selection_refuses_two_matching_blocks(tmp_path, r
 
 
 @pytest.mark.parametrize('marker', ['?', '.'])
-def test_missing_wyckoff_is_inferred_but_a_supplied_charge_suffix_is_reported(tmp_path, marker):
+def test_missing_wyckoff_is_inferred_and_supplied_charge_is_retained(tmp_path, marker):
     text = case.STRUCTURE.replace('Ba1 Ba a', 'Ba1 Ba ' + marker)
     result = case.observe('structure', text, tmp_path / 'absent')
     assert 'refused' not in result, 'An absent Wyckoff letter is inferred from the coordinates'
@@ -439,12 +439,12 @@ def test_missing_wyckoff_is_inferred_but_a_supplied_charge_suffix_is_reported(tm
     )
     charged = case.STRUCTURE.replace('Ba1 Ba a', 'Ba1 Ca2+ a')
     result = case.observe('structure', charged, tmp_path / 'charge')
-    assert 'refused' not in result, 'A charged type symbol retains its chemical element'
-    assert case.decoded(result['cells'][case.key('_atom_site.type_symbol')][0]) == 'Ca', (
-        'The type suffix does not change the independent calcium element'
+    assert 'refused' not in result, 'The CIF reader admits the explicitly charged site'
+    assert case.decoded(result['cells'][case.key('_atom_site.type_symbol')][0]) == 'Ca2+', (
+        'The complete supplied scattering type survives in the saved native structure'
     )
-    assert any('Ca2+' in note and 'suffix' in note for note in result['notes']), (
-        'A supplied charge suffix has its own explicit unused outcome'
+    assert not any(case.notices(note, '_atom_site_type_symbol') for note in result['notes']), (
+        'The retained type symbol settles without an unused or changed declaration'
     )
 
 

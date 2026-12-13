@@ -54,11 +54,10 @@ WorkflowPage {
         EaComponents.SideBarColumn {
             id: analysisSidebar
             // The table fills the sidebar down to its value slider: fitting is run from the status bar (the owner,
-            // 2026-10-26). The fitted inputs are not edited while a fit runs.
+            // 2026-10-26). While a fit runs the table reads only and still scrolls (ParametersGroup.fitRunning).
             ParametersGroup {
                 tableViewportHeight: analysisSidebar.height
                 project: page.project
-                enabled: !(page.project && page.project.fit.running)
             }
         }
     }
@@ -94,6 +93,7 @@ WorkflowPage {
     // and, for a scan, how many of its files are fitted at once (read-only, a Preferences setting).
     // The chart's own choices are on the chart. Both are about fitting, so both are hidden while no experiment has
     // measured data (edi ADR-0046), as the table's free column is.
+    settingsFilled: measured
     settingsItem: Component {
         EaComponents.SideBarColumn {
             ShownParametersGroup {

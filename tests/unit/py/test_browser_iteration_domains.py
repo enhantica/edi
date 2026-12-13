@@ -27,10 +27,9 @@ def control():
         'absolute_tolerance': 1e-11,
         '_iteration_domain': {
             'conditions': {
-                'descent': 'auto',
+                'descent': 'fast_descent',
                 'stop_rules': 'chi_square_change shift_su',
             },
-            'probe_horizon': 3,
         },
     }
     callbacks = [
@@ -49,13 +48,13 @@ def control():
         'param.cell.value': '3.25',
         'param.cell.uncertainty': '0.2',
         'iterations': '2',
-        'descent': 'auto',
+        'descent': 'fast_descent',
         'stopping_rule': 'chi_square_change',
-        'multistart_prune': 'true',
-        'multistart_probes_started': '2',
-        'multistart_probes_pruned': '1',
-        'multistart_probe_iterations': '6',
-        'multistart_survivor': 'ladder',
+        'multistart_prune': 'false',
+        'multistart_probes_started': '0',
+        'multistart_probes_pruned': '0',
+        'multistart_probe_iterations': '0',
+        'multistart_survivor': 'none',
     }
     for row in callbacks:
         ordinal = row['iteration']
@@ -81,7 +80,7 @@ def test_historical_counters_remain_authenticated_in_their_original_domain(
     case, field, authenticated_inputs
 ):
     fixture, old, *_ = authenticated_inputs[case]
-    assert fixture['_iteration_domain']['conditions']['descent'] == 'auto', (
+    assert fixture['_iteration_domain']['conditions']['descent'] == 'fast_descent', (
         'Historical ladder counts stay separate from current continuation work'
     )
     changed = dict(fixture)
@@ -174,13 +173,13 @@ def test_full_report_history_rejects_missing_duplicate_malformed_or_reordered_ro
 @pytest.mark.parametrize(
     ('field', 'value'),
     [
-        ('descent', 'ladder'),
+        ('descent', 'auto'),
         ('stopping_rule', 'none'),
-        ('multistart_prune', 'false'),
+        ('multistart_prune', 'true'),
         ('multistart_probes_started', '1'),
-        ('multistart_probes_pruned', '0'),
+        ('multistart_probes_pruned', '1'),
         ('multistart_probe_iterations', '7'),
-        ('multistart_survivor', 'none'),
+        ('multistart_survivor', 'ladder'),
     ],
 )
 def test_current_report_refuses_wrong_condition_or_probe_accounting(field, value):
@@ -218,13 +217,13 @@ def test_save_cannot_substitute_a_historical_count_or_different_descent(tmp_path
     _, raw, report = control()
     analysis = tmp_path / 'analysis/analysis.edi'
     analysis.parent.mkdir()
-    good = '_fit_result.iterations 2\n_fit_result.descent auto\n'
+    good = '_fit_result.iterations 2\n_fit_result.descent fast_descent\n'
     analysis.write_text(good)
     counters.saved(tmp_path, raw, report)
     changed = (
         good.replace('iterations 2', 'iterations 8')
         if field == 'iterations'
-        else good.replace('auto', 'ladder')
+        else good.replace('fast_descent', 'auto')
     )
     analysis.write_text(changed)
     with pytest.raises(ValueError, match='Saved iteration'):

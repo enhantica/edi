@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
 // The magnetic popup's engine calls (edi ADR-0078, "The magnetic popup"): the preset
@@ -7,14 +8,22 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
-#include "edi/model.hpp"
+#include "crysta/k_search.hpp"
+#include "edi/io.hpp"
 
 namespace edi {
+
+// A magnetic child's resolved parent, including the setting selected by the child operations.
+std::optional<SpaceGroupSettingName> magnetic_parent_setting(const Structure& structure);
+
+// The listed sites that stand for the parent crystal's asymmetric unit.
+std::vector<bool> magnetic_parent_asymmetric_sites(const Structure& structure);
 
 struct MagneticPreset {
     std::string k;      ///< `1/2,0,0`
@@ -48,8 +57,11 @@ struct MagneticCandidateNode {
     /// (crysta's `needs`): what a greyed card says it would need, e.g. two irreps together.
     std::vector<std::string> needs;
 };
+/// What an added magnetic structure is described by: the moments its group allows at each site, or symmetry modes.
+enum class MagneticParameters { Moments, SymmetryModes };
 struct MagneticEngineGraph;  // crysta's graph and the parent it was built from (adapter.cpp)
 struct MagneticCandidateGraph {
+    std::vector<std::string> members;  ///< the propagation vectors searched, in the toolbar's order
     std::string cell;  ///< `2a,b,c;0,0,0`
     long long parent_cells = 1;
     std::vector<MagneticCandidateNode> nodes;
@@ -58,6 +70,8 @@ struct MagneticCandidateGraph {
     std::string parent_key;  ///< magnetic_parent_key of the parent it was built from
     /// The parent's grey group G1' (crysta's parent_grey), above every maximal group; empty when not identified.
     MagneticCandidateNode parent;
+    /// Whether the irreps were asked for (find_magnetic_irreps). Until then every node's `isotropy` and `needs` are empty.
+    bool irreps_found = false;
     /// crysta's reason when the irreps could not be computed; empty when every node's `isotropy` is set.
     std::string isotropy_refusal;
     /// The k point's ISODISTORT letter (`GM`, `X`; crysta's k_label) and the largest real dimension of its
@@ -75,20 +89,56 @@ std::string magnetic_parent_key(const Structure& structure);
 MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const std::string& k,
                                                 const std::vector<std::string>& sites,
                                                 bool with_zero_moment_groups);
+/// The same over several arms of one star, `ks` in the toolbar's order; one entry is the call above. Throws
+/// std::invalid_argument with crysta's message for a set it does not build (another star, the same arm twice,
+/// a cell over 48 parent cells).
+MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const std::vector<std::string>& ks,
+                                                const std::vector<std::string>& sites,
+                                                bool with_zero_moment_groups, bool with_irreps = true);
+/// The irreps of `graph` and each node's order parameters, which only symmetry modes need. A refusal is kept in
+/// `isotropy_refusal` and leaves the groups as they are. Does nothing when they were found already.
+void find_magnetic_irreps(MagneticCandidateGraph& graph);
+
+/// The arms of k's star in `parent`, one per ±k, k first (crysta's star_of): what `arms:` chooses from.
+/// Throws std::invalid_argument with crysta's message for a k it does not read.
+std::vector<std::string> magnetic_star_arms(const Structure& parent, const std::string& k);
+
+/// A file-to-parent handoff. A recorded parent matches by its own setting and sites.
+/// Topology is the historical comparison result, retained for source compatibility.
+enum class MagneticParentMatch { None, Topology, Exact };
+MagneticParentMatch magnetic_parent_match(const Structure& child, const Structure& parent);
+/// Whether `parent` is the Crystal structure the child's parent record was made from, its values possibly changed since:
+/// the recorded space group and setting, and the recorded sites by id and species. False without a record.
+bool magnetic_parent_recorded(const Structure& child, const Structure& parent);
+
+/// The strict match used for automatic discovery.
+bool magnetic_child_matches_parent(const Structure& child, const Structure& parent);
+
+/// The declared label and its display parts, keyed by the magnetic amplitude's mode number.
+struct MagneticModeLabel {
+    std::string number;
+    std::string label;
+    std::string irrep;
+    std::string direction;
+    std::string short_name;
+};
+std::vector<MagneticModeLabel> magnetic_mode_labels(const Structure& structure);
 
 /// One symmetry mode of a Magnetic structure (ADR-0078), its amplitude derived from the current
 /// moments.
 struct SymmetryModeRow {
     std::string name;       ///< ISODISTORT's mode name
-    std::string irrep;      ///< the irrep's label as crysta spells it (ASCII, `mGM1+`)
+    std::string irrep;      ///< the irrep in the mode label (ASCII, `mGM1+`)
     std::string direction;  ///< the group's order-parameter direction in the irrep, `(a)`
-    std::string k;          ///< the sector the irrep is listed at, `0,0,0`
+    std::string k;          ///< the sector the irrep is listed at, `0,0,0`; over several arms, every arm the mode
+                            ///< is nonzero on, `;` between them
     std::string orbit;      ///< the parent site the mode lives on
     bool primary = false;   ///< on the arm ±k of the propagation vector
     double amplitude_as = 0.0;    ///< ISODISTORT's As, μB
     double amplitude_ap = 0.0;    ///< Ap = As √(Vp/Vs)
     double uncertainty_as = 0.0;  ///< through the free moment parameters' s.u.; 0 when none
     double norm = 0.0;            ///< ISODISTORT's modenorm
+    std::string short_name;       ///< the name after the site, such as m2(a)
 };
 /// The modes of a Magnetic structure's own group over every Fourier sector of its cell, in crysta's
 /// order. Throws std::invalid_argument with crysta's reason for a structure whose modes crysta does not
@@ -125,7 +175,13 @@ struct PreparedMagneticCandidates {
     // The children: held by the batch alone. A child is copied in while the batch is built and copied out to be read,
     // so nothing outside the batch holds a row of the payload Apply publishes, and a batch shared as const cannot
     // change.
-    void add(const Structure& child) { children_.push_back(std::make_shared<const Structure>(child)); }
+    // `full_order`: the user asked for the chosen order only, but the child's group has no order parameter to keep,
+    // so it holds every mode.
+    void add(const Structure& child, bool full_order = false) {
+        children_.push_back(std::make_shared<const Structure>(child));
+        full_order_.push_back(full_order);
+    }
+    bool full_order(std::size_t index) const { return full_order_.at(index); }
     std::size_t size() const { return children_.size(); }
     bool empty() const { return children_.empty(); }
     std::string name(std::size_t index) const { return children_.at(index)->name.value(); }
@@ -159,6 +215,7 @@ struct PreparedMagneticCandidates {
     std::vector<Texture> textures;
 
    private:
+    std::vector<bool> full_order_;
     std::vector<std::shared_ptr<const Structure>> children_;
 };
 /// The whole batch checked against `project` before any of it is published: the parent present
@@ -172,16 +229,29 @@ void check_magnetic_candidates(const Project& project, const PreparedMagneticCan
 /// experiment with data linking the parent (crysta's lacks_magnetic_intensity); none when no such experiment
 /// exists.
 std::vector<std::string> magnetic_candidates_without_intensity(const Project& project,
-                                                               const PreparedMagneticCandidates& prepared);
+                                                               const PreparedMagneticCandidates& prepared,
+                                                               const crysta::SearchStop& stop = {});
 /// Builds the selected nodes' structures and their links and texture rows, all or none (edi
 /// ADR-0078): each powder experiment linking the parent links every child at scale S/N², only the
 /// first enabled, and the parent's link disabled; a March-Dollase row of the parent is carried
 /// with its axis in the child's basis. Throws std::invalid_argument, naming the reason, when the
 /// parent is linked to a single-crystal experiment, a texture axis cannot be carried, or a child
 /// cannot be built. Nothing in `project` changes.
+/// With `MagneticParameters::Moments` the children are atom-based: no mode family, no irreps and no order
+/// parameter, so `chosen_order_only` and `primary_choices` are not read. The rest is for `SymmetryModes`,
+/// which refuses with crysta's reason when the irreps cannot be computed.
+/// A class with a single-irrep order parameter records it: its own alternative
+/// `primary_choices[i]` (the first when `primary_choices` is empty), its blocks as primary order
+/// rows (crysta's OrderChoice), when the class has several alternatives or `chosen_order_only` is
+/// set. `chosen_order_only` also restricts the structure to that order (`listed`) and starts its
+/// moments inside it; a class without a primary gets full order. A choice list of another length
+/// than `nodes`, or a choice that is not one of its own class's alternatives, refuses.
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent, const MagneticCandidateGraph& graph,
-    const std::vector<std::size_t>& nodes, bool start_moments);
+    const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only = false,
+    const std::vector<std::size_t>& primary_choices = {}, const crysta::SearchStop& stop = {},
+    const std::function<void(std::size_t)>& progress = {},
+    MagneticParameters parameters = MagneticParameters::Moments);
 
 /// Reduce a disposable project to the named command's bank and its phases, then try the forward
 /// calculation there. Apply declared relations before dropping the banks they reference. With
@@ -235,10 +305,24 @@ struct MagneticKRow {
     std::size_t undetermined = 0;
     std::string estimate;
     std::vector<std::string> roles;  ///< per input peak: satellite, forbidden, allowed or empty
+    /// A multi row's members, possibly of several stars, in crysta's canonical spelling; empty for a single k.
+    std::vector<std::string> members;
 };
-/// The ranked propagation vectors for `peaks` (crysta's search_propagation_vectors). Reads only its arguments'
-/// copies, so it runs off the GUI thread.
-std::vector<MagneticKRow> magnetic_k_search(const Project& project, std::size_t experiment, std::size_t parent,
-                                            const std::vector<MagneticPeak>& peaks);
+
+struct MagneticKProgress {
+    std::size_t considered = 0;
+    std::size_t members = 1;
+    bool sets = false;
+};
+/// The ranked propagation vectors for `peaks` (crysta's search_propagation_vectors). Reads only
+/// its arguments' copies, so it runs off the GUI thread. With `multi`, sets of two or more of the
+/// arms of every buildable row's star join the ranking (crysta's search_propagation_sets): a set
+/// is offered when it indexes more peaks than each of its subsets and its cell is within the
+/// limit, and all rows rank by peaks explained, then fewer members, then a smaller cell.
+/// A nonzero multi display limit bounds the set search for the first rows shown.
+std::vector<MagneticKRow> magnetic_k_search(
+    const Project& project, std::size_t experiment, std::size_t parent,
+    const std::vector<MagneticPeak>& peaks, bool multi = false, crysta::SearchStop stop = {},
+    const std::function<void(MagneticKProgress)>& progress = {}, std::size_t multi_display_limit = 0);
 
 }  // namespace edi

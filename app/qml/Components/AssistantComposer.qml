@@ -566,7 +566,8 @@ Rectangle {
             }
             width: parent.width
             height: Math.min(AppSizes.unit * 10, Math.max(editor.font.pixelSize * 2.5 + editor.topPadding + editor.bottomPadding, editor.implicitHeight))
-            TextArea {
+            // The base's text area, so its placeholder is in the placeholder role at the hint size (ADR-0140).
+            EaElements.TextArea {
                 id: editor
                 objectName: "assistant.composer"
                 placeholderText: qsTr("Ask about your project or describe a fitting plan…")
@@ -586,8 +587,7 @@ Rectangle {
                 }
                 onSelectionStartChanged: composer.rememberSelection()
                 onSelectionEndChanged: composer.rememberSelection()
-                color: EaStyle.Colors.themeForeground
-                placeholderTextColor: EaStyle.Colors.themeForegroundMinor
+                color: EaStyle.Colors.textEditable
                 font.family: EaStyle.Fonts.fontFamily
                 font.pixelSize: EaStyle.Sizes.fontPixelSize
                 padding: AppSizes.unit * 0.4
@@ -913,7 +913,7 @@ Rectangle {
                         font.styleName: resolvedIcon.style
                         text: resolvedIcon.text
                         font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-                        color: voiceButton.listening ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : voiceButton.foregroundColor()
+                        color: voiceButton.listening ? EaStyle.Colors.textOnFill : voiceButton.foregroundColor()
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         Accessible.ignored: true
@@ -978,7 +978,7 @@ Rectangle {
                     font.styleName: resolvedIcon.style
                     text: resolvedIcon.text
                     font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-                    color: stopButton.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : stopButton.foregroundColor()
+                    color: stopButton.enabled ? EaStyle.Colors.textOnFill : stopButton.foregroundColor()
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
@@ -1015,7 +1015,7 @@ Rectangle {
                     font.styleName: resolvedIcon.style
                     text: resolvedIcon.text
                     font.pixelSize: EaStyle.Sizes.smallIconPixelSize
-                    color: sendButton.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : sendButton.foregroundColor()
+                    color: sendButton.enabled ? EaStyle.Colors.textOnFill : sendButton.foregroundColor()
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }

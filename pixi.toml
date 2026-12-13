@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "b7a00d44a18fcf7f9656fc311539cb0d56067737"
+CRYSTA_COMMIT = "8ef703aee6a1725348dcb98f30c6990a6987e994"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -195,6 +195,13 @@ ccache = "*"
 # FindVulkan's headers from this environment on both platforms, never a system or Homebrew copy.
 libvulkan-headers = "1.4.*"
 
+[feature.sdk-abi.target.linux-64.dependencies]
+# The crysta SDK's runtime ABI, as the app environment pins it: crysta_sdk.py preflight compares these with the SDK's
+# lock, and a dependency added later (such as a Fortran runtime) would otherwise move them.
+libgcc = { version = "==15.2.0", build = "he0feb66_19" }
+libstdcxx = { version = "==15.2.0", build = "h934c35e_19" }
+libgomp = { version = "==15.2.0", build = "he0feb66_19" }
+
 # The Linux UI test's headless display (tools/ci/app-platform.sh; ADR-0015 §10): a rootful Xwayland on
 # Weston's headless backend, with Mesa's llvmpipe as the OpenGL Qt Quick draws through.
 [feature.app.target.linux-64.dependencies]
@@ -247,7 +254,7 @@ CMAKE_C_COMPILER_LAUNCHER = "ccache"
 [feature.app.tasks]
 app-test-scan-lines = { cmd = "cmake -S tests/fixtures/scan_line_updates -B build/scan-line-updates -G Ninja && cmake --build build/scan-line-updates -j 4 && QT_QPA_PLATFORM=offscreen build/scan-line-updates/scan_line_updates" }
 app-test-scan-refresh = { cmd = "cmake --build build/app --target edi_scan_refresh_tests -j 4 && QT_QPA_PLATFORM=offscreen build/app/app/edi_scan_refresh_tests", depends-on = [{ task = "app-build", environment = "app" }] }
-app-test-scan-save = { cmd = "cmake --build build/app --target edi_scan_save_tests --config Release -j 4 && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software build/app/app/edi_scan_save_tests", depends-on = [{ task = "app-build", environment = "app" }] }
+app-test-scan-save = { cmd = "bash tools/ci/app-test-target.sh edi_scan_save_tests app/edi_scan_save_tests && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software build/app/app/edi_scan_save_tests", depends-on = [{ task = "app-build", environment = "app" }] }
 app-test-updates = { cmd = "cmake --build build/app --target edi_desktop_update_tests -j 4 && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software build/app/app/edi_desktop_update_tests", depends-on = ["app-build"] }
 release-check = "python -m pytest tests/fixtures/releases/check_*.py tests/unit/py/test_release_promotion.py --noconftest -o addopts= -q"
 installer-check = "pixi run --manifest-path tools/installer/pixi.toml python -m pytest tests/fixtures/installer/check_*.py --noconftest -o addopts= -q"
@@ -350,6 +357,11 @@ bash = ">=5.2"
 cpp-tidy = { cmd = ["bash", "tools/ci/cpp-tidy.sh"] }
 cpp-cppcheck = { cmd = ["bash", "tools/ci/cpp-cppcheck.sh"] }
 
+# HDF5's own command-line tools (h5dump, h5ls) at the version edi builds, to check a saved .h5 project with a reader
+# that is not edi's.
+[feature.h5tools.dependencies]
+hdf5 = { version = "2.2.*", build = "nompi_*" }
+
 [feature.font-tools.dependencies]
 python = "3.14.*"
 fonttools = "==4.63.0"
@@ -359,9 +371,12 @@ build-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py"]
 check-fallback-fonts = { cmd = ["python", "tools/fonts/build_fallback_fonts.py", "--check"] }
 
 [environments]
+# The default environment carries the crysta SDK's runtime ABI (feature sdk-abi).
+default = ["sdk-abi"]
 app = ["app"]
 font-tools = { features = ["font-tools"], no-default-feature = true }
 cpp-lint = { features = ["cpp-lint"], no-default-feature = true }
+h5tools = { features = ["h5tools"], no-default-feature = true }
 
 [pypi-dependencies]
 easydiffraction = { path = ".", editable = true }
@@ -433,6 +448,9 @@ nightly-only-tests = { cmd = [
     "tests/system/py/test_tutorial_recipe_native_states.py",
     "tests/system/py/test_tutorial_assistant_create.py",
     "tests/system/slow/seeded_series.py",
+    "tests/system/slow/wish_mode_fullprof.py",
+    "tests/system/slow/ho2banio5_cli_variants.py",
+    "tests/system/slow/fullprof_held_pawley.py",
     "-q",
 ], depends-on = ["core-build"] }
 # The weekly-only group is the CIF import matrix: about 140,000 short tests, two hours serial.
@@ -509,7 +527,7 @@ notebook-lint-check = "ruff check docs/dev/verification/"
 # chains AND in CI's pull-request `cli-projects` job (a gate never lives in only one of the two).
 # The whole set, never a subset — subsetting on runtime is the owner's call. First, every catalogue case
 # must have all its forms (ADR-0048) and the app's example index must match the registry's records (ADR-0031).
-cli-projects = { cmd = "python tools/checks/example_catalogue.py --check && python tools/docs/feature_applicability.py --check && python tools/dev/example_metadata.py --check && python tools/comparison/fit_quality.py --check && python tools/checks/cli_projects.py && python tools/checks/save_round_trip.py && python -m pytest tests/fixtures/magnetic_family_loading/check_loader.py tests/fixtures/long_cell_fit/check_long_cell.py --noconftest -o addopts= -q", depends-on = ["core-build"] }
+cli-projects = { cmd = "python tools/checks/example_catalogue.py --check && python tools/docs/feature_applicability.py --check && python tools/dev/example_metadata.py --check && python tools/comparison/fit_quality.py --check && python tools/checks/cli_projects.py && python tools/checks/save_round_trip.py && python -m pytest tests/fixtures/magnetic_family_loading/check_loader.py tests/fixtures/long_cell_fit/check_long_cell.py tests/fixtures/calc_recovery/check_project_edi_alias.py tests/fixtures/sc_fit_record/check_selected_population.py tests/fixtures/sc_fit_record/check_admission_cell.py --noconftest -o addopts= -q", depends-on = ["core-build"] }
 # --- the fast per-PR physics signal ----------------------------------------- The
 # independent-reference signal a crysta pull request runs against edi, rehomed: the retired
 # `tests/simulation` page-executing tier is replaced by cross-engine parity at system level, which
@@ -559,10 +577,18 @@ entity-path-check = { cmd = ["python", "tools/checks/entity_path_convention.py"]
 # ADR-0018: every category has its schema, and the committed census is the generated one —
 # in verify-quick, verify-full and the CI lint job's static policy step.
 category-census-check = { cmd = ["python", "tools/checks/category_census.py"] }
+# Linked data is served, prepared and cached by edi::online::prepare_linked_data only (ADR-0130 point 9).
+linked-data-owner-check = "python tools/checks/linked_data_owner.py && python tools/checks/linked_data_owner.py --self-test"
+# Only the shared code measures a table's rows, so a long table's widths cost no more than a short one's (ADR-0103 T5).
+table-widths-check = "python tools/checks/table_widths.py && python tools/checks/table_widths.py --self-test"
+category-tiers-check = "python tools/checks/category_tiers.py && python tools/checks/category_tiers.py --self-test"
+structure-controls-check = "python tools/checks/structure_controls.py && python tools/checks/structure_controls.py --self-test"
 parameter-links-check = { cmd = ["python", "tools/checks/parameter_links.py"] }
+docs-links-check = { cmd = ["python", "tools/docs/docs_links.py"] }
+docs-links-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/docs/test_docs_links.py"] }
 # ADR-0104: every visible label has a registry row, and the rows match their sources, crysta's dictionary among them,
 # which core-build fetches at the pinned commit — in verify-quick, verify-full and CI's checks after the native build.
-label-registry-check = { cmd = "python tools/checks/label_registry.py && python tools/data/build_labels.py --check", depends-on = ["core-build"] }
+label-registry-check = { cmd = "python tools/checks/label_registry.py && python tools/data/build_labels.py --check && python tools/checks/parameter_names.py", depends-on = ["core-build"] }
 # ADR-0051: every name and number a surface shows comes from crysta's dictionary through the display bridge. It reads
 # the dictionary from the pinned crysta source, which core-build fetches.
 display-sources-check = { cmd = ["python", "tools/checks/display_sources.py"], depends-on = ["core-build"] }

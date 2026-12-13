@@ -10,9 +10,8 @@ The check reads the sources only, without running the app:
   `Session.categoryTitle` and `Session.optionLabel` in the QML and C++, a header's `uid`, an
   `AdaptiveLabel`'s `key` and `find_label_forms` in the C++;
 - no short form is longer than its long form;
-- every icon is a glyph of the icon font the app draws with (Font Awesome 5 Free Solid, the base's
-  font in the app's build). Without the build the font is absent and the icons are not checked,
-  which the check says.
+- Edi icons are in the shared glyph map and stock icons are in the app's Font Awesome font.
+  The check reports when the stock font is unavailable before an app build.
 
 And it finds raw names, an item's `snake_case` name shown where words belong:
 
@@ -30,6 +29,7 @@ Whether a long form still equals crysta's dictionary is tools/data/build_labels.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import struct
 import sys
@@ -38,6 +38,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / 'app/data/labels.tsv'
 COLUMNS = ['key', 'long', 'short', 'icon']
+EDI_GLYPHS = ROOT / 'website/icons.json'
+EDI_PREFIXES = {'ed', 'ed-solid', 'ed-light', 'ed-tech'}
 FONT = (
     ROOT / 'build/app/_deps/gui_components-src/src/EasyApplication/Gui/Resources/Fonts'
     '/FontAwesome/Font Awesome 5 Free-Solid-900.otf'
@@ -277,15 +279,25 @@ def main() -> int:
     ]
     findings += raw_names(rows)
     icons = {row[3] for row in rows if row[3]}
+    edi_icons = {icon for icon in icons if icon.partition(':')[0] in EDI_PREFIXES}
+    edi_names = json.loads(EDI_GLYPHS.read_text(encoding='utf-8'))
+    findings += [
+        f'labels.tsv: the icon {icon!r} is not in the shared Edi glyph map'
+        for icon in sorted(edi_icons)
+        if icon.partition(':')[2] not in edi_names
+    ]
     if args.font.exists():
         known = glyph_names(args.font)
         findings += [
             f'labels.tsv: the icon {icon!r} is not in {args.font.name}'
-            for icon in sorted(icons - known)
+            for icon in sorted(icons - edi_icons - known)
         ]
         checked = f'{len(icons)} icons'
     else:
-        checked = f'icons not checked ({args.font.name} not found: build the app first)'
+        checked = (
+            f'{len(edi_icons)} Edi icons, stock icons not checked '
+            f'({args.font.name} not found: build the app first)'
+        )
     for finding in findings:
         print(finding)
     print(f'label_registry: {len(rows)} rows, {len(findings)} problems; {checked}')

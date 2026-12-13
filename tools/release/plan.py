@@ -12,6 +12,7 @@ from pathlib import Path
 # The version rules live in versions.py, which the installer and site tools import too; the
 # release tools take them from here.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from note_sections import LEGACY_SECTION_ORDER, SECTION_HEADINGS, canonical_headings, section_name
 from versions import (
     PATTERN,  # noqa: F401
     installer_stem,  # noqa: F401
@@ -63,7 +64,7 @@ LABELS = {
 
 # The section of the notes a scope stands for, and the interfaces an interface label stands for.
 # "app" and "all" are short for several: a note names each interface, so a site built from an older
-# commit can still show it. The emoji belong to the GitHub labels only, not to the notes.
+# commit can still show it.
 GROUPS = {
     '💥 significant': 'Added',
     '✨ enhancement': 'Added',
@@ -198,7 +199,7 @@ def validate_history(history: dict) -> None:
         notes = release['notes']
         if (
             not isinstance(notes, dict)
-            or set(notes) != {'Added', 'Fixed', 'Changed'}
+            or notes.keys() != SECTION_HEADINGS.keys()
             or not any(notes.values())
         ):
             raise ValueError('Release notes require the declared user-facing groups')
@@ -256,7 +257,7 @@ def release_body(notes: str, date: str) -> str:
     GitHub field records it (``created_at`` is the source commit's date).
     """
     return (
-        f'{notes}\n<!-- edi release date {date} -->\n'
+        f'{canonical_headings(notes)}\n<!-- edi release date {date} -->\n'
         if notes
         else f'<!-- edi release date {date} -->\n'
     )
@@ -285,17 +286,20 @@ def file_notes(text: str, pull_request: int) -> dict:
     released apps refuse a note without a number, and is rendered without a link. Blank lines
     and one-line HTML comments are allowed; anything else, an empty file included, is refused.
     """
-    notes = {group: [] for group in ['Added', 'Fixed', 'Changed']}
+    notes = {group: [] for group in SECTION_HEADINGS}
     group, headings = None, set()
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.rstrip()
         if not line or re.fullmatch(r'<!--.*-->', line):
             continue
-        heading = re.fullmatch(r'## (\S+)', line)
+        heading = re.fullmatch(r'## (.+)', line)
         if heading:
-            group = heading[1]
-            if group not in notes or group in headings:
-                raise ValueError(f'{NEXT_NOTES}:{number}: unknown or repeated group {group}')
+            try:
+                group = section_name(heading[1])
+            except ValueError as error:
+                raise ValueError(f'{NEXT_NOTES}:{number}: {error}') from error
+            if group in headings:
+                raise ValueError(f'{NEXT_NOTES}:{number}: repeated group {group}')
             headings.add(group)
             continue
         match = NOTE_LINE.fullmatch(line)
@@ -387,7 +391,7 @@ def release_plan(  # noqa: PLR0913 - the notes file joins the existing inputs
             raise ValueError('A source commit has conflicting published release identities')
         return repeated[0]
     version, today = _new_identity(known, reserved_versions, today, identity)
-    notes = {group: [] for group in ['Added', 'Fixed', 'Changed']}
+    notes = {group: [] for group in SECTION_HEADINGS}
     seen = set()
     for request in sorted(pull_requests, key=itemgetter('number')):
         if not request.get('merged_at') or request.get('merge_commit_sha') not in included_commits:
@@ -471,15 +475,19 @@ def markdown_note(entry: dict) -> str:
     return '- ' + title
 
 
-def markdown_notes(release: dict) -> str:
+def markdown_notes(release: dict, *, legacy_order: bool = False) -> str:
     """Render the same recorded titles for GitHub and application release history.
 
     The release title already names the version, so the notes start at the first section.
     """
+    notes = release['notes']
+    if unknown := notes.keys() - SECTION_HEADINGS.keys():
+        raise ValueError(f'Unknown release note sections: {", ".join(sorted(unknown))}')
     lines = []
-    for group, entries in release['notes'].items():
+    for group in LEGACY_SECTION_ORDER if legacy_order else SECTION_HEADINGS:
+        entries = notes.get(group, [])
         if entries:
-            lines.extend([f'## {group}', ''])
+            lines.extend([f'## {SECTION_HEADINGS[group]}', ''])
             lines.extend(map(markdown_note, entries))
             lines.append('')
     return '\n'.join(lines)

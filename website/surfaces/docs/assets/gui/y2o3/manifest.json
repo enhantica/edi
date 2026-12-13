@@ -29,7 +29,7 @@
             "scene": "03-project-details"
         },
         {
-            "action": "fill:createProject.description=Anisotropic β tensors tied by site symmetry · Coordinates, profile and background",
+            "action": "fill:createProject.description=Yttrium oxide · Neutron powder data · Directional atom motion fit",
             "scene": "03-project-details"
         },
         {
@@ -221,28 +221,32 @@
             "scene": "09-experiment-type"
         },
         {
-            "action": "experimentType.sampleForm",
+            "action": "experiments.createDialog.type.sampleForm",
             "scene": "09-experiment-type"
         },
         {
-            "action": "choose-token:experimentType.sampleForm=powder",
+            "action": "choose-token:experiments.createDialog.type.sampleForm=powder",
             "scene": "09-experiment-type"
         },
         {
-            "action": "experimentType.beamMode",
+            "action": "experiments.createDialog.type.beamMode",
             "scene": "09-experiment-type"
         },
         {
-            "action": "choose-token:experimentType.beamMode=constant wavelength",
+            "action": "choose-token:experiments.createDialog.type.beamMode=constant wavelength",
             "scene": "09-experiment-type"
         },
         {
-            "action": "experimentType.radiationProbe",
+            "action": "experiments.createDialog.type.radiationProbe",
             "scene": "09-experiment-type"
         },
         {
-            "action": "choose-token:experimentType.radiationProbe=neutron",
+            "action": "choose-token:experiments.createDialog.type.radiationProbe=neutron",
             "scene": "09-experiment-type"
+        },
+        {
+            "action": "choose:Create",
+            "scene": "guide-experiment-calculation-range"
         },
         {
             "action": "reveal:group.data_range",
@@ -1605,7 +1609,7 @@
             "scene": "guide-analysis-shown-parameters"
         }
     ],
-    "binary_sha256": "b6fc15e920917b251bd376e354aab3d13a7a0537ee52d8a37c92002510e28996",
+    "binary_sha256": "c652412f44c6d3b82786f533f9e173342c62fb52fd628848aecf636581b1751d",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
@@ -1619,7 +1623,7 @@
     "error": "",
     "example": "pd-neut-cwl_y2o3-spodi",
     "fixture": {
-        "detail": "Anisotropic β tensors tied by site symmetry · Coordinates, profile and background",
+        "detail": "Yttrium oxide · Neutron powder data · Directional atom motion fit",
         "id": "pd-neut-cwl_y2o3-spodi",
         "origin": "SPODI @ FRM II",
         "samples": [
@@ -1628,7 +1632,7 @@
         "searchAliases": [
             "pd-neut-cwl_y2o3-spodi",
             "Y₂O₃ [Ia-3] · SPODI @ FRM II",
-            "Anisotropic β tensors tied by site symmetry · Coordinates, profile and background"
+            "Yttrium oxide · Neutron powder data · Directional atom motion fit"
         ],
         "sources": [
             "docs/user/cli/pd-neut-cwl_y2o3-spodi/project/project.edi",
@@ -2522,8 +2526,8 @@
         }
     ],
     "schema": 1,
-    "script_sha256": "43da180c7857ed914e547da85b3af72ccd90d5051f740a08fd9f88ca4f06b1b2",
-    "source_revision": "f197294a6a7bd0fbeb306bf2339656f05335d882",
+    "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
+    "source_revision": "c2b13fc36e1438fe25d483f62ba6a3e32ad2525a",
     "status": "complete",
     "workflow": "creation"
 }

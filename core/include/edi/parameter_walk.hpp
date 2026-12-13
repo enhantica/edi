@@ -23,6 +23,7 @@ struct ParameterEntry {
     std::string row_label;   // an atom id or a row index for loop categories; empty otherwise
     std::string name;        // the `.edi` item name
     bool refinable = true;   // false: symmetry fixes or ties it (categories.hpp); its value is shown, not typed
+    std::string coefficient_label{};  // the basis label of a size or strain coefficient
 };
 
 // The entry's name in the .edi files, which an alias refers to it by: cosio.atom_site.Co1.adp_iso.

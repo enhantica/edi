@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import html
 import json
@@ -40,7 +41,13 @@ EXPERIMENT = {
     'data_range',
     'data',
     'instrument',
-    'peak',
+    'peak_profile',
+    'instrument_profile',
+    'instrument_profile_table',
+    'microstructure',
+    'microstructure_shape',
+    'microstructure_size_coefficient',
+    'microstructure_strain_coefficient',
     'background',
     'background_estimate',
     'absorption',
@@ -174,9 +181,9 @@ def _category_name(item: dict) -> str | None:
         'instrument.calib_twotheta_offset': 'Zero-point angular offset',
         'instrument.setup_wavelength_2': 'Secondary wavelength',
         'instrument.setup_wavelength_2_to_1_ratio': 'Secondary-to-primary intensity ratio',
-        'peak.mixing_eta_0': 'Pseudo-Voigt mixing intercept',
-        'peak.mixing_eta_1': 'Pseudo-Voigt mixing slope',
-        'peak.cutoff_fwhm': 'Peak calculation cutoff',
+        'peak_profile.mixing_eta_0': 'Pseudo-Voigt mixing intercept',
+        'peak_profile.mixing_eta_1': 'Pseudo-Voigt mixing slope',
+        'peak_profile.cutoff_widths': 'Peak calculation cutoff',
         'linked_structure.weight_fraction': 'Phase mass fraction',
         'preferred_orientation.march_r': 'March-Dollase coefficient',
         'preferred_orientation.march_random_fract': 'Randomly oriented fraction',
@@ -193,14 +200,14 @@ def _category_name(item: dict) -> str | None:
         return 'Coordinate-transform element ' + name.removeprefix('mat_')
     if item['category'] == 'atom_site_aniso' and name.startswith('adp_'):
         return 'Displacement tensor component ' + name.removeprefix('adp_')
-    if item['category'] == 'peak':
+    if item['category'] == 'instrument_profile':
         for prefix, title in {
             'rise_alpha_': 'Exponential rise coefficient',
             'decay_beta_': 'Exponential decay coefficient',
             'broad_gauss_': 'Gaussian broadening',
             'broad_lorentz_': 'Lorentzian broadening',
             'asym_fcj_': 'FCJ asymmetry',
-            'asym_beba_': 'Bérar-Baldinozzi asymmetry',
+            'asym_bb_': 'Bérar-Baldinozzi asymmetry',
         }.items():
             if name.startswith(prefix):
                 return title + ' ' + item['label']
@@ -254,11 +261,30 @@ def explanation(item: dict) -> str:
     return plain(item['description'])
 
 
+@functools.cache
+def owner_names() -> dict[str, list[str]]:
+    """Each fittable parameter's app names by uid: full, Analysis and sidebar (edi ADR-0139)."""
+    rows = (
+        (ROOT.parent / 'app/data/parameter_names.tsv').read_text(encoding='utf-8').splitlines()[1:]
+    )
+    return {
+        row.split('\t')[0]: row.split('\t')[1:]
+        for row in rows
+        if row and '@' not in row.split('\t')[0]
+    }
+
+
 def _gui_name(item: dict, lookup: dict, glyphs: dict, rules: list) -> str:
     category = item['category']
     label = plain(item['label'])
     if not item['parameter']:
         return label
+    sidebar = ''
+    named = owner_names().get(item['uid'])
+    if named:
+        # The Analysis table's name, and the sidebar's title where it differs.
+        table, title = (plain(text.replace('%1', item['label'])) for text in named[1:])
+        label, sidebar = table, title if title != table else ''
     block_icon = (
         'ed:structure' if category in STRUCTURE else 'microscope' if category in EXPERIMENT else ''
     )
@@ -270,6 +296,7 @@ def _gui_name(item: dict, lookup: dict, glyphs: dict, rules: list) -> str:
         + '</span><span class="ed-icon-text">'
         + label
         + '</span></span>'
+        + (f'<br><small>Sidebar: {sidebar}</small>' if sidebar else '')
     )
 
 
@@ -685,7 +712,7 @@ def native_icon_rules(source: Path) -> tuple[list[list[str]], Path]:
     table = re.search(r'icons\[\] = \{(.*?)\};', function[1], re.DOTALL)
     if not table:
         raise ValueError('Native parameter-icon prefix table was not found')
-    pair = r'\{\s*"([a-z_]+)"\s*,\s*"([a-z-]+)"\s*\}'
+    pair = r'\{\s*"([a-z0-9_]+)"\s*,\s*"([a-z0-9:-]+)"\s*\}'
     rules = re.findall(pair, table[1])
     if not rules or re.sub(pair, '', table[1]).strip(' ,\n\t'):
         raise ValueError('Unrecognized native parameter-icon prefix table')

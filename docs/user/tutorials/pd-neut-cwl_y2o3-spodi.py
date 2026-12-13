@@ -54,12 +54,12 @@ project.experiments.add_from_data_path(
 )
 experiment = project.experiments['spodi']
 experiment.neutron_scattering_length = 'sears1992'
-experiment.peak.type = 'cwl-tch-pseudo-voigt'
+experiment.peak_profile.function = 'cwl_tch_pseudo_voigt'
 experiment.instrument.name = 'SPODI'
 experiment.instrument.facility = 'FRM II'
-experiment.peak.broad_gauss_u = 0.04
-experiment.peak.broad_gauss_v = -0.07
-experiment.peak.broad_gauss_w = 0.1
+experiment.instrument_profile.broad_gauss_u = 0.04
+experiment.instrument_profile.broad_gauss_v = -0.07
+experiment.instrument_profile.broad_gauss_w = 0.1
 experiment.instrument.setup_wavelength = 1.54822
 experiment.excluded_regions.create(start=0, end=12)
 experiment.excluded_regions.create(start=137.5, end=180)
@@ -143,9 +143,9 @@ project.display.pattern('spodi')
 # ### Peak widths
 
 # %%
-experiment.peak.broad_gauss_u.free = True
-experiment.peak.broad_gauss_v.free = True
-experiment.peak.broad_gauss_w.free = True
+experiment.instrument_profile.broad_gauss_u.free = True
+experiment.instrument_profile.broad_gauss_v.free = True
+experiment.instrument_profile.broad_gauss_w.free = True
 
 # %%
 project.analysis.fit()

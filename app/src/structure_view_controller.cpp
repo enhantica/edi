@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "structure_view_controller.hpp"
 
+#include <QCryptographicHash>
 #include <QEasingCurve>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QStringList>
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <numbers>
 #include <vector>
+
+#include "ui_probe.hpp"
 
 namespace edi_app {
 
@@ -172,6 +178,11 @@ void StructureViewController::setActive(bool active) {
         active_ = active;
         emit activeChanged();
         if (active_ && dirty_) {
+            // Shown after a change: the legend and the bands it sets move the viewport while the page lays out, so
+            // the drawing waits for the layout (draw) and is made once.
+            laying_out_ = true;
+            layout_passes_ = 0;
+            laid_out_ = edi::Viewport{-1.0, -1.0, -1.0, -1.0};
             refresh();
         }
     }
@@ -199,6 +210,27 @@ void StructureViewController::setAxisColorB(const QColor& color) { setColor(axis
 void StructureViewController::setAxisColorC(const QColor& color) { setColor(axis_colors_[2], color, &StructureViewController::axisColorCChanged); }
 void StructureViewController::setLabelColor(const QColor& color) { setColor(label_color_, color, &StructureViewController::labelColorChanged); }
 void StructureViewController::setHaloColor(const QColor& color) { setColor(halo_color_, color, &StructureViewController::haloColorChanged); }
+
+void StructureViewController::nextLayoutPass() {
+    const auto* item = qobject_cast<QQuickItem*>(parent());
+    QQuickWindow* window = item != nullptr ? item->window() : nullptr;
+    if (window == nullptr) {
+        scheduleDraw();
+        return;
+    }
+    frame_wait_ = true;
+    auto connection = std::make_shared<QMetaObject::Connection>();
+    *connection = connect(
+        window, &QQuickWindow::frameSwapped, this,
+        [this, connection] {
+            disconnect(*connection);
+            frame_wait_ = false;
+            draw();
+        },
+        Qt::QueuedConnection);
+    // A window with nothing else to show renders no frame by itself.
+    window->update();
+}
 
 void StructureViewController::scheduleDraw() {
     // A theme switch changes the edge, axis and label colours one binding at a time: they are drawn once, after
@@ -266,6 +298,12 @@ QString StructureViewController::substitutedElements() const {
     return elements.join(QStringLiteral(", "));
 }
 
+QString StructureViewController::polyhedraCentres() const {
+    QStringList elements;
+    for (const std::string& element : scene_.polyhedra_centres) elements.append(QString::fromStdString(element));
+    return elements.join(QStringLiteral(", "));
+}
+
 QString StructureViewController::detail() const {
     return QStringLiteral("spheres %1×%2, cylinders %3").arg(sphere_segments_).arg(sphere_rings_).arg(cylinder_segments_);
 }
@@ -277,21 +315,27 @@ QString StructureViewController::projection() const {
 
 // A Qt Quick 3D light shines along its node's -z: the rotation that takes +z to the light's camera-local
 // direction (right, up, towards the camera) makes it shine from there towards the scene.
-QQuaternion StructureViewController::keyLightRotation() const {
+QQuaternion SceneLights::keyRotation() const {
     const QVector3D from(static_cast<float>(style_value("light.key.right")), static_cast<float>(style_value("light.key.up")),
                          static_cast<float>(style_value("light.key.toward")));
     return QQuaternion::rotationTo(QVector3D(0.0f, 0.0f, 1.0f), from.normalized());
 }
 
-QQuaternion StructureViewController::fillLightRotation() const {
+QQuaternion SceneLights::fillRotation() const {
     const QVector3D from(static_cast<float>(style_value("light.fill.right")), static_cast<float>(style_value("light.fill.up")),
                          static_cast<float>(style_value("light.fill.toward")));
     return QQuaternion::rotationTo(QVector3D(0.0f, 0.0f, 1.0f), from.normalized());
 }
 
-double StructureViewController::ambientLight() const { return style_value("light.ambient"); }
-double StructureViewController::keyLight() const { return style_value("light.key"); }
-double StructureViewController::fillLight() const { return style_value("light.fill"); }
+double SceneLights::ambient() const { return style_value("light.ambient"); }
+double SceneLights::key() const { return style_value("light.key"); }
+double SceneLights::fill() const { return style_value("light.fill"); }
+
+QQuaternion StructureViewController::keyLightRotation() const { return SceneLights().keyRotation(); }
+QQuaternion StructureViewController::fillLightRotation() const { return SceneLights().fillRotation(); }
+double StructureViewController::ambientLight() const { return SceneLights().ambient(); }
+double StructureViewController::keyLight() const { return SceneLights().key(); }
+double StructureViewController::fillLight() const { return SceneLights().fill(); }
 
 QColor StructureViewController::styleColor(const QString& key) const {
     const edi::SceneStyle* row = style_row(key);
@@ -454,16 +498,28 @@ void StructureViewController::refresh() {
 }
 
 void StructureViewController::sourceChanged() {
-    const edi::SceneSource next = structure_ != nullptr ? structure_->sceneSource() : edi::SceneSource{};
-    // A publication that carries no geometry (a refused calculation) keeps the structure's last published frame,
-    // not current; any other source replaces it. `source_` is what the frame is drawn from, and its own `current`
-    // only says that its geometry was current when it was captured: the view's `current` is the latest request's
-    // (latestCurrent), so no later presentation of the kept frame reports it current (ADR-0022 §1).
+    edi::SceneSource next = structure_ != nullptr ? structure_->sceneSource() : edi::SceneSource{};
+    // A publication that carries no geometry (a running fit's, a refused calculation's) keeps the structure's last
+    // published frame, not current; any other source replaces it. `source_` is what the frame is drawn from, and its
+    // own `current` only says that its geometry was current when it was captured: the view's `current` is the latest
+    // request's (latestCurrent), so no later presentation of the kept frame reports it current (ADR-0022 §1). The
+    // frame is the structure's own, so a view switched to another structure during a fit draws that one's.
+    if (!next.current && structure_ != nullptr && structure_->drawnScene().current) {
+        const edi::SceneSource& drawn = structure_->drawnScene();
+        if (source_.current && source_.structure_id == drawn.structure_id && source_.atom_site_id == drawn.atom_site_id) {
+            setCurrent(false);
+            return;
+        }
+        next = drawn;
+    }
     if (!next.current && source_.current) {
         setCurrent(false);
         return;
     }
     source_ = next;
+#if EDI_UI_INSTRUMENTATION
+    trace_source_revision_ = structure_ ? structure_->traceSceneRevision() : 0;
+#endif
     if (!active_) {
         setCurrent(false);  // the frame shown is not yet this source's: it is presented when the view is shown
     }
@@ -522,6 +578,7 @@ void StructureViewController::present() {
     emit hasBondsChanged();
     emit hasMomentsChanged();
     emit substitutedElementsChanged();
+    emit polyhedraCentresChanged();
     setCurrent(scene_.current && (report_ ? true : latestCurrent()));
     draw();
 }
@@ -530,6 +587,21 @@ void StructureViewController::draw() {
     if (!active_) {
         dirty_ = true;
         return;
+    }
+    if (laying_out_) {
+        // Until a pass finds the viewport where the one before left it (a few passes at most), the drawing waits for
+        // the next frame, where the page lays out (the legend's width, and with it the side band, arrives there);
+        // whatever asks for a drawing meanwhile is drawn by that one.
+        if (draw_scheduled_ || frame_wait_) return;
+        const bool moved = viewport_.width != laid_out_.width || viewport_.height != laid_out_.height ||
+                           viewport_.top_band != laid_out_.top_band || viewport_.side_band != laid_out_.side_band;
+        if (moved && layout_passes_ < kFirstLayoutPasses) {
+            laid_out_ = viewport_;
+            ++layout_passes_;
+            nextLayoutPass();
+            return;
+        }
+        laying_out_ = false;
     }
     drawing_ = edi::scene_drawing(scene_, viewport_);
     setDetail(static_cast<int>(drawing_.spheres.size() + drawing_.shared.size()));
@@ -574,10 +646,39 @@ void StructureViewController::draw() {
     if (polyhedra_ != nullptr) {
         polyhedra_->setPolyhedra(scene_);
     }
+#if EDI_UI_INSTRUMENTATION
+    if (ui_trace_tab_payloads()) {
+        trace_tab_structure_ = structure_;
+        trace_tab_revision_ = trace_source_revision_;
+        trace_tab_upload_ = traceTabBuffer();
+    }
+#endif
     ++revision_;
     emit revisionChanged();
     placeCamera();
 }
+
+#if EDI_UI_INSTRUMENTATION
+QJsonObject StructureViewController::traceTabBuffer() const {
+    QCryptographicHash digest(QCryptographicHash::Sha256);
+    for (const auto* table : {spheres_, cylinders_, triad_shafts_, triad_heads_}) {
+        const qint64 count = table ? table->count() : 0;
+        digest.addData(QByteArrayView(reinterpret_cast<const char*>(&count), sizeof(count)));
+        if (table) digest.addData(table->traceBuffer());
+    }
+    if (shared_) {
+        digest.addData(shared_->vertexData());
+        digest.addData(shared_->indexData());
+    }
+    if (polyhedra_) {
+        digest.addData(polyhedra_->vertexData());
+        digest.addData(polyhedra_->indexData());
+    }
+    const int count = (spheres_ ? spheres_->count() : 0) + (shared_ ? shared_->siteCount() : 0);
+    if (!count) return {};
+    return {{"count", count}, {"digest", QString::fromLatin1(digest.result().toHex())}};
+}
+#endif
 
 // One camera for the project (owner record 0958fb450 item 7): every live view of one of its structures, whichever,
 // shares it; a report's figure keeps its own.

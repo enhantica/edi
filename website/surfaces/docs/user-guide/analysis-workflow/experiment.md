@@ -22,6 +22,14 @@ For powder text input, verify the independent variable, its units, intensity and
 
 Check peak positions and widths before changing structural parameters to compensate for disagreement. A profile appropriate to one instrument or measurement need not describe another.
 
+A peak's width comes from the instrument and from the sample, and the peak profile keeps the two apart: the
+instrument's widths (U, V, W, X, Y and Z, or their time-of-flight counterparts) and the sample's size and strain terms.
+The instrument's part can come from a file another program wrote: FullProf's `.irf`, a GSAS `.prm`, a GSAS-II
+`.instprm`, a MAUD `.par` or a CIF with an instrument block. A loaded file's values are
+ordinary parameters that stay fixed in a fit unless you free them. An instrument fitted on a standard can be exported as an `.irf` or
+`.instprm` file and loaded for a sample measured on the same instrument, so a fit of the sample changes only its own
+terms. [Lesson 3.15](../../application/tutorials/lessons/3.15.md) goes through it.
+
 ## Background and excluded regions
 
 The [background](../../physics/background.md) accounts for the contribution beneath the diffraction peaks. Select a representation appropriate to the measurement and inspect its behaviour between and under peaks. An automatic estimate is a starting model that still needs inspection.
@@ -41,7 +49,7 @@ An experiment is saved as one `.edi` data block. The example below is `experimen
 ```edi
 data_cu_ka
 
-_edi.schema_version 3
+_edi.schema_version 6
 
 _experiment_type.sample_form powder
 _experiment_type.beam_mode "constant wavelength"
@@ -54,12 +62,12 @@ _scattering_source.xray_dispersion sasaki1989
 _instrument.setup_wavelength 1.54056
 _instrument.calib_twotheta_offset 0.
 
-_peak.type cwl-tch-pseudo-voigt
-_peak.broad_gauss_u 0.048457
-_peak.broad_gauss_v -0.083053
-_peak.broad_gauss_w 0.04
-_peak.broad_lorentz_x 0.
-_peak.broad_lorentz_y 0.049268
+_peak_profile.function cwl_tch_pseudo_voigt
+_instrument_profile.broad_gauss_u 0.048457
+_instrument_profile.broad_gauss_v -0.083053
+_instrument_profile.broad_gauss_w 0.04
+_instrument_profile.broad_lorentz_x 0.
+_instrument_profile.broad_lorentz_y 0.049268
 
 _data_range.two_theta_min 10.
 _data_range.two_theta_max 150.

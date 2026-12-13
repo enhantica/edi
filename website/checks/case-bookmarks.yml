@@ -59,9 +59,9 @@ teaching_targets:
     displacements: '3.3/#step-10'
     report: '3.4/#step-05'
   pd-neut-tof_ncaf-wish:
-    gaussian-widths: 'physics/parameters/#peak-broad-gauss-sigma-0'
-    lorentzian-width: 'physics/parameters/#peak-broad-lorentz-gamma-0'
-    peak-asymmetry: 'physics/parameters/#peak-rise-alpha-0'
+    gaussian-widths: 'physics/parameters/#instrument-profile-broad-gauss-sigma-0'
+    lorentzian-width: 'physics/parameters/#instrument-profile-broad-lorentz-gamma-0'
+    peak-asymmetry: 'physics/parameters/#instrument-profile-rise-alpha-0'
   pd-neut-cwl_cosio-d20_scan-213f:
     save-the-scan: '6.5/#step-09'
     save-the-project: '6.5/#step-09'

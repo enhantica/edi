@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 
+import gemmi
 import pytest
 
 from tests.fixtures.tutorial_cases.command_line import (
@@ -16,6 +17,7 @@ from tests.fixtures.tutorial_cases.command_line import (
 )
 from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.integration.py.test_tutorial_empty_project import api
+from tools.docs import lesson_pages
 
 
 @pytest.mark.parametrize(
@@ -37,14 +39,13 @@ def test_stage_fit_admission_preserves_the_catalogue_measurements(tmp_path, dama
             'Gate 5: the refusal control actually changes a measured coordinate'
         )
         path.write_text(changed)
+    elif damage == 'redirected-input':
+        path = next((project / 'experiments').glob('*.edi'))
+        document = gemmi.cif.read_file(str(path))
+        counts = document.sole_block().find_values('_data.intensity_meas')
+        counts[0] = str(float(counts[0]) + 11)
+        document.write_file(str(path))
     loaded = api().Project.load(project)
-    if damage == 'redirected-input':
-        measured = loaded.experiments[0].data
-        values = list(measured.intensity_meas)
-        values[0] += 11
-        measured.intensity_meas = values
-        loaded.save()
-        loaded = api().Project.load(project)
     with pytest.raises((TypeError, RuntimeError)) as caught:
         loaded.fit(case_gate_invalid_operand=True)
     expected = 'TypeError' if damage in {'unchanged', 'staged-model'} else 'FitPolicyViolation'
@@ -164,14 +165,19 @@ def test_staged_pin_keeps_outcomes_strict_and_checks_its_own_work_trace():
             compare_staged_regression_pin({**actual, **damage}, quantities)
 
 
-def test_visible_loop_deletion_is_read_from_the_actual_taurine_instruction():
-    page = ROOT / 'website/surfaces/docs/cli/tutorials/cases/sc-neut-tof_taurine-senju.md'
-    operations = actions(page.read_text())
-    deletions = [step for step in operations if step[0] == 'delete-loop']
-    assert len(deletions) == 1 and deletions[0][1] == 'structures/taurine.edi', (
-        'Gate 5: the published deletion names exactly its real anisotropic loop and file'
+def test_visible_taurine_successor_loads_the_supplied_tensor():
+    _, records = lesson_pages.load(ROOT / 'docs/user/lessons')
+    operations = actions(lesson_pages.page(records['4.3'], 'cli', records))
+    assert [step[1][1] for step in operations if step[0] == 'download'] == [
+        'sc-neut-tof_taurine-senju'
+    ], 'Gate 5: the published SENJU successor opens the delivered Taurine project'
+    assert not any(step[0] == 'delete-loop' for step in operations), (
+        'Gate 5: the published SENJU inspection keeps the delivered anisotropic model'
     )
-    assert deletions[0][2].splitlines() == [
+    project = ROOT / 'docs/user/cli/sc-neut-tof_taurine-senju/project'
+    structure = gemmi.cif.read_file(str(project / 'structures/taurine.edi')).sole_block()
+    tensor = structure.find_loop('_atom_site_aniso.id').get_loop()
+    assert tensor.tags == [
         '_atom_site_aniso.id',
         '_atom_site_aniso.adp_11',
         '_atom_site_aniso.adp_22',
@@ -179,7 +185,7 @@ def test_visible_loop_deletion_is_read_from_the_actual_taurine_instruction():
         '_atom_site_aniso.adp_12',
         '_atom_site_aniso.adp_13',
         '_atom_site_aniso.adp_23',
-    ], 'Gate 5: the written deletion retains the complete actual tensor column declaration'
+    ], 'Gate 5: the delivered anisotropic model includes the complete tensor column declaration'
 
 
 @pytest.mark.parametrize('newline', ['\n', '\r\n'])

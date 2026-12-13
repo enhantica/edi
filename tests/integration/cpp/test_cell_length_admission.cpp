@@ -61,13 +61,13 @@ _experiment_type.sample_form powder
 _experiment_type.radiation_probe neutron
 _experiment_type.scattering_type bragg
 _experiment_type.beam_mode "constant wavelength"
-_peak.type cwl-tch-pseudo-voigt
-_peak.broad_gauss_u 0
-_peak.broad_gauss_v 0
-_peak.broad_gauss_w 0.15
-_peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0
-_peak.cutoff_fwhm 5
+_peak_profile.function cwl_tch_pseudo_voigt
+_instrument_profile.broad_gauss_u 0
+_instrument_profile.broad_gauss_v 0
+_instrument_profile.broad_gauss_w 0.15
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0
+_peak_profile.cutoff_widths 5
 _instrument.setup_wavelength 1.54
 _instrument.calib_twotheta_offset 0
 loop_
@@ -93,8 +93,8 @@ TEST_CASE("The 32.2 Angstrom hexagonal cell loads and fits measured data") {
     const ScratchProject scratch;
     write_hexagonal_project(scratch.path);
     std::vector<std::string> warnings;
-    auto project = edi::load_project(scratch.path.string(),
-                                     [&](const std::string& warning) { warnings.push_back(warning); });
+    auto project = edi::load_project(
+        scratch.path.string(), [&](const std::string& warning) { warnings.push_back(warning); });
     const auto cell_lengths = [&] {
         const auto& cell = project.structures[0]->cell;
         return std::array{cell.length_a.value.get(), cell.length_b.value.get(),

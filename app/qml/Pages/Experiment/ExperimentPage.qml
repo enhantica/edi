@@ -2,7 +2,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Components as EaComponents
@@ -33,7 +32,7 @@ WorkflowPage {
             "data": rangeContent,
             "data_range": rangeContent,
             "instrument": instrumentContent,
-            "peak": peakContent,
+            "peak_profile": peakContent,
             "background": backgroundContent,
             "linked_structure": linkedStructureContent,
             "excluded_region": excludedRegionsContent,
@@ -47,9 +46,10 @@ WorkflowPage {
     property Flickable extrasColumn: null
     // Extras shows the same categories, and the Extras part of those that have one.
     readonly property var extrasContents: Object.assign({}, contents, {
-        "peak": peakExtrasContent,
+        "peak_profile": peakExtrasContent,
         "background_estimate": backgroundExtrasContent,
-        "linked_structure": phaseRatiosContent
+        "linked_structure": phaseRatiosContent,
+        "magnetic_reflections": magneticReflectionsContent
     })
     // Linked structures' Extra part, the shared phase ratios, applies to a set: several experiments and several linked
     // structures.
@@ -78,6 +78,15 @@ WorkflowPage {
                 project: page.project
                 pageShown: page.basicShown
             }
+            BanksGroup {
+                project: page.project
+                onInstrumentMenuRequested: (experiment, anchor, block) => experimentsGroup.openInstrumentMenu(experiment, anchor, [block])
+            }
+            DatasetsGroup {
+                project: page.project
+                onDataMenuRequested: (experiment, anchor, replacing, adding) => experimentsGroup.openDataMenu(experiment, anchor, replacing, adding)
+                pageShown: page.basicShown
+            }
             Repeater {
                 // One list following the current experiment's categories, so a next experiment keeps the groups
                 // (ADR-0102 rule 2).
@@ -89,6 +98,8 @@ WorkflowPage {
                     shownTier: "Basic"
                     contents: page.contents
                     measured: page.measured
+                    // The range is a powder pattern's grid; a single crystal calculates reflections (the owner, 2026-12-10).
+                    admitted: categoryId !== "data_range" || !page.singleCrystal
                 }
             }
         }
@@ -140,6 +151,8 @@ WorkflowPage {
     }
     // Tools (owner, 2026-11-28, sidebar tabs by role; edi ADR-0017 §2): what acts on the experiment without being one of
     // its categories. Background estimation, then the k-vector search.
+    // Both work on measured data.
+    toolsFilled: measured
     toolsItem: Component {
         EaComponents.SideBarColumn {
             Repeater {
@@ -159,9 +172,14 @@ WorkflowPage {
             }
         }
     }
-    // How the page runs (edi ADR-0031 §2): the threads a calculation runs on, read-only, a Preferences setting.
+    // How the page shows and runs (edi ADR-0031 §2): the reflection table's columns, and the threads a calculation runs
+    // on, read-only, a Preferences setting.
     settingsItem: Component {
         EaComponents.SideBarColumn {
+            // A single crystal's reflection table has no size columns.
+            ReflectionColumnsGroup {
+                visible: !page.singleCrystal
+            }
             PerformanceGroup {
                 shows: "threads"
             }
@@ -232,6 +250,7 @@ WorkflowPage {
         id: reflectionsContent
         ReflectionsGroup {
             experiment: page.experiment
+            showSizes: Preferences.experimentReflectionSizes
         }
     }
     Component {
@@ -239,6 +258,12 @@ WorkflowPage {
         PhaseRatiosGroup {
             experiment: page.experiment
             project: page.project
+        }
+    }
+    Component {
+        id: magneticReflectionsContent
+        MagneticReflectionsGroup {
+            experiment: page.experiment
         }
     }
     Component {

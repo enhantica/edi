@@ -14,6 +14,8 @@ from pathlib import Path
 
 import edi
 
+from tests.fixtures import experiment_blocks
+
 ROOT = Path(__file__).resolve().parents[3]
 PROJECTS = (
     'pd-neut-cwl_lbco-hrpt_start-2',
@@ -67,13 +69,12 @@ def generate(destination):
     classic = Path(__file__).parent / 'classic-d20.cif'
     shutil.copyfile(classic, destination / 'd20.cif')
     shutil.copyfile(classic, destination / 'd20.edi')
-    complete = (
-        ROOT / 'docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish_2_9.edi'
+    grouped = (
+        ROOT / 'docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi'
     )
+    complete = experiment_blocks.unpack(grouped.read_bytes())['wish_2_9'].decode()
     for axis in ('sample_form', 'beam_mode', 'radiation_probe', 'scattering_type'):
-        source, count = re.subn(
-            r'(?m)^_experiment_type\.' + axis + r'[^\n]*\n', '', complete.read_text()
-        )
+        source, count = re.subn(r'(?m)^_experiment_type\.' + axis + r'[^\n]*\n', '', complete)
         if count != 1:
             raise ValueError('declared-type fixture must remove exactly one axis: ' + axis)
         source = source.replace('data_wish_2_9', 'data_incomplete_' + axis, 1)

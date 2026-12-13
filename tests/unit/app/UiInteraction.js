@@ -246,6 +246,36 @@ function expandGroup(testCase, probe, window, name) {
         2000, "I10/I19: group expansion finishes before its content is positioned or used: " + name);
 }
 
+function experimentDialog(testCase, window, name) {
+    let dialog;
+    testCase.tryVerify(() => {
+        dialog = itemsWithProperty(windowRoot(window), "owner").map(item => item.owner)
+            .find(owner => owner && owner.objectName === name && owner.opened);
+        return !!dialog;
+    }, 2000, "The experiment action opens its real dialog: " + name);
+    return dialog;
+}
+
+function openExperimentType(testCase, probe, window, index = 0, advanceClock = null) {
+    const name = "experiments.type." + index;
+    let cell;
+    testCase.tryVerify(() => (cell = find(page(window), name, true)) !== null, 2000,
+                       "The selected experiment row exposes its Type cell");
+    scrollIntoView(cell);
+    click(testCase, probe, window, name, advanceClock !== null, advanceClock);
+    if (advanceClock)
+        advanceClock();
+    return experimentDialog(testCase, window, "experiments.typeDialog");
+}
+
+function experimentTypeField(testCase, dialog, axis) {
+    const name = dialog.objectName + ".type." + axis;
+    let field;
+    testCase.tryVerify(() => (field = find(dialog.contentItem, name, true)) !== null, 2000,
+                       "The experiment dialog exposes its selector: " + axis);
+    return field;
+}
+
 // Delegates follow the visual parent graph used by find(), rather than QObject ownership.
 function itemsWithProperty(root, property) {
     if (!root) return [];
@@ -296,6 +326,22 @@ function focusParameter(test, editor) {
     test.verify(point !== null, "The actual value field is exposed");
     test.mouseClick(editor, point.x, point.y);
     test.tryCompare(editor, "activeFocus", true, 2000, "Pointer input focuses the full value editor");
+}
+
+function shorterThreeDigitNumber(number) {
+    const [mantissa, exponent] = number.toExponential(2).split("e");
+    const power = Number(exponent);
+    const decimal = Number(mantissa + "e" + exponent).toFixed(Math.max(0, 2 - power));
+    return shorterRoundedNumber(decimal, mantissa + "e" + power);
+}
+
+function shorterRoundedNumber(decimal, exponentForm) {
+    const [mantissa, exponent] = exponentForm.split("e");
+    if (exponent === undefined)
+        return decimal;
+    const superscript = Array.from(String(Number(exponent)), digit => digit === "-" ? "⁻" : "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join("");
+    const scientific = mantissa + "×10" + superscript;
+    return scientific.length < decimal.length ? scientific : decimal;
 }
 
 function numericText(text) {

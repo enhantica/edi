@@ -181,7 +181,7 @@ TestCase {
             "_easydiffraction_experiment_type.beam_mode 'constant wavelength'\n" +
             "_easydiffraction_experiment_type.radiation_probe neutron\n" +
             "_easydiffraction_experiment_type.scattering_type bragg\n" +
-            "_easydiffraction_peak.type cwl-gaussian\n" +
+            "_easydiffraction_peak.type cwl_gaussian\n" +
             "_diffrn_radiation_wavelength.value 1.5406\n_pd_calib.2theta_offset 0.123\n" +
             "_diffrn_source.facility 'Authored source'\n_diffrn_source.beamline 'Authored instrument'\n" +
             "_pd_phase_block.id phase\n_pd_phase_block.scale 2.3000\n" +
@@ -220,7 +220,7 @@ TestCase {
             {tag: "fractional", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.fract_x", value: 0.33333},
             {tag: "occupancy", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.occupancy", value: 0.5823456},
             {tag: "instrument", page: "experiment", tier: "basic", group: "instrument", uid: "instrument.setup_wavelength", value: 1.49412345},
-            {tag: "peak", page: "experiment", tier: "basic", group: "peak", uid: "peak.broad_gauss_u", value: 0.123456789},
+            {tag: "peak", page: "experiment", tier: "basic", group: "peak", uid: "instrument_profile.broad_gauss_u", value: 0.123456789},
             {tag: "background", page: "experiment", tier: "basic", group: "background", uid: "background.intensity", value: 0.000012345678},
             {tag: "linked_structure", page: "experiment", tier: "basic", group: "linked_structure", uid: "linked_structure.scale", value: 1234567.8},
             {tag: "absorption", page: "experiment", tier: "extras", group: "absorption", uid: "absorption.mu_r", value: 0.036123456},
@@ -305,7 +305,7 @@ TestCase {
                 "_easydiffraction_experiment_type.beam_mode 'constant wavelength'\n" +
                 "_easydiffraction_experiment_type.radiation_probe neutron\n" +
                 "_easydiffraction_experiment_type.scattering_type bragg\n" +
-                (single ? "" : "_easydiffraction_peak.type cwl-gaussian\n_pd_calib.2theta_offset 0.123\n") +
+                (single ? "" : "_easydiffraction_peak.type cwl_gaussian\n_pd_calib.2theta_offset 0.123\n") +
                 "_diffrn_radiation_wavelength.value 1.5406\n" +
                 "_diffrn_source.facility 'Authored source'\n_diffrn_source.beamline 'Authored instrument'\n" +
                 "_pd_phase_block.id " + (single ? "pr2nio4" : "phase") + "\n_pd_phase_block.scale 2.3\n" +

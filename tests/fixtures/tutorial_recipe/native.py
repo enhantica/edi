@@ -48,7 +48,7 @@ def native_progress(raw):
 def _watch_native(process, log_path, overall_deadline):
     signature = None
     anchor = time.monotonic()
-    deadline = min(overall_deadline, anchor + STEP_GUARD_SECONDS)
+    action_deadline = anchor + STEP_GUARD_SECONDS
     size = -1
     while process.poll() is None:
         if log_path.stat().st_size != size:
@@ -63,12 +63,12 @@ def _watch_native(process, log_path, overall_deadline):
                 }
             if actual != signature:
                 signature, anchor = actual, time.monotonic()
-            deadline = min(overall_deadline, anchor + STEP_GUARD_SECONDS + fit_guard)
-        if time.monotonic() >= deadline:
+            action_deadline = anchor + STEP_GUARD_SECONDS + fit_guard
+        if time.monotonic() >= min(overall_deadline, action_deadline):
             return {
                 'reason': 'native action stopped progressing within its existing guard envelope',
                 'last_step': signature,
-                'guard': 'overall' if time.monotonic() >= overall_deadline else 'action',
+                'guard': 'overall' if overall_deadline <= action_deadline else 'action',
             }
         time.sleep(0.05)
     return {'reason': None, 'last_step': signature}
@@ -83,27 +83,34 @@ def run_native_observation(command, folder, env, overall_deadline, *, cwd=None):
         'log': str(log_path),
         'reason': None,
         'started_monotonic': started,
-        'runner_sha256': hashlib.sha256(Path(command[0]).read_bytes()).hexdigest(),
     }
-    if time.monotonic() >= overall_deadline:
-        return {**record, 'returncode': None, 'reason': 'original overall 7200 s guard exhausted'}
-    with log_path.open('wb') as output:
-        process = subprocess.Popen(
-            command, cwd=cwd, env=env, stdout=output, stderr=subprocess.STDOUT
-        )
-        record['pid'] = process.pid
-        try:
-            record.update(_watch_native(process, log_path, overall_deadline))
-        finally:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=5)
-        record['returncode'] = process.returncode
-    record['elapsed_seconds'] = time.monotonic() - started
+    with Path(command[0]).open('rb') as runner:
+        if time.monotonic() >= overall_deadline:
+            return {
+                **record,
+                'returncode': None,
+                'reason': 'original overall 7200 s guard exhausted',
+                'runner_sha256': hashlib.file_digest(runner, 'sha256').hexdigest(),
+            }
+        with log_path.open('wb') as output:
+            process = subprocess.Popen(
+                command, cwd=cwd, env=env, stdout=output, stderr=subprocess.STDOUT
+            )
+            record['pid'] = process.pid
+            try:
+                record.update(_watch_native(process, log_path, overall_deadline))
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+            record['returncode'] = process.returncode
+        record['elapsed_seconds'] = time.monotonic() - started
+        # Hash the opened runner after reaping so bookkeeping cannot consume the guard.
+        record['runner_sha256'] = hashlib.file_digest(runner, 'sha256').hexdigest()
     raw = log_path.read_bytes()
     failures = [line for line in raw.splitlines() if line.startswith(b'FAIL!')]
     record['first_failure'] = (

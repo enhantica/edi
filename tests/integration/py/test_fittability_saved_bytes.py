@@ -34,6 +34,7 @@ from tests.fixtures.project_categories.historical_bytes import (
     native_edi_bytes,
     prior_digest,
 )
+from tests.fixtures.project_categories.profile_spelling import profile_schema_five
 
 ROOT = Path(__file__).resolve().parents[3]
 API = 'edi'
@@ -107,13 +108,32 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
             source=ROOT / case,
         )
         saved = native_edi_bytes((tmp_path / 'saved/experiments/dream.edi').read_bytes())
-        fixed = b'_peak.broad_lorentz_gamma_1 0.1\n'
+        fixed = b'_instrument_profile.broad_lorentz_gamma_1 0.1\n'
         assert saved.count(fixed) == 1, (
             'The saved unsupported Lorentzian coefficient has exactly one fixed spelling'
         )
-        # Restore only the historical flag in memory to compare every other saved byte to main.
+        # Reconstruct the frozen experiment format after checking the actual saved flag.
+        restored = profile_schema_five(
+            saved.replace(fixed, b'_instrument_profile.broad_lorentz_gamma_1 0.1()\n')
+        )
+        source = (ROOT / case / 'experiments/dream.edi').read_bytes().splitlines()
+        assert (
+            b'_edi.schema_version 3' in source and restored.count(b'_edi.schema_version 5\n') == 1
+        ), 'The regression compares a schema-six save to the exact schema-three experiment pin'
+        assert b'_microstructure.' not in saved, (
+            'The archived zero size and strain do not materialize active phase width rows'
+        )
+        for law, suffix in (('gauss', 'sigma_2'), ('lorentz', 'gamma_2')):
+            prefix = f'_peak.broad_{law}_'.encode()
+            fields = [prefix + kind + b' 0' for kind in (b'size', b'strain')]
+            assert all(field in source for field in fields), (
+                'Each restored historical width is an independently frozen fixed zero'
+            )
+            pattern = rb'(?m)^' + prefix + suffix.encode() + rb' [^\n]+\n'
+            restored, count = re.subn(pattern, rb'\g<0>' + b'\n'.join(fields) + b'\n', restored)
+            assert count == 1, 'The archived zero-width pair follows one saved profile anchor'
         actual['experiments/dream.edi'] = prior_digest(
-            saved.replace(fixed, b'_peak.broad_lorentz_gamma_1 0.1()\n'),
+            restored.replace(b'_edi.schema_version 5\n', b'_edi.schema_version 3\n', 1),
             REFERENCE['projects'][case][rule]['experiments/dream.edi'],
             name='experiments/dream.edi',
         )
@@ -128,6 +148,16 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
             REFERENCE['projects'][case][rule][name],
             name=name,
         )
+    if case == 'tests/fixtures/table_display':
+        # This project carries its metadata helper as an opaque attachment. Bind
+        # the original fixture to 91d3ed43a and the current attachment to 2e029daba.
+        assert transitioned['metadata_bytes.py'] == (
+            '9afdb46a130cf835eaed3d3b143b81536ee8d58e36b70e2bb93893570d6622cb'
+        ), 'Both uncertainty rules retain the original attached helper digest'
+        assert actual['metadata_bytes.py'] == (
+            'b3a36aef34b2b8e68aa79b0b9743e0840c9d4019d304ebaa69585ecc01a28af9'
+        ), 'Save must copy the complete committed metadata helper verbatim'
+        actual['metadata_bytes.py'] = transitioned['metadata_bytes.py']
     check_project_spacing(tmp_path / 'saved')
     assert actual == REFERENCE['projects'][case][rule], (
         'The rounded-save regression preserves every saved path and byte under both s.u. rules; '
@@ -266,6 +296,7 @@ def test_main_fitted_descriptor_bytes_regression_pin(tmp_path, case, rule):
         experiment,
         REFERENCE['fit_projects'][case][rule]['experiments/experiment.edi'],
         name='experiments/experiment.edi',
+        historical_profile=True,
     )
     for name, key in (('results.csv', 'point'), ('results_experiments.csv', 'experiment')):
         relative = 'analysis/' + name

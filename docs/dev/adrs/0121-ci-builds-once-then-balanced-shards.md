@@ -44,14 +44,21 @@ unequal time, since a few files hold most of the run time.
   passed, dispatch `ci.yml` on dev with `replay_app_from=RUN/ATTEMPT` from that push while dev
   still names the same commit. The separate replay restores and verifies each producer's app and SDK
   on its platform. The replay has no build fallback and runs no other CI jobs.
+  Set `qualify_app_cases=true` with that producer input to run just the reviewed Linux App
+  qualification. It can start after the producer's Linux build succeeds. The qualification restores
+  the App, native artifact and SDK from the designated producer at the held dev head, then runs the
+  cases selected by `tools.ci.app_case_qualification` with ordinary pytest verdicts. The log names
+  each selected case after all three pass.
 - `test · <platform> · k/N` restores the native and eligible app artifacts. The app test targets,
   standalone onboarding probes, qualified assistant runtimes and Linux desktop staging come from the
   producer. The assistant looks for the runtimes at the content-addressed paths compiled into the app
   executables. The transfer retains those paths and requires the runtime receipts and executable modes.
   The stale-toolchain recovery witness still configures and builds the host in the producer when its
   build driver changed.
-- The Linux and macOS system shards cache the app, test runner and assistant runtimes from the same
-  producer attempt. They check the runtime receipts and executable modes before the system tests.
+- The Linux and macOS system shards restore the same verified app artifact as the ordinary test
+  shards, from their platform's producer attempt. Its seven-day retention covers time spent waiting
+  for a runner. The artifact includes the app, test runner, assistant runtimes and the tutorial
+  transaction observer when built. Compiler and timing caches remain independent of this handoff.
 - The app's Python group runs in the app environment for its Qt and headless display tools. It
   imports the default environment's core build. CI uses the builds retained by the producer.
   On pushes, nightlies and release dispatches, every Linux and macOS test shard runs a disjoint

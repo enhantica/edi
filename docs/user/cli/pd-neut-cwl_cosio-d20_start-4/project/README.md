@@ -39,7 +39,7 @@ the reference does not record converged `u/v/w`, so grading them would be guessi
 
 | parameter | parent start | this start | why this is a physically reasonable start |
 | --- | --- | --- | --- |
-| `_peak.broad_lorentz_y` | 0. | 0.001 | the corpus-uniform cold floor — the owner’s `y`-rule (never exactly 0 — crysta ) |
+| `_microstructure.size_lorentz` | 0. | 0.001 | the corpus-uniform cold floor — the owner’s `y`-rule (never exactly 0 — crysta ) |
 | `_instrument.calib_twotheta_offset` | 0. | 0.25 | near the reference’s 0.2878 |
 | scale (`cosio`) | 10. | 1.5 | near the reference’s 1.3191 |
 | background (14 nodes) | all 0. | flat 500. | a flat guess near the low-angle baseline, high for the high-angle tail |

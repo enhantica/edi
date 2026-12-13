@@ -6,8 +6,10 @@ made it in edi's app and gave it to edi for its examples on 2026-10-22.
 
 ## Sources
 
-- **Data and model:** the 73 patterns (`experiments/bm01_scan/*.dat`) and the edi project fitted to them, measured on
+- **Data and model:** the 73 patterns (`scan/*.dat`) and the edi project fitted to them, measured on
   BM01 at ESRF and provided by the project owner with the project; licence not recorded.
+- **Template pattern:** `data/bm01.xye`, the measured points of `latp_312.dat`, sha256
+  `c38da76cc5e20e988d6a6122992b5cbad05330f961d6a85ccf8c4ffc53ede875`; same origin and licence.
 
 ## What changed from the owner's project
 
@@ -22,13 +24,17 @@ the owner left it, and every parameter value is one of his fitted values.
   are kept.
 - Removed files: `analysis/.edi-set-aside/`, `analysis/scan-run.json`, `analysis/scan-notes.csv`,
   `analysis/results-provenance.csv`, `analysis/results.csv` and the empty `reports/` folder.
-- `experiments/bm01_scan/*.dat`: each file's header line naming its path on the facility's file system is removed;
+- `scan/*.dat`: each file's header line naming its path on the facility's file system is removed;
   the data lines are unchanged.
+- The project links its 73 patterns instead of holding them: `experiments/bm01.edi` names the data collection entry
+  `pd-xray-cwl_latp-bm01_scan-scan-files`, with the number of files, their total size and the digest of their list, and
+  the template reads `latp_312.dat` from it. `scan` is what the collection publishes as that entry, and
+  `data/bm01.xye` the template's pattern that the Python tutorial loads.
 
 - The template: the owner's `experiments/bm01.edi` still held the data of an earlier file, `latp_001.dat`, on an
   intensity scale about 40 times below the scan files, with the values fitted to it, while the scan's template file
   was `latp_312.dat`. Opened, that template's calculation sat about 40 times below its measured pattern. The template
-  experiment now holds `latp_312.dat`'s data (`_data_source.file_name latp_312.dat`), and every free value in
+  experiment now uses `latp_312.dat`'s data (`_data_source.file_name latp_312.dat`), and every free value in
   `structures/` and `experiments/bm01.edi` is the owner's own fit of `latp_312.dat`, from the scan results his
   session wrote (73 files, one row each), at the uncertainty rule's precision as edi saves them. A single fit of the
   template then converges in 5 iterations to R<sub>wp</sub> 4.51 % and reduced χ² 1.4223·10⁸ (his run: 1.4226·10⁸),

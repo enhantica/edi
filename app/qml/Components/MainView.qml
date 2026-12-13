@@ -54,6 +54,7 @@ EaComponents.MainContent {
     readonly property string currentKey: allKeys[tabIndex] ?? ""
     readonly property SwipeView pagesView: view.children.length > 1 ? view.children[1] as SwipeView : null
     readonly property string displayedKey: pagesView ? allKeys[pagesView.currentIndex] ?? "" : ""
+    readonly property Item displayedItem: pagesView && pagesView.currentIndex === tabIndex ? pagesView.currentItem : null
 
     readonly property ProjectViewModel project: Session.project
     readonly property bool hasStructures: project !== null && project.structures.count > 0
@@ -130,6 +131,8 @@ EaComponents.MainContent {
     onProjectChanged: openDefaultTab()
     onShownChanged: {
         openDefaultTab();
+        if (shown)
+            showCurrentPage();
         Qt.callLater(showCurrentPage);
     }
     onBarChanged: openDefaultTab()
@@ -380,7 +383,7 @@ EaComponents.MainContent {
             return (index, on) => project.watchExperimentRow(popupOwner, index, on);
         }
         rowWatcher: experiments && view.project ? watcherFor(view.project) : null
-        readonly property bool popupShown: listShown && popup.opened
+        readonly property bool popupShown: listShown && datasetPopup.opened
         QtObject {
             id: popupOwner
         }
@@ -436,19 +439,29 @@ EaComponents.MainContent {
         current: view.shown
         // The whole width with the standard padding on every view, the structure view's included; only the controls
         // row below is centred (the owner, 2026-11-17).
-        blocks: view.project ? (experiments ? view.project.experiments : view.project.structures) : null
-        blocksTextRole: "label"
+        // The experiments (edi ADR-0134), and beside them the current experiment's datasets when it has several.
+        blocks: view.project ? (experiments ? view.project.experimentGroups : view.project.structures) : null
+        blocksTextRole: experiments ? "name" : "label"
         blockKind: experiments ? "experiment" : "structure"
+        // Each experiment's ×N chip after its name, as its Datasets cell shows it: none without measured data.
+        project: view.project
+        chipFor: experiments && view.project ? (index => !view.project.scan && (view.project.experimentGroups.item(index, "experiment") as ExperimentViewModel)?.calculationOnly ? null : view.project.experimentGroups.tagsAt(index, "datasetsTag")[0] ?? null) : null
         outcomeRole: experiments ? "fitOutcome" : ""
         currentOutcome: experiments && view.project && view.project.currentExperiment ? view.project.currentExperiment.fitOutcome : ""
-        templateRole: experiments && view.project !== null && view.project.scan ? "isTemplate" : ""
-        currentTemplate: experiments && view.project !== null && view.project.scan && view.project.currentExperimentIndex === view.project.templateIndex
-        blockIndex: view.project ? (experiments ? view.project.currentExperimentIndex : view.project.currentStructureIndex) : -1
+        blockIndex: view.project ? (experiments ? view.project.currentExperimentGroup : view.project.currentStructureIndex) : -1
         onBlockActivated: index => {
             if (experiments)
-                view.project.currentExperimentIndex = index;
+                view.project.selectExperimentGroup(index);
             else
                 view.project.currentStructureIndex = index;
+        }
+        datasets: experiments && view.project ? view.project.datasets : null
+        datasetTemplateRole: experiments && view.project !== null && view.project.scan ? "isTemplate" : ""
+        currentDatasetTemplate: experiments && view.project !== null && view.project.scan && view.project.currentExperimentIndex === view.project.templateIndex
+        datasetIndex: experiments && view.project ? view.project.currentDatasetIndex : -1
+        onDatasetActivated: index => {
+            const project = view.project;
+            project.currentExperimentIndex = project.scan ? index : Number(project.datasets.text(index, "block"));
         }
     }
 

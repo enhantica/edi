@@ -170,6 +170,8 @@ Object phase_model(const Records& record, Id phase, const std::string& name) {
     }
     return {{"name", name},
             {"space_group", record.text(record.field(group, "SpGrp"))},
+            {"laue", record.text(record.field(group, "SGLaue"))},
+            {"unique_axis", record.text(record.field(group, "SGUniq"))},
             {"operators", symmetry_operators(record, group)},
             {"cell_refine", record.truth(cell[0])},
             {"atom_flags", std::move(flags)},
@@ -257,16 +259,27 @@ void fixed(const Records& record, Id dictionary, const char* key, double neutral
             std::string("unsupported active GPX parameter ") + key);
 }
 
-Array broadening(const Records& record, Id link, const char* key) {
+// A size or mustrain model as GSAS-II stores it: the model name, [value, axial value, mx] with
+// their flags, the uniaxial axis, and the ellipsoid or generalized terms with their flags.
+Object broadening(const Records& record, Id link, const char* key) {
     const auto& spec = record.sequence(record.field(link, key));
-    require(spec.size() >= 3 && record.text(spec[0]) == "isotropic",
-            std::string(key) + " must be isotropic");
-    const auto& values = record.sequence(spec[1]);
-    const auto& flags = record.sequence(spec[2]);
-    require(values.size() == 3 && flags.size() == 3 && record.number(values[2]) == 1. &&
-                !record.truth(flags[1]) && !record.truth(flags[2]),
-            std::string(key) + " must be entirely Lorentzian");
-    return {record.number(values[0]), record.truth(flags[0])};
+    require(spec.size() >= 6, std::string("invalid GPX ") + key);
+    const auto numbers = [&](Id id) {
+        Array out;
+        for (const Id item : record.sequence(id)) out.emplace_back(record.number(item));
+        return out;
+    };
+    const auto flags = [&](Id id) {
+        Array out;
+        for (const Id item : record.sequence(id)) out.emplace_back(record.truth(item));
+        return out;
+    };
+    auto values = numbers(spec[1]);
+    auto refine = flags(spec[2]);
+    require(values.size() == 3 && refine.size() == 3, std::string("invalid GPX ") + key);
+    return {{"model", record.text(spec[0])},  {"values", std::move(values)},
+            {"refine", std::move(refine)},    {"axis", numbers(spec[3])},
+            {"terms", numbers(spec[4])},      {"terms_refine", flags(spec[5])}};
 }
 
 Object phase_link(const Records& record, Id link) {
@@ -286,12 +299,20 @@ Object phase_link(const Records& record, Id link) {
     require(strain.size() == 2 && !any(record, record.sequence(strain[0])) &&
                 !any(record, record.sequence(strain[1])),
             "hydrostatic strain must be inactive");
-    const auto size = broadening(record, link, "Size");
-    const auto strain_terms = broadening(record, link, "Mustrain");
-    return {{"size_um", size[0]},
-            {"size_refine", size[1]},
-            {"microstrain_ppm", strain_terms[0]},
-            {"strain_refine", strain_terms[1]},
+    auto size = broadening(record, link, "Size");
+    auto mustrain = broadening(record, link, "Mustrain");
+    const auto first = [](const Object& model, const char* key) {
+        for (const auto& [name, value] : model) {
+            if (name == key) return value.array(key).front();
+        }
+        refuse(std::string("missing GPX ") + key);
+    };
+    return {{"size_um", first(size, "values")},
+            {"size_refine", first(size, "refine")},
+            {"microstrain_ppm", first(mustrain, "values")},
+            {"strain_refine", first(mustrain, "refine")},
+            {"size", std::move(size)},
+            {"mustrain", std::move(mustrain)},
             {"phase_scale", parameter(record, link, "Scale")}};
 }
 
@@ -354,7 +375,12 @@ Object instrument_model(const Records& record, Id input, std::string& mode) {
                                      ? parameter(record, instrument, "Z", 1)
                                      : Array{0., false});
     } else {
-        if (record.find(instrument, "Z")) fixed(record, instrument, "Z", 0., 1);
+        if (record.find(instrument, "Z")) {
+            auto z = parameter(record, instrument, "Z", 1);
+            if (z[0].number("Z") != 0. || z[1].boolean("Z")) {
+                output.emplace_back("Z", std::move(z));
+            }
+        }
         for (const auto key : cwl_names)
             output.emplace_back(key, parameter(record, instrument, key, 1));
         const bool doublet = record.find(instrument, "Lam2").has_value();

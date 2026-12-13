@@ -119,7 +119,7 @@ def test_imported_asymmetry_maps_to_native_profiles_and_reports_the_gap(
         'replaying a different native calculation'
     )
     experiment = imported.experiments[0]
-    assert type(experiment.peak).__name__ == native_class, (
+    assert type(experiment.instrument_profile).__name__ == native_class, (
         'FullProf asymmetry maps onto the existing native profile class'
     )
     lines = source.read_text(encoding='utf-8').splitlines()
@@ -129,7 +129,9 @@ def test_imported_asymmetry_maps_to_native_profiles_and_reports_the_gap(
         if line.startswith('!') and line[1:].split()[:3] == ['U', 'V', 'W']
     )
     expected = list(map(float, lines[index + 1].split()[:3]))
-    actual = [getattr(experiment.peak, 'broad_gauss_' + field).value for field in 'uvw']
+    actual = [
+        getattr(experiment.instrument_profile, 'broad_gauss_' + field).value for field in 'uvw'
+    ]
     assert actual == pytest.approx(expected), (
         'The native profile retains Caglioti widths read independently from the FullProf control'
     )
@@ -141,11 +143,12 @@ def test_imported_asymmetry_maps_to_native_profiles_and_reports_the_gap(
             'A mapped project saves native profiles without retired program-specific maths'
         )
     reopened = Project.load(destination)
-    assert type(reopened.experiments[0].peak).__name__ == native_class, (
+    assert type(reopened.experiments[0].instrument_profile).__name__ == native_class, (
         'Saving and reopening preserves the mapped native asymmetry profile'
     )
     reopened_widths = [
-        getattr(reopened.experiments[0].peak, 'broad_gauss_' + field).value for field in 'uvw'
+        getattr(reopened.experiments[0].instrument_profile, 'broad_gauss_' + field).value
+        for field in 'uvw'
     ]
     assert reopened_widths == pytest.approx(expected), (
         'Saving and reopening preserves the native Caglioti widths from the FullProf control'

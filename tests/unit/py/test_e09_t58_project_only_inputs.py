@@ -335,12 +335,34 @@ def test_survey_is_complete_and_model_state_cannot_reenter_signatures() -> None:
     assert classifications['BraggPdExperiment.background_estimate'] == 'other-public', (
         'Saved background estimate settings are model state rather than a calculation entry point'
     )
+    for route in (
+        'BraggPdExperiment.special_reflections',
+        'ExperimentBase.special_reflections',
+        'LinkedStructure.extinction',
+        'PdExperimentBase.special_reflections',
+        'ScExperimentBase.special_reflections',
+        'Structure.mode_families',
+    ):
+        owner, member = route.split('.')
+        assert classifications[route] == 'other-public', (
+            f'{route} belongs to the project model, outside the calculation and fit signatures'
+        )
+        assert isinstance(inspect.getattr_static(getattr(LIB, owner), member), property), (
+            f'{route} exposes model state through a property'
+        )
     _assert_model_operation_overloads(classifications)
     _assert_packet_module_routes()
     # ADR-0122 exposes model operations at module level. These arguments
     # select candidates in the Project or address a previously read graph.
     for route, arguments in {
-        'add_magnetic_candidates': {'project', 'parent', 'graph', 'nodes', 'start_moments'},
+        'add_magnetic_candidates': {
+            'project',
+            'parent',
+            'graph',
+            'nodes',
+            'start_moments',
+            'parameters',
+        },
         'magnetic_candidate_graph': {'project', 'parent', 'k', 'sites', 'with_zero_moment_groups'},
         'magnetic_candidate_moments': {'graph', 'node'},
         'magnetic_k_search': {'project', 'experiment', 'parent', 'indices'},
@@ -386,16 +408,16 @@ def test_declared_cutoff_changes_the_computed_result(tmp_path: Path) -> None:
     project_root = _calculation_project(tmp_path)
     narrow = LIB.Project.load(project_root)
     wide = LIB.Project.load(project_root)
-    _set_number(narrow.experiment.peak, 'cutoff_fwhm', 0.5)
-    _set_number(wide.experiment.peak, 'cutoff_fwhm', 30.0)
+    _set_number(narrow.experiment.peak_profile, 'cutoff_widths', 0.5)
+    _set_number(wide.experiment.peak_profile, 'cutoff_widths', 30.0)
 
     narrow_pattern = _calculate(narrow)[0]
     wide_pattern = _calculate(wide)[0]
 
-    assert float(narrow.experiment.peak.cutoff_fwhm) == pytest.approx(0.5), (
+    assert float(narrow.experiment.peak_profile.cutoff_widths) == pytest.approx(0.5), (
         'the narrow calculation must retain its non-default cutoff in the project model'
     )
-    assert float(wide.experiment.peak.cutoff_fwhm) == pytest.approx(30.0), (
+    assert float(wide.experiment.peak_profile.cutoff_widths) == pytest.approx(30.0), (
         'the comparison calculation must retain its wide cutoff in the project model'
     )
     assert not np.array_equal(narrow_pattern, wide_pattern), (

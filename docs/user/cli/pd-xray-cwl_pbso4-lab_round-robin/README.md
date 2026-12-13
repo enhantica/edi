@@ -6,7 +6,7 @@ description: >-
 
 # PbSO4 X-ray round robin with the Kα doublet and Bérar-Baldinozzi asymmetry
 
-PbSO4 (anglesite), the laboratory X-ray data of the Rietveld refinement round robin (R. J. Hill, J. Appl. Cryst. 25, 589 (1992)), measured with the Cu Kα doublet and a monochromator. The model is FullProf's reference with the pseudo-Voigt (`cwl-pseudo-voigt-berar-baldinozzi`, FullProf's Npr 5) in place of FullProf's TCH pseudo-Voigt, which edi does not pair with Bérar-Baldinozzi. Its widths, mixing, four asymmetry coefficients and scale are free: **10 parameters**.
+PbSO4 (anglesite), the laboratory X-ray data of the Rietveld refinement round robin (R. J. Hill, J. Appl. Cryst. 25, 589 (1992)), measured with the Cu Kα doublet and a monochromator. The model is FullProf's reference with the pseudo-Voigt (`cwl_pseudo_voigt_berar_baldinozzi`, FullProf's Npr 5) in place of FullProf's TCH pseudo-Voigt, which edi does not pair with Bérar-Baldinozzi. Its widths, mixing, four asymmetry coefficients and scale are free: **10 parameters**.
 
 It is the CLI counterpart of the [`pd-xray-cwl_PbSO4_round-robin`](../../../dev/verification/pd-xray-cwl_PbSO4_round-robin.ipynb) verification page, which fits the same profile to FullProf's calculated pattern.
 

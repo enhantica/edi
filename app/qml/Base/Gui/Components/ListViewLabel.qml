@@ -16,7 +16,7 @@ import EasyApplication.Gui.Elements as EaElements
 EaElements.Label {
     id: control
 
-    // A row-number cell: in the minor colour, and bold and in the accent colour
+    // A row-number cell: in the title role, and bold and in the accent colour
     // while its row is the list's current (marked) row, as the row's accent
     // marker is.
     property bool marksCurrentRow: false
@@ -30,6 +30,18 @@ EaElements.Label {
         return item;
     }
     readonly property bool currentRow: marksCurrentRow && row !== null && row.current === true
+    // A ListViewHeader's cell (found by the header's column widths): a column's title.
+    readonly property bool inHeader: {
+        let item = parent;
+        while (item && !("implicitColumnWidths" in item)) {
+            if ("rowIndex" in item && "listView" in item)
+                return false;
+            item = item.parent;
+        }
+        return !!item;
+    }
+    // Column titles and row numbers are titles, in the title role and size (ADR-0140).
+    readonly property bool titled: inHeader || marksCurrentRow
 
     readonly property alias hovered: mouseHoverHandler.hovered
 
@@ -50,21 +62,34 @@ EaElements.Label {
     elide: Text.ElideMiddle
 
     font.bold: currentRow
-    color: currentRow ? EaStyle.Colors.themeAccent : !enabled ? EaStyle.Colors.themeForegroundDisabled : marksCurrentRow ? EaStyle.Colors.themeForegroundMinor : selected ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+    font.pixelSize: titled ? EaStyle.Sizes.textMinorPixelSize : EaStyle.Sizes.fontPixelSize
+    color: currentRow ? EaStyle.Colors.themeAccent : titled ? EaStyle.Colors.textTitle : !enabled ? EaStyle.Colors.textReadOnly : selected ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
 
     // The tool tip exists only while it can show. A table has a cell for every
     // row in view, and making a tool tip for each of them took a large share
     // of the time a long table took to appear.
     // The cell's one tooltip: help (ToolTip.text), fitting or not, and the full text while shortened.
     Loader {
-        active: mouseHoverHandler.hovered && (control.ToolTip.text !== "" || control.shortened)
-        sourceComponent: EaElements.ToolTip {
-            parent: control
+        readonly property bool showsHelp: control.ToolTip.text !== "" && EaGlobals.Vars.toolTipAllowed(control.toolTipSelfExplanatory, !control.enabled)
+        active: mouseHoverHandler.hovered && (showsHelp || control.shortened)
+        sourceComponent: showsHelp ? helpTip : dataTip
+    }
+    component CellToolTip: EaElements.ToolTip {
+        parent: control
+        requested: true
+    }
+    Component {
+        id: helpTip
+        CellToolTip {
             text: EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
-            requested: true
             selfExplanatory: control.toolTipSelfExplanatory
-            // A cut-short cell's full text with no help text beside it is data, shown whatever the tooltip level.
-            data: control.shortened && control.ToolTip.text === ""
+        }
+    }
+    Component {
+        id: dataTip
+        CellToolTip {
+            text: control.fullText
+            data: true
         }
     }
 

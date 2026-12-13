@@ -25,29 +25,23 @@
 namespace edi {
 namespace {
 using PeakSlotField = Parameter& (*)(ExperimentBase&);
-const std::array<std::pair<const char*, PeakSlotField>, 14> kPrechangePeakSlots{{
-    {"peak.rise_alpha_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_0; }},
-    {"peak.rise_alpha_1", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_1; }},
-    {"peak.decay_beta_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_0; }},
-    {"peak.decay_beta_1", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_1; }},
-    {"peak.broad_gauss_sigma_0",
+const std::array<std::pair<const char*, PeakSlotField>, 10> kPrechangePeakSlots{{
+    {"instrument_profile.rise_alpha_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_0; }},
+    {"instrument_profile.rise_alpha_1", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_1; }},
+    {"instrument_profile.decay_beta_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_0; }},
+    {"instrument_profile.decay_beta_1", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_1; }},
+    {"instrument_profile.broad_gauss_sigma_0",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_0; }},
-    {"peak.broad_gauss_sigma_1",
+    {"instrument_profile.broad_gauss_sigma_1",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_1; }},
-    {"peak.broad_gauss_sigma_2",
+    {"instrument_profile.broad_gauss_sigma_2",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_2; }},
-    {"peak.broad_gauss_size", +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_size; }},
-    {"peak.broad_gauss_strain",
-     +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_strain; }},
-    {"peak.broad_lorentz_gamma_0",
+    {"instrument_profile.broad_lorentz_gamma_0",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_0; }},
-    {"peak.broad_lorentz_gamma_1",
+    {"instrument_profile.broad_lorentz_gamma_1",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_1; }},
-    {"peak.broad_lorentz_gamma_2",
+    {"instrument_profile.broad_lorentz_gamma_2",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_2; }},
-    {"peak.broad_lorentz_size", +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_size; }},
-    {"peak.broad_lorentz_strain",
-     +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_strain; }},
 }};
 
 
@@ -185,6 +179,47 @@ void put_experiment(std::string& out, const ExperimentBase& experiment, Scope sc
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k)));
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l)));
     }
+    // Each phase owns its size and strain inputs, in the schema-six row order.
+    put_u64(out, experiment.sample_broadening.size());
+    for (const auto& phase : experiment.sample_broadening) {
+        put_text(out, phase->structure_id.value());
+        put_text(out, phase->size_model.value());
+        put_text(out, phase->ellipsoid_basis.value());
+        put_text(out, phase->axial_form.value());
+        put_text(out, phase->strain_model.value());
+        put_u64(out, static_cast<std::uint64_t>(phase->axis_h.get()));
+        put_u64(out, static_cast<std::uint64_t>(phase->axis_k.get()));
+        put_u64(out, static_cast<std::uint64_t>(phase->axis_l.get()));
+        put_parameter(out, phase->size_mixing, scope);
+        put_parameter(out, phase->strain_mixing, scope);
+        put_parameter(out, phase->broad_gauss_size, scope);
+        put_parameter(out, phase->broad_gauss_strain, scope);
+        put_parameter(out, phase->broad_lorentz_size, scope);
+        put_parameter(out, phase->broad_lorentz_strain, scope);
+    }
+    put_u64(out, experiment.microstructure_shape.size());
+    for (const auto& shape : experiment.microstructure_shape) {
+        put_text(out, shape->structure_id.value());
+        put_text(out, shape->shape.value());
+        put_text(out, shape->shape_axis.value());
+        put_parameter(out, shape->length_1, scope);
+        put_parameter(out, shape->length_2, scope);
+        put_parameter(out, shape->length_3, scope);
+        put_parameter(out, shape->angle_1, scope);
+        put_parameter(out, shape->angle_2, scope);
+        put_parameter(out, shape->angle_3, scope);
+        put_parameter(out, shape->size_tau, scope);
+    }
+    const auto put_coefficients = [&](const auto& coefficients) {
+        put_u64(out, coefficients.size());
+        for (const auto& coefficient : coefficients) {
+            put_text(out, coefficient->structure_id.value());
+            put_text(out, coefficient->label.value());
+            put_parameter(out, coefficient->value, scope);
+        }
+    };
+    put_coefficients(experiment.size_coefficients);
+    put_coefficients(experiment.strain_coefficients);
     out += experiment.absorption.type ? 'T' : '-';
     if (experiment.absorption.type) put_text(out, *experiment.absorption.type);
     put_text(out, experiment.name);
@@ -215,6 +250,10 @@ void put_experiment(std::string& out, const ExperimentBase& experiment, Scope sc
     put_optional_parameter(out, experiment.peak.broad_gauss_w, scope);
     put_optional_parameter(out, experiment.peak.broad_lorentz_x, scope);
     put_optional_parameter(out, experiment.peak.broad_lorentz_y, scope);
+    const OptionalParameter& z = experiment.peak.broad_lorentz_z;
+    if (z && (z->value.get() != 0.0 || z->free.get())) {
+        put_optional_parameter(out, z, scope);
+    }
     put_optional_parameter(out, experiment.peak.mixing_eta_0, scope);
     put_optional_parameter(out, experiment.peak.mixing_eta_1, scope);
     put_optional_parameter(out, experiment.peak.asym_fcj_1, scope);
@@ -540,6 +579,15 @@ std::string calculation_inputs(const ItemVec<Structure>& structures,
     for (const auto& row : experiment.preferred_orientation) {
         put_u64(out, row->epoch.value());
     }
+    const auto put_owned_rows = [&](const auto& rows) {
+        for (const auto& row : rows) {
+            put_u64(out, row->epoch.value());
+        }
+    };
+    put_owned_rows(experiment.sample_broadening);
+    put_owned_rows(experiment.microstructure_shape);
+    put_owned_rows(experiment.size_coefficients);
+    put_owned_rows(experiment.strain_coefficients);
     if (experiment.data) {
         put_u64(out, experiment.data->epoch.value());
         put_u64(out, experiment.data->written.value());

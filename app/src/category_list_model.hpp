@@ -6,14 +6,20 @@
 #include <QPointer>
 #include <QString>
 #include <QtQml/qqmlregistration.h>
+#include <array>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "edi/categories.hpp"
 
 namespace edi_app {
+
+inline constexpr std::array<std::string_view, 5> kModeCategoryOrder{
+    "iso_magneticmode", "iso_displacivemode", "iso_occupancymode", "iso_strainmode",
+    "iso_rotationalmode"};
 
 // A block's `.edi` categories in page order: presence and content from the core's *_categories;
 // the tier ("Basic" or "Extras", the sidebar tab's name), title and icon from the app's
@@ -132,7 +138,7 @@ class CategoryListMirror : public CategoryListModel {
 // The app's presentation of a category id: which sidebar tab shows it, its title and its icon
 // (presentation only, I1). Every id the core returns has exactly one entry.
 // `extras_part`: a Basic category that also has a group of its own name in Extras, for its settings
-// (`peak`'s `cutoff_fwhm`).
+// (`peak_profile.cutoff_widths`).
 struct CategoryPresentation {
     CategoryListModel::Tier tier{};
     QString title;
@@ -146,6 +152,9 @@ struct CategoryPresentation {
     QString extras_title;  // the Extras part's own title, when it differs from the category's
 };
 CategoryPresentation category_presentation(const QString& id);
+// What the user only reads, so it is on Info and shown, not edited (edi ADR-0118): what the program writes, and the
+// bookkeeping a mode CIF carries for ISODISTORT (its mode norms, deltamoments, moment formulas and mode matrix).
+bool category_read_only(const QString& id);
 std::vector<const edi::Category*> category_presentation_order(const std::vector<edi::Category>&);
 
 }  // namespace edi_app

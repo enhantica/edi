@@ -28,13 +28,13 @@ if [ "${1:-}" = --controlled-benchmark ]; then
 fi
 phase=all
 case "${1:-}" in
-  --ci-functional-only|--ci-timing-only|--thread-observers|--simd-observers)
+  --ci-functional-only|--ci-one-worker-only|--ci-timing-only|--thread-observers|--simd-observers)
     phase="${1#--}"
     shift
     ;;
 esac
 if [ "$#" -ne 1 ]; then
-  echo "usage: wasm-parallel-check.sh [--controlled-benchmark] [--ci-functional-only|--ci-timing-only|--thread-observers|--simd-observers] <out dir>" >&2
+  echo "usage: wasm-parallel-check.sh [--controlled-benchmark] [--ci-functional-only|--ci-one-worker-only|--ci-timing-only|--thread-observers|--simd-observers] <out dir>" >&2
   exit 2
 fi
 OUT="$(mkdir -p "$1" && cd "$1" && pwd)"
@@ -76,9 +76,12 @@ if [[ "$phase" = all || "$phase" = ci-*-only ]]; then
   if [ "$phase" = ci-timing-only ]; then
     matrix_output="$OUT/timing"
   else
-    # Only the full route checks need WebKit and the native-written comparison.
-    PW="$(wasm_playwright_dir)"
-    export PLAYWRIGHT_BROWSERS_PATH="$PW/browsers" WEB_PARALLEL_PLAYWRIGHT="$PW/node_modules/playwright-core/index.mjs"
+    if [ "$phase" = ci-one-worker-only ]; then
+      matrix_output="$OUT/one-worker"
+    else
+      PW="$(wasm_playwright_dir)"
+      export PLAYWRIGHT_BROWSERS_PATH="$PW/browsers" WEB_PARALLEL_PLAYWRIGHT="$PW/node_modules/playwright-core/index.mjs"
+    fi
     REFERENCE="$(mktemp -d "$OUT/native-written.XXXXXX")"
     if ! bash "$ROOT/tools/ci/wasm-written-reference.sh" "$REFERENCE"; then
       echo "wasm-parallel-check: the native-written reference could not be made; the matrix will refuse" >&2
@@ -97,7 +100,7 @@ if [[ "$phase" = all || "$phase" = ci-*-only ]]; then
     :
   else
     matrix_status=("${PIPESTATUS[@]}")
-    if [ "$phase" = ci-functional-only ] || [ "$hosted_advisory" != true ] ||
+    if [[ "$phase" != all && "$phase" != ci-timing-only ]] || [ "$hosted_advisory" != true ] ||
       [ "${matrix_status[0]}" -ne 1 ] || [ "${matrix_status[1]}" -ne 0 ] ||
       ! python "$ROOT/tools/ci/wasm-timing-advisory.py" "$matrix_log" "$ROOT/tests/fixtures/web_parallel/contract.json"; then
       status=1
@@ -142,7 +145,7 @@ if [[ "$phase" = all || "$phase" = simd-observers ]]; then
       python -m tests.fixtures.web_simd.build "$mode" --emsdk "$EMSDK" --output "$SCRATCH/simd-$mode"); then
       i6_follow_up=
       if [ "$hosted_advisory" = true ] && [ "$mode" = scalar ]; then
-        i6_follow_up=LBCO
+        i6_follow_up=876
       fi
       (cd "$SRC" && CRYSTA_WASM_I6_FOLLOW_UP="$i6_follow_up" \
         node --experimental-websocket tests/system/manual/web_simd_witness.mjs wasm "$SCRATCH/simd-$mode" "$mode" \

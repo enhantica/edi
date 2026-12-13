@@ -7,6 +7,7 @@ import pytest
 
 from tests.fixtures.multiphase import fullprof
 from tests.fixtures.multiphase.support import stage_delivered_corpus_project
+from tests.fixtures.project_save.reference import declared_rule
 from tests.fixtures.saved_spelling.reference import saved_pair
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -42,7 +43,10 @@ def test_yap_fit_agrees_with_every_other_fullprof_parameter_and_rwp(tmp_path):
     )
     full_actual = fullprof.actual_values(p)
     original_pairs = fullprof.actual_values(p, with_uncertainties=True)
-    expected_saved = {key: saved_pair(value, su)[0] for key, (value, su) in original_pairs.items()}
+    rule = declared_rule(target)
+    expected_saved = {
+        key: saved_pair(value, su, rule)[0] for key, (value, su) in original_pairs.items()
+    }
     assert set(expected_saved) == set(full_actual), (
         'Written precision covers every original fitted phase parameter'
     )
@@ -53,8 +57,8 @@ def test_yap_fit_agrees_with_every_other_fullprof_parameter_and_rwp(tmp_path):
         'Both fitted phase models roundtrip at the independently derived IUCr written precision'
     )
     p = edi.Project.load(target)
-    for name in ('asym_beba_a0', 'asym_beba_b0', 'asym_beba_a1', 'asym_beba_b1'):
-        parameter = getattr(p.experiments[0].peak, name)
+    for name in ('asym_bb_a0', 'asym_bb_b0', 'asym_bb_a1', 'asym_bb_b1'):
+        parameter = getattr(p.experiments[0].instrument_profile, name)
         parameter.value = 0
         parameter.free = False
     assert len(p.free_parameters) == 52, (
@@ -90,7 +94,7 @@ def test_yap_project_reproduces_the_external_instrument_and_profile_settings():
     assert PROJECT.is_dir(), 'YAP settings require the delivered owner-reference project'
     project = edi.Project.load(PROJECT)
     experiment = project.experiments[0]
-    assert experiment.peak.asym_beba_limit.value == 160, (
+    assert experiment.instrument_profile.asym_bb_limit.value == 160, (
         'The YAP model must retain the FullProf asymmetry limit in degrees'
     )
     assert experiment.absorption.mu_r.value == pytest.approx(0.0221, abs=0, rel=0), (

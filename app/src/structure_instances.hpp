@@ -31,6 +31,9 @@ class StructureInstances : public QQuick3DInstancing {
     void setEntries(const std::vector<edi::SceneInstance>& entries, std::size_t first = 0,
                     std::optional<QColor> color = std::nullopt);
     int count() const { return count_; }
+#if EDI_UI_INSTRUMENTATION
+    const QByteArray& traceBuffer() const { return buffer_; }
+#endif
 
    signals:
     void countChanged();

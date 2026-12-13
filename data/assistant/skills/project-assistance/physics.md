@@ -547,7 +547,7 @@ EasyDiffraction calculates and fits commensurate magnetic structures from unpola
 
 !!! note "Current coverage"
 
-    The calculation covers a commensurate structure with propagation vector $\mathbf k=0$, whose magnetic space group's spatial operations form a setting of the space-group table. Non-zero $\mathbf k$, grey groups, operators that form no table setting, magCIF import and [polarised diffraction](diffraction.md#polarised-diffraction) are not available yet. A neutron single-crystal experiment linked to a magnetic structure adds the magnetic intensity $|\mathbf M_\perp|^2$ to each reflection, and its fit can free the moments.
+    The calculation covers commensurate structures, with $\mathbf k=0$ or a non-zero $\mathbf k$, and with one arm or several arms of the star of $\mathbf k$. When a magnetic space group's operations form no setting of the space-group table, as for a type IV group, its symmetry comes from the operators alone. A magnetic CIF (`.mcif`) opens as a magnetic structure. Incommensurate structures and [polarised diffraction](diffraction.md#polarised-diffraction) are not available yet. A neutron single-crystal experiment linked to a magnetic structure adds the magnetic intensity $|\mathbf M_\perp|^2$ to each reflection, and its fit can free the moments.
 
 ## The magnetic cell {#magnetic-cell}
 
@@ -608,6 +608,16 @@ The magnetic intensity uses the same profile, scale and corrections as the nucle
 
 A reflection is generated when either its nuclear or its magnetic sum over the stabiliser of $\mathbf h$ is non-zero, so purely magnetic reflections are included.
 
+## Which magnetic reflections are calculated {#magnetic-reflection-range}
+
+The magnetic form factor falls with $s$, so short-$d$ magnetic reflections add little while still costing time. Each mode sets one $d$, and nothing magnetic is calculated below it. In the **Auto** mode, a structure whose ions use $\langle j_0\rangle$ alone takes
+
+$$d_{\min}=\frac{1}{2s_c},$$
+
+$s_c$ being the $s$ from which every ion's form factor stays below 1 % of its largest value up to $s=6$ Å⁻¹, a lower lobe included. An ion whose $\langle j_0\rangle$ is still over 1 % at $s=6$ Å⁻¹ leaves the structure uncut: Co²⁺, for example, tends to its constant term of 1.8 %. For Ti²⁺ the form factor first falls below 1 % at 0.873 Å, its negative lobe rises over 1 % again, and $d_{\min}$ is 0.509 Å, at the short-$d$ end of that lobe. The intensity goes with $f^2$, so a reflection left out has under $10^{-4}$ of the intensity it would have at the strongest form factor; whether that is below a pattern's noise depends on the phase scale and the point uncertainties, so a pattern where it matters takes Manual or Full. A reflection that the structure's nuclear part also reaches is kept for that part alone, with no magnetic part. An ion with a non-zero or fitted $C_2$, $C_4$ or $C_6$ keeps every reflection, as $s^2\langle j_2\rangle$ falls much more slowly; a coefficient fixed at zero adds nothing and does not stop the cut. A Le Bail or Pawley structure, whose intensities come from the pattern, is never cut, in any mode.
+
+In the **Manual** mode the lowest $d$ is typed for each linked structure, as FullProf's `DLIM`. Importing a FullProf `.pcr` with `DLIM`, on the phase name or in its `COMMANDS` block, sets it for each pattern, and exporting writes it back. Choosing Manual starts from the derived $d$, or from the smallest $d$ the calculation of the measured range reaches when nothing is derived, so the pattern does not change. The **Full** mode calculates every magnetic reflection, with no limit. Below the limit a reflection that also scatters from the nuclei stays, with its nuclear part alone. The Magnetic reflections group on the experiment's Extra tab shows the $d$ in use in each mode (with Full, or when Auto derives no $d$, the smallest $d$ of the measured axis as the chart shows it: Bragg's law on the highest measured angle without the zero offset, or the time-of-flight calibration) and how many magnetic reflections it keeps: those the calculated pattern paints, each over its own peak width, on at least one point outside the excluded regions (0 for a disabled structure). For a Le Bail or Pawley structure it counts every reflection the pattern paints, since their stored intensities hold the nuclear and magnetic parts together and Min $d$ does not apply to them. Its tooltip gives the number with no limit. In Python the same number is `LinkedStructure.magnetic_reflections`. The limit is a powder pattern's: a single crystal lists its measured reflections, so the group is not shown there and a single-crystal link stays Auto.
+
 ## Nuclear and magnetic parts of a pattern {#nuclear-and-magnetic-parts}
 
 Each structure's curve is also available in two parts. The magnetic part is the same profile drawn from $|\mathbf M_\perp|^2$ alone, and the nuclear part is the net curve less it, so the two add up to the net curve exactly. Each reflection records its nuclear $|F|^2$, its $|F_{M\perp}|^2$ and their total.
@@ -653,9 +663,9 @@ $D$ supplies the diagonal scaling/damping convention; $\lambda$ controls damping
 
 | Descent selector | Meaning |
 | --- | --- |
-| `auto` | The default: `fast_descent_and_ladder` for a single or joint fit, `fast_descent` for each point of a sequential fit |
+| `fast_descent` | The default: gain-ratio damping within each step |
+| `auto` | `fast_descent_and_ladder` for a single or joint fit, `fast_descent` for each point of a sequential fit |
 | `ladder` | Damping-ladder LM search |
-| `fast_descent` | Gain-ratio damping within each step |
 | `fast_descent_and_ladder` | Fast descent and the ladder run briefly from the start; the lower continues |
 
 The project records its descent, positive relative objective tolerance and positive iteration budget. A budget stop is not the same as convergence. Some strategies have restrictions when bounds are declared; inspect the reported diagnostic rather than assuming every combination is supported.
@@ -696,6 +706,10 @@ template: physics.html
 
 Use $\Delta=2\theta-2\theta_h$ and FWHM $H$ in degrees. Widths, mixing and the production asymmetry coefficients are evaluated at the reflection's Bragg angle, not independently at every sampled pattern point.
 
+## Combined or separate widths {#width-model}
+
+Each powder experiment states its peak widths in `_peak_profile.width_model`. **Combined** keeps one set of width coefficients (U, V, W, X, Y, Z here; σ and γ in TOF) for the instrument and the sample together, as most fits do. **Separate** keeps those coefficients for the instrument's resolution and adds each phase's microstructure, its size and strain. A file without the item is separate when it has a microstructure or an instrument file, and combined otherwise. Going from separate to combined adds an isotropic size and strain to the widths exactly (U gains the Gaussian size and strain, W the Gaussian size, X the Lorentzian strain, Y the Lorentzian size); an anisotropic model has no combined form.
+
 ## Symmetric primitives {#eq-cwl-pseudovoigt}
 
 $$G(\Delta;H)=\frac{2}{H}\sqrt{\frac{\ln2}{\pi}}\exp[-4\ln2(\Delta/H)^2],\qquad
@@ -703,7 +717,7 @@ L(\Delta;H)=\frac{2}{\pi H}\frac{1}{1+4(\Delta/H)^2}.$$
 
 $$pV(\Delta;H,\eta)=(1-\eta)G(\Delta;H)+\eta L(\Delta;H).$$
 
-Both components use the same $H$. `cwl-gaussian` uses $\eta=0$ and `cwl-lorentzian` uses $\eta=1$.
+Both components use the same $H$. `cwl_gaussian` uses $\eta=0$ and `cwl_lorentzian` uses $\eta=1$.
 
 ## Direct width and mixing {#eq-caglioti}
 
@@ -711,11 +725,11 @@ For Gaussian, Lorentzian and direct pseudo-Voigt types,
 
 $$H^2=U\tan^2\theta+V\tan\theta+W.$$
 
-`cwl-pseudo-voigt` additionally uses $\eta=\eta_0+\eta_1(2\theta)$ with $2\theta$ in degrees. `mixing_eta_1` is therefore per degree. An unphysical width or mixing choice is not repaired by interpreting the parameters as a different profile type.
+`cwl_pseudo_voigt` additionally uses $\eta=\eta_0+\eta_1(2\theta)$ with $2\theta$ in degrees. `mixing_eta_1` is therefore per degree. An unphysical width or mixing choice is not repaired by interpreting the parameters as a different profile type.
 
 ## Thompson–Cox–Hastings {#eq-tch}
 
-`cwl-tch-pseudo-voigt` derives a combined width and mixing from
+`cwl_tch_pseudo_voigt` derives a combined width and mixing from
 
 $$H_G^2=U\tan^2\theta+V\tan\theta+W,\qquad H_L=X\tan\theta+Y/\cos\theta.$$
 
@@ -729,7 +743,7 @@ $U,V,W$ have degree-squared units; $X,Y$ have degree units. Here X multiplies $\
 
 ## Bérar–Baldinozzi asymmetry {#eq-berar-baldinozzi}
 
-`cwl-pseudo-voigt-berar-baldinozzi` applies the direct pseudo-Voigt width/mixing with an empirical multiplicative factor. Let $z=\Delta/H$:
+`cwl_pseudo_voigt_berar_baldinozzi` applies the direct pseudo-Voigt width/mixing with an empirical multiplicative factor. Let $z=\Delta/H$:
 
 $$F_a(z)=2ze^{-z^2},\qquad F_b(z)=2(2z^2-3)F_a(z),$$
 
@@ -737,11 +751,11 @@ $$A(\theta)=A_0/\tan\theta+A_1/\tan2\theta,\qquad B(\theta)=B_0/\tan\theta+B_1/\
 
 $$\Omega(\Delta)=pV(\Delta)[1+A(\theta)F_a(z)+B(\theta)F_b(z)].$$
 
-Parameters are `asym_beba_a0`, `asym_beba_b0`, `asym_beba_a1`, `asym_beba_b1` and the limit angle `asym_beba_limit`. At or above that limit in degrees $2\theta$, the asymmetry correction is omitted. It is a descriptor, not an independent free fit parameter. The production per-reflection evaluation keeps the odd factor centred on each reflection.
+Parameters are `asym_bb_a0`, `asym_bb_b0`, `asym_bb_a1`, `asym_bb_b1` and the limit angle `asym_bb_limit`. At or above that limit in degrees $2\theta$, the asymmetry correction is omitted. It is a descriptor, not an independent free fit parameter. The production per-reflection evaluation keeps the odd factor centred on each reflection.
 
 ## Finger–Cox–Jephcoat asymmetry {#eq-fcj}
 
-`cwl-tch-pseudo-voigt-fcj` convolves the TCH core with an axial-divergence weight. Put $S_L=S/L$ and $D_L=D/L$, half the sample and detector heights divided by the diffractometer radius:
+`cwl_tch_pseudo_voigt_fcj` convolves the TCH core with an axial-divergence weight. Put $S_L=S/L$ and $D_L=D/L$, half the sample and detector heights divided by the diffractometer radius:
 
 $$\cos2\phi_{\min}=\cos2\theta_h\sqrt{1+(S_L+D_L)^2},\qquad
 \cos2\phi_{\rm infl}=\cos2\theta_h\sqrt{1+(S_L-D_L)^2}.$$
@@ -756,7 +770,7 @@ Integrate between $2\phi_{\min}$ and $2\theta_h$. The inner branch applies when 
 
 $$\Omega(x)=\frac{\sum_k w_kG(\delta_k)\,pV(x-\delta_k+2\theta_h)}{\sum_k w_kG(\delta_k)}.$$
 
-`asym_fcj_1` is $S_L$ and `asym_fcj_2` is $D_L$. The implementation handles zero/equal-height limits and uses the symmetric profile within 0.4° of $2\theta_h=90°$; these evaluation conventions are part of the model, not new free parameters.
+`asym_fcj_sl` is $S_L$ and `asym_fcj_dl` is $D_L$. The implementation handles zero/equal-height limits and uses the symmetric profile within 0.4° of $2\theta_h=90°$; these evaluation conventions are part of the model, not new free parameters.
 
 ## References
 
@@ -787,13 +801,13 @@ H_L(d)=\gamma_0+(\gamma_1+\mathrm{strain}_L)d+(\gamma_2+\mathrm{size}_L)d^2.$$
 
 Here $v_0,v_1,v_2$ denote the stored variance coefficients labelled σ₀², σ₁² and σ₂²; the superscript is part of the variance notation, not an instruction to square their stored values again. The `broad_gauss_sigma_*` coefficients are variance coefficients, not standard deviations or FWHMs. `broad_lorentz_gamma_*` coefficients define Lorentzian FWHM. Keep their respective time/spacing units; see the [parameter index](../parameters.md#peak).
 
-## Symmetric pseudo-Voigt {#tof-pseudo-voigt}
+## Symmetric pseudo-Voigt {#tof_pseudo_voigt}
 
-`tof-pseudo-voigt` uses the [TCH width/mixing](cw.md#eq-tch), with $H_G,H_L$ in microseconds, and the symmetric unit-area pseudo-Voigt. It does not add the back-to-back exponential pulse.
+`tof_pseudo_voigt` uses the [TCH width/mixing](cw.md#eq-tch), with $H_G,H_L$ in microseconds, and the symmetric unit-area pseudo-Voigt. It does not add the back-to-back exponential pulse.
 
 ## Jorgensen pulse and profile {#eq-jorgensen}
 
-`tof-jorgensen` convolves a two-sided exponential pulse with a Gaussian. The rates are
+`tof_jorgensen` convolves a two-sided exponential pulse with a Gaussian. The rates are
 
 $$\alpha(d)=\alpha_0+\alpha_1/d,\qquad \beta(d)=\beta_0+\beta_1/d^4,$$
 
@@ -812,7 +826,7 @@ The normalisation already includes the Gaussian-convolution factors; do not reus
 
 ## Jorgensen–Von Dreele {#eq-jorgensen-von-dreele}
 
-`tof-jorgensen-von-dreele` adds the Lorentzian contribution through a common TCH width $H$ and mixing $\eta$:
+`tof_jorgensen_von_dreele` adds the Lorentzian contribution through a common TCH width $H$ and mixing $\eta$:
 
 $$\Omega=(1-\eta)\Omega_G+\eta\Omega_L.$$
 
@@ -826,12 +840,23 @@ $E_1$ is the exponential integral. At zero Lorentzian width the profile reduces 
 
 ## Ikeda–Carpenter {#ikeda-carpenter}
 
-**Planned.** Ikeda–Carpenter is planned for TOF pulse modelling. It is not a selectable profile in this reference snapshot. See [Time-of-flight peak profiles](../../user-guide/features.md#time-of-flight-peak-profiles) for the availability of this and the implemented profiles.
+`tof_ikeda_carpenter` is FullProf's `Npr 13`: the moderator pulse of Ikeda and Carpenter convolved with the pseudo-Voigt of [Jorgensen–Von Dreele](#eq-jorgensen-von-dreele), with the same widths and mixing. The pulse rates depend on the wavelength $\lambda=2d\sin\theta_{\mathrm{bank}}$:
+
+$$\alpha=\frac{1}{\alpha_0+\lambda\alpha_1},\qquad \beta=\frac{1}{\beta_0},\qquad R=\exp\!\left(-\frac{81.799}{\kappa\lambda^2}\right).$$
+
+Here $\alpha_0$ and $\beta_0$ are in µs and $\alpha_1$ in µs/Å, times rather than the rates Jorgensen uses, and $\kappa$ (`storage_kappa`, in meV, the unit of the neutron energy $81.799/\lambda^2$) sets the fraction $R$ of neutrons held in the moderator. With $k=0.05$ the slowing-down part becomes three exponentials, so the profile is a sum over four rates $a\in\{\alpha(1-k),\alpha(1+k),\alpha,\beta\}$ with weights $N_a$ that depend on $R$:
+
+$$\Omega=N\sum_a N_a\big[(1-\eta)\,e^{v_a}\operatorname{erfc}(y_a)-\eta\,\tfrac{2}{\pi}\operatorname{Im}[e^{z_a}E_1(z_a)]\big],\qquad N=\frac{\alpha(1-k^2)}{4k^2},$$
+
+$$v_a=\tfrac12 a(a\sigma^2-2\delta),\qquad y_a=\frac{a\sigma^2-\delta}{\sqrt2\,\sigma},\qquad z_a=-a\delta+\tfrac{i}{2}aH.$$
+
+As $\kappa\to0$ the storage term vanishes and the profile is the bare slowing-down pulse convolved with the pseudo-Voigt.
 
 ## References
 
 1. Von Dreele, R. B., Jorgensen, J. D. & Windsor, C. G. (1982). **Journal of Applied Crystallography**, 15, 581–589. Time-of-flight profile modelling.
 2. Thompson, P., Cox, D. E. & Hastings, J. B. (1987). **Journal of Applied Crystallography**, 20, 79–83. [DOI](https://doi.org/10.1107/S0021889887087090). Width and mixing convention.
+3. Ikeda, S. & Carpenter, J. M. (1985). **Nuclear Instruments and Methods in Physics Research A**, 239, 536–544. [DOI](https://doi.org/10.1016/0168-9002(85)90033-9). Moderator pulse shape.
 
 ---
 
@@ -970,7 +995,7 @@ Every dataset starts from the same template values, so the starting model does n
 
 ## Intensity extraction {#intensity-extraction}
 
-Le Bail and Pawley take each reflection's intensity from the measured pattern instead of calculating it from the atoms. For such a structure the product $s_p\,|F_h|^2$ in the [calculated pattern](#eq-rietveld-pattern) holds one extracted value per reflection, so the atoms, displacements, moments and the phase scale do not enter; the cell, profile, background and zero still do. The method is chosen per structure: see [calculation method](../user-guide/analysis-workflow/structure.md#calculation-method). One value is kept per set of Laue-equivalent reflections, in the units of $|F_h|^2$, so it compares directly with a Rietveld value. R Bragg and weight fractions are not defined for an extracted structure.
+Le Bail and Pawley take each reflection's intensity from the measured pattern instead of calculating it from the atoms. For such a structure the product $s_p\,|F_h|^2$ in the [calculated pattern](#eq-rietveld-pattern) holds one extracted value per reflection, so the atoms, displacements, moments and the phase scale do not enter; the cell, profile, background and zero still do. The exception is a Pawley structure whose intensities are all held, as a FullProf phase with fixed relative intensities imports: the held values, $|F_h|^2$ converted from the file's intensities by dividing out multiplicity and the Lorentz factor at the starting cell, keep their ratios and have no s.u., and the phase scale $s_p$ enters and can be fitted. The method is chosen per structure: see [calculation method](../user-guide/analysis-workflow/structure.md#calculation-method). One value is kept per set of Laue-equivalent reflections, in the units of $|F_h|^2$, so it compares directly with a Rietveld value. R Bragg and weight fractions are not defined for an extracted structure.
 
 ### Le Bail intensity extraction {#le-bail-intensity-extraction}
 
@@ -985,7 +1010,7 @@ $p_{hi}$ is reflection $h$'s calculated contribution at point $i$, $b_i$ the bac
 
 ### Pawley intensity extraction {#pawley-intensity-extraction}
 
-Every intensity is a linear parameter of the least-squares fit, fitted together with the cell, profile, background and zero. Reflections that coincide for every allowed cell share one parameter. Reflections that only nearly overlap are pulled towards equal shares, a pull that matters only where the data cannot separate them. No intensity goes below zero. The fit gives a standard uncertainty for each intensity above zero; one held at zero has none.
+Every intensity is a linear parameter of the least-squares fit, fitted together with the cell, profile, background and zero, unless all of a structure's intensities in an experiment are held, when they stay at their values, without an s.u., and its phase scale can be fitted instead. Reflections that coincide for every allowed cell share one parameter. Reflections that only nearly overlap are pulled towards equal shares, a pull that matters only where the data cannot separate them. No intensity goes below zero. The fit gives a standard uncertainty for each intensity above zero; one held at zero has none.
 
 The distinction is described in the [IUCr intensity-extraction overview](https://onlinelibrary.wiley.com/iucr/itc/Ha/ch4o2v0001/sec4o2o2/).
 

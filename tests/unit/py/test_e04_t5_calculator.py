@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import shlex
 from pathlib import Path
 
+import gemmi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -24,19 +24,14 @@ def project_path(seed):
     return ROOT / 'docs/user/cli' / SEEDS[seed] / 'project'
 
 
-def calculators(path):
-    return [
-        shlex.split(line)[1]
-        for line in path.read_text().splitlines()
-        if line.startswith('_calculator.type ')
-    ]
-
-
 @pytest.mark.parametrize('seed', sorted(SEEDS))
 def test_e04_t5_seed_declares_supported_calculator(seed):
     files = sorted((project_path(seed) / 'experiments').glob('*.edi'))
     assert files, ' gate 2 each switched seed contains experiment files'
     for path in files:
-        assert calculators(path) == ['crysta'], (
-            ' gate 2 the five former cryspy seeds declare exactly one crysta calculator'
-        )
+        blocks = gemmi.cif.read_file(str(path))
+        assert len(blocks) > 0, f'Gate 2: {path.name} has at least one experiment block'
+        for block in blocks:
+            assert list(block.find_values('_calculator.type')) == ['crysta'], (
+                f'Gate 2: {path.name} block {block.name} declares exactly one crysta calculator'
+            )

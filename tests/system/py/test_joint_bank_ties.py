@@ -21,7 +21,9 @@ def test_two_bank_powder_ties_remove_one_joint_column_each(tmp_path, ties):
         '_edi.schema_version 3\n_fitting_mode.type joint\n_minimizer.max_iterations 1\n'
         'loop_\n_joint_fit.experiment_id\n_joint_fit.weight\nwish_5_6 1\nwish_4_7 1\n'
     )
-    parameters = ('peak.broad_gauss_sigma_2', 'instrument.calib_d_to_tof_offset')[:ties]
+    parameters = ('instrument_profile.broad_gauss_sigma_2', 'instrument.calib_d_to_tof_offset')[
+        :ties
+    ]
     aliases, expressions = [], []
     for index, name in enumerate(parameters):
         aliases.extend([
@@ -38,7 +40,7 @@ def test_two_bank_powder_ties_remove_one_joint_column_each(tmp_path, ties):
     for bank in kept:
         experiment = project.experiments[bank]
         experiment.linked_structures['ncaf'].scale.free = True
-        experiment.peak.broad_gauss_sigma_2.free = bank == kept[0] or ties < 1
+        experiment.instrument_profile.broad_gauss_sigma_2.free = bank == kept[0] or ties < 1
         experiment.instrument.calib_d_to_tof_offset.free = bank == kept[0] or ties < 2
     assert len(project.free_parameters) == 7 - ties, (
         'One cell and two banks with scale, width and zero make seven minus equality followers'

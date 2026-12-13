@@ -1,0 +1,29 @@
+data_y2o3
+_diffrn_measurement_device y2o3
+_diffrn_radiation_type 'X-ray tube'
+_diffrn_radiation_wavelength 1.5405981
+_diffrn_radiation_wavelength_wt 1
+_diffrn_inst_broadening 'Caglioti PV'
+_pd_proc_2theta_range_min 15
+_pd_proc_2theta_range_max 150
+_riet_caglioti_d_dep true
+_riet_asymmetry_tan_dep true
+_riet_par_asymmetry_reciprocal false
+_riet_par_asymmetry_truncation 0.4
+
+loop_
+_riet_par_asymmetry_value
+131.04944
+-1.9738392
+0.02545282
+
+loop_
+_riet_par_caglioti_value
+0.0051293476
+0.005937219
+0.00292218
+
+loop_
+_riet_par_gaussian_value
+0.43117025
+0.0026963102

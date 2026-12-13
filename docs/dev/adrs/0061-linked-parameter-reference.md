@@ -16,8 +16,8 @@ vocabulary for its parameter reference, and its experiment tags should look like
 - `Session.documentationUrl(uid)` returns a link to the parameter's anchor in the documentation's parameter reference,
   only for a uid the dictionary knows; anything else gets an empty URL and a disabled button. The anchor is the uid with
   `.` and `_` replaced by `-`.
-- The context menu's key button opens that link. The Analysis table's parameter name opens the same menu on right
-  click. Value editing, the free checkbox and lazy menu creation are unchanged.
+- The context menu's key button opens that link. The Analysis table's parameter name opens the same menu on a click. Value editing, the free checkbox and lazy menu creation are
+  unchanged.
 - `edi_doc_metadata` (an optional build target) prints the linked crysta dictionary as JSON: categories, items, CIF
   names, options and variants. `tools/docs/python-reference.py` lists the Python access path of each item by walking
   the bundled examples. The docs build from these, never from a copied list.

@@ -3,7 +3,8 @@
   "source": {
     "engine": "crysta via python -m edi (fast_descent, chi_square_tolerance 1e-4)",
     "artifact": "project/analysis/results.csv",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "bank_blocks": "project/experiments/wish.edi"
   },
   "quantities": {
     "n_free": {

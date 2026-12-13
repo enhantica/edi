@@ -5,6 +5,12 @@
 # refinement boundary checks / bounds / write-back — lives in its own TUs on edi's side of the ADR-0003
 # line (core/src-private headers, the adapter_test_access.hpp shape), so the unit tier can reach it
 # without the engine; adapter.cpp keeps everything that holds a crysta type.
+
+# HDF5 asks for -pthread and its check is cached. Asked here too, before crysta looks for Threads, so the first configure
+# has the flags of the second and nothing is compiled twice. In WebAssembly the flag would mean a threaded build.
+if(NOT EMSCRIPTEN)
+    set(THREADS_PREFER_PTHREAD_FLAG ON)
+endif()
 find_package(crysta CONFIG REQUIRED GLOBAL)  # the engine, as a standalone C++ package (build-crysta.sh)
 
 # The sources and the embedded data tables, shared with the ThreadSanitizer tree (tools/ci/tsan).
@@ -32,6 +38,23 @@ find_package(Threads REQUIRED)
 target_link_libraries(edi_core PUBLIC crysta::crysta Threads::Threads)
 # ADR-0023: the single-thread WebAssembly build runs the worker's jobs on the owner thread instead
 # (tools/ci/wasm-build.sh sets it there; worker.cpp refuses an unthreaded Emscripten build without it).
+# NeXus and HDF5 reading (ADR-0130) through one pinned HDF5 built from source with HighFive's headers, on every
+# platform (edi ADR-0131, cmake/EdiHdf5.cmake). EDI_HDF5=OFF builds a core that says it reads no HDF5 files.
+option(EDI_HDF5 "Read NeXus and HDF5 files (builds HDF5 from source)" ON)
+if(EDI_HDF5)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/EdiHdf5.cmake)
+    edi_hdf5_targets()
+    target_link_libraries(edi_core PRIVATE edi_hdf5)
+    target_compile_definitions(edi_core PRIVATE EDI_HAS_HDF5)
+    # A static core holds HDF5 and its zlib inside it, so a consumer handed libedi_core.a and the crysta SDK links.
+    get_target_property(edi_core_type edi_core TYPE)
+    if(edi_core_type STREQUAL "STATIC_LIBRARY")
+        target_sources(edi_core PRIVATE $<TARGET_OBJECTS:hdf5-static>)
+        if(TARGET zlibstatic)
+            target_sources(edi_core PRIVATE $<TARGET_OBJECTS:zlibstatic>)
+        endif()
+    endif()
+endif()
 option(EDI_WORKER_OWNER_THREAD "Run the calculation worker's jobs on the owner thread, with no thread" OFF)
 target_compile_definitions(edi_core PUBLIC EDI_WORKER_OWNER_THREAD=$<BOOL:${EDI_WORKER_OWNER_THREAD}>)
 

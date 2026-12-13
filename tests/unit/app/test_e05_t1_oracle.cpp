@@ -9,6 +9,7 @@
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/presentation.hpp"
+#include "fit_view_model.hpp"
 #include "project_view_model.hpp"
 #include "pattern_chart_controller.hpp"
 #include <algorithm>
@@ -88,8 +89,17 @@ class FitOracle final : public QObject {
         return output;
     }
     Q_INVOKABLE QVariantMap expected(const QString& path) const {
-        auto result=entry(path)["record"].toObject().toVariantMap();
-        result["minimizer"]=entry(path)["minimizer"].toString(); return result;
+        const auto capture = entry(path);
+        auto result = capture["record"].toObject().toVariantMap();
+        result["minimizer"] = capture["minimizer"].toString();
+        if (capture.contains("saved_agreement")) {
+            result["savedAgreement"] = capture["saved_agreement"].toObject().toVariantMap();
+        }
+        return result;
+    }
+    Q_INVOKABLE bool fitSettled(QObject* object) const {
+        const auto* fit = qobject_cast<edi_app::FitViewModel*>(object);
+        return fit != nullptr && !fit->running() && !fit->finishing();
     }
     Q_INVOKABLE QObject* controller(QObject* chart) const {
         return chart ? chart->findChild<edi_app::PatternChartController*>() : nullptr;

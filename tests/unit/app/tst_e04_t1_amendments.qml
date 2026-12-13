@@ -97,7 +97,7 @@ TestCase {
     }
     function test_library_settable_scalars_and_derived_readonly() {
         const p = open("editable-project");
-        scalar(p.currentExperiment, "cutoffFwhm", 13.75, p.currentExperiment.text, "peak.cutoff_fwhm");
+        scalar(p.currentExperiment, "cutoffFwhm", 13.75, p.currentExperiment.text, "peak_profile.cutoff_widths");
         scalar(p.analysis, "maxIterations", 73, p.analysis.text, "minimizer.max_iterations");
         scalar(p.analysis, "chiSquareTolerance", 0.0025, p.analysis.text, "minimizer.chi_square_tolerance");
         verify(Probe.writable(p, "name"), "owner editability: project name is editable");
@@ -158,7 +158,7 @@ TestCase {
             {page: "experiment", tier: "basic", group: "excluded_region", fields: ["excludedRegion.start.0", "excludedRegion.end.0"]},
             {page: "experiment", tier: "extras", group: "preferred_orientation", fields: ["preferredOrientation.indexH.0", "preferredOrientation.indexK.0", "preferredOrientation.indexL.0"]},
             {page: "analysis", tier: "extras", group: "minimizer", fields: ["minimizer.maxIterations", "minimizer.chiSquareTolerance"]},
-            {page: "experiment", tier: "extras", group: "peak", fields: ["peak.cutoff_fwhm"]}
+            {page: "experiment", tier: "extras", group: "peak", fields: ["peak_profile.cutoff_widths"]}
         ];
         pages.forEach(step => {
             click("appBar.tab." + step.page);
@@ -172,7 +172,7 @@ TestCase {
                        "owner editability: each library-settable field is an enabled editor, not just a writable VM: " + name);
             });
         });
-        const cutoff = visibleControl("peak.cutoff_fwhm");
+        const cutoff = visibleControl("peak_profile.cutoff_widths");
         cutoff.forceActiveFocus();
         keyClick(Qt.Key_A, Qt.ControlModifier);
         [Qt.Key_1, Qt.Key_3, Qt.Key_Period, Qt.Key_7, Qt.Key_5, Qt.Key_Return].forEach(key => keyClick(key));
@@ -217,17 +217,17 @@ TestCase {
         verify(visibleControl("scatteringSource.neutron_scattering_length") === null,
                "owner X-ray record: a neutron-only option is not shown for X-rays");
         click("sideBar.tab.basic");
-        reveal("experiments", "experimentType.radiationProbe");
-        const explorer = visibleControl("group.experiments");
+        Ui.expandGroup(test, Probe, appWindow, "group.experiments");
+        const dialog = Ui.openExperimentType(test, Probe, appWindow);
         verify(!e.calculationOnly, "The independent X-ray fixture contains measured columns");
         ["sampleForm", "beamMode", "radiationProbe", "scatteringType"].forEach(axis => {
-            const selector = Ui.find(explorer, "experimentType." + axis);
-            verify(selector !== null && !selector.enabled,
-                   "Type selectors belong to the explorer and remain fixed for measured data");
+            const selector = Ui.experimentTypeField(test, dialog, axis);
+            verify(!selector.enabled, "Type popup selectors remain fixed for measured data: " + axis);
         });
-        const dimensionality = Ui.find(explorer, "experimentType.dimensionality");
-        verify(dimensionality !== null && !dimensionality.enabled,
-               "The explorer retains the disabled dimensionality placeholder");
+        verify(!Ui.experimentTypeField(test, dialog, "dimensionality").enabled,
+               "The Type popup retains the disabled dimensionality placeholder");
+        dialog.close();
+        tryCompare(dialog, "visible", false, 2000, "The Type popup closes before opening the Background group");
         reveal("background", "background.type");
         const background = visibleControl("background.type");
         verify(background !== null, "owner background record: a visible selector leads the Background group");
@@ -241,10 +241,10 @@ TestCase {
               ["absorption", "Extras"], ["preferred_orientation", "Extras"],
               ["scattering_source", "Extras"], ["data", "Info"], ["refln", "Info"]],
              "The measured experiment admits exactly its scientific categories in dictionary order and the required tiers");
-        e.peakType = "cwl-tch-pseudo-voigt-fcj";
-        reveal("peak", "peak.asym_fcj_1");
+        e.peakType = "cwl_tch_pseudo_voigt_fcj";
+        reveal("peak", "instrument_profile.asym_fcj_sl");
         const peak = visibleControl("group.peak");
-        ["asym_fcj_1", "asym_fcj_2"].forEach(field =>
+        ["asym_fcj_sl", "asym_fcj_dl"].forEach(field =>
             tryVerify(() => Ui.find(peak, "peak." + field) !== null, 2000,
                       "owner category record: asymmetry stays inside Basic Peak"));
         click("appBar.tab.structure");

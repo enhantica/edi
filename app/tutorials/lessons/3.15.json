@@ -1,0 +1,88 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Before this: lessons 3.3 and 3.6. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_ceo2-round-robin**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-xray-cwl_ceo2-round-robin"
+        },
+        {
+          "title": "Open the standard",
+          "text": "Click the **CeO₂ [Fm-3m] · Laboratory X-ray** row described as **Size-strain round robin · the standard**. It opens the structure **annealed** and the experiment **standard** with its measured data.",
+          "page": "project",
+          "target": "examples.open.pd-xray-cwl_ceo2-round-robin",
+          "check": "example:pd-xray-cwl_ceo2-round-robin"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page. The **Parameters** table shows the free instrument terms of **standard**, its 2θ offset, sample displacement, U, V, W, X, Y and the asymmetry S/L and D/L, with its scale and background. The cell of **annealed** is fixed.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the calibration fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the calibration result",
+          "expectChi2": 4.77,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.77.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Inspect the residual",
+          "text": "The lower panel of the **Pattern** view shows the residual, measured minus calculated. It stays flat across the whole range, with no wave at the peaks that a wrong zero, width or asymmetry would leave.",
+          "page": "analysis",
+          "target": "chart.view.residual"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the standard's instrument menu",
+          "text": "Click **Load** in the **Instrument file** cell of **standard**.",
+          "page": "experiment",
+          "target": "experiments.loadInstrument.0",
+          "check": "menu:experiments.instrument.export",
+          "tab": "basic"
+        },
+        {
+          "title": "Save the instrument file",
+          "text": "Choose **Save instrument file as…** and save the file as `lemans.irf`, FullProf's instrument resolution format. Next: lesson **3.16. Crystallite size and strain**, in **Home › Tutorials**.",
+          "page": "experiment",
+          "target": "experiments.instrument.export",
+          "check": "menu-closed:experiments.instrument.export;instrument-exported:lemans.irf",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

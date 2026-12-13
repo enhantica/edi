@@ -10,7 +10,57 @@
       "metadata",
       "experiment_type",
       "parent_space_group",
-      "save_data"
+      "save_data",
+      "iso_displacivemode",
+      "iso_occupancymode",
+      "iso_strainmode",
+      "iso_rotationalmode",
+      "atom_sites_cartn_transform",
+      "atom_type_scat",
+      "calculator",
+      "carried_refln",
+      "correlation_chart",
+      "edi",
+      "edi_crystal_identity",
+      "edi_k_selection",
+      "edi_parent_identity",
+      "evolution_chart",
+      "excluded_reflection",
+      "experiment",
+      "experiment_set",
+      "experiment_set_member",
+      "extracted_intensity",
+      "fit_parameter_correlation",
+      "geom_bond",
+      "instrument_correction",
+      "instrument_file",
+      "instrument_file_item",
+      "instrument_profile",
+      "instrument_profile_table",
+      "irrep",
+      "iso_deltamoment",
+      "iso_magneticmodematrix",
+      "iso_magneticmodenorm",
+      "iso_moment",
+      "microstructure",
+      "microstructure_shape",
+      "microstructure_size_coefficient",
+      "microstructure_strain_coefficient",
+      "parametric_fit_shared",
+      "parametric_fit_start",
+      "pattern_chart",
+      "pd_calc",
+      "pd_calc_overall",
+      "peak_correction",
+      "project",
+      "project_structure_view",
+      "rendering_plot",
+      "report",
+      "sequential_fit_experiment",
+      "space_group_magn_transforms",
+      "space_group_symop_magn_centering",
+      "special_reflection",
+      "structure"
     ],
     "app_groups": []
   },
@@ -18,9 +68,9 @@
     "project": [
       {
         "page": "application/project/get-started.md",
-        "title": "Get started",
+        "title": "Project",
         "tab": "Main",
-        "icon": "ed:start",
+        "icon": "ed:project",
         "components": [
           "GetStartedGroup"
         ],
@@ -174,6 +224,18 @@
             "neutron"
           ]
         }
+      },
+      {
+        "page": "application/structure/mode-types.md",
+        "title": "Mode types",
+        "tab": "Main",
+        "icon": "wave-square",
+        "components": [
+          "ModeTypesGroup",
+          "DistortionModesGroup",
+          "RotationalModesGroup"
+        ],
+        "when": "Any structure; a family's mode table when that family is Mode-based"
       },
       {
         "page": "application/structure/magnetic-moments.md",
@@ -403,10 +465,10 @@
       },
       {
         "page": "application/experiment/peak-profile.md",
-        "title": "Peak profile",
+        "title": "Peak profile · Instrument",
         "tab": "Main and Extra",
         "icon": "ed:peak-profile",
-        "category": "peak",
+        "category": "peak_profile",
         "components": [
           "PeakGroup",
           "PeakExtrasGroup"

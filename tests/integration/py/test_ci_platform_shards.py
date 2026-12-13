@@ -5,7 +5,6 @@ import json
 import os
 import re
 import runpy
-import shlex
 import shutil
 import subprocess
 import sys
@@ -228,12 +227,22 @@ def test_edi_platforms_have_the_same_build_test_static_report_graph(platform, tm
 def test_edi_shard_fanout_follows_changed_counts_in_the_one_table(platform, tmp_path):
     jobs = _workflow('ci.yml')
     counts = _counts()
+    route = ci_route(jobs, 'push')
     for total in (counts[platform], counts[platform] + 1):
         roles = _platform_stages(jobs, tmp_path, {**counts, platform: total})[platform]
-        parts = [title.rsplit(' · ', 1)[-1] for _, title, _, _ in roles.get('tests', [])]
+        shards = roles.get('tests', [])
+        parts = [title.rsplit(' · ', 1)[-1] for _, title, _, _ in shards]
         assert sorted(parts) == sorted(f'{part}/{total}' for part in range(1, total + 1)), (
             f'{platform} must instantiate each shard in the actual table-backed matrix'
         )
+        producer, _, _, _ = roles['build'][0]
+        for key in {key for key, _, _, _ in shards}:
+            assert active(jobs[key], 'push', **route), (
+                f'{platform} must run its table-backed shards after a successful build'
+            )
+            assert not active(jobs[key], 'push', states={producer: 'skipped'}, **route), (
+                f'{platform} must keep its shards out of a run without a build'
+            )
 
 
 def test_crysta_linux_python_fanout_follows_the_shared_table(tmp_path):
@@ -311,14 +320,25 @@ def test_edi_every_platform_has_its_own_report(tmp_path):
 
 
 def _run_report(step, row, environment, jobs, summary, monkeypatch):
-    command = _render(step['run'].strip(), row)
-    arguments = [
-        str(environment.get(argument.removeprefix('$'), argument))
-        if argument.startswith('$')
-        else argument
-        for argument in shlex.split(command)
-    ]
-    assert arguments[:2] == ['python3', REPORT], 'The workflow must run the real reporter'
+    # Bash assembles the actual arguments, including the cadence-specific checks.
+    command = 'python3() { printf "%s\\0" "$@"; }\n' + _render(step['run'], row)
+    bindings = {
+        '${{ needs.changes.outputs.mode }}': 'full',
+        '${{ needs.changes.outputs.test_cadence }}': 'night',
+        '${{ github.token }}': 'offline-report-fixture',
+    }
+    env = {key: bindings.get(value, value) for key, value in environment.items()}
+    result = subprocess.run(
+        [environment_bash(), '-eu', '-c', command],
+        cwd=ROOT,
+        env=os.environ | env,
+        capture_output=True,
+        timeout=5,
+        check=False,
+    )
+    assert result.returncode == 0, f'The platform report command must execute: {result.stderr!r}'
+    arguments = result.stdout.decode('utf-8').split('\0')[:-1]
+    assert arguments[:1] == [REPORT], 'The workflow must run the real reporter'
 
     def api(request, timeout):
         assert '/attempts/2/jobs?' in request.full_url, (
@@ -328,7 +348,7 @@ def _run_report(step, row, environment, jobs, summary, monkeypatch):
         return io.BytesIO(json.dumps({'total_count': len(jobs), 'jobs': jobs}).encode())
 
     monkeypatch.setattr('urllib.request.urlopen', api)
-    monkeypatch.setattr(sys, 'argv', arguments[1:])
+    monkeypatch.setattr(sys, 'argv', arguments)
     monkeypatch.setenv('GITHUB_RUN_ID', '81')
     monkeypatch.setenv('GITHUB_RUN_ATTEMPT', '2')
     monkeypatch.setenv('GITHUB_REPOSITORY', 'enhantica/edi')
@@ -341,22 +361,25 @@ def _run_report(step, row, environment, jobs, summary, monkeypatch):
 
 def _require_report_route(jobs, platform, report, checks):
     deps = _needs(report)
-    producer = next(key for key in deps if jobs[key].get('name') == f'build · {platform}')
+    assert any(jobs[key].get('name') == f'build · {platform}' for key in deps), (
+        f'{platform} report must wait for its build'
+    )
     assert {key for key, _, _, _ in checks} <= deps, (
         f'{platform} report must wait for every test shard and static check'
     )
     assert not report.get('continue-on-error'), f'{platform} report must retain failures'
+    if platform == 'WebAssembly':
+        fast = ci_route(jobs, 'push', ref='refs/heads/dev')
+        states = dict.fromkeys(deps - {'changes'}, 'skipped')
+        assert not active(report, 'push', states=states, **fast), (
+            'An unselected WebAssembly platform does not publish an empty report'
+        )
+    route = ci_route(jobs, 'push')
     for key in deps - {'changes'}:
         for conclusion in ('success', 'failure', 'skipped', 'cancelled'):
             states = dict.fromkeys(deps, 'success')
             states[key] = conclusion
-            if platform == 'WebAssembly' and key == producer and conclusion == 'skipped':
-                skipped = dict.fromkeys(deps, 'skipped')
-                assert not active(report, 'push', states=skipped, **ci_route(jobs, 'push')), (
-                    'An unselected WebAssembly platform does not publish an empty report'
-                )
-                continue
-            assert active(report, 'push', states=states, **ci_route(jobs, 'push')), (
+            assert active(report, 'push', states=states, **route), (
                 f'{platform} report must run when a check concludes {conclusion}'
             )
     step = _first_step(

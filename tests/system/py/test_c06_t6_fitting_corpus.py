@@ -371,7 +371,7 @@ def test_fitting_case_matches_expected_through_edi(  # noqa: PLR0915 - one corpu
         candidates = [
             label,
             f'experiment.{label}',
-            f'experiment.peak.{label}',
+            f'experiment.instrument_profile.{label}',
             f'experiment.instrument.{label}',
             f'experiment.linked_structure.{label}',
             f'experiment.absorption.{label}',
@@ -385,7 +385,7 @@ def test_fitting_case_matches_expected_through_edi(  # noqa: PLR0915 - one corpu
                 background = field.startswith('background[')
                 candidates += [
                     f'experiments[{head}].{field}',
-                    f'experiments[{head}].peak.{field}',
+                    f'experiments[{head}].instrument_profile.{field}',
                     f'experiments[{head}].instrument.{field}',
                     f'experiments[{head}].absorption.{field}',
                     f'experiments[{head}].extinction.{field}',

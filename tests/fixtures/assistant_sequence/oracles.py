@@ -9,6 +9,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import NamedTuple
 
+from tests.fixtures import experiment_blocks
+
 ROOT = Path(__file__).resolve().parents[3]
 CASES = ROOT / 'docs/user/cli'
 FULLPROF = ROOT / 'knowledge/fitting/fullprof'
@@ -137,11 +139,11 @@ def reflection_rows(case):
 
 
 def excluded_regions(case, experiment_file):
-    return experiment_exclusions(CASES / case / 'project/experiments' / experiment_file)
+    path = CASES / case / 'project/experiments' / experiment_file
+    return experiment_exclusions(experiment_blocks.read_source(path).decode().splitlines())
 
 
-def experiment_exclusions(experiment):
-    lines = experiment.read_text(encoding='utf-8').splitlines()
+def experiment_exclusions(lines):
     start = lines.index('_excluded_region.end') + 1
     end = next(i for i in range(start, len(lines)) if not lines[i].strip())
     return [(Decimal(lo), Decimal(hi)) for _, lo, hi in (row.split() for row in lines[start:end])]
@@ -195,14 +197,16 @@ def beer_project_problems(project, reference_banks, *, evidence=None):
     weights = joint_weights(project / 'analysis/analysis.edi')
     if weights != expected_weights:
         problems.append('BEER project weights differ from the FullProf W_PAT weights')
+    packed = project / 'experiments/beer.edi'
+    blocks = experiment_blocks.unpack(packed.read_bytes()) if packed.is_file() else {}
     for name, bank in reference_banks.items():
-        path = project / f'experiments/{name}.edi'
-        lines = path.read_text(encoding='utf-8').splitlines()
+        data = blocks[name] if blocks else (project / f'experiments/{name}.edi').read_bytes()
+        lines = data.decode().splitlines()
         start = lines.index('_data.intensity_meas_su') + 1
         end = next((i for i in range(start, len(lines)) if not lines[i].strip()), len(lines))
         observed = measured_beer_observations(
             (tuple(map(float, line.split())) for line in lines[start:end]),
-            experiment_exclusions(path),
+            experiment_exclusions(lines),
         )
         observations_match = observed == bank.observations
         if not observations_match:

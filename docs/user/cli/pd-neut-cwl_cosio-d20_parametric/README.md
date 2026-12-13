@@ -18,9 +18,9 @@ The model and the data are the sequential example's; only `analysis/analysis.edi
 ```text
 loop_
 _parametric_fit_shared.parameter_unique_name
-d20.peak.broad_gauss_u
-d20.peak.broad_gauss_v
-d20.peak.broad_gauss_w
+d20.instrument_profile.broad_gauss_u
+d20.instrument_profile.broad_gauss_v
+d20.instrument_profile.broad_gauss_w
 ```
 
 Every pattern starts from the template's values. In `analysis/results.csv` U, V and W have the same value and

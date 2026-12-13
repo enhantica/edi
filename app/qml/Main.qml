@@ -163,7 +163,7 @@ EaComponents.ApplicationWindow {
     appBarLeftButtons: [
         // Save (edi ADR-0017 §13): enabled while the project has unsaved changes; a project with no directory
         // of its own (a bundled example's working copy) is saved as. Save as has no app-bar button (the owner,
-        // 2026-09-29): Ctrl/Cmd+Shift+S, and Get started's "Save project as…".
+        // 2026-09-29): Ctrl/Cmd+Shift+S, and the Project group's "Save project as…".
         EaElements.ToolButton {
             objectName: "appBar.button.save"
             // Not while a save is running: the project takes no change until it is done (edi ADR-0069).
@@ -479,15 +479,22 @@ EaComponents.ApplicationWindow {
             id: projectLoader
 
             readonly property bool wanted: AppState.projectPageEnabled
-            // Once made, the page stays while another project replaces the open one (edi ADR-0052): a press on it, or its
-            // open Load menu, would go with a page let go.
+            // Once started, the page stays while another project replaces the open one (edi ADR-0052): a press on it, or
+            // its open Load menu, would go with a page let go. Started, not loaded: a page still building when a project
+            // opened was thrown away and built again, with what the user had typed in it.
             property bool made: false
             active: wanted && !window.quitting && (made || window.pageTurn(projectLoader))
-            onLoaded: made = true
+            // Set a moment later: `active` reads `made`, and a write while it is being worked out is a binding loop.
+            function noteStarted() {
+                Qt.callLater(() => made = active);
+            }
             onActiveChanged: {
-                if (!active)
+                if (active)
+                    noteStarted();
+                else
                     made = false;
             }
+            Component.onCompleted: noteStarted()
             // In the browser built at once: a click on the page was lost while it was being built in the background.
             asynchronous: Qt.platform.os !== "wasm"
             sourceComponent: Component {
@@ -884,6 +891,9 @@ EaComponents.ApplicationWindow {
         function onSaveAsFormatRequested(zip, copy) {
             saveAsChoice.saveWith(zip, copy);
         }
+        function onSaveAsNexusRequested(copy) {
+            saveAsChoice.saveWith(true, copy, true);
+        }
         // Once unsaved changes are dealt with (saved, discarded or none), the chooser: here, since a discard closes the
         // project and the page that asked is rebuilt. In the browser, its own chooser.
         function onOpenProjectRequested(zip) {
@@ -1054,6 +1064,8 @@ EaComponents.ApplicationWindow {
         }
         enterAccepts: true
         property bool zip: false
+        // A NeXus file (.h5, edi ADR-0130): one file like the .zip, through the same chooser.
+        property bool h5: false
         property bool copy: false
         // Measured data (edi ADR-0088 point 5): for a project that reads data from outside its folder, copied into the
         // project or kept linked, preset from Data on save.
@@ -1070,6 +1082,7 @@ EaComponents.ApplicationWindow {
         contentWidth: Math.max(saveAsChoiceColumn.implicitWidth, Math.round(AppSizes.messagesDialogContentWidth / 2))
         contentHeight: saveAsChoiceColumn.implicitHeight
         onAboutToShow: {
+            h5 = false;
             linkedData = Session.project !== null && Session.project.hasLinkedData();
             dataChoice = Session.project !== null ? Session.project.presetSaveData() : "copy";
             ApplicationInfo.prepareProjectSaveChoice();
@@ -1079,15 +1092,16 @@ EaComponents.ApplicationWindow {
             const request = WebFiles.available ? tutorialPanel.browserSaveRequest() : null;
             ApplicationInfo.acceptProjectSaveChoice(request?.ownsSave, request?.downloadName ?? "");
         }
-        // The format and copy chosen from Get started's Save menu: the same save as this dialog's OK, without asking
+        // The format and copy chosen from the Project group's Save menu: the same save as this dialog's OK, without asking
         // again. Linked measured data follows Data on save's preset.
-        function saveWith(asZip, asCopy) {
+        function saveWith(asZip, asCopy, asH5 = false) {
             if (Session.project === null)
                 return;
             window.assistantSaveIntent = "";
             linkedData = Session.project.hasLinkedData();
             dataChoice = Session.project.presetSaveData();
             zip = asZip || !diskWritable;
+            h5 = asH5;
             copy = asCopy || !diskWritable;
             accept();
         }
@@ -1096,7 +1110,7 @@ EaComponents.ApplicationWindow {
             id: saveAsChoiceColumn
             objectName: "project.saveChoice"
 
-            // Folder and Zip archive: one group, rows closer than the usual spacing, no heading (owner, 2026-10-25).
+            // Folder, Zip archive and NeXus file: one group, rows closer than the usual spacing, no heading (owner, 2026-10-25).
             // A disabled button takes no hover, so its tooltip comes from the item around it.
             Item {
                 implicitWidth: saveAsFolder.implicitWidth
@@ -1108,7 +1122,10 @@ EaComponents.ApplicationWindow {
                     enabled: saveAsChoice.diskWritable
                     text: qsTr("Folder")
                     checked: !saveAsChoice.zip
-                    onClicked: saveAsChoice.zip = false
+                    onClicked: {
+                        saveAsChoice.zip = false;
+                        saveAsChoice.h5 = false;
+                    }
                 }
                 HoverHandler {
                     id: saveAsFolderHover
@@ -1122,8 +1139,20 @@ EaComponents.ApplicationWindow {
             ChoiceRadioButton {
                 objectName: "saveAs.zip"
                 text: qsTr("Zip archive")
-                checked: saveAsChoice.zip
-                onClicked: saveAsChoice.zip = true
+                checked: saveAsChoice.zip && !saveAsChoice.h5
+                onClicked: {
+                    saveAsChoice.zip = true;
+                    saveAsChoice.h5 = false;
+                }
+            }
+            ChoiceRadioButton {
+                objectName: "saveAs.h5"
+                text: qsTr("NeXus file (.h5)")
+                checked: saveAsChoice.h5
+                onClicked: {
+                    saveAsChoice.zip = true;
+                    saveAsChoice.h5 = true;
+                }
             }
             // Set apart from the format.
             Item {
@@ -1165,7 +1194,7 @@ EaComponents.ApplicationWindow {
         }
     }
 
-    // Open project's and Import's choosers (Get started's Load menu), both opening where one was last chosen. The
+    // Open project's and Import's choosers (the Project group's Load menu), both opening where one was last chosen. The
     // project read replaces the current one on the next turn.
     function openChosenProject(location, tutorialRun, zip) {
         if (tutorialRun < 0 || (tutorialPanel.run === tutorialRun && tutorialPanel.ownsProjectChooser(zip)))
@@ -1190,7 +1219,7 @@ EaComponents.ApplicationWindow {
         objectName: "project.openZipChooser"
         property int tutorialRun: -1
         title: qsTr("Open an edi project archive")
-        nameFilters: [qsTr("edi project archives (*.zip)")]
+        nameFilters: [qsTr("edi project archives (*.zip *.h5)")]
         currentFolder: DialogFolders.folder("openProject", "")
         onAccepted: {
             DialogFolders.remember("openProject", selectedFile);
@@ -1251,12 +1280,15 @@ EaComponents.ApplicationWindow {
         }
         // In the folder a project was last saved to, unless the assistant chose the place (the owner, 2026-11-17).
         function openAt(target) {
-            ApplicationInfo.openProjectSavePicker(window.assistantSaveIntent === "" ? DialogFolders.retarget("saveProject", target) : target);
+            let place = window.assistantSaveIntent === "" ? DialogFolders.retarget("saveProject", target) : target;
+            if (saveAsChoice.h5)
+                place = place.toString().replace(/\.zip$/, ".h5");
+            ApplicationInfo.openProjectSavePicker(place);
         }
-        title: saveAsChoice.copy ? qsTr("Save a copy of the project as a .zip") : qsTr("Save the project as a .zip")
+        title: saveAsChoice.copy ? qsTr("Save a copy of the project as one file") : qsTr("Save the project as one file")
         fileMode: FileDialog.SaveFile
-        defaultSuffix: "zip"
-        nameFilters: [qsTr("Zip archives (*.zip)")]
+        defaultSuffix: saveAsChoice.h5 ? "h5" : "zip"
+        nameFilters: saveAsChoice.h5 ? [qsTr("NeXus projects (*.h5)"), qsTr("Zip archives (*.zip)")] : [qsTr("Zip archives (*.zip)"), qsTr("NeXus projects (*.h5)")]
         acceptLabel: qsTr("Save")
         onAccepted: {
             if (!ApplicationInfo.takeProjectSavePicker())
@@ -1446,7 +1478,7 @@ EaComponents.ApplicationWindow {
             id: saveDataText
             width: saveData.contentWidth
             wrapMode: Text.Wrap
-            text: !saveData.linked ? qsTr("This save writes %1 (%2 files).").arg(Qt.locale().formattedDataSize(saveData.bytes)).arg(saveData.files) : saveData.large ? qsTr("This save writes %1 (%2 files). Keep the data linked instead?").arg(Qt.locale().formattedDataSize(saveData.bytes)).arg(saveData.files) : qsTr("This save writes %1 (%2 files) with the linked data. Copy the data into the project?").arg(Qt.locale().formattedDataSize(saveData.bytes)).arg(saveData.files)
+            text: !saveData.linked ? qsTr("This save writes %1 (%2 files).").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files) : saveData.large ? qsTr("This save writes %1 (%2 files). Keep the data linked instead?").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files) : qsTr("This save writes %1 (%2 files) with the linked data. Copy the data into the project?").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files)
         }
         footer: EaElements.DialogButtonBox {
             EaElements.Button {

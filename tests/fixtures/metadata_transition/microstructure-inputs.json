@@ -1,0 +1,436 @@
+{
+  "commits": [
+    "6e374ea9d7f29e9a110c0f6bee530b1aa68b63d4",
+    "d4afbc009c8cc65ad94061e1519906021b1236bc"
+  ],
+  "files": {
+    "docs/user/cli/pd-neut-cwl_cosio-d20/project/experiments/d20.edi": {
+      "before_sha256": "8378801265ba8a0613ca8bec8ad2e70dc897320f2918c8ca8e1e799d270bb31e",
+      "after_sha256": "134a13633b2d8ab5d1a148a4bbe5662d7912f6ca1af823c5ba643c84cf54650f",
+      "spans": [
+        [
+          18,
+          19,
+          "_peak.broad_lorentz_y 0.01()\n"
+        ],
+        [
+          28,
+          36,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi": {
+      "before_sha256": "2eeed51ae5edf75c2ec571c710970674098f723c1b804a3f8cb51a944988da77",
+      "after_sha256": "8bd034e1d8027d7ddaa76976bf8260799fd5086d90e3c37ba11437e502a71284",
+      "spans": [
+        [
+          18,
+          19,
+          "_peak.broad_lorentz_y 0.017548()\n"
+        ],
+        [
+          41,
+          49,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project/experiments/d20.edi": {
+      "before_sha256": "f647dd3cc5b10ab31a05ed5660f635c9df6090c44986cc8c0857db992fe4076f",
+      "after_sha256": "19cac05baff17e74cf92c33fea28c752b35d9dad7f6f4e6131fe2cc2eb8adbfc",
+      "spans": [
+        [
+          18,
+          19,
+          "_peak.broad_lorentz_y 0.0114\n"
+        ],
+        [
+          41,
+          49,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/analysis/analysis.edi": {
+      "before_sha256": "18074f08f5dcb6571f0a881efa29ee4fe866b7fae269d79dcc229cbeea346fd6",
+      "after_sha256": "c5e6e2563f52067d9375f6d1e3f21aad95d3785c8e2fe8c50e50c91bad14135f",
+      "spans": [
+        [
+          58,
+          59,
+          "d20.broad_lorentz_y 0.012941642271138643 0.005158706509940048 .\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/experiments/d20.edi": {
+      "before_sha256": "2c4ea9f402d77694222a04b334494735062933234acb06c12e1232893621da20",
+      "after_sha256": "8702021119c9c3cfe9eaf24d8ae9d1fc1313452bdad135a609235d8717ee2868",
+      "spans": [
+        [
+          17,
+          18,
+          "_peak.broad_lorentz_y 0.012941642271138643(0.0051587065099400484)\n"
+        ],
+        [
+          37,
+          45,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/experiments/d20.edi": {
+      "before_sha256": "f647dd3cc5b10ab31a05ed5660f635c9df6090c44986cc8c0857db992fe4076f",
+      "after_sha256": "19cac05baff17e74cf92c33fea28c752b35d9dad7f6f4e6131fe2cc2eb8adbfc",
+      "spans": [
+        [
+          18,
+          19,
+          "_peak.broad_lorentz_y 0.0114\n"
+        ],
+        [
+          41,
+          49,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-324f/project/analysis/analysis.edi": {
+      "before_sha256": "18074f08f5dcb6571f0a881efa29ee4fe866b7fae269d79dcc229cbeea346fd6",
+      "after_sha256": "c5e6e2563f52067d9375f6d1e3f21aad95d3785c8e2fe8c50e50c91bad14135f",
+      "spans": [
+        [
+          58,
+          59,
+          "d20.broad_lorentz_y 0.012941642271138643 0.005158706509940048 .\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-324f/project/experiments/d20.edi": {
+      "before_sha256": "2c4ea9f402d77694222a04b334494735062933234acb06c12e1232893621da20",
+      "after_sha256": "8702021119c9c3cfe9eaf24d8ae9d1fc1313452bdad135a609235d8717ee2868",
+      "spans": [
+        [
+          17,
+          18,
+          "_peak.broad_lorentz_y 0.012941642271138643(0.0051587065099400484)\n"
+        ],
+        [
+          37,
+          45,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20.edi": {
+      "before_sha256": "5ad460e6805bd014db463312defea50bb7475146d7fd110e23b4214a533d591c",
+      "after_sha256": "ab39c9eed62b99228e85918683ffc419b93657ab185acbd1a46444e01afbdced",
+      "spans": [
+        [
+          24,
+          25,
+          "_peak.broad_lorentz_y 0.02()\n"
+        ],
+        [
+          37,
+          45,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan/project/experiments/d20.edi": {
+      "before_sha256": "7046fa74f0136ea59a0c3274cfe655e93007debcee4df30990185615ae6aabf5",
+      "after_sha256": "b1d79adcf5f206328b9f4b4059c163a479820312b82df484619d6eef1d05642b",
+      "spans": [
+        [
+          20,
+          21,
+          "_peak.broad_lorentz_y 0.0114\n"
+        ],
+        [
+          37,
+          45,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_start-4/project/experiments/d20.edi": {
+      "before_sha256": "2189ddff942936d64e1c69da597fe53aac72023d44970ec5360cdb281be35fdd",
+      "after_sha256": "7ab31334ef7e7367f7a23bee9169b6c60753b990062b45fd94db65a690e4cb4f",
+      "spans": [
+        [
+          24,
+          25,
+          "_peak.broad_lorentz_y 0.001()\n"
+        ],
+        [
+          37,
+          45,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project/experiments/echidna.edi": {
+      "before_sha256": "2b10a2c0476a844388fb3e96932c9634269f49ae65de19019729d6063c13286c",
+      "after_sha256": "9a53e55844fc1a484a21f86694ffd4b4f2f46922edb7bda76c8840e527d66b0a",
+      "spans": [
+        [
+          18,
+          19,
+          "_peak.broad_lorentz_y 0.05()\n"
+        ],
+        [
+          42,
+          50,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/expected.json": {
+      "before_sha256": "02708a912eacaaa550866894b6c0284fee0bb6db99b103deb4fe975be5d8d508",
+      "after_sha256": "13268ad69919b492630b57f996c987caa729f0e1fc110b4604a3e6304fa74406",
+      "spans": [
+        [
+          62,
+          63,
+          "    \"param.broad_lorentz_y.value\": {\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/project/experiments/echidna.edi": {
+      "before_sha256": "d02df9bc976cae1895be585ff1231e59c28f44252e0d96dbdf83ba722205ea6e",
+      "after_sha256": "23d4689906b0fadf61b0b575524bf9f2b4f16f7160c91b1c77a57a2b63f8698b",
+      "spans": [
+        [
+          19,
+          20,
+          "_peak.broad_lorentz_y 0.052654()\n"
+        ],
+        [
+          44,
+          52,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project/experiments/echidna.edi": {
+      "before_sha256": "b779fc141e3ede9d3615bed11fd4924b6b73a10a635d4be277530e530eb83c10",
+      "after_sha256": "ef277673505914f6be0f572e3e4f4ee5a9f567a176be6f6ace48e0695c5cf4e7",
+      "spans": [
+        [
+          11,
+          12,
+          "_peak.broad_lorentz_y 0.054515\n"
+        ],
+        [
+          33,
+          41,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lamn-3t2/project/analysis/analysis.edi": {
+      "before_sha256": "b406c1f8fe3a5f58bf0bf686dc5ec674be773915a3daef5092bc3a315cd72265",
+      "after_sha256": "08eb2ea013f8014bd0672706a5cd58ab2831ec1ac8fcb0e21fc3702a5041e020",
+      "spans": [
+        [
+          0,
+          0,
+          "_minimizer.max_iterations 5\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lamn-3t2/project/experiments/pattern.edi": {
+      "before_sha256": "691d26cff0b2af3da64447a1b6f334eea16f4ba92113ea7cd88c068619f8915a",
+      "after_sha256": "3a82ca7f8aea9e9547b2e6374a04b199648d8107721c1424f79e476f58c45908",
+      "spans": [
+        [
+          41,
+          42,
+          "_peak.broad_lorentz_y 0.033741()\n"
+        ],
+        [
+          48,
+          55,
+          "_sample_broadening.structure_id\n_sample_broadening.size_model\n_sample_broadening.shape\n_sample_broadening.shape_axis\n_sample_broadening.ellipsoidal_form\n_sample_broadening.axial_form\n_sample_broadening.axis_h\n_sample_broadening.axis_k\n_sample_broadening.axis_l\n_sample_broadening.length_1\n_sample_broadening.length_2\n_sample_broadening.length_3\n_sample_broadening.angle_1\n_sample_broadening.angle_2\n_sample_broadening.angle_3\n_sample_broadening.size_tau\n_sample_broadening.size_mixing\n_sample_broadening.strain_model\n_sample_broadening.strain_mixing\n_sample_broadening.broad_gauss_size\n_sample_broadening.broad_gauss_strain\n_sample_broadening.broad_lorentz_size\n_sample_broadening.broad_lorentz_strain\nLaMnO3 none ellipsoid c isotropic platelet 0 0 1 100 100 100 0 0 0 1 1 stephens 0 0 0 0 0\n"
+        ],
+        [
+          57,
+          60,
+          "_strain_coefficient.structure_id\n_strain_coefficient.label\n_strain_coefficient.value\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lamn-3t2/project/project.edi": {
+      "before_sha256": "30b52e599e3425901438c65cb9cd3ee845406d89420ff370dd309ef52bf8121a",
+      "after_sha256": "f1fcaacb6e481e66ad2ef1fd1373176c130c44e6b0c6ccc8254a752e7393030c",
+      "spans": [
+        [
+          1,
+          3,
+          "_metadata.title \"LaMnO\u2083 on 3T2, Stephens strain\"\n_metadata.description \"LaMnO\u2083 (Pbnm) on 3T2 (LLB) from FullProf's lamn_str.pcr: anisotropic Stephens strain\"\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/experiments/hrpt.edi": {
+      "before_sha256": "f0c0e3839ffa3b6043992fb768eef3794ced6c869ceb7da52a57b8a387cac3f2",
+      "after_sha256": "f7260b98e847558d23f98d5d803d91586f277f2cee8ec5aadcfa2d9a1567577a",
+      "spans": [
+        [
+          18,
+          19,
+          "_peak.broad_lorentz_y 0.08()\n"
+        ],
+        [
+          35,
+          43,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/experiments/hrpt.edi": {
+      "before_sha256": "f0c0e3839ffa3b6043992fb768eef3794ced6c869ceb7da52a57b8a387cac3f2",
+      "after_sha256": "f7260b98e847558d23f98d5d803d91586f277f2cee8ec5aadcfa2d9a1567577a",
+      "spans": [
+        [
+          18,
+          19,
+          "_peak.broad_lorentz_y 0.08()\n"
+        ],
+        [
+          35,
+          43,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project/experiments/hrpt.edi": {
+      "before_sha256": "9f8f50736f9c8f25bf21b0da889fe11a922315f83054f7bffa1ac605a1bca5a8",
+      "after_sha256": "e250ba4788076794e9fc0e301924e032ee689723fc912ca4e9803784f3f98ee6",
+      "spans": [
+        [
+          20,
+          21,
+          "_peak.broad_lorentz_y 0.001()\n"
+        ],
+        [
+          50,
+          58,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project/experiments/hrpt.edi": {
+      "before_sha256": "645318644c24043b73c2aff1878a59720dd509b47db16a559b3c01ffeb0a545e",
+      "after_sha256": "9823b5adfbfbe6b8d2df7f3eb774c43d7e332e63a7da98cb7ce435323234165b",
+      "spans": [
+        [
+          17,
+          18,
+          "_peak.broad_lorentz_y 0.001()\n"
+        ],
+        [
+          35,
+          43,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco_simulation/project/experiments/hrpt.edi": {
+      "before_sha256": "3491e99022654c2952382e3b61193674ee9c76a6f92750454dc8444016023dda",
+      "after_sha256": "10f7ebd1b6829bddd0d41d0b847930c280c6c92187211f1539464ba0b8ae6796",
+      "spans": [
+        [
+          21,
+          22,
+          "_peak.broad_lorentz_y 0.1\n"
+        ],
+        [
+          33,
+          41,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lmo-echidna/project/experiments/echidna.edi": {
+      "before_sha256": "d56417f998d7593acb3c9e5141c62ca8dc03d0d13fbe1748f19994e5e6c48cac",
+      "after_sha256": "bb97aa20dcaafabed06aeddc8f3960916d2da7bc3240ad50aeb6f4ed6d039314",
+      "spans": [
+        [
+          20,
+          21,
+          "_peak.broad_lorentz_y 0.1()\n"
+        ],
+        [
+          44,
+          52,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/experiments/d20.edi": {
+      "before_sha256": "3af147f8abc444a3ba6cd79b6c86553adb48c7df784dd3bddd1c27b2712f23b2",
+      "after_sha256": "4bb4e1a038117d6c540a392d2b95110ce21fa3f78c9e978e86bcb1223c431f77",
+      "spans": [
+        [
+          21,
+          22,
+          "_peak.broad_lorentz_y 0.02\n"
+        ],
+        [
+          28,
+          36,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_lamn-pol-str/project/experiments/pattern.edi": {
+      "before_sha256": "0aabc2f1593107b584924acae3305b793dd7a21d3adab4c1b917e293117913ee",
+      "after_sha256": "7c13d5cb1e930f096d5dadd451c33f0f462cf7660b7d1b5f49dbec5c6d2c6f44",
+      "spans": [
+        [
+          57,
+          62,
+          "_sample_broadening.structure_id\n_sample_broadening.size_model\n_sample_broadening.shape\n_sample_broadening.shape_axis\n_sample_broadening.ellipsoidal_form\n_sample_broadening.axial_form\n_sample_broadening.axis_h\n_sample_broadening.axis_k\n_sample_broadening.axis_l\n_sample_broadening.length_1\n_sample_broadening.length_2\n_sample_broadening.length_3\n_sample_broadening.angle_1\n_sample_broadening.angle_2\n_sample_broadening.angle_3\n_sample_broadening.size_tau\n_sample_broadening.size_mixing\n_sample_broadening.strain_model\n_sample_broadening.strain_mixing\n_sample_broadening.broad_gauss_size\n_sample_broadening.broad_gauss_strain\n_sample_broadening.broad_lorentz_size\n_sample_broadening.broad_lorentz_strain\nLaMnO3 none ellipsoid c isotropic platelet 0 0 1 100 100 100 0 0 0 1 1 stephens 0 0 0 0 0\n"
+        ],
+        [
+          64,
+          67,
+          "_strain_coefficient.structure_id\n_strain_coefficient.label\n_strain_coefficient.value\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-xray-cwl_lam7o3-p021/project/experiments/p021.edi": {
+      "before_sha256": "dfcd48810e7d43aea27835c0a31cc0d1efd18124d192552b1bd4606a43d493a9",
+      "after_sha256": "83f62670ca476fc8b1e3632cdbcd5cf95b28c6dea30b6248d1207fe5d7158c0a",
+      "spans": [
+        [
+          20,
+          21,
+          "_peak.broad_lorentz_x 0.1()\n"
+        ],
+        [
+          38,
+          46,
+          ""
+        ]
+      ]
+    },
+    "docs/user/cli/pd-xray-cwl_lif_single/project/experiments/cu_ka.edi": {
+      "before_sha256": "04bd31c2a621ab688bbe5300950fe069abddbdc10fd532cb74543bfed9b08feb",
+      "after_sha256": "a21913e79e7ba3efe875db7bcf34e4dac850d653dd9f1187f859659c51d0c16e",
+      "spans": [
+        [
+          21,
+          22,
+          "_peak.broad_lorentz_y 0.049268\n"
+        ],
+        [
+          40,
+          48,
+          ""
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,14 @@
+_fitting_mode.type single
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+asym_sl standard.instrument_profile.asym_fcj_sl
+asym_dl standard.instrument_profile.asym_fcj_dl
+
+loop_
+_constraint.id
+_constraint.expression
+1 "asym_dl = asym_sl"
+
+_edi.schema_version 3

@@ -18,6 +18,7 @@ EaElements.Button {
             readonly property var resolvedIcon: EaStyle.Fonts.icon(link.fontIcon)
             font.family: resolvedIcon.family
             font.styleName: resolvedIcon.style
+            // A link's icon is Medium, as before the inline sizes were reduced (the owner, 2026-12-08).
             font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
             color: link.foregroundColor()
             text: resolvedIcon.text

@@ -4,6 +4,7 @@
 
 #include <QColor>
 #include <QFont>
+#include <QJsonObject>
 #include <QList>
 #include <QObject>
 #include <QPointF>
@@ -13,6 +14,7 @@
 #include <QtGraphs/QXYSeries>
 #include <QtQml/qqmlregistration.h>
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -25,14 +27,14 @@
 
 namespace edi_app {
 
-// How an axis writes its tick labels, by the rule for numbers (owner records 2026-11-09 and 2026-11-11, item 6): each
-// tick on its own, a decimal when 0.001 <= |x| < 1000 and otherwise a power of ten with three significant digits,
-// trailing zeros dropped. `decimals` and `digits` are the fewest that write every tick exactly, or else tell them apart;
+// How an axis writes its tick labels, by the rule for numbers (ADR-0017 §21): all its ticks in decimals, or all with a
+// power of ten when that makes the longest label shorter, trailing zeros dropped. `decimals` and `digits` are the fewest that write every tick exactly, or else tell them apart;
 // `quantum` is the size below which a tick is zero (the rounding left in a computed tick).
 struct AxisLabels {
     int decimals = 0;
     int digits = 3;
     double quantum = 0.0;
+    bool scientific = false;
 };
 AxisLabels axis_labels(const std::vector<double>& ticks);
 QString axis_label(double value, const AxisLabels& format);
@@ -57,13 +59,15 @@ struct BraggLabel {
     Q_PROPERTY(double centre MEMBER centre CONSTANT)
     Q_PROPERTY(bool hidden MEMBER hidden CONSTANT)
     Q_PROPERTY(bool magnetic MEMBER magnetic CONSTANT)
+    Q_PROPERTY(QString icon MEMBER icon CONSTANT)
 
    public:
     QString text;
     QColor color;
     double centre = 0.0;
     bool hidden = false;  // its ticks are hidden from the legend
-    bool magnetic = false;  // a magnetic structure's magnetic row: the magnet icon
+    bool magnetic = false;  // a magnetic structure's magnetic row
+    QString icon;           // edi::structure_icon
     bool operator==(const BraggLabel&) const = default;
 };
 
@@ -236,6 +240,7 @@ class PatternChartController : public QObject {
     double barWidth() const { return bar_width_; }
     bool componentBars() const { return component_bars_; }
     bool dSpacing() const { return axis_ == edi::PatternAxis::DSpacing; }
+    Q_INVOKABLE double dOnAxis(double d) const { return edi::d_on_axis(axis_, d); }
     bool dAvailable() const { return d_available_; }
     void setDSpacing(bool on);
     bool includedOnly() const { return included_only_; }
@@ -265,12 +270,18 @@ class PatternChartController : public QObject {
     // The UI trace's view of an upload (ui_probe.hpp): how many times the series were filled, the content identity of
     // the measured data they were filled from, and whether the series objects the scene draws still hold that fill.
     qint64 traceGeneration() const { return trace_generation_; }
+    qint64 traceSourceGeneration() const { return trace_source_generation_; }
     QString traceIdentity() const { return trace_identity_; }
     // The identity of the points this upload put into the series objects, read back from them right after the fill,
     // and the same identity read from the series objects now: equal while the scene holds that upload. Empty when no
     // series holds a finite point (no fill).
     QString traceUploadIdentity() const { return trace_upload_identity_; }
     QString traceBufferIdentity() const;
+    const QString& traceViewId() const { return trace_view_id_; }
+    QJsonObject traceConsumedWork() const;
+    QJsonObject traceTabUpload() const { return trace_tab_upload_; }
+    QJsonObject traceTabBuffer() const;
+    const ExperimentViewModel* traceTabExperiment() const { return trace_tab_experiment_; }
     // The measured data as the scene draws them, read from the scene objects, for a check against the selected data
     // that does not go through this controller: the line's and the markers' points, and the band's edges at each x
     // (x, lower, upper).
@@ -458,6 +469,14 @@ class PatternChartController : public QObject {
     QPointer<ReportViewModel> report_;
     QString report_experiment_;
     bool active_ = true, dark_ = false, dirty_ = true;
+    // The first drawing's layout passes (refresh): whether the series were ever drawn, the plot size the last pass
+    // laid the chart out at, the passes taken, and the changes counted (invalidate) then and now.
+    bool drawn_once_ = false;
+    QSizeF laid_out_size_{-1.0, -1.0};
+    int layout_passes_ = 0;
+    std::uint64_t changes_ = 0;
+    std::uint64_t laid_out_changes_ = 0;
+    static constexpr int kFirstLayoutPasses = 4;
     bool fills_cleared_ = false;  // a drag holds the filled areas empty until the release
     QString colour_scheme_ = QStringLiteral("main");
     // The style table the chart draws with: the report model's own in a report figure, else the palette's for the
@@ -557,9 +576,13 @@ class PatternChartController : public QObject {
     bool keeps_panes_ = false;
 #if EDI_UI_INSTRUMENTATION
     qint64 trace_generation_ = 0;
+    qint64 trace_source_generation_ = 0;
     QString trace_identity_;
+    QString trace_view_id_;
     QList<QPointer<QXYSeries>> trace_series_;  // the series this upload filled, in a fixed order
     QString trace_upload_identity_;
+    QJsonObject trace_tab_upload_;
+    QPointer<ExperimentViewModel> trace_tab_experiment_;
 #endif
     QString x_title_, y_title_, residual_title_;
     QColor measured_color_, calculated_color_, background_color_, residual_color_, excluded_color_;

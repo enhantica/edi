@@ -5,3 +5,6 @@ libgomp-LICENSE
 llvm-openmp-LICENSE
 libc++-LICENSE
 miniz-LICENSE
+HDF5-LICENSE
+HighFive-LICENSE
+zlib-LICENSE
