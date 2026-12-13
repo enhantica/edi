@@ -1,12 +1,12 @@
 {
-  "group-bonds.webp": "61e828acaf0ec8193f76fb485c2501830634a08acf7118f5b699579d3573580e",
-  "group-expanded-atoms.webp": "3860b6ce79ac7a40d0cdd9bf3db3eb5ae9cc75625a7f698fbf9f8337a68a404d",
-  "group-expanded-moments.webp": "6e6ef23267451d73fdb0c19653ae8a29a60c3281b9a2ec6139505ff823ce0b6b",
-  "group-form-factors.webp": "199755d16a5c21c80f4b97f45cba9d475bbafe03e857cba24acb302beb5333fd",
-  "group-magn-operators.webp": "ab4bf5d7bf5bc576bd7c19fb3fc40d0c90393adec0b4fe710c983d3b2a295b73",
-  "group-moments.webp": "f5784bf28641b6d7987a4598665a7b4bb094ee27a6d8230d0ff26ace0fcf0d61",
-  "group-open.webp": "e688e9ac6f846e17ba94182320aeaf9ee5f0b29c1ef30680ef820750b8ae65e6",
-  "group-propagation.webp": "78af4b46321115168a0605dd77a28b236696508f029e223856737f298c8dc70f",
-  "group-space-group-magn.webp": "9ee8e82b9baf090984f73d62ae368027a908e6e6c7c2bd18c84f397a4d91cb31",
-  "group-symop.webp": "34c5c6ea556807660ea66a334b14c7c2a41d752ee928dc26b7ff22894c4cc4ee"
+  "group-bonds.webp": "60cc6f2908ca43571ef8ffb77c6149bedb5043fac460c6ce8010801ffcff26aa",
+  "group-expanded-atoms.webp": "af6e68e97696e5e684df6ad935dc8c27f13e6e3119d7e0b874dd84455276cf7f",
+  "group-expanded-moments.webp": "a64a7c93bbbefde324a071f8177414a7ca3236bbc34fd965ae9caf41a889fb87",
+  "group-form-factors.webp": "7446e787326893d28c2c51e13f001510c18b88ae63d2d73152e73a967f6b3968",
+  "group-magn-operators.webp": "d33115fcb25eb39ddd0ece0b74eb5507a3e0c8c52aa0bcaf53390ed4caacf0e3",
+  "group-moments.webp": "b50f6162e5f585cdaec47e053478bfa4908e7ee6fe3a84ad8ebb58f0916551de",
+  "group-open.webp": "aac3a5ba92a5327909b1795a829ece1ddc28eae874fe956fc4a45dc7c3bbfdc0",
+  "group-propagation.webp": "db19e4fe76ce0e5c723d98520601ac522540620a318d4ff3c1ba5d4a54dc18fd",
+  "group-space-group-magn.webp": "4221c6e93db465bdc5b1aac3f01a40867d48df2ac48465e886b81c2fe079d4e8",
+  "group-symop.webp": "5d470cc0b35268b45adffe02760db08d1300ec62190848ca93db319b236edc74"
 }

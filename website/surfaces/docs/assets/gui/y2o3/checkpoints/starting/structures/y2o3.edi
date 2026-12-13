@@ -40,6 +40,8 @@ O1 0.00111 0.00111 0.00111 0 0 0
 
 _edi.schema_version 4
 
+_edi_crystal_identity.preserve yes
+
 loop_
 _space_group_symop.id
 _space_group_symop.operation_xyz
