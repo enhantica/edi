@@ -827,8 +827,8 @@ InstrumentFile read_irf(const std::string& path, int res) {
         };
         for (const auto& [from, to] : parts) {
             const int own = stated ? res : (crossover(from, to) ? 6 : 5);
-            banks.push_back(compose_bank(parts.size(), [&, from = from, to = to, own] {
-                return tof_bank(file, records, from, to, own);
+            banks.push_back(compose_bank(parts.size(), [&, first = from, last = to, own] {
+                return tof_bank(file, records, first, last, own);
             }));
         }
     }

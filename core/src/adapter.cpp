@@ -17801,7 +17801,7 @@ void check_magnetic_add_stop(const crysta::SearchStop& stop) {
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent_index, const MagneticCandidateGraph& candidates,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only,
-    const std::vector<std::size_t>& primary_choices, crysta::SearchStop stop,
+    const std::vector<std::size_t>& primary_choices, const crysta::SearchStop& stop,
     const std::function<void(std::size_t)>& progress, MagneticParameters parameters) {
     check_magnetic_add_stop(stop);
     const bool modes = parameters == MagneticParameters::SymmetryModes;
@@ -18295,7 +18295,7 @@ std::vector<MagneticPeak> magnetic_unexplained_peaks(const Project& project, std
 
 std::vector<std::string> magnetic_candidates_without_intensity(const Project& project,
                                                                const PreparedMagneticCandidates& prepared,
-                                                               crysta::SearchStop stop) {
+                                                               const crysta::SearchStop& stop) {
     check_magnetic_add_stop(stop);
     const std::vector<std::shared_ptr<const Structure>> children = prepared.children();
     std::vector<std::size_t> experiments;
@@ -18546,7 +18546,7 @@ std::vector<MagneticKRow> magnetic_k_search(
     const std::vector<MagneticPeak>& peaks, bool multi, crysta::SearchStop stop,
     const std::function<void(MagneticKProgress)>& progress, std::size_t multi_display_limit) {
     crysta::PropagationSearchControl control{
-        .stop = stop,
+        .stop = std::move(stop),
         .progress =
             [&progress](const crysta::PropagationSearchProgress& update) {
                 if (progress) progress({update.considered, update.members, update.sets});
