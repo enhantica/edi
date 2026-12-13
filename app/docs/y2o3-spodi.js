@@ -68,11 +68,13 @@
         shot("09-profile-" + name.replace(/_/g,"-"), "experiment", "Set a starting profile coefficient",
             setParameter("instrument_profile." + name, capture.profileStart[name]), ["instrument_profile." + name]);
     });
+    // A new region starts with no width at the end of the data, so its end is typed first: a low start typed first
+    // would exclude every point, and the change is undone (as in lesson 3.2).
     capture.excludedRegions.forEach(function (region, index) {
         shot("09-exclusion-" + index, "experiment", "Exclude the measured regions outside the fitting range",
             ["reveal:group.excluded_region", "expand:group.excluded_region", "reveal:excludedRegions.append",
              "excludedRegions.append", "wait-settled"].concat(
-              setValue("excludedRegion.start." + index, region.start), setValue("excludedRegion.end." + index, region.end)),
+              setValue("excludedRegion.end." + index, region.end), setValue("excludedRegion.start." + index, region.start)),
             ["excludedRegions.list"]);
     });
     shot("09-background-settings", "experiment", "Choose enough background anchors for this measurement",
