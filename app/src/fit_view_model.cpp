@@ -751,7 +751,8 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
             refusal = tr("The project's linked data could not be prepared");
         // What the downloaded files showed: a scan that cannot run says why.
         if (refusal.isEmpty()) refusal = self->owner_.scanFitNeedsDownload();
-        if (refusal.isEmpty() && !self->available_) refusal = self->unavailable_reason_;
+        if (refusal.isEmpty() && !(self->available_ || (sequence && self->staged_ready_)))
+            refusal = self->unavailable_reason_;
         const auto token = self->native_completion_serial_;
         self->setWaitingForData(false);
         if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
@@ -812,7 +813,8 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         emit refused(critical);
         return;
     }
-    if (!attempt || attempt != latest_attempt_ || scan_ending_ || !job_ || job_->running() || !available_) {
+    if (!attempt || attempt != latest_attempt_ || scan_ending_ || !job_ || job_->running() ||
+        !(available_ || (sequence && staged_ready_))) {
         return;
     }
     // A chosen dataset still being read: the model still shows the one before, which is not the one to fit. A scan
@@ -1124,27 +1126,34 @@ void FitViewModel::sync() {
         measured_ = measured;
         emit measuredChanged();
     }
-    QString reason;
+    // What else a fit needs once it has measured data and a free parameter.
+    QString rest;
     if (!measured) {
-        reason = tr("A fit needs measured data: no experiment in this project has any");
-    } else if (!project_.anything_to_fit()) {
-        reason = tr("Select at least one free parameter");
     } else if (scan && owner_.linkedScanPending()) {
         // A linked scan not prepared yet: Fit prepares it first (on the desktop its list, joining a preparation already
         // under way; in the browser every file), and the scan is checked again before the fit starts.
     } else if (scan) {
         // A linked scan lists its files once they are downloaded, which start() does first.
-        if (!owner_.needsCollectionData()) reason = owner_.scanRefusal();
+        if (!owner_.needsCollectionData()) rest = owner_.scanRefusal();
         // A complete scan is fitted again from each dataset's own latest result.
     } else if (mode == QLatin1String("joint") && declared) {
-        reason = tr("This project declares a scan (_sequential_fit): its datasets are fitted in the sequential or "
-                    "independent mode, not jointly");
+        rest = tr("This project declares a scan (_sequential_fit): its datasets are fitted in the sequential or "
+                  "independent mode, not jointly");
     } else if (mode != QLatin1String("single") && mode != QLatin1String("joint") &&
                mode != QLatin1String("independent")) {  // independent without a scan: each experiment alone
-        reason = tr("Start fitting runs the single, joint, sequential and independent fitting modes; this project's "
-                    "is %1")
-                     .arg(mode);
+        rest = tr("Start fitting runs the single, joint, sequential and independent fitting modes; this project's "
+                  "is %1")
+                   .arg(mode);
     }
+    QString reason = rest;
+    if (!measured) {
+        reason = tr("A fit needs measured data: no experiment in this project has any");
+    } else if (!project_.anything_to_fit()) {
+        reason = tr("Select at least one free parameter");
+    }
+    // A staged fit frees the parameters of each stage itself, so a new project with none free can run one. A scan is
+    // fitted from its template, never staged.
+    staged_ready_ = measured && !scan && rest.isEmpty();
     const bool available = reason.isEmpty();
     if (available != available_) {
         available_ = available;

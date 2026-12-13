@@ -278,6 +278,8 @@ class FitViewModel : public QObject {
     void followRendered(std::uint64_t token, const std::string& file, bool drawn);
     bool measured() const { return measured_; }
     bool available() const { return available_; }
+    // Whether the assistant's staged fit can start: what a fit needs except a free parameter, which its stages free.
+    bool stagedReady() const { return staged_ready_; }
     QString unavailableReason() const { return unavailable_reason_; }
     bool canUndo() const { return can_undo_; }
     QString iterations() const { return iterations_; }
@@ -600,6 +602,7 @@ class FitViewModel : public QObject {
     void clearTimeLeft();
     TimeLeft time_left_;
     bool running_ = false, available_ = false, can_undo_ = false, following_ = true, measured_ = false;
+    bool staged_ready_ = false;
     bool can_reset_ = false;
     bool scan_mode_ = false;
     bool scanning_ = false, continuable_ = false, out_of_date_ = false, scan_last_ = true;
