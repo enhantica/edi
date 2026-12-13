@@ -2859,6 +2859,7 @@ private slots:
         QTest::newRow("joint twice") << false << false << QStringLiteral("joint");
         QTest::newRow("sequential, then joint twice") << false << false << QStringLiteral("sequential, joint");
         QTest::newRow("joint, cell edited on a shown point") << false << false << QStringLiteral("cell edited, joint");
+        QTest::newRow("joint, reopened with a partial cache") << false << false << QStringLiteral("partial cache, joint");
     }
 
     void linkedScanFitsAgainAfterAPointIsShown() {
@@ -2920,6 +2921,11 @@ private slots:
             QVERIFY(write(experiment, model));
         }
 
+        edi::online::DataLink link;
+        link.collection_id = "pd-neut-tof_y2cugamn4o12-wish_scan-32p-scan-files";
+        link.digest = sha256(encodedList).toStdString();
+        link.bytes = total;
+        link.file_count = names.size();
         if (cached) {
             // Every file in the cache before the project opens, through the one linked-data path.
             edi::Project linked = edi::load_project(source.path().toStdString());
@@ -2938,15 +2944,20 @@ private slots:
             const edi::online::PreparedData prepared = edi::online::prepare_linked_data(linked, reader, {});
             QVERIFY(!prepared.scan_folder.empty() && !prepared.scan_demand);
         }
+        // While `holding`, the last point's files wait in `waiting` until the test lets them arrive.
+        bool holding = false;
+        std::vector<std::function<void()>> waiting;
         edi_app::Session session(nullptr);
         connect(&session, &edi_app::Session::projectChanged, &session, [&] {
             auto* project = session.project();
             if (!project || project->path() != source.path()) return;
             project->setScanListFetcher([listing](const QString&, const auto& done) { done(listing, {}); });
-            project->setScanMemberFetcher([&files](const QString&, const QString& name, const QString&,
-                                                   const auto& done) {
+            project->setScanMemberFetcher([&files, &holding, &waiting, &points](const QString&, const QString& name,
+                                                                                const QString&, const auto& done) {
                 const auto found = files.find(name);
                 if (found == files.end()) done({}, QStringLiteral("no such file"), false);
+                else if (holding && name.startsWith(points.back()))
+                    waiting.push_back([done, content = found->second] { done(content, {}, false); });
                 else done(found->second, {}, false);
             });
         });
@@ -3008,7 +3019,35 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 60000);
             QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("joint"));
             log("joint mode");
+            QTemporaryDir emptied;
+            QVERIFY(emptied.isValid());
+            QTimer release;
             for (const char* when : {"after the first joint fit", "after the second joint fit"}) {
+                if (step.startsWith(QStringLiteral("partial cache")) && QByteArray(when).contains("second")) {
+                    // Reopened from its saved Joint rows under an empty cache, the last point still downloading:
+                    // the fit waits for that point's files, which arrive once it runs.
+                    QVERIFY(saveLinked());
+                    session.closeProject();
+                    edi::online::set_cache_root(emptied.path().toStdString());
+                    holding = true;
+                    QVERIFY2(session.openProject(QUrl::fromLocalFile(source.path())), qPrintable(session.lastError()));
+                    project = session.project();
+                    fit = project->fit();
+                    QObject::connect(fit, &edi_app::FitViewModel::refused, fit,
+                                     [&refusals](const QString& text) { refusals << text; });
+                    QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 60000);
+                    project->downloadCollectionData();
+                    QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 60000);
+                    QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("joint"));
+                    QVERIFY(!edi::online::cached_files(link));
+                    log("reopened with a partial cache");
+                    connect(&release, &QTimer::timeout, &release, [&] {
+                        if (!fit->running() && !fit->scanning()) return;
+                        holding = false;
+                        for (const auto& arrive : std::exchange(waiting, {})) arrive();
+                    });
+                    release.start(50);
+                }
                 if (step.startsWith(QStringLiteral("cell edited")) && QByteArray(when).contains("second")) {
                     // A value edit on a shown point is pending until the fit publishes that point.
                     project->setCurrentExperimentIndex(1);
