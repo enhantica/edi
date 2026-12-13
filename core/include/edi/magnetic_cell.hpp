@@ -11,10 +11,10 @@
 #include <functional>
 #include <memory>
 #include <optional>
-#include <stop_token>
 #include <string>
 #include <vector>
 
+#include "crysta/k_search.hpp"
 #include "edi/io.hpp"
 
 namespace edi {
@@ -230,7 +230,7 @@ void check_magnetic_candidates(const Project& project, const PreparedMagneticCan
 /// exists.
 std::vector<std::string> magnetic_candidates_without_intensity(const Project& project,
                                                                const PreparedMagneticCandidates& prepared,
-                                                               std::stop_token stop = {});
+                                                               crysta::SearchStop stop = {});
 /// Builds the selected nodes' structures and their links and texture rows, all or none (edi
 /// ADR-0078): each powder experiment linking the parent links every child at scale S/N², only the
 /// first enabled, and the parent's link disabled; a March-Dollase row of the parent is carried
@@ -249,7 +249,7 @@ std::vector<std::string> magnetic_candidates_without_intensity(const Project& pr
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent, const MagneticCandidateGraph& graph,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only = false,
-    const std::vector<std::size_t>& primary_choices = {}, std::stop_token stop = {},
+    const std::vector<std::size_t>& primary_choices = {}, crysta::SearchStop stop = {},
     const std::function<void(std::size_t)>& progress = {},
     MagneticParameters parameters = MagneticParameters::Moments);
 
@@ -322,7 +322,7 @@ struct MagneticKProgress {
 /// A nonzero multi display limit bounds the set search for the first rows shown.
 std::vector<MagneticKRow> magnetic_k_search(
     const Project& project, std::size_t experiment, std::size_t parent,
-    const std::vector<MagneticPeak>& peaks, bool multi = false, std::stop_token stop = {},
+    const std::vector<MagneticPeak>& peaks, bool multi = false, crysta::SearchStop stop = {},
     const std::function<void(MagneticKProgress)>& progress = {}, std::size_t multi_display_limit = 0);
 
 }  // namespace edi
