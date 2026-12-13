@@ -6485,6 +6485,31 @@ std::string scan_rows_directory(const Project& project) {
     return (linked ? project.linked_scan_folder : project.sequential_fit.data_dir) + "/";
 }
 
+namespace {
+// A Windows folder is written natively and joined to its file with '/': either separator ends a folder name.
+constexpr std::string_view kPathSeparators = "/\\";
+
+std::string_view last_folder(std::string_view path) {
+    while (!path.empty() && kPathSeparators.find(path.back()) != std::string_view::npos) path.remove_suffix(1);
+    const std::size_t slash = path.find_last_of(kPathSeparators);
+    return slash == std::string_view::npos ? path : path.substr(slash + 1);
+}
+
+// The name a saved row gives one of the scan's files in `directory` (which ends with '/'), or the cell as it is when
+// it names none. A linked scan's folder is named by the digest of its file list, so a row written while that folder
+// lay elsewhere (another cache, a folder per process, `<digest>.demand` while its files were downloading) names the
+// same file. crysta reads its rows by the same rule (current_scan_cell).
+std::string recorded_scan_name(const std::string& cell, const std::string& directory) {
+    if (cell.starts_with(directory)) return cell.substr(directory.size());
+    const std::size_t slash = cell.find_last_of(kPathSeparators);
+    if (slash == std::string::npos) return cell;
+    std::string_view folder = last_folder(std::string_view(cell).substr(0, slash));
+    if (folder.ends_with(".demand")) folder.remove_suffix(std::string_view(".demand").size());
+    const std::string_view current = last_folder(directory);
+    return folder == current && online::is_digest(current) ? cell.substr(slash + 1) : cell;
+}
+}  // namespace
+
 void check_scan_header(const Project& project, ScanResultIndex& index) {
     const auto refuse = [](const std::string& why) {
         throw std::invalid_argument("analysis/results.csv: " + why);
@@ -6629,12 +6654,8 @@ bool scan_derived_column(const std::string& name) {
 }
 
 std::string scan_row_file(const ScanResultIndex& index, const std::vector<std::string>& cells) {
-    const std::string& path = cells.at(index.file);
-    std::string_view name(path);
-    if (!index.directory.empty() && name.starts_with(index.directory)) {
-        name.remove_prefix(index.directory.size());
-    }
-    return name.find('/') == std::string_view::npos ? std::string(name) : std::string();
+    const std::string name = recorded_scan_name(cells.at(index.file), index.directory);
+    return name.find('/') == std::string::npos ? name : std::string();
 }
 
 std::pair<std::size_t, ScanResultIndex::Row> scan_row_facts(const Project& /*project*/, const ScanPlaces& places,
@@ -6804,11 +6825,7 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
         if (cells.size() != 4) {
             refuse("a line has " + std::to_string(cells.size()) + " cells, not 4");
         }
-        std::string_view name(cells[0]);
-        if (name.starts_with(directory)) {
-            name.remove_prefix(directory.size());
-        }
-        const auto found = places.find(std::string(name));
+        const auto found = places.find(recorded_scan_name(cells[0], directory));
         if (found == places.end()) {
             if (joint) {
                 end = input.tellg();
@@ -6922,7 +6939,8 @@ RecordedBanks recorded_banks(const Project& project, const std::vector<std::stri
 std::string recorded_bank_refusal(const std::vector<std::string>& names,
                                   const std::vector<std::string>& cells,
                                   const std::string& file, bool succeeded) {
-    if (cells[2] != file) {
+    const std::size_t slash = file.rfind('/');
+    if (cells[2] != file && recorded_scan_name(cells[2], file.substr(0, slash + 1)) != file.substr(slash + 1)) {
         return "records file '" + cells[2] + "', which is not that point's file of experiment '" + cells[1] + "'";
     }
     const auto number = [](const std::string& token, double& value) {
