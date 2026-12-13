@@ -101,7 +101,7 @@
         },
         {
           "title": "Read the fit result",
-          "text": "**Overall status** reads **Success**, **Goodness-of-fit (reduced χ²)** is about 3.51 and Rwp about 6.85 %. The Jorgensen-Von Dreele fit of lesson 3.8 ended at 3.61 and 6.94 %, with two more free parameters.",
+          "text": "**Overall status** reads **Success**, **Goodness-of-fit (reduced χ²)** is about 3.52 and Rwp about 6.85 %. The Jorgensen-Von Dreele fit of lesson 3.8 ended at 3.61 and 6.94 %, with two more free parameters.",
           "page": "analysis",
           "target": "fit.results.list"
         },
