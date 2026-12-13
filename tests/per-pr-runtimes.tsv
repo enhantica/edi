@@ -312840,6 +312840,7 @@ UNMEASURED:not-measured-in-this-join	tests/test_instrument_resolution_boundaries
 0.070	tests/test_line_shifts_in_files.py::test_a_zero_the_file_gave_stays
 UNMEASURED:not-measured-in-this-join	tests/test_linked_bank_series.py::test_a_linked_example_takes_its_template_data_from_the_collection[banks]
 UNMEASURED:not-measured-in-this-join	tests/test_linked_bank_series.py::test_a_linked_example_takes_its_template_data_from_the_collection[one-experiment]
+UNMEASURED:not-measured-in-this-join	tests/test_linked_scan_refit.py::test_a_linked_scan_fits_again_in_a_new_process
 1.860	tests/test_magnetic_child_reflections.py::test_a_child_has_the_size_broadening_of_its_parent
 2.120	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[cosio]
 0.960	tests/test_magnetic_child_reflections.py::test_a_child_scatters_like_its_parent[lbco]
