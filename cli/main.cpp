@@ -482,12 +482,12 @@ int main(int argc, char** argv) {
                 throw std::invalid_argument(std::string("the project has no structure '") + argv[4] + "'");
             }
             const auto number = [](std::string_view text, std::string_view what) {
-                double value = 0.0;
-                const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-                if (error != std::errc{} || end != text.data() + text.size()) {
+                // Floating-point std::from_chars needs macOS 26, so this uses the loader's own number rule.
+                try {
+                    return edi::parse_edi_double(std::string(text), std::string(what));
+                } catch (const std::exception&) {
                     throw std::invalid_argument(std::string(what) + " is not a number");
                 }
-                return value;
             };
             if (action == "list") {
                 std::cout << "pair\tmin\tmax\tbonded\trule\n";
