@@ -13,7 +13,6 @@
 #include <QQmlListReference>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QSequentialIterable>
 #include <QSet>
 #include <QVariant>
 #include <algorithm>
@@ -798,8 +797,8 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
                 const QVariant value =
                     given.metaType() == QMetaType::fromType<QJSValue>() ? given.value<QJSValue>().toVariant() : given;
                 QVariantList items;
-                if (value.canConvert<QSequentialIterable>()) {
-                    for (const QVariant& item : value.value<QSequentialIterable>()) items.append(item.toString());
+                if (value.canConvert<QVariantList>()) {
+                    for (const QVariant& item : value.toList()) items.append(item.toString());
                 }
                 return items;
             };
