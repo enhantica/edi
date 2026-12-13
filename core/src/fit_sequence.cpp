@@ -298,6 +298,16 @@ FitSequenceOptions fit_sequence_options(const std::string& scope, const std::str
 
 namespace {
 
+// A given names a parameter by its path or by the unique name list_parameters shows beside it; the plan reads paths.
+FitSequenceOptions with_given_paths(Project& project, FitSequenceOptions options) {
+    std::map<std::string, std::string> path_of;
+    for (const auto& entry : entries_of(project)) path_of.emplace(entry.unique_name, entry.walk.path);
+    for (auto* list : {&options.fixed, &options.subset})
+        for (auto& given : *list)
+            if (const auto found = path_of.find(given); found != path_of.end()) given = found->second;
+    return options;
+}
+
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
                               const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
@@ -447,7 +457,8 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
 
 }  // namespace
 
-FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& options) {
+FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& given) {
+    const FitSequenceOptions options = with_given_paths(project, given);
     Project selected(project);
     select_scope(selected, options);
     return plan_selected(selected, options, {});
@@ -980,8 +991,9 @@ struct SequenceAdoption {
 
 }  // namespace
 
-FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& options,
+FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& given,
                                    const FitSequenceCallbacks& callbacks) {
+    const FitSequenceOptions options = with_given_paths(project, given);
     FitSequenceReport report;
     // Every fit runs on a copy; the project is written once, at the end, so restoring it is not writing it.
     const auto restore = [&](const std::string& status, const std::string& reason) {

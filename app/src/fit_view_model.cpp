@@ -768,9 +768,9 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
                     return;  // The worker still owns its report.
                 }
                 refusal = tr("Fitting could not be started");
-                emit self->refused(refusal);
+                if (!self->native_completion_) emit self->refused(refusal);
             }
-        } else {
+        } else if (!self->native_completion_) {
             emit self->refused(refusal);
         }
         if (self && self->native_completion_serial_ == token)
@@ -785,6 +785,12 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
     }
 }
 
+// The assistant's fit is refused back to the assistant, with the reason; the user's own fit says it in a dialog.
+void FitViewModel::refuse(const QString& why) {
+    if (native_completion_) finishDataWait(edi::FitStatus::ERROR, why);
+    else emit refused(why);
+}
+
 void FitViewModel::finishDataWait(edi::FitStatus status, const QString& reason) {
     if (auto completion = std::exchange(native_completion_, {})) {
         edi::FitReport report;
@@ -796,7 +802,7 @@ void FitViewModel::finishDataWait(edi::FitStatus status, const QString& reason) 
 
 void FitViewModel::startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     if (const QString why = owner_.scanFitNeedsDownload(); !why.isEmpty()) {
-        emit refused(why);
+        refuse(why);
         return;
     }
     startImpl(attempt ? attempt : beginAttempt(), std::move(sequence));
@@ -810,7 +816,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         if (writing && counted) --writing->fit_writing_;
     });
     if (const QString critical = owner_.criticalEditRefusal(false, static_cast<bool>(native_completion_)); !critical.isEmpty()) {
-        emit refused(critical);
+        refuse(critical);
         return;
     }
     if (!attempt || attempt != latest_attempt_ || scan_ending_ || !job_ || job_->running() ||
@@ -821,7 +827,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     // runs from the template, whatever is shown.
     if (const QString pending = owner_.editReadinessRefusal(false, static_cast<bool>(native_completion_));
         !pending.isEmpty() && !edi::fits_a_scan(project_)) {
-        emit refused(pending);
+        refuse(pending);
         if (owner_.retired_) return;
         return;
     }
@@ -841,7 +847,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
                                                  scan_.files > 0 && scan_.processed() >= scan_.files);
         if (!error.isEmpty()) {
-            emit refused(error);
+            refuse(error);
             if (owner_.retired_) return;
             return;
         }
@@ -865,7 +871,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     bool admitted = false;
     if (sequence) {
         if (scan) {
-            emit refused(tr("The standard fitting sequence does not fit a scan"));
+            refuse(tr("The standard fitting sequence does not fit a scan"));
             return;
         }
         admitted = job_->start_sequence(std::move(*sequence));
@@ -1893,7 +1899,8 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;
-    if (report.status == edi::FitStatus::ERROR) {
+    // The assistant's fit has its refusal in its report, for the assistant: only the user's own fit says it here.
+    if (report.status == edi::FitStatus::ERROR && automatic_results) {
         emit refused(QString::fromStdString(report.refusal));
         if (owner_.retired_) return;
     }

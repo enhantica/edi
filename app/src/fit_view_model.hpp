@@ -437,6 +437,7 @@ class FitViewModel : public QObject {
     void startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence = std::nullopt);
     void startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
+    void refuse(const QString& why);
     void finishDataWait(edi::FitStatus status, const QString& reason);
     friend class ProjectViewModel;
     // Fixed correlation only: never a history of attempts or a scientific snapshot.
