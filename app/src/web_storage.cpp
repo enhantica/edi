@@ -467,7 +467,7 @@ EM_JS(void, edi_storage_pick_save, (int job, const char* kind_utf8, const char* 
             handle = await showDirectoryPicker(options);
         } else {
             options.suggestedName = suggested;
-            options.types = /\.h5$/i.test(suggested) ? [ {description : "NeXus project", accept : {"application/x-hdf5" : [".h5"]}} ]
+            options.types = suggested.toLowerCase().endsWith(".h5") ? [ {description : "NeXus project", accept : {"application/x-hdf5" : [".h5"]}} ]
                                                        : [ {description : "Project archive", accept : {"application/zip" : [".zip"]}} ];
             handle = await showSaveFilePicker(options);
         }
