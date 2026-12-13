@@ -7678,9 +7678,9 @@
       ]
     },
     {
-      "member": "ExperimentBase::admission_cell",
-      "type": "std::optional<std::array<double, 6>>",
-      "not_storage": "the cell its last fit admitted with, never saved"
+      "member": "ExperimentBase::admission",
+      "type": "std::shared_ptr<const crysta::SingleCrystalReduction>",
+      "not_storage": "the reflections its last fit admitted, never saved"
     },
     {
       "member": "ExperimentBase::peak_table",

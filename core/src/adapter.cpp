@@ -7949,7 +7949,8 @@ struct ExperimentColumns {
     std::vector<std::vector<std::string>> own;
 };
 
-ExperimentColumns experiment_columns(const Project& project) {
+ExperimentColumns experiment_columns(const Project& project, const ScanPlaces& places, const ScanResultIndex& index,
+                                     const ScanDatasets& datasets) {
     ExperimentColumns columns;
     if (!project.sequential_fit.joint()) {
         return columns;
@@ -7979,52 +7980,31 @@ ExperimentColumns experiment_columns(const Project& project) {
     } catch (const std::exception&) {
         // A project the series cannot run yet lists only what is recorded.
     }
-    // The points a curve draws, from the index the curve reader reads: a point whose results.csv row is complete
-    // and not refused. A refused point's bank rows hold the values its fit started from, and an interrupted write
-    // leaves bank rows with no accepted point row.
-    std::set<std::string> drawn;
-    {
-        const ScanDatasets datasets = scan_datasets(project);
-        const ScanPlaces places = scan_places(datasets);
-        const ScanResultIndex index = index_scan_results(project, datasets, places, false);
-        for (const auto& [key, place] : places) {
-            if (!index.error.empty() || place >= index.rows.size()) break;
-            const ScanResultIndex::Row& row = index.rows[place];
-            if (row.offset >= 0 && !std::isnan(row.reduced_chi_square)) drawn.insert(key);
-        }
-    }
-    // Then what the file records that is no longer free, for each experiment whose rows hold a value in it.
-    std::optional<crysta::PublicationReadLock> reading;
-    lock_results_for_reading(project, reading);
-    const std::filesystem::path path = scan_experiments_path(project);
-    if (!scan_state_present(path, "analysis/results_experiments.csv")) {
+    // Then what is recorded that is no longer free: each point the curve draws (complete, not refused, in the same
+    // index), through the same checked read of its bank rows, so the list and the curve never disagree. A point that
+    // read refuses is one the curve leaves out too.
+    if (!index.error.empty()) return columns;
+    std::optional<SeriesBankRule> rule;
+    try {
+        rule.emplace(project);
+    } catch (const std::exception&) {
         return columns;
     }
-    std::ifstream input(path, std::ios::binary);
-    std::string line;
-    if (!std::getline(input, line)) {
-        return columns;
-    }
-    const std::vector<std::string> stored = split_scan_row(line);
-    const auto recorded = recorded_banks(project, stored);
-    std::map<std::string, std::size_t> experiment_of;
-    for (std::size_t e = 0; e < n; ++e) experiment_of.emplace(datablock_key(project.experiments[e]->name, "experiment"), e);
-    std::vector<std::vector<bool>> held(n, std::vector<bool>(stored.size(), false));
-    while (std::getline(input, line)) {
-        const std::vector<std::string> cells = split_scan_row(line);
-        if (cells.size() != stored.size() || !drawn.contains(cells[0])) continue;
-        const auto found = experiment_of.find(cells[1]);
-        if (found == experiment_of.end()) continue;
-        // A value the curve can draw: a finite number, never an empty cell or a missing-value marker.
-        for (std::size_t i = RecordedBanks::first_parameter; i < cells.size(); ++i) {
-            double value = 0.0;
-            if (parse_scan_number(cells[i], value) && std::isfinite(value)) held[found->second][i] = true;
+    for (const auto& [key, place] : places) {
+        if (place >= index.rows.size() || index.rows[place].offset < 0 || std::isnan(index.rows[place].reduced_chi_square))
+            continue;
+        std::map<std::string, std::map<std::string, double>> cells_of;
+        try {
+            cells_of = point_experiment_cells(project, key, series_point_check(*rule, datasets, index, place));
+        } catch (const std::exception&) {
+            continue;
         }
-    }
-    for (std::size_t i = RecordedBanks::first_parameter; i < stored.size(); ++i) {
-        if (stored[i].ends_with(".uncertainty")) continue;
         for (std::size_t e = 0; e < n; ++e) {
-            if (held[e][i]) add(e, recorded.names.at(datablock_key(project.experiments[e]->name, "experiment"))[i]);
+            const auto found = cells_of.find(datablock_key(project.experiments[e]->name, "experiment"));
+            if (found == cells_of.end()) continue;
+            for (const auto& [name, value] : found->second) {
+                if (!name.ends_with(".uncertainty") && std::isfinite(value)) add(e, name);
+            }
         }
     }
     return columns;
@@ -8032,12 +8012,16 @@ ExperimentColumns experiment_columns(const Project& project) {
 
 }  // namespace
 
-std::vector<std::string> evolution_experiment_parameters(const Project& project) {
-    return experiment_columns(project).names;
+std::vector<std::string> evolution_experiment_parameters(const Project& project, const ScanPlaces& places,
+                                                         const ScanResultIndex& index, const ScanDatasets& datasets) {
+    return experiment_columns(project, places, index, datasets).names;
 }
 
-std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project) {
-    return experiment_columns(project).own;
+std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project,
+                                                                           const ScanPlaces& places,
+                                                                           const ScanResultIndex& index,
+                                                                           const ScanDatasets& datasets) {
+    return experiment_columns(project, places, index, datasets).own;
 }
 
 void evolution_experiment_series(const Project& project, const ScanPlaces& places, const ScanResultIndex& index,
@@ -10445,7 +10429,7 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
             omitted.back().id = row->id.value();
         }
         built.excluded_reflections = omitted;
-        built.admission_cell = e.admission_cell;
+        built.admission = e.admission;
     }
     // A linked reflection file crosses as a powder's linked file does, so a save writes the link, not the rows.
     built.data_file = e.data_file;
@@ -11134,27 +11118,27 @@ const Structure* linked_structure_of(const LinkedStructure& link) {
     return nullptr;
 }
 
-// The cell each experiment's fit admits single-crystal reflections with: the engine's as the fit starts.
-using AdmissionCells = std::vector<std::optional<std::array<double, 6>>>;
-AdmissionCells starting_admission(const crysta::Project& engine) {
-    AdmissionCells cells;
-    cells.reserve(engine.experiments.size());
-    for (const crysta::BraggPdExperiment& experiment : engine.experiments)
-        cells.push_back(crysta::current_admission_cell(engine, experiment));
-    return cells;
+// The reflections each experiment's fit admits: the engine's admission as the fit starts.
+using Admissions = std::vector<std::shared_ptr<const crysta::SingleCrystalReduction>>;
+
+// The reflections the single-crystal residual just admitted on the engine, one entry per experiment.
+Admissions residual_admissions(const crysta::Project& engine) {
+    Admissions admitted;
+    for (const auto& experiment : engine.experiments) admitted.push_back(experiment.admission.get());
+    return admitted;
 }
 
 // The fit's record counts the reflections the fit admitted, at whatever cell the fit ended on.
-void admit_for_record(crysta::Project& engine, const AdmissionCells& cells) {
-    for (std::size_t i = 0; i < engine.experiments.size() && i < cells.size(); ++i)
-        engine.experiments[i].admission_cell = cells[i];
+void admit_for_record(crysta::Project& engine, const Admissions& admitted) {
+    for (std::size_t i = 0; i < engine.experiments.size() && i < admitted.size(); ++i)
+        engine.experiments[i].admission = admitted[i];
 }
 
-// After the record is written: each experiment keeps its fit's cell with its share of the record.
-void keep_admission(Project& project, const crysta::Project& engine, const AdmissionCells& cells) {
+// After the record is written: each experiment keeps its fit's population with its share of the record.
+void keep_admission(Project& project, const crysta::Project& engine, const Admissions& admitted) {
     for (const auto& experiment : project.experiments) {
-        for (std::size_t i = 0; i < engine.experiments.size() && i < cells.size(); ++i) {
-            if (engine.experiments[i].name == experiment->name.value()) experiment->admission_cell = cells[i];
+        for (std::size_t i = 0; i < engine.experiments.size() && i < admitted.size(); ++i) {
+            if (engine.experiments[i].name == experiment->name.value()) experiment->admission = admitted[i];
         }
     }
 }
@@ -12292,6 +12276,10 @@ std::string check_excluded_region_axis(const ExperimentBase& experiment, const s
     return crysta::read_region_axis(axis);
 }
 
+namespace {
+ReflectionAdmission admission_of(const crysta::SingleCrystalReduction& reduced);
+}  // namespace
+
 std::optional<ReflectionAdmission> reflection_admission(const Project& project, std::size_t experiment) {
     if (experiment >= project.experiments.size()) {
         return std::nullopt;
@@ -12303,7 +12291,22 @@ std::optional<ReflectionAdmission> reflection_admission(const Project& project, 
     const BuiltExperiments banks = calculation_banks(project.experiments);
     crysta::Project engine(to_crysta_structures(project), experiment_list(banks));
     engine.refine_ls_threshold_sigma = project.refine_ls_threshold_sigma;
-    const crysta::SingleCrystalReduction reduced = crysta::reduce_reflections(engine, experiment);
+    return admission_of(crysta::reduce_reflections(engine, experiment));
+}
+
+std::optional<ReflectionAdmission> fitted_reflection_admission(const Project& project, std::size_t experiment) {
+    if (experiment < project.experiments.size()) {
+        const ExperimentBase& held = *project.experiments[experiment];
+        if (held.admission != nullptr && held.reflections.has_value() &&
+            held.admission->status.size() == held.reflections->index_h.get().size()) {
+            return admission_of(*held.admission);
+        }
+    }
+    return reflection_admission(project, experiment);
+}
+
+namespace {
+ReflectionAdmission admission_of(const crysta::SingleCrystalReduction& reduced) {
     ReflectionAdmission out;
     out.status.reserve(reduced.status.size());
     for (const crysta::ReflectionStatus status : reduced.status) {
@@ -12325,6 +12328,7 @@ std::optional<ReflectionAdmission> reflection_admission(const Project& project, 
     out.absent_mean_i_over_sigma = reduced.absent_mean_i_over_sigma;
     return out;
 }
+}  // namespace
 
 std::array<int, 3> reflection_class(const Project& project, std::size_t experiment, const std::array<int, 3>& hkl) {
     if (experiment >= project.experiments.size()) {
@@ -14824,7 +14828,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
-        const AdmissionCells admitted = starting_admission(project);
+        Admissions admitted;  // what the single-crystal residual admits, read once it is built
         // The atom-site rule on exactly this fit's participants: the selected bank's enabled phases.
         detail::require_populated_participants(project, "edi fit");
         if (!single_crystal) {
@@ -15049,6 +15053,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         if (single_crystal) {
             project.refine_ls_threshold_sigma = refine_ls_threshold_sigma;  // the fit's cutoff (edi ADR-0050)
             crysta::SingleCrystalResidual provider(project, std::move(free));
+            admitted = residual_admissions(project);
             return finish(provider);
         }
         if (phases) {
@@ -16018,7 +16023,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
-        const AdmissionCells admitted = starting_admission(project);
+        Admissions admitted;  // what the single-crystal residual admits, read once it is built
         append_shared_ties(*this, project);  // ADR-0116: shared across the experiments, for this fit only
         // The atom-site rule on exactly this fit's participants: every bank's enabled phases.
         detail::require_populated_participants(project, "edi fit_joint");
@@ -16246,6 +16251,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             project.refine_ls_threshold_sigma = refine_ls_threshold_sigma;  // the fit's cutoff (edi ADR-0050)
             std::vector<crysta::FreeParameter> free = crysta::free_from_model(project);
             crysta::SingleCrystalResidual provider(project, std::move(free));
+            admitted = residual_admissions(project);
             return finish(provider);
         }
         if (phases) {
