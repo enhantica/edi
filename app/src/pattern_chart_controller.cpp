@@ -930,6 +930,7 @@ QColor PatternChartController::color(const QString& styleKey) const {
 }
 
 void PatternChartController::invalidate() {
+    ++changes_;
     dirty_ = true;
     if (active_) {
         refresh();
@@ -939,6 +940,7 @@ void PatternChartController::invalidate() {
 void PatternChartController::invalidateLater() {
     // A series the chart makes is handed over while a drawing publishes the colours that made it: drawing again
     // there would replace the presentation the drawing still reads, so the next drawing waits for the event loop.
+    ++changes_;
     dirty_ = true;
     QMetaObject::invokeMethod(this, [this] {
         if (dirty_ && active_) {
@@ -1184,6 +1186,13 @@ PatternChartController::Fills PatternChartController::fillsOf(const edi::Pattern
 
 void PatternChartController::refresh() {
     dirty_ = false;
+    // The first drawing waits for the chart's layout: its axes, panes, legend and titles change the plot's size, and
+    // drawing the series at each size drew a new chart two or three times. Until a pass leaves the size where the one
+    // before left it (a few passes at most), a pass publishes everything but the series' points, and the next turn
+    // passes again. New data in between (a running scan) is drawn at once.
+    const QSizeF plot_size(plot_width_, plot_height_);
+    const bool laying_out = !drawn_once_ && !animating_ && plot_size != laid_out_size_ &&
+                            layout_passes_ < kFirstLayoutPasses && (layout_passes_ == 0 || changes_ == laid_out_changes_);
     const bool was_drawing = std::exchange(drawing_, true);
     const auto drawn_out = qScopeGuard([this, was_drawing] { drawing_ = was_drawing; });
     // A linear axis' step leaves room for its labels as they are written, once the plot's size and font are known.
@@ -1440,16 +1449,16 @@ void PatternChartController::refresh() {
     // left alone: Qt Graphs triangulates an area each time it is set, the largest part of a step (edi ADR-0070).
     const Fills fills = fillsOf(shown_, held, clear_fills);
     for (const auto& [series, points] : fills.series) {
-        if (!held || !holds(series, points)) replace(series, points);
+        if (!laying_out && (!held || !holds(series, points))) replace(series, points);
     }
-    if (fills.marks_set && !(held && measured_layer_->holds(fills.marks, fills.marks_low, fills.marks_high)))
+    if (!laying_out && fills.marks_set && !(held && measured_layer_->holds(fills.marks, fills.marks_low, fills.marks_high)))
         measured_layer_->setData(fills.marks, fills.marks_low, fills.marks_high);
     if (std::isfinite(fills.bar_width) && fills.bar_width != bar_width_) {
         bar_width_ = fills.bar_width;
         emit barWidthChanged();
     }
     publish(component_bars_, fills.component_bars, &PatternChartController::componentBarsChanged);
-    for (std::size_t place = 0; place < ticks.size(); ++place) {
+    for (std::size_t place = 0; !laying_out && place < ticks.size(); ++place) {
         replace(bragg_series_[static_cast<qsizetype>(place)], ticks[place]);
     }
     QList<QColor> curve_colours, curve_fills;
@@ -1527,6 +1536,19 @@ void PatternChartController::refresh() {
     publish(bragg_labels_, labels, &PatternChartController::braggLabelsChanged);
     const bool subtractable = !report_ && experiment_ != nullptr && edi::has_background(*experiment_->experiment());
     publish(background_available_, subtractable, &PatternChartController::backgroundAvailableChanged);
+    if (laying_out) {
+        laid_out_size_ = plot_size;
+        laid_out_changes_ = changes_;
+        ++layout_passes_;
+        dirty_ = true;
+        QMetaObject::invokeMethod(this, [this] {
+            if (dirty_ && active_) {
+                refresh();
+            }
+        }, Qt::QueuedConnection);
+        return;
+    }
+    drawn_once_ = true;
     ++revision_;
     emit revisionChanged();
 #if EDI_UI_INSTRUMENTATION
