@@ -156,7 +156,7 @@ steps:
     page: analysis
     target: fit.results.list
     check: results-closed
-    expectChi2: 45.62
+    expectChi2: 45.60
   explain: Ho mode 3 fits to about 25.45 μB in the normalized mode basis. FullProf gives 25.51(21) μB in the same basis. The corresponding Ho moment component along c is about 9 μB.
 - id: step-04
   action: Set the two b-component amplitudes to zero and hold them.

@@ -85,7 +85,7 @@
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed",
-          "expectChi2": 45.62
+          "expectChi2": 45.6
         },
         {
           "title": "Show the mode parameters",
