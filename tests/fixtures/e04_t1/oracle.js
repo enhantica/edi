@@ -9767,7 +9767,7 @@ var frozen = {
       },
       "analysis": {
         "_minimizer.max_iterations": {
-          "value": 5.0,
+          "value": 10.0,
           "free": false,
           "uncertainty": 0.0
         },
@@ -9804,18 +9804,18 @@ var frozen = {
         {
           "name": "Ho2O3",
           "atoms": 3,
-          "cellA": 10.5767,
+          "cellA": 10.545,
           "displayCell": [
-            10.5767,
-            10.5767,
-            10.5767,
+            10.545,
+            10.545,
+            10.545,
             90.0,
             90.0,
             90.0
           ],
           "spaceGroup": "I a -3",
           "cell": [
-            10.5767,
+            10.545,
             10.5767,
             10.5767,
             90.0,
