@@ -84,10 +84,9 @@ SideBarGroup {
             onRowActivated: row => group.project.selectExperimentGroup(row)
 
             // Advances on every change to the rows, so the widths follow a load that replaces a row or changes it in place.
-            // The rows as the table shows them: held while it is hidden, so the widths are measured once when shown.
             property int rowsRevision: 0
             Connections {
-                target: table.mirrorsRows ? table.rowsMirror : null
+                target: group.project ? group.project.experimentGroups : null
                 function onDataChanged() {
                     table.rowsRevision++;
                 }
