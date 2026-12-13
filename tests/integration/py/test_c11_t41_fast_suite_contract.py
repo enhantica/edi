@@ -330,9 +330,9 @@ def _partition_transport(groups, omitted, *, core=False, weekly_omitted=True):
         bindir.mkdir()
         shim = bindir / 'python'
         shim.write_text(
-            '#!' + sys.executable + '\nimport json, subprocess, sys\n'
+            '#!' + sys.executable + '\nimport json, os, sys\n'
             'if sys.argv[1] == "-c":\n'
-            '    sys.exit(subprocess.call([sys.executable, *sys.argv[1:]]))\n'
+            '    os.execv(sys.executable, [sys.executable, *sys.argv[1:]])\n'
             'print(json.dumps(sys.argv[1:]))\n',
             newline='\n',
         )
@@ -344,6 +344,7 @@ def _partition_transport(groups, omitted, *, core=False, weekly_omitted=True):
             'EDI_RUN_WEEKLY_ONLY': 'false' if weekly_omitted else 'true',
             'EDI_TEST_DURATIONS': str(replay / 'no-prior-durations.json'),
             'EDI_TEST_SHARD': '',
+            'RUNNER_OS': 'Linux',
         }
         result = subprocess.run(
             (
@@ -407,15 +408,12 @@ def _assert_licence_delivery(jobs, active):
         ) + ['--surfaces', surfaces]
         check = shlex.split('pixi run --skip-deps python -m pytest ' + LICENCE_MODULE)
         check += ['-k', selector]
-        for tokens in (stage, check):
-            assert (
-                sum(
-                    shlex.split(line) == tokens
-                    for step in steps
-                    for line in step.get('run', '').splitlines()
-                )
-                == 1
-            ), 'Delegated licence checks retain the actual staging and consumer command'
+        commands = [
+            shlex.split(line) for step in steps for line in step.get('run', '').splitlines()
+        ]
+        assert all(commands.count(tokens) == 1 for tokens in (stage, check)), (
+            'Delegated licence checks retain the actual staging and consumer command'
+        )
         index = [i for i, step in enumerate(steps) if step.get('id') == provision]
         staging = [
             i
@@ -497,8 +495,8 @@ def _assert_licence_delivery_controls(jobs, active):
             'selector',
             'platform',
         ):
-            changed = copy.deepcopy(jobs)
-            job = changed[name]
+            job = copy.deepcopy(jobs[name])
+            changed = {**jobs, name: job}
             stage, check = [
                 next(step for step in job['steps'] if fragment in step.get('run', ''))
                 for fragment in ('distribution_licences/stage.py', 'pytest ' + LICENCE_MODULE)
@@ -590,12 +588,14 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
                 'tests/system/py/test_microstructure_switch.py',
                 '--ignore=tests/integration/app',
                 '-q',
+                'tests/test_calc_and_fit_records.py',
+                'tests/test_crysta_results_file.py',
                 *ignores,
                 *weekly_ignores,
                 '--collect-only',
             ], (
-                'The production core runner excludes exactly the declared nightly and weekly '
-                'files unless their respective inclusion switches are true'
+                'The Linux core runner includes the top-level tests and excludes the declared '
+                'nightly and weekly files unless explicitly enabled'
             )
         ignores.extend([
             '--ignore=tests/system/app',
@@ -755,7 +755,10 @@ def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
         TEST_JOBS,
     )
 
-    declared = yaml.safe_load(workflow)
+    if yaml.__with_libyaml__:
+        declared = yaml.load(workflow, Loader=yaml.CSafeLoader)
+    else:
+        declared = yaml.safe_load(workflow)
     jobs = ci_jobs(declared['jobs'])
     triggers = declared.get('on', declared.get(True))
     assert {'pull_request', 'push', 'workflow_dispatch'} <= set(triggers), (

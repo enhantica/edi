@@ -190,10 +190,10 @@ def test_native_platform_omission_or_sibling_sdk_cannot_pass(name, damage):
         public_build_boundary(changed, name, 'win-64')
     if damage == 'foreign-sdk':
         changed = copy.deepcopy(data)
-        changed[key]['needs'] = ['changes', SDK_JOBS['linux-64']]
+        changed[key]['needs'] = ['changes', SDK_JOBS['linux-64'], 'lint']
         with pytest.raises(
             AssertionError,
-            match='Native jobs depend only on source and their own build or SDK prerequisites',
+            match='Native jobs require their own producer and declared source and lint checks',
         ):
             public_build_boundary(changed, name, 'win-64')
 

@@ -1,17 +1,18 @@
 """Preserve FullProf byte pins through the two explicitly selected Auto descents."""
 
 import functools
+import hashlib
 import json
 from pathlib import Path
 
 from tests.fixtures.metadata_transition.microstructure_inputs import restore
-from tests.fixtures.metadata_transition.schema_six_inputs import digest, git, reverse_spans
 from tests.fixtures.path_keys import repository_key
 
 RECEIPT = Path(__file__).with_suffix('.json')
 REVISION = '37bfe73bc8651d7646cd97e083b3c5ea659c404e'
 CASES = ('pd-xray-cwl_pbso4-lab', 'sc-neut-tof_taurine-senju')
 FILES = ('project/analysis/analysis.edi', 'PROVENANCE.md')
+AUTO_LINE = b'_minimizer.descent auto\n'
 
 
 @functools.cache
@@ -21,6 +22,21 @@ def rows():
 
 def previous_bytes(name, data):
     row = rows().get(repository_key(name))
+    if row is None:
+        return data
+    assert hashlib.sha256(data).hexdigest() in {row['before_sha256'], row['after_sha256']}, (
+        f'{name}: the Auto descent receipt requires the exact merged source bytes'
+    )
+    return restore(data, row)
+
+
+@functools.cache
+def by_content():
+    return {row['after_sha256']: row for row in rows().values()}
+
+
+def previous_content(data):
+    row = by_content().get(hashlib.sha256(data).hexdigest())
     return restore(data, row) if row is not None else data
 
 
@@ -28,21 +44,26 @@ def check_current(case, root):
     if case in CASES:
         for relative in FILES:
             name = f'docs/user/cli/{case}/{relative}'
-            assert digest((root / name).read_bytes()) == rows()[name]['after_sha256'], (
+            actual = hashlib.sha256((root / name).read_bytes()).hexdigest()
+            assert actual == rows()[name]['after_sha256'], (
                 f'{name}: the complete live file must match the committed Auto decision'
             )
 
 
 def generate():
+    from tests.fixtures.metadata_transition.schema_six_inputs import (  # noqa: PLC0415
+        git,
+        reverse_spans,
+    )
+
     files = {}
     for case in CASES:
         for relative in FILES:
             name = f'docs/user/cli/{case}/{relative}'
             before, after = (git('show', f'{rev}:{name}') for rev in (REVISION + '^', REVISION))
             if relative.endswith('.edi'):
-                line = b'_minimizer.descent auto\n'
-                added = line + b'\n' if case == CASES[1] else line
-                assert after.count(line) == 1 and after.replace(added, b'', 1) == before, (
+                added = AUTO_LINE + b'\n' if case == CASES[1] else AUTO_LINE
+                assert after.count(AUTO_LINE) == 1 and after.replace(added, b'', 1) == before, (
                     f'{name}: the declared Auto selector is the only analysis change'
                 )
             else:
