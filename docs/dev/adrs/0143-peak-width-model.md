@@ -37,13 +37,13 @@ microstructure. Each experiment therefore states which of the two it uses.
    Lorentzian terms on a Gaussian or Lorentzian profile, or on TOF Jorgensen), a term a constraint or a Shared
    group uses, and a width that gains a term while an alias names it: the constraint or the group would set that
    width again and lose the term. Combined to separate changes nothing but the item.
-5. **Surfaces.** The app shows Peak widths, one field wide, first in the Peak profile group's Function row; combined
+5. **Surfaces.** The app shows Peak widths, one field wide, after Function in the Peak profile group's first row; combined
    hides the Instrument title and Microstructure. Python has `experiment.peak_profile.width_model`; the command line
    keeps the item through every load and save, and `edi instrument load` makes the widths separate.
 
 ## Consequences
 
-Old projects open as they were fitted. A combined experiment can still take an instrument file, which makes it
+Old projects open as they were fitted. The bundled examples are combined, except the few whose sample broadening is the point: an anisotropic strain or a size measured apart from the instrument. A combined experiment can still take an instrument file, which makes it
 separate; going back to combined keeps the file's name and its values.
 
 ## Alternatives considered

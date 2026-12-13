@@ -39,16 +39,7 @@ Column {
 
     EaElements.GroupRow {
         spacing: AppSizes.inputSpacing
-        // Peak widths, one field wide, first in the row; Function takes the rest.
-        SelectorField {
-            objectName: "peak_profile.width_model"
-            visible: group.powder
-            width: group.fieldWidth
-            uid: "peak_profile.width_model"
-            options: group.experiment ? group.experiment.widthModelOptions : null
-            token: group.experiment ? group.experiment.widthModel : ""
-            onSelected: token => group.experiment.widthModel = token
-        }
+        // Function takes the row but one field; Peak widths, one field wide, comes last.
         SelectorField {
             objectName: "peak_profile.function"
             width: group.powder ? EaStyle.Sizes.sideBarContentWidth - group.fieldWidth - AppSizes.inputSpacing : EaStyle.Sizes.sideBarContentWidth
@@ -59,6 +50,15 @@ Column {
             onSelected: token => group.experiment.peakType = token
             writable: group.experiment === null || (group.experiment.instrumentFile === "" && !group.table)
             disabledReason: qsTr("The calibrated instrument fixes the peak profile")
+        }
+        SelectorField {
+            objectName: "peak_profile.width_model"
+            visible: group.powder
+            width: group.fieldWidth
+            uid: "peak_profile.width_model"
+            options: group.experiment ? group.experiment.widthModelOptions : null
+            token: group.experiment ? group.experiment.widthModel : ""
+            onSelected: token => group.experiment.widthModel = token
         }
     }
     // The instrument file the resolution came from, half the row as the Instrument group's paired selectors (ADR-0129).
