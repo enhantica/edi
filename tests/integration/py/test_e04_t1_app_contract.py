@@ -21,6 +21,7 @@ import yaml
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.e04_t1.project_actor import ORACLE, REGISTRY, is_verification
+from tests.fixtures.e04_t1.wish_start_inputs import previous_wish_start
 from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
 from tests.fixtures.metadata_transition import d20_background, schema_six_inputs
 from tests.fixtures.metadata_transition.source_bytes import (
@@ -1154,7 +1155,7 @@ def oracle_input_bytes(path):
         'pd-neut-tof_ferrite-austenite-beer',
         'pd-neut-tof_ho2bacuo5-wish',
     }:
-        data = experiment_blocks.read_source(path)
+        data = previous_wish_start(name, experiment_blocks.read_source(path))
         if name.as_posix() in schema_six_inputs.rows():
             data = schema_six_inputs.previous_bytes(name, data, require_current=True)
         return previous_example_description(data)
