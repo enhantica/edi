@@ -10,7 +10,12 @@ import subprocess
 from pathlib import Path
 
 from tests.fixtures import experiment_blocks
-from tests.fixtures.metadata_transition import descent_sources, latp_scan, microstructure_inputs
+from tests.fixtures.metadata_transition import (
+    descent_sources,
+    example_starts,
+    latp_scan,
+    microstructure_inputs,
+)
 from tests.fixtures.path_keys import repository_key
 
 HERE = Path(__file__).parent
@@ -292,7 +297,7 @@ def previous_peak_width_bytes(relative, data):
 
 def previous_bytes(relative, data, *, require_current=False):
     key = repository_key(relative)
-    data = previous_peak_width_bytes(key, data)
+    data = previous_peak_width_bytes(key, example_starts.previous_bytes(key, data))
     data = latp_scan.previous_bytes(key, data)
     row = rows().get(key)
     if key in _CERIA_INPUTS:
@@ -320,7 +325,7 @@ def previous_bytes(relative, data, *, require_current=False):
 
 def previous_profile_bytes(name, data):
     """Rewind complete source changes before reading any older metadata receipt."""
-    data = previous_peak_width_bytes(name, data)
+    data = previous_peak_width_bytes(name, example_starts.previous_bytes(name, data))
     data = descent_sources.previous_bytes(name, data)
     return microstructure_inputs.previous_bytes(name, previous_bytes(name, data))
 
@@ -342,6 +347,7 @@ def peak_width_content():
 
 
 def previous_content(data):
+    data = example_starts.previous_content(data)
     changed = peak_width_content().get(digest(data))
     if changed is not None:
         data = microstructure_inputs.restore(data, changed)

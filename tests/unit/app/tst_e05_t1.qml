@@ -127,11 +127,10 @@ TestCase {
     function currentFitExpected(data) {
         const expected = FitOracle.expected(data.path);
         // Crysta ADR-0150 normalizes equal bank weights to one. The frozen CLI records
-        // still describe their original fit, with these common weights applied.
+        // listed here still describe their original fit with common weights applied.
         const datasetWeights = {
             "pd-neut-tof_ferrite-austenite-beer": 0.5,
             "pd-neut-tof_ferrite-austenite-beer_joint": 0.5,
-            "pd-neut-tof_ho2bacuo5-wish": 0.25,
             "pd-neut-xray-cwl_pbso4-d1a-lab": 0.5
         };
         const weight = datasetWeights[data.tag];
@@ -197,22 +196,25 @@ TestCase {
         const popup = fitPopup("fit.results");
         verify(popup !== null && popup.visible, " gate 8 save follows the final fit delivery");
         mouseClick(popup.standardButton(Dialog.Ok));
+        tryVerify(() => FitOracle.fitSettled(Session.project.fit), 5000, "The fit result writer releases Save As before the persisted-result check");
         const target = FitOracle.directory();
-        verify(Session.saveAs(target), " gate 8 app save path writes its completed fit");
+        verify(Session.saveAs(target), " gate 8 app save path writes its completed fit: " + Session.lastError);
         const result = FitOracle.savedResult(target);
         compare(Number(result.iterations), Number(expected.iterations), " gate 8 app save stores CLI iteration count");
-        verify(near(Number(result.reduced_chi_square), Number(expected.reduced_chi_square)) && near(Number(result.prof_wr_factor), Number(expected.rwp)), " gate 8 app saved chi-square and Rwp equal the independent CLI fixtures");
+        const savedChi = Number(expected.savedAgreement ? expected.savedAgreement.reduced_chi_square : expected.reduced_chi_square);
+        const savedRwp = Number(expected.savedAgreement ? expected.savedAgreement.prof_wr_factor : expected.rwp);
+        verify(near(Number(result.reduced_chi_square), savedChi) && near(Number(result.prof_wr_factor), savedRwp), " gate 8 app saved chi-square and Rwp equal the independently persisted CLI values");
         verify(Number(result.fitting_time) > 0, " gate 8 app persists a positive fit duration in seconds");
         Session.closeProject();
         verify(Session.openProject(target), " gate 8 saved app fit reopens successfully: " + Session.lastError);
         compare(Number(Session.project.fit.iterations), Number(expected.iterations), " gate 8 reopening restores status-bar iterations");
         compare(canonicalStatus(Session.project.fit.status), canonicalStatus(expected.status), " gate 8 reopening restores the last-fit stop reason");
-        verify(Math.abs(Number(Session.project.fit.goodnessOfFit.split("→").pop()) - Number(expected.reduced_chi_square)) <= .005, " gate 8 reopening restores final status-bar chi-square");
+        verify(Math.abs(Number(Session.project.fit.goodnessOfFit.split("→").pop()) - savedChi) <= .005, " gate 8 reopening restores final status-bar chi-square");
         compare(Probe.rows(Session.project.fit.results).length, 4, "Reopening restores the four-row fit summary");
         const reopened = fitPopup("fit.results");
         reopened.open();
         tryCompare(reopened, "opened", true, 3000, "The saved result reopens its actual two-table dialog");
-        checkResultsPopup(expected);
+        checkResultsPopup(Object.assign({}, expected, {reduced_chi_square: savedChi, rwp: savedRwp}));
         mouseClick(reopened.standardButton(Dialog.Ok));
         verify(Ui.control(Probe, appWindow, "appBar.button.undo").enabled, " gate 8 reopened fit keeps app-bar Undo available");
         Ui.click(test, Probe, appWindow, "appBar.button.undo");
