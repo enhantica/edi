@@ -230,7 +230,7 @@ void check_magnetic_candidates(const Project& project, const PreparedMagneticCan
 /// exists.
 std::vector<std::string> magnetic_candidates_without_intensity(const Project& project,
                                                                const PreparedMagneticCandidates& prepared,
-                                                               crysta::SearchStop stop = {});
+                                                               const crysta::SearchStop& stop = {});
 /// Builds the selected nodes' structures and their links and texture rows, all or none (edi
 /// ADR-0078): each powder experiment linking the parent links every child at scale S/N², only the
 /// first enabled, and the parent's link disabled; a March-Dollase row of the parent is carried
