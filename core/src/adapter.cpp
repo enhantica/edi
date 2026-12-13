@@ -17792,7 +17792,7 @@ crysta::OrderChoice order_choice(const std::vector<std::vector<crysta::IsotropyE
     if (chosen_order_only) out.admits = "listed";
     return out;
 }
-void check_magnetic_add_stop(std::stop_token stop) {
+void check_magnetic_add_stop(const crysta::SearchStop& stop) {
     if (stop.stop_requested()) throw std::invalid_argument("magnetic candidate preparation cancelled");
 }
 }  // namespace
@@ -17800,7 +17800,7 @@ void check_magnetic_add_stop(std::stop_token stop) {
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent_index, const MagneticCandidateGraph& candidates,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only,
-    const std::vector<std::size_t>& primary_choices, std::stop_token stop,
+    const std::vector<std::size_t>& primary_choices, crysta::SearchStop stop,
     const std::function<void(std::size_t)>& progress, MagneticParameters parameters) {
     check_magnetic_add_stop(stop);
     const bool modes = parameters == MagneticParameters::SymmetryModes;
@@ -18294,7 +18294,7 @@ std::vector<MagneticPeak> magnetic_unexplained_peaks(const Project& project, std
 
 std::vector<std::string> magnetic_candidates_without_intensity(const Project& project,
                                                                const PreparedMagneticCandidates& prepared,
-                                                               std::stop_token stop) {
+                                                               crysta::SearchStop stop) {
     check_magnetic_add_stop(stop);
     const std::vector<std::shared_ptr<const Structure>> children = prepared.children();
     std::vector<std::size_t> experiments;
@@ -18542,7 +18542,7 @@ MagneticPeak magnetic_peak_near(const Project& project, std::size_t experiment, 
 
 std::vector<MagneticKRow> magnetic_k_search(
     const Project& project, std::size_t experiment, std::size_t parent,
-    const std::vector<MagneticPeak>& peaks, bool multi, std::stop_token stop,
+    const std::vector<MagneticPeak>& peaks, bool multi, crysta::SearchStop stop,
     const std::function<void(MagneticKProgress)>& progress, std::size_t multi_display_limit) {
     crysta::PropagationSearchControl control{
         .stop = stop,
