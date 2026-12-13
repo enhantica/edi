@@ -145,6 +145,8 @@ const LinkedStructure& legacy_width_owner(const ExperimentBase& experiment);
 // The TCH X and Y before experiment schema 5 and the isotropic term each reads as in every phase (old, new), in
 // crysta::kLegacyTchTerms' order.
 std::array<std::pair<std::string, std::string>, 2> legacy_tch_terms();
+// crysta::microstructure::moves_legacy_tch_widths: whether an older file's TCH X and Y move to the phases.
+bool moves_legacy_tch_widths(std::string_view stated_width_model);
 // crysta::legacy_isotropic_conflict: why an older experiment's isotropic terms cannot move into its phases.
 std::optional<std::string> legacy_isotropic_conflict(const std::function<bool(const std::string&)>& in_loop);
 // ADR-0129, after the analysis is read: an older experiment's term, now every linked phase's copy, is one shared group
