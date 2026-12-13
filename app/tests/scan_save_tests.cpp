@@ -2604,6 +2604,40 @@ private slots:
         }
     }
 
+    // The WISH example links its scan's files from the online collection: before any of them is downloaded the project
+    // opens, its Evolution lists the planned parameters, and nothing refuses (the column list waits for the files).
+    void linkedScanOpensBeforeItsFilesAreDownloaded() {
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QDir example(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project"));
+        const QDir source(root.filePath(QStringLiteral("project")));
+        for (const QString& relative : {QStringLiteral("project.edi"), QStringLiteral("analysis/analysis.edi"),
+                                        QStringLiteral("structures/y2cugamn4o12_137_513.edi"),
+                                        QStringLiteral("experiments/wish.edi")}) {
+            QVERIFY(QDir().mkpath(QFileInfo(source.filePath(relative)).absolutePath()));
+            QVERIFY(QFile::copy(example.filePath(relative), source.filePath(relative)));
+        }
+        edi_app::Session session(nullptr);
+        // The download's listing never answers here, as on a machine that has not fetched it yet.
+        connect(&session, &edi_app::Session::projectChanged, &session, [&] {
+            auto* project = session.project();
+            if (!project || project->path() != source.path()) return;
+            project->setScanListFetcher([](const QString&, const auto&) {});
+        });
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(source.path())), qPrintable(session.lastError()));
+        edi_app::ProjectViewModel* project = session.project();
+        QVERIFY(project != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 60000);
+        QCOMPARE(session.lastError(), QString());
+        auto* evolution = project->evolution();
+        evolution->setPerExperiment(true);
+        evolution->setPerExperiment(false);
+        QVERIFY(evolution->parameters()->rowCount() > 0);
+    }
+
     // The first fit of a linked scan reads its files as they download, the next one once all are here: both must
     // read them from one folder, which the results rows name, and a shown point keeps its tied cell lengths.
     void linkedScanFitsAgainAfterAPointIsShown() {
