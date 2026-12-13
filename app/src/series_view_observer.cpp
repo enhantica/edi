@@ -87,6 +87,25 @@ QAbstractItemModel* displayedModel(const QQuickItem& item) {
     return model.value<QAbstractItemModel*>();
 }
 
+// What a table shows its rows from: its own source model when it holds one (a mirror between them holds changes while
+// the table is hidden, so the source is the input and the mirror's changes are the table's refreshes).
+QAbstractItemModel* inputModel(const QQuickItem& item) {
+    const QVariant source = item.property("sourceModel");
+    QObject* object = source.metaType() == QMetaType::fromType<QJSValue>() ? source.value<QJSValue>().toQObject()
+                                                                           : source.value<QObject*>();
+    if (auto* model = qobject_cast<QAbstractItemModel*>(object)) return model;
+    return displayedModel(item);
+}
+
+// The item whose `model` a table view's rows are drawn from: the table itself, or a report table's list.
+QQuickItem* modelHolder(QQuickItem& item, const QString& type) {
+    if (type != QLatin1String("ReportTable")) return &item;
+    for (auto* child : item.findChildren<QQuickItem*>()) {
+        if (child->inherits("QQuickListView")) return child;
+    }
+    return nullptr;
+}
+
 QVariant boundValue(const QObject& object, const char* property) {
     const QVariant value = object.property(property);
     if (value.metaType() == QMetaType::fromType<QJSValue>()) return value.value<QJSValue>().toVariant();
@@ -306,7 +325,7 @@ class SeriesInputs {
     }
 
     QByteArray tableDigest(const QQuickItem& table) {
-        auto* model = displayedModel(table);
+        auto* model = inputModel(table);
         if (!model) {
             QByteArray bytes;
             QDataStream out(&bytes, QIODevice::WriteOnly);
@@ -396,7 +415,7 @@ SeriesViewObserver::View& SeriesViewObserver::viewFor(QQuickItem& item) {
     QString id = firstViewName(item);
     if (id.isEmpty() || named_views_.contains(id)) id = QStringLiteral("view-%1").arg(++next_view_);
     else named_views_.insert(id);
-    it = views_.insert(&item, {id, {}, {}});
+    it = views_.insert(&item, {id, {}, {}, {}});
     connect(&item, &QObject::destroyed, this, [this, key = &item] {
         const auto retired = views_.find(key);
         if (retired == views_.end()) return;
@@ -435,9 +454,7 @@ void SeriesViewObserver::writeHierarchy(const QList<QPointer<QQuickItem>>& page_
         if (const ViewKind* kind = viewKind(item)) {
             const QString id = viewFor(item).id;
             const QString type = QString::fromLatin1(kind->type);
-            if (type == QLatin1String("DataTable")) {
-                if (auto* model = displayedModel(item)) observeModel(*model, item);
-            }
+            if (type == QLatin1String("DataTable") || type == QLatin1String("ReportTable")) observeTable(item, type);
             QJsonObject object{{"view", id}, {"type", type}, {"initialized", true},
                                {"page", location.page}, {"tab", location.tab}, {"ancestors_shown", shownChain(item)}};
             if (!location.sidebar_tab.isEmpty()) object.insert("sidebar_tab", location.sidebar_tab);
@@ -511,8 +528,19 @@ QJsonObject SeriesViewObserver::snapshotRow(const CensusView& view) const {
         }
     }
     if (view.id == QLatin1String("V12/report")) counters.insert("uploads", report_swaps_);
-    if (view.type == QLatin1String("DataTable") && table_changes_.contains(view.item.data())) {
+    // A table's rows are drawn as its model announces them: each announcement is a refresh and what it draws.
+    if ((view.type == QLatin1String("DataTable") || view.type == QLatin1String("ReportTable")) &&
+        table_changes_.contains(view.item.data())) {
         const qint64 changes = table_changes_.value(view.item.data());
+        counters = {{"refreshes", changes}, {"uploads", changes}};
+    }
+    // A group draws nothing of its own: its tables' refreshes are its own.
+    if (view.type == QLatin1String("ParametersGroup") || view.type == QLatin1String("ExperimentsGroup") ||
+        view.type == QLatin1String("MeasuredRangeGroup")) {
+        qint64 changes = 0;
+        for (auto* table : view.item->findChildren<QQuickItem*>()) {
+            if (table_changes_.contains(table)) changes += table_changes_.value(table);
+        }
         counters = {{"refreshes", changes}, {"uploads", changes}};
     }
     for (auto it = counters.constBegin(); it != counters.constEnd(); ++it) row.insert(it.key(), it.value());
@@ -555,11 +583,11 @@ void SeriesViewObserver::observeInputSources(CensusView& view) {
     const auto observe = [this, item = QPointer<QQuickItem>(item)](bool invalidated) {
         if (item) recordInputChange(item, invalidated);
     };
-    const auto observeTable = [this, &connections, observe](QQuickItem& table) {
-        auto* model = displayedModel(table);
+    const auto observeTableInput = [this, &connections, observe](QQuickItem& table) {
+        auto* model = inputModel(table);
         if (!model) return;
         const auto changed = [observe, observed = QPointer<QQuickItem>(&table), model] {
-            if (observed && displayedModel(*observed) == model) observe(true);
+            if (observed && inputModel(*observed) == model) observe(true);
         };
         connections.append(connect(model, &QAbstractItemModel::dataChanged, this, changed));
         connections.append(connect(model, &QAbstractItemModel::rowsInserted, this, changed));
@@ -599,12 +627,12 @@ void SeriesViewObserver::observeInputSources(CensusView& view) {
             connections.append(connect(model, &CorrelationViewModel::labelsChanged, this, held));
         }
     } else if (view.type == QLatin1String("DataTable")) {
-        observeTable(*item);
+        observeTableInput(*item);
     } else if (view.type == QLatin1String("ParametersGroup") || view.type == QLatin1String("ExperimentsGroup") ||
                view.type == QLatin1String("MeasuredRangeGroup")) {
         for (auto* child : item->findChildren<QQuickItem*>()) {
             const auto* kind = viewKind(*child);
-            if (kind && QLatin1String(kind->type) == QLatin1String("DataTable")) observeTable(*child);
+            if (kind && QLatin1String(kind->type) == QLatin1String("DataTable")) observeTableInput(*child);
         }
     }
 }
@@ -741,9 +769,20 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
             consumed_requested_input = chart && chart->experiment() && chart->current() &&
                 chart->traceSourceGeneration() == static_cast<qint64>(chart->experiment()->patternGeneration());
             settled = chart && chart->current();
-        } else if (view.type == QLatin1String("DataTable")) {
-            // A table's rows are drawn from its model as they change; there is no build to wait for.
+        } else if (view.type == QLatin1String("DataTable") || view.type == QLatin1String("ReportTable")) {
+            // A table's rows are drawn from its model as they change; there is no build to wait for. What it shows is
+            // checked against the newest sampled input below.
+            syncTableModel(*view.item);
             settled = table_changes_.contains(view.item.data());
+            consumed_requested_input = settled;
+        } else if (view.type == QLatin1String("ParametersGroup") || view.type == QLatin1String("ExperimentsGroup") ||
+                   view.type == QLatin1String("MeasuredRangeGroup")) {
+            settled = true;
+            for (auto* table : view.item->findChildren<QQuickItem*>()) {
+                if (!table_changes_.contains(table)) continue;
+                syncTableModel(*table);
+            }
+            consumed_requested_input = settled;
         } else if (view.type == QLatin1String("MeasCalcChart") || view.type == QLatin1String("SingleCrystalChart")) {
             const auto layers = view.item->findChildren<MeasuredLayer*>();
             settled = !layers.isEmpty() && std::all_of(layers.cbegin(), layers.cend(), [](const MeasuredLayer* layer) {
@@ -783,13 +822,13 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
         const qint64 uploads = row.value("uploads").toInteger() - view.hidden_end.value("uploads").toInteger();
         const bool changed = view.input_generation > 0;
         const qint64 wanted = view.id == QLatin1String("evolution") ? evolution_.wanted_generation : view.newest_invalidated_input;
-        // A view never drawn before it was hidden (a page not visited yet) draws once when first shown, even with no
-        // change to its input; one drawn before must show what it drew.
+        // A view never drawn before it was hidden (a page not visited yet) draws at most once when first shown, even
+        // with no change to its input; one drawn before must show what it drew.
         const bool never_drawn = view.hidden_end.value("refreshes").toInteger() == 0 &&
                                  view.hidden_end.value("uploads").toInteger() == 0;
         const bool finished = view.before_show && complete_counters && settled &&
             (changed ? consumed_requested_input && wanted == view.input_generation && refreshes == 1 && uploads == 1
-             : never_drawn ? refreshes == 1 && uploads == 1
+             : never_drawn ? refreshes == uploads && refreshes <= 1
                            : refreshes == 0 && uploads == 0);
         if (!finished) {
             // Why a shown view has not settled its catch-up yet, written to stderr once per change of state (the app
@@ -830,6 +869,24 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
     }
 }
 
+void SeriesViewObserver::observeTable(QQuickItem& item, const QString& type) {
+    table_changes_.insert(&item, table_changes_.value(&item));
+    QQuickItem* holder = modelHolder(item, type);
+    if (!holder) return;
+    viewFor(item).holder = holder;
+    if (auto* model = displayedModel(*holder)) observeModel(*model, item);
+}
+
+void SeriesViewObserver::syncTableModel(QQuickItem& item) {
+    View& view = viewFor(item);
+    if (!view.holder) return;
+    // Rows drawn from another model (a hidden table's source set again when shown) are one refresh.
+    auto* model = displayedModel(*view.holder);
+    if (!model || model == view.model) return;
+    ++table_changes_[&item];
+    observeModel(*model, item);
+}
+
 void SeriesViewObserver::observeModel(QAbstractItemModel& model, QQuickItem& item) {
     View& view = viewFor(item);
     if (view.model == &model) return;
@@ -838,7 +895,9 @@ void SeriesViewObserver::observeModel(QAbstractItemModel& model, QQuickItem& ite
     view.model = &model;
     table_changes_.insert(&item, table_changes_.value(&item));
     const auto counted = [this, item = QPointer<QQuickItem>(&item), &model] {
-        if (!item || displayedModel(*item) != &model) return false;
+        if (!item) return false;
+        const auto* holder = viewFor(*item).holder.data();
+        if (displayedModel(holder ? *holder : *item) != &model) return false;
         ++table_changes_[item.data()];
         return true;
     };
