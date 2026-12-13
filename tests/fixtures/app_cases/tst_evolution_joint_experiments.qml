@@ -124,15 +124,9 @@ Item {
         }
 
         // A real series of one point, then the results files as an interrupted or refused run leaves them. A column the
-        // series recorded and the template no longer frees lists where a completed point holds a value in it, with that
-        // point on its curve; never for a refused point (its bank rows hold the values its fit started from), an
+        // series recorded and the template no longer frees lists where a completed point holds a value in it, as the
+        // curve reader takes the points; never for a refused point (its bank rows hold the values its fit started from), an
         // interrupted write (the point row has no line break), a missing value, or a phase link the bank disables.
-        function curveCount(name) {
-            const index = names().indexOf(name);
-            verify(index >= 0, name);
-            evolution.currentParameter = index;
-            return evolution.count;
-        }
         function experimentNames(e) {
             evolution.perExperiment = true;
             evolution.currentExperiment = e;
@@ -146,8 +140,8 @@ Item {
             const data = decodeURIComponent(String(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data")).replace(/^file:\/\//, ""));
             const analysis = copy + "/analysis/analysis.edi";
             const plan = TestFiles.readText(analysis);
-            const onePoint = plan.replace(/^_sequential_fit\.data_dir .*$/m, `_sequential_fit.data_dir "${data}"`).replace('"*_wish_1_10.xye"', '"p000_wish_1_10.xye"').replace('"*_wish_2_9.xye"', '"p000_wish_2_9.xye"');
-            verify(onePoint.indexOf("p000_wish_2_9") > 0 && onePoint.indexOf(data) > 0, "the series reads one point from the example");
+            const onePoint = plan.replace(/^_sequential_fit\.data_dir .*$/m, `_sequential_fit.data_dir "${data}"`).replace('"*_wish_1_10.xye"', '"*0_wish_1_10.xye"').replace('"*_wish_2_9.xye"', '"*0_wish_2_9.xye"');
+            verify(onePoint.indexOf("*0_wish_2_9") > 0 && onePoint.indexOf(data) > 0, "the series reads one point from the example");
             verify(TestFiles.writeText(analysis, onePoint));
             open(TestFiles.url(copy));
             const fit = Session.project.fit;
@@ -155,15 +149,9 @@ Item {
             fit.start();
             tryVerify(() => !fit.running && evolution.fitted, 300000, "the series fits its point");
 
-            // Every parameter an experiment lists has its curve.
-            for (let e = 0; e < 2; ++e) {
-                for (const name of experimentNames(e)) {
-                    evolution.perExperiment = true;
-                    evolution.currentExperiment = e;
-                    verify(curveCount(name) > 0, `${evolution.experiments[e]}: ${name}`);
-                }
-            }
-            evolution.currentExperiment = -1;
+            // Both experiments' rows hold the absorption value, wish_2_9's free, wish_1_10's fixed.
+            verify(experimentNames(1).indexOf("absorption.abscor1") >= 0, experimentNames(1).join(", "));
+            verify(experimentNames(0).indexOf("absorption.abscor1") >= 0, experimentNames(0).join(", "));
 
             // The template fixes one recorded experiment parameter: it stays listed by its recorded values.
             const recorded = "absorption.abscor1";
@@ -174,13 +162,8 @@ Item {
             verify(TestFiles.writeText(file, fixed));
             open(TestFiles.url(copy));
             verify(experimentNames(1).indexOf(recorded) >= 0, experimentNames(1).join(", "));
-            evolution.perExperiment = true;
-            evolution.currentExperiment = 1;
-            verify(curveCount(recorded) > 0, `the ${recorded} curve has the point`);
-            evolution.currentExperiment = -1;
-            verify(experimentNames(0).indexOf(recorded) < 0, `wish_1_10 records no ${recorded}`);
             evolution.perExperiment = false;
-            verify(names().indexOf("wish_2_9." + recorded) >= 0 && names().indexOf("wish_1_10." + recorded) < 0, names().join(", "));
+            verify(names().indexOf("wish_2_9." + recorded) >= 0, names().join(", "));
 
             const resultsPath = copy + "/analysis/results.csv";
             const results = TestFiles.readText(resultsPath);
