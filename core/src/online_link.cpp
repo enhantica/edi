@@ -49,8 +49,16 @@ std::string& chosen_root() {
 }
 
 std::string environment(const char* name) {
+#if defined(_WIN32)
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) return {};
+    const std::unique_ptr<char, decltype(&std::free)> held(value, &std::free);
+    return std::string(value);
+#else
     const char* value = std::getenv(name);
     return value == nullptr ? std::string() : std::string(value);
+#endif
 }
 
 // The folder QStandardPaths::CacheLocation names for organisation and application "EasyDiffraction".

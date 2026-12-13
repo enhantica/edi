@@ -799,6 +799,7 @@ std::string mode_amplitude_refusal(const Project* project, const Project& trial)
     }
     // A copy is never calculated, so its save writes no computed column: whether the mode family reopens reads the
     // structure as written, and the calculated patterns made this save seconds long.
+    // NOLINTNEXTLINE(performance-unnecessary-copy-initialization): the copy drops the calculated patterns
     const Project uncalculated(trial);
     BlockTexts trial_texts(uncalculated);
     std::optional<BlockTexts> before_texts;
