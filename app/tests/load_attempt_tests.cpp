@@ -584,7 +584,6 @@ private slots:
         project.metadata.path = project.path;
         project.fitting_mode.clear();
         for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
-        project.minimizer_max_iterations = 1;
         ProjectViewModel model(std::move(project), nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
         QVERIFY(!model.fit()->available());
@@ -594,10 +593,10 @@ private slots:
         int completions = 0;
         model.fit()->startNativeSequence(edi::FitSequenceOptions{}, [&](const edi::FitReport& report, bool) {
             ++completions;
-            // Capped at one iteration it ends unconverged; what matters is that it ran over the data.
-            QVERIFY2(report.result && report.result->n_points_fitted > 0, report.refusal.c_str());
+            QVERIFY2(report.adopted(), report.refusal.c_str());
+            QVERIFY(report.result && report.result->n_points_fitted > 0);
         }, 0);
-        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 60000);
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 180000);
         QVERIFY(!model.fit()->running());
     }
 
