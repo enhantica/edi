@@ -50,7 +50,6 @@
 - Parameters have new names: a sidebar field shows a word and a symbol (Length a, Gauss U, Size G), the Analysis table a short name without program codes (μR/λ for ABSCOR1, η₀ for Eta0), and a tooltip the full name; every text takes its colour and size from one set of text roles, darker and easier to read in both themes `desktop` `web` <!-- interfaces: desktop,web -->
 - Polyhedra are drawn only around cations with 4 to 6 nearest anions, so a perovskite’s A site stays a sphere. `desktop` `web` <!-- interfaces: desktop,web -->
 - Tolerance in Bond settings is now called Bond length margin. `desktop` `web` <!-- interfaces: desktop,web -->
-- A staged fit frees U, V, W and one Lorentzian width, the non-zero one or else Y, then X or Z one at a time, the same in the Fit panel, Python and the assistant. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - The Ho₂BaNiO₅ D1B and Ho₂BaCuO₅ WISH examples start away from their fitted values, so a fit has something to do. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## 🐞 Fixed
