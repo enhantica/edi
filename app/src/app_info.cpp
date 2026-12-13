@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "app_info.hpp"
+#include "data_file_types.hpp"
 #include "desktop_updates.hpp"
 #include "assistant_message_presentation.hpp"
 #include "assistant_panel_presentation.hpp"
@@ -389,6 +390,10 @@ QString shown_version() {
 QString ApplicationInfo::version() const {
     return g_demo_identity ? QStringLiteral("demo") : shown_version();
 }
+
+QStringList ApplicationInfo::textDataTypes() const { return edi_app::text_data_types(); }
+
+QStringList ApplicationInfo::hdf5DataTypes() const { return edi_app::hdf5_data_types(); }
 
 QString ApplicationInfo::releaseDate() const {
     return g_demo_identity ? QStringLiteral("demo build") : QString::fromUtf8(edi_app::app_date());
