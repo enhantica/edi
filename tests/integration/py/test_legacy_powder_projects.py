@@ -420,10 +420,10 @@ def _edit_records(path, edits):
 
 
 def _import_and_reopen(source, tmp_path):
-    imported = edi.Project.load(source)
+    yield edi.Project.load(source)
     native = tmp_path / 'native'
-    imported.save_as(native)
-    return imported, edi.Project.load(native)
+    edi.Project.load(source).save_as(native)
+    yield edi.Project.load(native)
 
 
 def test_maud_dataset_range_and_region_apply_in_calculate_and_fit(tmp_path):
