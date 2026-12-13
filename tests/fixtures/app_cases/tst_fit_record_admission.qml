@@ -7,8 +7,9 @@ import edi.app.test
 
 // A single crystal's fit record counts the reflections its fit admitted. The HEiDi exclusions example leaves out
 // reflections with d between 0.85 and 0.90 Å, so which reflections a fit uses follows from the cell. After the app's
-// Fit, Save records the fit's count; a cell edit then moves reflections across that range: the admission shown for
-// the next fit follows the edited cell, while a second Save still records the completed fit's count.
+// Fit, Save writes the fit's count as the record's points and as the experiment's fitted set. A cell edit then moves
+// reflections across that range: the admission shown for the next fit follows the edited cell, while a second Save
+// still writes the completed fit's count in both.
 Item {
     id: root
 
@@ -25,6 +26,12 @@ Item {
         function recorded(copy) {
             const found = TestFiles.readText(copy + "/analysis/analysis.edi").match(/^_fit_result\.n_data_points\s+(\d+)\s*$/m);
             verify(found !== null, "the saved project records its fit");
+            return Number(found[1]);
+        }
+        // The fitted set's count the experiment file saves beside its agreement (_refine_ls, ADR-0104).
+        function refined(copy) {
+            const found = TestFiles.readText(copy + "/experiments/heidi.edi").match(/^_refine_ls\.number_reflns\s+(\d+)\s*$/m);
+            verify(found !== null, "the saved experiment records its fitted set");
             return Number(found[1]);
         }
         function test_the_record_keeps_the_fit_admission_after_a_cell_edit() {
@@ -44,6 +51,7 @@ Item {
             // Save waits for the fit's write-back to finish; until then it refuses and changes nothing.
             tryVerify(() => Session.save(), 30000, Session.lastError);
             compare(recorded(copy), admitted, "the record counts the reflections the fit admitted");
+            compare(refined(copy), admitted, "so does the experiment's fitted set");
 
             const cell = project.parameterNamed("tb2ti2o7.cell.length_a");
             verify(cell !== null);
@@ -55,6 +63,7 @@ Item {
 
             verify(Session.save(), Session.lastError);
             compare(recorded(copy), admitted, "the record still counts the completed fit's reflections");
+            compare(refined(copy), admitted, "and the experiment's fitted set still counts them");
         }
     }
 }
