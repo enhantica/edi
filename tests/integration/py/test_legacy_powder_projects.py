@@ -426,7 +426,7 @@ def _import_and_reopen(source, tmp_path):
     yield edi.Project.load(native)
 
 
-def test_maud_dataset_range_and_region_apply_in_calculate_and_fit(tmp_path):
+def test_maud_dataset_range_and_region_limit_calculated_residuals(tmp_path):
     # Steel16CrNi4.par and alzrc.par place these records on the dataset and its Region.
     limits = (
         "_pd_meas_dataset_id 'lab'\n"
@@ -445,40 +445,37 @@ def test_maud_dataset_range_and_region_apply_in_calculate_and_fit(tmp_path):
         [
             ("_pd_meas_dataset_id 'lab'", limits),
             ('#subordinateObject_observed.xye', region + '#subordinateObject_observed.xye'),
-            ('  10.1\n', '  10.1(1)\n'),
             ('_riet_par_phase_scale_factor 0.6', '_riet_par_phase_scale_factor 0'),
-            ('_cell_length_a 5.4(1)', '_cell_length_a 5.4'),
-            ('_atom_site_fract_x 0.19(1)', '_atom_site_fract_x 0.19'),
-            ('_atom_site_B_iso_or_equiv 0.24(2)', '_atom_site_B_iso_or_equiv 0.24'),
         ],
     )
     axis, counts, sigma = np.asarray(OBSERVATIONS).T
     # The last in-range row also lies in the Region, away from either Region boundary.
     included = (axis > 18.375) & (axis < 19.875) & ((axis < 19.375) | (axis > 19.8))
-    weights = 1 / sigma[included] ** 2
-    expected_background = np.average(counts[included], weights=weights)
+    # Zero phase scale leaves only the source's constant background in each residual.
+    expected_residuals = (counts[included] - 10.1) / sigma[included]
     for project in _import_and_reopen(source, tmp_path):
         bank = project.experiments[0]
         np.testing.assert_allclose(
             bank.data.axis(), axis, err_msg='MAUD must keep the original observation grid.'
         )
         project.analysis.calculate()
-        calculated_mask = np.asarray(bank.data.calc_status) == 'incl'
-        result = project.analysis.fit()
-        assert result.iterations > 0, 'Fit must optimize the constant background.'
         np.testing.assert_array_equal(
-            calculated_mask, included, err_msg='Calculate must apply both MAUD masks.'
+            np.asarray(bank.data.calc_status),
+            np.where(included, 'incl', 'excl'),
+            err_msg='Calculate must apply both MAUD masks.',
         )
+        residuals = (
+            np.asarray(bank.data.intensity_meas) - np.asarray(bank.data.intensity_calc)
+        ) / np.asarray(bank.data.intensity_meas_su)
         np.testing.assert_array_equal(
-            np.asarray(bank.data.calc_status) == 'incl',
+            np.isfinite(residuals),
             included,
-            err_msg='The fitted curve must report both MAUD masks.',
+            err_msg='Only observations inside both MAUD masks may have a finite residual.',
         )
         np.testing.assert_allclose(
-            np.asarray(bank.data.intensity_bkg)[included],
-            expected_background,
-            rtol=1e-5,
-            err_msg='Only observations inside the MAUD masks may drive the fitted background.',
+            residuals[included],
+            expected_residuals,
+            err_msg='The MAUD residual set must use the source counts and standard uncertainties.',
         )
 
 

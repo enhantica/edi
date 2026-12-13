@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-13T01:12:56Z
+# measured_utc = 2026-12-13T01:34:22Z
 #
+# Recorded from: tests-seq15-after.log, renamed MAUD mask case
 # Recorded from: tests-seq14-final-measured.log, powder project regression cases
 # Recorded from: tests-seq13-py.log, focused Jana polarization refusal replay
 # Recorded from: tests-seq12-py.log, isolated project-import replay at edi 8fd25e362
@@ -204322,7 +204323,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.p
 UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[jana]
 0.330	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[maud]
 0.130	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[topas]
-0.780	tests/integration/py/test_legacy_powder_projects.py::test_maud_dataset_range_and_region_apply_in_calculate_and_fit
+0.190	tests/integration/py/test_legacy_powder_projects.py::test_maud_dataset_range_and_region_limit_calculated_residuals
 0.250	tests/integration/py/test_legacy_powder_projects.py::test_maud_ties_preserve_chemical_occupancy_and_phase_scale
 0.340	tests/integration/py/test_legacy_powder_projects.py::test_topas_repeated_names_keep_one_parameter_in_source_units
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[chebyshev]
