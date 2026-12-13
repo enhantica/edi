@@ -5060,6 +5060,9 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::optional<std::string> reflns_merge;
     std::optional<std::string> reflns_absences;
     ItemVec<ExcludedReflection> excluded_reflections;
+    // The cell this single crystal's last fit admitted its reflections with: that fit's results and a Save in this
+    // session count the same reflections after the cell has moved. Not saved.
+    std::optional<std::array<double, 6>> admission_cell;
     // ADR-0129: the instrument resolution table, used when `peak.resolution_kind` is `table`.
     ItemVec<PeakTableRow> peak_table;
     // ADR-0129: the instrument file the resolution came from, empty without one, and exactly the items it supplied.

@@ -10413,6 +10413,7 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
             omitted.back().id = row->id.value();
         }
         built.excluded_reflections = omitted;
+        built.admission_cell = e.admission_cell;
     }
     // A linked reflection file crosses as a powder's linked file does, so a save writes the link, not the rows.
     built.data_file = e.data_file;
@@ -11099,6 +11100,24 @@ const Structure* linked_structure_of(const LinkedStructure& link) {
         }
     }
     return nullptr;
+}
+
+// Each single crystal's cell as its fit starts, the one the fit admits its reflections with (crysta's
+// admission_cell), so the fit's records count the reflections it fitted.
+void hold_admission_cells(Project& project) {
+    for (const auto& experiment : project.experiments) {
+        if (!experiment->reflections) continue;
+        const Structure* structure =
+            experiment->linked_structures.empty() ? nullptr : linked_structure_of(experiment->linked_structure());
+        if (structure == nullptr) {
+            experiment->admission_cell.reset();
+            continue;
+        }
+        const Cell& cell = structure->cell;
+        experiment->admission_cell = std::array<double, 6>{cell.length_a.value, cell.length_b.value,
+                                                           cell.length_c.value, cell.angle_alpha.value,
+                                                           cell.angle_beta.value, cell.angle_gamma.value};
+    }
 }
 
 }  // namespace
@@ -14773,6 +14792,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         // single-structure residual, as before.
         const bool phases = structures.size() > 1 || experiment().linked_structures.size() != 1 ||
                             !experiment().linked_structure().enabled.get();
+        hold_admission_cells(*this);
         crysta::Project project = [&]() -> crysta::Project {
             if (phases) {
                 return crysta::Project(to_crysta_structures(*this),
@@ -15948,6 +15968,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         // the shared structure and EVERY loaded bank, so crysta's own free_from_model dispatches to
         // its joint builder and derives the column layout ([shared structural | per-bank instrument]).
         // edi never composes a free vector; it only marshals each Parameter's free flag.
+        hold_admission_cells(*this);
         BuiltExperiments built;
         built.reserve(experiments.size());
         for (const auto& experiment_item : experiments) {
