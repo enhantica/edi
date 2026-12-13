@@ -244,6 +244,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       dimensionality_options_(new OptionListModel(this)),
       polarisation_options_(new OptionListModel(this)),
       peak_type_options_(new OptionListModel(this)),
+      width_model_options_(new OptionListModel(this)),
       broadening_phase_options_(new OptionListModel(this)),
       size_model_options_(new OptionListModel(this)),
       strain_model_options_(new OptionListModel(this)),
@@ -339,6 +340,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
         }
     }
     peak_type_options_->setItemOptions("peak_profile.function", edi::supported_peak_profiles(mode), edi::default_peak_profile(mode));
+    width_model_options_->setItemOptions("peak_profile.width_model", option_tokens("peak_profile.width_model"));
     absorption_type_options_->setItemOptions("absorption.type", edi::supported_absorption_families(mode));
     extinction_type_options_->setOptions(edi::extinction_type_tokens(), "none", edi::extinction_type_choice_labels());
     mosaic_distribution_options_->setOptions(edi::mosaic_distribution_tokens(), "gaussian",
@@ -1081,6 +1083,13 @@ void ExperimentViewModel::setPeakType(const QString& token) {
     if (self) setLastError(refusal);
 }
 
+void ExperimentViewModel::setWidthModel(const QString& token) {
+    if (token == width_model_) return;
+    const QPointer<ExperimentViewModel> self(this);
+    const QString refusal = editor_.apply(edi::Edit::width_model(experiment_, token.toStdString()), true);
+    if (self) setLastError(refusal);
+}
+
 void ExperimentViewModel::setAbsorptionType(const QString& token) {
     if (token.toStdString() == (experiment_.absorption.type?std::string_view(*experiment_.absorption.type):std::string_view("none"))) {
         return;
@@ -1322,6 +1331,7 @@ void ExperimentViewModel::sync() {
     update(absorption_type_, QString::fromStdString(experiment_.absorption.type.value_or("none")),
            &ExperimentViewModel::absorptionTypeChanged);
     update(instrument_file_, QString::fromStdString(experiment_.instrument_file_name), &ExperimentViewModel::instrumentFileChanged);
+    update(width_model_, QString::fromStdString(edi::width_model(experiment_)), &ExperimentViewModel::widthModelChanged);
     update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::resolutionTableChanged);
     update(can_load_instrument_, edi::can_load_instrument_file(experiment_), &ExperimentViewModel::canLoadInstrumentChanged);
     // One predicate for the cell and the load it offers: an experiment holding an instrument resolution takes a file.

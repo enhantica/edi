@@ -1451,6 +1451,8 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     experiment.instrument_file_bank = chosen->name;
     experiment.instrument_file_note = chosen->note;
     experiment.instrument_file_items.assign(std::move(items));
+    // A file's widths are the instrument's alone, so the sample's are kept apart (edi ADR-0143).
+    experiment.peak.width_model = "separate";
 }
 
 bool can_load_instrument_file(const ExperimentBase& experiment) {
@@ -1494,7 +1496,161 @@ std::vector<std::string> relation_and_sharing_problems(Project& project) {
     return problems;
 }
 
+// The project an experiment belongs to, or null for one on its own.
+Project* host_of(const ExperimentBase& experiment) {
+    const auto* membership = experiment.peak.row.record();
+    return membership && membership->owner ? membership->owner->host() : nullptr;
+}
+
+// The isotropic terms each linked phase gives the experiment (0 for a phase without a row), checked to be one set:
+// combined widths hold the size and strain of the whole experiment, never of one phase.
+std::array<const Parameter*, 4> foldable_terms(const ExperimentBase& experiment) {
+    for (const auto& row : experiment.sample_broadening) {
+        if (!row_written(*row)) continue;
+        for (const auto& [kind, model] : {std::pair{"size", row->size_model.value()}, {"strain", row->strain_model.value()}}) {
+            if (model != "none" && model != "isotropic") {
+                throw std::invalid_argument("phase '" + row->structure_id.value() + "' has the " + model + " " + kind +
+                                            " model; combined widths hold only an isotropic size and strain");
+            }
+        }
+    }
+    static const Parameter zero{0.0};
+    std::array<const Parameter*, 4> terms{&zero, &zero, &zero, &zero};
+    std::string first;
+    bool seen = false;
+    for (const auto& link : experiment.linked_structures) {
+        std::array<const Parameter*, 4> own{&zero, &zero, &zero, &zero};
+        for (const auto& row : experiment.sample_broadening) {
+            if (datablock_key(row->structure_id.value(), "structure") !=
+                datablock_key(link->structure_id.value(), "structure")) {
+                continue;
+            }
+            for (std::size_t i = 0; i < kIsotropicTerms.size(); ++i) own[i] = &((*row).*kIsotropicTerms[i]);
+        }
+        if (!seen) {
+            terms = own;
+            first = link->structure_id.value();
+            seen = true;
+            continue;
+        }
+        for (std::size_t i = 0; i < own.size(); ++i) {
+            if (own[i]->value.get() != terms[i]->value.get() || own[i]->free.get() != terms[i]->free.get()) {
+                throw std::invalid_argument("phases '" + first + "' and '" + link->structure_id.value() +
+                                            "' have different size or strain; combined widths are one set for the "
+                                            "experiment");
+            }
+        }
+    }
+    return terms;
+}
+
+// Adds `term` to the width `target` (`factor` times its value); the width is refined if the term was.
+void fold_into(Parameter& target, const Parameter& term, double factor = 1.0) {
+    if (!in_use(term)) return;
+    target.value = target.value.get() + factor * term.value.get();
+    target.uncertainty = std::optional<double>(0.0);
+    target.placeholder = false;
+    target.epoch = detail::Epoch();
+    if (term.free.get()) target.free = true;
+}
+
+// Separate to combined on `experiment` (see set_width_model): every check first, then the change.
+void fold_sample_widths(ExperimentBase& experiment) {
+    const std::array<const Parameter*, 4> t = foldable_terms(experiment);
+    const Parameter &size_g = *t[0], &strain_g = *t[1], &size_l = *t[2], &strain_l = *t[3];
+    const bool gauss = in_use(size_g) || in_use(strain_g);
+    const bool lorentz = in_use(size_l) || in_use(strain_l);
+    PeakBase& peak = experiment.peak;
+    if ((gauss || lorentz) && peak.resolution_kind == "table") {
+        throw std::invalid_argument("a resolution table has no width terms to add the size and strain to");
+    }
+    const std::string profile = effective_peak_type(experiment);
+    if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
+        if (lorentz && profile == "tof_jorgensen") {
+            throw std::invalid_argument("the Jorgensen profile has no Lorentzian widths to add the Lorentzian size and "
+                                        "strain to");
+        }
+    } else {
+        const CwlProfileSlots slots = cwl_profile_slots(profile);
+        if ((gauss || lorentz) && slots.mixing_eta) {
+            throw std::invalid_argument("a pseudo-Voigt with its own mixing combines its widths with the size and "
+                                        "strain in a way one set of widths cannot give");
+        }
+        if (lorentz && (!slots.lorentz_xy || !peak.broad_lorentz_x || !peak.broad_lorentz_y)) {
+            throw std::invalid_argument("this profile has no Lorentzian widths X and Y to add the Lorentzian size and "
+                                        "strain to");
+        }
+        if ((gauss && peak.gauss_law != "tan_theta") || (lorentz && peak.lorentz_law != "tan_theta")) {
+            throw std::invalid_argument("the 2θ width law has no terms in tan θ and 1/cos θ to add the size and "
+                                        "strain to");
+        }
+        if (gauss && (!peak.broad_gauss_u || !peak.broad_gauss_w)) {
+            throw std::invalid_argument("this profile has no Gaussian widths U and W to add the size and strain to");
+        }
+    }
+    const std::array<Parameter, 4> terms{size_g, strain_g, size_l, strain_l};
+    if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
+        // sigma^2 gains size_g d^4 + strain_g d^2, the Lorentzian FWHM size_l d^2 + strain_l d.
+        fold_into(peak.broad_gauss_sigma_2, terms[0]);
+        fold_into(peak.broad_gauss_sigma_1, terms[1]);
+        fold_into(peak.broad_lorentz_gamma_2, terms[2]);
+        fold_into(peak.broad_lorentz_gamma_1, terms[3]);
+    } else {
+        // H_G^2 gains size_g / cos^2 + strain_g tan^2 = (size_g + strain_g) tan^2 + size_g, and H_L gains
+        // size_l / cos + strain_l tan.
+        if (gauss) {
+            fold_into(*peak.broad_gauss_u, terms[0]);
+            fold_into(*peak.broad_gauss_u, terms[1]);
+            fold_into(*peak.broad_gauss_w, terms[0]);
+        }
+        if (lorentz) {
+            fold_into(*peak.broad_lorentz_y, terms[2]);
+            fold_into(*peak.broad_lorentz_x, terms[3]);
+        }
+    }
+    experiment.sample_broadening.assign({});
+    experiment.microstructure_shape.assign({});
+    experiment.size_coefficients.assign({});
+    experiment.strain_coefficients.assign({});
+}
+
 }  // namespace
+
+std::string width_model(const ExperimentBase& experiment) {
+    if (std::ranges::any_of(experiment.sample_broadening, [](const auto& row) { return row_written(*row); })) {
+        return "separate";
+    }
+    if (!experiment.peak.width_model.empty()) return experiment.peak.width_model;
+    return experiment.instrument_file_name.empty() ? "combined" : "separate";
+}
+
+void set_width_model(ExperimentBase& experiment, const std::string& model) {
+    if (model != "combined" && model != "separate") {
+        throw std::invalid_argument("width model '" + model + "' is not combined or separate");
+    }
+    if (model == "combined" && width_model(experiment) == "separate") {
+        // In a project the change is first made on a copy: a size or strain term a constraint or a Shared group
+        // uses would leave the project unable to calculate or fit.
+        if (Project* project = host_of(experiment); project != nullptr) {
+            Project candidate = *project;
+            for (const auto& row : candidate.experiments) {
+                if (row->name.value() == experiment.name.value()) fold_sample_widths(*row);
+            }
+            const std::vector<std::string> added =
+                added_problems(relation_and_sharing_problems(*project), relation_and_sharing_problems(candidate));
+            if (!added.empty()) {
+                std::string message = "the size and strain cannot be added to the widths";
+                for (const std::string& problem : added) message += "; " + problem;
+                throw std::invalid_argument(message);
+            }
+        } else {
+            BraggPdExperiment copy(experiment);
+            fold_sample_widths(copy);
+        }
+        fold_sample_widths(experiment);
+    }
+    experiment.peak.width_model = model;
+}
 
 void load_instrument_banks(const std::vector<InstrumentBankLoad>& loads, const InstrumentFile& file) {
     for (const InstrumentBankLoad& load : loads) {
@@ -1505,10 +1661,6 @@ void load_instrument_banks(const std::vector<InstrumentBankLoad>& loads, const I
     }
     // In a project the file is first loaded into a copy: a term it removes that a constraint or a Shared
     // group still uses would leave the project unable to calculate or fit, so the load is refused and nothing changes.
-    const auto host_of = [](const ExperimentBase& experiment) -> Project* {
-        const auto* membership = experiment.peak.row.record();
-        return membership && membership->owner ? membership->owner->host() : nullptr;
-    };
     Project* project = loads.empty() ? nullptr : host_of(*loads.front().experiment);
     if (project == nullptr) {
         for (const InstrumentBankLoad& load : loads) {

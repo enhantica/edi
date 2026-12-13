@@ -22,6 +22,7 @@
 - Open and fit FullProf projects with symmetry-mode amplitudes, including the four-bank Ho2BaCuO5 example from WISH. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Open and start fitting linked scans while files download, with progress in the fit bar. `desktop` <!-- interfaces: desktop -->
 - Model size and strain per powder phase using isotropic broadening, Stephens strain, crystallite shapes or Laue-class size. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Choose combined peak widths for instrument and sample, or separate instrument resolution and microstructure, per experiment. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - See peak widths from size and strain for each reflection in the reflection table. `desktop` `web` <!-- interfaces: desktop,web -->
 - Learn to fit crystallite size and strain with the LaMnO₃ lesson. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 - Load FullProf, GSAS-II, GSAS, MAUD or CIF instrument resolution files with values fixed until freed. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->

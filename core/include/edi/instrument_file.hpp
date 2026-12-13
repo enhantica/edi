@@ -83,6 +83,15 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
 // A powder Bragg experiment takes an instrument file at any time; it replaces the instrument the experiment holds,
 // from a file or a fit, and keeps its measured data.
 bool can_load_instrument_file(const ExperimentBase& experiment);
+
+// The peak width model in effect (edi ADR-0143): "separate" when a phase has a microstructure row, else the
+// experiment's own, or, with none, "separate" for an experiment with an instrument file and "combined" otherwise.
+std::string width_model(const ExperimentBase& experiment);
+// Sets the width model. Going from separate to combined adds each phase's isotropic size and strain to the instrument
+// widths, which gives the same widths at every reflection, and removes the microstructure rows. A model that cannot
+// be added exactly (an anisotropic one, phases that differ, a resolution table, a profile without the needed widths,
+// a term a relation uses) is refused with the reason (std::invalid_argument), and nothing changes.
+void set_width_model(ExperimentBase& experiment, const std::string& model);
 void load_initial_instrument(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank = {});
 // One experiment and the file's bank to load into it.
 struct InstrumentBankLoad {

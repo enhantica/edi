@@ -3411,6 +3411,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     read_background_estimate(block, experiment, where);
     validate_experiment_selectors(block, resolved.peak_type, resolved.mode, where);
     experiment.peak.cutoff_fwhm = to_double(block.require("_peak_profile.cutoff_widths", where), where);
+    read_token(block, "peak_profile.width_model", "_peak_profile.width_model", experiment.peak.width_model, where);
 
     // The size and strain terms an older TOF file declares for the whole experiment, moved to
     // each linked phase below.
@@ -3953,10 +3954,11 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         };
         read_coefficients(experiment.size_coefficients, detail::size_coefficient_loop());
         read_coefficients(experiment.strain_coefficients, detail::strain_coefficient_loop());
-        // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample, so
-        // they become the phases' isotropic Lorentzian terms. A schema-5 file's X and Y are instrument terms and
-        // stay, whether or not a phase has a model. An instrument file's are the instrument's, whatever its schema.
-        if (detail::DeferInstrumentCheck::current() == nullptr &&
+        // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample. They
+        // stay its combined widths (edi ADR-0143), and move to the phases' isotropic Lorentzian terms only when the
+        // file says its widths are separate. A schema-5 file's X and Y are instrument terms and stay, whether or not a
+        // phase has a model. An instrument file's are the instrument's, whatever its schema.
+        if (detail::DeferInstrumentCheck::current() == nullptr && experiment.peak.width_model == "separate" &&
             detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) &&
             block.loop_with(sb + "structure_id") == nullptr) {
             move_tch_lorentz(experiment, nullptr, [](const std::string&) {}, true);
@@ -3965,6 +3967,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             settle_isotropic_models(experiment);
         } catch (const std::invalid_argument& error) {
             fail_domain(where, "sample-broadening-isotropic", error.what());
+        }
+        if (experiment.peak.width_model == "combined" &&
+            std::ranges::any_of(experiment.sample_broadening, [](const auto& row) { return row_written(*row); })) {
+            fail_domain(where, "width-model-combined",
+                        "_peak_profile.width_model is combined, but a phase has a _microstructure row; combined widths "
+                        "have no microstructure");
         }
     }
 
