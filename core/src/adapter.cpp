@@ -9388,6 +9388,10 @@ std::array<std::pair<std::string, std::string>, 2> legacy_tch_terms() {
     return out;
 }
 
+bool moves_legacy_tch_widths(std::string_view stated_width_model) {
+    return crysta::microstructure::moves_legacy_tch_widths(stated_width_model);
+}
+
 std::optional<std::string> legacy_isotropic_conflict(const std::function<bool(const std::string&)>& in_loop) {
     return crysta::legacy_isotropic_conflict(in_loop);
 }

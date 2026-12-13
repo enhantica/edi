@@ -2045,7 +2045,7 @@ std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& bl
         {terms[1].first, &experiment.peak.broad_lorentz_y, terms[1].second},
     }};
     if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH ||
-        !crysta::microstructure::moves_legacy_tch_widths(experiment.peak.width_model) ||
+        !detail::moves_legacy_tch_widths(experiment.peak.width_model) ||
         experiment.sample_broadening.empty() ||
         !detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) ||
         block.loop_with(detail::microstructure_structure_id_tag()) != nullptr) {
@@ -3963,7 +3963,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         // file says its widths are separate (crysta's rule, which its reader shares). A schema-5 file's X and Y are instrument terms and stay, whether or not a
         // phase has a model. An instrument file's are the instrument's, whatever its schema.
         if (detail::DeferInstrumentCheck::current() == nullptr &&
-            crysta::microstructure::moves_legacy_tch_widths(experiment.peak.width_model) &&
+            detail::moves_legacy_tch_widths(experiment.peak.width_model) &&
             detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) &&
             block.loop_with(sb + "structure_id") == nullptr) {
             move_tch_lorentz(experiment, nullptr, [](const std::string&) {}, true);
