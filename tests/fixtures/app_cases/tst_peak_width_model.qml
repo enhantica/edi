@@ -37,7 +37,7 @@ Item {
             const profile = findChild(group, "peak_profile.function");
             verify(widths.visible);
             compare(widths.parent, profile.parent);
-            verify(widths.x < profile.x);
+            tryVerify(() => widths.x + widths.width <= profile.x, 2000, "the selector comes before the function");
             fuzzyCompare(widths.width, group.fieldWidth, 0.5);
             compare(widths.label, "Peak widths");
             compare(widths.options.rowCount(), 2);
