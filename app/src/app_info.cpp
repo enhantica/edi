@@ -8521,8 +8521,8 @@ bool ApplicationInfo::sidebarEdgeCached(QObject* group, bool last) const {
             const bool own = QQuickItemPrivate::get(candidate)->explicitVisible;
             column.watches.append(QObject::connect(candidate, &QQuickItem::visibleChanged, this,
                                                    [this, parent, candidate, own] {
-                                                       if (QQuickItemPrivate::get(candidate)->explicitVisible != own)
-                                                           sidebarColumnChanged(parent);
+                                                       const bool shown = QQuickItemPrivate::get(candidate)->explicitVisible;
+                                                       if (shown != own) sidebarColumnChanged(parent);
                                                    }));
             if (!own) continue;
             const int listed = meta->indexOfProperty("listed");
