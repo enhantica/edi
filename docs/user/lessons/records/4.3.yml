@@ -170,8 +170,8 @@ steps:
     '
   callouts:
   - title: Read the extinction model
-    text: The extinction **Type** is **Anisotropic Larson (empirical)**. Its coefficients **x11** to **x23** let extinction
-      differ with direction in the crystal; this example fits **x11**, **x22** and **x33**.
+    text: The extinction **Type** is **Anisotropic Larson (empirical)**. Its coefficients **x₁₁** to **x₂₃** let extinction
+      differ with direction in the crystal; this example fits **x₁₁**, **x₂₂** and **x₃₃**.
     page: experiment
     target: extinction.type
     tab: basic
@@ -272,8 +272,8 @@ steps:
     target: parameters.category
     check: pick:parameters.category=Extinction
     tab: basic
-  - title: Read the fitted x11
-    text: 'The fitted **x11** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. **x22** and **x33**
+  - title: Read the fitted x₁₁
+    text: 'The fitted **x₁₁** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. **x₂₂** and **x₃₃**
       are about 0.014 and 0.008. The values are in the open project; **Save project as** on the Project page keeps them on
       disk. Next: lesson 5.1, Fit a known structure, starts the magnetic lessons.'
     page: analysis
