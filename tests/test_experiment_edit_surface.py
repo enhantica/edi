@@ -490,6 +490,7 @@ def test_instrument_cli_lists_only_the_kept_operations():
         'download-tutorial',
         'download-all-tutorials',
         'magnetic',
+        'bonds',
         'report',
     }
     instrument = subcommands.choices['instrument']
