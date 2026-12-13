@@ -5658,7 +5658,15 @@ void DemoDriver::next_action() {
             if (ui_trace_on()) {
                 QList<QPointer<QQuickItem>> items;
                 for (QQuickItem* item : series_view_observer_.pendingShownViews()) {
-                    if (drawn_on_tab(item)) items.append(item);
+                    // A collapsed group hides what it holds: the group is what the tab draws.
+                    QQuickItem* drawn = item;
+                    for (QQuickItem* group = item->parentItem(); group; group = group->parentItem()) {
+                        if (group->property("collapsed").toBool()) {
+                            drawn = group;
+                            break;
+                        }
+                    }
+                    if (drawn_on_tab(drawn)) items.append(item);
                 }
                 auto reveal = std::make_shared<std::function<void(qsizetype)>>();
                 *reveal = [this, items, weak = std::weak_ptr(reveal)](qsizetype i) {
