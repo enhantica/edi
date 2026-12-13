@@ -81,7 +81,7 @@
         },
         {
           "title": "Read the two-arm result",
-          "text": "**Overall status** shows **Success** and the fit stops after 1 iteration with Rwp about 5.49%. FullProf gives 5.52%. Close the results with **OK**.",
+          "text": "**Overall status** shows **Success** and Rwp is about 5.49%. FullProf gives 5.52%. Close the results with **OK**.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed",
