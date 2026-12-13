@@ -29,7 +29,9 @@
 #include "edi/assistant_limits.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/io.hpp"
+#include "edi/linked_data.hpp"
 #include "edi/online_link.hpp"
+#include "edi/scan_demand.hpp"
 #include "edi/report.hpp"
 #include "pattern_chart_controller.hpp"
 #include "analysis_view_model.hpp"
@@ -2919,18 +2921,22 @@ private slots:
         }
 
         if (cached) {
-            edi::online::DataLink link;
-            link.collection_id = "pd-neut-tof_y2cugamn4o12-wish_scan-32p-scan-files";
-            link.digest = sha256(encodedList).toStdString();
-            link.bytes = total;
-            link.file_count = names.size();
-            edi::online::prepare_files(link, listing->members, [&files](const edi::online::ListedFile& member) {
+            // Every file in the cache before the project opens, through the one linked-data path.
+            edi::Project linked = edi::load_project(source.path().toStdString());
+            edi::online::CollectionReader reader;
+            reader.members = [listing](const std::string&) { return listing->members; };
+            reader.member = [&files](const std::string&, const edi::online::ListedFile& member) {
                 edi::online::MemberReply reply;
                 const QByteArray& content = files.at(QString::fromStdString(member.name));
                 reply.ok = true;
                 reply.bytes = content.toStdString();
                 return reply;
-            });
+            };
+            const bool on_demand = edi::linked_scans_on_demand();
+            edi::set_linked_scans_on_demand(false);
+            const auto restore = qScopeGuard([on_demand] { edi::set_linked_scans_on_demand(on_demand); });
+            const edi::online::PreparedData prepared = edi::online::prepare_linked_data(linked, reader, {});
+            QVERIFY(!prepared.scan_folder.empty() && !prepared.scan_demand);
         }
         edi_app::Session session(nullptr);
         connect(&session, &edi_app::Session::projectChanged, &session, [&] {
