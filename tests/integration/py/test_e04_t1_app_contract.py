@@ -22,7 +22,7 @@ import yaml
 from tests.fixtures import experiment_blocks
 from tests.fixtures.e04_t1.project_actor import ORACLE, REGISTRY, is_verification
 from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
-from tests.fixtures.metadata_transition import d20_background, schema_six_inputs
+from tests.fixtures.metadata_transition import d20_background, example_starts, schema_six_inputs
 from tests.fixtures.metadata_transition.source_bytes import (
     previous_example_description,
     read_previous,
@@ -1146,9 +1146,11 @@ def test_adr_records_the_decision_and_comparison_plan():
 
 
 def oracle_input_bytes(path):
-    # The two magnetic additions were first captured at their contemporary input
-    # epoch. Earlier witnesses keep the exact archived metadata/stop-rule bridge.
+    # The magnetic additions and the WISH retake bind their current input epochs.
+    # Earlier witnesses keep the exact archived metadata and stop-rule bridge.
     name = path.relative_to(ROOT)
+    if name.as_posix() in example_starts.rows():
+        return experiment_blocks.read_source(path)
     relative = name.parts
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
         'pd-neut-tof_ferrite-austenite-beer',
@@ -1175,8 +1177,7 @@ def test_frozen_oracle_inputs_are_the_committed_fixture_bytes():
     # the original numerical/display expectations retained by adapt_oracles.py.
     # Before: fixed zero-radius/mosaicity Becker-Coppens (deb6c159). After:
     # explicit none (f46766cc); adapt_single_crystal_inputs.py retains all reflection bytes.
-    text = (ROOT / 'tests/fixtures/e04_t1/oracle.js').read_text()
-    oracle = json.loads(text.split('var frozen = ', 1)[1].removesuffix(';\n'))
+    oracle = ORACLE
     assert oracle['corpus'], 'I7: the independent frozen category corpus cannot be empty'
     for case in oracle['corpus']:
         file = ROOT / case['project'] / 'experiments' / (case['experiment'] + '.edi')
