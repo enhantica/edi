@@ -193,7 +193,7 @@ steps:
     target: instrument.setup_polarization_coefficient
     tab: basic
   - title: Read the monochromator angle
-    text: '**Monochromator 2θ**, 26.5651°, is the 2θ_m of that factor: the angle of the monochromator crystal, which also
+    text: '**Monochr. 2θ**, 26.5651°, is the 2θ_m of that factor: the angle of the monochromator crystal, which also
       polarizes the beam. Both values match the FullProf reference fit of this pattern, which gives cos²(2θ_m) = 0.8. A graphite
       monochromator for Cu Kα sits near 26.6°.'
     page: experiment
