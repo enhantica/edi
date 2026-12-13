@@ -77,6 +77,20 @@ struct SharedShiftGroup {
 };
 void add_shared_shift_relations(Project& project, const std::vector<SharedShiftGroup>& groups,
                                 const std::function<void(const std::string& path)>& refuse);
+// The volume of a structure's cell in Å³, from its lengths and angles.
+double cell_volume(const Structure& structure);
+// Phase scales the source program converts with the cell volume, as scale × w / Vᵖ: MAUD's incident intensity over V²,
+// GSAS's histogram scale over V. With `shared`, one refined source factor moves every member, so each member but the
+// first follows it as `first × c × (V_first / V)ᵖ`; otherwise each fixed member whose cell moves, and that follows no
+// other relation, follows its own cell as `c / Vᵖ`. c keeps each starting value, the members leave the fit, and the aliases are named `<id>_<n>`.
+// `refuse` gets the path of a member that has no name and must not return.
+struct VolumeScaleMember {
+    Parameter* scale = nullptr;
+    std::string structure;  // the structure whose cell divides it
+    std::string path;       // for a refusal
+};
+void add_volume_scale_relations(Project& project, const std::string& id, const std::vector<VolumeScaleMember>& members,
+                                int power, bool shared, const std::function<void(const std::string& path)>& refuse);
 // A compact or spaced Hermann-Mauguin symbol, with `:1`, `:2`, `:H` or `:R` naming the setting where the group has
 // two; a bare symbol is the first setting of the International Tables, as MAUD's and TOPAS's tables list it.
 // Nothing when the symbol or its setting is unknown.

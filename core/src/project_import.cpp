@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <numeric>
+#include <numbers>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
@@ -15,6 +16,7 @@
 #include <locale>
 #include <map>
 #include <mutex>
+#include <set>
 #include <sstream>
 
 #include "edi/categories.hpp"
@@ -335,6 +337,93 @@ void add_shared_shift_relations(Project& project, const std::vector<SharedShiftG
             member.parameter->uncertainty = 0.;
             project.constraints.push_back(constraint);
         }
+    }
+}
+
+double cell_volume(const Structure& structure) {
+    const auto& cell = structure.cell;
+    const auto cosine = [](const Parameter& angle) { return std::cos(angle.value.get() * std::numbers::pi / 180); };
+    const double a = cosine(cell.angle_alpha), b = cosine(cell.angle_beta), c = cosine(cell.angle_gamma);
+    return cell.length_a.value.get() * cell.length_b.value.get() * cell.length_c.value.get() *
+           std::sqrt(1 - a * a - b * b - c * c + 2 * a * b * c);
+}
+
+void add_volume_scale_relations(Project& project, const std::string& id, const std::vector<VolumeScaleMember>& members,
+                                int power, bool shared, const std::function<void(const std::string& path)>& refuse) {
+    std::map<Parameter*, std::string> names;
+    for (const auto& slot : named_slots(project)) names.emplace(slot.parameter, slot.unique_name);
+    const auto structure_of = [&](const std::string& name) -> Structure& {
+        for (auto& structure : project.structures) {
+            if (structure->name.value() == name) return *structure;
+        }
+        throw std::invalid_argument("no structure " + name);
+    };
+    // A cell moves when one of its values is refined or follows another value through a relation.
+    std::map<std::string, std::string> aliased;
+    for (const auto& row : project.aliases) aliased.emplace(row->id.value(), row->parameter_unique_name.value());
+    std::set<std::string> followers;
+    for (const auto& constraint : project.constraints) {
+        const std::string& expression = constraint->expression.value();
+        const auto lhs = aliased.find(expression.substr(0, expression.find(" =")));
+        if (lhs != aliased.end()) followers.insert(lhs->second);
+    }
+    const auto moves = [&](Structure& structure) {
+        for (Parameter* parameter : structure.cell.parameters()) {
+            const auto name = names.find(parameter);
+            if (parameter->free.get() || (name != names.end() && followers.contains(name->second))) return true;
+        }
+        return false;
+    };
+    int count = 0;
+    const auto alias = [&](Parameter* parameter, const std::string& path) {
+        const auto name = names.find(parameter);
+        if (name == names.end()) refuse(path);
+        auto row = std::make_shared<ParameterAlias>();
+        row->id = id + "_" + std::to_string(count++);
+        row->parameter_unique_name = name->second;
+        project.aliases.push_back(row);
+        return row->id.value();
+    };
+    // The volume as crysta's relations write it, the angles turned to radians.
+    const auto volume = [&](Structure& structure, const std::string& path) {
+        auto cell = structure.cell.parameters();
+        std::string v[6];
+        for (std::size_t i = 0; i < 6; ++i) v[i] = alias(cell[i], path);
+        const std::string r = " * " + relation_number(std::numbers::pi / 180) + ")";
+        const std::string ca = "cos(" + v[3] + r, cb = "cos(" + v[4] + r, cg = "cos(" + v[5] + r;
+        return "(" + v[0] + " * " + v[1] + " * " + v[2] + " * sqrt(1 - " + ca + "**2 - " + cb + "**2 - " + cg +
+               "**2 + 2 * " + ca + " * " + cb + " * " + cg + "))";
+    };
+    const auto relate = [&](Parameter* target, const std::string& path, const std::string& expression) {
+        const std::string name = alias(target, path);
+        auto constraint = std::make_shared<ParameterConstraint>();
+        constraint->id = name;
+        constraint->expression = name + " = " + expression;
+        target->free = false;
+        target->uncertainty = 0.;
+        project.constraints.push_back(constraint);
+    };
+    const std::string p = std::to_string(power);
+    if (shared) {
+        if (members.size() < 2) return;
+        Structure& first = structure_of(members.front().structure);
+        const double v0 = cell_volume(first), s0 = members.front().scale->value.get();
+        const std::string leader = alias(members.front().scale, members.front().path);
+        const std::string V0 = volume(first, members.front().path);
+        for (std::size_t k = 1; k < members.size(); ++k) {
+            Structure& own = structure_of(members[k].structure);
+            const double c = members[k].scale->value.get() / s0 * std::pow(cell_volume(own) / v0, power);
+            relate(members[k].scale, members[k].path,
+                   relation_number(c) + " * " + leader + " * (" + V0 + " / " + volume(own, members[k].path) + ")**" + p);
+        }
+        return;
+    }
+    for (const auto& member : members) {
+        Structure& own = structure_of(member.structure);
+        const auto name = names.find(member.scale);
+        if (member.scale->free.get() || !moves(own) || (name != names.end() && followers.contains(name->second))) continue;
+        const double c = member.scale->value.get() * std::pow(cell_volume(own), power);
+        relate(member.scale, member.path, relation_number(c) + " / " + volume(own, member.path) + "**" + p);
     }
 }
 

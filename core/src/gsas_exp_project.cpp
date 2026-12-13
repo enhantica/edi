@@ -611,22 +611,20 @@ std::vector<detail::SharedShiftGroup> atom_constraints(const Exp& exp, Project& 
     return groups;
 }
 
-// A refined histogram scale moves every phase of the histogram at once, each by its fraction over its cell: the
-// phases' scales share one shift, as an LNCN constraint's terms do.
-std::vector<detail::SharedShiftGroup> histogram_scales(const Exp& exp, Project& project, const std::vector<Histogram>& list) {
-    std::vector<detail::SharedShiftGroup> groups;
+// GSAS's intensity is the histogram scale times each phase's fraction over its cell volume (item 7), so a refined
+// histogram scale moves every phase of the histogram at once and a refined cell moves its own phase's scale.
+void histogram_scales(const Exp& exp, Project& project, const std::vector<Histogram>& list) {
     for (std::size_t k = 0; k < list.size(); ++k) {
         const Record& hscale = exp.at(histogram_key(list[k].number) + "HSCALE", "the histogram scale");
         auto& experiment = *project.experiments[k];
-        if (!Exp::flag(hscale.first, 19, 'Y') || experiment.linked_structures.size() < 2) continue;
-        const double scale = exp.number(hscale, 0, 15);
-        detail::SharedShiftGroup group{"gsas_scale" + std::to_string(list[k].number), {}};
+        std::vector<detail::VolumeScaleMember> members;
         for (const auto& link : experiment.linked_structures) {
-            group.members.push_back({&link->scale, link->scale.value.get() / scale, experiment.name.value() + "." + link->structure_id.value()});
+            members.push_back({&link->scale, link->structure_id.value(), experiment.name.value() + "." + link->structure_id.value()});
         }
-        groups.push_back(std::move(group));
+        const bool shared = Exp::flag(hscale.first, 19, 'Y') && members.size() > 1;
+        detail::add_volume_scale_relations(project, "gsas_scale" + std::to_string(list[k].number), members, 1, shared,
+                                           [&](const std::string& member) { exp.file.fail("the phase scale " + member + " has no name", 0); });
     }
-    return groups;
 }
 
 Project convert(const std::string& path) {
@@ -670,11 +668,11 @@ Project convert(const std::string& path) {
         add_loaded_experiment(project, std::move(experiment));
     }
     auto groups = atom_constraints(exp, project, structures);
-    for (auto& group : histogram_scales(exp, project, list)) groups.push_back(std::move(group));
-    if (!groups.empty()) {
-        detail::add_shared_shift_relations(project, groups, [&](const std::string& member) {
-            exp.file.fail("the constrained parameter " + member + " has no name", 0);
-        });
+    detail::add_shared_shift_relations(project, groups, [&](const std::string& member) {
+        exp.file.fail("the constrained parameter " + member + " has no name", 0);
+    });
+    histogram_scales(exp, project, list);
+    if (!project.constraints.empty()) {
         if (!apply_relations(project)) exp.file.fail("the GSAS constraints cannot be held as EasyDiffraction relations: " + relation_problem(project), 0);
         refresh_relations(project);
     }

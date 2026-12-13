@@ -15,6 +15,7 @@
 #include "crysta/magnetic.hpp"
 #include "crysta/symmetry.hpp"
 #include "edi/io.hpp"
+#include "edi/project_import.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include "gpx_project.hpp"
@@ -996,15 +997,7 @@ std::string gsas_ion_symbol(const std::string& type) {
 }
 
 double gsas_phase_scale(double histogram, double phase, const Structure& structure, bool tof) {
-    const auto& cell = structure.cell;
-    const auto cosine = [](const Parameter& angle) {
-        return std::cos(angle.value.get() * std::numbers::pi / 180);
-    };
-    const double a = cosine(cell.angle_alpha), b = cosine(cell.angle_beta),
-                 c = cosine(cell.angle_gamma);
-    const double volume = cell.length_a.value.get() * cell.length_b.value.get() * cell.length_c.value.get() *
-                          std::sqrt(1 - a * a - b * b - c * c + 2 * a * b * c);
-    return histogram * phase / (volume * (tof ? 1 : 100));
+    return histogram * phase / (cell_volume(structure) * (tof ? 1 : 100));
 }
 }  // namespace detail
 

@@ -181,14 +181,6 @@ Structure structure_model(const Maud& maud, std::size_t phase, std::vector<Track
     return structure;
 }
 
-double cell_volume(const Structure& structure) {
-    const auto& cell = structure.cell;
-    const auto cosine = [](const Parameter& angle) { return std::cos(angle.value.get() * std::numbers::pi / 180); };
-    const double a = cosine(cell.angle_alpha), b = cosine(cell.angle_beta), c = cosine(cell.angle_gamma);
-    return cell.length_a.value.get() * cell.length_b.value.get() * cell.length_c.value.get() *
-           std::sqrt(1 - a * a - b * b - c * c + 2 * a * b * c);
-}
-
 // The Delft model (MAUD SizeStrainDelf): a Lorentzian integral breadth d²/D for the size D in Å and a Gaussian one
 // 2 √(π/2) ε d for the r.m.s. microstrain ε. Their full widths are edi's isotropic size πD/2 and microstrain
 // √(8 ln 2) ε (crysta's isotropic terms are full widths).
@@ -404,6 +396,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
 
     std::set<std::string> experiments;
     std::vector<detail::SharedShiftGroup> groups;
+    std::vector<bool> incident_free;  // by experiment
     for (std::size_t dataset = 0; dataset < analysis.objects.size(); ++dataset) {
         if (!maud.item(dataset, "_pd_meas_dataset_id")) continue;
         const std::string id = maud.at(dataset, "_pd_meas_dataset_id").value.text;
@@ -453,13 +446,12 @@ Project convert(const std::string& path, const WarningSink& warn) {
         if (experiments.contains(name) || names.contains(name)) name = detail::imported_name(name + "_data", "data_");
         experiments.insert(name);
         experiment.name = name;
-        detail::SharedShiftGroup incident_group{"maud_intensity_" + std::to_string(experiments.size()), {}};
         for (const auto& phase : phases) {
             LinkedStructure link;
             link.structure_id = phase.structure.name.value();
             const MaudItem& scale = maud.at(phase.node, "_riet_par_phase_scale_factor");
             const MaudItem* quantity = quantities[phase.index];
-            const double volume = cell_volume(phase.structure);
+            const double volume = detail::cell_volume(phase.structure);
             const double fraction = quantity ? maud.number(*quantity) : 1.;
             link.scale.value = intensity * maud.number(scale) * fraction / (volume * volume);
             link.scale.free = Maud::free(scale) || (quantity && Maud::free(*quantity)) || Maud::free(incident);
@@ -473,13 +465,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
                                !quantity_free && !Maud::free(incident), Maud::free(scale) || quantity_free});
             phase_broadening(maud, phase.node, phase.structure, experiment);
         }
-        if (Maud::free(incident) && phases.size() > 1) {
-            // A refined incident intensity moves every phase's scale by one shift, each in proportion to its value.
-            for (const auto& link : experiment.linked_structures) {
-                incident_group.members.push_back({nullptr, link->scale.value.get(), name + "." + link->structure_id.value()});
-            }
-            groups.push_back(std::move(incident_group));
-        }
+        incident_free.push_back(Maud::free(incident));
         add_loaded_experiment(project, std::move(experiment));
     }
     if (project.experiments.empty()) file.fail("the analysis has no data set that MAUD computes", 0);
@@ -539,13 +525,6 @@ Project convert(const std::string& path, const WarningSink& warn) {
         }
         return nullptr;
     };
-    for (auto& group : groups) {
-        for (auto& member : group.members) {
-            if (member.parameter) continue;  // only the incident intensity's members are found by name
-            const auto dot = member.path.find('.');
-            member.parameter = parameter_of({nullptr, member.path.substr(dot + 1), {}, "scale", member.path.substr(0, dot)});
-        }
-    }
 
     // `#ref<n>` names a value; `#equalTo c + r * #ref<n>` makes another follow it (MAUD Parameter).
     static const std::regex ref(R"(#ref(\d+))");
@@ -633,10 +612,20 @@ Project convert(const std::string& path, const WarningSink& warn) {
         if (group.members.size() > 1) groups.push_back(std::move(group));
     }
     for (auto& [reference, group] : tied) groups.push_back(std::move(group));
-    if (!groups.empty()) {
-        detail::add_shared_shift_relations(project, groups, [&](const std::string& member) {
-            file.fail("the tied parameter " + member + " has no name", 0);
-        });
+    const auto unnamed = [&](const std::string& member) { file.fail("the tied parameter " + member + " has no name", 0); };
+    detail::add_shared_shift_relations(project, groups, unnamed);
+    // Each phase's scale holds the incident intensity over its cell volume squared: a refined incident intensity moves
+    // every phase of its data set at once, and a refined cell moves its own phase's scale.
+    for (std::size_t k = 0; k < project.experiments.size(); ++k) {
+        auto& experiment = *project.experiments[k];
+        std::vector<detail::VolumeScaleMember> members;
+        for (const auto& link : experiment.linked_structures) {
+            members.push_back({&link->scale, link->structure_id.value(), experiment.name.value() + "." + link->structure_id.value()});
+        }
+        detail::add_volume_scale_relations(project, "maud_intensity_" + std::to_string(k + 1), members, 2,
+                                           incident_free[k] && members.size() > 1, unnamed);
+    }
+    if (!project.constraints.empty()) {
         if (!apply_relations(project)) file.fail("the MAUD relations cannot be held as EasyDiffraction relations: " + relation_problem(project), 0);
         refresh_relations(project);
     }
