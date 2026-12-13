@@ -6368,7 +6368,8 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     }
     if (target_checked_ != card && !introduction) {
         if (panel->property("targetMissing").toBool()) {
-            if (waited_ms > 8000) {
+            // As long as a step shot waits: a heavy example's page can take over 8 s to build with software rendering.
+            if (waited_ms > 30000) {
                 fail(QStringLiteral("tutorial %1 step %2 (%3): its control %4 is not on screen")
                          .arg(id).arg(now + 1 - first).arg(shown.title, shown.target));
                 return;
