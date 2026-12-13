@@ -48,6 +48,25 @@ class ListModelMirror : public QAbstractListModel {
         if (held_) stale_ = true;
         return held_;
     }
+    // The start of a structural change: passed on unless held. Its end is passed on only if its start was, so the views
+    // always see whole changes even when the mirror is held or released in between.
+    bool begin() {
+        ++changing_;
+        const bool pass = !skip();
+        if (pass) ++open_;
+        return pass;
+    }
+    bool end() {
+        if (changing_ > 0) --changing_;
+        if (open_ == 0) return false;
+        --open_;
+        return true;
+    }
+    // A change the views were not told of has ended; released meanwhile, the mirror catches up now.
+    void caughtUp() {
+        stale_ = true;
+        if (!held_ && changing_ == 0) catchUp();
+    }
     QPointer<QAbstractItemModel> source_;
     // The rows the mirror's views were told of, kept here rather than asked of the source: a source destroyed under the
     // mirror has no rows to ask about, and its views still hold delegates for them.
@@ -56,6 +75,8 @@ class ListModelMirror : public QAbstractListModel {
     QList<QMetaObject::Connection> connections_;
     bool held_ = false;
     bool stale_ = false;
+    int changing_ = 0;  // structural changes the source has started and not finished
+    int open_ = 0;      // of those, the ones passed on to the views
 };
 
 }  // namespace edi_app

@@ -348,6 +348,11 @@ struct SeriesPointCheck {
     std::vector<std::string> files;
     bool recorded = false;
     bool succeeded = false;
+    /// The point's results.csv row as the caller's index accepted it (its offset and scan_row_digest; -1: not
+    /// checked). Its bank rows are read only while that row is still there, under the same publication lock, so a
+    /// set published again since (a fit elsewhere) is refused rather than mixed with the accepted one.
+    std::int64_t offset = -1;
+    std::uint64_t digest = 0;
 };
 SeriesPointCheck series_point_check(const SeriesBankRule& rule, const ScanDatasets& datasets,
                                     const ScanResultIndex& index, std::size_t place);
@@ -407,12 +412,11 @@ SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& 
 /// list is full before any point is fitted; then those recorded that are no longer free, read point by point as
 /// evolution_experiment_point reads them from the caller's checked index (an open session's), so a column is listed
 /// exactly when its curve has a point. Empty for a scan of one experiment.
-std::vector<std::string> evolution_experiment_parameters(const Project& project, const ScanPlaces& places,
-                                                         const ScanResultIndex& index, const ScanDatasets& datasets);
+std::vector<std::string> evolution_experiment_parameters(const Project& project, const ScanResultIndex& index,
+                                                         const ScanDatasets& datasets);
 /// The same columns for each experiment of the series, in project order: those its rows write a value in (planned) or
 /// hold one in (recorded), so each has a curve there. Each list starts with the point's chi-square.
 std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project,
-                                                                           const ScanPlaces& places,
                                                                            const ScanResultIndex& index,
                                                                            const ScanDatasets& datasets);
 

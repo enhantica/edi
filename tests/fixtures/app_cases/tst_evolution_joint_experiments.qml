@@ -176,6 +176,18 @@ Item {
             verify(chi >= 0 && success >= 0 && rows.length === 3 && rows[2] === "", rows.join(" | "));
             const absent = () => experimentNames(0).indexOf(recorded) < 0 && experimentNames(1).indexOf(recorded) < 0 && experimentNames(1).indexOf(control) < 0;
 
+            // Another program fits the series again while this session stays open: the point's results row is another
+            // run's now (its chi-square differs), its bank rows unchanged. This session accepted the first run, so
+            // its picker reads no bank value of the second; reading the results again takes the second whole.
+            const refit = rows[1].split(",");
+            refit[chi] = String(Number(refit[chi]) * 1.5);
+            verify(TestFiles.writeText(resultsPath, [rows[0], refit.join(","), ""].join("\n")));
+            verify(absent(), `a point published again elsewhere gives ${recorded} no column from the new run`);
+            open(TestFiles.url(copy));
+            verify(experimentNames(1).indexOf(recorded) >= 0, `the run read again lists ${recorded}`);
+            verify(TestFiles.writeText(resultsPath, results));
+            open(TestFiles.url(copy));
+
             // Refused: the point's row as the series writes a refusal, its bank rows unchanged.
             const cells = rows[1].split(",");
             cells[chi] = "nan";

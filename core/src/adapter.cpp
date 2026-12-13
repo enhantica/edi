@@ -7212,9 +7212,9 @@ std::uint64_t scan_row_digest(const std::vector<std::string>& cells) noexcept {
     return hash;
 }
 
-std::vector<std::string> read_scan_row(const Project& project, std::int64_t offset) {
-    std::optional<crysta::PublicationReadLock> reading;
-    lock_results_for_reading(project, reading);
+namespace {
+// read_scan_row's read, the publication lock held by the caller.
+std::vector<std::string> read_scan_row_locked(const Project& project, std::int64_t offset) {
     if (!scan_state_present(scan_results_path(project), "analysis/results.csv")) {
         throw std::invalid_argument("analysis/results.csv is not there; it has no row at byte " +
                                     std::to_string(offset));
@@ -7225,6 +7225,13 @@ std::vector<std::string> read_scan_row(const Project& project, std::int64_t offs
         throw std::invalid_argument("analysis/results.csv has no complete row at byte " + std::to_string(offset));
     }
     return split_scan_row(line);
+}
+}  // namespace
+
+std::vector<std::string> read_scan_row(const Project& project, std::int64_t offset) {
+    std::optional<crysta::PublicationReadLock> reading;
+    lock_results_for_reading(project, reading);
+    return read_scan_row_locked(project, offset);
 }
 
 namespace {
@@ -7482,9 +7489,24 @@ bool point_line_starts(const std::filesystem::path& path, const std::string& poi
 // The rows of `point` in analysis/results_experiments.csv, by experiment key, and the file's header: one row for every
 // experiment of the project, or none. Refuses a malformed, foreign or repeated row, or rows for some experiments only.
 std::map<std::string, std::vector<std::string>> point_experiment_rows(const Project& project, const std::string& point,
-                                                                      std::vector<std::string>& header_out) {
+                                                                      std::vector<std::string>& header_out,
+                                                                      const SeriesPointCheck* accepted = nullptr) {
     std::optional<crysta::PublicationReadLock> reading;
     lock_results_for_reading(project, reading);
+    // The point's results row and its bank rows from one publication: the row the caller's index accepted must still
+    // be the one on disk while the bank rows are read under this lock.
+    if (accepted != nullptr && accepted->offset >= 0) {
+        bool same = false;
+        try {
+            same = scan_row_digest(read_scan_row_locked(project, accepted->offset)) == accepted->digest;
+        } catch (const std::invalid_argument&) {
+            same = false;
+        }
+        if (!same) {
+            throw std::invalid_argument("analysis/results_experiments.csv: point " + point +
+                                        " was published again since its results were read: read them again");
+        }
+    }
     std::map<std::string, std::vector<std::string>> cells_of;
     const std::filesystem::path path = scan_experiments_path(project);
     if (!project.sequential_fit.joint() || !scan_state_present(path, "analysis/results_experiments.csv")) {
@@ -7569,7 +7591,7 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
         refuse("is recorded in results.csv, but the file of its experiments' rows is missing");
     }
     std::vector<std::string> header;
-    const auto rows = point_experiment_rows(project, point, header);
+    const auto rows = point_experiment_rows(project, point, header, &check);
     if (rows.size() != project.experiments.size()) {
         refuse("is recorded in results.csv but has rows for " + std::to_string(rows.size()) + " of its " +
                std::to_string(project.experiments.size()) + " experiments");
@@ -7624,6 +7646,8 @@ SeriesPointCheck series_point_check(const SeriesBankRule& rule, const ScanDatase
     if (place < index.rows.size() && index.rows[place].offset >= 0) {
         check.recorded = true;
         check.succeeded = index.rows[place].converged;
+        check.offset = index.rows[place].offset;
+        check.digest = index.rows[place].digest;
     }
     return check;
 }
@@ -7949,7 +7973,7 @@ struct ExperimentColumns {
     std::vector<std::vector<std::string>> own;
 };
 
-ExperimentColumns experiment_columns(const Project& project, const ScanPlaces& places, const ScanResultIndex& index,
+ExperimentColumns experiment_columns(const Project& project, const ScanResultIndex& index,
                                      const ScanDatasets& datasets) {
     ExperimentColumns columns;
     if (!project.sequential_fit.joint()) {
@@ -7981,8 +8005,7 @@ ExperimentColumns experiment_columns(const Project& project, const ScanPlaces& p
         // A project the series cannot run yet lists only what is recorded.
     }
     // Then what is recorded that is no longer free: each point the curve draws (complete, not refused, in the same
-    // index), through the same checked read of its bank rows, so the list and the curve never disagree. A point that
-    // read refuses is one the curve leaves out too.
+    // index), through the same checked read of its bank rows, so the list and the curve never disagree.
     if (!index.error.empty()) return columns;
     std::optional<SeriesBankRule> rule;
     try {
@@ -7990,38 +8013,43 @@ ExperimentColumns experiment_columns(const Project& project, const ScanPlaces& p
     } catch (const std::exception&) {
         return columns;
     }
-    for (const auto& [key, place] : places) {
-        if (place >= index.rows.size() || index.rows[place].offset < 0 || std::isnan(index.rows[place].reduced_chi_square))
-            continue;
-        std::map<std::string, std::map<std::string, double>> cells_of;
-        try {
-            cells_of = point_experiment_cells(project, key, series_point_check(*rule, datasets, index, place));
-        } catch (const std::exception&) {
-            continue;
-        }
-        for (std::size_t e = 0; e < n; ++e) {
-            const auto found = cells_of.find(datablock_key(project.experiments[e]->name, "experiment"));
-            if (found == cells_of.end()) continue;
-            for (const auto& [name, value] : found->second) {
-                if (!name.ends_with(".uncertainty") && std::isfinite(value)) add(e, name);
+    // A refused read (a point published again elsewhere, a damaged row) leaves the planned list, as the curve reader
+    // then draws nothing of the series.
+    std::vector<std::set<std::string>> recorded(n);
+    try {
+        // Point by point as evolution_experiment_series reads them (the places also name each bank's own file).
+        for (std::size_t place = 0; place < index.rows.size() && place < datasets.files.size(); ++place) {
+            if (index.rows[place].offset < 0 || std::isnan(index.rows[place].reduced_chi_square)) continue;
+            const auto cells_of = point_experiment_cells(project, datasets.files[place],
+                                                         series_point_check(*rule, datasets, index, place));
+            for (std::size_t e = 0; e < n; ++e) {
+                const auto found = cells_of.find(datablock_key(project.experiments[e]->name, "experiment"));
+                if (found == cells_of.end()) continue;
+                for (const auto& [name, value] : found->second) {
+                    if (!name.ends_with(".uncertainty") && std::isfinite(value)) recorded[e].insert(name);
+                }
             }
         }
+    } catch (const std::exception&) {
+        return columns;
+    }
+    for (std::size_t e = 0; e < n; ++e) {
+        for (const std::string& name : recorded[e]) add(e, name);
     }
     return columns;
 }
 
 }  // namespace
 
-std::vector<std::string> evolution_experiment_parameters(const Project& project, const ScanPlaces& places,
-                                                         const ScanResultIndex& index, const ScanDatasets& datasets) {
-    return experiment_columns(project, places, index, datasets).names;
+std::vector<std::string> evolution_experiment_parameters(const Project& project, const ScanResultIndex& index,
+                                                         const ScanDatasets& datasets) {
+    return experiment_columns(project, index, datasets).names;
 }
 
 std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project,
-                                                                           const ScanPlaces& places,
                                                                            const ScanResultIndex& index,
                                                                            const ScanDatasets& datasets) {
-    return experiment_columns(project, places, index, datasets).own;
+    return experiment_columns(project, index, datasets).own;
 }
 
 void evolution_experiment_series(const Project& project, const ScanPlaces& places, const ScanResultIndex& index,
@@ -17764,7 +17792,7 @@ crysta::OrderChoice order_choice(const std::vector<std::vector<crysta::IsotropyE
     if (chosen_order_only) out.admits = "listed";
     return out;
 }
-void check_magnetic_add_stop(std::stop_token stop) {
+void check_magnetic_add_stop(const crysta::SearchStop& stop) {
     if (stop.stop_requested()) throw std::invalid_argument("magnetic candidate preparation cancelled");
 }
 }  // namespace
@@ -17772,7 +17800,7 @@ void check_magnetic_add_stop(std::stop_token stop) {
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent_index, const MagneticCandidateGraph& candidates,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only,
-    const std::vector<std::size_t>& primary_choices, std::stop_token stop,
+    const std::vector<std::size_t>& primary_choices, crysta::SearchStop stop,
     const std::function<void(std::size_t)>& progress, MagneticParameters parameters) {
     check_magnetic_add_stop(stop);
     const bool modes = parameters == MagneticParameters::SymmetryModes;
@@ -18266,7 +18294,7 @@ std::vector<MagneticPeak> magnetic_unexplained_peaks(const Project& project, std
 
 std::vector<std::string> magnetic_candidates_without_intensity(const Project& project,
                                                                const PreparedMagneticCandidates& prepared,
-                                                               std::stop_token stop) {
+                                                               crysta::SearchStop stop) {
     check_magnetic_add_stop(stop);
     const std::vector<std::shared_ptr<const Structure>> children = prepared.children();
     std::vector<std::size_t> experiments;
@@ -18514,7 +18542,7 @@ MagneticPeak magnetic_peak_near(const Project& project, std::size_t experiment, 
 
 std::vector<MagneticKRow> magnetic_k_search(
     const Project& project, std::size_t experiment, std::size_t parent,
-    const std::vector<MagneticPeak>& peaks, bool multi, std::stop_token stop,
+    const std::vector<MagneticPeak>& peaks, bool multi, crysta::SearchStop stop,
     const std::function<void(MagneticKProgress)>& progress, std::size_t multi_display_limit) {
     crysta::PropagationSearchControl control{
         .stop = stop,

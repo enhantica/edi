@@ -34,7 +34,6 @@
 #include <optional>
 #include <unordered_map>
 #include <set>
-#include <stop_token>
 #include <string>
 #include <utility>
 #include <variant>
@@ -1356,12 +1355,26 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<edi::MagneticCandidateGraph> magnetic_graph_;
     int magnetic_graph_structure_ = -1;
     unsigned magnetic_search_ = 0;
+    // Emscripten's libc++ has no std::stop_source. A job's worker holds the job, so its token can point at the flag.
+    class StopSource {
+       public:
+        struct Token {
+            const std::atomic<bool>* requested;
+            bool stop_requested() const noexcept { return requested->load(); }
+        };
+        void request_stop() noexcept { requested_.store(true); }
+        bool stop_requested() const noexcept { return requested_.load(); }
+        Token get_token() const noexcept { return {&requested_}; }
+
+       private:
+        std::atomic<bool> requested_{false};
+    };
     struct MagneticAddJob {
         int request = 0;
         std::size_t total = 0;
         std::atomic<std::size_t> completed{0};
         std::atomic<bool> validating{false};
-        std::stop_source stop;
+        StopSource stop;
     };
     int magnetic_add_request_ = 0;
     std::shared_ptr<MagneticAddJob> magnetic_add_job_;
@@ -1394,7 +1407,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     unsigned k_search_ = 0;
     struct KSearchJob {
         qint64 snapshot = 0;
-        std::stop_source stop;
+        StopSource stop;
         std::mutex mutex;
         edi::MagneticKProgress progress;
     };

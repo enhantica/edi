@@ -50,7 +50,8 @@ void ListModelMirror::setSource(QAbstractItemModel* source) {
 void ListModelMirror::setHeld(bool held) {
     if (held == held_) return;
     held_ = held;
-    if (!held_ && stale_) catchUp();
+    // Mid-change the source's rows are not yet what they will be: the change's end catches up instead.
+    if (!held_ && stale_ && !changing_) catchUp();
     emit heldChanged();
 }
 
@@ -92,35 +93,36 @@ void ListModelMirror::follow() {
     });
     forward(&QAbstractItemModel::rowsAboutToBeInserted,
           [this](const QModelIndex&, int first, int last) {
-              if (!skip()) beginInsertRows(QModelIndex(), first, last);
+              if (begin()) beginInsertRows(QModelIndex(), first, last);
           });
     forward(&QAbstractItemModel::rowsInserted, [this](const QModelIndex&, int first, int last) {
-        if (skip()) return;
+        if (!end()) return caughtUp();
         rows_ += last - first + 1;
         endInsertRows();
         emit countChanged();
     });
     forward(&QAbstractItemModel::rowsAboutToBeRemoved,
           [this](const QModelIndex&, int first, int last) {
-              if (!skip()) beginRemoveRows(QModelIndex(), first, last);
+              if (begin()) beginRemoveRows(QModelIndex(), first, last);
           });
     forward(&QAbstractItemModel::rowsRemoved, [this](const QModelIndex&, int first, int last) {
-        if (skip()) return;
+        if (!end()) return caughtUp();
         rows_ -= last - first + 1;
         endRemoveRows();
         emit countChanged();
     });
     forward(&QAbstractItemModel::rowsAboutToBeMoved, [this](const QModelIndex&, int first, int last, const QModelIndex&, int to) {
-        if (!skip()) beginMoveRows(QModelIndex(), first, last, QModelIndex(), to);
+        if (begin()) beginMoveRows(QModelIndex(), first, last, QModelIndex(), to);
     });
     forward(&QAbstractItemModel::rowsMoved, [this](const QModelIndex&, int, int, const QModelIndex&, int) {
-        if (!skip()) endMoveRows();
+        if (!end()) return caughtUp();
+        endMoveRows();
     });
     forward(&QAbstractItemModel::modelAboutToBeReset, [this] {
-        if (!skip()) beginResetModel();
+        if (begin()) beginResetModel();
     });
     forward(&QAbstractItemModel::modelReset, [this] {
-        if (skip()) return;
+        if (!end()) return caughtUp();
         rows_ = source_ ? source_->rowCount() : 0;
         // A proxy takes its role names from its own source, which may be set only now (the Parameters table's filter):
         // they are read again with the reset, so rows made from here on have every role.
@@ -129,10 +131,11 @@ void ListModelMirror::follow() {
         emit countChanged();
     });
     forward(&QAbstractItemModel::layoutAboutToBeChanged, [this] {
-        if (!skip()) emit layoutAboutToBeChanged();
+        if (begin()) emit layoutAboutToBeChanged();
     });
     forward(&QAbstractItemModel::layoutChanged, [this] {
-        if (!skip()) emit layoutChanged();
+        if (!end()) return caughtUp();
+        emit layoutChanged();
     });
     // A source destroyed before it is replaced leaves the mirror empty, its rows removed as any others.
     connections_.append(connect(source, &QObject::destroyed, this, [this] {
@@ -153,12 +156,13 @@ int ListModelMirror::rowCount(const QModelIndex& parent) const {
 }
 
 QVariant ListModelMirror::data(const QModelIndex& index, int role) const {
-    if (!source_ || !index.isValid() || index.row() >= rows_) return {};
+    // A held mirror may tell of rows its source no longer has.
+    if (!source_ || !index.isValid() || index.row() >= rows_ || index.row() >= source_->rowCount()) return {};
     return source_->data(source_->index(index.row(), 0), role);
 }
 
 bool ListModelMirror::setData(const QModelIndex& index, const QVariant& value, int role) {
-    return source_ && index.isValid() && source_->setData(source_->index(index.row(), 0), value, role);
+    return source_ && index.isValid() && index.row() < source_->rowCount() && source_->setData(source_->index(index.row(), 0), value, role);
 }
 
 QHash<int, QByteArray> ListModelMirror::roleNames() const {

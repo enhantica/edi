@@ -39,7 +39,8 @@ class SeriesViewObserver final : public QObject {
     struct View {
         QString id;
         QPointer<QAbstractItemModel> model;
-        QList<QMetaObject::Connection> connections;
+        QList<QMetaObject::Connection> connections;        // the view's input sources
+        QList<QMetaObject::Connection> model_connections;  // the model its rows are drawn from, replaced with it
         QPointer<QQuickItem> holder;  // the item whose `model` the rows are drawn from (observeTable)
     };
     struct CensusView {
