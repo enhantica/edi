@@ -3,6 +3,7 @@
 
 #include "assistant_view_model.hpp"
 
+#include <memory>
 #include <algorithm>
 #include <array>
 
@@ -2478,7 +2479,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // instances become visible and which inputs and completed jobs they actually use.
         const QJsonObject pages = QJsonDocument::fromJson(qgetenv("EDI_UI_TAB_INVENTORY")).object();
         const auto visit = [&](const QString& name, const QString& button) {
-            steps_.push_back({QStringLiteral("e58-series-show-") + name, {button, "wait-settled"}});
+            // Then every hidden view the tab holds, one at a time: a collapsed group or a scrolled list hides some.
+            steps_.push_back({QStringLiteral("e58-series-show-") + name, {button, "wait-settled", "series-reveal-pending"}});
             steps_.back().capture = false;
             steps_.back().skip_unavailable = true;
         };
@@ -5651,6 +5653,37 @@ void DemoDriver::next_action() {
             });
             return;
         }
+        if (action == QLatin1String("series-reveal-pending")) {
+#if EDI_UI_INSTRUMENTATION
+            if (ui_trace_on()) {
+                QList<QPointer<QQuickItem>> items;
+                for (QQuickItem* item : series_view_observer_.pendingShownViews()) {
+                    if (drawn_on_tab(item)) items.append(item);
+                }
+                auto reveal = std::make_shared<std::function<void(qsizetype)>>();
+                *reveal = [this, items, weak = std::weak_ptr(reveal)](qsizetype i) {
+                    if (i >= items.size()) {
+                        next_action();
+                        return;
+                    }
+                    auto self = weak.lock();
+                    QQuickItem* item = items[i];
+                    if (!item) return (*self)(i + 1);
+                    for (QQuickItem* group = item->parentItem(); group; group = group->parentItem()) {
+                        if (group->property("collapsed").toBool()) group->setProperty("collapsed", false);
+                    }
+                    settle_then([this, self, item = items[i], i] {
+                        if (item) scroll_into_view(item);
+                        settle_then([self, i] { (*self)(i + 1); });
+                    });
+                };
+                (*reveal)(0);
+                return;
+            }
+#endif
+            next_action();
+            return;
+        }
         if (action == QLatin1String("series-evolution-replace")) {
 #if EDI_UI_INSTRUMENTATION
             if (auto* project = open_project(window_); ui_trace_on() && project) {
@@ -6588,15 +6621,9 @@ bool DemoDriver::perform(const QString& action) {
     // Scrolls the view a control is in until the control shows (a sidebar column longer than the window).
     if (action.startsWith(QLatin1String("reveal:"))) {
         QQuickItem* item = find(action.mid(7), false);
-        for (QQuickItem* view = item != nullptr ? item->parentItem() : nullptr; view != nullptr; view = view->parentItem()) {
-            // The first view that scrolls vertically (a swipe view's list scrolls sideways).
-            auto* content = view->inherits("QQuickFlickable") ? view->property("contentItem").value<QQuickItem*>() : nullptr;
-            if (content != nullptr && view->property("contentHeight").toDouble() > view->height()) {
-                const double top = item->mapToItem(content, QPointF(0, 0)).y();
-                const double most = std::max(0.0, view->property("contentHeight").toDouble() - view->height());
-                view->setProperty("contentY", std::clamp(top - view->height() / 2, 0.0, most));
-                return true;
-            }
+        if (item != nullptr) {
+            scroll_into_view(item);
+            return true;
         }
         if (item == nullptr) {
             fail(QStringLiteral("step %1: cannot reveal '%2'").arg(steps_[current_].image, action.mid(7)));
@@ -8101,6 +8128,20 @@ QQuickItem* DemoDriver::locate(const QString& object_name, bool must_be_usable) 
         return off_screen;
     }
     return matches.isEmpty() ? nullptr : matches.first();  // the caller names why it is unusable
+}
+
+// Scrolls the first view around the item that scrolls vertically (a swipe view's list scrolls sideways) to centre it;
+// with nothing around it that scrolls, it shows as it is.
+void DemoDriver::scroll_into_view(QQuickItem* item) {
+    for (QQuickItem* view = item->parentItem(); view != nullptr; view = view->parentItem()) {
+        auto* content = view->inherits("QQuickFlickable") ? view->property("contentItem").value<QQuickItem*>() : nullptr;
+        if (content != nullptr && view->property("contentHeight").toDouble() > view->height()) {
+            const double top = item->mapToItem(content, QPointF(0, 0)).y();
+            const double most = std::max(0.0, view->property("contentHeight").toDouble() - view->height());
+            view->setProperty("contentY", std::clamp(top - view->height() / 2, 0.0, most));
+            return;
+        }
+    }
 }
 
 bool DemoDriver::drawn_on_tab(QQuickItem* item) const {
