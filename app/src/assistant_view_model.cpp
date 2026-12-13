@@ -11092,7 +11092,11 @@ struct AssistantViewModel::State {
         const bool staged = sequence && !scan && project->fit()->stagedReady();
         if ((!project->fit()->available() && !staged && !project->needsCollectionData()) ||
             (scan && edi::fit_kind(fit_project) != "sequential")) {
-            native_finish(false, {{"status", "unavailable"}, {"message", "This action requires an available single, joint or sequential fit."}}); return;
+            // The fit's own reason (no measured data, nothing free, a scan to prepare), so the cause is not the mode.
+            const QString reason = scan ? QString() : project->fit()->unavailableReason();
+            native_finish(false, {{"status", "unavailable"}, {"message", reason.isEmpty()
+                ? QStringLiteral("This action requires an available single, joint or sequential fit.")
+                : reason + QStringLiteral(".")}}); return;
         }
         if (scan && sequence) {
             if (!sequence->experiments.empty() || !sequence->fixed.empty() || !sequence->subset.empty() ||
@@ -11349,7 +11353,10 @@ struct AssistantViewModel::State {
         if (show_actions) {
             edit.reset(); // Actual visible controls own their corresponding native edits.
             if (name == "run_fit" && !project->fit()->available()) {
-                native_finish(false, {{"status", "unavailable"}, {"message", "Only an available single/joint fit has a visible native route"}}); return;
+                const QString reason = project->fit()->unavailableReason();
+                native_finish(false, {{"status", "unavailable"}, {"message", reason.isEmpty()
+                    ? QStringLiteral("Only an available single/joint fit has a visible native route")
+                    : reason + QStringLiteral(".")}}); return;
             }
             if (!native_call) return;
             const auto callCopy = *native_call;
