@@ -118,6 +118,29 @@ def lesson_sources(ids: list[str]) -> list[tuple[Path, Callable[[Path], Path | N
     )
 
 
+def case_sources(paths: list[Path]) -> list[tuple[Path, Callable[[Path], Path | None] | None]]:
+    """The case notebooks; one that opens a lesson's saved starting project gets it first."""
+    sys.path.insert(0, str(ROOT / 'tools/docs'))
+    import lesson_pages  # noqa: PLC0415 - a tool script beside the site's, loaded when asked for
+
+    _, records = lesson_pages.load()
+    sources = []
+    for path in paths:
+        text = path.read_text(encoding='utf-8')
+        seed = next(
+            (
+                partial(lesson_pages.prepare_start, record)
+                for record in records.values()
+                if (name := record['start'].get('prepared'))
+                and f"Project.load('{name}')" in text
+                and path.stem in {case['case'] for case in record['start'].get('cases', [])}
+            ),
+            None,
+        )
+        sources.append((path, seed))
+    return sources
+
+
 def lesson_key(stem: str) -> tuple[int, ...]:
     return tuple(int(part) for part in stem.removeprefix('lesson-').split('.'))
 
@@ -164,7 +187,7 @@ def main() -> int:
         sources = lesson_sources(args.cases)
     else:
         paths = [TUTORIALS / f'{case}.py' for case in args.cases]
-        sources = [(source, None) for source in paths or sorted(TUTORIALS.glob('*.py'))]
+        sources = case_sources(paths or sorted(TUTORIALS.glob('*.py')))
     failed = []
     for source, seed in sources:
         try:

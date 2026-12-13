@@ -9,12 +9,15 @@ import QtCore
 
 import EasyApplication.Gui.Globals as EaGlobals
 
-
 QtObject {
     id: object
 
     // Theme
-    enum Themes { LightTheme = 0, DarkTheme, SystemTheme }
+    enum Themes {
+        LightTheme = 0,
+        DarkTheme,
+        SystemTheme
+    }
     property int theme: Colors.Themes.SystemTheme
     onThemeChanged: console.debug(`App color theme: ${theme} (0 - light, 1 - dark, 2 - system)`)
 
@@ -23,21 +26,21 @@ QtObject {
 
     property bool isDarkPalette: {
         if (theme === Colors.Themes.DarkTheme) {
-            return true
+            return true;
         } else if (theme === Colors.Themes.LightTheme) {
-            return false
+            return false;
         } else if (theme === Colors.Themes.SystemTheme) {
             if (systemColorScheme === Qt.ColorScheme.Dark) {
-                return true
+                return true;
             } else if (systemColorScheme === Qt.ColorScheme.Light) {
-                return false
+                return false;
             } else if (systemColorScheme === Qt.ColorScheme.Unknown) {
-                return false
+                return false;
             } else {
-                return false
+                return false;
             }
         } else {
-            return false
+            return false;
         }
     }
     onIsDarkPaletteChanged: console.debug(`Is dark palette: ${isDarkPalette}`)
@@ -48,15 +51,35 @@ QtObject {
     // the accent (a check mark, an alert) and on a filled button in the theme's opposite shade (Send, Stop); a highlight.
     // Light and dark values side by side, so a figure drawn for print can take the light ones in any theme.
     readonly property var lightText: ({
-            "primary": "#1a1a1a", "readOnly": "#555555", "title": "#858585", "secondary": "#696969",
-            "status": "#696969", "disabled": "#c4c4c4", "fitted": "#4a7a1c", "link": "#0073ad", "onColour": "#f5f5f5",
-            "onAccent": "#ffffff", "onFill": "#ffffff", "onProgress": "#000000", "alert": "#b52a2a",
+            "primary": "#1a1a1a",
+            "readOnly": "#555555",
+            "title": "#858585",
+            "secondary": "#696969",
+            "status": "#696969",
+            "disabled": "#c4c4c4",
+            "fitted": "#4a7a1c",
+            "link": "#0073ad",
+            "onColour": "#f5f5f5",
+            "onAccent": "#ffffff",
+            "onFill": "#ffffff",
+            "onProgress": "#000000",
+            "alert": "#b52a2a",
             "highlight": "#FF5722"
         })
     readonly property var darkText: ({
-            "primary": "#f2f2f2", "readOnly": "#cccccc", "title": "#8f8f8f", "secondary": "#b1b1b1",
-            "status": "#b1b1b1", "disabled": "#5a5a5a", "fitted": "#c5e1a5", "link": "#4ec1ef", "onColour": "#f5f5f5",
-            "onAccent": "#ffffff", "onFill": "#000000", "onProgress": "#000000", "alert": "#ff9b9b",
+            "primary": "#f2f2f2",
+            "readOnly": "#cccccc",
+            "title": "#8f8f8f",
+            "secondary": "#b1b1b1",
+            "status": "#b1b1b1",
+            "disabled": "#5a5a5a",
+            "fitted": "#c5e1a5",
+            "link": "#4ec1ef",
+            "onColour": "#f5f5f5",
+            "onAccent": "#ffffff",
+            "onFill": "#000000",
+            "onProgress": "#000000",
+            "alert": "#ff9b9b",
             "highlight": "#FFAB91"
         })
     readonly property var textRoles: isDarkPalette ? darkText : lightText
@@ -78,7 +101,7 @@ QtObject {
     property color textAlert: textRoles.alert
     // The roles' sizes are EaStyle.Sizes.textPixelSize and textMinorPixelSize.
 
-    property color themeAccent: isDarkPalette ? "#4ec1ef": "#00a3e3"
+    property color themeAccent: isDarkPalette ? "#4ec1ef" : "#00a3e3"
     property color themeAccentMinor: isDarkPalette ? "#4d9dbd" : "#8ad6ed"
     property color themePrimary: isDarkPalette ? "#111" : "#bbb"
 
@@ -135,7 +158,7 @@ QtObject {
     // Status bar
     property color statusBarBackground: appBarBackground
     property color statusBarTextForeground: textStatus
-    property color statusBarIconForeground: isDarkPalette ? "#666": "#999"
+    property color statusBarIconForeground: isDarkPalette ? "#666" : "#999"
 
     // Dialogs
     property color dialogBackground: contentBackground//themeBackground
@@ -167,7 +190,7 @@ QtObject {
     property color chartLine: "coral"
 
     // Table
-    property color tableHighlight: isDarkPalette ? "#204ec1ef": "#2000a3e3"
+    property color tableHighlight: isDarkPalette ? "#204ec1ef" : "#2000a3e3"
 
     // ToolTip
     property color toolTipBackground: mainContentBackground
@@ -177,7 +200,7 @@ QtObject {
     property color blue: isDarkPalette ? '#81D4FA' : '#39abdf'
     property color red: isDarkPalette ? '#FFAB91' : '#FF5722'
     property color green: textFitted  // the one green (the owner, 2026-10-22), the fitted text role
-    property color grey: isDarkPalette ? "#222": "#666"
+    property color grey: isDarkPalette ? "#222" : "#666"
     property color orange: isDarkPalette ? '#FFCC80' : '#FF9800'
 
     // Persistent settings
@@ -187,5 +210,4 @@ QtObject {
         category: 'Preferences.Appearance'
         property alias theme: object.theme
     }
-
 }

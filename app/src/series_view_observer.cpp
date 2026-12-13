@@ -190,6 +190,12 @@ bool allShown(const QJsonArray& chain) {
 
 bool reachableView(const QQuickItem& item, const Location& location, const QString& type) {
     if (!location.reachable) return false;
+    // A view drawn inside a single-crystal chart (its pattern on the axis) is reached only through that chart.
+    for (const QQuickItem* ancestor = item.parentItem(); ancestor; ancestor = ancestor->parentItem()) {
+        const ViewKind* kind = viewKind(*ancestor);
+        if (kind && QLatin1String(kind->type) == QLatin1String("SingleCrystalChart"))
+            return reachableView(*ancestor, location, QLatin1String(kind->type));
+    }
     if (type == QLatin1String("SingleCrystalChart"))
         return item.property("reportMode").toBool() || item.property("stacked").toBool() ||
                boundObject(item, "experiment") != nullptr;
@@ -414,7 +420,7 @@ SeriesViewObserver::View& SeriesViewObserver::viewFor(QQuickItem& item) {
     QString id = firstViewName(item);
     if (id.isEmpty() || named_views_.contains(id)) id = QStringLiteral("view-%1").arg(++next_view_);
     else named_views_.insert(id);
-    it = views_.insert(&item, {id, {}, {}, {}});
+    it = views_.insert(&item, {id, {}, {}, {}, {}});
     connect(&item, &QObject::destroyed, this, [this, key = &item] {
         const auto retired = views_.find(key);
         if (retired == views_.end()) return;
@@ -889,8 +895,8 @@ void SeriesViewObserver::syncTableModel(QQuickItem& item) {
 void SeriesViewObserver::observeModel(QAbstractItemModel& model, QQuickItem& item) {
     View& view = viewFor(item);
     if (view.model == &model) return;
-    for (const auto& connection : view.connections) disconnect(connection);
-    view.connections.clear();
+    for (const auto& connection : view.model_connections) disconnect(connection);
+    view.model_connections.clear();
     view.model = &model;
     table_changes_.insert(&item, table_changes_.value(&item));
     const auto counted = [this, item = QPointer<QQuickItem>(&item), &model] {
@@ -903,18 +909,18 @@ void SeriesViewObserver::observeModel(QAbstractItemModel& model, QQuickItem& ite
     const auto write = [id = view.id, counted](const char* operation, int first, int last, int rows) {
         if (counted()) writeRange(id, operation, first, last, rows);
     };
-    view.connections.append(connect(&model, &QAbstractItemModel::modelReset, this, [counted] { counted(); }));
-    view.connections.append(connect(&model, &QAbstractItemModel::layoutChanged, this, [counted] { counted(); }));
-    view.connections.append(connect(&model, &QAbstractItemModel::dataChanged, this,
+    view.model_connections.append(connect(&model, &QAbstractItemModel::modelReset, this, [counted] { counted(); }));
+    view.model_connections.append(connect(&model, &QAbstractItemModel::layoutChanged, this, [counted] { counted(); }));
+    view.model_connections.append(connect(&model, &QAbstractItemModel::dataChanged, this,
         [write, &model](const QModelIndex& first, const QModelIndex& last) {
             if (first.isValid() && last.isValid() && !first.parent().isValid() && !last.parent().isValid())
                 write("dataChanged", first.row(), last.row(), model.rowCount());
         }));
-    view.connections.append(connect(&model, &QAbstractItemModel::rowsInserted, this,
+    view.model_connections.append(connect(&model, &QAbstractItemModel::rowsInserted, this,
         [write, &model](const QModelIndex& parent, int first, int last) {
             if (!parent.isValid()) write("insert", first, last, model.rowCount());
         }));
-    view.connections.append(connect(&model, &QAbstractItemModel::rowsRemoved, this,
+    view.model_connections.append(connect(&model, &QAbstractItemModel::rowsRemoved, this,
         [write, &model](const QModelIndex& parent, int first, int last) {
             // Qt's removal indices address the model as it was before the removal.
             if (!parent.isValid()) write("remove", first, last, model.rowCount() + last - first + 1);

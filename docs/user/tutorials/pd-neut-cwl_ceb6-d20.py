@@ -142,10 +142,14 @@ project.display.pattern('d20')
 #
 # ### Mode amplitudes
 #
-# The two mode amplitudes are free in the imported structure. Each gives the moment on one Ce
-# orbit, with Mx = -My and Mz = 0. Fit the amplitudes with the profile held.
+# A structure from the collection arrives with nothing free, so free its two mode amplitudes.
+# Each gives the moment on one Ce orbit, with Mx = -My and Mz = 0. Fit the amplitudes with the
+# profile held.
 
 # %%
+for parameter in structure.parameters:
+    if (parameter.name, parameter.units) == ('value', 'bohr_magnetons'):
+        parameter.free = True
 project.display.parameters.free()
 
 # %%

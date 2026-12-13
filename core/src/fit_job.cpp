@@ -608,7 +608,7 @@ bool FitJob::start(const Project* scan_template) {
                     if (!left.contains(start)) outcome->used_starts.push_back(start);
                 }
             }
-            const auto deliver = [self, outcome] { State::finish(self, *outcome); };
+            auto deliver = [self, outcome] { State::finish(self, *outcome); };
             if (!record_later.pending()) return deliver;
             // The fit is shown first; its record (crysta's results files) is written after, still on this worker, so
             // the next job waits for it and two records never cross.

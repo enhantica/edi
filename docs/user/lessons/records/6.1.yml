@@ -208,7 +208,7 @@ steps:
     target: absorption.type
     tab: extras
   - title: Read μR
-    text: '**μR** is fixed at 0.0221. It is the absorption coefficient times the radius of the sample.'
+    text: '**Absorption μR** is fixed at 0.0221. It is the absorption coefficient times the radius of the sample.'
     page: experiment
     target: absorption.mu_r
     tab: extras
@@ -367,7 +367,7 @@ steps:
     target: sideBar.tab.extras
     check: open:sideBar.tab.extras
   - title: Turn off the correction
-    text: Choose **None** as the **Type** under **Absorption**. The **μR** field disappears.
+    text: Choose **None** as the **Type** under **Absorption**. The **Absorption μR** field disappears.
     page: experiment
     target: absorption.type
     tab: extras

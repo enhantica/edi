@@ -7341,7 +7341,7 @@ struct MagneticAddPreparation {
 
 MagneticAddPreparation prepareMagneticAdd(
     const edi::Project& project, int index, const edi::MagneticCandidateGraph& graph, const QList<int>& nodes,
-    bool startMoments, bool chosenOrderOnly, const QList<int>& primaryChoices, bool symmetryModes, std::stop_token stop = {},
+    bool startMoments, bool chosenOrderOnly, const QList<int>& primaryChoices, bool symmetryModes, crysta::SearchStop stop = {},
     const std::function<void(std::size_t)>& progress = {}) {
     std::vector<std::size_t> picked;
     for (const int n : nodes) picked.push_back(static_cast<std::size_t>(n));

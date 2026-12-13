@@ -10,39 +10,40 @@ import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 
-
 EaElements.ComboBox {
     id: control
 
-    property var parameter: {'value': 0.0,
-                             'permittedValues': [],
-                             'error': 0.0,
-                             'enabled': true,
-                             'fittable': false,
-                             'fit': false,
-                             'category': '',
-                             'name': 'default',
-                             'prettyName': '',
-                             'shortPrettyName': '',
-                             'units': '',
-                             'url': '',
-                             'cifDict': ''}
+    property var parameter: {
+        'value': 0.0,
+        'permittedValues': [],
+        'error': 0.0,
+        'enabled': true,
+        'fittable': false,
+        'fit': false,
+        'category': '',
+        'name': 'default',
+        'prettyName': '',
+        'shortPrettyName': '',
+        'units': '',
+        'url': '',
+        'cifDict': ''
+    }
 
     property var value: {
         if (typeof parameter.value === 'undefined') {
-            return 0
+            return 0;
         } else if (typeof parameter.value === 'number') {
-            return parseFloat(parameter.value.toFixed(4))
+            return parseFloat(parameter.value.toFixed(4));
         } else {
-            return parameter.value
+            return parameter.value;
         }
     }
     property var permittedValues: parameter.permittedValues ?? []
     property var error: {
         if (typeof parameter.error === 'undefined') {
-            return 0
+            return 0;
         } else {
-            return parseFloat(parameter.error.toFixed(4))
+            return parseFloat(parameter.error.toFixed(4));
         }
     }
 
@@ -63,9 +64,7 @@ EaElements.ComboBox {
     topInset: control.shortPrettyName === '' ? 0 : EaStyle.Sizes.fontPixelSize * 1.5
     topPadding: topInset + padding
 
-    width: (EaStyle.Sizes.sideBarContentWidth -
-            (parent.children.length - 1) * EaStyle.Sizes.fontPixelSize * 0.5) /
-           parent.children.length
+    width: (EaStyle.Sizes.sideBarContentWidth - (parent.children.length - 1) * EaStyle.Sizes.fontPixelSize * 0.5) / parent.children.length
 
     model: permittedValues
 
@@ -90,14 +89,14 @@ EaElements.ComboBox {
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.RightButton
-        onClicked: (mouse) => {
+        onClicked: mouse => {
             if (mouse.button === Qt.RightButton) {
-                contextMenu.popup()
+                contextMenu.popup();
             }
         }
-        onPressAndHold: (mouse) => {
+        onPressAndHold: mouse => {
             if (mouse.source === Qt.MouseEventNotSynthesized) {
-                contextMenu.popup()
+                contextMenu.popup();
             }
         }
         // Menu

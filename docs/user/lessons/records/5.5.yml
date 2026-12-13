@@ -140,7 +140,7 @@ steps:
     target: propagationVector.vector.0
     tab: basic
   - title: Read the cubic-axis supercell
-    text: '**a**, **b** and **c** are 8.35 Å, double the parent cubic cell along each axis. This file uses a cubic-axis supercell
+    text: '**Length a**, **Length b** and **Length c** are 8.35 Å, double the parent cubic cell along each axis. This file uses a cubic-axis supercell
       for the magnetic model. The conventional setting of C_c 2/c is monoclinic.'
     page: structure
     target: cell.length_a
@@ -456,7 +456,7 @@ steps:
     target: magneticSpaceGroup.nameBns
     tab: basic
   - title: Check the cell again
-    text: '**a**, **b** and **c** are still 8.35 Å, the doubled cell.'
+    text: '**Length a**, **Length b** and **Length c** are still 8.35 Å, the doubled cell.'
     page: structure
     target: cell.length_a
     tab: basic
