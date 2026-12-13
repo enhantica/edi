@@ -39,9 +39,10 @@ Item {
             EaAnimations.ThemeChange {}
         }
 
+        // Information, not a disabled control: in the title grey (the owner, 2026-12-12).
         EaElements.Label {
-            enabled: false
             anchors.centerIn: parent
+            color: EaStyle.Colors.textTitle
             font: ApplicationInfo.bundledFont(EaStyle.Fonts.secondFontFamily, EaStyle.Sizes.fontPixelSize * 3, "ExtraLight", Font.ExtraLight)
             text: page.defaultInfo
         }

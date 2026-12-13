@@ -9,7 +9,7 @@ FitStatusItem {
     id: button
 
     property var updates: DesktopUpdates
-    readonly property color ink: EaStyle.Colors.isDarkPalette ? "#ff9b9b" : "#b52a2a"
+    readonly property color ink: EaStyle.Colors.textAlert
 
     objectName: "statusBar.button.update"
     shown: updates.available

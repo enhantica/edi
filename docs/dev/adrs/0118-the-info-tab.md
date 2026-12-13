@@ -30,7 +30,8 @@ Everything view shows them. The sidebar did not follow it.
    2026-12-01). A single crystal's reflections keep their include and exclude control on Extra, with no copy on Info.
    Bond settings keep their cutoffs on Extra, and the bonds they give are a group of their own on Info, Bonds. Linked
    structures keep the weight fraction beside each scale on Main: a derived value read beside the input it follows.
-4. **Info shows values, not inputs.** A value on Info is text at full contrast, selectable and copyable, with no spin
+4. **Info shows values, not inputs.** A value on Info is text in the read-only role ([ADR-0140](0140-text-roles.md); the owner, 2026-12-12,
+   replacing full contrast), selectable and copyable, with no spin
    box or edit cursor, in the same box (background and border) as an editable value (the owner, 2026-12-08; before,
    it had no box): a calculated choice or flag reads as its label or Yes and No, and a table offers a cell's value or
    its row to copy. A value CIF writes as `?` (not known) shows as an empty box. A value the program derives rather than reads, such as a magnetic

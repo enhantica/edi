@@ -102,7 +102,7 @@ from several entries or web addresses are always copied for a scan.
 ## The data cache
 
 Linked files are kept in one data cache for the app, the command line and Python, one folder per checksum. In the app,
-**Preferences** shows its size under **Data cache**, and **Clear data cache** empties it; linked data is then
+**Clear data cache** in **Preferences** shows its size and empties it; linked data is then
 downloaded again when needed. The cache is held to 5 GB: past that, the entries used least recently go first, never
 those of the project being read. The environment variable `EDI_CACHE_DIR` moves the cache to another folder, and
 `EDI_COLLECTION` makes the command line and Python read another copy of the collection, for example a local folder.

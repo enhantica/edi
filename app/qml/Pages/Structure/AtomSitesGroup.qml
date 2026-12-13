@@ -112,7 +112,8 @@ Column {
                     id: typeBox
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSite.typeSymbol.${row.index}`
-                    enabled: !group.hasModeRows
+                    // Set by the modes: shown, not chosen here.
+                    readOnly: group.hasModeRows
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
                     searchThreshold: 0
@@ -133,6 +134,8 @@ Column {
                         IconLine {
                             id: typeLine
                             objectName: `atomSite.icon.${row.index}`
+                            // The box's own text colour: editable, or read only under modes.
+                            textColor: typeBox.foregroundColor
                             anchors.verticalCenter: parent.verticalCenter
                             segments: [
                                 {
@@ -211,7 +214,8 @@ Column {
 
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSite.wyckoffLetter.${row.index}`
-                    enabled: !group.hasModeRows
+                    // Set by the modes: shown, not chosen here.
+                    readOnly: group.hasModeRows
                     visible: wyckoffCell.listed
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter

@@ -33,6 +33,9 @@ DataTable {
 
     objectName: "reflections.list"
     readOnly: true
+    // Its size and strain columns pass the panel's width: it scrolls sideways, its row numbers kept in view (edi
+    // ADR-0103, as Measured data).
+    scrollsInSidebar: true
     defaultInfoText: qsTr("No reflections yet")
     sourceModel: experiment ? experiment.reflections : null
 
@@ -184,6 +187,8 @@ DataTable {
             objectName: `reflection.fSquaredMeasSu.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.extractedSu
+            color: EaStyle.Colors.textSecondary
+            basePixelSize: EaStyle.Sizes.textMinorPixelSize
             number: table.shown("refln.f_squared_meas_su", row.model.fSquaredMeasSu)
             full: NumberText.plainFull(row.model.fSquaredMeasSu)
         }

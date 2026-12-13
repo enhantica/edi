@@ -131,6 +131,7 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignHCenter
+                    marksCurrentRow: true
                     text: row.index + 1
                 }
                 EaComponents.ListViewLabel {

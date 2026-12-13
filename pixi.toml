@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "305859df2eb9d6bfbf88d4af2b91d8117675f080"
+CRYSTA_COMMIT = "98cc18e6757260f8b6d7f44794a7f82073033a1a"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -588,7 +588,7 @@ docs-links-check = { cmd = ["python", "tools/docs/docs_links.py"] }
 docs-links-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/docs/test_docs_links.py"] }
 # ADR-0104: every visible label has a registry row, and the rows match their sources, crysta's dictionary among them,
 # which core-build fetches at the pinned commit — in verify-quick, verify-full and CI's checks after the native build.
-label-registry-check = { cmd = "python tools/checks/label_registry.py && python tools/data/build_labels.py --check", depends-on = ["core-build"] }
+label-registry-check = { cmd = "python tools/checks/label_registry.py && python tools/data/build_labels.py --check && python tools/checks/parameter_names.py", depends-on = ["core-build"] }
 # ADR-0051: every name and number a surface shows comes from crysta's dictionary through the display bridge. It reads
 # the dictionary from the pinned crysta source, which core-build fetches.
 display-sources-check = { cmd = ["python", "tools/checks/display_sources.py"], depends-on = ["core-build"] }

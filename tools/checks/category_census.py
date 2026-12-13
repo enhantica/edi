@@ -143,6 +143,7 @@ NOT_MODEL = {
     'ParametricIterate': 'a fit report',
     'IteratePoint': 'one point of a parametric fit report',
     'WeightFraction': "a linked structure's weight fraction, derived from the model on each read",
+    'MagneticReflectionCount': "a linked structure's magnetic reflections, counted on each read",
     'DerivedQuantity': 'a derived value with its s.u., computed from the model on each read',
     'ReflectionWidth': "a reflection's composed peak widths, computed by crysta on each read",
     'SphericalMoment': "a moment's spherical form, derived from the model on each read",

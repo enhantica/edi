@@ -165,8 +165,11 @@ Item {
             // As wide as its widest entry, so the row stays where it is as the scope changes (the owner, 2026-11-24).
             toolbarGroup: "series"
             visible: !chart.fromReport && chart.evolution !== null && chart.evolution.series
-            toolTip: qsTr("Parameters common to all banks, or each bank's own")
-            readonly property var entries: [qsTr("Common"), qsTr("Per bank")]
+            // The banks of one measurement read Common / Per bank; several experiments read All experiments / One
+            // experiment (the owner, 2026-12-12).
+            readonly property bool banks: chart.evolution !== null && chart.evolution.banks
+            toolTip: banks ? qsTr("Parameters common to all banks, or each bank's own") : qsTr("Parameters common to all experiments, or each experiment's own")
+            readonly property var entries: banks ? [qsTr("Common"), qsTr("Per bank")] : [qsTr("All experiments"), qsTr("One experiment")]
             model: entries
             shownIndex: chart.evolution !== null && chart.evolution.perExperiment ? 1 : 0
             onActivated: index => {

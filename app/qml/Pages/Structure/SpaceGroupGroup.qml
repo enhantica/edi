@@ -30,6 +30,8 @@ EaElements.GroupRow {
             text: qsTr("Crystal system")
         }
         editable: false
+        // A word, aligned as the names in the boxes beside it.
+        horizontalAlignment: TextInput.AlignLeft
         fieldValue: row.spaceGroup ? row.spaceGroup.crystalSystem : ""
     }
     ValueField {

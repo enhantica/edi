@@ -106,6 +106,14 @@ DICTIONARY_SITE = f'crysta:{DICTIONARY}'
 # The sources whose strings never reach the app's pages: the terminal report and progress line,
 # and the JSON writer, whose line separators are escapes, never shown.
 NOT_SHOWN = {'core/src/report.cpp', 'core/src/json.cpp'}
+# The release notes' three section headings carry an emoji before the name; the What's new
+# dialog reads the name after it and draws its own icon, so the emoji is never drawn. Only
+# these headings, only in the notes the dialog reads.
+NOTE_HEADINGS = re.compile(
+    r'(?:^|(?<=^## ))(?:\u2795 (?=Added$)|\U0001F504 (?=Changed$)|\U0001F41E (?=Fixed$))',
+    re.MULTILINE,
+)
+NOTE_SITES = {'app/src/desktop_updates.cpp', 'data/changelog.md'}
 
 LITERAL = re.compile(
     r'"(?:[^"\\\n]|\\[\s\S])*"'
@@ -492,7 +500,10 @@ def native_declarations(
             relative = path.relative_to(root).as_posix()
             site = f'crysta:{relative}' if crysta else relative
             characters = {
-                ch for value, _ in authored_strings(path) for ch in value if ord(ch) >= 128
+                ch
+                for value, _ in authored_strings(path)
+                for ch in (NOTE_HEADINGS.sub('', value) if site in NOTE_SITES else value)
+                if ord(ch) >= 128
             }
             for ch in characters:
                 yield site, ch, 'Edi Sans ExtraLight'
@@ -532,7 +543,8 @@ def declarations() -> Iterator[tuple[str, str, str]]:
         resource = json.loads(path.read_text(encoding='utf-8'))
         yield from json_characters(resource, relative)
     for relative in TEXT_RESOURCES:
-        text = rich_text((ROOT / relative).read_text(encoding='utf-8'))
+        text = (ROOT / relative).read_text(encoding='utf-8')
+        text = rich_text(NOTE_HEADINGS.sub('', text) if relative in NOTE_SITES else text)
         yield from ((relative, ch, 'Edi Sans') for ch in set(text) if ord(ch) >= 128)
 
 

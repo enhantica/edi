@@ -396,7 +396,12 @@ class Session : public QObject {
     // An irrep label as the app shows it (irrep_label.hpp).
     Q_INVOKABLE QString irrepLabel(const QString& irrep) const;
     Q_INVOKABLE QString units(const QString& uid, const QString& variant = QString()) const;
+    // A fittable parameter's tooltip is its full name (app/data/parameter_names.tsv); any other item's is its label and
+    // `.edi` name.
     Q_INVOKABLE QString tooltip(const QString& uid, const QString& variant = QString()) const;
+    // A fittable parameter's sidebar title (Fractional x, Moment |M|), the long form of its column's header; empty for
+    // an item with no row in app/data/parameter_names.tsv.
+    Q_INVOKABLE QString parameterTitle(const QString& uid, const QString& variant = QString()) const;
     // The dictionary's description of the item, for a tooltip that explains more than the name.
     Q_INVOKABLE QString description(const QString& uid) const;
     Q_INVOKABLE QString optionLabel(const QString& uid, const QString& token) const;

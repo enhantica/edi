@@ -31,9 +31,18 @@ AppDialog {
     }
     readonly property var shownDays: updateMode || showAll ? days : newDays
     readonly property var releaseSections: [
-        { name: "Added", heading: "➕ Added", icon: "fa-solid:plus-circle" },
-        { name: "Changed", heading: "🔄 Changed", icon: "fa-solid:sync" },
-        { name: "Fixed", heading: "🐞 Fixed", icon: "fa-solid:bug" }
+        {
+            name: "Added",
+            icon: "fa-solid:plus-circle"
+        },
+        {
+            name: "Changed",
+            icon: "fa-solid:sync"
+        },
+        {
+            name: "Fixed",
+            icon: "fa-solid:bug"
+        }
     ]
 
     function noteSections(text) {
@@ -46,9 +55,15 @@ AppDialog {
             if (newline < 0)
                 continue;
             const heading = block.slice(0, newline).trim();
-            const section = releaseSections.find(item => heading === item.name || heading === item.heading);
+            // A heading is the section's name, after the emoji the notes give it ("## ➕ Added"): the dialog draws its own icon.
+            const name = heading.slice(heading.lastIndexOf(" ") + 1);
+            const section = releaseSections.find(item => name === item.name);
             if (section)
-                sections.push({ name: section.name, icon: section.icon, notes: block.slice(newline + 1).trim() });
+                sections.push({
+                    name: section.name,
+                    icon: section.icon,
+                    notes: block.slice(newline + 1).trim()
+                });
         }
         return sections;
     }
@@ -208,6 +223,7 @@ AppDialog {
                                     anchors.verticalCenter: parent.verticalCenter
                                     font.family: resolvedIcon.family
                                     font.styleName: resolvedIcon.style
+                                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                                     text: resolvedIcon.text
                                 }
 
