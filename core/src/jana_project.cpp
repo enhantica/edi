@@ -295,7 +295,17 @@ Profile profile(const Source& file) {
             name = parts.empty() ? std::string() : lower(parts[0]);
             continue;
         }
-        if (!name.empty() && !out.blocks.contains(name)) out.blocks[name] = keyed(file, n);
+        if (name.empty()) continue;
+        if (!out.blocks.contains(name)) {
+            out.blocks[name] = keyed(file, n);
+        } else if (name == "background") {
+            // The background terms run on over as many lines as they need, each with its own keys.
+            Keyed& block = out.blocks[name];
+            const Keyed more = keyed(file, n);
+            block.keys.resize(block.values.size(), '0');
+            block.values.insert(block.values.end(), more.values.begin(), more.values.end());
+            block.keys += more.keys;
+        }
     }
     return out;
 }
@@ -348,8 +358,6 @@ InstrumentFile instrument(const Source& m41, const Profile& prof, const Source& 
     require(m41, prof.head, "illum", 0., "an illuminated-length correction");
     require(m41, prof.head, "focusbb", 0., "a Bragg-Brentano focusing correction");
     require(m41, prof.head, "manbckg", 0., "a manual background");
-    // The background type codes are not defined by a source this reader follows.
-    require(m41, prof.head, "bckgnum", 0., "a background function");
     require(m41, prof.head, "proffun", 3., "a profile other than pseudo-Voigt");
     const auto gaussian = prof.blocks.find("gaussian");
     const auto lorentzian = prof.blocks.find("lorentzian");
@@ -383,6 +391,67 @@ InstrumentFile instrument(const Source& m41, const Profile& prof, const Source& 
         bank.item("_instrument.calib_twotheta_offset", s.empty() ? 0. : s[0] / 100.);
     }
     return instrument_file(m90.path, "jana", {bank});
+}
+
+// Jana's background type 1 is a series of `bckgnum` Legendre polynomials (Cookbook p. 183), orthonormal on [-1, +1]
+// with the measured 2θ interval mapped linearly onto it (Dušek, Jana powder notes p. 14): p_n = √((2n+1)/2) P_n.
+// edi holds a Chebyshev series on the same interval, so the same polynomial is rewritten in T_k exactly.
+void background(const Source& m41, const Profile& prof, const Pattern& data, BraggPdExperiment& experiment) {
+    const double count = value_of(m41, prof.head, "bckgnum", 0.);
+    if (count == 0.) return;
+    const std::string written = prof.head.values.at("bckgnum").first;
+    require(m41, prof.head, "bckgtype", 1., "a background other than Legendre polynomials");
+    const auto block = prof.blocks.find("background");
+    if (count < 0. || count != std::floor(count) || count > 36.) {
+        m41.fail("a Jana background has 1 to 36 terms, not " + written, prof.head.values.at("bckgnum").second);
+    }
+    const auto n = static_cast<std::size_t>(count);
+    if (block == prof.blocks.end() || block->second.values.size() < n) {
+        m41.fail("the background parameters hold fewer than bckgnum " + written + " terms", 0);
+    }
+    const Keyed& terms = block->second;
+    std::size_t refined = 0;
+    for (std::size_t i = 0; i < n; ++i) refined += terms.free(i) ? 1U : 0U;
+    // A Chebyshev term mixes every Legendre term of its degree and above, so only all or none can be refined.
+    if (refined != 0 && refined != n) m41.fail("some background terms are refined and others fixed; edi refines all or none", terms.line);
+    // Power-series coefficients of P_k and T_k, by their recurrences; T_k's leading term turns P's into T's from the top.
+    std::vector<std::vector<double>> legendre{{1.}, {0., 1.}}, chebyshev{{1.}, {0., 1.}};
+    for (std::size_t k = 1; k + 1 < n; ++k) {
+        std::vector<double> p(k + 2, 0.), t(k + 2, 0.);
+        const auto d = static_cast<double>(k);
+        for (std::size_t i = 0; i <= k; ++i) {
+            p[i + 1] += (2. * d + 1.) * legendre[k][i] / (d + 1.);
+            t[i + 1] += 2. * chebyshev[k][i];
+        }
+        for (std::size_t i = 0; i < k; ++i) {
+            p[i] -= d * legendre[k - 1][i] / (d + 1.);
+            t[i] -= chebyshev[k - 1][i];
+        }
+        legendre.push_back(p);
+        chebyshev.push_back(t);
+    }
+    std::vector<double> power(n, 0.);
+    for (std::size_t k = 0; k < n; ++k) {
+        const double scale = std::sqrt((2. * static_cast<double>(k) + 1.) / 2.);
+        for (std::size_t i = 0; i <= k; ++i) power[i] += terms.values[k] * scale * legendre[k][i];
+    }
+    std::vector<double> coefficients(n, 0.);
+    for (std::size_t k = n; k-- > 0;) {
+        coefficients[k] = power[k] / chebyshev[k][k];
+        for (std::size_t i = 0; i <= k; ++i) power[i] -= coefficients[k] * chebyshev[k][i];
+    }
+    experiment.background_type = "chebyshev";
+    experiment.background_x_min = *std::min_element(data.x.begin(), data.x.end());
+    experiment.background_x_max = *std::max_element(data.x.begin(), data.x.end());
+    experiment.background_terms.clear();
+    for (std::size_t k = 0; k < n; ++k) {
+        PolynomialTerm term;
+        term.id = std::to_string(k + 1);
+        term.order = static_cast<int>(k);
+        term.coef.value = coefficients[k];
+        term.coef.free = refined != 0;
+        experiment.background_terms.push_back(term);
+    }
 }
 
 // The four files of a job, found beside the one the user opened.
@@ -441,6 +510,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
     if (const auto shift = prof.blocks.find("shift"); shift != prof.blocks.end()) {
         refine(experiment.instrument.calib_twotheta_offset, shift->second.free(0));
     }
+    background(m41, prof, data, experiment);
     experiment.xray_form_factor = "it1992";
     PdDataBase observations;
     observations.two_theta = data.x;

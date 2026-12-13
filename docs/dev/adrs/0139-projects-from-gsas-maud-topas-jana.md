@@ -151,10 +151,14 @@ refinement*, Uberlândia).
    12 keeps only the ADPs equal, with coordinates and occupancies free (Cookbook pp. 639, 647, 699). Both become the
    shared step of GSAS's item 10, and `O*` or `*` names every atom whose label starts so. Other codes, `equation`,
    `keep` and `fixed` are refused.
-7. **Not yet read.** No source reached defines the `lpfactor` codes, the monochromator's perfectness (`perfmono`)
-   in the polarisation factor, the background type codes and their scaling, or how Jana's scale enters the intensity.
-   A job with `lpfactor` or a background function is refused until one does; the scale is taken as written, with a
-   warning to refine it.
+7. **Background.** `bckgtype 1` is a series of `bckgnum` Legendre polynomials (Cookbook p. 183), orthonormal on
+   [-1, +1] with the measured 2θ interval mapped onto it (Dušek's powder notes p. 14), so term n is √((2n+1)/2) P_n.
+   edi has no Legendre series, so the same polynomial is rewritten exactly as a Chebyshev series over the measured
+   interval. A Chebyshev term mixes every Legendre term of its degree and above, so a job that refines some terms
+   and fixes others is refused. Other background types and a manual background are refused.
+8. **Not yet read.** No source reached defines the `lpfactor` codes, the monochromator's perfectness (`perfmono`)
+   in the polarisation factor, or how Jana's scale enters the intensity. A job with `lpfactor` is refused until one
+   does; the scale is taken as written, with a warning to refine it.
 
 ## What EasyDiffraction does not have
 
