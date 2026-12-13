@@ -600,6 +600,48 @@ private slots:
         QVERIFY(!model.fit()->running());
     }
 
+    // A staged fit's givens take a parameter's unique name, as list_parameters shows it, as well as its path; and a
+    // refused staged fit answers the assistant only: the user sees no "The fit did not run" dialog.
+    void stagedFitGivensAndRefusals() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
+        std::string wavelength;
+        for (edi::NamedSlot& slot : edi::named_slots(project)) {
+            slot.parameter->free = false;
+            if (slot.unique_name.ends_with(".instrument.setup_wavelength")) wavelength = slot.unique_name;
+        }
+        QVERIFY(!wavelength.empty());
+        const double before = project.experiment().instrument.setup_wavelength->value.get();
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
+        QSignalSpy refused(model.fit(), &FitViewModel::refused);
+
+        edi::FitSequenceOptions unknown;
+        unknown.fixed = {"no.such.parameter"};
+        int completions = 0;
+        std::string refusal;
+        model.fit()->startNativeSequence(unknown, [&](const edi::FitReport& report, bool) {
+            ++completions;
+            refusal = report.refusal;
+        }, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 60000);
+        QVERIFY2(refusal.starts_with("invalid_given"), refusal.c_str());
+        QCOMPARE(refused.count(), 0);
+
+        edi::FitSequenceOptions named;
+        named.fixed = {wavelength};
+        model.fit()->startNativeSequence(named, [&](const edi::FitReport& report, bool) {
+            ++completions;
+            QVERIFY2(report.adopted(), report.refusal.c_str());
+        }, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 2, 180000);
+        QCOMPARE(model.assistantProject()->experiment().instrument.setup_wavelength->value.get(), before);
+        QCOMPARE(refused.count(), 0);
+    }
+
     void boundedLinkedScanSaveAs_data() {
         QTest::addColumn<bool>("archive");
         QTest::addColumn<bool>("outage");
