@@ -1040,22 +1040,30 @@ VerifiedView verified_view(const DataLink& link, const std::string& folder) {
     std::ostringstream text;
     text << in.rdbuf();
     if (sha256_hex(text.str()) != wanted) throw std::invalid_argument("the file list of " + folder + " is damaged");
-    return make_view(wanted, {}, [&](const fs::path&, const fs::path& part) {
+    std::vector<std::pair<std::string, std::string>> members;
+    std::istringstream lines(text.str());
+    for (std::string line; std::getline(lines, line);) {
+        const std::size_t tab = line.find('\t');
+        const std::string name = tab == std::string::npos ? std::string() : line.substr(0, tab);
+        if (!admitted_name(name)) throw std::invalid_argument("the file list of " + folder + " names '" + name + "'");
+        members.emplace_back(name, line.substr(tab + 1));
+    }
+    if (static_cast<long long>(members.size()) != link.file_count)
+        throw std::invalid_argument("the file list of " + folder + " names " + std::to_string(members.size()) +
+                                    " files, not the " + std::to_string(link.file_count) + " the link records");
+    const auto copy = [&folder](const std::string& name, const std::string& sha256, const fs::path& to) {
+        if (!checked_copy(fs::path(folder) / name, to, sha256))
+            throw std::invalid_argument(name + " in the downloaded copy of the linked folder does not match its "
+                                        "checked file list: download the project's linked data again");
+    };
+    VerifiedView view = make_view(wanted, {}, [&](const fs::path&, const fs::path& part) {
         make_cache_folder(part);
-        std::istringstream lines(text.str());
-        long long count = 0;
-        for (std::string line; std::getline(lines, line); ++count) {
-            const std::size_t tab = line.find('\t');
-            const std::string name = tab == std::string::npos ? std::string() : line.substr(0, tab);
-            if (!admitted_name(name)) throw std::invalid_argument("the file list of " + folder + " names '" + name + "'");
-            if (!checked_copy(fs::path(folder) / name, part / name, line.substr(tab + 1)))
-                throw std::invalid_argument(name + " in the downloaded copy of the linked folder does not match its "
-                                            "checked file list: download the project's linked data again");
-        }
-        if (count != link.file_count)
-            throw std::invalid_argument("the file list of " + folder + " names " + std::to_string(count) +
-                                        " files, not the " + std::to_string(link.file_count) + " the link records");
+        for (const auto& [name, sha256] : members) copy(name, sha256, part / name);
     });
+    // Reads on demand fill the same folder a file at a time (demand_view), so it may hold only some of them yet.
+    for (const auto& [name, sha256] : members)
+        make_view(wanted, name, [&](const fs::path&, const fs::path& part) { copy(name, sha256, part); });
+    return view;
 }
 
 VerifiedView verified_file_view(const std::string& digest, const std::string& path) {
@@ -1184,8 +1192,9 @@ void check_member_list(const DataLink& link, std::vector<ListedFile>& members) {
 }
 
 namespace {
-// The demand view's folder name: the list's digest, marked apart from the whole verified view of the same digest.
-std::string demand_key(const DataLink& link) { return lower(link.digest) + ".demand"; }
+// The same folder as the whole view of the list (verified_view): a fit's results name its files by that path, so a
+// fit read on demand and the next one, read once every file is here, name the same files.
+std::string demand_key(const DataLink& link) { return lower(link.digest); }
 }  // namespace
 
 VerifiedView demand_view(const DataLink& link) {
