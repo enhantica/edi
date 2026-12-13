@@ -400,3 +400,325 @@ def test_jana_project_names_unsupported_polarization_setting(tmp_path):
     pattern.write_text(original.replace(wavelength, polarized), encoding='ascii')
     with pytest.raises(edi.IoError, match=r'(?i)\bone\.m90:4:.*\blpfactor\s+2\b'):
         edi.Project.load(_entry('jana', directory=tmp_path))
+
+
+def _edited_source(tmp_path, program, stem, edits):
+    directory = tmp_path / program
+    directory.mkdir(parents=True)
+    shutil.copytree(FIXTURES / program, directory / program)
+    source = _entry(program, stem, directory)
+    _edit_records(source, edits)
+    return source
+
+
+def _edit_records(path, edits):
+    source = path.read_text(encoding='ascii')
+    for record, replacement in edits:
+        assert source.count(record) == 1, f'The source fixture must contain one {record!r} record.'
+        source = source.replace(record, replacement)
+    path.write_text(source, encoding='ascii')
+
+
+def _import_and_reopen(source, tmp_path):
+    imported = edi.Project.load(source)
+    native = tmp_path / 'native'
+    imported.save_as(native)
+    return imported, edi.Project.load(native)
+
+
+def test_maud_dataset_range_and_region_apply_in_calculate_and_fit(tmp_path):
+    # Steel16CrNi4.par and alzrc.par place these records on the dataset and its Region.
+    limits = (
+        "_pd_meas_dataset_id 'lab'\n"
+        '_pd_proc_2theta_range_min 18.375\n_pd_proc_2theta_range_max 19.875'
+    )
+    region = (
+        '#subordinateObject_Region 1\n'
+        "_pd_proc_info_excluded_regions 'Region 1'\n"
+        '_riet_excl_2theta_range_min 19.375\n_riet_excl_2theta_range_max 19.8\n'
+        '#end_subordinateObject_Region 1\n'
+    )
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'one',
+        [
+            ("_pd_meas_dataset_id 'lab'", limits),
+            ('#subordinateObject_observed.xye', region + '#subordinateObject_observed.xye'),
+            ('  10.1\n', '  10.1(1)\n'),
+            ('_riet_par_phase_scale_factor 0.6', '_riet_par_phase_scale_factor 0'),
+            ('_cell_length_a 5.4(1)', '_cell_length_a 5.4'),
+            ('_atom_site_fract_x 0.19(1)', '_atom_site_fract_x 0.19'),
+            ('_atom_site_B_iso_or_equiv 0.24(2)', '_atom_site_B_iso_or_equiv 0.24'),
+        ],
+    )
+    axis, counts, sigma = np.asarray(OBSERVATIONS).T
+    # The last in-range row also lies in the Region, away from either Region boundary.
+    included = (axis > 18.375) & (axis < 19.875) & ((axis < 19.375) | (axis > 19.8))
+    weights = 1 / sigma[included] ** 2
+    expected_background = np.average(counts[included], weights=weights)
+    for project in _import_and_reopen(source, tmp_path):
+        bank = project.experiments[0]
+        np.testing.assert_allclose(
+            bank.data.axis(), axis, err_msg='MAUD must keep the original observation grid.'
+        )
+        project.analysis.calculate()
+        calculated_mask = np.asarray(bank.data.calc_status) == 'incl'
+        result = project.analysis.fit()
+        assert result.iterations > 0, 'Fit must optimize the constant background.'
+        np.testing.assert_array_equal(
+            calculated_mask, included, err_msg='Calculate must apply both MAUD masks.'
+        )
+        np.testing.assert_array_equal(
+            np.asarray(bank.data.calc_status) == 'incl',
+            included,
+            err_msg='The fitted curve must report both MAUD masks.',
+        )
+        np.testing.assert_allclose(
+            np.asarray(bank.data.intensity_bkg)[included],
+            expected_background,
+            rtol=1e-5,
+            err_msg='Only observations inside the MAUD masks may drive the fitted background.',
+        )
+
+
+def _maud_scales(bank, phases):
+    # Triclinic volume, with incident intensity and one unit of default layer quantity.
+    ca, cb, cg = np.cos(np.radians([86, 92, 95]))
+    metric = 1 + 2 * ca * cb * cg - ca**2 - cb**2 - cg**2
+    return [
+        (bank.linked_structures[phase.name].scale, 80.50761048226708 / volume**2)
+        for phase, volume in zip(
+            phases, np.array([5.4, 5.7]) * 6.1 * 7.2 * np.sqrt(metric), strict=True
+        )
+    ]
+
+
+def _source_values(parameters):
+    return [parameter.value / factor for parameter, factor in parameters]
+
+
+def _move_source_parameter(parameters, delta):
+    free = [parameter.free for parameter, _ in parameters]
+    index = free.index(True) if any(free) else 0
+    parameter, factor = parameters[index]
+    parameter.value += delta * factor
+    return sum(free)
+
+
+def test_maud_ties_preserve_chemical_occupancy_and_phase_scale(tmp_path):
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'two',
+        [
+            ('_cell_length_a 5.4(1)', '_cell_length_a 5.4'),
+            ('_atom_site_occupancy .71', '_atom_site_occupancy .71(1) #ref1'),
+            ('_atom_site_occupancy .85', '_atom_site_occupancy .526 #equalTo 0.1 + 0.6 * #ref1'),
+            (
+                "_atom_type_symbol 'Si'\n_atom_site_occupancy 1",
+                "_atom_type_symbol 'Si'\n_atom_site_occupancy .8",
+            ),
+            (
+                "_atom_type_symbol 'Ge'\n_atom_site_occupancy 1",
+                "_atom_type_symbol 'Ge'\n_atom_site_occupancy .5",
+            ),
+        ],
+    )
+    text = source.read_text(encoding='ascii')
+    scale_record = '_riet_par_phase_scale_factor 0.6\n'
+    assert text.count(scale_record) == 2, 'The fixture must give both MAUD phases a scale.'
+    first, second, tail = text.split(scale_record)
+    source.write_text(
+        first
+        + '_riet_par_phase_scale_factor 0.6(1) #ref2\n'
+        + second
+        + '_riet_par_phase_scale_factor 0.8 #equalTo 0.2 + 1 * #ref2\n'
+        + tail,
+        encoding='ascii',
+    )
+    for project in _import_and_reopen(source, tmp_path):
+        phases = _phases(project, 2)
+        silicon, germanium = phases[0].atom_sites['Si1'], phases[1].atom_sites['Ge1']
+        occupancies = [(silicon.occupancy, 0.8), (germanium.occupancy, 0.5)]
+        scales = _maud_scales(project.experiments[0], phases)
+        before = _source_values(occupancies + scales)
+        free = [sum(parameter.free for parameter, _ in pair) for pair in (occupancies, scales)]
+        assert free == [1, 1], 'Each MAUD tie must keep one independent source variable.'
+        silicon.occupancy.value += 0.8 * 0.04
+        scales[0][0].value += scales[0][1] * 0.05
+        project.analysis.calculate()
+        # The native CIF rounds scale coefficients before conversion back to source units.
+        np.testing.assert_allclose(
+            [before, _source_values(occupancies + scales)],
+            [[0.71, 0.526, 0.6, 0.8], [0.75, 0.55, 0.65, 0.85]],
+            atol=3e-6,
+            err_msg='Both MAUD affine ties must hold before and after the unit conversions.',
+        )
+
+
+def test_topas_repeated_names_keep_one_parameter_in_source_units(tmp_path):
+    shared_size = '        CS_L(shared_size, 45)\n'
+    source = _edited_source(
+        tmp_path,
+        'topas',
+        'two',
+        [
+            (
+                'Zero_Error(zero, -0.035)',
+                'Rs 200\n    Zero_Error(shift, 0.035)\n    Specimen_Displacement(shift, 0.035)',
+            ),
+            (
+                '        scale 0.008\n        TCHZ_Peak_Type(!u_Si1',
+                '        scale shared_x 0.19\n' + shared_size + '        TCHZ_Peak_Type(!u_Si1',
+            ),
+            (
+                '        scale 0.008\n        TCHZ_Peak_Type(!u_Ge1',
+                '        scale 0.008\n' + shared_size + '        TCHZ_Peak_Type(!u_Ge1',
+            ),
+        ],
+    )
+    for project in _import_and_reopen(source, tmp_path):
+        first, second = _phases(project, 2)
+        bank = project.experiments[0]
+        instrument = bank.instrument
+        # Coelho §19.2 gives 0.1λ/(size cos θ) in radians. A width linear in 1/size
+        # lets both size parameters be compared without depending on which name leads.
+        size_factor = 0.1 * 1.5405981 * 180 / math.pi
+        sizes = [(bank.microstructure[p.name].size_lorentz, size_factor) for p in (first, second)]
+        shifts = [
+            (instrument.calib_twotheta_offset, 1),
+            (instrument.calib_sample_displacement, -360 / (math.pi * 200)),
+        ]
+        x_and_scale = [
+            (first.atom_sites['Si1'].fract_x, 1),
+            (second.atom_sites['Ge1'].fract_x, 1),
+            (bank.linked_structures[first.name].scale, 4),
+        ]
+        parameters = sizes + shifts + x_and_scale
+        before = _source_values(parameters)
+        free = [
+            _move_source_parameter(sizes, 1 / 40 - 1 / 45),
+            _move_source_parameter(shifts, 0.01),
+            _move_source_parameter(x_and_scale, 0.02),
+        ]
+        project.analysis.calculate()
+        np.testing.assert_allclose(
+            [before, _source_values(parameters)],
+            [
+                [1 / 45, 1 / 45, 0.035, 0.035, 0.19, 0.19, 0.19],
+                [1 / 40, 1 / 40, 0.045, 0.045, 0.21, 0.21, 0.21],
+            ],
+            atol=1e-6,
+            err_msg='Shared TOPAS sizes, corrections, coordinates and scale must move together.',
+        )
+        assert free == [1, 1, 1], 'Each shared TOPAS name must keep one independent variable.'
+
+
+def _equal_width_source(tmp_path, program, second_free):
+    if program == 'gsas':
+        edits = [
+            ('HAP1 1PRCF      3    8   0.01000    0NN', 'HAP1 1PRCF      3    8   0.01000    0YN'),
+            ('LNCN   1   1  1  1Z     1.00002  1Z    -2.0000', ''),
+        ]
+        if second_free:
+            edits.append((
+                'HAP2 1PRCF      3    8   0.01000    0NN',
+                'HAP2 1PRCF      3    8   0.01000    0YN',
+            ))
+    else:
+        edits = [
+            ('!u_Si1, 0.012', 'u_Si1, 0.012'),
+            ('site Ge1 x shared_x 0.19', 'site Ge1 x 0.19'),
+        ]
+        if second_free:
+            edits.append(('!u_Ge1, 0.012', 'u_Ge1, 0.012'))
+    return _edited_source(tmp_path, program, 'two', edits)
+
+
+@pytest.mark.parametrize('program', ['gsas', 'topas'])
+def test_equal_phase_widths_do_not_share_independent_fit_variables(program, tmp_path):
+    control_source = _equal_width_source(tmp_path / 'control', program, second_free=False)
+    source = _equal_width_source(tmp_path / 'independent', program, second_free=True)
+    diagnostic = None
+    try:
+        project = edi.Project.load(source)
+    except edi.IoError as error:
+        diagnostic = str(error)
+    if diagnostic is not None:
+        # A reader without independent per-phase widths can explicitly refuse that model.
+        term = r'GU' if program == 'gsas' else r'TCHZ'
+        assert re.search(rf'(?i)phase.+\b{term}\b', diagnostic), (
+            'Only an explicit diagnostic for the independently free phase width is valid.'
+        )
+        return
+    control = edi.Project.load(control_source)
+    control.analysis.calculate()
+    project.analysis.calculate()
+    assert len(project.free_parameters) == len(control.free_parameters) + 1, (
+        'Fit must expose one additional variable for the separately free second-phase width.'
+    )
+
+
+@pytest.mark.parametrize('program', ['gsas', 'topas'])
+def test_equal_fixed_second_phase_width_does_not_follow_first_phase(program, tmp_path):
+    source = _equal_width_source(tmp_path, program, second_free=False)
+    project = edi.Project.load(source)
+    bank = project.experiments[0]
+    width = bank.instrument_profile.broad_gauss_u
+    assert width.free, 'The first phase must expose its explicitly free Gaussian width.'
+    project.analysis.calculate()
+    initial = np.asarray(bank.data.intensity_calc).copy()
+    width.value *= 4
+    project.analysis.calculate()
+    actual = np.asarray(bank.data.intensity_calc).copy()
+    if program == 'gsas':
+        edit = ('HAP1 1PRCF 1   2.000000E+00', 'HAP1 1PRCF 1   8.000000E+00')
+    else:
+        edit = ('u_Si1, 0.012', 'u_Si1, 0.048')
+    _edit_records(source, [edit])
+    control = edi.Project.load(source)
+    control.analysis.calculate()
+    expected = control.experiments[0].data.intensity_calc
+    assert not np.allclose(initial, expected, rtol=1e-7, atol=1e-9), (
+        'The source change to the first width must affect the calculated pattern.'
+    )
+    np.testing.assert_allclose(
+        actual,
+        expected,
+        rtol=1e-7,
+        atol=1e-9,
+        err_msg='Changing the first phase width must give the curve with the second width fixed.',
+    )
+
+
+def test_jana_nonconstant_legendre_background_after_import_and_reopen(tmp_path):
+    directory = tmp_path / 'sources'
+    shutil.copytree(FIXTURES / 'jana', directory / 'jana')
+    _edit_records(
+        directory / 'jana' / 'one.m41',
+        [
+            ('bckgnum 1', 'bckgnum 4'),
+            (
+                ' 12.50000                                                   0',
+                ' 12.50000 -2.25000 1.75000 -0.50000                         0000',
+            ),
+        ],
+    )
+    # Dušek, Powder Examples p. 14: map measured 2θ to [-1, 1] with unit weight.
+    axis = np.asarray(OBSERVATIONS)[:, 0]
+    x = 2 * (axis - axis[0]) / (axis[-1] - axis[0]) - 1
+    expected = (
+        12.5 / math.sqrt(2)
+        - 2.25 * math.sqrt(3 / 2) * x
+        + 1.75 * math.sqrt(5 / 2) * (3 * x**2 - 1) / 2
+        - 0.5 * math.sqrt(7 / 2) * (5 * x**3 - 3 * x) / 2
+    )
+    for project in _import_and_reopen(_entry('jana', directory=directory), tmp_path):
+        project.analysis.calculate()
+        np.testing.assert_allclose(
+            project.experiments[0].data.intensity_bkg,
+            expected,
+            atol=2e-5,
+            err_msg='The powder background must follow the orthonormal Jana Legendre series.',
+        )
