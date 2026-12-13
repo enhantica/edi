@@ -2859,6 +2859,8 @@ private slots:
         QTest::newRow("joint twice") << false << false << QStringLiteral("joint");
         QTest::newRow("sequential, then joint twice") << false << false << QStringLiteral("sequential, joint");
         QTest::newRow("joint, cell edited on a shown point") << false << false << QStringLiteral("cell edited, joint");
+        QTest::newRow("joint, reopened with a partial cache") << false << false << QStringLiteral("partial cache, joint");
+        QTest::newRow("joint, a fitted point refused") << false << false << QStringLiteral("partial cache, refused, joint");
     }
 
     void linkedScanFitsAgainAfterAPointIsShown() {
@@ -2920,6 +2922,11 @@ private slots:
             QVERIFY(write(experiment, model));
         }
 
+        edi::online::DataLink link;
+        link.collection_id = "pd-neut-tof_y2cugamn4o12-wish_scan-32p-scan-files";
+        link.digest = sha256(encodedList).toStdString();
+        link.bytes = total;
+        link.file_count = names.size();
         if (cached) {
             // Every file in the cache before the project opens, through the one linked-data path.
             edi::Project linked = edi::load_project(source.path().toStdString());
@@ -2938,15 +2945,26 @@ private slots:
             const edi::online::PreparedData prepared = edi::online::prepare_linked_data(linked, reader, {});
             QVERIFY(!prepared.scan_folder.empty() && !prepared.scan_demand);
         }
+        // While `holding`, the last point's files wait in `waiting` until the test lets them arrive; while `refusing`,
+        // the first of them is refused as if the connection dropped.
+        bool holding = false;
+        bool refusing = false;
+        std::vector<std::function<void()>> waiting;
+        const QString refusedName = *std::ranges::find_if(names, [&points](const QString& name) {
+            return name.startsWith(points.back());
+        });
         edi_app::Session session(nullptr);
         connect(&session, &edi_app::Session::projectChanged, &session, [&] {
             auto* project = session.project();
             if (!project || project->path() != source.path()) return;
             project->setScanListFetcher([listing](const QString&, const auto& done) { done(listing, {}); });
-            project->setScanMemberFetcher([&files](const QString&, const QString& name, const QString&,
-                                                   const auto& done) {
+            project->setScanMemberFetcher([&files, &holding, &refusing, &refusedName, &waiting, &points](
+                                              const QString&, const QString& name, const QString&, const auto& done) {
                 const auto found = files.find(name);
                 if (found == files.end()) done({}, QStringLiteral("no such file"), false);
+                else if (refusing && name == refusedName) done({}, QStringLiteral("no connection"), true);
+                else if (holding && name.startsWith(points.back()))
+                    waiting.push_back([done, content = found->second] { done(content, {}, false); });
                 else done(found->second, {}, false);
             });
         });
@@ -3008,7 +3026,41 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 60000);
             QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("joint"));
             log("joint mode");
+            QTemporaryDir emptied;
+            QVERIFY(emptied.isValid());
+            QTimer release;
+            const QStringList resultFiles{QStringLiteral("analysis/results.csv"),
+                                          QStringLiteral("analysis/results_experiments.csv")};
+            QList<QByteArray> saved;
             for (const char* when : {"after the first joint fit", "after the second joint fit"}) {
+                if (step.startsWith(QStringLiteral("partial cache")) && QByteArray(when).contains("second")) {
+                    // Reopened from its saved Joint rows under an empty cache, the last point still downloading:
+                    // the fit waits for that point's files, which arrive once it runs.
+                    QVERIFY(saveLinked());
+                    for (const QString& file : resultFiles) saved << bytes(source.filePath(file));
+                    QVERIFY(saved.back().contains(points.back().toUtf8()));
+                    session.closeProject();
+                    edi::online::set_cache_root(emptied.path().toStdString());
+                    holding = true;
+                    refusing = step.contains(QStringLiteral("refused"));
+                    QVERIFY2(session.openProject(QUrl::fromLocalFile(source.path())), qPrintable(session.lastError()));
+                    project = session.project();
+                    fit = project->fit();
+                    QObject::connect(fit, &edi_app::FitViewModel::refused, fit,
+                                     [&refusals](const QString& text) { refusals << text; });
+                    QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 60000);
+                    project->downloadCollectionData();
+                    QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && !project->calculating(), 60000);
+                    QCOMPARE(project->analysis()->fittingMode(), QStringLiteral("joint"));
+                    QVERIFY(!edi::online::cached_files(link));
+                    log("reopened with a partial cache");
+                    connect(&release, &QTimer::timeout, &release, [&] {
+                        if (!fit->running() && !fit->scanning()) return;
+                        holding = false;
+                        for (const auto& arrive : std::exchange(waiting, {})) arrive();
+                    });
+                    release.start(50);
+                }
                 if (step.startsWith(QStringLiteral("cell edited")) && QByteArray(when).contains("second")) {
                     // A value edit on a shown point is pending until the fit publishes that point.
                     project->setCurrentExperimentIndex(1);
@@ -3024,6 +3076,15 @@ private slots:
                 qInfo("%s: %s; refused '%s'", when, qPrintable(refusal()),
                       qPrintable(refusals.join(QStringLiteral(" | "))));
                 QCOMPARE(problem, QString());
+                if (refusing) {
+                    // The point that could not be read keeps its saved rows, and so does every other point.
+                    QVERIFY(fit->outcome() != QStringLiteral("success"));
+                    QVERIFY2(refusals.join(' ').contains(QStringLiteral("saved results were kept")),
+                             qPrintable(refusals.join(QStringLiteral(" | "))));
+                    for (int file = 0; file < resultFiles.size(); ++file)
+                        QCOMPARE(bytes(source.filePath(resultFiles[file])), saved[file]);
+                    continue;
+                }
                 QCOMPARE(fit->outcome(), QStringLiteral("success"));
             }
             return;
