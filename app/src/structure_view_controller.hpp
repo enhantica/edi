@@ -288,6 +288,7 @@ class StructureViewController : public QObject {
     void draw();           // scene_drawing into the tables; one revision
     void resized();        // a new viewport size: draw when H moves, else only the camera
     void scheduleDraw();   // one draw after the changes arriving together (a theme switch)
+    void nextLayoutPass();  // the first drawing after the view is shown waits for the next frame
     void animateTo(const edi::SceneView& target);  // a button's view: turned and fitted over the duration
     void stopAnimation();  // the pointer takes over from where the view is
     void setColor(QColor& field, const QColor& color, void (StructureViewController::*notify)());
@@ -339,6 +340,7 @@ class StructureViewController : public QObject {
     // The first drawing after the view is shown waits for the page's layout (draw): whether it is waiting, the
     // viewport the last pass found, and the passes taken.
     bool laying_out_ = false;
+    bool frame_wait_ = false;  // a layout pass waits for the window's next frame (nextLayoutPass)
     edi::Viewport laid_out_;
     int layout_passes_ = 0;
     static constexpr int kFirstLayoutPasses = 4;
