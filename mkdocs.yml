@@ -176,6 +176,7 @@ nav:
           - "ADR-0136 GSAS measured data files": dev/adrs/0136-gsas-measured-data-files.md
           - "ADR-0137 In-place project writes": dev/adrs/0137-in-place-project-writes.md
           - "ADR-0138 Bruker measured data files": dev/adrs/0138-bruker-measured-data-files.md
+          - "ADR-0139 Projects from GSAS, MAUD, TOPAS and Jana2020": dev/adrs/0139-projects-from-gsas-maud-topas-jana.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
