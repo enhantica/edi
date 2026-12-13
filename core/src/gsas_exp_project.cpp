@@ -543,11 +543,15 @@ BraggPdExperiment experiment_model(const Exp& exp, const Histogram& histogram, c
                 if (terms[t].slot == nullptr) continue;
                 Parameter* mine = terms[t].slot(own.experiment);
                 Parameter* shared = terms[t].slot(experiment);
-                if (mine == nullptr || shared == nullptr || mine->value.get() == shared->value.get()) continue;
+                if (mine == nullptr || shared == nullptr) continue;
+                // GSAS flags each phase's terms on their own, so a later phase's refined term is its own parameter
+                // even when it starts at the first phase's value. A fixed one stays fixed unless both are fixed at
+                // one value.
+                const bool own_free = t < own.free.size() && own.free[t];
                 const bool sample = std::string(terms[t].name) == "trns" || std::string(terms[t].name) == "shft";
-                if (sample || (t < own.free.size() && own.free[t])) {
-                    exp.file.fail("phase " + std::to_string(p) + " holds its own " + terms[t].name + (sample ? "" : ", refined"), own.line);
-                }
+                if (own_free) exp.file.fail("phase " + std::to_string(p) + " refines its own " + terms[t].name, own.line);
+                if (!shared->free.get() && mine->value.get() == shared->value.get()) continue;
+                if (sample) exp.file.fail("phase " + std::to_string(p) + " holds its own " + terms[t].name, own.line);
                 overrides.emplace(detail::fullprof_phase_peak_key(*mine->spec), mine->value.get());
             }
             link.fixed_peak_profile = detail::format_fixed_peak_profile(overrides);
