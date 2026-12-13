@@ -232,7 +232,7 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
                                        shown(experiment.fit_prof_wr_factor, result.prof_wr_factor), form)};
             std::optional<edi::ReflectionAdmission> admitted;
             try {
-                admitted = edi::reflection_admission(project, i);
+                admitted = edi::fitted_reflection_admission(project, i);
             } catch (const std::exception&) {
                 admitted.reset();  // a project crysta cannot take shows no admission
             }

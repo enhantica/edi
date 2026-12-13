@@ -34,7 +34,7 @@ Item {
             verify(found !== null, "the saved experiment records its fitted set");
             return Number(found[1]);
         }
-        // The example's measured reflections, h, k, l and I/su, strongest first, as the shipped file lists them.
+        // The example's measured reflections, h, k, l, I/su and their row, strongest first, from the shipped file.
         function measuredReflections(copy) {
             const text = TestFiles.readText(copy + "/experiments/heidi.edi");
             const rows = text.slice(text.indexOf("_refln.intensity_meas_su")).split("\n").slice(1);
@@ -43,7 +43,7 @@ Item {
                 const cells = line.trim().split(/\s+/);
                 if (cells.length < 6 || !/^\d+$/.test(cells[0]))
                     break;
-                found.push([Number(cells[1]), Number(cells[2]), Number(cells[3]), Number(cells[4]) / Number(cells[5])]);
+                found.push([Number(cells[1]), Number(cells[2]), Number(cells[3]), Number(cells[4]) / Number(cells[5]), found.length]);
             }
             verify(found.length > 0, "the example's measured reflections");
             return found.sort((a, b) => b[3] - a[3]);
@@ -55,7 +55,7 @@ Item {
                 return !experiment.reflectionExcluded(h, k, l) && !(d >= 0.85 && d <= 0.9);
             });
             verify(best !== undefined, "a reflection the fit uses");
-            return best.slice(0, 3);
+            return [best[0], best[1], best[2], best[4]];
         }
         function test_the_record_keeps_the_fit_admission_after_a_cell_edit() {
             const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_exclusions/project"));
@@ -89,6 +89,14 @@ Item {
             verify(Session.save(), Session.lastError);
             compare(recorded(copy), admitted, "the record keeps the fit's reflections after the exclusion");
             compare(refined(copy), admitted, "and so does the experiment's fitted set");
+            // The Report page shows the completed fit: its counts and the reflection still drawn as used.
+            const report = project.report;
+            report.active = true;
+            tryVerify(() => !report.calculating && report.model.experiments !== undefined && report.model.experiments.length > 0, 60000);
+            const crystal = report.model.experiments[0].single_crystal;
+            compare(crystal.admission.used, admitted, "the report counts the fit's reflections");
+            compare(crystal.reason[strongest[3]], "", "and draws the excluded reflection as one the fit used");
+            report.active = false;
 
             const cell = project.parameterNamed("tb2ti2o7.cell.length_a");
             verify(cell !== null);

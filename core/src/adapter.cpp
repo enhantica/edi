@@ -11124,6 +11124,13 @@ const Structure* linked_structure_of(const LinkedStructure& link) {
 // The reflections each experiment's fit admits: the engine's admission as the fit starts.
 using Admissions = std::vector<std::shared_ptr<const crysta::SingleCrystalReduction>>;
 
+// The reflections the single-crystal residual just admitted on the engine, one entry per experiment.
+Admissions residual_admissions(const crysta::Project& engine) {
+    Admissions admitted;
+    for (const auto& experiment : engine.experiments) admitted.push_back(experiment.admission.get());
+    return admitted;
+}
+
 // The fit's record counts the reflections the fit admitted, at whatever cell the fit ended on.
 void admit_for_record(crysta::Project& engine, const Admissions& admitted) {
     for (std::size_t i = 0; i < engine.experiments.size() && i < admitted.size(); ++i)
@@ -12272,6 +12279,10 @@ std::string check_excluded_region_axis(const ExperimentBase& experiment, const s
     return crysta::read_region_axis(axis);
 }
 
+namespace {
+ReflectionAdmission admission_of(const crysta::SingleCrystalReduction& reduced);
+}  // namespace
+
 std::optional<ReflectionAdmission> reflection_admission(const Project& project, std::size_t experiment) {
     if (experiment >= project.experiments.size()) {
         return std::nullopt;
@@ -12283,7 +12294,22 @@ std::optional<ReflectionAdmission> reflection_admission(const Project& project, 
     const BuiltExperiments banks = calculation_banks(project.experiments);
     crysta::Project engine(to_crysta_structures(project), experiment_list(banks));
     engine.refine_ls_threshold_sigma = project.refine_ls_threshold_sigma;
-    const crysta::SingleCrystalReduction reduced = crysta::reduce_reflections(engine, experiment);
+    return admission_of(crysta::reduce_reflections(engine, experiment));
+}
+
+std::optional<ReflectionAdmission> fitted_reflection_admission(const Project& project, std::size_t experiment) {
+    if (experiment < project.experiments.size()) {
+        const ExperimentBase& held = *project.experiments[experiment];
+        if (held.admission != nullptr && held.reflections.has_value() &&
+            held.admission->status.size() == held.reflections->index_h.get().size()) {
+            return admission_of(*held.admission);
+        }
+    }
+    return reflection_admission(project, experiment);
+}
+
+namespace {
+ReflectionAdmission admission_of(const crysta::SingleCrystalReduction& reduced) {
     ReflectionAdmission out;
     out.status.reserve(reduced.status.size());
     for (const crysta::ReflectionStatus status : reduced.status) {
@@ -12305,6 +12331,7 @@ std::optional<ReflectionAdmission> reflection_admission(const Project& project, 
     out.absent_mean_i_over_sigma = reduced.absent_mean_i_over_sigma;
     return out;
 }
+}  // namespace
 
 std::array<int, 3> reflection_class(const Project& project, std::size_t experiment, const std::array<int, 3>& hkl) {
     if (experiment >= project.experiments.size()) {
@@ -14804,7 +14831,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
-        Admissions admitted;  // what the single-crystal residual admits, taken as it is built
+        Admissions admitted;  // what the single-crystal residual admits, read once it is built
         // The atom-site rule on exactly this fit's participants: the selected bank's enabled phases.
         detail::require_populated_participants(project, "edi fit");
         if (!single_crystal) {
@@ -15028,8 +15055,8 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         };
         if (single_crystal) {
             project.refine_ls_threshold_sigma = refine_ls_threshold_sigma;  // the fit's cutoff (edi ADR-0050)
-            admitted = crysta::starting_admissions(project);
             crysta::SingleCrystalResidual provider(project, std::move(free));
+            admitted = residual_admissions(project);
             return finish(provider);
         }
         if (phases) {
@@ -15999,7 +16026,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
-        Admissions admitted;  // what the single-crystal residual admits, taken as it is built
+        Admissions admitted;  // what the single-crystal residual admits, read once it is built
         append_shared_ties(*this, project);  // ADR-0116: shared across the experiments, for this fit only
         // The atom-site rule on exactly this fit's participants: every bank's enabled phases.
         detail::require_populated_participants(project, "edi fit_joint");
@@ -16225,9 +16252,9 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         };
         if (single_crystals) {
             project.refine_ls_threshold_sigma = refine_ls_threshold_sigma;  // the fit's cutoff (edi ADR-0050)
-            admitted = crysta::starting_admissions(project);
             std::vector<crysta::FreeParameter> free = crysta::free_from_model(project);
             crysta::SingleCrystalResidual provider(project, std::move(free));
+            admitted = residual_admissions(project);
             return finish(provider);
         }
         if (phases) {
