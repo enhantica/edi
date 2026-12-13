@@ -302,15 +302,22 @@ std::pair<double, double> measured_data(const Maud& maud, std::size_t datafile, 
     if (!std::is_sorted(angles.begin(), angles.end()) || !(first < last)) {
         maud.file.fail("the points of " + name + " are not in ascending 2θ", x->front().line);
     }
-    // MAUD picks the fitted points on its calibrated axis (DataFileSet, DiffrDataFile): the stored angle plus the
-    // calibration's offset, which is edi's zero with its sign turned (AngularDisalignment); 'no ang' calibrates
-    // nothing. The data set's range (0 to 0 is the whole pattern) gives the first point at or above its minimum and
-    // stops before the last point at or below its maximum; a `Region` drops the points strictly inside it (getWeight).
+    // MAUD picks the fitted points on its calibrated axis (DataFileSet, DiffrDataFile): the stored angle less the
+    // constant 2θ correction the instrument reader gives as edi's zero, whichever calibration holds it
+    // (AngularDisalignment adds its offset, 'no ang' subtracts the Instrument's through getCorrectedCoordinate). The
+    // data set's range (0 to 0 is the whole pattern) gives the first point at or above its minimum and stops before
+    // the last point at or below its maximum; a `Region` drops the points strictly inside it (getWeight).
+    // A data file's own 2θ shift is added before the calibration (getXDataForCalibration); it is not read.
+    if (const MaudItem* shift = maud.item(datafile, "_riet_par_2-theta_offset")) {
+        const auto* loop = maud.loop(datafile, "_riet_par_2-theta_offset");
+        const auto active = [&](const MaudItem& c) { return maud.number(c) != 0. || Maud::free(c); };
+        if (loop ? std::any_of(loop->begin(), loop->end(), active) : active(*shift)) {
+            maud.file.fail("the 2θ shift of the data file " + name + " is not read", shift->line);
+        }
+    }
     const std::size_t set = maud.objects[datafile].parent.value_or(datafile);
-    const auto calibrations = maud.holding(set, "_inst_angular_calibration");
-    const bool calibrated = calibrations.empty() || maud.text(calibrations.front(), "_inst_angular_calibration") != "no ang";
     const auto& offset = experiment.instrument.calib_twotheta_offset;
-    const double zero = calibrated && offset ? offset->value.get() : 0.;
+    const double zero = offset ? offset->value.get() : 0.;
     std::vector<double> axis;
     for (double angle : angles) axis.push_back(angle - zero);
     const std::size_t n = axis.size();
@@ -382,6 +389,15 @@ Project convert(const std::string& path, const WarningSink& warn) {
         if (++layers > 1) file.fail("a sample of several layers is not read", maud.objects[k].first);
         for (std::size_t i = 0; i < loop->size() && i < phases.size(); ++i) quantities[i] = &(*loop)[i];
     }
+    // A phase scale holds the incident intensity and the quantity at their starting values, so neither may follow
+    // another value (MAUD writes the binding in the value's comment).
+    const auto bound = [&](const MaudItem& value) {
+        const std::string note = maud.comment(value);
+        return note.find("#equalTo") != std::string::npos || note.find("#boundEquation") != std::string::npos;
+    };
+    for (const MaudItem* quantity : quantities) {
+        if (quantity && bound(*quantity)) file.fail("a phase quantity bound to another value is not read", quantity->line);
+    }
 
     Project project = empty_project("maud_import", {});
     for (const auto& phase : phases) add_loaded_structure(project, phase.structure);
@@ -432,6 +448,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
         if (incident_at.empty()) file.fail("the data set " + id + " has no incident intensity", maud.objects[dataset].first);
         const MaudItem& incident = maud.at(incident_at.front(), "_pd_proc_intensity_incident");
         const double intensity = maud.number(incident);
+        if (bound(incident)) file.fail("an incident intensity bound to another value is not read", incident.line);
         std::string name = detail::imported_name(id, "data_");
         if (experiments.contains(name) || names.contains(name)) name = detail::imported_name(name + "_data", "data_");
         experiments.insert(name);
@@ -466,6 +483,30 @@ Project convert(const std::string& path, const WarningSink& warn) {
         add_loaded_experiment(project, std::move(experiment));
     }
     if (project.experiments.empty()) file.fail("the analysis has no data set that MAUD computes", 0);
+    // MAUD refines every computed data set in one fit (Sample).
+    project.fitting_mode = project.experiments.size() == 1 ? "single" : "joint";
+    // A refined Delft size or strain is one MAUD value for every data set: each data set's row follows the first's,
+    // which holds only when edi converts it the same way there (the size's conversion depends on the wavelength).
+    for (const auto& phase : phases) {
+        const std::string id = phase.structure.name.value();
+        const auto shared = [&](Parameter SampleBroadening::*field, const std::string& what) {
+            detail::SharedShiftGroup group{"maud_" + what + "_" + id, {}};
+            for (auto& experiment : project.experiments) {
+                for (auto& row : experiment->sample_broadening) {
+                    if (row->structure_id.value() != id || !(row.get()->*field).free.get()) continue;
+                    Parameter& parameter = row.get()->*field;
+                    if (!group.members.empty() && parameter.value.get() != group.members.front().parameter->value.get()) {
+                        file.fail("the refined Delft " + what + " of " + id + " converts differently in its data sets "
+                                  "(their wavelengths differ)", maud.objects[phase.node].first);
+                    }
+                    group.members.push_back({&parameter, 1., experiment->name.value() + "." + id});
+                }
+            }
+            if (group.members.size() > 1) groups.push_back(std::move(group));
+        };
+        shared(&SampleBroadening::broad_lorentz_size, "size");
+        shared(&SampleBroadening::broad_gauss_strain, "strain");
+    }
 
     // Each tracked value as the project holds it.
     const auto parameter_of = [&](const Tracked& entry) -> Parameter* {
@@ -500,6 +541,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
     };
     for (auto& group : groups) {
         for (auto& member : group.members) {
+            if (member.parameter) continue;  // only the incident intensity's members are found by name
             const auto dot = member.path.find('.');
             member.parameter = parameter_of({nullptr, member.path.substr(dot + 1), {}, "scale", member.path.substr(0, dot)});
         }
