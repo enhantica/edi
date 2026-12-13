@@ -479,15 +479,111 @@ def test_maud_dataset_range_and_region_limit_calculated_residuals(tmp_path):
         )
 
 
-def _maud_scales(bank, phases):
+@pytest.mark.parametrize(
+    ('limits', 'region', 'indices'),
+    [
+        (None, (19, 19.5), (0, 1, 2, 3, 5, 6, 7)),
+        ((18.5, 19.875), None, (1, 2, 3, 4, 5)),
+    ],
+    ids=['region-on-rows', 'range-on-lower-row'],
+)
+def test_maud_mask_preserves_source_index_boundaries(limits, region, indices, tmp_path):
+    # MAUD DiffrDataFile uses strict Region bounds and an end-exclusive dataset index.
+    edits = [('  -0.01233059 #min', '  0 #min')]
+    if limits is not None:
+        dataset = "_pd_meas_dataset_id 'lab'"
+        lo, hi = limits
+        edits.append((
+            dataset,
+            f'{dataset}\n_pd_proc_2theta_range_min {lo}\n_pd_proc_2theta_range_max {hi}',
+        ))
+    if region is not None:
+        observation = '#subordinateObject_observed.xye'
+        lo, hi = region
+        region_records = (
+            '#subordinateObject_Region 1\n'
+            "_pd_proc_info_excluded_regions 'Region 1'\n"
+            f'_riet_excl_2theta_range_min {lo}\n_riet_excl_2theta_range_max {hi}\n'
+            '#end_subordinateObject_Region 1\n'
+        )
+        edits.append((observation, region_records + observation))
+    source = _edited_source(tmp_path, 'maud', 'one', edits)
+    _assert_source_mask(source, tmp_path, OBSERVATIONS, indices)
+
+
+def _assert_source_mask(source, tmp_path, rows, indices):
+    for project in _import_and_reopen(source, tmp_path):
+        data = project.experiments[0].data
+        np.testing.assert_allclose(
+            np.column_stack((data.axis(), data.intensity_meas, data.intensity_meas_su)),
+            rows,
+            rtol=2e-7,
+            atol=1e-8,
+            err_msg='A fit mask must preserve every original position, count and uncertainty.',
+        )
+        project.analysis.calculate()
+        np.testing.assert_array_equal(
+            np.flatnonzero(np.asarray(data.calc_status) == 'incl'),
+            indices,
+            err_msg='Calculated observations must follow the source row indices.',
+        )
+        np.testing.assert_array_equal(
+            np.flatnonzero(np.isfinite(data.intensity_calc)),
+            indices,
+            err_msg='Only fitted source rows may contribute a finite calculated intensity.',
+        )
+
+
+def test_gsas_end_exclusion_keeps_last_fitted_source_index(tmp_path):
+    # FAP.EXP has EXC 2 from 130 to 1000 and TRNGE ending at 129.98 degrees.
+    exclusions = 'HST  1EXC  1     0.000     0.000\nHST  1EXC  2   130.000  1000.000\n'
+    source = _edited_source(
+        tmp_path,
+        'gsas',
+        'one',
+        [
+            (
+                'HST  1 TRNGE  18.25000  20.00000',
+                'HST  1 TRNGE 129.86000 129.98000',
+            ),
+            ('HST  1EXMNMX', exclusions + 'HST  1EXMNMX'),
+        ],
+    )
+    rows = [
+        (position / 100, y, su)
+        for position, (_, y, su) in zip(range(12986, 13001, 2), OBSERVATIONS, strict=True)
+    ]
+    pattern = 'Fluoroapatite test\nBANK 1 8 8 CONST 12986 2 0 0 FXYE\n'
+    pattern += ''.join(f'{x * 100:.2f} {y} {su}\n' for x, y, su in rows)
+    source.with_name('observed.fxye').write_text(pattern, encoding='ascii')
+    _assert_source_mask(source, tmp_path, rows, tuple(range(7)))
+
+
+@pytest.mark.parametrize(
+    ('controls', 'indices'),
+    [
+        ('    start_X 18.5\n    finish_X 19.75', (1, 2, 3, 4, 5, 6)),
+        ('    exclude 20 20.125', (0, 1, 2, 3, 4, 5, 6)),
+    ],
+    ids=['limits-on-rows', 'single-row-end-exclusion'],
+)
+def test_topas_mask_preserves_source_index_boundaries(controls, indices, tmp_path):
+    # TOPAS Technical Reference, xdd controls start_X, finish_X and exclude.
+    record = 'xdd "observed.xye"'
+    source = _edited_source(tmp_path, 'topas', 'one', [(record, f'{record}\n{controls}')])
+    _assert_source_mask(source, tmp_path, OBSERVATIONS, indices)
+
+
+def _maud_scales(bank, phases, incident=80.50761048226708):
     # Triclinic volume, with incident intensity and one unit of default layer quantity.
     ca, cb, cg = np.cos(np.radians([86, 92, 95]))
     metric = 1 + 2 * ca * cb * cg - ca**2 - cb**2 - cg**2
     return [
-        (bank.linked_structures[phase.name].scale, 80.50761048226708 / volume**2)
-        for phase, volume in zip(
-            phases, np.array([5.4, 5.7]) * 6.1 * 7.2 * np.sqrt(metric), strict=True
+        (
+            bank.linked_structures[phase.name].scale,
+            incident / (phase.cell.length_a.value * 6.1 * 7.2 * np.sqrt(metric)) ** 2,
         )
+        for phase in phases
     ]
 
 
@@ -501,6 +597,21 @@ def _move_source_parameter(parameters, delta):
     parameter, factor = parameters[index]
     parameter.value += delta * factor
     return sum(free)
+
+
+def _maud_scale_tie(source):
+    text = source.read_text(encoding='ascii')
+    scale_record = '_riet_par_phase_scale_factor 0.6\n'
+    assert text.count(scale_record) == 2, 'The fixture must give both MAUD phases a scale.'
+    first, second, tail = text.split(scale_record)
+    source.write_text(
+        first
+        + '_riet_par_phase_scale_factor 0.6(1) #ref2\n'
+        + second
+        + '_riet_par_phase_scale_factor 0.8 #equalTo 0.2 + 1 * #ref2\n'
+        + tail,
+        encoding='ascii',
+    )
 
 
 def test_maud_ties_preserve_chemical_occupancy_and_phase_scale(tmp_path):
@@ -522,18 +633,7 @@ def test_maud_ties_preserve_chemical_occupancy_and_phase_scale(tmp_path):
             ),
         ],
     )
-    text = source.read_text(encoding='ascii')
-    scale_record = '_riet_par_phase_scale_factor 0.6\n'
-    assert text.count(scale_record) == 2, 'The fixture must give both MAUD phases a scale.'
-    first, second, tail = text.split(scale_record)
-    source.write_text(
-        first
-        + '_riet_par_phase_scale_factor 0.6(1) #ref2\n'
-        + second
-        + '_riet_par_phase_scale_factor 0.8 #equalTo 0.2 + 1 * #ref2\n'
-        + tail,
-        encoding='ascii',
-    )
+    _maud_scale_tie(source)
     for project in _import_and_reopen(source, tmp_path):
         phases = _phases(project, 2)
         silicon, germanium = phases[0].atom_sites['Si1'], phases[1].atom_sites['Ge1']
@@ -552,6 +652,92 @@ def test_maud_ties_preserve_chemical_occupancy_and_phase_scale(tmp_path):
             atol=3e-6,
             err_msg='Both MAUD affine ties must hold before and after the unit conversions.',
         )
+
+
+def test_maud_phase_scale_tie_has_one_fit_variable_across_datasets(tmp_path):
+    source = _edited_source(
+        tmp_path, 'maud', 'two', [('_cell_length_a 5.4(1)', '_cell_length_a 5.4')]
+    )
+    contents = source.read_text(encoding='ascii')
+    first = '#subordinateObject_lab\n'
+    last = '#end_subordinateObject_lab\n'
+    dataset = first + contents.split(first, 1)[1].split(last, 1)[0] + last
+    repeat = dataset.replace('Object_lab', 'Object_repeat').replace("'lab'", "'repeat'")
+    repeat = repeat.replace('observed.xye', 'repeat.xye')
+    repeat = repeat.replace('80.50761048226708', '161.01522096453416')
+    _edit_records(source, [(dataset, dataset + repeat)])
+    _maud_scale_tie(source)
+
+    for project in _import_and_reopen(source, tmp_path):
+        assert len(project.experiments) == 2, 'Import must preserve both computed MAUD datasets.'
+        phases = sorted(project.structures, key=lambda phase: phase.cell.length_a.value)
+        assert len(phases) == 2, 'Both datasets must use the two source phases.'
+        scales = _maud_scales(project.experiments['lab'], phases)
+        scales += _maud_scales(project.experiments['repeat'], phases, 161.01522096453416)
+        before = _source_values(scales)
+        _move_source_parameter(scales, 0.1)
+        project.analysis.calculate()
+        scale_name = scales[0][0].name
+        assert sum(parameter.name == scale_name for parameter in project.free_parameters) == 1, (
+            'The same source scale must supply one independent fit variable.'
+        )
+        np.testing.assert_allclose(
+            [before, _source_values(scales)],
+            [[0.6, 0.8, 0.6, 0.8], [0.7, 0.9, 0.7, 0.9]],
+            atol=3e-6,
+            err_msg='One source-scale move must reach all phase links in both MAUD datasets.',
+        )
+
+
+def test_maud_scale_tie_names_or_preserves_a_moving_cell_factor(tmp_path):
+    source = _edited_source(
+        tmp_path,
+        'maud',
+        'two',
+        [
+            ('_cell_length_a 5.4(1)', '_cell_length_a 5.4 #equalTo 5.21 + 1 * #ref3'),
+            ('_atom_site_fract_x 0.19(1)', '_atom_site_fract_x 0.19(1) #ref3'),
+        ],
+    )
+    _maud_scale_tie(source)
+    try:
+        project = edi.Project.load(source)
+    except edi.IoError as error:
+        diagnostic = str(error).lower()
+        assert 'cell' in diagnostic and 'scale' in diagnostic, (
+            'The import refusal must name the moving cell factor of the phase scale.'
+        )
+        return
+
+    native = tmp_path / 'native'
+    project.save_as(native)
+    for imported in (project, edi.Project.load(native)):
+        phases = _phases(imported, 2)
+        first = phases[0]
+        x = first.atom_sites['Si1'].fract_x
+        assert x.free, 'The leader of the MAUD cell relation must remain free.'
+        x.value += 0.02
+        imported.analysis.calculate()
+        assert first.cell.length_a.value == pytest.approx(5.42), (
+            'The fitted source coordinate must move the dependent cell length.'
+        )
+        bank = imported.experiments[0]
+        scales = _maud_scales(bank, phases)
+        np.testing.assert_allclose(
+            _source_values(scales),
+            [0.6, 0.8],
+            atol=3e-6,
+            err_msg='A cell-only move must preserve the tied scales in MAUD units.',
+        )
+        free = _move_source_parameter(scales, 0.1)
+        imported.analysis.calculate()
+        np.testing.assert_allclose(
+            _source_values(_maud_scales(bank, phases)),
+            [0.7, 0.9],
+            atol=3e-6,
+            err_msg='The scale tie must still hold after moving the cell and then the scale.',
+        )
+        assert free == 1, 'Moving the cell must preserve a single independent source scale.'
 
 
 def test_topas_repeated_names_keep_one_parameter_in_source_units(tmp_path):

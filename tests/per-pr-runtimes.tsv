@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-13T01:34:22Z
+# measured_utc = 2026-12-13T02:04:54Z
 #
+# Recorded from: tests-seq16-red.log, review-five project import gates
 # Recorded from: tests-seq15-after.log, renamed MAUD mask case
 # Recorded from: tests-seq14-final-measured.log, powder project regression cases
 # Recorded from: tests-seq13-py.log, focused Jana polarization refusal replay
@@ -112,12 +113,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316076
+# inventory_python = 316083
 # inventory_cpp = 71
 # inventory_measured = 222456
-# inventory_unmeasured = 93691
+# inventory_unmeasured = 93698
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120005
+# inventory_pr_python = 120012
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -204298,6 +204299,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::tes
 0.030	tests/integration/py/test_legacy_powder_projects.py::test_equal_fixed_second_phase_width_does_not_follow_first_phase[topas]
 0.010	tests/integration/py/test_legacy_powder_projects.py::test_equal_phase_widths_do_not_share_independent_fit_variables[gsas]
 0.000	tests/integration/py/test_legacy_powder_projects.py::test_equal_phase_widths_do_not_share_independent_fit_variables[topas]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_gsas_end_exclusion_keeps_last_fitted_source_index
 0.180	tests/integration/py/test_legacy_powder_projects.py::test_jana_nonconstant_legendre_background_after_import_and_reopen
 0.000	tests/integration/py/test_legacy_powder_projects.py::test_jana_project_names_unsupported_polarization_setting
 0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_instrument_controls_have_nonzero_gaussian_u[gsas-prm-0.0011090354888959124]
@@ -204324,7 +204326,13 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.p
 0.330	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[maud]
 0.130	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[topas]
 0.190	tests/integration/py/test_legacy_powder_projects.py::test_maud_dataset_range_and_region_limit_calculated_residuals
-0.250	tests/integration/py/test_legacy_powder_projects.py::test_maud_ties_preserve_chemical_occupancy_and_phase_scale
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_mask_preserves_source_index_boundaries[range-on-lower-row]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_mask_preserves_source_index_boundaries[region-on-rows]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_phase_scale_tie_has_one_fit_variable_across_datasets
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_tie_names_or_preserves_a_moving_cell_factor
+0.370	tests/integration/py/test_legacy_powder_projects.py::test_maud_ties_preserve_chemical_occupancy_and_phase_scale
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_topas_mask_preserves_source_index_boundaries[limits-on-rows]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_topas_mask_preserves_source_index_boundaries[single-row-end-exclusion]
 0.340	tests/integration/py/test_legacy_powder_projects.py::test_topas_repeated_names_keep_one_parameter_in_source_units
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[chebyshev]
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[line-segment]
