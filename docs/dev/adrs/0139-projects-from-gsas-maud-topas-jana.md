@@ -96,15 +96,21 @@ points.
    the cell volume squared (`Sample`, `Instrument`), so that product is edi's phase scale. A refined incident intensity
    is one shift of every phase's scale, as GSAS's histogram scale is; refined with a phase quantity it is refused.
    A sample of several layers is refused. A refined phase scale or quantity is one value however many data sets MAUD
-   fits, so each data set's scale follows the first in proportion to its incident intensity.
+   fits, so each data set's scale follows the first in proportion to its incident intensity. An incident intensity or
+   a quantity bound to another value is refused by name, since the scale holds it at its starting value. MAUD refines
+   every computed data set in one fit, so an analysis of several is a joint fit.
 6. **Size and strain.** The isotropic Delft model gives a Lorentzian integral breadth d²/D and a Gaussian one
-   2 √(π/2) ε d. As full widths these are edi's isotropic size πD/2 and microstrain √(8 ln 2) ε.
+   2 √(π/2) ε d. As full widths these are edi's isotropic size πD/2 and microstrain √(8 ln 2) ε. A refined size or
+   strain is one value in every data set, each row following the first; a size refined across data sets whose
+   wavelengths make edi's values differ is refused.
 7. **Background.** MAUD's polynomial Σ aₖ (2θ)ᵏ becomes edi's polynomial about the middle of the data, each term the
    sum of MAUD's terms by the binomial theorem. Refining all its terms spans the same curves; refining only some is
    refused. MAUD's Chebyshev background on the raw 2θ, the interpolated background and background peaks are refused.
 8. **Data.** The points MAUD fitted, stored in the analysis; `_pd_meas_intensity_sigma` holds the weight 1/σ. Every
-   point is kept. MAUD chooses the fitted points on its calibrated axis, the stored angle plus the calibration's
-   offset (edi's zero with its sign turned; 'no ang' calibrates nothing). The data set's range (`DataFileSet`; 0 to 0
+   point is kept. MAUD chooses the fitted points on its calibrated axis, the stored angle less the constant 2θ
+   correction read as edi's zero, whichever calibration holds it: `AngularDisalignment` adds its offset and 'no ang'
+   subtracts the Instrument's (`Calibration`, `Instrument.getCorrectedCoordinate`). A data file's own 2θ shift, added
+   before the calibration (`getXDataForCalibration`), is refused by name. The data set's range (`DataFileSet`; 0 to 0
    is the whole pattern) starts at the first point at or above its minimum and stops before the last point at or
    below its maximum (`getMinIndexforValue`, `getMaxIndexforValue`), and its `Region` objects drop the points strictly
    inside them (`DiffrDataFile.getWeight`). An analysis saved without its points is refused.
