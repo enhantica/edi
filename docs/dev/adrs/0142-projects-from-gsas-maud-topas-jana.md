@@ -51,9 +51,11 @@ functions) and EXPGUI's `readexp.tcl`, which reads each record and flag in the c
    phase keeps its value fixed on its link, as FullProf's import does, even when it starts equal. A term that phase
    refines, or its own differing sample shifts, is refused.
 7. **Scale.** GSAS's histogram scale times the phase fraction, over the cell volume and over 100 at constant wavelength,
-   as the GSAS-II import converts it (ADR-0097). A refined histogram scale moves the scales of all its phases by one
-   shift, each in proportion to its value, so the phases' scales share one shift as item 10's constraints do. A
-   histogram scale refined with a phase fraction is refused: edi has one scale per phase.
+   as the GSAS-II import converts it (ADR-0097). edi's phase scale has no volume of its own, so the volume stays in the
+   relations: a refined histogram scale leaves the first phase's scale free and makes each other phase's follow it as
+   `first × c × V_first / V`, and a fixed phase scale whose cell is refined follows it as `c / V`, each c keeping the
+   starting value and V written from the cell's own values. A cell then changes its phase's intensity as GSAS's does.
+   A histogram scale refined with a phase fraction is refused: edi has one scale per phase.
 8. **Background.** Function 1 (Chebyshev over the refined range `TRNGE`) is edi's Chebyshev background. Functions 7 and
    8, straight lines between points equally spaced in x or in 1/x over the same range, are edi's line segments at those
    points. Functions 2, 4, 5 and 6 have no edi form and are refused by name.
@@ -93,8 +95,11 @@ points.
    refined one counts as refined. A phase scale held in several data sets follows its leader in each, the leader
    being its first data set's. Another `#equalTo` and a `#boundEquation` are refused.
 5. **Scale.** MAUD's intensity is the incident intensity times the phase scale times the layer's phase quantity over
-   the cell volume squared (`Sample`, `Instrument`), so that product is edi's phase scale. A refined incident intensity
-   is one shift of every phase's scale, as GSAS's histogram scale is; refined with a phase quantity it is refused.
+   the cell volume squared (`Sample`, `Instrument`), so that product is edi's phase scale. As with GSAS's histogram
+   scale (item 7), the volume stays in the relations, squared: a refined incident intensity makes every other phase's
+   scale follow the first's as `first × c × (V_first / V)²`, and a fixed phase scale whose cell moves follows it as
+   `c / V²`. A cell moves when one of its values is refined or follows another. An incident intensity refined with a
+   phase quantity is refused.
    A sample of several layers is refused. A refined phase scale or quantity is one value however many data sets MAUD
    fits, so each data set's scale follows the first in proportion to its incident intensity. An incident intensity or
    a quantity bound to another value is refused by name, since the scale holds it at its starting value. MAUD refines
