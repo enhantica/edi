@@ -1,0 +1,1144 @@
+{
+  "commits": [
+    "52d512739b0e1316bee943d2ad43be30ccd493df",
+    "b4c2e477df1c3ca6d7fb233cae2e1b6fae42c157"
+  ],
+  "files": {
+    "app/examples/pd-xray-cwl_lif/project/experiments/cu_ka.edi": {
+      "before_sha256": "14385ba4525e8b7a6301cc7e218cd3b689842cf05ba484805dddcdc6f1e28d05",
+      "after_sha256": "9a7bd07c38d0b13313a21373dcf9dce3c4172e3c757f73024153387453445e19",
+      "spans": [
+        [
+          24,
+          25,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          35,
+          35,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\nlif isotropic none 0 0.049268\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20/project/experiments/d20.edi": {
+      "before_sha256": "18c7bf4cf1d1a2edc2c662c40c92a9366025ad3889260205367f67df8b8f61c1",
+      "after_sha256": "36a2dd157ea4d9e46d93757f8e1b38497c26108aa51f4ea5393a561db1a90443",
+      "spans": [
+        [
+          18,
+          19,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          28,
+          28,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\ncosio isotropic none 0 0.01()\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi": {
+      "before_sha256": "211a09b5988338966418b6d2a1f29b4554c94b5e8c60865aec65a16f82084e00",
+      "after_sha256": "765d50bbf1ddb21df58686da05f457d74d101b923eb541f5549de20c02a7af64",
+      "spans": [
+        [
+          18,
+          19,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          41,
+          41,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\ncosio isotropic none 0 0.017548()\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project/experiments/d20.edi": {
+      "before_sha256": "5c4011b68f01bcbdbd415ec4b4d2c4b7a47012c4050ebe316df9bf86afc4e723",
+      "after_sha256": "04a33be9c1b5710310b21fbfb97d9ea7a9369506e8991600815fc108270815c4",
+      "spans": [
+        [
+          18,
+          19,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          41,
+          41,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\ncosio isotropic none 0 0.0114\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/analysis/analysis.edi": {
+      "before_sha256": "ecf1296b9650f1d95cd50cc113681c1afc489d64fd4b238db014c5fc9beecea8",
+      "after_sha256": "18074f08f5dcb6571f0a881efa29ee4fe866b7fae269d79dcc229cbeea346fd6",
+      "spans": [
+        [
+          58,
+          59,
+          "d20.cosio.size_lorentz 0.012941642271138643 0.005158706509940048 .\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/experiments/d20.edi": {
+      "before_sha256": "c29621f71100d5bf19022ef3f2d0a0ef704480a81806d651a4d0fecf407d211a",
+      "after_sha256": "30cde105d19cb2a4cd05dc935d3ab559e8022887a266563d6f3df86abeb014ad",
+      "spans": [
+        [
+          17,
+          18,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          37,
+          37,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\ncosio isotropic none 0 0.012941642271138643(0.0051587065099400484)\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/experiments/d20.edi": {
+      "before_sha256": "5c4011b68f01bcbdbd415ec4b4d2c4b7a47012c4050ebe316df9bf86afc4e723",
+      "after_sha256": "04a33be9c1b5710310b21fbfb97d9ea7a9369506e8991600815fc108270815c4",
+      "spans": [
+        [
+          18,
+          19,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          41,
+          41,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\ncosio isotropic none 0 0.0114\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-324f/project/analysis/analysis.edi": {
+      "before_sha256": "ecf1296b9650f1d95cd50cc113681c1afc489d64fd4b238db014c5fc9beecea8",
+      "after_sha256": "18074f08f5dcb6571f0a881efa29ee4fe866b7fae269d79dcc229cbeea346fd6",
+      "spans": [
+        [
+          58,
+          59,
+          "d20.cosio.size_lorentz 0.012941642271138643 0.005158706509940048 .\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-324f/project/experiments/d20.edi": {
+      "before_sha256": "c29621f71100d5bf19022ef3f2d0a0ef704480a81806d651a4d0fecf407d211a",
+      "after_sha256": "30cde105d19cb2a4cd05dc935d3ab559e8022887a266563d6f3df86abeb014ad",
+      "spans": [
+        [
+          17,
+          18,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          37,
+          37,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\ncosio isotropic none 0 0.012941642271138643(0.0051587065099400484)\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20.edi": {
+      "before_sha256": "f062fb9463bb19fc7a7b0191827492dc62fe109094ece254c3c652097a0d8644",
+      "after_sha256": "560cc1f8b3afaa1a0187cc6612e73d96327b438a9059cf991a07b3cc6904b8c8",
+      "spans": [
+        [
+          24,
+          25,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          37,
+          37,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\ncosio isotropic none 0 0.02()\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_scan/project/experiments/d20.edi": {
+      "before_sha256": "e82f2b89da3b5ea0f5a119129197b7b3e9608bb6128e4790921c5889a87fc316",
+      "after_sha256": "e0edb862711f57c4c2189ed848f3e8bb1495e8e1311bf6e5b258ecb3f0d93dbb",
+      "spans": [
+        [
+          20,
+          21,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          37,
+          37,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\ncosio isotropic none 0 0.0114\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project/experiments/d20.edi": {
+      "before_sha256": "7c78dd05753464f9a398ee67ee661a8290ca03b4120f063712471f6a782c4fd2",
+      "after_sha256": "0df0602487fa306f5fb6460cf0e221f4f907ddb87ff970f43a159c6ef319554e",
+      "spans": [
+        [
+          24,
+          25,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          58,
+          58,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\ncosio isotropic none 0 0()\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_cosio-d20_start-4/project/experiments/d20.edi": {
+      "before_sha256": "a25737ad06cb5d909397ae93d02b441205e11b7eec5155510b4a1f7b10c9957e",
+      "after_sha256": "59d009ebf55a7ceb569a28bae14eec5201ece41a6ee7c818e9388fd675f1136a",
+      "spans": [
+        [
+          24,
+          25,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          37,
+          37,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\ncosio isotropic none 0 0.001()\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project/experiments/echidna.edi": {
+      "before_sha256": "06904a0f7ad6925e94ffed58e613b8af785474ae57b81a7d71e3e87bfd5dda5c",
+      "after_sha256": "7ffba0cb1353a99b61f8f188139d8684ec3682e6169cdda770d9cb44c160159b",
+      "spans": [
+        [
+          18,
+          19,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          42,
+          42,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\nlab6 isotropic none 0 0.05()\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/project/experiments/echidna.edi": {
+      "before_sha256": "ad302090b2db67ed3a66acf79079904fb3518b96c445339ff54795a5ce0ec26e",
+      "after_sha256": "4e02d5902b6c370b486992148ca8a42a7464ba4579043ad47ad31a6e1fa4dcb5",
+      "spans": [
+        [
+          19,
+          20,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          44,
+          44,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\nlab6 isotropic none 0 0.052654()\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project/experiments/echidna.edi": {
+      "before_sha256": "e253c0310e195b1a9b05bd7558816e668ffdbde5e5fd373e342c0ca4247bbb58",
+      "after_sha256": "a169826f564889e97aef1348a21c3fb44490348ec1e7ebac294d5bb48b2cf241",
+      "spans": [
+        [
+          11,
+          12,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          33,
+          33,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\nlab6 isotropic none 0 0.054515\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/experiments/hrpt.edi": {
+      "before_sha256": "564162164d1229bc136c1770cb882d4f9246cf6ae3efb48967fa7761ea8eb076",
+      "after_sha256": "1465ad1e0200ec8f8578412ea020dfbf67fe60086d8f5c9d3552df661d2b2824",
+      "spans": [
+        [
+          18,
+          19,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          35,
+          35,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\nlbco isotropic none 0 0.08()\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/experiments/hrpt.edi": {
+      "before_sha256": "564162164d1229bc136c1770cb882d4f9246cf6ae3efb48967fa7761ea8eb076",
+      "after_sha256": "1465ad1e0200ec8f8578412ea020dfbf67fe60086d8f5c9d3552df661d2b2824",
+      "spans": [
+        [
+          18,
+          19,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          35,
+          35,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\nlbco isotropic none 0 0.08()\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project/experiments/hrpt.edi": {
+      "before_sha256": "632945a6e9e9b8c256bbcb555381d801390a1665577e9b285865dc09f220151b",
+      "after_sha256": "207d25d04b09c2f53d578cdfc1e16a07024163be77f64b9cb53e3e1d86aa9826",
+      "spans": [
+        [
+          20,
+          21,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          50,
+          50,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\nlbco isotropic none 0 0.001()\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project/experiments/hrpt.edi": {
+      "before_sha256": "b477a5d276ef432d966a9a976cb81a03475e99e43122c2be8088fe4ae1295617",
+      "after_sha256": "93b07a28580c49840940d5d267943b3e9a5426ae0549cae2654625ca76e3ebdd",
+      "spans": [
+        [
+          17,
+          18,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          35,
+          35,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\nlbco isotropic none 0 0.001()\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lbco_simulation/project/experiments/hrpt.edi": {
+      "before_sha256": "fa0fc92ed78c2ad304204baade046da4ea14b59b7b71e4393ec31ef403514dcd",
+      "after_sha256": "daba257fa6d3bf378dcc4cc285dd17d805ae55d5ef81cf5682d344d1e7dfbb70",
+      "spans": [
+        [
+          21,
+          22,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          33,
+          33,
+          "loop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\nlbco isotropic none 0 0.1\n\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_lmo-echidna/project/experiments/echidna.edi": {
+      "before_sha256": "3ae83c12fccc7fe0551a6904a5451b61ff2bc652c3fca02f4df3145b68a19641",
+      "after_sha256": "acc91302575bcefab46fcb23dc64ce0e52f3c0bc4058619e17337bc92be1f442",
+      "spans": [
+        [
+          20,
+          21,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          44,
+          44,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\nlmo isotropic none 0 0.1()\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/experiments/d20.edi": {
+      "before_sha256": "9fa0a93b148b56ebd3a086927bce903cbcb75b413b870ad7b1c3eff15de904e4",
+      "after_sha256": "569ebb6ccbbe1a51a17fe6702da63846dc26bcfda244358d85778fbfd9278952",
+      "spans": [
+        [
+          21,
+          22,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          28,
+          28,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\nnio isotropic none 0 0.02\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_y2o3-spodi/project/experiments/spodi.edi": {
+      "before_sha256": "039a6c2f54e1f16d721a11c1f564469203ddcd9cf8275b4524dd0aa6d72547ef",
+      "after_sha256": "43c4d5c0bf403f592af87d183c9335a8a749e21c0232ac96706fea02094dac77",
+      "spans": [
+        [
+          65,
+          65,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"y2o3\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-cwl_y2o3_beta-adp/project/experiments/y2o3.edi": {
+      "before_sha256": "c1c7feea624adbe6d49172a0dec46e37a225edef067c50e52e5a4383a699153b",
+      "after_sha256": "f676ea65b57f6e13449d54d919aea09ce6a5e223f2b9178b77cc80460581ef77",
+      "spans": [
+        [
+          61,
+          61,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"y2o3\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_cecoal-polaris/project/experiments/polaris.edi": {
+      "before_sha256": "14ac63dc048f94176ad054e4412b78ba6c132b112a8fb68768c83127a2a73d18",
+      "after_sha256": "7eaebe1706002c6d48d8280b6500578af614ad5c07cfda73bb9c999e746df12d",
+      "spans": [
+        [
+          81,
+          81,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"cecoal\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_cecoal-polaris_chebyshev/project/experiments/polaris.edi": {
+      "before_sha256": "948a649b4fdb127d3ecf43a8101d0ed91ec90c646be4fc16882ee1e05ebc9557",
+      "after_sha256": "072b201ebd22021b5071af0d48f4531dd373dad8604df6e58bced724005b8de3",
+      "spans": [
+        [
+          83,
+          83,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"cecoal\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ceo2-pearl/project/experiments/pearl.edi": {
+      "before_sha256": "dacffc9fa7884184ef8c781f17415c66ec85a03db84082c51bdb2755514348a9",
+      "after_sha256": "5b32a407fba9560f9df73591a852be71a915084637a81dcca1f54d7168a21e89",
+      "spans": [
+        [
+          62,
+          62,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ceo2\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ceo2-pearl_polynomial/project/experiments/pearl.edi": {
+      "before_sha256": "4474fc699156af6541eb28c89edc7a6c3d3c118ba6529bdfaa1cd0a0663d6a71",
+      "after_sha256": "c8eaf02569a48d570980289f5a828ff7dda3e73f986e48fece3a29af60345a45",
+      "spans": [
+        [
+          64,
+          64,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ceo2\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_diamond-dream_basic/project/experiments/dream.edi": {
+      "before_sha256": "7d43932ae9130a5ad5a51164174b5401f976ce8937e3377bf0934c23c017a9ac",
+      "after_sha256": "40fa690faa5897d57328817237c4df41bb91918b7fad8a8dd7408f9218d0c7b5",
+      "spans": [
+        [
+          51,
+          51,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"diamond\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_diamond-dream_mcstas/project/experiments/dream.edi": {
+      "before_sha256": "fd1c4f922c7a6b3aff7b5113a8e47845c5e606ba618846ec1d5b7b331c23cbdf",
+      "after_sha256": "25d0c049e8248d780ecb61d00b809fce45fc71e97f61bf9fa11126155ebdad3d",
+      "spans": [
+        [
+          62,
+          62,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"diamond\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_fe_pseudo-voigt/project/experiments/beer.edi": {
+      "before_sha256": "b81d4fe5f5527b18ee7fc5e38d23a80ad572df02903490c58c1af507b8fd26f0",
+      "after_sha256": "05615264365414b177474f120870d1c9254c117b0d4646335cc4bb1477281224",
+      "spans": [
+        [
+          80,
+          80,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"fe\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish.edi": {
+      "before_sha256": "c802b367de88783d31b7f810463391a0ba193b2feb8b391d0e9002427a7e810d",
+      "after_sha256": "2bda95d81e50be3a68064f17e160f05721b38262baacb388a38ca7456d530fbc",
+      "spans": [
+        [
+          119,
+          119,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"Ho2BaCuO5\" none none 1 0 0 0 0 0\n\"Ho2O3\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          4421,
+          4421,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"Ho2BaCuO5\" none none 1 0 0 0 0 0\n\"Ho2O3\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ],
+        [
+          8528,
+          8528,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"Ho2BaCuO5\" none none 1 0 0 0 0 0\n\"Ho2O3\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          12718,
+          12718,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"Ho2BaCuO5\" none none 1 0 0 0 0 0\n\"Ho2O3\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_2_9.edi": {
+      "before_sha256": "a005efe31d5f3b99b4f132729133e3678704ca647d0cf6d3f52d267abd34539f",
+      "after_sha256": "6c221feea8c626fb00b2ba82568f095ae2b4049a4c964402e6031ea3e2ae240f",
+      "spans": [
+        [
+          118,
+          118,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"Ho2BaCuO5\" none none 1 0 0 0 0 0\n\"Ho2O3\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_3_8.edi": {
+      "before_sha256": "da3316a5c54c0fa86736ef90f88a6a5483d2273bbb53c17a373d013ec5da5264",
+      "after_sha256": "0093f9ca6a5abd00528026baf70c69c92423ed4cbba1580f71612f04e4d12366",
+      "spans": [
+        [
+          105,
+          105,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"Ho2BaCuO5\" none none 1 0 0 0 0 0\n\"Ho2O3\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_4_7.edi": {
+      "before_sha256": "c37e8a343bca8cb0a7f61f150e6fb9347961704858c37689dbf6b2f89eb41f65",
+      "after_sha256": "2838d11c87c3411dc6a8b4db9b01c31e87544f8f4a53beb179cca29c295a23b5",
+      "spans": [
+        [
+          129,
+          129,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"Ho2BaCuO5\" none none 1 0 0 0 0 0\n\"Ho2O3\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/experiments/wish_5_6.edi": {
+      "before_sha256": "cf27195c89e865256998c3f6478881eab89aa39bf8cbb52e95cd58f608cf0bec",
+      "after_sha256": "de9c73b7124eca350d34954cc89471ba1a9ac661c492fc57f46a833e93f6542a",
+      "spans": [
+        [
+          136,
+          136,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"Ho2BaCuO5\" none none 1 0 0 0 0 0\n\"Ho2O3\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_lbco-si-mcstas/project/experiments/mcstas.edi": {
+      "before_sha256": "25ebd1dd9a98353cd127f26c0521dfe9702e3e4ed2f012dbabe43b17f973a511",
+      "after_sha256": "fff7481371e0ede51c3ef5df05d5118f45d543e085f5de04557b931aa4c6e20e",
+      "spans": [
+        [
+          66,
+          66,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"lbco\" none none 1 0 0 0 0 0\n\"si\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project/experiments/wish.edi": {
+      "before_sha256": "96f0ae510fd13e831c4c24878f62869772e541df739c970844f82a901b709c5b",
+      "after_sha256": "884e0fad5e7d578ed3de29c523a5d472204f6a4e1d8dc394eb78ad35bacf6fca",
+      "spans": [
+        [
+          84,
+          84,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          5464,
+          5464,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project/experiments/wish_4_7.edi": {
+      "before_sha256": "f9dc1e83f60001da48b54299c528db4921e3e187baa202093be678ebc9a07b49",
+      "after_sha256": "db4f7ae78630662269b064e8b1fc5abc676081a78cb6c72edb40939632d9a330",
+      "spans": [
+        [
+          83,
+          83,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project/experiments/wish_5_6.edi": {
+      "before_sha256": "566f843b289128e4d6bc3987c003e4cbc064585cbbf3891dc335b5da670a8779",
+      "after_sha256": "e85963d7493eff3f0702200ce9fdda3923b81a4a69e58e71827ae06eafd2c477",
+      "spans": [
+        [
+          84,
+          84,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi": {
+      "before_sha256": "cf18d6e412aa8fc8c02a597cef06d84abdf89a5411b87b4f6c3420c9e876b50f",
+      "after_sha256": "072c5c1ea41a16e1cbde88a37ca6d8aa38c01f332d16ec4d8f3296320d68c3a4",
+      "spans": [
+        [
+          76,
+          76,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          4332,
+          4332,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ],
+        [
+          8464,
+          8464,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish_2_9.edi": {
+      "before_sha256": "d96a2e2b6649b3b177d8d68a94d7d279f1c961cee96adf8afa851ec6641f38d3",
+      "after_sha256": "e328e4d11797502bb379362c93a3565c15f9090cc6f1a1093db8dea147f25072",
+      "spans": [
+        [
+          75,
+          75,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish_4_7.edi": {
+      "before_sha256": "2fda679d557ec75d75c69ab22dce4617b6f7c94143e64ac5dec6e9fab55fbb6b",
+      "after_sha256": "a6720dc29b5244aa4392d63974a7a74bb462b2d08b87d2cbf6bd93840832385f",
+      "spans": [
+        [
+          80,
+          80,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish_5_6.edi": {
+      "before_sha256": "0f1fa8d8f2dfd4493c61ae9d637abf9d9823f9c9067b4db6a3681f4545d7767d",
+      "after_sha256": "96c0414e429474d653445d28b6cf0682abe2cec9bc5a43a2feaa09605075beec",
+      "spans": [
+        [
+          81,
+          81,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/experiments/wish.edi": {
+      "before_sha256": "a5142e81d49f4c0b8964aa77592341ace3503a2f69848e2ae7ed60209c2fd9f2",
+      "after_sha256": "5a8f3f18a868bf9f9048c9b2adc530d9cb0c15831c117e106a6d458bc48b9ef4",
+      "spans": [
+        [
+          97,
+          97,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          4371,
+          4371,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ],
+        [
+          8627,
+          8627,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ],
+        [
+          12691,
+          12691,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          16832,
+          16832,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/experiments/wish_1_10.edi": {
+      "before_sha256": "7e21ff9ee3c836a5d8c8e97e5c1e7a2709a677b0b87f7a2445d8f25f737cf3c5",
+      "after_sha256": "664d4065a27c1f10116ae5251eb8f2e40b992e511a55a9ccca4f29f3fd372ed9",
+      "spans": [
+        [
+          96,
+          96,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/experiments/wish_2_9.edi": {
+      "before_sha256": "3bdfee5cf123347ca89eb63cab4cab9b9cbb4ac90b7c05ee327dc3fd4f0163c5",
+      "after_sha256": "3a14601e7f57d6026643a0ff78a887f21c0e30f29e182b228765295a8c737f4b",
+      "spans": [
+        [
+          82,
+          82,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/experiments/wish_3_8.edi": {
+      "before_sha256": "794f511604067e72fdea731747424dd954cb5b70d06effd1325d8b87b14a56bd",
+      "after_sha256": "a9eab7de0fc04a9282d84cb920abbe693881f914d8f632bf7c327f6c58991dcb",
+      "spans": [
+        [
+          82,
+          82,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/experiments/wish_4_7.edi": {
+      "before_sha256": "bf995d8a82a0aa1725ca6046a93634781b92806344373bafaba0d34e606dfeff",
+      "after_sha256": "0908e6c11fa40d83134d71f559efd6e54500800c40293160875026ca1c0fc1d9",
+      "spans": [
+        [
+          88,
+          88,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/experiments/wish_5_6.edi": {
+      "before_sha256": "bb578a7655035047c8baac51aad50aec3622960e62e53e886902ba02cfa033d4",
+      "after_sha256": "b55f87251cf03ea5885b46e64066120a9c650d4ed315c17f0b6b873598fbf36f",
+      "spans": [
+        [
+          88,
+          88,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project/experiments/wish.edi": {
+      "before_sha256": "95ceefe0f54404a054cdc9371319117f1278a2674a78288971468a05af8e0642",
+      "after_sha256": "7857ebae7c8fb62f03f1be02eefff0ff002bdccd9ebc37ddb25483ad59a40c2c",
+      "spans": [
+        [
+          97,
+          97,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          4371,
+          4371,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ],
+        [
+          8627,
+          8627,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ],
+        [
+          12691,
+          12691,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          16832,
+          16832,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project/experiments/wish_1_10.edi": {
+      "before_sha256": "501338cc741221bebeef061b1d86e869bdbe12477c18c6db242417645d15eacc",
+      "after_sha256": "f45e3837eb1719e6666e7bd55663acf16fa9587c7638a8ff3fbe0b9180e75162",
+      "spans": [
+        [
+          96,
+          96,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project/experiments/wish_2_9.edi": {
+      "before_sha256": "b56db6528be554619239ad689c86c5d9636b33b201a3ae17791726c4914ec78d",
+      "after_sha256": "358fe6259ee575499e64e627c96989ec75a78464271e2a45cddc32a63b228495",
+      "spans": [
+        [
+          82,
+          82,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project/experiments/wish_3_8.edi": {
+      "before_sha256": "4b9052fd31b1936f16ceb3ce8c247af2371e61e462f15345c72503a66ba71017",
+      "after_sha256": "ae009eca7564ea29aeb3377b3eded12e25be4258523a879b3cc8cd8b3f2aef5d",
+      "spans": [
+        [
+          82,
+          82,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project/experiments/wish_4_7.edi": {
+      "before_sha256": "c7d3445b5de41dbc068e31d4acbdaf771db100bab8908b184081964c9d0e3278",
+      "after_sha256": "109a461da19960a43ec7939e5a02a8beee25bec541d861a61d40918b7f32e282",
+      "spans": [
+        [
+          88,
+          88,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project/experiments/wish_5_6.edi": {
+      "before_sha256": "aeb5c061ad8bea0671ff1e61ca5f2ea54d148b0aabd75340b5e2ffaf2fe4c258",
+      "after_sha256": "2e988fca96de7cc71ec7c9fa55023289e7076154658c99353c398bc98993089c",
+      "spans": [
+        [
+          88,
+          88,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project/experiments/wish.edi": {
+      "before_sha256": "a5142e81d49f4c0b8964aa77592341ace3503a2f69848e2ae7ed60209c2fd9f2",
+      "after_sha256": "5a8f3f18a868bf9f9048c9b2adc530d9cb0c15831c117e106a6d458bc48b9ef4",
+      "spans": [
+        [
+          97,
+          97,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          4371,
+          4371,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ],
+        [
+          8627,
+          8627,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ],
+        [
+          12691,
+          12691,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          16832,
+          16832,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project/experiments/wish_1_10.edi": {
+      "before_sha256": "7e21ff9ee3c836a5d8c8e97e5c1e7a2709a677b0b87f7a2445d8f25f737cf3c5",
+      "after_sha256": "664d4065a27c1f10116ae5251eb8f2e40b992e511a55a9ccca4f29f3fd372ed9",
+      "spans": [
+        [
+          96,
+          96,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project/experiments/wish_2_9.edi": {
+      "before_sha256": "3bdfee5cf123347ca89eb63cab4cab9b9cbb4ac90b7c05ee327dc3fd4f0163c5",
+      "after_sha256": "3a14601e7f57d6026643a0ff78a887f21c0e30f29e182b228765295a8c737f4b",
+      "spans": [
+        [
+          82,
+          82,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project/experiments/wish_3_8.edi": {
+      "before_sha256": "794f511604067e72fdea731747424dd954cb5b70d06effd1325d8b87b14a56bd",
+      "after_sha256": "a9eab7de0fc04a9282d84cb920abbe693881f914d8f632bf7c327f6c58991dcb",
+      "spans": [
+        [
+          82,
+          82,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project/experiments/wish_4_7.edi": {
+      "before_sha256": "bf995d8a82a0aa1725ca6046a93634781b92806344373bafaba0d34e606dfeff",
+      "after_sha256": "0908e6c11fa40d83134d71f559efd6e54500800c40293160875026ca1c0fc1d9",
+      "spans": [
+        [
+          88,
+          88,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project/experiments/wish_5_6.edi": {
+      "before_sha256": "bb578a7655035047c8baac51aad50aec3622960e62e53e886902ba02cfa033d4",
+      "after_sha256": "b55f87251cf03ea5885b46e64066120a9c650d4ed315c17f0b6b873598fbf36f",
+      "spans": [
+        [
+          88,
+          88,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish.edi": {
+      "before_sha256": "a5142e81d49f4c0b8964aa77592341ace3503a2f69848e2ae7ed60209c2fd9f2",
+      "after_sha256": "5a8f3f18a868bf9f9048c9b2adc530d9cb0c15831c117e106a6d458bc48b9ef4",
+      "spans": [
+        [
+          97,
+          97,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          4371,
+          4371,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ],
+        [
+          8627,
+          8627,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ],
+        [
+          12691,
+          12691,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          16832,
+          16832,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_1_10.edi": {
+      "before_sha256": "7e21ff9ee3c836a5d8c8e97e5c1e7a2709a677b0b87f7a2445d8f25f737cf3c5",
+      "after_sha256": "664d4065a27c1f10116ae5251eb8f2e40b992e511a55a9ccca4f29f3fd372ed9",
+      "spans": [
+        [
+          96,
+          96,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_2_9.edi": {
+      "before_sha256": "3bdfee5cf123347ca89eb63cab4cab9b9cbb4ac90b7c05ee327dc3fd4f0163c5",
+      "after_sha256": "3a14601e7f57d6026643a0ff78a887f21c0e30f29e182b228765295a8c737f4b",
+      "spans": [
+        [
+          82,
+          82,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_3_8.edi": {
+      "before_sha256": "794f511604067e72fdea731747424dd954cb5b70d06effd1325d8b87b14a56bd",
+      "after_sha256": "a9eab7de0fc04a9282d84cb920abbe693881f914d8f632bf7c327f6c58991dcb",
+      "spans": [
+        [
+          82,
+          82,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_4_7.edi": {
+      "before_sha256": "bf995d8a82a0aa1725ca6046a93634781b92806344373bafaba0d34e606dfeff",
+      "after_sha256": "0908e6c11fa40d83134d71f559efd6e54500800c40293160875026ca1c0fc1d9",
+      "spans": [
+        [
+          88,
+          88,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_5_6.edi": {
+      "before_sha256": "bb578a7655035047c8baac51aad50aec3622960e62e53e886902ba02cfa033d4",
+      "after_sha256": "b55f87251cf03ea5885b46e64066120a9c650d4ed315c17f0b6b873598fbf36f",
+      "spans": [
+        [
+          88,
+          88,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish/project/experiments/wish.edi": {
+      "before_sha256": "765a218e1cbccb73d033278bdfa6afc60eaa9d2fc3b186ff7fe51be3d2ef7c81",
+      "after_sha256": "dfa23deb92c9d29d4432b99efa9a1e68b8deae5ccc1dec711fcc2ed74b43e61e",
+      "spans": [
+        [
+          92,
+          92,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          4360,
+          4360,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ],
+        [
+          8610,
+          8610,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ],
+        [
+          12668,
+          12668,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ],
+        [
+          16803,
+          16803,
+          "_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n\nloop_\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish/project/experiments/wish_1_10.edi": {
+      "before_sha256": "4b5286ccd4b6e7cba33c69857b509a0c6f324d6a0946309e8f2a9130ef7b1d40",
+      "after_sha256": "5b952d2112f0d66f140435b1a57c8d4fc0c919a34b318ff177e7f89bc4ded04d",
+      "spans": [
+        [
+          91,
+          91,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish/project/experiments/wish_2_9.edi": {
+      "before_sha256": "69500304b260934883d07da944de4c1a762c3786faedbe1fdc0269e9947aa931",
+      "after_sha256": "1230a074239e845c11486e0d8478c3d699e75191639d5c7f2e20a0e97c9914c2",
+      "spans": [
+        [
+          77,
+          77,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish/project/experiments/wish_3_8.edi": {
+      "before_sha256": "328ccde4a605ff3c4c41c3b620a257d8a854cb73e186e3c42961f103c743d56e",
+      "after_sha256": "3a9aa4a9771a59ffaa33747c2a7a237f25d2d942e44b8b030543d66b2bdc262a",
+      "spans": [
+        [
+          77,
+          77,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish/project/experiments/wish_4_7.edi": {
+      "before_sha256": "bab937b16cb5359b01ce5d8a90dafebb1a6f78bb2ad95932b06faaf910458e67",
+      "after_sha256": "0fd243eaaef239e8ce7a107590a0ce305e27bb852ae5b92d07cec1c121a3e924",
+      "spans": [
+        [
+          83,
+          83,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_ncaf-wish/project/experiments/wish_5_6.edi": {
+      "before_sha256": "3d70c42ac8c9e40f68666921a49ebd0f6e299ed2499105bfdfae3705efa0bf08",
+      "after_sha256": "07f0ef038e4ea0272843b202d3bc62261210318593fb09b53f6ab53af778f14f",
+      "spans": [
+        [
+          83,
+          83,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"ncaf\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_si-sepd/project/experiments/sepd.edi": {
+      "before_sha256": "ced0af82437594b49c4972a772634bef8be5b8978fb051135aa4f67026fce32c",
+      "after_sha256": "cd45445d3225f5e2fbcbb4201053ad796b1d6f1df8611005370bfa56db533f41",
+      "spans": [
+        [
+          66,
+          66,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"si\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project/experiments/sepd.edi": {
+      "before_sha256": "e67a9c586f7fc53c26e5a6fdd24733505a9e0b5253f5ddbb528adeb5a9c3c518",
+      "after_sha256": "a961c36ed6e3ca7d58e84531a276443590a2e893163e3999882067e2976fc346",
+      "spans": [
+        [
+          66,
+          66,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"si\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_si-sepd_start-2/project/experiments/sepd.edi": {
+      "before_sha256": "14357f37bd212c2ab7bbd6a24184e5a7097f9768c3a0a7194f0d51958738e3e3",
+      "after_sha256": "04b4ca0ec817a1a0abf66395a133494204b3567610acf109a5aca2de18c6ca8f",
+      "spans": [
+        [
+          66,
+          66,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"si\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-neut-tof_si-sepd_start-5/project/experiments/sepd.edi": {
+      "before_sha256": "45893190a1dcb62246e99b4834c35a87daf9ab5b536edcc802a804c7d8f3b42d",
+      "after_sha256": "22fad066565bb82ddd19798f48002678edf3beb6977f7e14ef6019d92aa3162b",
+      "spans": [
+        [
+          66,
+          66,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_mixing\n_microstructure.strain_mixing\n_microstructure.size_gauss\n_microstructure.strain_gauss\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n\"si\" none none 1 0 0 0 0 0\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-xray-cwl_lam7o3-p021/project/experiments/p021.edi": {
+      "before_sha256": "5bb3a1d291f1e04c2a699bd22d9a81dd80ec9596f4aa70f57cc9cdd0020949be",
+      "after_sha256": "e6edc7fdb650ad6fd0ccf41669a432db8bf586eb26f1754ed5c6aad7bd25d982",
+      "spans": [
+        [
+          20,
+          21,
+          "_instrument_profile.broad_lorentz_x 0\n"
+        ],
+        [
+          38,
+          38,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.strain_gauss\n_microstructure.strain_lorentz\nlam7o3 none isotropic 0 0.1()\n"
+        ]
+      ]
+    },
+    "docs/user/cli/pd-xray-cwl_lif_single/project/experiments/cu_ka.edi": {
+      "before_sha256": "3139b9db1641965bdad121604a2119fd92df9376d197c96e6c381471031041a7",
+      "after_sha256": "bfd5e25d42bdfa6e550aeede325684ca58a35286536b60fc1f7b110f57fe402f",
+      "spans": [
+        [
+          21,
+          22,
+          "_instrument_profile.broad_lorentz_y 0\n"
+        ],
+        [
+          40,
+          40,
+          "\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n_microstructure.strain_model\n_microstructure.size_gauss\n_microstructure.size_lorentz\nlif isotropic none 0 0.049268\n"
+        ]
+      ]
+    }
+  }
+}
