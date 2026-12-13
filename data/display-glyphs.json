@@ -541,7 +541,9 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Pages/Experiment/MagneticReflectionsGroup.qml",
     "app/qml/Pages/Structure/AppearanceGroup.qml",
+    "app/qml/Pages/Structure/BondRulesGroup.qml",
     "app/qml/Pages/Structure/DistortionModesGroup.qml",
     "app/qml/Pages/Structure/PolyhedraGroup.qml",
     "app/qml/Pages/Structure/RotationalModesGroup.qml",
@@ -569,6 +571,7 @@
     "app/tutorials/lessons/7.3.json",
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
+    "core/src/io.cpp",
     "core/src/nexus_read.cpp",
     "core/src/presentation.cpp"
    ],
@@ -585,10 +588,13 @@
     "app/src/experiment_view_model.cpp",
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
+    "core/src/io.cpp",
     "core/src/nexus_read.cpp",
     "core/src/presentation.cpp",
+    "crysta:src/bindings/bind_model.cpp",
     "crysta:src/core/magnetic.cpp",
-    "crysta:src/core/magnetic_modes.cpp"
+    "crysta:src/core/magnetic_modes.cpp",
+    "crysta:src/core/model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -2425,8 +2431,7 @@
    "code": "U+2192",
    "font": "Edi Sans",
    "sites": [
-    "core/src/fit_sequence.cpp",
-    "data/changelog.md"
+    "core/src/fit_sequence.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400

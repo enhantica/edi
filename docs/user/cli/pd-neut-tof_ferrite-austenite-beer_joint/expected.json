@@ -4,7 +4,12 @@
     "engine": "FullProf 8.40 (n_free and the fitted values); edi (regression pins)",
     "artifact": "../../../../knowledge/fitting/fullprof/pd-neut-tof_duplex-beer_pseudo-voigt/owner-input.inp",
     "provenance": "PROVENANCE.md",
-    "bank_blocks": "project/experiments/beer.edi"
+    "bank_blocks": "project/experiments/beer.edi",
+    "fast_descent": {
+      "kind": "fit-rerun",
+      "engine": "edi (fast descent regression pins)",
+      "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    }
   },
   "quantities": {
     "n_free": {
@@ -14,7 +19,7 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 1.0,
+      "value": 3.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null

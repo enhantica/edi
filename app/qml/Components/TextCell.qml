@@ -114,7 +114,7 @@ EaComponents.ListViewTextInput {
     activeFocusOnPress: !locked
     // A cell locked while it has the focus keeps it until the focus moves: Qt refuses to take it from the focused item.
     activeFocusOnTab: !locked || activeFocus
-    // A value on the Info tab, which shows values at full contrast (ADR-0118 point 4).
+    // A value on the Info tab, in the read-only role (ADR-0140).
     property bool infoValue: false
     function placeInfo() {
         infoValue = readOnly && ApplicationInfo.sidebarInInfoTab(cell);
@@ -122,7 +122,7 @@ EaComponents.ListViewTextInput {
     onParentChanged: Qt.callLater(placeInfo)
     onReadOnlyChanged: Qt.callLater(placeInfo)
     // The base's colours, with a locked cell or an Info value kept in the normal colour rather than the read-only grey.
-    readonly property color inkColor: enterFlash ? EaStyle.Colors.themeForeground : warned ? EaStyle.Colors.red : !enabled || (readOnly && !locked && !infoValue) || minored ? EaStyle.Colors.themeForegroundMinor : activeFocus || selected || hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+    readonly property color inkColor: enterFlash ? EaStyle.Colors.themeForeground : warned ? EaStyle.Colors.red : !enabled || (readOnly && (!locked || infoValue)) || minored ? EaStyle.Colors.textReadOnly : activeFocus || selected || hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
     // A text too long for its cell (a name in a narrow table) keeps both its ends and a middle ellipsis while it is not
     // edited; the input, which can only cut it, then shows nothing.
     readonly property bool cut: !scaled && !activeFocus && shown !== "" && metrics.advanceWidth(shown) > room + 0.5

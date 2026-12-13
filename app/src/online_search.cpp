@@ -1110,7 +1110,7 @@ void OnlineSearch::startFile(int generation, const QString& name, int index, int
 
 void OnlineSearch::showProgress(int generation, const QString& name, qint64 received, qint64 total) {
     if (generation != generation_ || !busy_) return;
-    const auto megabytes = [](qint64 bytes) { return QLocale().toString(static_cast<double>(bytes) / 1e6, 'f', 1); };
+    const auto megabytes = [](qint64 bytes) { return QString::number(static_cast<double>(bytes) / 1e6, 'f', 1); };
     // A folder's file says which of how many it is.
     const QString file = progress_files_ > 1 ? tr("%1 (%2 of %3)").arg(name).arg(progress_file_).arg(progress_files_) : name;
     const QString text = total > 0 ? tr("Downloading %1: %2 of %3 MB").arg(file, megabytes(received), megabytes(total))

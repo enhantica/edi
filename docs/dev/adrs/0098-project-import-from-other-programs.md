@@ -20,7 +20,7 @@ one of them lost parameter metadata by replacing whole parameters during convers
 
 1. **One base.** `edi/project_import.hpp` holds the list of importers. An importer gives the program's name,
    the file suffixes it reads, and a conversion from a file to a new project. The Load project menu lists them in
-   this order: cryspy, FullProf, GSAS-II, then GSAS, MAUD, TOPAS and Jana (ADR-0139). Another program can register
+   this order: cryspy, FullProf, GSAS-II, then GSAS, MAUD, TOPAS and Jana (ADR-0142). Another program can register
    an importer. A suffix that another importer already reads is refused. The app builds the menu's import entries
    and their file chooser from this list, so a registered importer appears there with no change to the GUI. Every
    import first asks about unsaved changes, as opening a project does.

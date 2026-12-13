@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// What the readers of diffractometer data files share (ADR-0138): the file's bytes, binary fields, zip archives, XML and
+// What the readers of diffractometer data files share (ADR-0141): the file's bytes, binary fields, zip archives, XML and
 // the counts rule. Each maker's reader is declared at the end.
 #pragma once
 

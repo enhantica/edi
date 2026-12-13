@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // STOE RAW files of version 1.06 holding one range. STOE publishes no specification: the offsets are the ones Profex and
-// xrdpattern read, checked against a real file. ADR-0138 says what is read and what is refused.
+// xrdpattern read, checked against a real file. ADR-0141 says what is read and what is refused.
 #include <cmath>
 #include <string>
 

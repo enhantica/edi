@@ -7,7 +7,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from plan import is_version, markdown_note, note_interfaces, release_body, release_title
+from plan import is_version, markdown_notes, note_interfaces, release_body, release_title
 from promote import (
     ROOT,
     components_validator,
@@ -20,6 +20,7 @@ from publish_assets import (
     check_existing,
     claim_reservation,
     create_draft,
+    edit_draft,
     find_release,
     optional_api,
     restore_tag,
@@ -116,21 +117,18 @@ def manifest(folder: Path, attached: list[tuple[Path, str]]) -> tuple[Path, str]
 
 
 def _preview_notes(release: dict) -> str:
-    notes = []
+    notes = {}
     for group, entries in release['notes'].items():
-        if entries:
-            if notes:
-                notes.append('')
-            notes.extend([f'## {group}', ''])
-            for recorded_entry in entries:
-                entry = recorded_entry
-                # Early CLI previews embedded the display label instead of the identifier.
-                if entry.get('interfaces') == ['cli']:
-                    entry = {**entry, 'interfaces': ['cli-standalone']}
-                if not note_interfaces(entry):
-                    raise ValueError('Every preview release note needs an interface')
-                notes.append(markdown_note(entry))
-    return '\n'.join(notes) + '\n'
+        notes[group] = []
+        for recorded_entry in entries:
+            entry = recorded_entry
+            # Early CLI previews embedded the display label instead of the identifier.
+            if entry.get('interfaces') == ['cli']:
+                entry = {**entry, 'interfaces': ['cli-standalone']}
+            if not note_interfaces(entry):
+                raise ValueError('Every preview release note needs an interface')
+            notes[group].append(entry)
+    return markdown_notes({'notes': notes})
 
 
 def publish(repo: str, release: dict, notes: str, archives: list[tuple[Path, str]]) -> None:
@@ -170,6 +168,8 @@ def publish(repo: str, release: dict, notes: str, archives: list[tuple[Path, str
         )
 
     found = verified_assets(existing, replace_draft_assets=True)
+    if existing['draft'] and existing['body'] != notes:
+        existing = edit_draft(repo, existing, {'body': notes})
     existing_names = {asset['name'] for asset in existing['assets']}
     for path, _ in archives:
         if path.name not in found:

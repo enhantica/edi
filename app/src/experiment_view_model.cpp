@@ -182,7 +182,16 @@ std::pair<QString, QString> coefficient_label(const std::string& model, const st
         }
     }
     if (model == "harmonic") return {name, QStringLiteral("10⁻³ Å⁻¹")};
-    if (model == "stephens") return {name, QStringLiteral("10⁻¹² Å⁻⁴")};
+    if (model == "stephens") {
+        // Stephens's S_hkl with its indices as subscripts (S₄₀₀), as the ellipsoid's S₁₁.
+        QString shown = name;
+        static const QString digits = QStringLiteral("₀₁₂₃₄₅₆₇₈₉");
+        if (shown.size() > 1 && shown.startsWith(QLatin1Char('S')) &&
+            std::all_of(shown.cbegin() + 1, shown.cend(), [](QChar c) { return c.isDigit(); })) {
+            for (qsizetype i = 1; i < shown.size(); ++i) shown[i] = digits.at(shown.at(i).digitValue());
+        }
+        return {shown, QStringLiteral("10⁻¹² Å⁻⁴")};
+    }
     return {name, QString()};
 }
 
@@ -268,6 +277,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       single_crystal_reflections_(new SingleCrystalReflectionModel(experiment_, project, this)),
       preferred_orientation_(new PrefOrientListModel(experiment_, editor, registry, this)),
       linked_structures_(new LinkedStructureListModel(project, experiment_, editor, registry, this)),
+      magnetic_reflections_(new MagneticReflectionListModel(project, experiment_, editor, this)),
       scattering_source_(new ScatteringSourceViewModel(experiment_, editor, this)),
       measured_range_(new RangeViewModel(experiment_, this)),
       pattern_(new PatternModel(experiment_, this)),
@@ -1393,6 +1403,7 @@ void ExperimentViewModel::sync() {
     reflections_->sync();
     preferred_orientation_->sync();
     linked_structures_->sync();
+    magnetic_reflections_->sync();
     scattering_source_->sync();
 }
 
@@ -1423,6 +1434,12 @@ void ExperimentViewModel::syncCategories() {
             category.rows = static_cast<std::size_t>(measured_range_->points());
         }
     }
+    // The Extra group Magnetic reflections, while a structure with moments is linked to a powder pattern (the owner,
+    // 2026-12-10); a single crystal lists its measured reflections.
+    if (std::any_of(experiment_.linked_structures.begin(), experiment_.linked_structures.end(),
+                    [](const auto& link) { return edi::takes_magnetic_d_limit(*link); })) {
+        categories.push_back({"magnetic_reflections"});
+    }
     categories_->setCategories(categories, [this] { return text_->discoveryText().toStdString(); },
                                [this] { return edi::calculated_categories(experiment_); });
 }
@@ -1438,6 +1455,7 @@ void ExperimentViewModel::capturePattern(bool categories) {
     else single_crystal_reflections_->syncChart();
     if (categories) {
         reflections_->sync();
+        magnetic_reflections_->sync();  // its Min d reads the measured range the calculation gave
         syncCategories();
     }
     pattern_source_ = edi::capture_pattern(project_, place());

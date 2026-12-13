@@ -1900,7 +1900,7 @@ class ExperimentFactory:
             # A NeXus pattern (edi ADR-0130): 2θ, Q with the file's wavelength, or time of flight,
             # and the wavelength or bank calibration the file gives. Or a GSAS one (edi ADR-0136),
             # or a diffractometer's data file, with the tube's wavelengths when it gives them
-            # (edi ADR-0138).
+            # (edi ADR-0141).
             return _experiment_with_data_file(experiment, str(data_path))
         rows = _edi_read_plain_data(str(data_path))
         x, y, sy = rows['x'], rows['y'], rows['sigma']

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// A MAUD analysis (`.par`) as an edi project (ADR-0139). MAUD nests its objects between `#subordinateObject_`
+// A MAUD analysis (`.par`) as an edi project (ADR-0142). MAUD nests its objects between `#subordinateObject_`
 // markers; the walk that reads its instruments (ADR-0129) gives every object here, so the instrument stays with that
 // reader and this file reads the phases, the data sets and their data. Free values are written `v(e)`
 // (MAUD Parameter.writeParameter); `#ref<n>` and `#equalTo c + r * #ref<n>` tie one value to another.

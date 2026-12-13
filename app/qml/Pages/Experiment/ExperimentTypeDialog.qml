@@ -82,7 +82,8 @@ AppDialog {
             visible: dialog.creating
             width: parent.width
             wrapMode: Text.WordWrap
-            color: EaStyle.Colors.themeForegroundMinor
+            color: EaStyle.Colors.textSecondary
+            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
             text: qsTr("Optional. Without data the experiment simulates its pattern.")
         }
         EaElements.SideBarButton {

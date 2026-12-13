@@ -8,8 +8,8 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// `geom_bond`, the bonds crysta finds within Bond settings' cutoffs, the same the structure view draws: calculated, so
-// on Info (edi ADR-0118).
+// `geom_bond`, the bonds crysta finds by Bond settings (the cutoffs and the pair rules), the same the structure view
+// draws: calculated, so on Info (edi ADR-0118).
 Column {
     id: group
 
@@ -23,7 +23,7 @@ Column {
         objectName: "geom.bonds"
         width: EaStyle.Sizes.sideBarContentWidth
         readOnly: true
-        defaultInfoText: qsTr("No bonds within the cutoffs, or the structure is not calculated yet.")
+        defaultInfoText: qsTr("No bonds by the bond settings, or the structure is not calculated yet.")
         sourceModel: group.structure ? group.structure.bonds : []
 
         columns: [numberColumnWidth, -1, -1, -1, -1, -1]

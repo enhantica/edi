@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// A TOPAS input file (`.inp`) as an edi project (ADR-0139). TOPAS reads a free-form language of keywords, macros and
+// A TOPAS input file (`.inp`) as an edi project (ADR-0142). TOPAS reads a free-form language of keywords, macros and
 // named parameters; this file reads the part of it a Rietveld refinement of one X-ray pattern uses, with the meanings
 // the TOPAS Technical Reference gives, and refuses any other keyword by name. `@` or a name refines a value, `!name`
 // or a bare number keeps it; one name used in several places is one value.

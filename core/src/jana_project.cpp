@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// A Jana2006 or Jana2020 powder job as an edi project (ADR-0139). A job is files with one stem: `.m50` (cell, symmetry,
+// A Jana2006 or Jana2020 powder job as an edi project (ADR-0142). A job is files with one stem: `.m50` (cell, symmetry,
 // atom types and refine commands), `.m40` (the structure and its refine keys), `.m41` (powder profile, shifts and
 // background) and `.m90` (radiation and the measured profile). The record layouts follow GSAS-II's Jana reader and
 // the files Jana writes; the meanings follow the Jana2006 Cookbook and Dušek's Jana powder notes. Codes no source

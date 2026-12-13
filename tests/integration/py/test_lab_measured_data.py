@@ -481,7 +481,7 @@ def test_ill_ins5_listed_uncertainties(tmp_path):
     )
 
 
-# Monitors 12000 and 3000: c = 4 by the linear ratio (ADR-0138 point 19, after FullProf's own fit
+# Monitors 12000 and 3000: c = 4 by the linear ratio (ADR-0141 point 19, after FullProf's own fit
 # of maghem.dat), 16 by WinPLOTR's square. The intensities are kept as given.
 def test_ill_ins6_unequal_monitors_scale_the_uncertainty_by_their_ratio(tmp_path):
     pairs = [(1, 100), (4, 81), (2, 50)]

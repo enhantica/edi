@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // FullProf's text fields and the ILL powder data layouts (Ins=3, 5 and 6), read by the FullProf project importer and by
-// the measured-data route (ADR-0138).
+// the measured-data route (ADR-0141).
 #pragma once
 
 #include <filesystem>

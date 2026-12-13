@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // PANalytical XRDML files, versions 1.0 to 1.7 and 2.0 to 2.3, as Malvern Panalytical's published XRDMeasurement schemas
-// define them. ADR-0138 says what is read and what is refused.
+// define them. ADR-0141 says what is read and what is refused.
 #include <cmath>
 #include <string>
 #include <vector>

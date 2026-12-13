@@ -75,6 +75,27 @@ struct ParentGroupView {
     bool standard = false;
 };
 
+// One element pair's row of the bond rules table: its rule, whether the structure declares it, and the automatic
+// range a reset returns to.
+struct BondPairView {
+    Q_GADGET
+    QML_VALUE_TYPE(bondPairView)
+    Q_PROPERTY(QString element1 MEMBER element1 CONSTANT)
+    Q_PROPERTY(QString element2 MEMBER element2 CONSTANT)
+    Q_PROPERTY(double minDistance MEMBER minDistance CONSTANT)
+    Q_PROPERTY(double maxDistance MEMBER maxDistance CONSTANT)
+    Q_PROPERTY(bool enabled MEMBER enabled CONSTANT)
+    Q_PROPERTY(bool overridden MEMBER overridden CONSTANT)
+    Q_PROPERTY(double automaticMin MEMBER automaticMin CONSTANT)
+    Q_PROPERTY(double automaticMax MEMBER automaticMax CONSTANT)
+
+   public:
+    QString element1, element2;
+    double minDistance = 0.0, maxDistance = 0.0;
+    bool enabled = true, overridden = false;
+    double automaticMin = 0.0, automaticMax = 0.0;
+};
+
 class ParameterRegistry;
 class ProjectEditor;
 
@@ -499,6 +520,10 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(double minBondDistance READ minBondDistance WRITE setMinBondDistance NOTIFY minBondDistanceChanged)
     Q_PROPERTY(double bondDistanceIncrement READ bondDistanceIncrement WRITE setBondDistanceIncrement NOTIFY bondDistanceIncrementChanged)
     Q_PROPERTY(QVariantList bonds READ bonds NOTIFY bondsChanged)
+    // The Bond settings table: one row per element pair, each {"element1", "element2", "minDistance", "maxDistance",
+    // "enabled", "overridden", "automaticMin", "automaticMax"}. A row without a declared rule shows the automatic
+    // range.
+    Q_PROPERTY(QList<edi_app::BondPairView> bondPairs READ bondPairs NOTIFY bondPairsChanged)
     // Imported rotational modes, read-only (decision record 2026-12-04: crysta has no rigid-unit model to fit them):
     // Each row carries the number, ISODISTORT label and amplitude text from the file.
     Q_PROPERTY(edi_app::RotationalModeListModel* rotationalModes READ rotationalModes CONSTANT)
@@ -566,6 +591,12 @@ class StructureViewModel : public QObject {
     double minBondDistance() const;
     void setMinBondDistance(double distance);
     double bondDistanceIncrement() const;
+    QList<BondPairView> bondPairs() const;
+    // Declares the pair's rule (one Undo step); a range the rule refuses leaves the pair as it was.
+    Q_INVOKABLE void setBondRule(const QString& element1, const QString& element2, double minDistance,
+                                 double maxDistance, bool enabled);
+    // Removes the pair's rule, so the pair follows the automatic rule again (one Undo step).
+    Q_INVOKABLE void resetBondRule(const QString& element1, const QString& element2);
     void setBondDistanceIncrement(double increment);
     QVariantList bonds() const;
     RotationalModeListModel* rotationalModes() const { return rotational_modes_; }
@@ -606,6 +637,7 @@ class StructureViewModel : public QObject {
     void minBondDistanceChanged();
     void bondDistanceIncrementChanged();
     void bondsChanged();
+    void bondPairsChanged();
     void magneticGroupChanged();
     void magneticGroupRefusalChanged();
     void parentGroupChanged();

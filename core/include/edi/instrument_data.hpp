@@ -39,7 +39,7 @@ struct InstrumentData {
 
 /// The maker of the diffractometer data file at `path`, by what it holds or by an extension only that maker uses:
 /// "Bruker", "PANalytical", "Rigaku", "STOE" or "ILL", or empty for any other file. Safe to call from several threads.
-/// Which layouts each maker's reader takes is in ADR-0138.
+/// Which layouts each maker's reader takes is in ADR-0141.
 std::string instrument_data_maker(const std::string& path);
 
 /// Reads every range or scan of the data file at `path`, whose maker instrument_data_maker names. Throws IoError naming

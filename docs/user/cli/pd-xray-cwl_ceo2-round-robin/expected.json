@@ -8,7 +8,12 @@
     },
     "engine": "edi (regression pins); the round robin's lebailsh.xy (point count)",
     "artifact": "machine record (python -m edi fit --report machine)",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "fast_descent": {
+      "kind": "fit-rerun",
+      "engine": "edi (fast descent regression pins)",
+      "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    }
   },
   "quantities": {
     "n_free": {
@@ -24,7 +29,7 @@
       "tol_rel": null
     },
     "iterations": {
-      "value": 3.0,
+      "value": 6.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null

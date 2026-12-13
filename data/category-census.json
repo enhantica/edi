@@ -1039,6 +1039,26 @@
           "storage": [
             "crysta::Column<std::string>"
           ]
+        },
+        {
+          "member": "LinkedStructure::magnetic_d_min_mode",
+          "type": "detail::WrittenText",
+          "items": [
+            "magnetic_d_min_mode"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "LinkedStructure::magnetic_d_min",
+          "type": "detail::Written<std::optional<double>>",
+          "items": [
+            "magnetic_d_min"
+          ],
+          "storage": [
+            "crysta::Column<std::optional<double>>"
+          ]
         }
       ],
       "row": "LinkedStructure",
@@ -2019,6 +2039,23 @@
         }
       ],
       "owner": "Geom"
+    },
+    {
+      "name": "_geom_bond_rule",
+      "form": "aggregate",
+      "columns": [
+        {
+          "member": "Geom::bond_rules",
+          "type": "detail::Written<std::map<ElementPair, BondRule>>",
+          "items": [
+            "element_1",
+            "element_2",
+            "min_distance",
+            "max_distance",
+            "enabled"
+          ]
+        }
+      ]
     },
     {
       "name": "_structure",
@@ -5384,6 +5421,11 @@
       "category": "_geom"
     },
     {
+      "member": "Geom::bond_rules",
+      "type": "detail::Written<std::map<ElementPair, BondRule>>",
+      "category": "_geom_bond_rule"
+    },
+    {
       "member": "Geom::table_row",
       "type": "detail::CategoryRow",
       "part": "the row token of the object's non-loop categories"
@@ -5661,7 +5703,8 @@
       "member": "Structure::geom",
       "type": "Geom",
       "holds": [
-        "_geom"
+        "_geom",
+        "_geom_bond_rule"
       ]
     },
     {
@@ -6653,6 +6696,16 @@
     {
       "member": "LinkedStructure::fixed_peak_profile",
       "type": "detail::Written<std::string>",
+      "category": "_linked_structure"
+    },
+    {
+      "member": "LinkedStructure::magnetic_d_min_mode",
+      "type": "detail::WrittenText",
+      "category": "_linked_structure"
+    },
+    {
+      "member": "LinkedStructure::magnetic_d_min",
+      "type": "detail::Written<std::optional<double>>",
       "category": "_linked_structure"
     },
     {
@@ -8212,6 +8265,16 @@
       "not_storage": "a linked structure's weight fraction, derived from the model on each read"
     },
     {
+      "member": "MagneticReflectionCount::kept",
+      "type": "std::size_t",
+      "not_storage": "a linked structure's magnetic reflections, counted on each read"
+    },
+    {
+      "member": "MagneticReflectionCount::all",
+      "type": "std::size_t",
+      "not_storage": "a linked structure's magnetic reflections, counted on each read"
+    },
+    {
       "member": "CrystalliteQuantity::item",
       "type": "std::string",
       "not_storage": "a derived result: a shape model's crystallite value with its s.u."
@@ -9111,6 +9174,9 @@
     ],
     "_geom": [
       "_geom"
+    ],
+    "_geom_bond_rule": [
+      "_geom_bond_rule"
     ],
     "_instr": [
       "_instrument"

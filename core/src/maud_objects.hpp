@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The objects of a MAUD analysis (`.par`), as the MAUD instrument reader walks them (ADR-0129), for the MAUD project
-// importer (ADR-0139): one walk of MAUD's object markers serves both.
+// importer (ADR-0142): one walk of MAUD's object markers serves both.
 #ifndef EDI_MAUD_OBJECTS_HPP
 #define EDI_MAUD_OBJECTS_HPP
 
@@ -40,7 +40,7 @@ struct MaudAnalysis {
 // Refuses a file with no MAUD instrument, as read_maud does.
 MaudAnalysis read_maud_analysis(instrument_text::Source& file);
 
-// A MAUD analysis as a project (ADR-0139), for the project importers.
+// A MAUD analysis as a project (ADR-0142), for the project importers.
 Project import_maud_project(const std::string& path, const WarningSink& on_warning = {});
 
 }  // namespace edi::detail

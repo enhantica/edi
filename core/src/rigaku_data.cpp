@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Rigaku RAS text files and RASX archives. Rigaku publishes no specification: the keys are the ones GSAS-II, Profex and
-// openreadout read, checked against real files. ADR-0138 says what is read and what is refused.
+// openreadout read, checked against real files. ADR-0141 says what is read and what is refused.
 #include <algorithm>
 #include <cmath>
 #include <cstring>

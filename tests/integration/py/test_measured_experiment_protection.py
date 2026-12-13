@@ -519,7 +519,9 @@ def test_cli_experiment_command_inventory(surface):
             'magnetic',
             'report',
         }
+    # bonds saves only the structure's bond rules and margin.
     expected |= {
+        'bonds',
         'list-data',
         'download-data',
         'list-tutorials',

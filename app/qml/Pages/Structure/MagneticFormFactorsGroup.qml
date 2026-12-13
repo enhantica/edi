@@ -136,7 +136,7 @@ Column {
                 enabled: row.takes(0) && !!row.c2 && refinable
                 item: row.c2 ? row.c2 : null
                 text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, Landé g = %2 (C₂ = 2/g − 1; %3)").arg(item.shortName).arg(group.landeText(item.value)).arg("_magnetic_form_factor.j2_coefficient") : ""
+                ToolTip.text: item !== null ? qsTr("%1, Landé g = %2 (C₂ = 2/g − 1)").arg(item.toolTip).arg(group.landeText(item.value)) : ""
                 helpToolTip: true
             }
             ParameterCell {
@@ -146,7 +146,7 @@ Column {
                 enabled: row.takes(1) && !!row.c4 && refinable
                 item: row.c4 ? row.c4 : null
                 text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1 (%2)").arg(item.shortName).arg("_magnetic_form_factor.j4_coefficient") : ""
+                ToolTip.text: item !== null ? item.toolTip : ""
                 helpToolTip: true
             }
             ParameterCell {
@@ -156,7 +156,7 @@ Column {
                 enabled: row.takes(2) && !!row.c6 && refinable
                 item: row.c6 ? row.c6 : null
                 text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1 (%2)").arg(item.shortName).arg("_magnetic_form_factor.j6_coefficient") : ""
+                ToolTip.text: item !== null ? item.toolTip : ""
                 helpToolTip: true
             }
         }

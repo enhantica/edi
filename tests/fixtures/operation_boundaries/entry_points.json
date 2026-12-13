@@ -99,6 +99,11 @@
           "proof": null,
           "overloads": 1
         },
+        "description": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "optionLabel": {
           "domain": "read-only query",
           "proof": null,

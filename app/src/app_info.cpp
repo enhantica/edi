@@ -594,7 +594,7 @@ QList<ChangeDay> ApplicationInfo::changes() const {
             if (!days.isEmpty()) return days;
         }
     }
-    // A `## YYYY-MM-DD` heading starts a day; its lines up to the next heading are its entries.
+    // Older changelogs group entries under `## YYYY-MM-DD` headings.
     static const QRegularExpression heading(QStringLiteral("^## (\\d{4}-\\d{2}-\\d{2})\\s*$"));
     const QString bundled = given.isEmpty() ? read_resource(QStringLiteral(":/edi/changelog.md")) : QString();
     for (const QString& line : bundled.split(QLatin1Char('\n'))) {
@@ -608,6 +608,9 @@ QList<ChangeDay> ApplicationInfo::changes() const {
         }
     }
     days.removeIf([](const ChangeDay& day) { return day.date.isEmpty(); });
+    // Keep the original day of the bundled changes for the dialog's last-seen setting.
+    if (days.isEmpty() && bundled.startsWith(QLatin1String("## ")))
+        days.append(ChangeDay{QStringLiteral("2026-11-02"), bundled});
     for (ChangeDay& day : days) {
         day.text = day.text.trimmed();
     }
@@ -1029,11 +1032,12 @@ QList<edi_app::TagChip> ApplicationInfo::sourceKindTags(const QStringList& kinds
         QString icon;
         const char* tone;
     };
-    // The icons of the app bar's Project, Structure and Experiment pages and of the Measured data group.
+    // The icons of the app bar's Project, Structure and Experiment pages and of the Measured data group; the tones the
+    // Examples list gives the same kinds (an experiment's type tags, a project's workflow tags).
     const Kind known[] = {{"structure", tr("Structures"), QStringLiteral("ed:structure"), "structure"},
-                          {"experiment", tr("Experiments"), QStringLiteral("ed:experiment"), "technique"},
+                          {"experiment", tr("Experiments"), QStringLiteral("ed:experiment"), "type"},
                           {"data", tr("Measured data"), QString::fromStdString(edi::category_icon("data")), "neutral"},
-                          {"project", tr("Projects"), QStringLiteral("ed:project"), "mode"}};
+                          {"project", tr("Projects"), QStringLiteral("ed:project"), "workflow"}};
     QList<edi_app::TagChip> tags;
     for (const QString& kind : kinds) {
         for (const Kind& k : known) {
@@ -7652,9 +7656,10 @@ QString tableTypeSample(const QString& type) {
     if (type == QLatin1String("short")) return QStringLiteral("00000");
     // An s.u. has two significant digits (0.00017, 0.046); a smaller one switches to scientific notation (ADR-0051).
     if (type == QLatin1String("uncertainty")) return QStringLiteral("0.0000");
-    // A fitted parameter's value: a sign and five or six significant digits (-0.46646, 10.2503); a longer one
-    // switches notation (ADR-0051).
-    if (type == QLatin1String("value")) return QStringLiteral("-0.0000");
+    // A fitted parameter's value: a sign and up to seven digits after a leading zero (-0.0745749, 10.2503); a longer
+    // one switches notation (ADR-0051). The column is as wide as the widest of these, so no value is drawn smaller to
+    // fit (the owner, 2026-12-12).
+    if (type == QLatin1String("value")) return QStringLiteral("-0.0000000");
     // A unit, the longest written being the time-of-flight μs/Å².
     if (type == QLatin1String("unit")) return QStringLiteral("\u03bcs/\u00c5\u00b2");
     // A displacement parameter: six characters, the widest it shows (a U of 0.0045, a B of 1.012; the owner, 2026-11-23);
@@ -11204,7 +11209,7 @@ QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
     });
     // A moment component's own icon is its category's, drawn once.
     if (!parameter.strictlyEquals(QJSValue(QStringLiteral(""))) && !(moment && parameter.strictlyEquals(categoryIcon))) panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", parameter}, {"color", minor}})}); });
-    panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"text", panelUsageRead(f, item, "shortName")}})}); }); return pieces;
+    panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"text", panelUsageRead(f, item, "tableName")}})}); }); return pieces;
 }
 QJSValue ApplicationInfo::blockNamesShown() const {
     const auto f = panelUsageEngine(this); auto rows = controlEmptyArray(f);
@@ -12939,7 +12944,7 @@ qreal ApplicationInfo::sessionBrowserButtonsWidth(QObject* panel, QObject* butto
 
 QString ApplicationInfo::fileSizeKilobytes(qint64 bytes) const {
     if(bytes<0)return tr("Size unavailable");
-    return tr("%1 KB").arg(QLocale().toString(static_cast<double>(bytes)/1000.0,'f',1));
+    return tr("%1 KB").arg(QString::number(static_cast<double>(bytes) / 1000.0, 'f', 1));
 }
 
 namespace {

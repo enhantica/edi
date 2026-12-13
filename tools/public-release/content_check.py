@@ -33,6 +33,10 @@ import argparse
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
+from itertools import batched, chain
+from operator import itemgetter
+from os import fsdecode
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -54,6 +58,18 @@ def _git(*args: str) -> str:
     if result.returncode:
         sys.exit(f'content check: git {" ".join(args)} failed: {result.stderr.strip()[:300]}')
     return result.stdout
+
+
+def _git_fields(*args: str, separator: bytes = b'\0') -> Iterator[bytes]:
+    """Read delimited Git output incrementally, buffering at most a chunk and one field."""
+    with subprocess.Popen(['git', *args], stdout=subprocess.PIPE) as git:
+        assert git.stdout is not None  # noqa: S101 - stdout was opened as a pipe
+        pending = b''
+        while chunk := git.stdout.read1(65536):
+            *fields, pending = (pending + chunk).split(separator)
+            yield from fields
+        if git.wait():
+            sys.exit(f'content check: git {" ".join(args)} failed (exit {git.returncode})')
 
 
 def text_problems(where: str, text: str, *, first_limit: int, rest_limit: int) -> list[str]:
@@ -80,7 +96,8 @@ def commit_problems(base: str, head: str) -> list[str]:
     """Each commit message in ``base..head`` against the public rules."""
     problems = []
     span = head if base == 'root' else f'{base}..{head}'
-    for sha in _git('rev-list', '--reverse', span).split():
+    for rev in _git_fields('rev-list', '--reverse', span, separator=b'\n'):
+        sha = rev.decode('ascii')
         message = _git('log', '-1', '--format=%B', sha)
         problems += text_problems(
             f'commit {sha[:12]}', message, first_limit=SUBJECT_LIMIT, rest_limit=BODY_LIMIT
@@ -88,54 +105,47 @@ def commit_problems(base: str, head: str) -> list[str]:
     return problems
 
 
-def _versions(base: str, head: str) -> list[tuple[str, str]]:
+def _diff_versions(*args: str) -> Iterator[tuple[str, bytes]]:
+    fields = _git_fields('diff-tree', '-r', '--no-renames', '-z', *args)
+    for meta, path in batched(fields, 2, strict=True):
+        _, mode, _, blob, status = meta.split()
+        if status != b'D' and mode != b'160000':  # submodule commits carry no file content
+            yield fsdecode(path), blob
+
+
+def _versions(base: str, head: str) -> Iterator[tuple[str, bytes]]:
     """``(path, blob)`` for each file version a commit in ``base..head`` writes."""
     span = head if base == 'root' else f'{base}..{head}'
-    versions = {}
-    for sha in _git('rev-list', span).split():
+    for sha in _git_fields('rev-list', span, separator=b'\n'):
         # A merge is compared with each parent, so what it brings in is read as well.
-        raw = _git('diff-tree', '-r', '-m', '--root', '--no-commit-id', '--no-renames', '-z', sha)
-        fields = raw.split('\0')
-        for meta, path in zip(fields[0::2], fields[1::2], strict=False):
-            _, mode, _, blob, status = meta.split()
-            if status != 'D' and mode != '160000':  # a submodule's commit is not content here
-                versions[path, blob] = None
-    return list(versions)
+        yield from _diff_versions('-m', '--root', '--no-commit-id', sha.decode('ascii'))
 
 
-def _squash_versions(base: str, head: str) -> list[tuple[str, str]]:
+def _squash_versions(base: str, head: str) -> Iterator[tuple[str, bytes]]:
     """``(path, blob)`` for each file a squash of ``base..head`` adds or changes, at ``head``."""
-    if base == 'root':
-        raw = _git('ls-tree', '-r', '-z', '--full-tree', head)
-        entries = [entry.split('\t', 1) for entry in raw.split('\0') if entry]
-        return [(path, meta.split()[2]) for meta, path in entries if meta.split()[0] != '160000']
-    raw = _git('diff-tree', '-r', '--no-renames', '-z', base, head)
-    fields = raw.split('\0')
-    versions = []
-    for meta, path in zip(fields[0::2], fields[1::2], strict=False):
-        _, mode, _, blob, status = meta.split()
-        if status != 'D' and mode != '160000':
-            versions.append((path, blob))
-    return versions
+    if base != 'root':
+        yield from _diff_versions(base, head)
+        return
+    for entry in _git_fields('ls-tree', '-r', '-z', '--full-tree', head):
+        meta, path = entry.split(b'\t', 1)
+        mode, _, blob = meta.split()
+        if mode != b'160000':
+            yield fsdecode(path), blob
 
 
-def _blobs(shas: list[str]) -> dict[str, bytes]:
-    """Each blob's bytes, read in one ``git cat-file --batch``."""
-    batch = subprocess.run(
-        ['git', 'cat-file', '--batch'],
-        input=''.join(f'{sha}\n' for sha in shas).encode(),
-        capture_output=True,
-        check=False,
-    )
-    if batch.returncode:
-        sys.exit(f'content check: git cat-file failed: {batch.stderr.decode()[:300]}')
-    out, at = {}, 0
-    for sha in shas:
-        end = batch.stdout.index(b'\n', at)
-        size = int(batch.stdout[at:end].split()[2])
-        out[sha] = batch.stdout[end + 1 : end + 1 + size]
-        at = end + 2 + size
-    return out
+def _read_blob(batch: subprocess.Popen[bytes], sha: bytes) -> bytes:
+    """Request one blob from the batch process and consume its framed response."""
+    assert batch.stdin is not None and batch.stdout is not None  # noqa: S101 - both are pipes
+    batch.stdin.write(sha + b'\n')
+    batch.stdin.flush()
+    header = batch.stdout.readline().split()
+    if len(header) != 3 or header[:2] != [sha, b'blob']:
+        sys.exit(f'content check: git cat-file could not read blob {sha.decode("ascii")}')
+    size = int(header[2])
+    data = batch.stdout.read(size)
+    if len(data) != size or batch.stdout.read(1) != b'\n':
+        sys.exit(f'content check: git cat-file truncated blob {sha.decode("ascii")}')
+    return data
 
 
 def file_problems(base: str, head: str, *, squash: bool = False) -> list[str]:
@@ -144,27 +154,62 @@ def file_problems(base: str, head: str, *, squash: bool = False) -> list[str]:
     With ``squash``, only the files the squash changes, as they are at ``head``.
     """
     versions = _squash_versions(base, head) if squash else _versions(base, head)
-    blobs = _blobs(sorted({blob for _, blob in versions}))
-    try:
-        report = scan.judge(((rel, blobs[blob]) for rel, blob in versions), strict=_every)
-    except scan.UnreadableArchiveError as err:
-        return [f'{err}: an archive that cannot be read']
-    problems = [f'{rel}:{n}: {rule}' for rel, n, rule in report.credentials]
-    problems += [f'{rel}:{n}: {cls}' for rel, n, cls in report.members]
-    for rel, blob in versions:
-        if not _scrubbed(rel):
-            continue
-        try:
-            text = blobs[blob].decode('utf-8')
-        except UnicodeDecodeError:
-            continue
-        if scrub.scrub_text(text, rel) != text:
-            problems.append(f'{rel}: the scrub would rewrite it (tools/public-release/scrub.py)')
-    return list(dict.fromkeys(problems))
+    # Keep path and order metadata only. One blob can occur at several paths, where archive
+    # detection and scrub rules can differ. The first occurrence of each path sets output order.
+    by_blob: dict[bytes, dict[str, int]] = {}
+    for position, (rel, sha) in enumerate(versions):
+        by_blob.setdefault(sha, {}).setdefault(rel, position)
+
+    credentials, members, rewrites = [], [], []
+    unreadable: tuple[int, str] | None = None
+    reuse = scan.EntryCache()
+    with subprocess.Popen(
+        ['git', 'cat-file', '--batch'], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+    ) as batch:
+        for sha, paths in by_blob.items():
+            # Preserve the first unreadable archive in commit order, even across blob groups.
+            if unreadable is not None and next(iter(paths.values())) >= unreadable[0]:
+                break
+            data = _read_blob(batch, sha)
+            for rel, position in paths.items():
+                if unreadable is not None and position >= unreadable[0]:
+                    break
+                try:
+                    report = scan.judge(((rel, data),), strict=_every, reuse=reuse)
+                except scan.UnreadableArchiveError as err:
+                    unreadable = (position, f'{err}: an archive that cannot be read')
+                    break
+                credentials.extend(
+                    (position, f'{p}:{n}: {rule}') for p, n, rule in report.credentials
+                )
+                members.extend((position, f'{p}:{n}: {cls}') for p, n, cls in report.members)
+                if _scrub_rewrites(rel, data):
+                    rewrites.append((
+                        position,
+                        f'{rel}: the scrub would rewrite it (tools/public-release/scrub.py)',
+                    ))
+            del data
+    if batch.returncode:
+        sys.exit(f'content check: git cat-file failed (exit {batch.returncode})')
+    if unreadable is not None:
+        return [unreadable[1]]
+    for findings in (credentials, members, rewrites):
+        findings.sort(key=itemgetter(0))
+    return list(dict.fromkeys(problem for _, problem in chain(credentials, members, rewrites)))
 
 
 def _every(_name: str) -> bool:
     return True
+
+
+def _scrub_rewrites(rel: str, data: bytes) -> bool:
+    if not _scrubbed(rel):
+        return False
+    try:
+        text = data.decode('utf-8')
+    except UnicodeDecodeError:
+        return False
+    return scrub.scrub_text(text, rel) != text
 
 
 def _scrubbed(rel: str) -> bool:

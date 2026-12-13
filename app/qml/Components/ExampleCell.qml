@@ -58,7 +58,7 @@ Item {
                     required property string modelData
                     required property int index
                     // The colour lists can be a step behind the labels while a caller's tags change.
-                    ink: (EaStyle.Colors.isDarkPalette ? cell.tagDarkColors[index] : cell.tagColors[index]) ?? EaStyle.Colors.themeForeground
+                    ink: (EaStyle.Colors.isDarkPalette ? cell.tagDarkColors[index] : cell.tagColors[index]) || EaStyle.Colors.themeForeground
                     icon: cell.tagIcons[index] ?? ""
                     outlined: cell.tagOutlined[index] === "1"
                     label: modelData

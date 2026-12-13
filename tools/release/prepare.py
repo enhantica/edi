@@ -330,6 +330,7 @@ def prepare(repo: str, source: str, output: Path, today: datetime.date) -> dict:
     payload = json.dumps(history, indent=2) + '\n'
     if len(payload.encode('utf-8')) > 1024 * 1024:
         raise ValueError('Release history exceeds the application limit')
+    notes = markdown_notes(release)
     output.mkdir(parents=True)
     for name, value in [
         ('release.json', release),
@@ -337,7 +338,7 @@ def prepare(repo: str, source: str, output: Path, today: datetime.date) -> dict:
         ('plan.json', {'version': release['version'], 'commit': commit, 'reused': reused}),
     ]:
         (output / name).write_text(json.dumps(value, indent=2) + '\n', encoding='utf-8')
-    (output / 'notes.md').write_text(markdown_notes(release), encoding='utf-8')
+    (output / 'notes.md').write_text(notes, encoding='utf-8')
     return {'release': release, 'reused': reused}
 
 

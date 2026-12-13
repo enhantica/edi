@@ -372,7 +372,7 @@ bool is_gsas_data_file(const std::string& path);
 /// converted when they are loaded and kept in the project. The text names the file `name`, when the one at `path` is a
 /// copy of it.
 std::string gsas_data_refusal(const std::string& path, const std::string& name = {});
-/// The same for a diffractometer data file (edi/instrument_data.hpp, ADR-0138): Bruker, PANalytical, Rigaku, STOE or ILL.
+/// The same for a diffractometer data file (edi/instrument_data.hpp, ADR-0141): Bruker, PANalytical, Rigaku, STOE or ILL.
 std::string instrument_data_refusal(const std::string& path, const std::string& name = {});
 /// The same for a Bruker data file only.
 std::string bruker_data_refusal(const std::string& path, const std::string& name = {});
@@ -397,7 +397,7 @@ const std::vector<std::string>& gsas_data_extensions();
 /// The extensions of Bruker data files, with their dots. .raw is GSAS's too: the reader goes by what a file holds
 /// (is_bruker_data_file).
 const std::vector<std::string>& bruker_data_extensions();
-/// The extensions of every diffractometer maker's data files (ADR-0138), with their dots: Bruker's and STOE's .raw, .brml,
+/// The extensions of every diffractometer maker's data files (ADR-0141), with their dots: Bruker's and STOE's .raw, .brml,
 /// .xrdml, .ras and .rasx. ILL's .dat is a text extension; such a file is told by what it holds.
 const std::vector<std::string>& instrument_data_extensions();
 MeasuredFileType measured_file_type(const std::string& name);
@@ -849,7 +849,7 @@ struct DataFileRead {
     PlainDataRows pattern;
     std::shared_ptr<const ReflectionRead> reflection;
     bool gsas = false;  // a GSAS file's pattern, whose x and intensities depend on the beam mode it was read for
-    bool instrument = false;  // a diffractometer data file's pattern (ADR-0138), read only at constant wavelength
+    bool instrument = false;  // a diffractometer data file's pattern (ADR-0141), read only at constant wavelength
 };
 DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path, const std::string& source_path);
 bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // The ILL layouts are FullProf's, as WinPLOTR's user guide gives them ("The data files format"). The monitor ratio
-// normalises an Ins=5 or Ins=6 file's uncertainties linearly, as FullProf does (ADR-0138).
+// normalises an Ins=5 or Ins=6 file's uncertainties linearly, as FullProf does (ADR-0141).
 #include "fullprof_data.hpp"
 
 #include <algorithm>

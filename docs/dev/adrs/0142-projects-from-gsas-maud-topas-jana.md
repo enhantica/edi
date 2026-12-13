@@ -1,4 +1,4 @@
-# 0139. Projects from GSAS, MAUD, TOPAS and Jana2020
+# 0142. Projects from GSAS, MAUD, TOPAS and Jana2020
 
 - **Status:** Accepted
 - **Date:** 2026-12-12
@@ -8,7 +8,7 @@
 - **Priority:** High
 - **Forward constraint (binding on new features):** each importer goes through ADR-0098's shared steps and reads what
   edi already reads with the reader that reads it: instrument records with the instrument file readers (ADR-0129), data
-  files with the measured-data readers (ADR-0136, ADR-0138). What edi cannot hold is refused by name, never dropped.
+  files with the measured-data readers (ADR-0136, ADR-0141). What edi cannot hold is refused by name, never dropped.
 
 ## Context
 

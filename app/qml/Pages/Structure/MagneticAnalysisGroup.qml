@@ -66,7 +66,8 @@ SideBarGroup {
         EaElements.Label {
             width: parent.width
             wrapMode: Text.Wrap
-            color: EaStyle.Colors.themeForegroundMinor
+            color: EaStyle.Colors.textSecondary
+            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
             text: {
                 if (group.analysisInput.ambiguousParent)
                     return qsTr("Several Crystal rows match. Choose the parent you want to analyse.");

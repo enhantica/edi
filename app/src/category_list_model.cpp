@@ -89,7 +89,8 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("evolution_chart"), {T::Extras}}, {QStringLiteral("excluded_reflection"), {T::Extras}},
         {QStringLiteral("experiment"), {T::Extras}}, {QStringLiteral("experiment_set"), {T::Extras}},
         {QStringLiteral("experiment_set_member"), {T::Extras}}, {QStringLiteral("extracted_intensity"), {T::Extras}},
-        {QStringLiteral("geom"), {T::Extras}}, {QStringLiteral("instrument_correction"), {T::Extras}},
+        {QStringLiteral("geom"), {T::Extras}}, {QStringLiteral("geom_bond_rule"), {T::Extras}},
+        {QStringLiteral("instrument_correction"), {T::Extras}},
         {QStringLiteral("instrument_file"), {T::Extras}}, {QStringLiteral("instrument_file_item"), {T::Extras}},
         {QStringLiteral("instrument_profile"), {T::Extras}}, {QStringLiteral("instrument_profile_table"), {T::Extras}},
         {QStringLiteral("irrep"), {T::Extras}}, {QStringLiteral("magnetic_form_factor"), {T::Extras}},
@@ -123,6 +124,18 @@ CategoryPresentation category_presentation(const QString& id) {
     // The magnetic space group's derived symbols, one CIF category with the BNS group but a group of their own on
     // Extra (edi ADR-0078).
     const bool symbols = id == QStringLiteral("space_group_magn_symbols");
+    // The lower d of each linked magnetic structure's reflections: columns of the linked structures, a group of their
+    // own on Extra (the owner, 2026-12-10).
+    if (id == QStringLiteral("magnetic_reflections")) {
+        return {T::Extras,
+                QObject::tr("Magnetic reflections"),
+                QString::fromStdString(edi::category_icon("atom_site_moment")),
+                false,
+                QObject::tr("Down to which d each linked magnetic structure's reflections are calculated"),
+                false,
+                false,
+                QString()};
+    }
     return {place.tier,
             symbols ? QObject::tr("Magnetic group symbols") : QString::fromStdString(edi::category_label(key)),
             symbols ? QStringLiteral("ed:magnetic-group-symbols") : icon.isEmpty() ? QStringLiteral("question") : icon,

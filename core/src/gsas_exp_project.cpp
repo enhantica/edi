@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// GSAS's project file, `.EXP` (ADR-0139). Records are 80 columns keyed by their first 12 characters and read in the
+// GSAS's project file, `.EXP` (ADR-0142). Records are 80 columns keyed by their first 12 characters and read in the
 // columns of the GSAS manual's record list. A histogram's instrument records are a `.prm`'s under another key, so they
 // are read by the `.prm` reader (ADR-0129); its data file by the GSAS data reader (ADR-0136).
 #include "gsas_project.hpp"

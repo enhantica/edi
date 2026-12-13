@@ -37,6 +37,8 @@ Column {
                 text: qsTr("Crystal system")
             }
             editable: false
+            // A word, aligned as the names in the boxes beside it.
+            horizontalAlignment: TextInput.AlignLeft
             fieldValue: group.structure && group.structure.spaceGroup ? group.structure.spaceGroup.crystalSystem : ""
         }
         SearchableComboBox {

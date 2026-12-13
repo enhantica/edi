@@ -66,9 +66,10 @@ EaElements.TextField {
         anchors.right: parent.right
         rightPadding: unitsPlaceholder.rightPadding
 
-        color: EaStyle.Colors.themeForegroundMinor
+        color: EaStyle.Colors.textTitle
 
         font.bold: false
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
         text: control.shortPrettyName
     }
     // Title
@@ -78,18 +79,28 @@ EaElements.TextField {
         id: unitsPlaceholder
 
         x: control.width - width
-        topPadding: control.topPadding
+        // One size smaller than the value, on the value's baseline.
+        topPadding: control.topPadding + Math.round(valueMetrics.ascent - unitsMetrics.ascent)
         leftPadding: text !== '' ? EaStyle.Sizes.fontPixelSize * 0.5 : 0
         rightPadding: EaStyle.Sizes.fontPixelSize * 0.75
 
         font.family: control.font.family
-        // The full size: the value is drawn smaller to fit the room the units leave.
-        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
         font.bold: false
-        color: control.placeholderTextColor
+        color: EaStyle.Colors.textUnits
 
         text: control.units
         textFormat: Text.RichText
     }
     // Units
+    FontMetrics {
+        id: valueMetrics
+        font.family: control.font.family
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+    }
+    FontMetrics {
+        id: unitsMetrics
+        font.family: control.font.family
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+    }
 }

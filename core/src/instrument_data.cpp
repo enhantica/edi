@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Which maker's reader takes a diffractometer data file, and what the readers share. ADR-0138.
+// Which maker's reader takes a diffractometer data file, and what the readers share. ADR-0141.
 #include "edi/instrument_data.hpp"
 
 #include <charconv>

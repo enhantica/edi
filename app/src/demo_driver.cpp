@@ -5886,7 +5886,7 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
                 dotted.replace(bracket, QStringLiteral(".\\1"));
                 if (dotted != tick.captured(3)) continue;
                 const QObject* item = table->data(table->index(row, 0), parameter_role).value<QObject*>();
-                const QString label = item->property("rowLabel").toString(), name = item->property("shortName").toString();
+                const QString label = item->property("rowLabel").toString(), name = item->property("tableName").toString();
                 const QString shown = label.isEmpty() ? name : label + u' ' + name;
                 if (!current.text.contains(QStringLiteral("**%1**").arg(shown)))
                     problems << QStringLiteral("it names the row otherwise than the table's \"%1\"").arg(shown);
@@ -6667,6 +6667,8 @@ bool DemoDriver::perform(const QString& action) {
         QObject* item = window_.contentItem()->findChild<QObject*>(rest.section(QLatin1Char(':'), 0, 0));
         if (item == nullptr && window_.contentItem()->parentItem() != nullptr)
             item = window_.contentItem()->parentItem()->findChild<QObject*>(rest.section(QLatin1Char(':'), 0, 0));
+        // An item a view or a loader made is not a child object of the window's: found as the other actions find it.
+        if (item == nullptr) item = find(rest.section(QLatin1Char(':'), 0, 0), false);
         const QString assignment = rest.section(QLatin1Char(':'), 1);
         if (item == nullptr || !assignment.contains(QLatin1Char('=')) ||
             !item->setProperty(qPrintable(assignment.section(QLatin1Char('='), 0, 0)), assignment.section(QLatin1Char('='), 1))) {

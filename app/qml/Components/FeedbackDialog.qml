@@ -433,7 +433,8 @@ AppDialog {
                         objectName: "feedback.note"
                         width: parent.width
                         wrapMode: Text.WordWrap
-                        color: EaStyle.Colors.themeForegroundMinor
+                        color: EaStyle.Colors.textSecondary
+                        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                         text: (includeBox.checked ? (workReportBox.checked && dialog.workReportAvailable ? qsTr("Your text, the app version, your system, the log of this run and the AI work report are sent. Your home folder and user name are replaced by ~.") : qsTr("Your text, the app version, your system and the log of this run are sent. Your home folder and user name are replaced by ~.")) : (workReportBox.checked && dialog.workReportAvailable ? qsTr("Your text, the app version and platform, the AI work report and the files you attach are sent.") : qsTr("Your text, the app version and platform and the files you attach are sent."))) + " " + qsTr("Your name, e-mail and affiliation are sent only if you fill them in.")
                     }
                     IconLink {
