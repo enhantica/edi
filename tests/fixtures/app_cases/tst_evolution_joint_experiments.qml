@@ -157,11 +157,13 @@ Item {
             const recorded = "absorption.abscor1";
             const file = copy + "/experiments/wish_2_9.edi";
             const template = TestFiles.readText(file);
-            const fixed = template.replace("_absorption.abscor1 -0.00400()", "_absorption.abscor1 -0.00400");
-            verify(fixed !== template, "the fixture's free absorption");
+            const control = "instrument_profile.rise_alpha_0";
+            const fixed = template.replace("_absorption.abscor1 -0.00400()", "_absorption.abscor1 -0.00400").replace("_instrument_profile.rise_alpha_0 0.040554()", "_instrument_profile.rise_alpha_0 0.040554");
+            verify(fixed.indexOf("abscor1 -0.00400()") < 0 && fixed.indexOf("rise_alpha_0 0.040554()") < 0, "the fixture's free absorption and rise");
             verify(TestFiles.writeText(file, fixed));
             open(TestFiles.url(copy));
             verify(experimentNames(1).indexOf(recorded) >= 0, experimentNames(1).join(", "));
+            verify(experimentNames(1).indexOf(control) >= 0, experimentNames(1).join(", "));
             evolution.perExperiment = false;
             verify(names().indexOf("wish_2_9." + recorded) >= 0, names().join(", "));
 
@@ -172,7 +174,7 @@ Item {
             const chi = header.indexOf("fit_result.reduced_chi_square");
             const success = header.indexOf("fit_result.success");
             verify(chi >= 0 && success >= 0 && rows.length === 3 && rows[2] === "", rows.join(" | "));
-            const absent = () => experimentNames(0).indexOf(recorded) < 0 && experimentNames(1).indexOf(recorded) < 0;
+            const absent = () => experimentNames(0).indexOf(recorded) < 0 && experimentNames(1).indexOf(recorded) < 0 && experimentNames(1).indexOf(control) < 0;
 
             // Refused: the point's row as the series writes a refusal, its bank rows unchanged.
             const cells = rows[1].split(",");
@@ -187,7 +189,8 @@ Item {
             open(TestFiles.url(copy));
             verify(absent(), `an unfinished point row gives ${recorded} no curve`);
 
-            // A missing value in the completed point's bank row.
+            // A missing value in the completed point's bank row, an empty value and uncertainty: wish_2_9 has no curve
+            // of it, while wish_1_10's value and wish_2_9's control column keep theirs.
             verify(TestFiles.writeText(resultsPath, results));
             const banksPath = copy + "/analysis/results_experiments.csv";
             const banks = TestFiles.readText(banksPath);
@@ -198,12 +201,15 @@ Item {
                 const row = line.split(",");
                 if (row[1] !== "wish_2_9")
                     return line;
-                row[column] = "nan";
+                row[column] = "";
+                row[column + 1] = "";
                 return row.join(",");
             });
             verify(TestFiles.writeText(banksPath, marked.join("\n")));
             open(TestFiles.url(copy));
-            verify(absent(), `a missing ${recorded} value has no curve`);
+            verify(experimentNames(1).indexOf(recorded) < 0, `wish_2_9's missing ${recorded} value has no curve`);
+            verify(experimentNames(1).indexOf(control) >= 0, `the completed point still gives ${control} its curve`);
+            verify(experimentNames(0).indexOf(recorded) >= 0, `wish_1_10 keeps its ${recorded} value`);
 
             // The phase link wish_2_9 disables: its scale has no curve there, though its rows hold one.
             verify(TestFiles.writeText(banksPath, banks));
@@ -218,6 +224,17 @@ Item {
             verify(experimentNames(1).indexOf(scale) < 0, `wish_2_9 has no curve of ${scale}`);
             evolution.perExperiment = false;
             verify(names().indexOf("wish_2_9." + scale) < 0, names().join(", "));
+
+            // The data folder moved away: the project opens with the missing-folder notice, the list keeps the planned
+            // parameters and lists nothing from the rows it cannot check.
+            const moved = TestFiles.readText(analysis).replace(/^_sequential_fit\.data_dir .*$/m, `_sequential_fit.data_dir "${data}-moved"`);
+            verify(TestFiles.writeText(analysis, moved));
+            Session.closeProject();
+            verify(Session.openProject(TestFiles.url(copy)), Session.lastError);
+            tryVerify(() => Session.project.missingDataFolder !== "", 10000, "the missing-folder notice");
+            tryVerify(() => evolution !== null && evolution.series, 5000);
+            verify(experimentNames(1).length > 0, "the planned parameters");
+            verify(experimentNames(1).indexOf(control) < 0 && experimentNames(1).indexOf(recorded) < 0, experimentNames(1).join(", "));
         }
     }
 }

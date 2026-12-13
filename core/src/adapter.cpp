@@ -7964,8 +7964,10 @@ ExperimentColumns experiment_columns(const Project& project) {
     // The points a curve draws, from the index the curve reader reads: a point whose results.csv row is complete
     // and not refused. A refused point's bank rows hold the values its fit started from, and an interrupted write
     // leaves bank rows with no accepted point row.
+    // When the scan's files cannot be found (a moved data folder the user is about to relink), the planned list stays
+    // and the session's own refusal says why; the list never interrupts that.
     std::set<std::string> drawn;
-    {
+    try {
         const ScanDatasets datasets = scan_datasets(project);
         const ScanPlaces places = scan_places(datasets);
         const ScanResultIndex index = index_scan_results(project, datasets, places, false);
@@ -7974,7 +7976,10 @@ ExperimentColumns experiment_columns(const Project& project) {
             const ScanResultIndex::Row& row = index.rows[place];
             if (row.offset >= 0 && !std::isnan(row.reduced_chi_square)) drawn.insert(key);
         }
+    } catch (const std::exception&) {
+        return columns;
     }
+    if (drawn.empty()) return columns;
     // Then what the file records that is no longer free, for each experiment whose rows hold a value in it.
     std::optional<crysta::PublicationReadLock> reading;
     lock_results_for_reading(project, reading);
