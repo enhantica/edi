@@ -190,6 +190,12 @@ bool allShown(const QJsonArray& chain) {
 
 bool reachableView(const QQuickItem& item, const Location& location, const QString& type) {
     if (!location.reachable) return false;
+    // A view drawn inside a single-crystal chart (its pattern on the axis) is reached only through that chart.
+    for (const QQuickItem* ancestor = item.parentItem(); ancestor; ancestor = ancestor->parentItem()) {
+        const ViewKind* kind = viewKind(*ancestor);
+        if (kind && QLatin1String(kind->type) == QLatin1String("SingleCrystalChart"))
+            return reachableView(*ancestor, location, QLatin1String(kind->type));
+    }
     if (type == QLatin1String("SingleCrystalChart"))
         return item.property("reportMode").toBool() || item.property("stacked").toBool() ||
                boundObject(item, "experiment") != nullptr;
