@@ -336,6 +336,12 @@ class StructureViewController : public QObject {
     QColor edge_color_, label_color_, halo_color_;
     QColor axis_colors_[3];
     bool draw_scheduled_ = false;
+    // The first drawing after the view is shown waits for the page's layout (draw): whether it is waiting, the
+    // viewport the last pass found, and the passes taken.
+    bool laying_out_ = false;
+    edi::Viewport laid_out_;
+    int layout_passes_ = 0;
+    static constexpr int kFirstLayoutPasses = 4;
     QVariantAnimation* view_animation_;
     edi::SceneView animation_from_, animation_to_;
     int view_animation_duration_ = 1000;

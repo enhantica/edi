@@ -175,6 +175,11 @@ void StructureViewController::setActive(bool active) {
         active_ = active;
         emit activeChanged();
         if (active_ && dirty_) {
+            // Shown after a change: the legend and the bands it sets move the viewport while the page lays out, so
+            // the drawing waits for the layout (draw) and is made once.
+            laying_out_ = true;
+            layout_passes_ = 0;
+            laid_out_ = edi::Viewport{-1.0, -1.0, -1.0, -1.0};
             refresh();
         }
     }
@@ -558,6 +563,20 @@ void StructureViewController::draw() {
     if (!active_) {
         dirty_ = true;
         return;
+    }
+    if (laying_out_) {
+        // Until a pass finds the viewport where the one before left it (a few passes at most), the drawing waits a
+        // turn; whatever asks for one meanwhile is drawn by that one.
+        if (draw_scheduled_) return;
+        const bool moved = viewport_.width != laid_out_.width || viewport_.height != laid_out_.height ||
+                           viewport_.top_band != laid_out_.top_band || viewport_.side_band != laid_out_.side_band;
+        if (moved && layout_passes_ < kFirstLayoutPasses) {
+            laid_out_ = viewport_;
+            ++layout_passes_;
+            scheduleDraw();
+            return;
+        }
+        laying_out_ = false;
     }
     drawing_ = edi::scene_drawing(scene_, viewport_);
     setDetail(static_cast<int>(drawing_.spheres.size() + drawing_.shared.size()));
