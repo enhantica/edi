@@ -19,6 +19,11 @@ file is a GSAS data file.
 
 ## Decision
 
+Each importer keeps every measured point and marks the ones its program does not fit. It decides that point by point,
+by the program's own rule for each limit, and writes each run of unfitted points as one excluded region whose bounds
+lie halfway to the fitted neighbours. A bound on a measured point then never depends on how edi treats an interval's
+ends, and the fitted points are the same after a save and reopen.
+
 ### GSAS `.EXP`
 
 The sources are the GSAS manual (Larson and Von Dreele, LAUR 86-748, the EXP record list and the profile and background
@@ -54,7 +59,8 @@ functions) and EXPGUI's `readexp.tcl`, which reads each record and flag in the c
    points. Functions 2, 4, 5 and 6 have no edi form and are refused by name.
 9. **Data.** `HFIL` names a GSAS data file and `BANK` its bank; the file is looked for beside the project by its name
    alone, the case ignored, as FullProf's companions are, and read by the GSAS data reader. A missing file is refused
-   by name. The excluded regions become the experiment's.
+   by name. An excluded region (`EXC`) drops the points from its start to its end, both included; one starting at the
+   last point and running past the scan drops that point.
 10. **Atom constraints.** An `LNCN` constraint refines the shifts of atom positions, occupancies or Uiso, in one phase
     or across phases, together, each by its own factor. It becomes edi relations through the step FullProf's shared
     codewords use, now in the shared import code: the first term stays free and each other follows it by the ratio of
@@ -83,21 +89,25 @@ points.
    makes another follow it: the follower starts at `c + r × leader` and becomes a relation through the shared step of
    GSAS's item 10. The tie holds in MAUD's units, so a value edi holds converted (an occupancy times its scatterer
    share, a phase scale) carries its factor into the relation's offset and slope. A tied phase scale whose factor
-   moves with refined values (the cell, the quantity, the incident intensity) is refused. Another `#equalTo` and a
-   `#boundEquation` are refused.
+   moves with refined values (the cell, the quantity, the incident intensity) is refused; a cell value that follows a
+   refined one counts as refined. A phase scale held in several data sets follows its leader in each, the leader
+   being its first data set's. Another `#equalTo` and a `#boundEquation` are refused.
 5. **Scale.** MAUD's intensity is the incident intensity times the phase scale times the layer's phase quantity over
    the cell volume squared (`Sample`, `Instrument`), so that product is edi's phase scale. A refined incident intensity
    is one shift of every phase's scale, as GSAS's histogram scale is; refined with a phase quantity it is refused.
-   A sample of several layers is refused.
+   A sample of several layers is refused. A refined phase scale or quantity is one value however many data sets MAUD
+   fits, so each data set's scale follows the first in proportion to its incident intensity.
 6. **Size and strain.** The isotropic Delft model gives a Lorentzian integral breadth d²/D and a Gaussian one
    2 √(π/2) ε d. As full widths these are edi's isotropic size πD/2 and microstrain √(8 ln 2) ε.
 7. **Background.** MAUD's polynomial Σ aₖ (2θ)ᵏ becomes edi's polynomial about the middle of the data, each term the
    sum of MAUD's terms by the binomial theorem. Refining all its terms spans the same curves; refining only some is
    refused. MAUD's Chebyshev background on the raw 2θ, the interpolated background and background peaks are refused.
 8. **Data.** The points MAUD fitted, stored in the analysis; `_pd_meas_intensity_sigma` holds the weight 1/σ. Every
-   point is kept. The fitted range is the data set's (`DataFileSet`; 0 to 0 is the whole pattern) and its `Region`
-   objects exclude the points strictly inside them (`DiffrDataFile.getWeight`), so both become edi's excluded regions,
-   which Calculate and Fit apply. An analysis saved without its points is refused.
+   point is kept. MAUD chooses the fitted points on its calibrated axis, the stored angle plus the calibration's
+   offset (edi's zero with its sign turned; 'no ang' calibrates nothing). The data set's range (`DataFileSet`; 0 to 0
+   is the whole pattern) starts at the first point at or above its minimum and stops before the last point at or
+   below its maximum (`getMinIndexforValue`, `getMaxIndexforValue`), and its `Region` objects drop the points strictly
+   inside them (`DiffrDataFile.getWeight`). An analysis saved without its points is refused.
 9. **Refused by name.** Texture, planar defects, antiphase boundaries, magnetic and residual stress models,
    microabsorption, a force field, an intensity calibration, d-spacing and energy-dispersive data, and for now any
    radiation but X-rays.
@@ -136,8 +146,8 @@ section 5.2. No edi code read TOPAS's language, so it has its own small reader.
 7. **Size and strain.** `CS_L` and `CS_G` in nm, FWHM 0.1 λ/(c cosθ) radians, are edi's isotropic size c/1000 µm,
    Lorentzian or Gaussian; `Strain_L` and `Strain_G`, FWHM c tanθ in degrees, are edi's microstrain c π/360 × 10⁶.
 8. **Background and range.** `bkg` is a Chebyshev series. The Reference does not state its range, so it is taken over the
-   fitted range, `start_X` to `finish_X` or the data's. Outside that range, and `exclude` regions, become excluded
-   regions.
+   fitted range, `start_X` to `finish_X` or the data's. TOPAS fits the points from `start_X` to `finish_X`, both
+   included, less those an `exclude` range covers, its ends included.
 
 ### Jana2006 and Jana2020 jobs
 
