@@ -221,7 +221,25 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
         open.clear();
         inside = false;
     };
+    // MAUD saves a data file's computed results (texture factors, structure factors) as custom objects, whose
+    // per-phase tables open `data_phase_` lines inside the data set. Only the measured points are read from them.
+    bool skipping = false;
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
+        if (line_starts(file, i, "#custom_object_")) {
+            close_loop();
+            close_item();
+            skipping = marker_rest(file, i, "#custom_object_") != "intensity_data";
+            continue;
+        }
+        if (line_starts(file, i, "#end_custom_object_")) {
+            if (!skipping) {
+                close_loop();
+                close_item();
+            }
+            skipping = false;
+            continue;
+        }
+        if (skipping) continue;
         if (line_starts(file, i, "#end_subordinateObject_")) {
             close_loop();
             close_item();
@@ -344,6 +362,15 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
 
 // A MAUD number, decoded as every reader decodes one, its quote bit kept: a quoted `'?'` is no number.
 double value_of(const Source& file, const CifToken& token, std::size_t line) {
+    // A refined value carries its uncertainty as a whole number in parentheses, `0.48(0.0029)` (MAUD Parameter).
+    if (const auto open = token.text.find('('); !token.quoted && open != std::string::npos && token.text.ends_with(')')) {
+        const std::string su = token.text.substr(open + 1, token.text.size() - open - 2);
+        if (su.find('.') != std::string::npos && parse_number(su, Grammar::cif)) {
+            CifToken bare = token;
+            bare.text = token.text.substr(0, open);
+            return value_of(file, bare, line);
+        }
+    }
     const auto value = decode(token);
     if (!value || !value->known()) {
         file.fail((token.quoted ? "'" + token.text + "'" : token.text) + " is not a number", line);
