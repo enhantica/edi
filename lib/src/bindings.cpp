@@ -1233,8 +1233,12 @@ static void save_project_advancing_last_modified(edi::Project& self,
     // the files hold their final bytes, so a refusal anywhere in it leaves the project as it was.
     edi::Project candidate = self;
     candidate.metadata.update_last_modified();
-    edi::save_project(candidate, directory);
-    edi::adopt_saved_project(candidate, directory);
+    {
+        // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
+        const nb::gil_scoped_release unlocked;
+        edi::save_project(candidate, directory);
+        edi::adopt_saved_project(candidate, directory);
+    }
     self.metadata.last_modified = candidate.metadata.last_modified;
     edi::adopt_settled_project(self, candidate);
 }
@@ -1253,6 +1257,8 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
         settled.emplace(self);
         edi::Project& candidate = *settled;
         candidate.metadata.update_last_modified();
+        // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
+        const nb::gil_scoped_release unlocked;
         edi::save_project(candidate, stage);
         edi::adopt_saved_project(candidate, stage);
         modified = candidate.metadata.last_modified;
@@ -1279,6 +1285,12 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
 static void resave_archive(edi::Project& self) {
     const std::string stage = edi::fresh_archive_directory("save");
     try {
+        // The copy is one state of the folder: taken under its lock, after a stopped write or results publication
+        // is settled (ADR-0137).
+        const nb::gil_scoped_release unlocked;
+        const std::shared_ptr<void> held = edi::lock_project(self.path);
+        edi::recover_project_writes(self.path);
+        edi::recover_scan_publication(self.path);
         std::filesystem::copy(std::filesystem::path(self.path), std::filesystem::path(stage),
                               std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
     } catch (...) {
@@ -2969,6 +2981,26 @@ NB_MODULE(_edi, m) {
             edi::recover_project_writes(root.string());
         },
         "root"_a);
+    // A project's lock held by Python across several reads (ADR-0137), after any write or publication a stopped writer
+    // left part way is settled. The thread holding it may take it again, as the loader and the writers do inside.
+    struct HeldProjectLock {
+        std::shared_ptr<void> held;
+    };
+    nb::class_<HeldProjectLock>(m, "_ProjectLock")
+        .def(
+            "__init__",
+            [](HeldProjectLock* self, const std::filesystem::path& root) {
+                std::shared_ptr<void> held;
+                {
+                    const nb::gil_scoped_release unlocked;  // the lock may wait for another writer
+                    held = edi::lock_project(core_path(root));
+                    edi::settle_project(core_path(root));
+                }
+                new (self) HeldProjectLock{std::move(held)};
+            },
+            "root"_a)
+        .def("__enter__", [](HeldProjectLock& self) -> HeldProjectLock& { return self; }, nb::rv_policy::reference)
+        .def("__exit__", [](HeldProjectLock& self, nb::args) { self.held.reset(); });
     m.def(
         "_settle_project",
         [](const std::filesystem::path& root) {
@@ -6910,13 +6942,21 @@ NB_MODULE(_edi, m) {
                 const std::string where = core_path(directory);
                 // crysta's coded warnings reach Python as warnings led by the code; the loader's
                 // own notes keep their stderr line.
-                edi::Project project = edi::load_project(where, [](const std::string& message) {
-                    if (message.rfind("crysta.", 0) == 0) {
-                        warn_text(message);
-                        return;
-                    }
-                    std::cerr << "Warning: " << message << "\n";
-                });
+                std::optional<edi::Project> loaded;
+                {
+                    // The load waits for the project's lock: another Python thread may hold it while it needs the
+                    // interpreter.
+                    const nb::gil_scoped_release unlocked;
+                    loaded.emplace(edi::load_project(where, [](const std::string& message) {
+                        if (message.rfind("crysta.", 0) == 0) {
+                            const nb::gil_scoped_acquire locked;
+                            warn_text(message);
+                            return;
+                        }
+                        std::cerr << "Warning: " << message << "\n";
+                    }));
+                }
+                edi::Project project = std::move(*loaded);
                 // A project opened from a .zip works in the folder it was unpacked into, and save() rewrites the
                 // archive from it (edi ADR-0052): the archive is its location.
                 if (edi::is_project_archive(where)) {

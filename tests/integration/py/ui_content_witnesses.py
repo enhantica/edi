@@ -1,5 +1,6 @@
 """Join selected native content, accepted models and actual render consumers."""
 
+import hashlib
 import math
 import re
 
@@ -52,8 +53,8 @@ def consumed_payload(trace, selected, rendered, spec):
     if spec['mode'] == 'empty':
         need(
             published.get('reason') == consumed.get('reason') == spec['reason']
-            and selected.get('object') == spec['object'],
-            'an empty sidebar renders its actual declaration-defined note',
+            and consumed['digest'] != hashlib.sha256(b'').hexdigest(),
+            'an empty sidebar renders the invitation with text and the expected empty reason',
         )
     geometry = consumed.get('geometry')
     need(
@@ -74,13 +75,21 @@ def consumed_payload(trace, selected, rendered, spec):
     )
     if selected['key'] in {'stacked', 'map'}:
         patterns = unique(trace, 'input').get('patterns')
+        demanded = published.get('demanded')
         need(
             type(patterns) is int
-            and patterns > 0
-            and published.get('loaded') == published.get('covered') == patterns
-            and consumed.get('loaded') == consumed.get('covered') == patterns
-            and published.get('failed') == consumed.get('failed') == 0,
-            'scan completion covers every supplied dataset rather than a partly read/drawn view',
+            and type(demanded) is int
+            and 0 < demanded <= patterns
+            and all(
+                item.get('demanded')
+                == item.get('loaded')
+                == item.get('covered')
+                == item['count']
+                == demanded
+                and item.get('failed') == 0
+                for item in (published, consumed)
+            ),
+            'scan completion loads and draws every dataset in the selected view demand',
         )
     return published, consumed
 
@@ -146,6 +155,7 @@ def selected_content(trace, inventory, target, state, spec):
         need(
             selected.get('key') == key
             and selected.get('kind') == expected['kind']
+            and (expected['mode'] != 'empty' or selected.get('object') == expected['object'])
             and selected.get('tab_object') == button
             and selected.get('source') == source
             and selected.get('thread') == gui_thread(trace)

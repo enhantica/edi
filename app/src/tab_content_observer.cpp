@@ -154,10 +154,11 @@ QVariantList shown_controls(const QQuickItem& root) {
 QJsonObject meas_calc_payload(const QQuickItem& root, bool consumed) {
     const auto* layer = root.findChild<MeasuredLayer*>(QStringLiteral("measCalc.points"));
     if (consumed && !layer) return {};
-    const QVariantMap values = consumed ? QVariantMap{} : read_value(root, "values").toMap();
-    const auto calc = values.value("calc").toList();
-    const auto meas = values.value("meas").toList();
-    const auto su = values.value("su").toList();
+    // The chart's values are a measCalcPlotPoints value, not a map.
+    const auto values = consumed ? MeasCalcPlotPoints{} : read_value(root, "values").value<MeasCalcPlotPoints>();
+    const auto& calc = values.calc;
+    const auto& meas = values.meas;
+    const auto& su = values.su;
     const qsizetype count = consumed ? layer->count() : calc.size();
     if (!count || (!consumed && (meas.size() != count || su.size() != count))) return {};
     QCryptographicHash digest(QCryptographicHash::Sha256);
@@ -167,10 +168,10 @@ QJsonObject meas_calc_payload(const QQuickItem& root, bool consumed) {
             const double row[]{point.x(), point.y(), layer->lowEnds()[i], layer->highEnds()[i]};
             digest.addData(QByteArrayView(reinterpret_cast<const char*>(row), sizeof(row)));
         } else {
-            const double sigma = su[i].toDouble();
+            const double sigma = su[i];
             const double bar = std::isfinite(sigma) ? sigma : 0.0;
-            const double measured = meas[i].toDouble();
-            const double row[]{calc[i].toDouble(), measured, measured - bar, measured + bar};
+            const double measured = meas[i];
+            const double row[]{calc[i], measured, measured - bar, measured + bar};
             digest.addData(QByteArrayView(reinterpret_cast<const char*>(row), sizeof(row)));
         }
     }

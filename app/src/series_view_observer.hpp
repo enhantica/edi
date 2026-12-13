@@ -58,6 +58,7 @@ class SeriesViewObserver final : public QObject {
         qint64 exposure_frame = -1;
         bool observed_shown = false;
         bool after_show = false;
+        QString pending_state;  // the last unfinished catch-up state written to the app log
     };
     struct EvolutionObservation {
         qint64 last_upload = 0;
@@ -81,6 +82,8 @@ class SeriesViewObserver final : public QObject {
 
     QQuickWindow& window_;
     QHash<QQuickItem*, View> views_;
+    // Each observed table's model notifications while it displayed that model: the work a table does.
+    QHash<const QQuickItem*, qint64> table_changes_;
     QList<CensusView> census_;
     QSet<QString> named_views_;
     QSet<QString> mounted_before_expand_;

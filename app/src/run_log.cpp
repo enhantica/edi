@@ -24,6 +24,7 @@
 #include "app_info.hpp"
 #include "edi/version.hpp"
 #include "engine_setup.hpp"
+#include "graphics_adapter.hpp"
 #include "rendering_info.hpp"
 
 Q_LOGGING_CATEGORY(lcCrysta, "crysta")
@@ -452,6 +453,15 @@ namespace {
 }  // namespace
 
 RunLog::Header run_log_header() {
+    // The backend, and on Direct3D the adapter it draws with: a pipeline one GPU refuses shows only on that GPU.
+    const auto graphics = [] {
+        const QSGRendererInterface::GraphicsApi api = QQuickWindow::graphicsApi();
+        QString text = RenderingInfo::apiName(api);
+        if (api == QSGRendererInterface::Direct3D11 || api == QSGRendererInterface::Direct3D12) {
+            if (const QString adapter = direct3d_adapter_details(); !adapter.isEmpty()) text += QStringLiteral(", ") + adapter;
+        }
+        return text;
+    };
     const ApplicationInfo info;
     const QSettings settings(settings_store_path(), QSettings::IniFormat);
     const QDateTime now = QDateTime::currentDateTime();
@@ -480,7 +490,7 @@ RunLog::Header run_log_header() {
         {QStringLiteral("OS"), QSysInfo::prettyProductName() + QStringLiteral(" (") + QSysInfo::kernelType() +
                                    u' ' + QSysInfo::kernelVersion() + QStringLiteral(", ") +
                                    QSysInfo::currentCpuArchitecture() + QStringLiteral(")")},
-        {QStringLiteral("graphics"), RenderingInfo::apiName(QQuickWindow::graphicsApi())},
+        {QStringLiteral("graphics"), graphics()},
         {QStringLiteral("preferences"), preferences.join(QStringLiteral(", "))},
     };
 }

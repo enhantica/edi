@@ -8,6 +8,7 @@ The calculated value is that constant, and the fit's answer is the mean of the o
 from __future__ import annotations
 
 import csv
+import json
 import math
 import os
 import re
@@ -314,6 +315,36 @@ def test_a_fit_records_its_agreement_factors(banks: tuple[str, ...], tmp_path: P
         )
 
 
+def test_a_joint_fit_pools_a_bank_that_matches_exactly(tmp_path: Path) -> None:
+    # The flat bank equals the background's start, so its residual is zero, yet its observed
+    # intensity still belongs in the pooled Rwp's denominator.
+    root = tmp_path / 'exact'
+    root.mkdir()
+    observed = {'east': OBSERVED['east'], 'flat': (5, 5, 5, 5)}
+    runpy.run_path(str(FIXTURE))['_write_project'](root, observed)
+    _edi('fit', root, '--report', 'machine')
+    east = OBSERVED['east']
+    residual = [value - math.fsum(east) / 4 for value in east]
+    squares = math.fsum(value**2 for bank in observed.values() for value in bank)
+    rows = {row['experiment']: row for row in _rows(root, 'results_experiments.csv')}
+    assert float(rows['flat']['fit_result.chi_square']) == 0.0
+    (pooled,) = _rows(root, 'results.csv')
+    assert float(pooled['fit_result.r_wp']) == pytest.approx(
+        math.sqrt(math.fsum(value**2 for value in residual) / squares), rel=5e-6
+    )
+
+
+def test_a_single_crystal_fit_keeps_the_reflections_it_fitted(tmp_path: Path) -> None:
+    # The sigma cutoff and merging leave fewer reflections than were measured: the fit's record
+    # counts those it fitted, never every measured one.
+    source = Path(__file__).parent / 'fixtures/fitting_correctness/admission_project'
+    root = shutil.copytree(source, tmp_path / 'crystal', ignore=shutil.ignore_patterns('*.json'))
+    used = json.loads((source / 'reference.json').read_text())['bank']['used']
+    report = _edi('fit', root, '--report', 'machine')
+    assert report['n_points_loaded'] == '13'
+    assert int(report['n_points_fitted']) == used
+
+
 def test_independent_fits_leave_no_record_of_one_of_them(tmp_path: Path) -> None:
     root = _project(tmp_path / 'independent', ('east', 'west'), 'independent')
     structure = (root / 'structures/crystal.edi').read_text()
@@ -407,6 +438,59 @@ def test_calc_output_in_new_folders_keeps_linked_data_readable(tmp_path: Path) -
     reread = edi.Project.load(output).experiments['standard'].data
     assert list(reread.intensity_meas) == [100, 121, 144]
     assert sorted(path.name for path in (tmp_path / 'runs/today').iterdir()) == ['kept']
+
+
+def test_calc_output_refuses_a_linked_measurement_replaced_while_it_ran(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The copy keeps the link: published after a replacement, its measured data would come from the
+    # new file and its calculated series from the old one.
+    folder = shutil.copytree(CERIA, tmp_path / 'source/linked')
+    measurement = tmp_path / 'source/standard.xye'
+    measurement.write_text(LINKED)
+    native = folder / 'experiments/standard.edi'
+    setup = native.read_text().partition('\nloop_\n_data.two_theta\n')[0]
+    native.write_text(f'{setup}\n_data_source.path ../standard.xye\n')
+    before = _tree(folder)
+    original = cli._calc
+
+    def calc(*arguments):
+        # After calc's last look at the source, before it calculates.
+        measurement.write_text(LINKED.replace('121', '125'))
+        return original(*arguments)
+
+    monkeypatch.setattr(cli, '_calc', calc)
+    output = tmp_path / 'kept'
+    assert cli.main(['calc', str(folder), '--output', str(output)]) != 0
+    assert not output.exists()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['source']
+    assert _tree(folder) == before
+
+
+def test_calc_output_refuses_a_linked_measurement_replaced_while_it_stages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Replaced while the copy's documents are made, after the series were calculated: the copy is
+    # checked as it is published, not only before it is written.
+    folder = shutil.copytree(CERIA, tmp_path / 'source/linked')
+    measurement = tmp_path / 'source/standard.xye'
+    measurement.write_text(LINKED)
+    native = folder / 'experiments/standard.edi'
+    setup = native.read_text().partition('\nloop_\n_data.two_theta\n')[0]
+    native.write_text(f'{setup}\n_data_source.path ../standard.xye\n')
+    before = _tree(folder)
+    original = edi._with_calculated_series
+
+    def staged(*arguments):
+        measurement.write_text(LINKED.replace('121', '125'))
+        return original(*arguments)
+
+    monkeypatch.setattr(edi, '_with_calculated_series', staged)
+    output = tmp_path / 'kept'
+    assert cli.main(['calc', str(folder), '--output', str(output)]) != 0
+    assert not output.exists()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['source']
+    assert _tree(folder) == before
 
 
 def test_calc_output_calculates_the_project_as_loaded(

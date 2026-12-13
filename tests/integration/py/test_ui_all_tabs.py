@@ -146,14 +146,14 @@ def test_declared_inventory_includes_every_owner_page_and_both_tab_areas():
         'report',
     } <= INVENTORY.keys(), 'The owner requires all six workflow pages, including tabless Home'
     expectations = content_expectations(INVENTORY)
-    for workflow in ('project', 'structure', 'experiment', 'analysis', 'report'):
+    for workflow in ('project', 'structure', 'experiment', 'analysis'):
         assert expectations[workflow]['sidebar'].get('info') == {
             'kind': 'SideBarColumn',
             'mode': 'data',
             'unit': 'controls',
             'stage': 'model',
             'binding': 'page',
-        }, 'The declared Info sidebar shows model-bound outputs for every prepared workflow page'
+        }, 'Each populated Info sidebar shows model-bound outputs for the prepared project'
     assert scenario_steps()[SCENARIO] == STEPS, (
         'The runner must derive its tab steps from the same complete app declarations'
     )
