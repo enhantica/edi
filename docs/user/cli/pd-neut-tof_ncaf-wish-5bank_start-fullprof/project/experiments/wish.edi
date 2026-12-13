@@ -97,6 +97,18 @@ _background.intensity
 36 252332.8281 161.2677
 
 loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"ncaf" none none 1 0 0 0 0 0
+
+loop_
 _data.time_of_flight
 _data.id
 _data.intensity_meas
@@ -4369,6 +4381,18 @@ _background.intensity
 22 132602.0938 173.0294()
 
 loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"ncaf" none none 1 0 0 0 0 0
+
+loop_
 _data.time_of_flight
 _data.id
 _data.intensity_meas
@@ -8625,6 +8649,18 @@ _background.intensity
 22 115337.3203 246.8555()
 
 loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"ncaf" none none 1 0 0 0 0 0
+
+loop_
 _data.time_of_flight
 _data.id
 _data.intensity_meas
@@ -12689,6 +12725,18 @@ _background.intensity
 26 92770.3828 254.5244()
 27 101524.3047 259.7324()
 28 107313.3906 239.1429()
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"ncaf" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight
@@ -16828,6 +16876,18 @@ _background.intensity
 26 82103.2188 268.4935()
 27 91958.8672 269.1192()
 28 102712.0391 261.6375()
+
+loop_
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+_microstructure.size_mixing
+_microstructure.strain_mixing
+_microstructure.size_gauss
+_microstructure.strain_gauss
+_microstructure.size_lorentz
+_microstructure.strain_lorentz
+"ncaf" none none 1 0 0 0 0 0
 
 loop_
 _data.time_of_flight
