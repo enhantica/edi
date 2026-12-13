@@ -221,6 +221,9 @@ Tchz tchz(Inp& inp) {
 struct Tracked {
     Value value;
     std::string structure, atom, field, experiment;
+    // The project holds factor × the TOPAS value; 0 marks a conversion that is not a factor (a size, a strain), which
+    // a name can share only with values converted the same way.
+    double factor = 1.;
 };
 
 struct Phase {
@@ -610,6 +613,10 @@ Project convert(const std::string& path) {
     tracked.push_back({profile.w, {}, {}, "w", "experiment"});
     tracked.push_back({profile.x, {}, {}, "x", "experiment"});
     tracked.push_back({profile.y, {}, {}, "y", "experiment"});
+    if (pattern.zero) tracked.push_back({*pattern.zero, {}, {}, "zero", "experiment"});
+    if (pattern.displacement) {
+        tracked.push_back({*pattern.displacement, {}, {}, "displacement", "experiment", -360. / std::numbers::pi / pattern.radius});
+    }
 
     // The data file beside the input, by its name alone, read by the measured-data readers.
     const fs::path data = detail::sibling_file(fs::path(path), detail::referenced_basename(pattern.file), [&] {
@@ -650,8 +657,12 @@ Project convert(const std::string& path) {
         link.structure_id = phase.structure.name.value();
         link.scale.value = 4. * phase.scale->number;  // the LP_Factor's constant (instrument, above)
         link.scale.free = phase.scale->free;
-        tracked.push_back({*phase.scale, phase.structure.name.value(), {}, "scale", name});
-        if (phase.profile && &phase != &pattern.phases.front()) {
+        tracked.push_back({*phase.scale, phase.structure.name.value(), {}, "scale", name, 4.});
+        for (const auto& [size, field] : {std::pair{&phase.size_l, "size_l"}, std::pair{&phase.size_g, "size_g"},
+                                          std::pair{&phase.strain_l, "strain_l"}, std::pair{&phase.strain_g, "strain_g"}}) {
+            if (*size) tracked.push_back({**size, phase.structure.name.value(), {}, field, name, 0.});
+        }
+        if (phase.profile && &*phase.profile != &profile) {
             const Tchz& own = *phase.profile;
             refuse_zero(inp, own.z, "TCHZ's Z term (a Gaussian 1/cos²θ width)");
             detail::FixedPeakProfile overrides;
@@ -659,11 +670,19 @@ Project convert(const std::string& path) {
             const std::pair<OptionalParameter*, const Value*> terms[] = {
                 {&peak.broad_gauss_u, &own.u}, {&peak.broad_gauss_v, &own.v}, {&peak.broad_gauss_w, &own.w},
                 {&peak.broad_lorentz_x, &own.x}, {&peak.broad_lorentz_y, &own.y}};
-            for (const auto& [slot, v] : terms) {
-                OptionalParameter& shared = *slot;
-                if (!shared || shared->value.get() == v->number) continue;
-                if (v->free) inp.file.fail("the phase " + link.structure_id.value() + " refines its own TCHZ width", own.line);
-                overrides.emplace(detail::fullprof_phase_peak_key(*shared->spec), v->number);
+            const std::pair<const Value*, const Value*> widths[] = {
+                {&profile.u, &own.u}, {&profile.v, &own.v}, {&profile.w, &own.w}, {&profile.x, &own.x}, {&profile.y, &own.y}};
+            for (std::size_t k = 0; k < 5; ++k) {
+                OptionalParameter& shared = *terms[k].first;
+                const Value& v = *terms[k].second;
+                if (!shared) continue;
+                // The phase uses the pattern's width only when the source makes it one value: the same name, or
+                // both fixed at one value. Otherwise its own value stays, even when it starts equal.
+                const Value& base = *widths[k].first;
+                if (!v.name.empty() && v.name == base.name) continue;
+                if (v.free) inp.file.fail("the phase " + link.structure_id.value() + " refines its own TCHZ width", own.line);
+                if (!shared->free.get() && shared->value.get() == v.number) continue;
+                overrides.emplace(detail::fullprof_phase_peak_key(*shared->spec), v.number);
             }
             link.fixed_peak_profile = detail::format_fixed_peak_profile(overrides);
         }
@@ -681,13 +700,26 @@ Project convert(const std::string& path) {
         if (!entry.experiment.empty()) {
             auto& held = *project.experiments.front();
             if (entry.experiment == "experiment") {
-                OptionalParameter* slot = entry.field == "u" ? &held.peak.broad_gauss_u : entry.field == "v" ? &held.peak.broad_gauss_v
-                                        : entry.field == "w" ? &held.peak.broad_gauss_w : entry.field == "x" ? &held.peak.broad_lorentz_x
-                                                                                       : &held.peak.broad_lorentz_y;
-                return *slot ? &slot->value() : nullptr;
+                const std::map<std::string, OptionalParameter*> slots{
+                    {"u", &held.peak.broad_gauss_u}, {"v", &held.peak.broad_gauss_v}, {"w", &held.peak.broad_gauss_w},
+                    {"x", &held.peak.broad_lorentz_x}, {"y", &held.peak.broad_lorentz_y},
+                    {"zero", &held.instrument.calib_twotheta_offset},
+                    {"displacement", &held.instrument.calib_sample_displacement}};
+                const auto slot = slots.find(entry.field);
+                return slot != slots.end() && *slot->second ? &slot->second->value() : nullptr;
             }
-            for (auto& link : held.linked_structures) {
-                if (link->structure_id.value() == entry.structure) return &link->scale;
+            if (entry.field == "scale") {
+                for (auto& link : held.linked_structures) {
+                    if (link->structure_id.value() == entry.structure) return &link->scale;
+                }
+                return nullptr;
+            }
+            for (auto& row : held.sample_broadening) {
+                if (row->structure_id.value() != entry.structure) continue;
+                if (entry.field == "size_l") return &row->broad_lorentz_size;
+                if (entry.field == "size_g") return &row->broad_gauss_size;
+                if (entry.field == "strain_l") return &row->broad_lorentz_strain;
+                if (entry.field == "strain_g") return &row->broad_gauss_strain;
             }
             return nullptr;
         }
@@ -722,16 +754,29 @@ Project convert(const std::string& path) {
     for (const auto& [shared, entries] : named) {
         if (entries.size() < 2) continue;
         detail::SharedShiftGroup group{"topas_" + detail::imported_name(shared, "prm_"), {}};
+        // Values converted by factors keep TOPAS's one value through their factors; a size or a strain only with
+        // places converted the same way.
+        const bool factors = std::all_of(entries.begin(), entries.end(), [](const Tracked* e) { return e->factor != 0.; });
+        const Tracked& lead = *entries.front();
         Parameter* leader = nullptr;
         for (const Tracked* entry : entries) {
             Parameter* parameter = parameter_of(*entry);
             if (parameter == nullptr || !parameter->free.get()) {
                 file.fail("the parameter " + shared + " is shared by a value edi does not refine", entry->value.line);
             }
+            if (!factors && entry->field != lead.field) {
+                file.fail("the parameter " + shared + " is shared by values edi converts differently (" + lead.field +
+                              " and " + entry->field + ")",
+                          entry->value.line);
+            }
+            const double direction = factors ? entry->factor : 1.;
             // TOPAS gives a name one value; the first place states it.
-            if (leader == nullptr) leader = parameter;
-            else parameter->value = leader->value.get();
-            group.members.push_back({parameter, 1., shared});
+            if (leader == nullptr) {
+                leader = parameter;
+            } else {
+                parameter->value = factors ? leader->value.get() / lead.factor * entry->factor : leader->value.get();
+            }
+            group.members.push_back({parameter, direction, shared});
         }
         groups.push_back(std::move(group));
     }
