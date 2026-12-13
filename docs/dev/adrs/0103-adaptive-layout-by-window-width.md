@@ -137,11 +137,13 @@ built from it was accepted on 2026-11-21.
    - **T12** The vertical scroll bar shows exactly when the content is taller than the view.
 
    Only the Analysis parameter table drops columns, whole ones by its priority (Change, Max, Min, Start, then the
-   unit); every other table keeps its columns and draws its numbers smaller. A table never scrolls sideways, with two
+   unit); every other table keeps its columns, each number column as wide as its widest value at the table's font
+   size, so a number is never drawn smaller to fit (the owner, 2026-12-12). A table never scrolls sideways, with three
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
-   pixel window (rule 1 below outranks the fit).
+   pixel window (rule 1 below outranks the fit); and the powder Reflections table on Info, whose size and strain
+   columns pass the panel at the default sidebar width (the owner, 2026-12-12).
    This replaces ADR-0029's content fitting: its shared header and cell widths and alignments stay.
 
    **When rules conflict** the higher wins: (1) nothing the app wrote is cut, numbers, headers and fixed labels;
@@ -149,7 +151,7 @@ built from it was accepted on 2026-11-21.
    (4) where the spare goes; (5) breathing room.
 
    **Never:** a number or header cut or ending in "…"; a fixed label cut; text under a combo arrow or another control;
-   two sibling controls overlapping; a sideways scroll bar in the sidebar (but Measured data's, above); a vertical
+   two sibling controls overlapping; a sideways scroll bar in the sidebar (but the three tables above); a vertical
    scroll bar with nothing to scroll; a sidebar or column width change after a project is shown; a table growing row by
    row; a cell drawn at another column's x; a unit in bold; a header repeating its group's title.
 

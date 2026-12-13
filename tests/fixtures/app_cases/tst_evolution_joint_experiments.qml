@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import QtQuick
+import QtTest
+
+import edi.app
+import edi.app.test
+
+// A series of joint fits of two experiments, each in its own file (the owner, 2026-12-12). Before any point is fitted
+// the one-experiment list already holds every free experiment parameter, as the common list does; once the series
+// records its columns, one it records that is no longer free joins them. The common list shows each experiment's
+// parameters too, a group per experiment after the structure's, and picking one shows that experiment's curve. The
+// scope box reads All experiments / One experiment here, and Common / Per bank for the banks of one experiment.
+Item {
+    id: root
+
+    width: 900
+    height: 700
+
+    TestCase {
+        id: test
+
+        name: "EvolutionJointExperiments"
+        when: windowShown
+
+        readonly property EvolutionViewModel evolution: Session.project ? Session.project.evolution : null
+        function names() {
+            const model = evolution.parameters;
+            const out = [];
+            for (let i = 0; i < model.count; ++i)
+                out.push(model.text(i, "name"));
+            return out;
+        }
+        function groupOf(name) {
+            return evolution.parameters.text(names().indexOf(name), "group");
+        }
+        function groups() {
+            const model = evolution.parameters;
+            const out = [];
+            for (let i = 0; i < model.count; ++i)
+                if (i === 0 || model.text(i, "group") !== model.text(i - 1, "group"))
+                    out.push(model.text(i, "group"));
+            return out;
+        }
+        function own(list) {
+            return list.filter(name => !name.startsWith("fit_result."));
+        }
+        function open(url) {
+            Session.closeProject();
+            verify(Session.openProject(url), Session.lastError);
+            tryVerify(() => evolution !== null && evolution.series, 5000);
+        }
+        function cleanupTestCase() {
+            Session.closeProject();
+        }
+
+        function test_a_before_any_point() {
+            open(Qt.resolvedUrl("evolution_joint"));
+            verify(!evolution.fitted, "no point is fitted yet");
+            verify(!evolution.banks, "two experiments, each in its own file");
+            compare(evolution.experiments, ["wish_1_10", "wish_2_9"]);
+
+            evolution.perExperiment = true;
+            tryVerify(() => own(names()).length > 0, 5000, "the free experiment parameters are listed before any fit");
+            const planned = names();
+
+            evolution.perExperiment = false;
+            const common = names();
+            const order = groups();
+            verify(order.indexOf("ncaf") >= 0, order.join(", "));
+            for (const experiment of evolution.experiments) {
+                verify(order.indexOf(experiment) > order.indexOf("ncaf"), `${experiment} after the structure: ${order}`);
+                const entries = common.filter(name => groupOf(name) === experiment);
+                verify(entries.length > 0, `${experiment}'s parameters under Common`);
+                for (const name of entries)
+                    verify(name.startsWith(experiment + "."), name);
+            }
+            for (const name of own(planned))
+                verify(common.indexOf("wish_2_9." + name) >= 0 || common.indexOf("wish_1_10." + name) >= 0, name);
+
+            // Picking an experiment's parameter shows that experiment's curve of it.
+            const picked = common.find(name => groupOf(name) === "wish_2_9");
+            evolution.currentParameter = common.indexOf(picked);
+            verify(evolution.perExperiment);
+            compare(evolution.currentExperiment, 1);
+            compare(evolution.yTitle, picked.slice("wish_2_9.".length));
+        }
+
+        // The banks of one experiment (the five-bank example, in a scratch copy): the same list before any point, then
+        // once the series records its columns, with one it recorded while that parameter was free.
+        function test_b_once_the_series_records_its_columns() {
+            const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project"));
+            verify(copy !== "", "a scratch copy of the five-bank example");
+            open(TestFiles.url(copy));
+            verify(evolution.banks, "five banks of one experiment file");
+            verify(!evolution.fitted, "no point is fitted yet");
+            evolution.perExperiment = true;
+            tryVerify(() => own(names()).length > 0, 5000, "the free bank parameters are listed before any fit");
+            const planned = names();
+
+            const columns = ["point", "experiment", "file_path", "file_size", "file_modified", "fit_result.chi_square", "fit_result.n_data_points"];
+            for (const name of own(planned).concat(["absorption.no_longer_free"]))
+                columns.push(name, name + ".uncertainty");
+            verify(TestFiles.writeText(copy + "/analysis/results_experiments.csv", columns.join(",") + "\n"));
+            open(TestFiles.url(copy));
+
+            evolution.perExperiment = true;
+            tryVerify(() => names().indexOf("absorption.no_longer_free") >= 0, 5000, names().join(", "));
+            const listed = names();
+            for (const name of planned)
+                verify(listed.indexOf(name) >= 0, name);
+            verify(listed.indexOf("absorption.no_longer_free") > listed.indexOf(own(planned)[0]), "after the free ones");
+
+            evolution.perExperiment = false;
+            const common = names();
+            verify(common.indexOf("wish_1_10.absorption.no_longer_free") >= 0, common.join(", "));
+            compare(groupOf("wish_1_10.absorption.no_longer_free"), "wish_1_10");
+        }
+    }
+}

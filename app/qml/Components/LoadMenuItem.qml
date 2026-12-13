@@ -30,7 +30,8 @@ EaElements.MenuItem {
     }
     TextMetrics {
         id: hintMetrics
-        font: item.font
+        font.family: item.font.family
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
         text: item.hint
     }
     property string toolTip: ""
@@ -79,8 +80,10 @@ EaElements.MenuItem {
             leftPadding: EaStyle.Sizes.fontPixelSize * 0.75
             horizontalAlignment: item.hintRight ? Text.AlignRight : Text.AlignLeft
             elide: Text.ElideRight
-            font: item.font
-            color: EaStyle.Colors.themeForegroundMinor
+            // In the hint role (ADR-0140).
+            font.family: item.font.family
+            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+            color: EaStyle.Colors.textSecondary
             text: item.hint
         }
     }

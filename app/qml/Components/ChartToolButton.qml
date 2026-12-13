@@ -39,7 +39,7 @@ Rectangle {
         font.family: resolvedIcon.family
         font.styleName: resolvedIcon.style
         font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-        color: !button.active ? EaStyle.Colors.themeForegroundDisabled : button.alert ? "white" : hover.hovered || button.checked ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
+        color: !button.active ? EaStyle.Colors.themeForegroundDisabled : button.alert ? EaStyle.Colors.textOnAccent : hover.hovered || button.checked ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
         text: resolvedIcon.text
     }
     HoverHandler {

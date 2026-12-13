@@ -1478,7 +1478,7 @@ EaComponents.ApplicationWindow {
             id: saveDataText
             width: saveData.contentWidth
             wrapMode: Text.Wrap
-            text: !saveData.linked ? qsTr("This save writes %1 (%2 files).").arg(Qt.locale().formattedDataSize(saveData.bytes)).arg(saveData.files) : saveData.large ? qsTr("This save writes %1 (%2 files). Keep the data linked instead?").arg(Qt.locale().formattedDataSize(saveData.bytes)).arg(saveData.files) : qsTr("This save writes %1 (%2 files) with the linked data. Copy the data into the project?").arg(Qt.locale().formattedDataSize(saveData.bytes)).arg(saveData.files)
+            text: !saveData.linked ? qsTr("This save writes %1 (%2 files).").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files) : saveData.large ? qsTr("This save writes %1 (%2 files). Keep the data linked instead?").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files) : qsTr("This save writes %1 (%2 files) with the linked data. Copy the data into the project?").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files)
         }
         footer: EaElements.DialogButtonBox {
             EaElements.Button {

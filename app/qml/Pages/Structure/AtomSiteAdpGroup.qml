@@ -157,7 +157,7 @@ Column {
                 item: row.adpType === "beta" ? null : row.adpIso
                 readOnly: row.anisotropic
                 enabled: !row.anisotropic && refinable
-                ToolTip.text: item ? (row.anisotropic ? qsTr("Equivalent isotropic displacement %1, %2 (%3)") : qsTr("Isotropic displacement %1, %2 (%3)")).arg(item.shortName).arg(item.displayUnits).arg("_atom_site.adp_iso") : ""
+                ToolTip.text: item ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits) : ""
                 // Help, hidden while the cell shows why its value is red.
                 helpToolTip: true
             }
@@ -166,7 +166,7 @@ Column {
                 enabled: row.anisotropic && !!row.ani11 && refinable
                 item: row.ani11 ? row.ani11 : null
                 text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")).arg("_atom_site_aniso.adp_11") : ""
+                ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")) : ""
                 helpToolTip: true
             }
             DisplacementCell {
@@ -174,7 +174,7 @@ Column {
                 enabled: row.anisotropic && !!row.ani22 && refinable
                 item: row.ani22 ? row.ani22 : null
                 text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")).arg("_atom_site_aniso.adp_22") : ""
+                ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")) : ""
                 helpToolTip: true
             }
             DisplacementCell {
@@ -182,7 +182,7 @@ Column {
                 enabled: row.anisotropic && !!row.ani33 && refinable
                 item: row.ani33 ? row.ani33 : null
                 text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")).arg("_atom_site_aniso.adp_33") : ""
+                ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")) : ""
                 helpToolTip: true
             }
             DisplacementCell {
@@ -190,7 +190,7 @@ Column {
                 enabled: row.anisotropic && !!row.ani12 && refinable
                 item: row.ani12 ? row.ani12 : null
                 text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")).arg("_atom_site_aniso.adp_12") : ""
+                ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")) : ""
                 helpToolTip: true
             }
             DisplacementCell {
@@ -198,7 +198,7 @@ Column {
                 enabled: row.anisotropic && !!row.ani13 && refinable
                 item: row.ani13 ? row.ani13 : null
                 text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")).arg("_atom_site_aniso.adp_13") : ""
+                ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")) : ""
                 helpToolTip: true
             }
             DisplacementCell {
@@ -206,7 +206,7 @@ Column {
                 enabled: row.anisotropic && !!row.ani23 && refinable
                 item: row.ani23 ? row.ani23 : null
                 text: item !== null ? value : ""
-                ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")).arg("_atom_site_aniso.adp_23") : ""
+                ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")) : ""
                 helpToolTip: true
             }
         }

@@ -2806,6 +2806,19 @@ void def_magnetic_analysis(nb::module_& m) {
             for (const auto& node : graph.nodes) rows.append(magnetic_node_row(node));
             return rows;
         });
+    // The rows of the Bond settings table, for `python -m edi bonds list`: (element_1, element_2, min, max, enabled,
+    // declared).
+    m.def(
+        "_bond_pair_rows",
+        [](const edi::Structure& structure) {
+            nb::list rows;
+            for (const edi::BondPairRow& row : edi::bond_pair_rows(structure)) {
+                rows.append(nb::make_tuple(row.pair.first, row.pair.second, row.rule.min_distance,
+                                           row.rule.max_distance, row.rule.enabled, row.overridden));
+            }
+            return rows;
+        },
+        "structure"_a);
     m.def(
         "_prepare_magnetic_bank",
         [](edi::Project& project, const std::string& experiment, const std::string& parent, bool require_residual) {
@@ -4214,7 +4227,34 @@ NB_MODULE(_edi, m) {
             },
             nb::arg("value").none(),
             "Increment added to the summed covalent radii (angstrom); None restores the default "
-            "0.25.");
+            "0.25.")
+        .def_prop_rw(
+            "bond_rules",
+            [](const edi::Geom& self) {
+                std::map<edi::ElementPair, std::tuple<double, double, bool>> out;
+                for (const auto& [pair, rule] : self.bond_rules.get()) {
+                    out.emplace(pair, std::tuple{rule.min_distance, rule.max_distance, rule.enabled});
+                }
+                return out;
+            },
+            [](edi::Geom& self, const std::map<edi::ElementPair, std::tuple<double, double, bool>>& value) {
+                std::map<edi::ElementPair, edi::BondRule> rules;
+                for (const auto& [given, row] : value) {
+                    edi::ElementPair pair = edi::element_pair(given.first, given.second);
+                    const edi::BondRule rule{std::get<0>(row), std::get<1>(row), std::get<2>(row)};
+                    if (const std::string why = edi::bond_rule_refusal(pair, rule); !why.empty()) {
+                        throw std::invalid_argument("geom.bond_rules: " + why);
+                    }
+                    if (!rules.emplace(std::move(pair), rule).second) {
+                        throw std::invalid_argument("geom.bond_rules: the pair " + given.first + "-" + given.second +
+                                                    " is given twice");
+                    }
+                }
+                self.bond_rules = std::move(rules);
+            },
+            "The bond rules by element pair: {(element_1, element_2): (min_distance, max_distance, enabled)}, in "
+            "angstrom. A pair's rule replaces the automatic bond test for it; a pair without one follows the automatic "
+            "rule.");
 
     nb::class_<SymopView>(m, "SpaceGroupSymop")
         .def_prop_ro(
@@ -4870,10 +4910,60 @@ NB_MODULE(_edi, m) {
             "enabled", [](const edi::LinkedStructure& self) { return self.enabled.get(); },
             [](edi::LinkedStructure& self, bool value) { self.enabled = value; },
             "Whether the phase takes part: a disabled link is kept and saved, but neither calculated "
-            "nor fitted.");
+            "nor fitted.")
+        .def_prop_rw(
+            "magnetic_d_min_mode", [](const edi::LinkedStructure& self) { return self.magnetic_d_min_mode.value(); },
+            [](edi::LinkedStructure& self, const std::string& mode) {
+                if (mode != "auto" && mode != "manual" && mode != "full") {
+                    throw nb::value_error(
+                        ("magnetic_d_min_mode is '" + mode + "', expected auto, manual or full").c_str());
+                }
+                if (mode != "auto") {
+                    if (const auto why = edi::magnetic_d_limit_refusal(self)) throw nb::value_error(why->c_str());
+                }
+                if (mode == "manual" && !self.magnetic_d_min.get()) {
+                    // Start from the derived d, else the smallest measured d.
+                    const std::optional<double> start = edi::manual_start_d(self);
+                    if (!start) {
+                        throw nb::value_error("magnetic_d_min_mode 'manual' needs magnetic_d_min: nothing is derived "
+                                              "and no pattern is measured to start from");
+                    }
+                    self.magnetic_d_min = start;
+                }
+                self.magnetic_d_min_mode = mode;
+            },
+            "How the lower d of the phase's magnetic reflections is set: 'auto' derives it from the "
+            "magnetic form factors, 'manual' takes magnetic_d_min, as FullProf's DLIM, 'full' calculates every "
+            "magnetic reflection. Manual starts from the derived d, or the smallest measured d when nothing is "
+            "derived. Powder patterns only: a single crystal refuses any mode but 'auto'.")
+        .def_prop_rw(
+            "magnetic_d_min", [](const edi::LinkedStructure& self) { return edi::magnetic_d_min_in_use(self); },
+            [](edi::LinkedStructure& self, std::optional<double> d) {
+                if (d && (!std::isfinite(*d) || *d <= 0.0)) {
+                    throw nb::value_error("magnetic_d_min must be a positive d in Å");
+                }
+                if (d) {
+                    if (const auto why = edi::magnetic_d_limit_refusal(self)) throw nb::value_error(why->c_str());
+                }
+                self.magnetic_d_min = d;
+                self.magnetic_d_min_mode = std::string(d ? "manual" : "auto");
+            },
+            nb::arg("value").none(),
+            "The lower d (Å) of the phase's magnetic reflections in use: derived when the mode is "
+            "'auto', typed when 'manual'; None when the mode is 'full' and, on auto, for a structure without moments "
+            "or when nothing is left out. Setting a number makes the mode manual, None makes it auto.");
     def_parameter_field(linked_structure, "scale", &edi::LinkedStructure::scale);
     // A time-of-flight phase's Sabine extinction; 0 and fixed is none.
     def_parameter_field(linked_structure, "extinction", &edi::LinkedStructure::extinction);
+    linked_structure.def_prop_ro(
+        "magnetic_reflections",
+        [](const edi::LinkedStructure& self) -> std::optional<std::size_t> {
+            const std::optional<edi::MagneticReflectionCount> count = edi::magnetic_reflection_count(self);
+            return count ? std::optional<std::size_t>(count->kept) : std::nullopt;
+        },
+        "How many reflections the phase's calculated pattern paints on an included point with a magnetic part, "
+        "with the mode and d in use; for a Le Bail or Pawley phase every reflection it paints. 0 for a disabled "
+        "phase; None without moments or a measured powder pattern.");
     linked_structure.def_prop_ro(
         "weight_fraction", [](const edi::LinkedStructure& self) { return edi::weight_fraction(self); },
         "The phase's Hill-Howard weight fraction in its experiment and its uncertainty, derived from the "

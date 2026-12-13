@@ -95,6 +95,8 @@ class StructureViewController : public QObject {
     // Whether the structure carries magnetic moments, so the toolbar offers to show them.
     Q_PROPERTY(bool hasMoments READ hasMoments NOTIFY hasMomentsChanged)
     Q_PROPERTY(QString substitutedElements READ substitutedElements NOTIFY substitutedElementsChanged)
+    // The polyhedron centre elements the scene used, declared or chosen by the first-shell rule ("Co, Si").
+    Q_PROPERTY(QString polyhedraCentres READ polyhedraCentres NOTIFY polyhedraCentresChanged)
     // The mesh detail (ADR-0017 §16): chosen by the number of drawn atoms.
     Q_PROPERTY(QString detail READ detail NOTIFY detailChanged)
     Q_PROPERTY(int sphereSegments READ sphereSegments NOTIFY sphereSegmentsChanged)
@@ -173,6 +175,7 @@ class StructureViewController : public QObject {
     }
     bool hasMoments() const { return source_.moment_site_id && !source_.moment_site_id->empty(); }
     QString substitutedElements() const;
+    QString polyhedraCentres() const;
     QString detail() const;
     int sphereSegments() const { return sphere_segments_; }
     int sphereRings() const { return sphere_rings_; }
@@ -257,6 +260,7 @@ class StructureViewController : public QObject {
     void hasBondsChanged();
     void hasMomentsChanged();
     void substitutedElementsChanged();
+    void polyhedraCentresChanged();
     void sphereSegmentsChanged();
     void sphereRingsChanged();
     void cylinderSegmentsChanged();

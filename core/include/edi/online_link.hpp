@@ -180,7 +180,7 @@ std::string block_copy(const std::string& digest, const std::string& name, std::
 /// nothing.
 std::optional<std::string> adopt_legacy(const std::string& sha256, const std::string& name);
 
-/// The cache's size in bytes, every entry counted.
+/// The cache's size in bytes, every entry counted, the older collection/ folder included.
 std::uint64_t cache_size();
 
 /// Delete least-recently-used entries until the cache holds at most `limit` bytes; the entries `keep` names (the

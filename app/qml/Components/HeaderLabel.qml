@@ -20,8 +20,14 @@ AdaptiveLabel {
 
     readonly property string units: uid !== "" ? Session.units(uid, variant) : ""
     readonly property string unitsText: withUnits && units !== "" ? ` (${units})` : ""
-    longText: (forms.longText ?? "") !== "" ? forms.longText + unitsText : ""
-    shortText: (forms.shortText ?? "") !== "" ? forms.shortText + unitsText : ""
+    // A fittable parameter's sidebar title is the long form (Fractional x); the registry's text then stays as the short
+    // form where the registry has none, so the reserved width does not change.
+    readonly property string parameterTitle: uid !== "" ? Session.parameterTitle(uid, variant) : ""
+    readonly property string registryLong: forms.longText ?? ""
+    readonly property string registryShort: (forms.shortText ?? "") !== "" ? forms.shortText
+        : parameterTitle !== "" && parameterTitle !== registryLong ? registryLong : ""
+    longText: (parameterTitle || registryLong) !== "" ? (parameterTitle || registryLong) + unitsText : ""
+    shortText: registryShort !== "" ? registryShort + unitsText : ""
 
     // What the column reserves for its title: the short one where there is one, whichever it shows, so the width never
     // follows the choice (T6).

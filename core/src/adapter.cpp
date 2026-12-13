@@ -470,6 +470,14 @@ crysta::Structure converted_structure(const Structure& s, StructureModes modes, 
                                  built.geom.min_bond_distance_cutoff =
                                      s.geom.min_bond_distance_cutoff.get();
                                  built.geom.bond_distance_inc = s.geom.bond_distance_inc.get();
+                                 {
+                                     std::map<crysta::ElementPair, crysta::GeomBondRule> rules;
+                                     for (const auto& [pair, rule] : s.geom.bond_rules.get()) {
+                                         rules.emplace(pair, crysta::GeomBondRule{rule.min_distance,
+                                                                                  rule.max_distance, rule.enabled});
+                                     }
+                                     built.geom.bond_rules = std::move(rules);
+                                 }
                                  built.atom_site_aniso = detail::to_crysta_atom_site_aniso(s);
                                  detail::to_crysta_magnetic(s, built);
                                  const auto kept_mode = [](const crysta::KeptDeclaration& item) {
@@ -7915,36 +7923,69 @@ SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& 
     return row;
 }
 
-std::vector<std::string> evolution_experiment_parameters(const Project& project) {
+namespace {
+
+// The experiment columns of a series of joint fits: all of them in `names`, each experiment's in `own` (project order).
+struct ExperimentColumns {
+    std::vector<std::string> names;
+    std::vector<std::vector<std::string>> own;
+};
+
+ExperimentColumns experiment_columns(const Project& project) {
+    ExperimentColumns columns;
+    if (!project.sequential_fit.joint()) {
+        return columns;
+    }
+    std::vector<std::string>& names = columns.names;
+    names.emplace_back("fit_result.chi_square");
+    columns.own.resize(project.experiments.size());
+    std::set<std::string> seen;
+    std::vector<std::set<std::string>> seen_own(project.experiments.size());
+    const auto add = [&](const std::vector<std::string>& stored) {
+        const auto recorded = recorded_banks(project, stored);
+        for (std::size_t i = RecordedBanks::first_parameter; i < stored.size(); ++i) {
+            if (stored[i].ends_with(".uncertainty")) {
+                continue;
+            }
+            for (std::size_t e = 0; e < project.experiments.size(); ++e) {
+                const auto& header = recorded.names.at(datablock_key(project.experiments[e]->name, "experiment"));
+                const std::string& name = header[i];
+                if (name.empty() || names_hidden_structure(project, name)) continue;
+                if (seen.insert(name).second) names.push_back(name);
+                if (seen_own[e].insert(name).second) columns.own[e].push_back(name);
+            }
+        }
+    };
+    // Every free experiment parameter first, from the columns the series will write, so the list is full before
+    // any point is fitted (as evolution_parameters is); then what the file records that is no longer free.
+    try {
+        add(SeriesBankRule(project).header());
+    } catch (const std::exception&) {
+        // A project the series cannot run yet lists only what is recorded.
+    }
     std::optional<crysta::PublicationReadLock> reading;
     lock_results_for_reading(project, reading);
-    std::vector<std::string> names;
     const std::filesystem::path path = scan_experiments_path(project);
-    if (!project.sequential_fit.joint() || !scan_state_present(path, "analysis/results_experiments.csv")) {
-        return names;
+    if (!scan_state_present(path, "analysis/results_experiments.csv")) {
+        return columns;
     }
     std::ifstream input(path, std::ios::binary);
     std::string line;
     if (!std::getline(input, line)) {
-        return names;
+        return columns;
     }
-    const auto stored = split_scan_row(line);
-    const auto recorded = recorded_banks(project, stored);
-    names.emplace_back("fit_result.chi_square");
-    std::set<std::string> seen;
-    for (std::size_t i = RecordedBanks::first_parameter; i < stored.size(); ++i) {
-        if (stored[i].ends_with(".uncertainty")) {
-            continue;
-        }
-        for (const auto& experiment : project.experiments) {
-            const auto& header = recorded.names.at(datablock_key(experiment->name, "experiment"));
-            const std::string& name = header[i];
-            if (!name.empty() && !names_hidden_structure(project, name) && seen.insert(name).second) {
-                names.push_back(name);
-            }
-        }
-    }
-    return names;
+    add(split_scan_row(line));
+    return columns;
+}
+
+}  // namespace
+
+std::vector<std::string> evolution_experiment_parameters(const Project& project) {
+    return experiment_columns(project).names;
+}
+
+std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project) {
+    return experiment_columns(project).own;
 }
 
 void evolution_experiment_series(const Project& project, const ScanPlaces& places, const ScanResultIndex& index,
@@ -9950,6 +9991,8 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
                                param(link->scale, crysta::SCALE, "scale"), link->enabled.get());
         }
         links.back().fixed_peak_profile = parse_fixed_peak_profile(link->fixed_peak_profile.get());
+        links.back().magnetic_d_min_mode = link->magnetic_d_min_mode.value();
+        links.back().magnetic_d_min = link->magnetic_d_min.get();
         // A time-of-flight phase's Sabine extinction crosses with its link.
         links.back().extinction.set_free(false);
         links.back().extinction.set_value(0.0);
@@ -10700,6 +10743,47 @@ double default_bond_distance_inc() {
     return crysta::Geom::kDefaultBondDistanceInc;
 }
 
+ElementPair element_pair(std::string a, std::string b) {
+    return crysta::element_pair(std::move(a), std::move(b));
+}
+std::string bond_element(const std::string& type_symbol) {
+    return crysta::bond_element(type_symbol);
+}
+std::string bond_rule_refusal(const ElementPair& pair, const BondRule& rule) {
+    return crysta::geom_bond_rule_refusal(pair, {rule.min_distance, rule.max_distance, rule.enabled});
+}
+std::pair<double, double> automatic_bond_range(const Geom& geom, const ElementPair& pair) {
+    return crysta::automatic_bond_range(geom.min_bond_distance_cutoff->value_or(default_min_bond_distance_cutoff()),
+                                        geom.bond_distance_inc->value_or(default_bond_distance_inc()), pair.first,
+                                        pair.second);
+}
+std::vector<ElementPair> structure_element_pairs(const Structure& structure) {
+    std::vector<std::string> types;
+    for (const auto& site : structure.atom_sites) {
+        types.push_back(site->type_symbol.value());
+    }
+    return crysta::element_pairs(types);
+}
+std::vector<BondPairRow> bond_pair_rows(const Structure& structure) {
+    std::vector<BondPairRow> rows;
+    std::set<ElementPair> listed;
+    const auto add = [&](const ElementPair& pair) {
+        BondPairRow row;
+        row.pair = pair;
+        std::tie(row.automatic_min, row.automatic_max) = automatic_bond_range(structure.geom, pair);
+        const auto declared = structure.geom.bond_rules->find(pair);
+        row.overridden = declared != structure.geom.bond_rules->end();
+        row.rule = row.overridden ? declared->second : BondRule{row.automatic_min, row.automatic_max, true};
+        rows.push_back(row);
+        listed.insert(pair);
+    };
+    for (const ElementPair& pair : structure_element_pairs(structure)) add(pair);
+    for (const auto& [pair, rule] : structure.geom.bond_rules.get()) {
+        if (!listed.contains(pair)) add(pair);
+    }
+    return rows;
+}
+
 // crysta reads the method token: it is never compared as text here.
 std::string calc_method_token(const Structure& structure) {
     return crysta::calc_method_token(crysta::calc_method_of(structure.calc_method.value()));
@@ -10977,6 +11061,153 @@ RelationProject relation_project(const Project& model, const SetAside& aside = {
 }
 
 }  // namespace
+
+namespace {
+
+// The structure `link` names in the project that holds it, or null.
+const Structure* linked_structure_of(const LinkedStructure& link) {
+    const detail::Membership* membership = link.row.record();
+    const detail::KeyedBase* owner = membership != nullptr ? membership->owner : nullptr;
+    const Project* model = owner != nullptr ? owner->host() : nullptr;
+    if (model == nullptr) {
+        return nullptr;
+    }
+    for (const auto& structure : model->structures) {
+        if (structure->name.value() == link.structure_id.value() ||
+            (link.structure_id.value().empty() && model->structures.size() == 1)) {
+            return structure.get();
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+bool links_magnetic_structure(const LinkedStructure& link) {
+    const Structure* structure = linked_structure_of(link);
+    return structure != nullptr && structure->atom_site_moment.size() != 0;
+}
+
+namespace {
+// The experiment holding `link`, or null when no project holds it.
+const ExperimentBase* experiment_of(const LinkedStructure& link) {
+    const detail::Membership* membership = link.row.record();
+    const detail::KeyedBase* owner = membership != nullptr ? membership->owner : nullptr;
+    const Project* model = owner != nullptr ? owner->host() : nullptr;
+    if (model == nullptr) {
+        return nullptr;
+    }
+    for (const auto& item : model->experiments) {
+        if (static_cast<const detail::KeyedBase*>(&item->linked_structures) == owner) {
+            return item.get();
+        }
+    }
+    return nullptr;
+}
+
+bool single_crystal(const ExperimentBase& experiment) {
+    return experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER;
+}
+}  // namespace
+
+std::optional<std::string> magnetic_d_limit_refusal(const LinkedStructure& link) {
+    const ExperimentBase* experiment = experiment_of(link);
+    if (experiment != nullptr && single_crystal(*experiment)) {
+        return "the magnetic d limit applies to powder patterns, not to a single crystal";
+    }
+    return std::nullopt;
+}
+
+bool takes_magnetic_d_limit(const LinkedStructure& link) {
+    const ExperimentBase* experiment = experiment_of(link);
+    return experiment != nullptr && !single_crystal(*experiment) && links_magnetic_structure(link);
+}
+
+namespace {
+// A d crysta reads from `link`'s structure and measured powder pattern; absent without them.
+template <typename Read>
+std::optional<double> measured_range_d(const LinkedStructure& link, Read read) {
+    const ExperimentBase* experiment = experiment_of(link);
+    if (experiment == nullptr || single_crystal(*experiment) || !experiment->data || !links_magnetic_structure(link)) {
+        return std::nullopt;
+    }
+    try {
+        crysta::BraggPdExperiment converted = detail::to_crysta_experiment(*experiment, false);
+        converted.data = crysta::PdDataBase(experiment->data->axis(), experiment->data->intensity_meas.get(),
+                                            experiment->data->intensity_meas_su.get());
+        return read(to_crysta_structure(*linked_structure_of(link)), converted);
+    } catch (const std::exception&) {  // an experiment crysta refuses has no range
+        return std::nullopt;
+    }
+}
+}  // namespace
+
+std::optional<double> smallest_measured_d(const LinkedStructure& link) {
+    // crysta's own generator span: a manual d there keeps every reflection the pattern paints.
+    return measured_range_d(link, [](const crysta::Structure& structure, const crysta::BraggPdExperiment& experiment) {
+        return crysta::smallest_measured_d(structure, experiment);
+    });
+}
+
+std::optional<double> measured_d_min(const LinkedStructure& link) {
+    return measured_range_d(link, [](const crysta::Structure& structure, const crysta::BraggPdExperiment& experiment) {
+        return crysta::measured_d_min(structure, experiment);
+    });
+}
+
+std::optional<MagneticReflectionCount> magnetic_reflection_count(const LinkedStructure& link) {
+    const ExperimentBase* experiment = experiment_of(link);
+    if (experiment == nullptr || single_crystal(*experiment) || !experiment->data || !links_magnetic_structure(link)) {
+        return std::nullopt;
+    }
+    try {
+        crysta::BraggPdExperiment converted = detail::to_crysta_experiment(*experiment, false);
+        converted.data = crysta::PdDataBase(experiment->data->axis(), experiment->data->intensity_meas.get(),
+                                            experiment->data->intensity_meas_su.get());
+        const std::optional<crysta::MagneticReflectionCount> count =
+            crysta::magnetic_reflection_count(to_crysta_structure(*linked_structure_of(link)), converted);
+        if (!count) {
+            return std::nullopt;
+        }
+        return MagneticReflectionCount{count->kept, count->all};
+    } catch (const std::exception&) {  // an experiment crysta refuses has no count
+        return std::nullopt;
+    }
+}
+
+std::optional<double> manual_start_d(const LinkedStructure& link) {
+    if (const std::optional<double> derived = derived_magnetic_d_min(link)) {
+        return derived;
+    }
+    return smallest_measured_d(link);
+}
+
+std::optional<double> magnetic_d_min_in_use(const LinkedStructure& link) {
+    // A single crystal lists its measured reflections: no limit applies.
+    if (const ExperimentBase* experiment = experiment_of(link); experiment != nullptr && single_crystal(*experiment)) {
+        return std::nullopt;
+    }
+    // A typed d is the link's own, so it reads also when the link is no longer held by its project.
+    if (link.magnetic_d_min_mode.value() == "manual") {
+        return link.magnetic_d_min.get();
+    }
+    if (link.magnetic_d_min_mode.value() == "full") {
+        return std::nullopt;  // every reflection
+    }
+    return derived_magnetic_d_min(link);
+}
+
+std::optional<double> derived_magnetic_d_min(const LinkedStructure& link) {
+    if (!links_magnetic_structure(link)) {
+        return std::nullopt;
+    }
+    try {
+        const double d = crysta::automatic_magnetic_d_min(to_crysta_structure(*linked_structure_of(link)));
+        return d > 0.0 ? std::optional<double>(d) : std::nullopt;
+    } catch (const std::exception&) {  // a structure crysta refuses derives nothing
+        return std::nullopt;
+    }
+}
 
 // The model's relations as crysta's project with the correlations between scales the last fit stored, by the unique
 // names crysta resolves.
@@ -14164,6 +14395,9 @@ std::optional<PublishedAgreement> published_agreement(const Project& project, co
     std::size_t banks = 0;
     for (const crysta::ProfileFactors& bank : quality.experiments) {
         for (const auto& experiment : project.experiments) {
+            // A single crystal's fit counts only the reflections it selects (threshold sigma), so its own
+            // figures stay.
+            if (experiment->name == bank.experiment && experiment->reflections) return std::nullopt;
             if (experiment->name == bank.experiment && bank.n_points > 0) ++banks;
         }
     }

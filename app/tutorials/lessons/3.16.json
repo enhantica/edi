@@ -49,14 +49,14 @@
         },
         {
           "title": "Read the two models",
-          "text": "**Size model** is **Isotropic**, with **Lₛ**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S040.",
+          "text": "**Size model** is **Isotropic**, with **Size L**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S040.",
           "page": "experiment",
           "target": "microstructure.strain_model.0",
           "tab": "basic"
         },
         {
           "title": "Choose Isotropic strain",
-          "text": "Choose **Isotropic** in **Strain model**: one strain for every direction. The Stephens coefficients go, and **Gₑ** and **Lₑ**, its Gaussian and Lorentzian strain, appear.",
+          "text": "Choose **Isotropic** in **Strain model**: one strain for every direction. The Stephens coefficients go, and **Strain G** and **Strain L**, its Gaussian and Lorentzian strain, appear.",
           "page": "experiment",
           "target": "microstructure.strain_model.0",
           "check": "pick:microstructure.strain_model.0=Isotropic",
@@ -78,8 +78,8 @@
           "tab": "basic"
         },
         {
-          "title": "Free Lₑ",
-          "text": "Tick **Free** for **LaMnO3 Lₑ** in the **Parameters** table.",
+          "title": "Free Strain L",
+          "text": "Tick **Free** for **LaMnO3 Strain L** in the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.free@experiment.microstructure.LaMnO3.strain_lorentz",
           "check": "tick:experiment.microstructure.LaMnO3.strain_lorentz",
@@ -95,7 +95,7 @@
         {
           "title": "Read the fit result",
           "expectChi2": 2.54,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.54, down from 2.87 at the start of this fit. In the table, **Lₑ** comes out negative, about -0.019°: one strain for every direction does not describe this sample.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.54, down from 2.87 at the start of this fit. In the table, **Strain L** comes out negative, about -0.019°: one strain for every direction does not describe this sample.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -107,8 +107,8 @@
           "check": "results-closed"
         },
         {
-          "title": "Fix Lₑ",
-          "text": "Clear **Free** for **LaMnO3 Lₑ**.",
+          "title": "Fix Strain L",
+          "text": "Clear **Free** for **LaMnO3 Strain L**.",
           "page": "analysis",
           "target": "parameters.free@experiment.microstructure.LaMnO3.strain_lorentz",
           "check": "untick:experiment.microstructure.LaMnO3.strain_lorentz",
@@ -122,8 +122,8 @@
           "check": "page:experiment"
         },
         {
-          "title": "Set Lₑ to 0",
-          "text": "Enter `0` in **Lₑ** under the **Microstructure** table. Another strain model can be chosen only once both isotropic terms are 0 and fixed, so no width is dropped unseen.",
+          "title": "Set Strain L to 0",
+          "text": "Enter `0` in **Strain L** under the **Microstructure** table. Another strain model can be chosen only once both isotropic terms are 0 and fixed, so no width is dropped unseen.",
           "page": "experiment",
           "target": "microstructure.LaMnO3.strain.strain_lorentz",
           "check": "field:microstructure.LaMnO3.strain.strain_lorentz=0",
@@ -190,8 +190,8 @@
           "tab": "basic"
         },
         {
-          "title": "Fix Lₛ",
-          "text": "Clear **Free** for **LaMnO3 Lₛ**.",
+          "title": "Fix Size L",
+          "text": "Clear **Free** for **LaMnO3 Size L**.",
           "page": "analysis",
           "target": "parameters.free@experiment.microstructure.LaMnO3.size_lorentz",
           "check": "untick:experiment.microstructure.LaMnO3.size_lorentz",
@@ -205,8 +205,8 @@
           "check": "page:experiment"
         },
         {
-          "title": "Set Lₛ to 0",
-          "text": "Enter `0` in **Lₛ** under the **Microstructure** table.",
+          "title": "Set Size L to 0",
+          "text": "Enter `0` in **Size L** under the **Microstructure** table.",
           "page": "experiment",
           "target": "microstructure.LaMnO3.size.size_lorentz",
           "check": "field:microstructure.LaMnO3.size.size_lorentz=0",

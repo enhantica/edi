@@ -22,7 +22,7 @@ QtObject {
     readonly property color statusButtonBackground: EaStyle.Colors.isDarkPalette ? "#000000" : "#ffffff"
     readonly property color statusButtonBorder: EaStyle.Colors.isDarkPalette ? "#3c3c3c" : EaStyle.Colors.appBarBorder
     readonly property color fitButtonBackground: EaStyle.Colors.isDarkPalette ? "#ffffff" : "#000000"
-    readonly property color fitButtonForeground: EaStyle.Colors.isDarkPalette ? "#000000" : "#ffffff"
+    readonly property color fitButtonForeground: EaStyle.Colors.isDarkPalette ? EaStyle.Colors.lightText.primary : EaStyle.Colors.darkText.primary
     // The tutorial callout, a soft amber in both themes, never the blue accent: its fill; its border, pointer and the
     // outline round the step's control; its muted header row (section and step).
     readonly property color calloutBackground: EaStyle.Colors.isDarkPalette ? "#5E4522" : "#FFF2DC"
@@ -54,7 +54,9 @@ QtObject {
         return ApplicationInfo.appColour(2, index, dark, undefined);
     }
 
-    readonly property color experimentGroupIcon: EaStyle.Colors.themeForegroundDisabled
+    // An experiment of several datasets: a grey flask that still reads as shown, at least 3:1 on the selector and
+    // table rows in both themes (the owner, 2026-12-12).
+    readonly property color experimentGroupIcon: EaStyle.Colors.textTitle
 
     // Scan files share a colour. Other dataset icons follow their measured curves.
     function dataset(index: int, project: ProjectViewModel): color {

@@ -21,7 +21,7 @@ Item {
             verify(complete.faces.length > 0, "Complete periodic neighbours enclose a genuine volume");
             const actual = complete.corners.map(key).sort();
             const expected = data.expected.map(key).sort();
-            compare(actual, expected, "Complete extent includes every independently enumerated neighbour in orthogonal or skew cells with explicit or bond-derived distance");
+            compare(actual, expected, "Complete extent includes every independently enumerated neighbour in orthogonal or skew cells, within the explicit distance or the first shell (1.3 times the nearest)");
             verify(data.beyond_adjacent.length > 0 && data.beyond_adjacent.every(point => actual.includes(key(point))), "Every fixture exercises actual neighbours outside the old adjacent-cell image cube");
         }
         function test_affine_shell_volume_data() {

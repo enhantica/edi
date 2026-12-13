@@ -162,6 +162,8 @@ Column {
             }
             NumberLabel {
                 horizontalAlignment: Text.AlignHCenter
+                color: EaStyle.Colors.textSecondary
+                basePixelSize: EaStyle.Sizes.textMinorPixelSize
                 number: group.shown("data.intensity_meas_su", row.model.intensityMeasSu)
                 full: NumberText.plainFull(row.model.intensityMeasSu)
             }

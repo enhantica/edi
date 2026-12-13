@@ -23,6 +23,7 @@
 
 #include "background.hpp"
 #include "edi/categories.hpp"
+#include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "edi/scan.hpp"
 #include "edi/sharing.hpp"
@@ -379,11 +380,18 @@ void EvolutionViewModel::syncFitted() {
 
 void EvolutionViewModel::syncExperiments() {
     QStringList names;
+    // The banks of one measurement are the datasets of one experiment, saved in one file (ADR-0134).
+    std::set<std::string> files;
     if (project_ != nullptr && project_->sequential_fit.joint()) {
-        for (const auto& experiment : project_->experiments) names.append(QString::fromStdString(experiment->name));
+        for (const auto& experiment : project_->experiments) {
+            names.append(QString::fromStdString(experiment->name));
+            files.insert(edi::experiment_file(*project_, experiment->name));
+        }
     }
-    if (names != experiments_) {
+    const bool banks = files.size() == 1;
+    if (names != experiments_ || banks != banks_) {
         experiments_ = names;
+        banks_ = banks;
         if (experiments_.isEmpty()) per_experiment_ = false;
         current_experiment_ = std::min(current_experiment_, static_cast<int>(experiments_.size()) - 1);
         emit seriesChanged();
@@ -465,6 +473,7 @@ bool EvolutionViewModel::syncNames() {
     // ADR-0089 point 1: an experiment parameter tied equal across experiments is listed once, under Shared, and read
     // from its leader's rows; Per experiment leaves it out.
     shared_paths_.clear();
+    experiment_entries_.clear();
     if (project_ != nullptr && series()) {
         for (const auto& [path, leader] : edi::experiment_shared_paths(*project_)) {
             shared_paths_.insert(QString::fromStdString(path), static_cast<int>(leader));
@@ -489,6 +498,20 @@ bool EvolutionViewModel::syncNames() {
         for (auto shared = shared_paths_.cbegin(); shared != shared_paths_.cend(); ++shared) {
             if (std::find(recorded.begin(), recorded.end(), shared.key().toStdString()) != recorded.end()) {
                 columns.append(shared.key());
+            }
+        }
+        // Each experiment's own parameters too, by their full names, one group per experiment (the owner,
+        // 2026-12-12): picking one shows that experiment's curve (setCurrentParameter).
+        if (series()) {
+            const std::vector<std::vector<std::string>> lists = edi::evolution_experiment_parameter_lists(*project_);
+            for (std::size_t e = 0; e < lists.size() && e < static_cast<std::size_t>(experiments_.size()); ++e) {
+                for (const std::string& column : lists[e]) {
+                    const QString name = QString::fromStdString(column);
+                    if (name.startsWith(QLatin1String("fit_result.")) || shared_paths_.contains(name)) continue;
+                    const QString full = experiments_[static_cast<qsizetype>(e)] + QLatin1Char('.') + name;
+                    columns.append(full);
+                    experiment_entries_.insert(full, {static_cast<int>(e), name});
+                }
             }
         }
     }
@@ -650,6 +673,26 @@ void EvolutionViewModel::setOutOfDate(bool out_of_date) {
 }
 
 void EvolutionViewModel::setCurrentParameter(int index) {
+    // An experiment's own parameter listed under Common: its experiment's view, on that parameter.
+    const auto entry = !per_experiment_ && index >= 0 && index < names_.size() ? experiment_entries_.constFind(names_[index])
+                                                                                  : experiment_entries_.constEnd();
+    if (entry != experiment_entries_.constEnd()) {
+        const auto [experiment, column] = entry.value();
+        current_experiment_ = experiment;
+        emit currentExperimentChanged();
+        per_experiment_ = true;
+        emit perExperimentChanged();
+        syncNames();
+        const int at = static_cast<int>(names_.indexOf(column));
+        if (at >= 0 && at != current_) {
+            current_ = at;
+            emit currentParameterChanged();
+            emit yTitleChanged();
+            emit yLabelChanged();
+        }
+        rebuild();
+        return;
+    }
     if (index != current_ && index >= 0 && index < names_.size()) {
         current_ = index;
         emit currentParameterChanged();

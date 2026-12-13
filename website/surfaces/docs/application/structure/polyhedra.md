@@ -13,8 +13,8 @@ template: gui.html
 
 The **Polyhedra** button in the structure view's toolbar shows or hides the coordination polyhedra. On **Structure → Settings**, expand **Polyhedra** to say how they are built:
 
-- **Centre atoms** and **Corner atoms** take element symbols, such as `Co, Si` and `O`. Left empty, the cations are the centres and the anions (N, O, F, S, Cl, Se, Br, Te, I) the corners.
-- **Max distance** is the longest centre-to-corner distance in Å. At 0, a corner belongs to a centre when the [bond settings](bonds.md) bond it to that centre.
+- **Centre atoms** and **Corner atoms** take element symbols, such as `Co, Si` and `O`. Left empty, the anions (N, O, F, S, Cl, Se, Br, Te, I) are the corners and the centres are chosen as in the literature: each cation's first shell holds the anions within 1.3 times its nearest cation–anion distance. A cation with 4 to 6 of them is a centre, so tetrahedra, squares, pyramids and octahedra are drawn, and a cation with 7 or more stays a sphere, such as the A site of a perovskite. When no cation has 4 to 6, the element of the cation with the fewest is the centre. The empty field shows, greyed, the elements chosen.
+- **Max distance** is the longest centre-to-corner distance in Å. At 0, the corners are the centre's first shell. A pair with its own row in the [bond settings](bonds.md) table uses that range instead, or has no corners when the pair is off.
 - **Colour** draws each polyhedron in its centre atom's colour or in grey, **Opacity** runs from 0 (clear) to 1 (solid), and **Extent** draws the polyhedra inside the cell or each one whole for every centre in the cell.
 
-A polyhedron is drawn round each centre atom with at least four corner atoms near it, as the convex shape through those corners. These settings change the picture only, not the crystallographic model, and they last for the session.
+A polyhedron is drawn round each centre atom with at least four corner atoms near it, as the convex shape through those corners. Before 26.21 every cation was a centre by default; a project that relied on that sets **Centre atoms**. These settings change the picture only, not the crystallographic model, and they last for the session.

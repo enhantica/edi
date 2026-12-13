@@ -752,7 +752,8 @@ std::optional<std::string> adopt_legacy(const std::string& sha256, const std::st
 std::uint64_t cache_size() {
     const std::string root = cache_root();
     if (root.empty()) return 0;
-    return folder_size(fs::path(root) / "data") + folder_size(fs::path(root) / "views");
+    // With the older collection/ folder, which clear_cache removes too.
+    return folder_size(fs::path(root) / "data") + folder_size(fs::path(root) / "views") + folder_size(fs::path(root) / "collection");
 }
 
 void hold_cache_entries(const void* owner, const std::vector<std::string>& digests) {
