@@ -7936,33 +7936,30 @@ ExperimentColumns experiment_columns(const Project& project) {
     if (!project.sequential_fit.joint()) {
         return columns;
     }
+    const std::size_t n = project.experiments.size();
     std::vector<std::string>& names = columns.names;
     names.emplace_back("fit_result.chi_square");
-    columns.own.resize(project.experiments.size());
-    std::set<std::string> seen;
-    std::vector<std::set<std::string>> seen_own(project.experiments.size());
-    const auto add = [&](const std::vector<std::string>& stored) {
-        const auto recorded = recorded_banks(project, stored);
-        for (std::size_t i = RecordedBanks::first_parameter; i < stored.size(); ++i) {
-            if (stored[i].ends_with(".uncertainty")) {
-                continue;
-            }
-            for (std::size_t e = 0; e < project.experiments.size(); ++e) {
-                const auto& header = recorded.names.at(datablock_key(project.experiments[e]->name, "experiment"));
-                const std::string& name = header[i];
-                if (name.empty() || names_hidden_structure(project, name)) continue;
-                if (seen.insert(name).second) names.push_back(name);
-                if (seen_own[e].insert(name).second) columns.own[e].push_back(name);
-            }
-        }
+    columns.own.assign(n, {"fit_result.chi_square"});
+    std::set<std::string> seen{"fit_result.chi_square"};
+    std::vector<std::set<std::string>> seen_own(n, seen);
+    const auto add = [&](std::size_t e, const std::string& name) {
+        if (name.empty() || names_hidden_structure(project, name)) return;
+        if (seen.insert(name).second) names.push_back(name);
+        if (seen_own[e].insert(name).second) columns.own[e].push_back(name);
     };
     // Every free experiment parameter first, from the columns the series will write, so the list is full before
-    // any point is fitted (as evolution_parameters is); then what the file records that is no longer free.
+    // any point is fitted (as evolution_parameters is); an experiment lists only the columns its rows write a value
+    // in, since another experiment's parameter leaves its cell empty and so has no curve there.
     try {
-        add(SeriesBankRule(project).header());
+        const SeriesBankRule rule(project);
+        const auto owned = rule.owned_columns();
+        for (std::size_t e = 0; e < n && e < owned.size(); ++e) {
+            for (const std::string& name : owned[e]) add(e, name);
+        }
     } catch (const std::exception&) {
         // A project the series cannot run yet lists only what is recorded.
     }
+    // Then what the file records that is no longer free, for each experiment whose rows hold a value in it.
     std::optional<crysta::PublicationReadLock> reading;
     lock_results_for_reading(project, reading);
     const std::filesystem::path path = scan_experiments_path(project);
@@ -7974,7 +7971,26 @@ ExperimentColumns experiment_columns(const Project& project) {
     if (!std::getline(input, line)) {
         return columns;
     }
-    add(split_scan_row(line));
+    const std::vector<std::string> stored = split_scan_row(line);
+    const auto recorded = recorded_banks(project, stored);
+    std::map<std::string, std::size_t> experiment_of;
+    for (std::size_t e = 0; e < n; ++e) experiment_of.emplace(datablock_key(project.experiments[e]->name, "experiment"), e);
+    std::vector<std::vector<bool>> held(n, std::vector<bool>(stored.size(), false));
+    while (std::getline(input, line)) {
+        const std::vector<std::string> cells = split_scan_row(line);
+        if (cells.size() != stored.size()) continue;
+        const auto found = experiment_of.find(cells[1]);
+        if (found == experiment_of.end()) continue;
+        for (std::size_t i = RecordedBanks::first_parameter; i < cells.size(); ++i) {
+            if (!cells[i].empty()) held[found->second][i] = true;
+        }
+    }
+    for (std::size_t i = RecordedBanks::first_parameter; i < stored.size(); ++i) {
+        if (stored[i].ends_with(".uncertainty")) continue;
+        for (std::size_t e = 0; e < n; ++e) {
+            if (held[e][i]) add(e, recorded.names.at(datablock_key(project.experiments[e]->name, "experiment"))[i]);
+        }
+    }
     return columns;
 }
 
@@ -15342,6 +15358,10 @@ SeriesBankRule::SeriesBankRule(const Project& project) {
 const std::vector<std::string>& SeriesBankRule::header() const {
     static const std::vector<std::string> none;
     return rule_ ? rule_->rule.header() : none;
+}
+
+std::vector<std::vector<std::string>> SeriesBankRule::owned_columns() const {
+    return rule_ ? rule_->rule.owned_columns() : std::vector<std::vector<std::string>>{};
 }
 
 std::vector<std::vector<std::string>> SeriesBankRule::recorded_columns(

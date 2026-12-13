@@ -416,7 +416,10 @@ void EvolutionViewModel::setCurrentExperiment(int index) {
     if (index == current_experiment_ || index < -1 || index >= experiments_.size()) return;
     current_experiment_ = index;
     emit currentExperimentChanged();
-    if (per_experiment_) rebuild();
+    if (per_experiment_) {
+        syncNames();
+        rebuild();
+    }
 }
 
 QStringList EvolutionViewModel::ordered(const QStringList& columns, QStringList& groups) const {
@@ -480,7 +483,11 @@ bool EvolutionViewModel::syncNames() {
         }
     }
     if (project_ != nullptr && per_experiment_) {
-        for (const std::string& name : edi::evolution_experiment_parameters(*project_)) {
+        // One experiment shown lists only the columns it has a curve in; every experiment shown, any of theirs.
+        const std::vector<std::vector<std::string>> lists = edi::evolution_experiment_parameter_lists(*project_);
+        const bool one = current_experiment_ >= 0 && static_cast<std::size_t>(current_experiment_) < lists.size();
+        for (const std::string& name :
+             one ? lists[static_cast<std::size_t>(current_experiment_)] : edi::evolution_experiment_parameters(*project_)) {
             if (!shared_paths_.contains(QString::fromStdString(name))) columns.append(QString::fromStdString(name));
         }
     } else if (project_ != nullptr) {
