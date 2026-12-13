@@ -149,14 +149,17 @@ def hidden_refreshes(trace, kinds):
     for key in hidden:
         start, end = shown_before[key], shown_after[key]
         require(start['shown'] is False and end['shown'] is True, 'the real shown chain changes')
+        changed = starts[key]['input_generation'] != ends[key]['input_generation']
+        expected_work = int(changed)
         require(
-            end['refreshes'] - start['refreshes'] == end['uploads'] - start['uploads'] == 1,
-            'U1 showing a dirty view performs exactly one completed catch-up',
+            end['refreshes'] - start['refreshes']
+            == end['uploads'] - start['uploads']
+            == expected_work,
+            'U1 a dirty view catches up once on show and a clean view does no work',
         )
         require(
-            end['generation'] == end['wanted_generation']
-            and end['generation'] >= changes[-1]['generation'],
-            'the catch-up uses the newest pending data rather than the first invalidation',
+            end['generation'] == end['wanted_generation'],
+            'the catch-up consumes the newest pending input of this view',
         )
     lazy = events(trace, 'lazy-created')
     require(

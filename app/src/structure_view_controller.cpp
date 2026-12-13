@@ -3,10 +3,13 @@
 
 #include <QCryptographicHash>
 #include <QEasingCurve>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QStringList>
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <numbers>
 #include <vector>
 
@@ -175,6 +178,11 @@ void StructureViewController::setActive(bool active) {
         active_ = active;
         emit activeChanged();
         if (active_ && dirty_) {
+            // Shown after a change: the legend and the bands it sets move the viewport while the page lays out, so
+            // the drawing waits for the layout (draw) and is made once.
+            laying_out_ = true;
+            layout_passes_ = 0;
+            laid_out_ = edi::Viewport{-1.0, -1.0, -1.0, -1.0};
             refresh();
         }
     }
@@ -202,6 +210,27 @@ void StructureViewController::setAxisColorB(const QColor& color) { setColor(axis
 void StructureViewController::setAxisColorC(const QColor& color) { setColor(axis_colors_[2], color, &StructureViewController::axisColorCChanged); }
 void StructureViewController::setLabelColor(const QColor& color) { setColor(label_color_, color, &StructureViewController::labelColorChanged); }
 void StructureViewController::setHaloColor(const QColor& color) { setColor(halo_color_, color, &StructureViewController::haloColorChanged); }
+
+void StructureViewController::nextLayoutPass() {
+    const auto* item = qobject_cast<QQuickItem*>(parent());
+    QQuickWindow* window = item != nullptr ? item->window() : nullptr;
+    if (window == nullptr) {
+        scheduleDraw();
+        return;
+    }
+    frame_wait_ = true;
+    auto connection = std::make_shared<QMetaObject::Connection>();
+    *connection = connect(
+        window, &QQuickWindow::frameSwapped, this,
+        [this, connection] {
+            disconnect(*connection);
+            frame_wait_ = false;
+            draw();
+        },
+        Qt::QueuedConnection);
+    // A window with nothing else to show renders no frame by itself.
+    window->update();
+}
 
 void StructureViewController::scheduleDraw() {
     // A theme switch changes the edge, axis and label colours one binding at a time: they are drawn once, after
@@ -558,6 +587,21 @@ void StructureViewController::draw() {
     if (!active_) {
         dirty_ = true;
         return;
+    }
+    if (laying_out_) {
+        // Until a pass finds the viewport where the one before left it (a few passes at most), the drawing waits for
+        // the next frame, where the page lays out (the legend's width, and with it the side band, arrives there);
+        // whatever asks for a drawing meanwhile is drawn by that one.
+        if (draw_scheduled_ || frame_wait_) return;
+        const bool moved = viewport_.width != laid_out_.width || viewport_.height != laid_out_.height ||
+                           viewport_.top_band != laid_out_.top_band || viewport_.side_band != laid_out_.side_band;
+        if (moved && layout_passes_ < kFirstLayoutPasses) {
+            laid_out_ = viewport_;
+            ++layout_passes_;
+            nextLayoutPass();
+            return;
+        }
+        laying_out_ = false;
     }
     drawing_ = edi::scene_drawing(scene_, viewport_);
     setDetail(static_cast<int>(drawing_.spheres.size() + drawing_.shared.size()));

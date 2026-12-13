@@ -14,6 +14,7 @@
 #include <QtGraphs/QXYSeries>
 #include <QtQml/qqmlregistration.h>
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -468,6 +469,14 @@ class PatternChartController : public QObject {
     QPointer<ReportViewModel> report_;
     QString report_experiment_;
     bool active_ = true, dark_ = false, dirty_ = true;
+    // The first drawing's layout passes (refresh): whether the series were ever drawn, the plot size the last pass
+    // laid the chart out at, the passes taken, and the changes counted (invalidate) then and now.
+    bool drawn_once_ = false;
+    QSizeF laid_out_size_{-1.0, -1.0};
+    int layout_passes_ = 0;
+    std::uint64_t changes_ = 0;
+    std::uint64_t laid_out_changes_ = 0;
+    static constexpr int kFirstLayoutPasses = 4;
     bool fills_cleared_ = false;  // a drag holds the filled areas empty until the release
     QString colour_scheme_ = QStringLiteral("main");
     // The style table the chart draws with: the report model's own in a report figure, else the palette's for the

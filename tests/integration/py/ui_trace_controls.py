@@ -79,16 +79,17 @@ def enrich_views(trace):
             r['t_ms'] = 0
         if r['event'] == 'model-change':
             r['changed_range'] = [2, 3]
-    trace.extend(
-        {
-            'event': 'invalidate',
+    for generation in (1, 2):
+        change = {
             'view': 'hidden',
-            't_ms': i + 2,
-            'generation': i + 1,
-            'after_hash': str(i + 1),
+            't_ms': generation + 1,
+            'generation': generation,
+            'after_hash': f'view-input-{generation}',
         }
-        for i in range(3)
-    )
+        trace.extend([
+            {'event': 'input-change', 'before_hash': f'view-input-{generation - 1}', **change},
+            {'event': 'invalidate', **change},
+        ])
     trace = [
         r for r in trace if r['event'] not in {'build', 'supersede', 'deliver', 'swap', 'render'}
     ]

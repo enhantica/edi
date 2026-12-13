@@ -102,6 +102,16 @@ constexpr int kIdlePollMs = 5;
 constexpr int kUnsettledCaptureMs = 150;
 // A timed change whose frame has not been swapped within this counts as none.
 constexpr int kFrameWaitMs = 5000;
+// A selected tab whose content is still being read (a scan's map reads its datasets in the background) is waited for
+// this long before its incomplete view is recorded, so the step ends on the completed content.
+constexpr int kContentWaitMs = 60000;
+// A next or previous press that has not led to the next step by then fails the run instead of waiting for its timeout.
+constexpr int kNavigationStallMs = 60000;
+
+// The experiment selector's arrows, and the dataset selector's, which step a scan's runs (edi ADR-0134).
+bool is_selector_arrow(const QString& action) {
+    return action.startsWith(QLatin1String("mainArea.blocks.")) || action.startsWith(QLatin1String("mainArea.datasets."));
+}
 
 // The layout contract's numbers (ADR-0103), stated in the 14 px app font; a run in another font logs them unjudged.
 constexpr double kContractFontPx = 14.0;
@@ -179,6 +189,11 @@ QString copy_cli_project(const QString& id, const QDir& into) {
 
 DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QString& only, QObject* parent)
     : QObject(parent), window_(window), output_dir_(output_dir), only_(only) {
+    navigation_stall_.setSingleShot(true);
+    connect(&navigation_stall_, &QTimer::timeout, this, [this] {
+        if (current_ < steps_.size())
+            fail(QStringLiteral("step %1: the press did not complete within %2 s").arg(steps_[current_].image).arg(kNavigationStallMs / 1000));
+    });
     // A new atom is random (edi::new_atom_site): the demo draws it from one seed, so its images repeat.
     AtomSiteListModel::fixRandomSeed(17);
     const QString experiment = QStringLiteral("appBar.tab.experiment");
@@ -2431,7 +2446,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 // Ten presses on a 100 ms schedule (run_step), each without a capture or a wait.
                 for (int i = 0; i < 10; ++i) {
                     steps_.push_back({QStringLiteral("e58-pattern-%1-%2-%3-%4").arg(++n, 2, 10, QLatin1Char('0')).arg(page, direction).arg(i),
-                                      {next ? "mainArea.blocks.down" : "mainArea.blocks.up"}});
+                                      {next ? "mainArea.datasets.down" : "mainArea.datasets.up"}});
                     steps_.back().capture = false;
                     steps_.back().page = page;
                     named(QStringLiteral("%1-%2-%3").arg(page, direction).arg(i), next ? 1 : -1);
@@ -3509,6 +3524,10 @@ void DemoDriver::run_step() {
         std::fflush(stdout);
     }
     const Step& step = steps_[current_];
+    if (step.navigation != 0)
+        navigation_stall_.start(kNavigationStallMs);
+    else
+        navigation_stall_.stop();
     const bool continuing = current_ > 0 && steps_[current_ - 1].navigation != 0;
     if (step.navigation != 0 && !continuing) {
         if (!navigation_wait_.isValid()) {
@@ -3704,11 +3723,11 @@ std::optional<DemoDriver::ContentSelection> DemoDriver::trace_content_selection(
                              sample.binding.value("generation") == sample.source.value("generation");
         if (!available || !current || !settled_tab_render(observation) ||
             !same_tab_payload(observation, accepted)) {
-            if (ui_trace_ms() - pending.issued_ms < kFrameWaitMs) return false;
+            if (ui_trace_ms() - pending.issued_ms < kContentWaitMs) return false;
             // Leave the actual observation in the trace and allow the replay to diagnose this incomplete view.
             EDI_UI_TRACE("content-not-settled", {{"request", pending.request}, {"area", area}, {"kind", visit->kind},
-                                                 {"observation", observation}, {"source", sample.source},
-                                                 {"binding", sample.binding}});
+                                                 {"observation", observation}, {"accepted", accepted},
+                                                 {"source", sample.source}, {"binding", sample.binding}});
         }
         if (!sample.source.isEmpty()) selection.sources.insert(area, sample.source);
         if (!sample.binding.isEmpty()) selection.bindings.insert(sample.role, sample.binding);
@@ -3872,7 +3891,7 @@ void DemoDriver::trace_issue(const QString& action) {
         // The button on screen now, the one the press reaches: Structure's and Analysis' tab bars both have a
         // mainArea.tab.structure, and a later lookup by name found the hidden page's, which never became checked.
         pending.button = find(action, true);
-    } else if (action.startsWith(QLatin1String("mainArea.blocks."))) {
+    } else if (is_selector_arrow(action)) {
         pending.before = now.value(QStringLiteral("selection")).toInt();
         if (step.navigation != 0) {
             pending.direction = step.navigation > 0 ? QStringLiteral("next") : QStringLiteral("previous");
@@ -5745,7 +5764,7 @@ void DemoDriver::next_action() {
         const bool tab_button = (action.startsWith(QLatin1String("mainArea.")) && action.contains(QLatin1String(".tab."))) ||
                                 action.startsWith(QLatin1String("sideBar.tab."));
         const bool issues = !step.trace.isEmpty() && (action.startsWith(QLatin1String("appBar.tab.")) ||
-                                                      action.startsWith(QLatin1String("mainArea.blocks.")) ||
+                                                      is_selector_arrow(action) ||
                                                       action == QLatin1String("statusBar.fit.button") || tab_button ||
                                                       action.startsWith(QLatin1String("unfold:")));
         if (issues) trace_issue(action);
@@ -5824,7 +5843,7 @@ void DemoDriver::next_action() {
     };
 #if EDI_UI_INSTRUMENTATION
     if (unsettled && ui_trace_on() && trace_scenario_ == QLatin1String("e58-tabs")) {
-        trace_wait_tab(request_id_, (kFrameWaitMs + 1000) / 16, [this, save] {
+        trace_wait_tab(request_id_, (kContentWaitMs + 1000) / 16, [this, save] {
             previous_frame_ = grab();
             save();
         });

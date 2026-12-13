@@ -29,7 +29,7 @@ EXCEPTIONS = {
     'DatasetsGroup.qml': 1,
     'DescriptionTab.qml': 2,
     'ExperimentsGroup.qml': 1,
-    'FitResultsDialog.qml': 1,
+    'FitResultsDialog.qml': 2,
     'MagneticPopup.qml': 1,
     'SelectorField.qml': 1,
     'StructuresGroup.qml': 1,

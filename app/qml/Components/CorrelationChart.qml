@@ -73,6 +73,9 @@ Item {
     // new accessible element, and that rebuild held the window for most of a second.
     property var labels: []
     property var values: []
+    // How many times the drawn cells took the model's values, for the UI checks.
+    property int refreshes: 0
+    onValuesChanged: ++refreshes
     Binding {
         target: chart
         property: "values"

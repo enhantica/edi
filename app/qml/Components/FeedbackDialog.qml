@@ -267,13 +267,19 @@ AppDialog {
             interactive: !dialog.bodyFits
             // Shown only once the window has opened and laid out, so it never flashes while the window opens.
             ScrollBar.vertical: EaElements.ScrollBar {
+                id: bodyBar
+
+                objectName: "feedback.scrollBar"
                 policy: dialog.bodyFits ? ScrollBar.AlwaysOff : dialog.opened ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
             }
 
             Column {
                 id: body
 
-                width: bodyView.width
+                objectName: "feedback.body"
+                // The scroll bar's room is kept right of the fields, shown or not, as in What's new: nothing ends
+                // under the bar, and the form does not rewrap when it appears.
+                width: bodyView.width - bodyBar.width - EaStyle.Sizes.fontPixelSize * 0.5
                 spacing: EaStyle.Sizes.fontPixelSize
 
                 Column {
