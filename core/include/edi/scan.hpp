@@ -348,6 +348,11 @@ struct SeriesPointCheck {
     std::vector<std::string> files;
     bool recorded = false;
     bool succeeded = false;
+    /// The point's results.csv row as the caller's index accepted it (its offset and scan_row_digest; -1: not
+    /// checked). Its bank rows are read only while that row is still there, under the same publication lock, so a
+    /// set published again since (a fit elsewhere) is refused rather than mixed with the accepted one.
+    std::int64_t offset = -1;
+    std::uint64_t digest = 0;
 };
 SeriesPointCheck series_point_check(const SeriesBankRule& rule, const ScanDatasets& datasets,
                                     const ScanResultIndex& index, std::size_t place);

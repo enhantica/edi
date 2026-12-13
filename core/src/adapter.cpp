@@ -7546,6 +7546,19 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
     const auto refuse = [&point](const std::string& why) {
         throw std::invalid_argument("analysis/results_experiments.csv: point " + point + " " + why);
     };
+    // The point's results row and its bank rows from one publication: the row the index accepted must still be the
+    // one on disk while the bank rows are read.
+    std::optional<crysta::PublicationReadLock> reading;
+    lock_results_for_reading(project, reading);
+    if (check.offset >= 0) {
+        bool same = false;
+        try {
+            same = scan_row_digest(read_scan_row(project, check.offset)) == check.digest;
+        } catch (const std::invalid_argument&) {
+            same = false;
+        }
+        if (!same) refuse("was published again since its results were read: read them again");
+    }
     const std::filesystem::path path = scan_experiments_path(project);
     if (!scan_state_present(path, "analysis/results_experiments.csv")) {
         refuse("is recorded in results.csv, but the file of its experiments' rows is missing");
@@ -7606,6 +7619,8 @@ SeriesPointCheck series_point_check(const SeriesBankRule& rule, const ScanDatase
     if (place < index.rows.size() && index.rows[place].offset >= 0) {
         check.recorded = true;
         check.succeeded = index.rows[place].converged;
+        check.offset = index.rows[place].offset;
+        check.digest = index.rows[place].digest;
     }
     return check;
 }
@@ -7963,8 +7978,7 @@ ExperimentColumns experiment_columns(const Project& project, const ScanPlaces& p
         // A project the series cannot run yet lists only what is recorded.
     }
     // Then what is recorded that is no longer free: each point the curve draws (complete, not refused, in the same
-    // index), through the same checked read of its bank rows, so the list and the curve never disagree. A point that
-    // read refuses is one the curve leaves out too.
+    // index), through the same checked read of its bank rows, so the list and the curve never disagree.
     if (!index.error.empty()) return columns;
     std::optional<SeriesBankRule> rule;
     try {
@@ -7972,22 +7986,29 @@ ExperimentColumns experiment_columns(const Project& project, const ScanPlaces& p
     } catch (const std::exception&) {
         return columns;
     }
-    for (const auto& [key, place] : places) {
-        if (place >= index.rows.size() || index.rows[place].offset < 0 || std::isnan(index.rows[place].reduced_chi_square))
-            continue;
-        std::map<std::string, std::map<std::string, double>> cells_of;
-        try {
-            cells_of = point_experiment_cells(project, key, series_point_check(*rule, datasets, index, place));
-        } catch (const std::exception&) {
-            continue;
-        }
-        for (std::size_t e = 0; e < n; ++e) {
-            const auto found = cells_of.find(datablock_key(project.experiments[e]->name, "experiment"));
-            if (found == cells_of.end()) continue;
-            for (const auto& [name, value] : found->second) {
-                if (!name.ends_with(".uncertainty") && std::isfinite(value)) add(e, name);
+    // A refused read (a point published again elsewhere, a damaged row) leaves the planned list, as the curve reader
+    // then draws nothing of the series.
+    std::vector<std::set<std::string>> recorded(n);
+    try {
+        for (const auto& [key, place] : places) {
+            if (place >= index.rows.size() || index.rows[place].offset < 0 ||
+                std::isnan(index.rows[place].reduced_chi_square))
+                continue;
+            const auto cells_of =
+                point_experiment_cells(project, key, series_point_check(*rule, datasets, index, place));
+            for (std::size_t e = 0; e < n; ++e) {
+                const auto found = cells_of.find(datablock_key(project.experiments[e]->name, "experiment"));
+                if (found == cells_of.end()) continue;
+                for (const auto& [name, value] : found->second) {
+                    if (!name.ends_with(".uncertainty") && std::isfinite(value)) recorded[e].insert(name);
+                }
             }
         }
+    } catch (const std::exception&) {
+        return columns;
+    }
+    for (std::size_t e = 0; e < n; ++e) {
+        for (const std::string& name : recorded[e]) add(e, name);
     }
     return columns;
 }
