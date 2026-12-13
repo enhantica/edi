@@ -389,9 +389,12 @@ void EvolutionViewModel::syncExperiments() {
         }
     }
     const bool banks = files.size() == 1;
-    if (names != experiments_ || banks != banks_) {
-        experiments_ = names;
+    if (banks != banks_) {
         banks_ = banks;
+        emit banksChanged();
+    }
+    if (names != experiments_) {
+        experiments_ = names;
         if (experiments_.isEmpty()) per_experiment_ = false;
         current_experiment_ = std::min(current_experiment_, static_cast<int>(experiments_.size()) - 1);
         emit seriesChanged();
