@@ -7942,8 +7942,10 @@ ExperimentColumns experiment_columns(const Project& project) {
     columns.own.assign(n, {"fit_result.chi_square"});
     std::set<std::string> seen{"fit_result.chi_square"};
     std::vector<std::set<std::string>> seen_own(n, seen);
+    // An experiment lists a column only for a phase its own link enables, as the curve reader draws it.
     const auto add = [&](std::size_t e, const std::string& name) {
-        if (name.empty() || names_hidden_structure(project, name)) return;
+        if (name.empty() || names_hidden_structure(project, name) ||
+            !bank_enables(project, *project.experiments[e], name)) return;
         if (seen.insert(name).second) names.push_back(name);
         if (seen_own[e].insert(name).second) columns.own[e].push_back(name);
     };
@@ -7981,8 +7983,10 @@ ExperimentColumns experiment_columns(const Project& project) {
         if (cells.size() != stored.size()) continue;
         const auto found = experiment_of.find(cells[1]);
         if (found == experiment_of.end()) continue;
+        // A value the curve can draw: a finite number, never an empty cell or a missing-value marker.
         for (std::size_t i = RecordedBanks::first_parameter; i < cells.size(); ++i) {
-            if (!cells[i].empty()) held[found->second][i] = true;
+            double value = 0.0;
+            if (parse_scan_number(cells[i], value) && std::isfinite(value)) held[found->second][i] = true;
         }
     }
     for (std::size_t i = RecordedBanks::first_parameter; i < stored.size(); ++i) {

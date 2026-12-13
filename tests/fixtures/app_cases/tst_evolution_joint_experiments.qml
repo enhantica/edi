@@ -156,5 +156,44 @@ Item {
             compare(groupOf(banks[0] + "." + extra), banks[0]);
             verify(common.indexOf(banks[1] + "." + extra) < 0, `no ${banks[1]}.${extra}`);
         }
+
+        // Recorded rows kept after the phase's link is disabled in one experiment: that experiment has no curve of the
+        // phase's scale, though the other still enables the phase. A column holding only a missing value lists nowhere.
+        function test_c_retained_rows_after_a_phase_toggle() {
+            const copy = TestFiles.copyFolder(Qt.resolvedUrl("evolution_joint"));
+            verify(copy !== "", "a scratch copy of the fixture");
+            open(TestFiles.url(copy));
+            evolution.perExperiment = true;
+            tryVerify(() => own(names()).length > 0, 5000);
+            const scale = names().find(name => name.startsWith("linked_structure.") && name.endsWith(".scale"));
+            verify(scale !== undefined, names().join(", "));
+            const missing = "absorption.missing_only";
+            const columns = ["point", "experiment", "file_path", "file_size", "file_modified", "fit_result.chi_square", "fit_result.n_data_points", scale, scale + ".uncertainty", missing, missing + ".uncertainty"];
+            const lines = [columns.join(",")];
+            lines.push(["1", "wish_1_10", "a_wish_1_10.xye", "1", "1", "1", "10", "37.0", "0.1", "", ""].join(","));
+            lines.push(["1", "wish_2_9", "a_wish_2_9.xye", "1", "1", "1", "10", "36.1", "0.1", "nan", "nan"].join(","));
+            verify(TestFiles.writeText(copy + "/analysis/results_experiments.csv", lines.join("\n") + "\n"));
+            // The link of wish_2_9 disabled, as the Experiment page's switch saves it.
+            const path = copy + "/experiments/wish_2_9.edi";
+            const text = TestFiles.readText(path);
+            const edited = text.replace("_linked_structure.scale\nncaf 36.15453()", "_linked_structure.scale\n_linked_structure.enabled\nncaf 36.15453 false");
+            verify(edited !== text, "the fixture's link loop");
+            verify(TestFiles.writeText(path, edited));
+            open(TestFiles.url(copy));
+
+            evolution.perExperiment = true;
+            evolution.currentExperiment = 1;
+            verify(names().indexOf(scale) < 0, `wish_2_9 has no curve of ${scale}`);
+            verify(names().indexOf(missing) < 0, `no curve of ${missing}`);
+            evolution.currentExperiment = 0;
+            verify(names().indexOf(scale) >= 0, `wish_1_10 keeps ${scale}`);
+            verify(names().indexOf(missing) < 0, `no curve of ${missing}`);
+            evolution.currentExperiment = -1;
+            evolution.perExperiment = false;
+            const common = names();
+            verify(common.indexOf("wish_2_9." + scale) < 0, common.join(", "));
+            verify(common.indexOf("wish_1_10." + scale) >= 0, common.join(", "));
+            verify(common.indexOf("wish_2_9." + missing) < 0 && common.indexOf("wish_1_10." + missing) < 0, missing);
+        }
     }
 }
