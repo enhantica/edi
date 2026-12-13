@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-13T13:02:11Z
+# measured_utc = 2026-12-13T16:06:58Z
 #
+# Recorded from: tests-seq78-release-rebase.log on edi 29b581ea0 with crysta 47566c4b (58 release gate nodes)
 # Recorded from: tests-seq20-tiered.log (CW width mode, focused serial replay)
 # Recorded from: m239-durations.txt on edi 7bea5e879 with crysta 6738e1fd0 (5 new top-level calc, fit and results-file nodes)
 # Recorded from: tests-seq77-system.log on release branch 25d524121 (LBCO fit/save)
@@ -2225,7 +2226,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_chart_icons_use_the_pattern_axis_outline[ed-tech]
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_cpp_adjacent_tokens_do_not_extend_hex_escapes_or_redecode_backslashes
 0.060	tests/integration/py/test_bundled_display_fonts.py::test_default_label_formatter_alphabet_has_no_missing_glyphs
-0.060	tests/integration/py/test_bundled_display_fonts.py::test_display_census_includes_literals_escapes_and_formatter_domain
+0.530	tests/integration/py/test_bundled_display_fonts.py::test_display_census_includes_literals_escapes_and_formatter_domain
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Baloo 2]
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Edi Mono]
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Edi Sans ExtraLight]
@@ -2344,7 +2345,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.003	tests/integration/py/test_c11_t41_cpp_unit_coverage.py::test_cpp_coverage_port_is_isolated_explicit_total_and_report_only
 0.000	tests/integration/py/test_c11_t41_cpp_unit_coverage.py::test_cpp_test_is_a_per_commit_gate_once_the_tier_has_cases
 0.000	tests/integration/py/test_c11_t41_cpp_unit_coverage.py::test_edi_cpp_unit_tier_is_one_excluded_doctest_binary
-0.980	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces
+0.880	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces
 0.030	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_edi_hidden_unit_location_is_repo_declared_and_total
 0.080	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_edi_uses_only_the_ruled_category_language_layout
 0.130	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_two_pytest_workers_cannot_enter_the_shared_core_build
@@ -3835,9 +3836,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::t
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[workflows/ci.yml-ccache-core-]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[workflows/crysta-sdk.yml-crysta-objects-v1-]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[workflows/installers.yml-ccache-installer-]
-0.630	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[combined-cache]
-0.620	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[implicit-pixi-cache]
-0.650	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[publisher]
+0.750	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[combined-cache]
+0.710	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[implicit-pixi-cache]
+0.678	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[publisher]
 0.680	tests/integration/py/test_ci_source_boundary.py::test_policy_refuses_a_source_job_with_an_unchecked_output_path[shell-override]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_sdk_archive_handoff_carries_no_source_archive[ci]
 0.000	tests/integration/py/test_ci_source_boundary.py::test_sdk_archive_handoff_carries_no_source_archive[coverage]
@@ -201264,7 +201265,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_dictionary_name_loading.
 UNMEASURED:failed-in-this-run	tests/integration/py/test_dictionary_name_loading.py::test_external_edi_names_reach_each_existing_category[True-preferred_orientation.march_r-0.92345]
 0.390	tests/integration/py/test_e01_scaffold.py::test_app_is_one_option_gated_cpp_qml_host
 0.110	tests/integration/py/test_e01_scaffold.py::test_checkout_imports_edi_without_path_injection
-0.080	tests/integration/py/test_e01_scaffold.py::test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs
+0.670	tests/integration/py/test_e01_scaffold.py::test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs
 0.120	tests/integration/py/test_e01_scaffold.py::test_core_and_lib_are_qt_free[core]
 0.030	tests/integration/py/test_e01_scaffold.py::test_core_and_lib_are_qt_free[lib]
 0.020	tests/integration/py/test_e01_scaffold.py::test_crysta_python_preparation_and_shards_build_the_edi_pin
@@ -201295,7 +201296,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e01_scaffold.py::
 0.060	tests/integration/py/test_e04_t11_ci_order.py::test_later_jobs_report_after_core_and_native_results[success-workflow_dispatch]
 0.050	tests/integration/py/test_e04_t11_ci_order.py::test_newer_heads_still_cancel_superseded_runs
 0.080	tests/integration/py/test_e04_t11_ci_order.py::test_pages_visibility_and_webapp_default_retention_follow_the_public_profile
-0.070	tests/integration/py/test_e04_t11_ci_order.py::test_platform_cores_wait_only_for_their_own_native_build
+0.300	tests/integration/py/test_e04_t11_ci_order.py::test_platform_cores_wait_only_for_their_own_native_build
 0.060	tests/integration/py/test_e04_t11_ci_order.py::test_red_core_reporting_refuses_success_conversion_and_run_cancel_escapes[cancel]
 0.060	tests/integration/py/test_e04_t11_ci_order.py::test_red_core_reporting_refuses_success_conversion_and_run_cancel_escapes[fail-fast]
 0.060	tests/integration/py/test_e04_t11_ci_order.py::test_red_core_reporting_refuses_success_conversion_and_run_cancel_escapes[optional-job]
@@ -202395,25 +202396,25 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.120	tests/integration/py/test_e09_t58_project_only_fit_inputs.py::test_public_fit_routes_reject_positional_and_keyword_data
 0.110	tests/integration/py/test_e09_t75_native_workflow.py::test_browser_diagnostics_wait_for_native_completion_without_requiring_native_test_success
 0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_crysta_full_python_shards_wait_for_the_single_cache_producer
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[app]
-0.070	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[audit]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[cli-python]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[core]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[docs]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[notebooks]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[system]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[app-linux-64]
-0.070	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[app-osx-arm64]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[audit-linux-64]
-0.050	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[cli-python-linux-64]
-0.050	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[cli-python-osx-arm64]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[core-linux-64]
-0.070	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[core-osx-arm64]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[docs-linux-64]
-0.050	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[notebooks-linux-64]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[system-linux-64]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[system-osx-arm64]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_one_unfiltered_native_matrix_uploads_the_prescribed_artifacts
+0.330	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[app]
+0.160	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[audit]
+0.210	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[cli-python]
+0.210	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[core]
+0.350	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[docs]
+0.170	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[notebooks]
+0.170	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[system]
+0.170	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[app-linux-64]
+0.160	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[app-osx-arm64]
+0.170	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[audit-linux-64]
+0.170	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[cli-python-linux-64]
+0.170	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[cli-python-osx-arm64]
+0.170	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[core-linux-64]
+0.170	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[core-osx-arm64]
+0.170	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[docs-linux-64]
+0.160	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[notebooks-linux-64]
+0.160	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[system-linux-64]
+0.160	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[system-osx-arm64]
+0.260	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_one_unfiltered_native_matrix_uploads_the_prescribed_artifacts
 0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_every_actual_native_artifact_reuser_waits_for_completed_producer
 0.160	tests/integration/py/test_e09_t75_native_workflow.py::test_fast_assistant_witness_uses_no_full_app_artifact
 0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_native_action_refuses_foreign_optional_and_fallback_routes[cache]
@@ -202427,17 +202428,17 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_native_action_refuses_foreign_optional_and_fallback_routes[repository]
 0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_native_action_refuses_foreign_optional_and_fallback_routes[run-id]
 0.000	tests/integration/py/test_e09_t75_native_workflow.py::test_native_artifact_scheduling_accepts_real_transitive_edges_and_refuses_graph_escapes
-0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[build-if]
-0.000	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[job-if]
-0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[missing-build]
-0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[mode]
-0.000	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[pack-first]
-0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[target]
-0.000	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[upload-first]
-0.070	tests/integration/py/test_e09_t75_native_workflow.py::test_native_reporting_requires_actual_build_and_retains_earlier_reds[implicit-success]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_native_reporting_requires_actual_build_and_retains_earlier_reds[optional]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_native_reporting_requires_actual_build_and_retains_earlier_reds[producer-id]
-0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_native_reporting_requires_actual_build_and_retains_earlier_reds[unguarded]
+0.210	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[build-if]
+0.180	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[job-if]
+0.190	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[missing-build]
+0.360	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[mode]
+0.190	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[pack-first]
+0.200	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[target]
+0.190	tests/integration/py/test_e09_t75_native_workflow.py::test_native_producer_contract_refuses_missing_reordered_or_nonbuilding_work[upload-first]
+0.230	tests/integration/py/test_e09_t75_native_workflow.py::test_native_reporting_requires_actual_build_and_retains_earlier_reds[implicit-success]
+0.230	tests/integration/py/test_e09_t75_native_workflow.py::test_native_reporting_requires_actual_build_and_retains_earlier_reds[optional]
+0.190	tests/integration/py/test_e09_t75_native_workflow.py::test_native_reporting_requires_actual_build_and_retains_earlier_reds[producer-id]
+0.190	tests/integration/py/test_e09_t75_native_workflow.py::test_native_reporting_requires_actual_build_and_retains_earlier_reds[unguarded]
 0.070	tests/integration/py/test_e09_t75_native_workflow.py::test_public_sdk_boundary_rejects_guard_and_core_only_escapes[github.event.pull_request.head.repo.fork != false]
 0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_public_sdk_boundary_rejects_guard_and_core_only_escapes[github.event.pull_request.head.repo.fork == false && inputs.core_only == true]
 0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_public_sdk_boundary_rejects_guard_and_core_only_escapes[github.event.pull_request.head.repo.fork == false && inputs.unknown != true]
@@ -203008,7 +203009,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fittability_loading.py::
 0.460	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-xray-cwl_latp-bm01_scan/project]
 0.100	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-xray-cwl_latp_scan-4f/project]
 0.070	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-xray-cwl_lif_single/project]
-0.080	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-xray-cwl_pbso4-lab/project]
+0.350	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-xray-cwl_pbso4-lab/project]
 0.090	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/pd-xray-cwl_pbso4-lab_round-robin/project]
 0.010	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/sc-neut-cwl_pr2nio4-5c2_basic/project]
 0.020	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_19-docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp/project]
@@ -203172,7 +203173,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fittability_loading.py::
 0.360	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-xray-cwl_latp-bm01_scan/project]
 0.090	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-xray-cwl_latp_scan-4f/project]
 0.060	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-xray-cwl_lif_single/project]
-0.080	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-xray-cwl_pbso4-lab/project]
+0.350	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-xray-cwl_pbso4-lab/project]
 0.080	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/pd-xray-cwl_pbso4-lab_round-robin/project]
 0.010	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/sc-neut-cwl_pr2nio4-5c2_basic/project]
 0.010	tests/integration/py/test_fittability_saved_bytes.py::test_main_saved_bytes_regression_pin[iucr_99-docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp/project]
@@ -207328,7 +207329,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_report_storage.py::test_
 0.280	tests/integration/py/test_reset_and_required.py::test_reset_observer_detects_wrong_destination_and_unclosed_project[open-project]
 0.290	tests/integration/py/test_reset_and_required.py::test_reset_observer_detects_wrong_destination_and_unclosed_project[project-page]
 0.320	tests/integration/py/test_reset_and_required.py::test_scan_rule_required_is_an_unlabelled_editable_icon_toggle
-0.130	tests/integration/py/test_retired_absorption_bytes.py::test_retired_source_census_requires_complete_current_and_archived_bytes
+0.340	tests/integration/py/test_retired_absorption_bytes.py::test_retired_source_census_requires_complete_current_and_archived_bytes
 0.000	tests/integration/py/test_retired_absorption_bytes.py::test_retired_source_projection_accepts_path_and_string_without_skipping_identity[Path-docs/user/cli/pd-neut-cwl_cosio-d20/project/analysis/analysis.edi]
 0.000	tests/integration/py/test_retired_absorption_bytes.py::test_retired_source_projection_accepts_path_and_string_without_skipping_identity[Path-docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/analysis/analysis.edi]
 0.000	tests/integration/py/test_retired_absorption_bytes.py::test_retired_source_projection_accepts_path_and_string_without_skipping_identity[Path-docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/analysis/analysis.edi]
@@ -210260,16 +210261,16 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_weight_fractions.py::tes
 0.000	tests/integration/py/test_weight_fractions.py::test_unity_byte_adaptation_refuses_changed_or_missing_fraction[uncertainty]
 0.000	tests/integration/py/test_weight_fractions.py::test_unity_byte_adaptation_refuses_changed_or_missing_fraction[wrong]
 0.070	tests/integration/py/test_windows_native_ci.py::test_all_product_windows_sdk_imports_use_the_existing_sanitized_boundary
-0.050	tests/integration/py/test_windows_native_ci.py::test_all_three_hosts_share_the_native_qualification_path
-0.060	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-runner-cli-python]
-0.060	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-runner-core]
-0.050	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-runner-native]
-0.050	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-sdk-cli-python]
-0.050	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-sdk-core]
-0.050	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-sdk-native]
-0.060	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[omitted-cli-python]
-0.060	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[omitted-core]
-0.060	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[omitted-native]
+0.480	tests/integration/py/test_windows_native_ci.py::test_all_three_hosts_share_the_native_qualification_path
+0.180	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-runner-cli-python]
+0.180	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-runner-core]
+0.180	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-runner-native]
+0.330	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-sdk-cli-python]
+0.190	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-sdk-core]
+0.200	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[foreign-sdk-native]
+0.190	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[omitted-cli-python]
+0.190	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[omitted-core]
+0.190	tests/integration/py/test_windows_native_ci.py::test_native_platform_omission_or_sibling_sdk_cannot_pass[omitted-native]
 0.000	tests/integration/py/test_windows_native_ci.py::test_unsanitized_windows_sdk_import_cannot_bypass_the_boundary[#include <Windows.h>\n]
 0.000	tests/integration/py/test_windows_native_ci.py::test_unsanitized_windows_sdk_import_cannot_bypass_the_boundary[#include <windows.h>\n#include "windows_sdk.hpp"\n]
 0.000	tests/integration/py/test_windows_native_ci.py::test_unsanitized_windows_sdk_import_cannot_bypass_the_boundary[#include <windows.h>\n]
@@ -316300,6 +316301,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.129	tests/integration/py/test_assistant_matrix.py
 # module-cost: 4.066	tests/integration/py/test_browser_capture_order.py
 # module-cost: 0.161	tests/integration/py/test_browser_warning_confirmation.py
+# module-cost: 0.652	tests/integration/py/test_ci_source_boundary.py
 # module-cost: 3.111	tests/integration/py/test_compiler_launcher_probes.py
 # module-cost: 1.522	tests/integration/py/test_cosio_heidi_collection.py
 # module-cost: 0.357	tests/integration/py/test_e04_t12_name_allowance.py
@@ -316508,4 +316510,4 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 4.542	tests/unit/py/test_browser_solver_vehicles.py
 # module-cost: 2.483	tests/unit/py/test_e04_t9_latency_ratchet.py
 # module-cost: 0.262	tests/unit/py/test_e09_t55_unit_coverage_contract.py
-# module-cost: 2.426	tests/unit/py/test_task_input_domains.py
+# module-cost: 2.812	tests/unit/py/test_task_input_domains.py

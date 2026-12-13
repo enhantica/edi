@@ -6,7 +6,6 @@ import pytest
 
 from tests.fixtures.e04_t11_wasm import written
 from tests.fixtures.metadata_transition import (
-    descent_sources,
     microstructure_inputs,
     schema_six_inputs,
     task_inputs,
@@ -22,9 +21,8 @@ def authenticated_inputs():
 
 
 def _archived_default(name, data):
-    before_descent = descent_sources.previous_bytes(name, data)
     return example_inputs.previous_bytes(
-        name, schema_six_inputs.previous_profile_bytes(name, before_descent)
+        name, schema_six_inputs.previous_profile_bytes(name, data)
     )
 
 
@@ -38,9 +36,8 @@ def test_each_catalogue_source_pair_is_exact_and_idempotent(case):
             assert _archived_default(source_name, current) == before, (
                 'Each changed example retains its exact former input before the default transition'
             )
-            before_descent = descent_sources.previous_bytes(source_name, current)
             staged = microstructure_inputs.previous_content(
-                schema_six_inputs.previous_content(before_descent)
+                schema_six_inputs.previous_content(current)
             )
             assert example_inputs.previous_content(staged) == before, (
                 'A staged copy retains the same complete source identity as its named example'

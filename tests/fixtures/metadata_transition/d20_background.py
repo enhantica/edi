@@ -4,6 +4,7 @@ import hashlib
 import subprocess
 from pathlib import Path
 
+from tests.fixtures.metadata_transition import fast_descent_pins
 from tests.fixtures.path_keys import repository_key
 
 HERE = Path(__file__).parent
@@ -29,7 +30,10 @@ FILES = {
 
 def previous_bytes(name, data):
     """Project only a complete automatic-background input onto its exact predecessor."""
-    row = FILES.get(repository_key(name))
+    name = repository_key(name)
+    if name == DOCUMENT:
+        data = fast_descent_pins.previous_bytes(name, data)
+    row = FILES.get(name)
     if row is None:
         return data
     archive, before, after = row
