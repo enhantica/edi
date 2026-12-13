@@ -350,7 +350,7 @@ QJsonObject snapshotCounters(const QQuickItem& item, const QString& kind) {
     if (kind == QLatin1String("ScanViewChart")) {
         const auto* layer = item.findChild<ScanLayer*>();
         if (!layer) return {};
-        return {{"refreshes", layer->traceBuildCount()}};
+        return {{"refreshes", layer->traceCompletedBuilds()}, {"uploads", layer->traceUploads()}};
     }
     if (kind == QLatin1String("MeasCalcChart") || kind == QLatin1String("SingleCrystalChart") ||
         kind == QLatin1String("EvolutionChart")) {
@@ -771,6 +771,10 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
             const auto* controller = view.item->property("controller").value<StructureViewController*>();
             settled = controller && controller->current();
             consumed_requested_input = settled;
+        } else if (view.type == QLatin1String("ScanViewChart")) {
+            const auto* layer = view.item->findChild<ScanLayer*>();
+            settled = layer && layer->traceSettled();
+            consumed_requested_input = settled;
         }
         QJsonObject row = snapshotRow(view);
         const bool complete_counters = view.hidden_end.value("refreshes").isDouble() &&
@@ -779,9 +783,14 @@ void SeriesViewObserver::observeVisibleViews(qint64 last_swapped_frame) {
         const qint64 uploads = row.value("uploads").toInteger() - view.hidden_end.value("uploads").toInteger();
         const bool changed = view.input_generation > 0;
         const qint64 wanted = view.id == QLatin1String("evolution") ? evolution_.wanted_generation : view.newest_invalidated_input;
+        // A view never drawn before it was hidden (a page not visited yet) draws once when first shown, even with no
+        // change to its input; one drawn before must show what it drew.
+        const bool never_drawn = view.hidden_end.value("refreshes").toInteger() == 0 &&
+                                 view.hidden_end.value("uploads").toInteger() == 0;
         const bool finished = view.before_show && complete_counters && settled &&
             (changed ? consumed_requested_input && wanted == view.input_generation && refreshes == 1 && uploads == 1
-                     : refreshes == 0 && uploads == 0);
+             : never_drawn ? refreshes == 1 && uploads == 1
+                           : refreshes == 0 && uploads == 0);
         if (!finished) {
             // Why a shown view has not settled its catch-up yet, written to stderr once per change of state (the app
             // log keeps only warnings).

@@ -834,9 +834,11 @@ void ScanLayer::reduce() {
     const double column_width = (x_max_ - x_min_) / static_cast<double>(columns);
     constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
     int built = 0;
+    bool pending = false;  // a dataset this view draws whose rows have not arrived yet
     for (std::size_t set = 0; set < patterns.size(); ++set) {
         const ScanViewModel::Pattern& pattern = patterns[set];
         Reduction& reduction = reductions_[set];
+        if (needed[set] && pattern.generation == 0) pending = true;
         if (!needed[set]) {
             if (reduction.generation != 0) {
                 reduction = Reduction{};
@@ -915,6 +917,18 @@ void ScanLayer::reduce() {
         reduction_changes_ += built;
         emit traceBuildCountChanged();
     }
+    // One completed drawing per view refresh, however many passes its rows took to arrive.
+    partial_build_ = partial_build_ || built > 0;
+    if (partial_build_ && !pending) {
+        partial_build_ = false;
+        ++trace_completed_builds_;
+    }
+}
+
+void ScanLayer::noteUpload() {
+    if (trace_uploaded_build_ == trace_completed_builds_) return;
+    trace_uploaded_build_ = trace_completed_builds_;
+    ++trace_uploads_;
 }
 
 void ScanLayer::recolour() {
@@ -1253,6 +1267,7 @@ void ScanLayer::feedLines() {
         }
     }
     lines_fed_builds_ = reduction_changes_;
+    noteUpload();
     // A value v reaches H (v - low) / (high - low) above its baseline: the shader's row and lift, folded.
     // Highlighted, the shown dataset is drawn by the line over the others, which are faded.
     const int top = highlighted();
@@ -1326,6 +1341,7 @@ void ScanLayer::paint(QPainter* painter) {
     if (!model_ || lines_on_gpu() || !(x_max_ > x_min_) || !(y_max_ > y_min_) || width() <= 0.0 || height() <= 0.0) {
         return;
     }
+    noteUpload();
     const std::vector<edi::ScanRowSpan>& spans = model_->spans();
     const double span = display_max_ - display_min_;
     const auto py = [this](double y) { return (y_max_ - y) / (y_max_ - y_min_) * height(); };
