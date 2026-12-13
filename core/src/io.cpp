@@ -1028,6 +1028,8 @@ constexpr std::array kSiteTargetUncertainties{
 
 const std::set<std::string>& known_covered_tags() {
     static const std::set<std::string> tags{
+        // ADR-0143: combined or separate widths
+        "_peak_profile.width_model",
         // ADR-0129: the instrument resolution's laws, table and file record
         "_instrument_profile.broad_gauss_law", "_instrument_profile.broad_lorentz_law", "_instrument_profile.kind", "_instrument.calib_d_to_tof_law",
         "_instrument_profile_table.id", "_instrument_profile_table.two_theta", "_instrument_profile_table.d_spacing", "_instrument_profile_table.broad_gauss_fwhm",
@@ -3956,9 +3958,10 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         read_coefficients(experiment.strain_coefficients, detail::strain_coefficient_loop());
         // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample. They
         // stay its combined widths (edi ADR-0143), and move to the phases' isotropic Lorentzian terms only when the
-        // file says its widths are separate. A schema-5 file's X and Y are instrument terms and stay, whether or not a
+        // file says its widths are separate (crysta's rule, which its reader shares). A schema-5 file's X and Y are instrument terms and stay, whether or not a
         // phase has a model. An instrument file's are the instrument's, whatever its schema.
-        if (detail::DeferInstrumentCheck::current() == nullptr && experiment.peak.width_model == "separate" &&
+        if (detail::DeferInstrumentCheck::current() == nullptr &&
+            crysta::microstructure::moves_legacy_tch_widths(experiment.peak.width_model) &&
             detail::has_legacy_experiment_widths(block.require("_edi.schema_version", where)) &&
             block.loop_with(sb + "structure_id") == nullptr) {
             move_tch_lorentz(experiment, nullptr, [](const std::string&) {}, true);

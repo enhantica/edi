@@ -20,8 +20,9 @@ microstructure. Each experiment therefore states which of the two it uses.
    `_instrument_profile.*` names in both, Z included.
 2. **Reading.** A file without the item is separate when it has a `_microstructure` item or loop, or an
    `_instrument_file.name`, and combined otherwise. An older file (below schema 5) without a microstructure is
-   combined, so its TCH X and Y stay widths instead of moving to the phases. A phase with a microstructure row
-   always makes the experiment separate, and a file stating combined beside such a row is refused.
+   combined, so its TCH X and Y stay widths; they move to the phases only when the file states separate. A phase
+   with a microstructure row always makes the experiment separate, and a file stating combined beside such a row is
+   refused. edi and crysta read by one rule, crysta's `microstructure::width_model`.
 3. **Writing.** crysta writes the item only when it differs from what the rest of the file implies, so every file
    saved before reads and saves unchanged.
 4. **Changes.** A new experiment starts combined. Loading an instrument file makes it separate. Separate to combined
@@ -33,8 +34,9 @@ microstructure. Each experiment therefore states which of the two it uses.
    A width a refined term was added to is refined. The microstructure rows are then removed. The change is refused,
    with the reason, and nothing changes, for an anisotropic model, phases whose size or strain differ, a resolution
    table, the 2θ width law, a pseudo-Voigt with its own mixing, a profile without the widths a term needs (the
-   Lorentzian terms on a Gaussian or Lorentzian profile, or on TOF Jorgensen), and a term a constraint or a Shared
-   group uses. Combined to separate changes nothing but the item.
+   Lorentzian terms on a Gaussian or Lorentzian profile, or on TOF Jorgensen), a term a constraint or a Shared
+   group uses, and a width that gains a term while an alias names it: the constraint or the group would set that
+   width again and lose the term. Combined to separate changes nothing but the item.
 5. **Surfaces.** The app shows Peak widths, one field wide, first in the Peak profile group's Function row; combined
    hides the Instrument title and Microstructure. Python has `experiment.peak_profile.width_model`; the command line
    keeps the item through every load and save, and `edi instrument load` makes the widths separate.

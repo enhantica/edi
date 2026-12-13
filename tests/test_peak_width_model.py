@@ -40,10 +40,96 @@ def _only(collection):
 
 
 def _set_isotropic(experiment, values=(GS, GE, LS, LE)):
+    if not list(experiment.microstructure):
+        experiment.microstructure.create(
+            structure_id=_only(experiment.linked_structures).structure_id
+        )
     row = _only(experiment.microstructure)
     row.size_model = 'isotropic'
     row.strain_model = 'isotropic'
     row.size_gauss, row.strain_gauss, row.size_lorentz, row.strain_lorentz = values
+
+
+WIDTHS = (
+    'broad_gauss_u',
+    'broad_gauss_v',
+    'broad_gauss_w',
+    'broad_lorentz_x',
+    'broad_lorentz_y',
+    'broad_lorentz_z',
+    'broad_gauss_sigma_0',
+    'broad_gauss_sigma_1',
+    'broad_gauss_sigma_2',
+    'broad_lorentz_gamma_0',
+    'broad_lorentz_gamma_1',
+    'broad_lorentz_gamma_2',
+)
+
+
+def _widths(experiment):
+    profile = experiment.instrument_profile
+    return [getattr(getattr(profile, name, None), 'value', None) for name in WIDTHS]
+
+
+# An independent check of the fold, written apart from edi and crysta: the TCH width and mixing of
+# Thompson, Cox and Hastings (1987), J. Appl. Cryst. 20, 79, at both lines of a Cu doublet and a
+# neutron wavelength, over d from just above lambda / 2 to 10 A.
+CHECK_WAVELENGTHS = (1.5406, 1.5444, 2.4)
+
+
+def _tch_width(hg, hl):
+    return (
+        hg**5
+        + 2.69269 * hg**4 * hl
+        + 2.42843 * hg**3 * hl**2
+        + 4.47163 * hg**2 * hl**3
+        + 0.07842 * hg * hl**4
+        + hl**5
+    ) ** 0.2
+
+
+def _tch_eta(hl, h):
+    r = hl / h
+    return 1.36603 * r - 0.47719 * r**2 + 0.11116 * r**3
+
+
+def _check_cw_profile(before, after):
+    """Separate (before plus the sample terms) and combined (after) give one TCH profile."""
+    for wavelength in CHECK_WAVELENGTHS:
+        theta = np.arcsin(wavelength / (2 * np.linspace(wavelength / 2 * 1.0001, 10.0, 400)))
+        tan, sec = np.tan(theta), 1 / np.cos(theta)
+        gauss = np.stack([tan**2, tan, np.ones_like(tan)])
+        lorentz = np.stack([tan, sec, np.ones_like(tan)])
+        separate_g = np.asarray(before[:3]) @ gauss + GS * sec**2 + GE * tan**2
+        separate_l = np.asarray(before[3:]) @ lorentz + LS * sec + LE * tan
+        combined_g = np.asarray(after[:3]) @ gauss
+        combined_l = np.asarray(after[3:]) @ lorentz
+        np.testing.assert_allclose(combined_g, separate_g, rtol=1e-13)
+        np.testing.assert_allclose(combined_l, separate_l, rtol=1e-13)
+        separate_h = _tch_width(np.sqrt(separate_g), separate_l)
+        combined_h = _tch_width(np.sqrt(combined_g), combined_l)
+        np.testing.assert_allclose(combined_h, separate_h, rtol=1e-13)
+        np.testing.assert_allclose(
+            _tch_eta(combined_l, combined_h), _tch_eta(separate_l, separate_h), rtol=1e-13
+        )
+
+
+def _check_tof_profile(before, after):
+    """The same for TOF: sigma^2 and the Lorentzian FWHM over d, and their TCH width."""
+    d = np.linspace(0.3, 6.0, 400)
+    gauss = np.stack([np.ones_like(d), d**2, d**4])
+    lorentz = np.stack([np.ones_like(d), d, d**2])
+    separate_g = np.asarray(before[:3]) @ gauss + GS * d**4 + GE * d**2
+    separate_l = np.asarray(before[3:]) @ lorentz + LS * d**2 + LE * d
+    combined_g = np.asarray(after[:3]) @ gauss
+    combined_l = np.asarray(after[3:]) @ lorentz
+    np.testing.assert_allclose(combined_g, separate_g, rtol=1e-13)
+    np.testing.assert_allclose(combined_l, separate_l, rtol=1e-13)
+    k = math.sqrt(8 * math.log(2))
+    separate_h = _tch_width(np.sqrt(separate_g) * k, separate_l)
+    np.testing.assert_allclose(
+        _tch_width(np.sqrt(combined_g) * k, combined_l), separate_h, rtol=1e-13
+    )
 
 
 def _calculated(project, name):
@@ -59,7 +145,7 @@ def test_cw_fold_adds_size_and_strain_to_the_caglioti_widths(tmp_path):
     project = edi.Project.load(str(_copy(tmp_path, CW)))
     experiment = _only(project.experiments)
     _set_isotropic(experiment)
-    peak = experiment.peak
+    peak = experiment.instrument_profile
     u, v, w, x, y = (
         peak.broad_gauss_u.value,
         peak.broad_gauss_v.value,
@@ -80,14 +166,8 @@ def test_cw_fold_adds_size_and_strain_to_the_caglioti_widths(tmp_path):
     assert peak.broad_gauss_w.value == pytest.approx(w + GS, rel=1e-15)
     assert peak.broad_lorentz_x.value == pytest.approx(x + LE, rel=1e-15)
     assert peak.broad_lorentz_y.value == pytest.approx(y + LS, rel=1e-15)
-    for theta in np.radians([5.0, 30.0, 60.0, 80.0]):
-        tan, sec = math.tan(theta), 1 / math.cos(theta)
-        separate_g = u * tan**2 + v * tan + w + GS * sec**2 + GE * tan**2
-        combined_g = peak.broad_gauss_u.value * tan**2 + v * tan + peak.broad_gauss_w.value
-        assert combined_g == pytest.approx(separate_g, rel=1e-14)
-        separate_l = x * tan + y * sec + LS * sec + LE * tan
-        combined_l = peak.broad_lorentz_x.value * tan + peak.broad_lorentz_y.value * sec
-        assert combined_l == pytest.approx(separate_l, rel=1e-14)
+    after = tuple(getattr(peak, name).value for name in WIDTHS[:6])
+    _check_cw_profile((u, v, w, x, y, peak.broad_lorentz_z.value), after)
     assert list(experiment.microstructure) == []
     assert experiment.peak_profile.width_model == 'combined'
     np.testing.assert_allclose(_calculated(project, experiment.name), before, rtol=1e-9, atol=1e-9)
@@ -97,9 +177,9 @@ def test_tof_fold_adds_size_and_strain_to_sigma_and_gamma(tmp_path):
     project = edi.Project.load(str(_copy(tmp_path, TOF)))
     experiment = _only(project.experiments)
     _set_isotropic(experiment)
-    peak = experiment.peak
-    s1, s2 = peak.broad_gauss_sigma_1.value, peak.broad_gauss_sigma_2.value
-    g1, g2 = peak.broad_lorentz_gamma_1.value, peak.broad_lorentz_gamma_2.value
+    peak = experiment.instrument_profile
+    s0, s1, s2 = (getattr(peak, name).value for name in WIDTHS[6:9])
+    g0, g1, g2 = (getattr(peak, name).value for name in WIDTHS[9:])
     before = _calculated(project, experiment.name)
 
     experiment.peak_profile.width_model = 'combined'
@@ -109,6 +189,9 @@ def test_tof_fold_adds_size_and_strain_to_sigma_and_gamma(tmp_path):
     assert peak.broad_gauss_sigma_1.value == pytest.approx(s1 + GE, rel=1e-15)
     assert peak.broad_lorentz_gamma_2.value == pytest.approx(g2 + LS, rel=1e-15)
     assert peak.broad_lorentz_gamma_1.value == pytest.approx(g1 + LE, rel=1e-15)
+    _check_tof_profile(
+        (s0, s1, s2, g0, g1, g2), tuple(getattr(peak, name).value for name in WIDTHS[6:])
+    )
     np.testing.assert_allclose(_calculated(project, experiment.name), before, rtol=1e-9, atol=1e-9)
 
 
@@ -116,9 +199,9 @@ def test_a_refined_term_leaves_its_width_refined(tmp_path):
     project = edi.Project.load(str(_copy(tmp_path, CW)))
     experiment = _only(project.experiments)
     assert _only(experiment.microstructure).size_lorentz.free
-    experiment.peak.broad_lorentz_y.free = False
+    experiment.instrument_profile.broad_lorentz_y.free = False
     experiment.peak_profile.width_model = 'combined'
-    assert experiment.peak.broad_lorentz_y.free
+    assert experiment.instrument_profile.broad_lorentz_y.free
 
 
 @pytest.mark.parametrize(
@@ -154,11 +237,11 @@ def test_a_fold_that_cannot_be_exact_is_refused_and_changes_nothing(
         experiment.microstructure.create(
             structure_id=second.structure_id, size_model='isotropic', size_lorentz=0.02
         )
-    widths = [p.value for p in experiment.peak.parameters()]
+    widths = _widths(experiment)
     rows = len(list(experiment.microstructure))
     with pytest.raises(ValueError, match=reason):
         experiment.peak_profile.width_model = 'combined'
-    assert [p.value for p in experiment.peak.parameters()] == widths
+    assert _widths(experiment) == widths
     assert len(list(experiment.microstructure)) == rows
     assert experiment.peak_profile.width_model == 'separate'
 
@@ -170,9 +253,10 @@ def test_old_files_read_separate_with_a_microstructure_else_combined(tmp_path):
     assert _only(without.experiments).peak_profile.width_model == 'combined'
 
 
-def test_an_older_file_without_a_microstructure_keeps_its_tch_x_and_y(tmp_path):
+@pytest.mark.parametrize('stated', ['', 'combined', 'separate'])
+def test_an_older_file_without_a_microstructure_keeps_its_tch_x_and_y(tmp_path, stated):
     # Below schema 5, X and Y were fitted to the sample; without a microstructure loop they are
-    # the combined widths.
+    # the combined widths, and move to the phase only in a file that states separate widths.
     folder = _copy(tmp_path, CW)
     path = _experiment_file(folder)
     lines = path.read_text(encoding='utf-8').splitlines()
@@ -187,16 +271,28 @@ def test_an_older_file_without_a_microstructure_keeps_its_tch_x_and_y(tmp_path):
     text = text.replace(
         '_instrument_profile.broad_lorentz_y 0\n', '_instrument_profile.broad_lorentz_y 0.07\n'
     )
+    if stated:
+        text = text.replace(
+            '_peak_profile.cutoff_widths',
+            f'_peak_profile.width_model {stated}\n_peak_profile.cutoff_widths',
+            1,
+        )
     path.write_text(text, encoding='utf-8')
     experiment = _only(edi.Project.load(str(folder)).experiments)
-    assert experiment.peak_profile.width_model == 'combined'
-    assert experiment.peak.broad_lorentz_x.value == 0.03
-    assert experiment.peak.broad_lorentz_y.value == 0.07
-    assert list(experiment.microstructure) == []
+    profile = experiment.instrument_profile
+    if stated == 'separate':
+        assert experiment.peak_profile.width_model == 'separate'
+        assert (profile.broad_lorentz_x.value, profile.broad_lorentz_y.value) == (0, 0)
+        row = _only(experiment.microstructure)
+        assert (row.strain_lorentz.value, row.size_lorentz.value) == (0.03, 0.07)
+    else:
+        assert experiment.peak_profile.width_model == 'combined'
+        assert (profile.broad_lorentz_x.value, profile.broad_lorentz_y.value) == (0.03, 0.07)
+        assert list(experiment.microstructure) == []
 
 
 def _instrument_source(tmp_path: Path) -> Path:
-    standard = _only(edi.Project.load(str(_copy(tmp_path, FREE_MIXING))).experiments)
+    standard = _only(edi.Project.load(str(_copy(tmp_path, CW))).experiments)
     path = tmp_path / 'standard.irf'
     standard.save_instrument_file(str(path))
     return path
@@ -217,7 +313,7 @@ def test_loading_an_instrument_file_makes_the_widths_separate(tmp_path):
 
 @pytest.mark.parametrize('model', ['combined', 'separate'])
 def test_the_width_model_round_trips_when_the_file_would_not_say_it(tmp_path, model):
-    folder = _copy(tmp_path, FREE_MIXING)
+    folder = _copy(tmp_path, CW if model == 'combined' else FREE_MIXING)
     project = edi.Project.load(str(folder))
     experiment = _only(project.experiments)
     if model == 'combined':
@@ -266,7 +362,7 @@ def _cli_commands():
 @pytest.mark.parametrize('cli', sorted(_cli_commands()))
 def test_the_command_line_instrument_load_switches_to_separate(tmp_path, cli):
     source = _instrument_source(tmp_path / 'source')
-    folder = _copy(tmp_path, FREE_MIXING)
+    folder = _copy(tmp_path, CW)
     project = edi.Project.load(str(folder))
     experiment = _only(project.experiments)
     experiment.peak_profile.width_model = 'combined'
@@ -288,3 +384,61 @@ def test_the_command_line_instrument_load_switches_to_separate(tmp_path, cli):
     assert result.returncode == 0, result.stderr
     reloaded = _only(edi.Project.load(str(tmp_path / 'combined')).experiments)
     assert reloaded.peak_profile.width_model == 'separate'
+
+
+def _second_experiment(project, experiment, folder):
+    text = _experiment_file(folder).read_text(encoding='utf-8')
+    text = text.replace(f'data_{experiment.name}', 'data_second', 1)
+    second = edi.ExperimentFactory.from_cif_str(text)
+    project.experiments.add(second)
+    return second
+
+
+@pytest.mark.parametrize(
+    'width', ['broad_gauss_u', 'broad_gauss_w', 'broad_lorentz_x', 'broad_lorentz_y']
+)
+def test_a_width_a_constraint_sets_is_refused_and_changes_nothing(tmp_path, width):
+    project = edi.Project.load(str(_copy(tmp_path, CW)))
+    experiment = _only(project.experiments)
+    _set_isotropic(experiment)
+    profile = experiment.instrument_profile
+    project.analysis.aliases.create(id='target', param=getattr(profile, width))
+    project.analysis.aliases.create(id='source', param=profile.broad_gauss_v)
+    project.analysis.constraints.create(id='1', expression='target = source')
+    before = _widths(experiment)
+
+    with pytest.raises(
+        ValueError, match=rf"{width}.*alias 'target'.*would not keep the size and strain"
+    ):
+        experiment.peak_profile.width_model = 'combined'
+    assert _widths(experiment) == before
+    assert experiment.peak_profile.width_model == 'separate'
+
+
+@pytest.mark.parametrize('width', ['broad_gauss_u', 'broad_lorentz_y'])
+def test_a_shared_width_is_refused_and_changes_nothing(tmp_path, width):
+    folder = _copy(tmp_path, CW)
+    project = edi.Project.load(str(folder))
+    experiment = _only(project.experiments)
+    _second_experiment(project, experiment, folder)
+    _set_isotropic(experiment)
+    getattr(experiment.instrument_profile, width).shared = True
+    before = _widths(experiment)
+
+    with pytest.raises(
+        ValueError, match=rf'{width}.*Shared group.*would not keep the size and strain'
+    ):
+        experiment.peak_profile.width_model = 'combined'
+    assert _widths(experiment) == before
+
+
+def test_a_shared_width_the_fold_leaves_alone_does_not_stop_it(tmp_path):
+    folder = _copy(tmp_path, CW)
+    project = edi.Project.load(str(folder))
+    experiment = _only(project.experiments)
+    _second_experiment(project, experiment, folder)
+    _set_isotropic(experiment)
+    experiment.instrument_profile.broad_gauss_v.shared = True
+
+    experiment.peak_profile.width_model = 'combined'
+    assert experiment.peak_profile.width_model == 'combined'

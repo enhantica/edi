@@ -1554,8 +1554,10 @@ void fold_into(Parameter& target, const Parameter& term, double factor = 1.0) {
     if (term.free.get()) target.free = true;
 }
 
-// Separate to combined on `experiment` (see set_width_model): every check first, then the change.
-void fold_sample_widths(ExperimentBase& experiment) {
+// Separate to combined on `experiment` (see set_width_model): every check first, `check` on each width that
+// changes included, then the change unless `apply` is false.
+void fold_sample_widths(ExperimentBase& experiment, const std::function<void(const Parameter&)>& check = {},
+                        bool apply = true) {
     const std::array<const Parameter*, 4> t = foldable_terms(experiment);
     const Parameter &size_g = *t[0], &strain_g = *t[1], &size_l = *t[2], &strain_l = *t[3];
     const bool gauss = in_use(size_g) || in_use(strain_g);
@@ -1589,25 +1591,31 @@ void fold_sample_widths(ExperimentBase& experiment) {
         }
     }
     const std::array<Parameter, 4> terms{size_g, strain_g, size_l, strain_l};
+    // Each width with the term it gains.
+    std::vector<std::pair<Parameter*, const Parameter*>> steps;
     if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
         // sigma^2 gains size_g d^4 + strain_g d^2, the Lorentzian FWHM size_l d^2 + strain_l d.
-        fold_into(peak.broad_gauss_sigma_2, terms[0]);
-        fold_into(peak.broad_gauss_sigma_1, terms[1]);
-        fold_into(peak.broad_lorentz_gamma_2, terms[2]);
-        fold_into(peak.broad_lorentz_gamma_1, terms[3]);
+        steps = {{&peak.broad_gauss_sigma_2, &terms[0]},
+                 {&peak.broad_gauss_sigma_1, &terms[1]},
+                 {&peak.broad_lorentz_gamma_2, &terms[2]},
+                 {&peak.broad_lorentz_gamma_1, &terms[3]}};
     } else {
         // H_G^2 gains size_g / cos^2 + strain_g tan^2 = (size_g + strain_g) tan^2 + size_g, and H_L gains
         // size_l / cos + strain_l tan.
         if (gauss) {
-            fold_into(*peak.broad_gauss_u, terms[0]);
-            fold_into(*peak.broad_gauss_u, terms[1]);
-            fold_into(*peak.broad_gauss_w, terms[0]);
+            steps.insert(steps.end(), {{&*peak.broad_gauss_u, &terms[0]},
+                                       {&*peak.broad_gauss_u, &terms[1]},
+                                       {&*peak.broad_gauss_w, &terms[0]}});
         }
-        if (lorentz) {
-            fold_into(*peak.broad_lorentz_y, terms[2]);
-            fold_into(*peak.broad_lorentz_x, terms[3]);
+        if (lorentz) steps.insert(steps.end(), {{&*peak.broad_lorentz_y, &terms[2]}, {&*peak.broad_lorentz_x, &terms[3]}});
+    }
+    if (check) {
+        for (const auto& [target, term] : steps) {
+            if (in_use(*term)) check(*target);
         }
     }
+    if (!apply) return;
+    for (const auto& [target, term] : steps) fold_into(*target, *term);
     experiment.sample_broadening.assign({});
     experiment.microstructure_shape.assign({});
     experiment.size_coefficients.assign({});
@@ -1617,11 +1625,10 @@ void fold_sample_widths(ExperimentBase& experiment) {
 }  // namespace
 
 std::string width_model(const ExperimentBase& experiment) {
-    if (std::ranges::any_of(experiment.sample_broadening, [](const auto& row) { return row_written(*row); })) {
-        return "separate";
-    }
-    if (!experiment.peak.width_model.empty()) return experiment.peak.width_model;
-    return experiment.instrument_file_name.empty() ? "combined" : "separate";
+    const bool row =
+        std::ranges::any_of(experiment.sample_broadening, [](const auto& phase) { return row_written(*phase); });
+    return std::string(
+        crysta::microstructure::width_model(row, experiment.peak.width_model, !experiment.instrument_file_name.empty()));
 }
 
 void set_width_model(ExperimentBase& experiment, const std::string& model) {
@@ -1632,6 +1639,29 @@ void set_width_model(ExperimentBase& experiment, const std::string& model) {
         // In a project the change is first made on a copy: a size or strain term a constraint or a Shared group
         // uses would leave the project unable to calculate or fit.
         if (Project* project = host_of(experiment); project != nullptr) {
+            // A relation sets the value of a width it names, or carries it to others: the size and strain added to
+            // it would be lost, or would change another experiment.
+            const ActiveView view(*project);
+            const auto unrelated = [&](const Parameter& width) {
+                for (const auto& alias : project->aliases) {
+                    if (view.resolve(alias->parameter_unique_name.value()) != &width) continue;
+                    throw std::invalid_argument(
+                        "the width " + (width.spec != nullptr ? width.spec->name : std::string("parameter")) +
+                        " is named by the alias '" + alias->id.value() +
+                        "' of a constraint or a Shared group, which would not keep the size and strain added to it");
+                }
+                if (parametric_shared(*project, width)) {
+                    throw std::invalid_argument(
+                        "the width " + (width.spec != nullptr ? width.spec->name : std::string("parameter")) +
+                        " is in a Shared group, which would not keep the size and strain added to it");
+                }
+                if (width.dependence != Dependence::Independent) {
+                    throw std::invalid_argument(
+                        "the width " + (width.spec != nullptr ? width.spec->name : std::string("parameter")) +
+                        " is set by a relation, so the size and strain added to it would not be kept");
+                }
+            };
+            fold_sample_widths(experiment, unrelated, false);
             Project candidate = *project;
             for (const auto& row : candidate.experiments) {
                 if (row->name.value() == experiment.name.value()) fold_sample_widths(*row);
