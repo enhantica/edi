@@ -191,30 +191,51 @@ bool kept(const std::string& name, const std::vector<std::string>& keep) {
 
 // ---- Views: what a reader of linked data reads, never the shared cache entry ----------------------------------------
 //
-// A view is a checked, read-only copy in `views/<process>/<digest>/`, made once per digest and process and shared by
-// every reader in it. The process folder belongs to the process holding `views/<process>.lock` (an OS lock, released
-// when the process ends however it ends): a sweep removes only folders whose lock nobody holds, never by age.
+// A view is a checked, read-only copy in `views/<digest>/`, made once per digest and shared by every process, so a
+// results file that names a view's files names the same path in the next process. Each process using a view holds a
+// shared OS lock on `views/<digest>.lock` (released when the process ends however it ends); a view is removed only
+// under the exclusive lock, so never while a process uses it, and never by age. Lock files stay: removing one could
+// leave two processes holding locks on two different files of the same name. A process makes its views in its own
+// `views/.part-<name>` folder, locked the same way, and renames each into place.
 
+// take_lock: exclusive and at once, or kNoLock when another process holds it. hold_lock: shared, waiting while a
+// process holds it exclusively (removing the view), or kNoLock when the file cannot be opened.
 #if defined(_WIN32)
 using LockHandle = HANDLE;
 const LockHandle kNoLock = INVALID_HANDLE_VALUE;
-LockHandle take_lock(const fs::path& path) {
-    return CreateFileW(path.wstring().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
-                       FILE_ATTRIBUTE_NORMAL, nullptr);
+LockHandle open_lock_file(const fs::path& path) {
+    return CreateFileW(path.wstring().c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                       nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 }
+LockHandle lock_file(const fs::path& path, DWORD flags) {
+    const HANDLE file = open_lock_file(path);
+    if (file == INVALID_HANDLE_VALUE) return kNoLock;
+    OVERLAPPED at{};
+    if (!LockFileEx(file, flags, 0, 1, 0, &at)) {
+        CloseHandle(file);
+        return kNoLock;
+    }
+    return file;
+}
+LockHandle take_lock(const fs::path& path) {
+    return lock_file(path, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY);
+}
+LockHandle hold_lock(const fs::path& path) { return lock_file(path, 0); }
 void drop_lock(LockHandle lock) { CloseHandle(lock); }
 #else
 using LockHandle = int;
 const LockHandle kNoLock = -1;
-LockHandle take_lock(const fs::path& path) {
+LockHandle lock_file(const fs::path& path, int operation) {
     const int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if (fd < 0) return kNoLock;
-    if (::flock(fd, LOCK_EX | LOCK_NB) != 0) {
+    if (::flock(fd, operation) != 0) {
         ::close(fd);
         return kNoLock;
     }
     return fd;
 }
+LockHandle take_lock(const fs::path& path) { return lock_file(path, LOCK_EX | LOCK_NB); }
+LockHandle hold_lock(const fs::path& path) { return lock_file(path, LOCK_SH); }
 void drop_lock(LockHandle lock) { ::close(lock); }
 #endif
 
@@ -259,64 +280,85 @@ bool leased(const fs::path& folder) {
 
 struct ViewOwner {
     std::mutex lock;
-    std::string root;  // the cache root the folder below is in
-    fs::path folder;   // views/<process>
-    LockHandle held = kNoLock;
-    ~ViewOwner() {
-        if (held == kNoLock) return;
-        remove_view(folder);
-        drop_lock(held);
-        std::error_code ignored;
-        fs::remove(fs::path(folder.string() + ".lock"), ignored);
+    std::string root;                        // the cache root the views below are in
+    fs::path parts;                          // views/.part-<name>, where this process makes its views
+    LockHandle parts_held = kNoLock;         // its exclusive lock
+    std::map<std::string, LockHandle> held;  // a shared lock on each view this process uses, by digest
+    void let_go() {
+        for (const auto& [digest, hold] : held) {
+            drop_lock(hold);
+            try_remove(fs::path(root) / "views" / digest);
+        }
+        held.clear();
+        if (parts_held != kNoLock) {
+            remove_view(parts);
+            drop_lock(parts_held);
+            parts_held = kNoLock;
+            std::error_code ignored;
+            fs::remove(fs::path(parts.string() + ".lock"), ignored);
+        }
     }
+    // Removes a view no process holds.
+    static void try_remove(const fs::path& folder) {
+        const LockHandle probe = take_lock(fs::path(folder.string() + ".lock"));
+        if (probe == kNoLock) return;
+        remove_view(folder);
+        drop_lock(probe);
+    }
+    ~ViewOwner() { let_go(); }
 };
 ViewOwner& view_owner() {
     static ViewOwner owner;
     return owner;
 }
 
-// Removes the views of every process that has ended; called with the owner's lock held.
+// Removes the views no process holds, and the part folders of processes that have ended; called with the owner's lock
+// held. A part folder's lock file goes with it: only its own process ever takes that lock.
 void sweep_views(const ViewOwner& owner) {
     const fs::path views = fs::path(owner.root) / "views";
     std::error_code ec;
     std::vector<fs::path> folders;
     for (fs::directory_iterator it(views, ec), end; !ec && it != end; it.increment(ec))
-        if (std::error_code kind; it->is_directory(kind) && it->path() != owner.folder) folders.push_back(it->path());
+        if (std::error_code kind; it->is_directory(kind) && it->path() != owner.parts &&
+                                  !owner.held.contains(it->path().filename().string()))
+            folders.push_back(it->path());
     for (const fs::path& folder : folders) {
+        // A part folder, or a process's folder of the older layout (`views/<process>/<digest>`), named by digits.
+        const std::string name = folder.filename().string();
+        const bool part = name.starts_with(".part-") ||
+                          std::all_of(name.begin(), name.end(), [](char c) { return c >= '0' && c <= '9'; });
         const fs::path lockfile(folder.string() + ".lock");
         const LockHandle probe = take_lock(lockfile);
-        if (probe == kNoLock) continue;  // its process is alive
+        if (probe == kNoLock) continue;  // in use
         remove_view(folder);
         drop_lock(probe);
-        std::error_code ignored;
-        fs::remove(lockfile, ignored);
+        if (part) {
+            std::error_code ignored;
+            fs::remove(lockfile, ignored);
+        }
     }
 }
 
-// This process's views folder, made and locked on first use; called with the owner's lock held. Throws when the cache
-// has no root or the lock cannot be taken.
-const fs::path& own_views(ViewOwner& owner) {
+// The views folder, with this process's part folder made and locked on first use; called with the owner's lock held.
+// Throws when the cache has no root or the lock cannot be taken.
+fs::path own_views(ViewOwner& owner) {
     const std::string root = cache_root();
     if (root.empty()) throw std::invalid_argument("no cache folder: set EDI_CACHE_DIR");
-    if (owner.held != kNoLock && owner.root == root) return owner.folder;
-    if (owner.held != kNoLock) {  // the cache moved (tests set a root each): the old views go with it
-        remove_view(owner.folder);
-        drop_lock(owner.held);
-        owner.held = kNoLock;
-    }
+    const fs::path views = fs::path(root) / "views";
+    if (owner.parts_held != kNoLock && owner.root == root) return views;
+    owner.let_go();  // the cache moved (tests set a root each): this process lets its views there go
     owner.root = root;
-    make_cache_folder(fs::path(root) / "views");
+    make_cache_folder(views);
     std::random_device random;
-    for (int attempt = 0; attempt < 8 && owner.held == kNoLock; ++attempt) {
-        const std::string name = std::to_string(random()) + std::to_string(random());
-        owner.folder = fs::path(root) / "views" / name;
-        if (fs::exists(owner.folder)) continue;
-        owner.held = take_lock(fs::path(owner.folder.string() + ".lock"));
+    for (int attempt = 0; attempt < 8 && owner.parts_held == kNoLock; ++attempt) {
+        owner.parts = views / (".part-" + std::to_string(random()) + std::to_string(random()));
+        if (fs::exists(owner.parts)) continue;
+        owner.parts_held = take_lock(fs::path(owner.parts.string() + ".lock"));
     }
-    if (owner.held == kNoLock) throw std::invalid_argument("the data cache's views could not be locked");
-    make_cache_folder(owner.folder);
+    if (owner.parts_held == kNoLock) throw std::invalid_argument("the data cache's views could not be locked");
+    make_cache_folder(owner.parts);
     sweep_views(owner);
-    return owner.folder;
+    return views;
 }
 
 // Copies `from` to `to` and checks the copy against `sha256` (lower case), then makes it read-only. False when the copy
@@ -341,19 +383,24 @@ bool checked_copy(const fs::path& from, const fs::path& to, const std::string& s
 }
 
 // View `digest`: the folder itself (`leaf` empty, a linked folder's members) or its file `leaf` (a series under its own
-// name), made unless this process has it. `make` writes into the path `part` it is given, which is then renamed into
-// place, so a view appears whole or not at all. Answers the folder with a lease taken before the lock is released, so nothing
-// removes it in between.
+// name), made unless it is there. `make` writes into the path `part` it is given, which is then renamed into place, so a
+// view appears whole or not at all; when another process put the same view there first, that one is kept (the same
+// checked bytes). Answers the path with a lease taken before the lock is released, so nothing removes it in between.
 VerifiedView make_view(const std::string& digest, const std::string& leaf,
                        const std::function<void(const fs::path& into, const fs::path& part)>& make) {
     ViewOwner& owner = view_owner();
     const std::lock_guard<std::mutex> held(owner.lock);
     const fs::path folder = own_views(owner) / digest;
+    if (!owner.held.contains(digest)) {
+        const LockHandle hold = hold_lock(fs::path(folder.string() + ".lock"));
+        if (hold == kNoLock) throw std::invalid_argument("the view of " + digest + " could not be locked");
+        owner.held.emplace(digest, hold);
+    }
     std::error_code ec;
     const fs::path target = leaf.empty() ? folder : folder / leaf;
     if (fs::exists(fs::symlink_status(target, ec))) return {target.string(), lease_on(folder)};
     if (!leaf.empty()) make_cache_folder(folder);
-    const fs::path part = leaf.empty() ? owner.folder / (digest + ".part") : folder / (leaf + ".part");
+    const fs::path part = owner.parts / (digest + (leaf.empty() ? "" : "-" + leaf) + ".part");
     remove_view(part);
     try {
         make(target, part);
@@ -364,22 +411,28 @@ VerifiedView make_view(const std::string& digest, const std::string& leaf,
     fs::rename(part, target, ec);
     if (ec) {
         remove_view(part);
-        throw std::invalid_argument("the view of " + digest + " could not be kept: " + ec.message());
+        std::error_code there;
+        if (!fs::exists(fs::symlink_status(target, there)))
+            throw std::invalid_argument("the view of " + digest + " could not be kept: " + ec.message());
     }
     return {target.string(), lease_on(folder)};
 }
 
-// Removes this process's views of digests neither `keep` nor an open project names (evict, Clear).
+// Lets go of this process's views of digests neither `keep` nor an open project names (evict, Clear); each is removed
+// when no other process holds it.
 void release_views(const std::vector<std::string>& keep) {
     ViewOwner& owner = view_owner();
     const std::lock_guard<std::mutex> held(owner.lock);
-    if (owner.held == kNoLock || owner.root != cache_root()) return;
+    if (owner.parts_held == kNoLock || owner.root != cache_root()) return;
+    std::vector<std::string> gone;
+    for (const auto& [digest, hold] : owner.held)
+        if (!kept(digest, keep) && !leased(fs::path(owner.root) / "views" / digest)) gone.push_back(digest);
+    for (const std::string& digest : gone) {
+        drop_lock(owner.held.at(digest));
+        owner.held.erase(digest);
+        ViewOwner::try_remove(fs::path(owner.root) / "views" / digest);
+    }
     sweep_views(owner);
-    std::error_code ec;
-    std::vector<fs::path> gone;
-    for (fs::directory_iterator it(owner.folder, ec), end; !ec && it != end; it.increment(ec))
-        if (!kept(it->path().filename().string(), keep) && !leased(it->path())) gone.push_back(it->path());
-    for (const fs::path& folder : gone) remove_view(folder);
 }
 
 std::string join_names(const std::vector<std::string>& names) {

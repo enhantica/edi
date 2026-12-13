@@ -327,6 +327,9 @@ class SeriesBankRule {
     explicit SeriesBankRule(const Project& project);
     bool empty() const { return rule_ == nullptr; }
     const std::vector<std::string>& header() const;
+    /// Each experiment's parameter columns of header() its rows write a value in (names without the datablock), project
+    /// order; empty when there is no rule.
+    std::vector<std::vector<std::string>> owned_columns() const;
     std::vector<std::vector<std::string>> recorded_columns(const std::vector<std::string>& stored_header) const;
     std::vector<std::string> recorded_point_columns(const std::vector<std::string>& stored_header) const;
     /// Why `row` is refused, empty when it is admitted; `point_files`: the point's file of each experiment, project
@@ -404,7 +407,8 @@ SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& 
 /// list is full before any point is fitted; then those the file records that are no longer free. Empty for a scan of
 /// one experiment.
 std::vector<std::string> evolution_experiment_parameters(const Project& project);
-/// The same columns for each experiment of the series, in project order: those its own rows hold.
+/// The same columns for each experiment of the series, in project order: those its rows write a value in (planned) or
+/// hold one in (recorded), so each has a curve there. Each list starts with the point's chi-square.
 std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project);
 
 /// Visits each point of a per-experiment parameter of a series of joint fits, read from

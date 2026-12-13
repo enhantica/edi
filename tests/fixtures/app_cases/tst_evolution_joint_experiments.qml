@@ -7,7 +7,8 @@ import edi.app.test
 
 // A series of joint fits of two experiments, each in its own file (the owner, 2026-12-12). Before any point is fitted
 // the one-experiment list already holds every free experiment parameter, as the common list does; once the series
-// records its columns, one it records that is no longer free joins them. The common list shows each experiment's
+// records its columns, one it records that is no longer free joins them. An experiment lists only what it has a
+// curve of: a parameter another experiment lacks is not listed under it. The common list shows each experiment's
 // parameters too, a group per experiment after the structure's, and picking one shows that experiment's curve. The
 // scope box reads All experiments / One experiment here, and Common / Per bank for the banks of one experiment.
 Item {
@@ -62,9 +63,24 @@ Item {
             evolution.perExperiment = true;
             tryVerify(() => own(names()).length > 0, 5000, "the free experiment parameters are listed before any fit");
             const planned = names();
+            // wish_1_10 has background points wish_2_9 lacks: only wish_1_10 has a curve of them.
+            const lists = [];
+            for (let e = 0; e < 2; ++e) {
+                evolution.currentExperiment = e;
+                lists.push(names());
+            }
+            const onlyFirst = own(lists[0]).filter(name => lists[1].indexOf(name) < 0);
+            verify(onlyFirst.length > 0, "wish_1_10's own background points");
+            for (const name of onlyFirst)
+                verify(planned.indexOf(name) >= 0, `${name} with every experiment shown`);
+            evolution.currentExperiment = -1;
 
             evolution.perExperiment = false;
             const common = names();
+            for (const name of onlyFirst) {
+                verify(common.indexOf("wish_1_10." + name) >= 0, `wish_1_10.${name} under Common`);
+                verify(common.indexOf("wish_2_9." + name) < 0, `wish_2_9 has no ${name}`);
+            }
             const order = groups();
             verify(order.indexOf("ncaf") >= 0, order.join(", "));
             for (const experiment of evolution.experiments) {
@@ -86,7 +102,8 @@ Item {
         }
 
         // The banks of one experiment (the five-bank example, in a scratch copy): the same list before any point, then
-        // once the series records its columns, with one it recorded while that parameter was free.
+        // once the series records its points, with a column recorded while that parameter was free. Only the bank whose
+        // rows hold a value in it lists it.
         function test_b_once_the_series_records_its_columns() {
             const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project"));
             verify(copy !== "", "a scratch copy of the five-bank example");
@@ -96,24 +113,87 @@ Item {
             evolution.perExperiment = true;
             tryVerify(() => own(names()).length > 0, 5000, "the free bank parameters are listed before any fit");
             const planned = names();
+            const banks = Array.from(evolution.experiments);
+            const ownLists = [];
+            for (let e = 0; e < banks.length; ++e) {
+                evolution.currentExperiment = e;
+                ownLists.push(own(names()));
+            }
+            evolution.currentExperiment = -1;
 
+            const extra = "absorption.no_longer_free";
+            const recorded = own(planned).concat([extra]);
             const columns = ["point", "experiment", "file_path", "file_size", "file_modified", "fit_result.chi_square", "fit_result.n_data_points"];
-            for (const name of own(planned).concat(["absorption.no_longer_free"]))
+            for (const name of recorded)
                 columns.push(name, name + ".uncertainty");
-            verify(TestFiles.writeText(copy + "/analysis/results_experiments.csv", columns.join(",") + "\n"));
+            const lines = [columns.join(",")];
+            for (let e = 0; e < banks.length; ++e) {
+                const row = ["1", banks[e], "data/x_" + banks[e] + ".xye", "1", "1", "1", "10"];
+                for (const name of recorded) {
+                    const held = name === extra ? e === 0 : ownLists[e].indexOf(name) >= 0;
+                    row.push(held ? "1.5" : "", held ? "0.1" : "");
+                }
+                lines.push(row.join(","));
+            }
+            verify(TestFiles.writeText(copy + "/analysis/results_experiments.csv", lines.join("\n") + "\n"));
             open(TestFiles.url(copy));
 
             evolution.perExperiment = true;
-            tryVerify(() => names().indexOf("absorption.no_longer_free") >= 0, 5000, names().join(", "));
+            tryVerify(() => names().indexOf(extra) >= 0, 5000, names().join(", "));
             const listed = names();
             for (const name of planned)
                 verify(listed.indexOf(name) >= 0, name);
-            verify(listed.indexOf("absorption.no_longer_free") > listed.indexOf(own(planned)[0]), "after the free ones");
+            verify(listed.indexOf(extra) > listed.indexOf(own(planned)[0]), "after the free ones");
+            evolution.currentExperiment = 1;
+            verify(names().indexOf(extra) < 0, `${banks[1]} holds no ${extra}`);
+            evolution.currentExperiment = 0;
+            verify(names().indexOf(extra) >= 0, `${banks[0]} holds ${extra}`);
+            evolution.currentExperiment = -1;
 
             evolution.perExperiment = false;
             const common = names();
-            verify(common.indexOf("wish_1_10.absorption.no_longer_free") >= 0, common.join(", "));
-            compare(groupOf("wish_1_10.absorption.no_longer_free"), "wish_1_10");
+            verify(common.indexOf(banks[0] + "." + extra) >= 0, common.join(", "));
+            compare(groupOf(banks[0] + "." + extra), banks[0]);
+            verify(common.indexOf(banks[1] + "." + extra) < 0, `no ${banks[1]}.${extra}`);
+        }
+
+        // Recorded rows kept after the phase's link is disabled in one experiment: that experiment has no curve of the
+        // phase's scale, though the other still enables the phase. A column holding only a missing value lists nowhere.
+        function test_c_retained_rows_after_a_phase_toggle() {
+            const copy = TestFiles.copyFolder(Qt.resolvedUrl("evolution_joint"));
+            verify(copy !== "", "a scratch copy of the fixture");
+            open(TestFiles.url(copy));
+            evolution.perExperiment = true;
+            tryVerify(() => own(names()).length > 0, 5000);
+            const scale = names().find(name => name.startsWith("linked_structure.") && name.endsWith(".scale"));
+            verify(scale !== undefined, names().join(", "));
+            const missing = "absorption.missing_only";
+            const columns = ["point", "experiment", "file_path", "file_size", "file_modified", "fit_result.chi_square", "fit_result.n_data_points", scale, scale + ".uncertainty", missing, missing + ".uncertainty"];
+            const lines = [columns.join(",")];
+            lines.push(["1", "wish_1_10", "a_wish_1_10.xye", "1", "1", "1", "10", "37.0", "0.1", "", ""].join(","));
+            lines.push(["1", "wish_2_9", "a_wish_2_9.xye", "1", "1", "1", "10", "36.1", "0.1", "nan", "nan"].join(","));
+            verify(TestFiles.writeText(copy + "/analysis/results_experiments.csv", lines.join("\n") + "\n"));
+            // The link of wish_2_9 disabled, as the Experiment page's switch saves it.
+            const path = copy + "/experiments/wish_2_9.edi";
+            const text = TestFiles.readText(path);
+            const edited = text.replace("_linked_structure.scale\nncaf 36.15453()", "_linked_structure.scale\n_linked_structure.enabled\nncaf 36.15453 false");
+            verify(edited !== text, "the fixture's link loop");
+            verify(TestFiles.writeText(path, edited));
+            open(TestFiles.url(copy));
+
+            evolution.perExperiment = true;
+            evolution.currentExperiment = 1;
+            verify(names().indexOf(scale) < 0, `wish_2_9 has no curve of ${scale}`);
+            verify(names().indexOf(missing) < 0, `no curve of ${missing}`);
+            evolution.currentExperiment = 0;
+            verify(names().indexOf(scale) >= 0, `wish_1_10 keeps ${scale}`);
+            verify(names().indexOf(missing) < 0, `no curve of ${missing}`);
+            evolution.currentExperiment = -1;
+            evolution.perExperiment = false;
+            const common = names();
+            verify(common.indexOf("wish_2_9." + scale) < 0, common.join(", "));
+            verify(common.indexOf("wish_1_10." + scale) >= 0, common.join(", "));
+            verify(common.indexOf("wish_2_9." + missing) < 0 && common.indexOf("wish_1_10." + missing) < 0, missing);
         }
     }
 }

@@ -200,7 +200,7 @@ def test_absent_conditions_equal_explicit_engine_defaults(tmp_path):
         (
             'explicit',
             {
-                'descent': 'auto',
+                'descent': 'fast_descent',
                 'chi_square_tolerance': 1e-4,
                 'max_iterations': 50,
             },

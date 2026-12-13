@@ -47,6 +47,20 @@ def _restore_capture(text):
     return text.replace('schema=9\n', 'schema=8\n', 1)
 
 
+def _restore_mapping(mapping):
+    assert mapping['schema'] == '9', 'Current fixture projections must declare schema nine'
+    if mapping['record'] == 'fit':
+        keys = list(mapping)
+        index = keys.index('rwp')
+        expected = [line.split('=', 1) for line in UNKNOWN.splitlines()]
+        assert keys[index + 1 : index + 4] == [key for key, _value in expected], (
+            'ADR-0057 places the three new rows directly after Rwp'
+        )
+        for key, value in expected:
+            assert mapping.pop(key) == value, 'Unobserved stop metadata must be explicit'
+    mapping['schema'] = '8'
+
+
 def _restore_appended_cases(name, data, appended):
     if name not in appended['sha256']:
         return data
@@ -54,6 +68,44 @@ def _restore_appended_cases(name, data, appended):
         'The appended report epoch binds the complete current fixture document'
     )
     return remove_appended_cases(name, data, appended['ids'])
+
+
+def _restore_regeneration(name, data, regenerated, prior_digest):
+    if name not in regenerated:
+        return data
+    assert hashlib.sha256(data).hexdigest() == regenerated[name], (
+        'The regeneration must bind all bytes of the current capture'
+    )
+    with zipfile.ZipFile(ROOT / 'tests/fixtures/c06_t8/later-schema9.zip') as archive:
+        restored = archive.read(prior_digest)
+    assert hashlib.sha256(restored).hexdigest() == prior_digest, (
+        'The regeneration preserves the complete preceding capture in the archive'
+    )
+    return restored
+
+
+def _check_schema_nine_captures(later):
+    regeneration = later['ho2banio5_regeneration']
+    assert regeneration['source_commit'] == '8db1db016' and regeneration['sha256'].keys() == {
+        'tests/fixtures/e05_t1/cli.json',
+        'tests/fixtures/e05_t1/cli.hpp',
+        'tests/fixtures/e05_t1/pd-neut-cwl_ho2banio5-d1b.record',
+    }, 'The regeneration admits only the committed Ho2BaNiO5 capture and its two projections'
+    regenerated = regeneration['sha256']
+    case = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())
+    for name, digest in later['native_records'].items():
+        data = (ROOT / name).read_bytes()
+        archived = _restore_regeneration(name, data, regenerated, digest)
+        assert hashlib.sha256(archived).hexdigest() == digest and data.startswith(b'schema=9\n'), (
+            'A later native capture binds its own schema-nine epoch and exact captured bytes'
+        )
+        rows = [row for row in case['cases'] if row['id'] == Path(name).stem]
+        assert (
+            len(rows) == 1
+            and dict(line.split('=', 1) for line in data.decode().splitlines())
+            == rows[0]['record']
+        ), 'The later schema-nine capture equals its independently committed CLI fixture record'
+    return regenerated
 
 
 def test_c06_t8_report_projection_preserves_all_captured_bytes():
@@ -66,23 +118,18 @@ def test_c06_t8_report_projection_preserves_all_captured_bytes():
     paths.update(ROOT / f'tests/fixtures/e05_t1/cli.{suffix}' for suffix in ('json', 'hpp'))
     paths.update(ROOT / f'tests/fixtures/e05_t1/{name}.json' for name in ('stops', 'refusal'))
     later = json.loads((ROOT / 'tests/fixtures/c06_t8/later-schema9.json').read_text())
-    case = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())
-    for name, digest in later['native_records'].items():
-        data = (ROOT / name).read_bytes()
-        assert hashlib.sha256(data).hexdigest() == digest and data.startswith(b'schema=9\n'), (
-            'A later native capture binds its own schema-nine epoch and exact captured bytes'
-        )
-        rows = [row for row in case['cases'] if row['id'] == Path(name).stem]
-        assert (
-            len(rows) == 1
-            and dict(line.split('=', 1) for line in data.decode().splitlines())
-            == rows[0]['record']
-        ), 'The later schema-nine capture equals its independently committed CLI fixture record'
+    regenerated = _check_schema_nine_captures(later)
     assert set(receipt['records']) | set(later['native_records']) == {
         p.relative_to(ROOT).as_posix() for p in paths
     }, 'The version projection must cover every current native and CLI capture exactly'
     for name, hashes in receipt['records'].items():
-        actual = _restore_appended_cases(name, (ROOT / name).read_bytes(), later['appended_cases'])
+        actual = _restore_regeneration(
+            name,
+            (ROOT / name).read_bytes(),
+            regenerated,
+            later['appended_cases']['sha256'].get(name),
+        )
+        actual = _restore_appended_cases(name, actual, later['appended_cases'])
         if name == later['warning_spelling']['file']:
             actual = _restore_warning_spelling(name, actual, later['warning_spelling'])
         if name in later['files']:
@@ -107,12 +154,7 @@ def test_c06_t8_report_projection_preserves_all_captured_bytes():
                 else [manifest['record']]
             )
             for mapping in mappings:
-                record = ''.join(k + '=' + v + '\n' for k, v in mapping.items())
-                restored_record = dict(
-                    line.split('=', 1) for line in _restore_capture(record).splitlines()
-                )
-                mapping.clear()
-                mapping.update(restored_record)
+                _restore_mapping(mapping)
             restored = json.dumps(manifest, indent=2) + '\n'
         elif name.endswith('.hpp'):
             unknown = ',{"stopping_rule","none"},{"stopping_value","nan"},{"last_shift_su","nan"}'

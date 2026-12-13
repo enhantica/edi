@@ -114,9 +114,10 @@ they are needed.
    What reads linked data reads a private view of what was checked, never the shared cache entry (amended
    2026-12-08): a read-only copy, checked as it is made, of a linked folder's members (exactly those its checked list
    names) or of a series read whole. A cache entry later changed in place, replaced or removed cannot reach a reader.
-   Views belong to the process that made them, under `views/` in the cache, one per digest; a lock the process holds
-   while it runs keeps them, and they go when it ends or when eviction or Clear find their digest kept by nothing.
-   They count toward the cache's size.
+   Views are under `views/` in the cache, one per digest, shared by every process (amended 2026-12-13), so a scan's
+   results name the same files in the next session; each process using a view holds a lock on it, and a view goes
+   when no process holds it: at the end of the last process using it, or when eviction or Clear find its digest kept
+   by nothing. They count toward the cache's size.
 
 6. **One cache for every interface.** The cache root is the folder the app's `QStandardPaths::CacheLocation` names,
    or `EDI_CACHE_DIR`; the command line and Python use the same folder. An entry is `data/<digest>/`, published only
