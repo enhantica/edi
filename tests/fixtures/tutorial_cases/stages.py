@@ -439,7 +439,22 @@ class AppPopulation(UserDict):
         }
 
 
-def app_population(case=None, *, project=None):  # noqa: PLR0912 - explicit category ownership and eligibility
+def shown_table_names(root):
+    """The name the Analysis table shows for each parameter (edi ADR-0139).
+
+    A lesson may name a row by it or by the dictionary label. A template such as '%1' names no
+    single row.
+    """
+    shown = {}
+    rows = (root / 'app/data/parameter_names.tsv').read_text(encoding='utf-8').splitlines()
+    for line in rows[1:]:
+        uid, _full, table, _sidebar = line.split('\t')
+        if '%' not in table:
+            shown[uid] = table
+    return shown
+
+
+def app_population(case=None, *, project=None):  # noqa: PLR0912, PLR0914 - explicit category ownership and eligibility
     """Read offered members from the saved model, independently of replay expectations."""
     import edi  # noqa: PLC0415
 
@@ -465,7 +480,7 @@ def app_population(case=None, *, project=None):  # noqa: PLR0912 - explicit cate
     for current, archived in ARCHIVED_INSTRUMENT_FIELDS.items():
         if archived in legacy_profile_labels:
             labels['instrument_profile.' + current] = legacy_profile_labels[archived]
-    labels['microstructure.size_lorentz'] = 'Lₛ'
+    shown = shown_table_names(root)
     adp_labels = dict(re.findall(r'\{"atom_site.adp_type", "([^"\n]+)", "([^"\n]+)"\}', reference))
     for kind, blocks in [('structure', project.structures), ('experiment', population.patterns)]:  # noqa: PLR1702 - finite model walk
         for block in blocks:
@@ -508,13 +523,19 @@ def app_population(case=None, *, project=None):  # noqa: PLR0912 - explicit cate
                         label = labels.get(owner_id + '.' + name)
                         if owner == 'atom_sites' and name == 'adp_iso':
                             label = adp_labels.get(str(item.adp_type), label)
+                        names = [
+                            v
+                            for v in dict.fromkeys([label, shown.get(owner_id + '.' + name)])
+                            if v
+                        ]
                         if label and hasattr(parameter, 'free'):
-                            population.table_names.add(' '.join(v for v in [row, label] if v))
-                            population.table_names.add(
-                                ' '.join(v for v in [block.name, row, label] if v)
-                            )
-                            if owner in {'background', 'background_terms'}:
-                                population.table_names.add('Background ' + row + ' ' + label)
+                            for each in names:
+                                population.table_names.add(' '.join(v for v in [row, each] if v))
+                                population.table_names.add(
+                                    ' '.join(v for v in [block.name, row, each] if v)
+                                )
+                                if owner in {'background', 'background_terms'}:
+                                    population.table_names.add('Background ' + row + ' ' + each)
                         if (
                             owner == 'atom_sites'
                             and name == 'adp_iso'
@@ -536,13 +557,17 @@ def app_population(case=None, *, project=None):  # noqa: PLR0912 - explicit cate
                         population[path] = (group(path), block.name)
                         if label:
                             for visible in {
-                                ' '.join(v for v in [row, label] if v),
-                                ' '.join(v for v in [block.name, row, label] if v),
-                                *(
-                                    ['Background ' + row + ' ' + label]
-                                    if owner in {'background', 'background_terms'}
-                                    else []
-                                ),
+                                text
+                                for each in names
+                                for text in [
+                                    ' '.join(v for v in [row, each] if v),
+                                    ' '.join(v for v in [block.name, row, each] if v),
+                                    *(
+                                        ['Background ' + row + ' ' + each]
+                                        if owner in {'background', 'background_terms'}
+                                        else []
+                                    ),
+                                ]
                             }:
                                 population.table_members.setdefault(visible, set()).add(path)
     return population
