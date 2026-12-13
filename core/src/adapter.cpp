@@ -7977,10 +7977,30 @@ ExperimentColumns experiment_columns(const Project& project) {
     const auto recorded = recorded_banks(project, stored);
     std::map<std::string, std::size_t> experiment_of;
     for (std::size_t e = 0; e < n; ++e) experiment_of.emplace(datablock_key(project.experiments[e]->name, "experiment"), e);
+    // The points a curve draws, as the curve reader takes them: done (results.csv has the point's row) and not
+    // refused. A refused point's bank rows hold the values its fit started from, not results.
+    std::set<std::string> drawn;
+    {
+        std::ifstream results(scan_results_path(project), std::ios::binary);
+        std::string row;
+        if (std::getline(results, row)) {
+            const std::vector<std::string> header = split_scan_row(row);
+            const auto key = std::find(header.begin(), header.end(), "point");
+            const auto chi = std::find(header.begin(), header.end(), "fit_result.reduced_chi_square");
+            const auto point = static_cast<std::size_t>(key - header.begin());
+            const auto at = static_cast<std::size_t>(chi - header.begin());
+            while (key != header.end() && chi != header.end() && std::getline(results, row)) {
+                const std::vector<std::string> cells = split_scan_row(row);
+                double value = 0.0;
+                if (cells.size() == header.size() && parse_scan_number(cells[at], value) && !std::isnan(value))
+                    drawn.insert(cells[point]);
+            }
+        }
+    }
     std::vector<std::vector<bool>> held(n, std::vector<bool>(stored.size(), false));
     while (std::getline(input, line)) {
         const std::vector<std::string> cells = split_scan_row(line);
-        if (cells.size() != stored.size()) continue;
+        if (cells.size() != stored.size() || !drawn.contains(cells[0])) continue;
         const auto found = experiment_of.find(cells[1]);
         if (found == experiment_of.end()) continue;
         // A value the curve can draw: a finite number, never an empty cell or a missing-value marker.

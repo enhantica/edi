@@ -53,6 +53,12 @@ Item {
         function cleanupTestCase() {
             Session.closeProject();
         }
+        // The points' results.csv rows, as the series writes them: a point is done once its row exists, and a refused
+        // point's row has nan where its fit produced nothing.
+        function writeResults(copy, rows) {
+            const lines = ["point,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations"].concat(rows);
+            verify(TestFiles.writeText(copy + "/analysis/results.csv", lines.join("\n") + "\n"));
+        }
 
         function test_a_before_any_point() {
             open(Qt.resolvedUrl("evolution_joint"));
@@ -136,6 +142,7 @@ Item {
                 lines.push(row.join(","));
             }
             verify(TestFiles.writeText(copy + "/analysis/results_experiments.csv", lines.join("\n") + "\n"));
+            writeResults(copy, ["1,1.2,true,3"]);
             open(TestFiles.url(copy));
 
             evolution.perExperiment = true;
@@ -173,6 +180,7 @@ Item {
             lines.push(["1", "wish_1_10", "a_wish_1_10.xye", "1", "1", "1", "10", "37.0", "0.1", "", ""].join(","));
             lines.push(["1", "wish_2_9", "a_wish_2_9.xye", "1", "1", "1", "10", "36.1", "0.1", "nan", "nan"].join(","));
             verify(TestFiles.writeText(copy + "/analysis/results_experiments.csv", lines.join("\n") + "\n"));
+            writeResults(copy, ["1,1.2,true,3"]);
             // The link of wish_2_9 disabled, as the Experiment page's switch saves it.
             const path = copy + "/experiments/wish_2_9.edi";
             const text = TestFiles.readText(path);
@@ -194,6 +202,40 @@ Item {
             verify(common.indexOf("wish_2_9." + scale) < 0, common.join(", "));
             verify(common.indexOf("wish_1_10." + scale) >= 0, common.join(", "));
             verify(common.indexOf("wish_2_9." + missing) < 0 && common.indexOf("wish_1_10." + missing) < 0, missing);
+        }
+
+        // A point refused after its fit stepped: its bank rows hold the finite values its fit started from, its
+        // results.csv row nan. A column only that point holds has no curve and lists nowhere; one the successful point
+        // holds lists, for each experiment holding it.
+        function test_d_a_refused_point_with_finite_bank_values() {
+            const copy = TestFiles.copyFolder(Qt.resolvedUrl("evolution_joint"));
+            verify(copy !== "", "a scratch copy of the fixture");
+            const fitted = "absorption.fitted_once";
+            const refused = "absorption.refused_only";
+            const columns = ["point", "experiment", "file_path", "file_size", "file_modified", "fit_result.chi_square", "fit_result.n_data_points", fitted, fitted + ".uncertainty", refused, refused + ".uncertainty"];
+            const lines = [columns.join(",")];
+            lines.push(["1", "wish_1_10", "a_wish_1_10.xye", "1", "1", "1.1", "10", "0.5", "0.1", "", ""].join(","));
+            lines.push(["1", "wish_2_9", "a_wish_2_9.xye", "1", "1", "1.3", "10", "", "", "", ""].join(","));
+            lines.push(["2", "wish_1_10", "b_wish_1_10.xye", "1", "1", "nan", "0", "0.6", "nan", "0.7", "nan"].join(","));
+            lines.push(["2", "wish_2_9", "b_wish_2_9.xye", "1", "1", "nan", "0", "0.6", "nan", "0.7", "nan"].join(","));
+            verify(TestFiles.writeText(copy + "/analysis/results_experiments.csv", lines.join("\n") + "\n"));
+            writeResults(copy, ["1,1.2,true,3", "2,nan,false,2"]);
+            open(TestFiles.url(copy));
+
+            evolution.perExperiment = true;
+            evolution.currentExperiment = 0;
+            tryVerify(() => names().indexOf(fitted) >= 0, 5000, names().join(", "));
+            verify(names().indexOf(refused) < 0, `wish_1_10 has no curve of ${refused}`);
+            evolution.currentExperiment = 1;
+            verify(names().indexOf(fitted) < 0, `wish_2_9 has only a refused value of ${fitted}`);
+            verify(names().indexOf(refused) < 0, `wish_2_9 has no curve of ${refused}`);
+            evolution.currentExperiment = -1;
+            verify(names().indexOf(refused) < 0, names().join(", "));
+            evolution.perExperiment = false;
+            const common = names();
+            verify(common.indexOf("wish_1_10." + fitted) >= 0, common.join(", "));
+            verify(common.indexOf("wish_2_9." + fitted) < 0, common.join(", "));
+            verify(common.indexOf("wish_1_10." + refused) < 0 && common.indexOf("wish_2_9." + refused) < 0, common.join(", "));
         }
     }
 }
