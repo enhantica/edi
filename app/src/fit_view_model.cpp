@@ -724,10 +724,12 @@ const edi::FitSequencePlan* FitViewModel::beginStagedSequence(
 
 bool FitViewModel::startStagedStage(std::uint64_t attempt) {
     if (!job_ || !job_->sequence_begun() || job_->running()) return false;
+    staged_quiet_ = true;
+    const auto quiet = qScopeGuard([this] { staged_quiet_ = false; });
     startWithData(attempt);
     if (!job_->running())
-        qCInfo(lcApp, "staged stage not started: %s", qPrintable(owner_.criticalEditRefusal(false, true) + " | " +
-               owner_.editReadinessRefusal(false, true)));
+        qCInfo(lcApp, "staged stage not started: %s", qPrintable(owner_.criticalEditRefusal(false, false) + " | " +
+               owner_.editReadinessRefusal(false, false)));
     return job_->running();
 }
 
@@ -873,7 +875,8 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     const auto written = qScopeGuard([writing, counted = static_cast<bool>(native_completion_)] {
         if (writing && counted) --writing->fit_writing_;
     });
-    if (const QString critical = owner_.criticalEditRefusal(false, static_cast<bool>(native_completion_)); !critical.isEmpty()) {
+    const bool trial = native_completion_ || staged_quiet_;  // the assistant's own start, which its trial admits
+    if (const QString critical = owner_.criticalEditRefusal(false, trial); !critical.isEmpty()) {
         refuse(critical);
         return;
     }
@@ -884,7 +887,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     }
     // A chosen dataset still being read: the model still shows the one before, which is not the one to fit. A scan
     // runs from the template, whatever is shown.
-    if (const QString pending = owner_.editReadinessRefusal(false, static_cast<bool>(native_completion_));
+    if (const QString pending = owner_.editReadinessRefusal(false, trial);
         !pending.isEmpty() && !edi::fits_a_scan(project_)) {
         refuse(pending);
         if (owner_.retired_) return;

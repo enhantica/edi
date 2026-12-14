@@ -475,6 +475,7 @@ class FitViewModel : public QObject {
     UndoTarget starting_, undo_target_;
     std::function<void(const edi::FitSequenceStageOutcome&)> staged_stage_ended_;
     bool staged_finishing_ = false;  // the next start of an open staged sequence finishes it
+    bool staged_quiet_ = false;      // the assistant starts a stage without a press: its trial's own start
     std::vector<std::pair<std::string, bool>> staged_flags_;  // what the caller wrote to show it
     bool staged_relations_ = false;
     void stagedStageEnded(const edi::FitSequenceStageOutcome& outcome);
