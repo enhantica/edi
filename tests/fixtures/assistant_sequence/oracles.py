@@ -340,7 +340,7 @@ def beer_report_metric_problems(
 
 
 def current_beer_names(parameters):
-    """The catalogue keeps its frozen names; edi reports a bank's widths under instrument_profile."""
+    """The catalogue keeps its frozen names; edi reports bank widths under instrument_profile."""
     return {
         name.replace('.peak.broad_', '.instrument_profile.broad_'): value
         for name, value in parameters.items()
