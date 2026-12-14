@@ -6369,9 +6369,14 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     if (target_checked_ != card && !introduction) {
         if (panel->property("targetMissing").toBool()) {
             // As long as a step shot waits: a heavy example's page can take over 8 s to build with software rendering.
-            if (waited_ms > 30000) {
-                fail(QStringLiteral("tutorial %1 step %2 (%3): its control %4 is not on screen")
-                         .arg(id).arg(now + 1 - first).arg(shown.title, shown.target));
+            // While the project's pages are still being built the status bar shows their progress in place of the
+            // fit area, so a large project gets longer; the lesson replay's own time limit still bounds it.
+            const QQuickItem* opening = find(QStringLiteral("statusBar.opening"), false);
+            const bool building = opening != nullptr && opening->isVisible();
+            if (waited_ms > (building ? 180000 : 30000)) {
+                fail(QStringLiteral("tutorial %1 step %2 (%3): its control %4 is not on screen%5")
+                         .arg(id).arg(now + 1 - first).arg(shown.title, shown.target)
+                         .arg(building ? QStringLiteral(" (the project's pages are still being built)") : QString()));
                 return;
             }
             QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] { tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms); });
