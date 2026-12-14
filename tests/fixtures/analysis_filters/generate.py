@@ -86,26 +86,35 @@ def read_block(kind, file):
             parts = shlex.split(line)
             if len(parts) == 2:
                 append(result, kind, file.stem, parts[0], '', parts[1])
-    # ADR-0129 and the TCH profile supply fixed zero defaults for omitted coefficients.
     if kind == 'experiment':
-        scalar_tags = {line.split()[0]: shlex.split(line)[1] for line in lines
-                       if line.startswith(('_peak.type ', '_instrument.setup_wavelength '))}
-        defaults = []
-        if '_instrument.setup_wavelength' in scalar_tags:
-            defaults.extend(('_instrument.calib_sample_displacement', '_instrument.calib_sample_transparency'))
-        if scalar_tags.get('_peak.type') == 'cwl-tch-pseudo-voigt':
-            defaults.append('_peak.broad_lorentz_z')
-        for tag in defaults:
-            category, name = tag[1:].split('.', 1)
-            if category == 'peak':
-                category = 'instrument_profile'
-            if not any(row['category'] == category and row['name'] == name for row in result):
-                append(result, kind, file.stem, tag, '', '0')
+        add_profile_defaults(result, file.stem, lines)
     if kind == 'structure' and file.stem == 'ncaf':
         if '_space_group.it_number 199' not in file.read_text():
             raise ValueError('The NCAF oracle requires its declared cubic I 21 3 setting')
         mark_symmetry(result)
     return result
+
+
+def add_profile_defaults(rows, block, lines):
+    # ADR-0129 and the TCH profile supply fixed zero defaults for omitted coefficients.
+    defaults = {
+        '_instrument.calib_sample_displacement': 'instrument',
+        '_instrument.calib_sample_transparency': 'instrument',
+        '_peak.broad_lorentz_z': 'instrument_profile',
+    }
+    declarations = [shlex.split(line) for line in lines if line.startswith('_')]
+    scalars = dict(parts for parts in declarations if len(parts) == 2)
+    for tag, category in defaults.items():
+        name = tag.split('.', 1)[1]
+        enabled = (
+            scalars.get('_peak.type') == 'cwl-tch-pseudo-voigt'
+            if category == 'instrument_profile'
+            else '_instrument.setup_wavelength' in scalars
+        )
+        if enabled and not any(
+            row['category'] == category and row['name'] == name for row in rows
+        ):
+            append(rows, 'experiment', block, tag, '', '0')
 
 
 def mark_symmetry(rows):
