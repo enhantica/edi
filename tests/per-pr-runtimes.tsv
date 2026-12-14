@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-14T02:14:31Z
+# measured_utc = 2026-12-14T02:52:37Z
 #
+# Recorded from: BEER serial durations on edi 4b92adaee with the live-path repairs (one OpenMP thread)
 # Recorded from: tests-seq28 BEER serial durations on edi 116525492 (3 BEER nodes)
 # Recorded from: tests-seq79-final-measure.log on edi 0b68397b3 with crysta 09e0b0dee (2 verified release gate measurements)
 # Recorded from: tests-seq78-release-rebase.log on edi 29b581ea0 with crysta 47566c4b (58 release gate nodes)
@@ -211741,7 +211742,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_app_collection_referen
 0.000	tests/system/py/test_approved_palettes.py::test_independent_oklab_observer_reaches_neutral_and_nonidentity_controls
 0.700	tests/system/py/test_assistant_fit_sequence.py::test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation
 0.270	tests/system/py/test_assistant_fit_sequence.py::test_invalid_scope_leaves_the_project_untouched
-4.190	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
+4.940	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_joint_powder_matches_fullprof_for_the_shared_factors
 1.090	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[pd-neut-cwl_lbco-hrpt]
 0.920	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[sc-neut-cwl_pr2nio4-5c2]
@@ -212378,7 +212379,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_background_estimate_series_cl
 2.380	tests/system/py/test_balzar_ceria_fit.py::test_measured_ceria_recovers_published_zero_strain_sizes[ellipsoid-hrpd]
 0.717	tests/system/py/test_balzar_ceria_fit.py::test_measured_ceria_recovers_published_zero_strain_sizes[isotropic-birmingham]
 2.660	tests/system/py/test_balzar_ceria_fit.py::test_measured_ceria_recovers_published_zero_strain_sizes[isotropic-hrpd]
-0.000	tests/system/py/test_beer_fullprof_agreement.py::test_beer_fit_agrees_with_every_fullprof_parameter
+0.820	tests/system/py/test_beer_fullprof_agreement.py::test_beer_fit_agrees_with_every_fullprof_parameter
 0.000	tests/system/py/test_beer_fullprof_agreement.py::test_delivered_beer_project_preserves_shared_biso_and_free_set
 0.000	tests/system/py/test_beer_fullprof_agreement.py::test_fullprof_beer_reference_preserves_all_independent_variables
 1.360	tests/system/py/test_beer_multiphase.py::test_beer_joint_fit_preserves_both_phases_and_independent_bank_scales
