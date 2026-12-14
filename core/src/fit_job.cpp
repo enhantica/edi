@@ -824,9 +824,34 @@ auto reflection_selection(const ExperimentBase& experiment) {
                       experiment.reflns_threshold_basis, std::move(excluded)};
 }
 
+// The measured observations a fit is weighed against, as bytes so a NaN sigma compares equal to itself. Neither
+// calculation_values nor the selection holds them.
+std::string measured_values(const ExperimentBase& experiment) {
+    std::string out;
+    const auto put = [&out](const std::vector<double>& column) {
+        const std::size_t size = column.size();
+        out.append(reinterpret_cast<const char*>(&size), sizeof size);
+        out.append(reinterpret_cast<const char*>(column.data()), size * sizeof(double));
+    };
+    if (experiment.reflections) {
+        out += 'R';
+        put(experiment.reflections->intensity_meas.get());
+        put(experiment.reflections->intensity_meas_su.get());
+    }
+    if (experiment.data) {
+        const auto& data = *experiment.data;
+        out += data.two_theta.get() ? 'T' : data.time_of_flight.get() ? 'F' : 'P';
+        if (data.two_theta.get()) put(*data.two_theta.get());
+        if (data.time_of_flight.get()) put(*data.time_of_flight.get());
+        put(data.intensity_meas.get());
+        put(data.intensity_meas_su.get());
+    }
+    return out;
+}
+
 // Two projects hold the same values for everything a fit reads or adopts over: each parameter's value, uncertainty,
-// free flag and start, the fit settings, the relations, each experiment's calculation and reflection selection, and
-// each structure.
+// free flag and start, the fit settings, the relations, each experiment's calculation, measured observations and
+// reflection selection, and each structure.
 bool same_fit_values(Project& a, Project& b) {
     const auto left = a.parameters(), right = b.parameters();
     if (left.size() != right.size()) return false;
@@ -843,7 +868,8 @@ bool same_fit_values(Project& a, Project& b) {
         return false;
     for (std::size_t i = 0; i < a.experiments.size(); ++i)
         if (detail::calculation_values(a.structures, *a.experiments[i]) != detail::calculation_values(b.structures, *b.experiments[i]) ||
-            reflection_selection(*a.experiments[i]) != reflection_selection(*b.experiments[i]))
+            reflection_selection(*a.experiments[i]) != reflection_selection(*b.experiments[i]) ||
+            measured_values(*a.experiments[i]) != measured_values(*b.experiments[i]))
             return false;
     for (std::size_t i = 0; i < a.structures.size(); ++i)
         if (detail::conversion_text(*a.structures[i]) != detail::conversion_text(*b.structures[i])) return false;

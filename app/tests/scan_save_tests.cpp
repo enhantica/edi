@@ -721,12 +721,14 @@ private slots:
         QCOMPARE(project.aliases.size(), before);
     }
 
-    // A shown staged fit on a single crystal: a reflection left out, or the merge mode changed, between stages changes
-    // which reflections the fits read, so the job refuses to take the live project as the one its stages fitted.
+    // A shown staged fit on a single crystal: a reflection left out, the merge mode changed or the measured table
+    // replaced between stages changes what the fits read, so the job refuses to take the live project as the one its stages fitted.
     void sequenceRebaseRefusesAChangedReflectionSelection_data() {
         QTest::addColumn<QString>("change");
         QTest::newRow("reflection left out") << "excluded";
         QTest::newRow("merge mode") << "merge";
+        QTest::newRow("intensities replaced") << "intensities";
+        QTest::newRow("sigmas replaced") << "sigmas";
     }
     void sequenceRebaseRefusesAChangedReflectionSelection() {
         QFETCH(QString, change);
@@ -747,7 +749,17 @@ private slots:
         QVERIFY2(job.rebase_sequence({}, false), "Nothing changed yet: the live project is the one the stage fitted");
         auto& experiment = live.experiment();
         if (change == "excluded") edi::Edit::toggle_excluded_reflection(live, experiment, 1, 1, 1)();
-        else edi::Edit::reflns_merge(experiment, experiment.reflns_merge == "laue_class" ? "none" : "laue_class")();
+        else if (change == "merge")
+            edi::Edit::reflns_merge(experiment, experiment.reflns_merge == "laue_class" ? "none" : "laue_class")();
+        else {
+            // A new table on the same reflections and wavelengths, as a re-read file brings it.
+            auto table = *experiment.reflections;
+            auto column = change == "intensities" ? table.intensity_meas.get() : table.intensity_meas_su.get();
+            for (double& value : column) value *= 1.5;
+            if (change == "intensities") table.intensity_meas = column;
+            else table.intensity_meas_su = column;
+            experiment.reflections = table;
+        }
         QVERIFY(!job.rebase_sequence({}, false));
         QVERIFY(job.abandon_sequence());
     }
