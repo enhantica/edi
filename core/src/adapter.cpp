@@ -16820,8 +16820,12 @@ BackgroundEstimate estimate_background(const ExperimentBase& experiment, const B
         }
         return out;
     }
-    const crysta::BackgroundEstimate estimate =
-        crysta::estimate_background_points(input, engine_estimate_options(options));
+    crysta::BackgroundEstimate estimate = crysta::estimate_background_points(input, engine_estimate_options(options));
+    if (estimate.anchor_x.size() > static_cast<std::size_t>(kMostEstimatedBackgroundPoints) && !options.n_points) {
+        BackgroundEstimateOptions bounded = options;
+        bounded.n_points = kMostEstimatedBackgroundPoints;
+        estimate = crysta::estimate_background_points(input, engine_estimate_options(bounded));
+    }
     BackgroundEstimate out = from_engine(estimate, input.used_model);
     for (std::size_t i = 0; i < estimate.anchor_x.size(); ++i) {
         LineSegment point;

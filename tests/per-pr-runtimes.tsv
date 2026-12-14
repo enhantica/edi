@@ -104,6 +104,7 @@
 # Three focused instrument Banks App gates failed on the pre-fix route and remain unmeasured.
 # Recorded from: focused Qt linked-scan progress replay with pytest --durations=0
 # Recorded from: one serial doctest --duration=true run of the four fit sequence stepper cases
+# Recorded from: one serial doctest --duration=true run of the three background estimate bound cases
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -119,8 +120,8 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 316057
-# inventory_cpp = 75
-# inventory_measured = 222444
+# inventory_cpp = 78
+# inventory_measured = 222447
 # inventory_unmeasured = 93688
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 119986
@@ -1615,6 +1616,9 @@ UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.p
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_web_folder_callback_finishes_live_on_success_and_refusal
 0.684	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant native iterations retain free membership and the weighted stage objective
 0.556	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant reduced retry retains the previously accepted scale on the engine boundary
+0.156	tests/integration/cpp/test_background_estimate_bound.cpp::A calculated profile's background estimate places a bounded number of points
+0.043	tests/integration/cpp/test_background_estimate_bound.cpp::A number of points the experiment asks for is placed as asked
+0.073	tests/integration/cpp/test_background_estimate_bound.cpp::The standard fit of a calculated profile frees a bounded background
 0.392	tests/integration/cpp/test_ceb6_child_settings.cpp::CeB6 57.387 loads in its quarter-entry magnetic setting
 0.379	tests/integration/cpp/test_ceb6_child_settings.cpp::CeB6 62.450 loads in its quarter-entry magnetic setting
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::A loaded instrument supplies the data-load wavelength after reopen
