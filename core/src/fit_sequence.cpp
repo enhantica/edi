@@ -132,9 +132,11 @@ std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& 
     if (category == "linked_structure" && name == "scale") return "scale";
     if (category == "atom_site" && (name == "fract_x" || name == "fract_y" || name == "fract_z")) return "coordinates";
     if ((category == "atom_site" && name == "adp_iso") || category == "atom_site_aniso") return "adp";
-    // The magnetic stage comes last, after the nuclear structure: moment components, and form-factor coefficients
-    // only where the project frees them (ADR-0124).
-    if (category == "atom_site_moment" || category == "magnetic_form_factor") return "magnetic";
+    // The magnetic stage comes last, after the nuclear structure: the magnetic mode amplitudes, or the moment
+    // components where no mode drives them, and form-factor coefficients only where the project frees them
+    // (ADR-0124).
+    if (category == "atom_site_moment" || category == "iso_magneticmode" || category == "magnetic_form_factor")
+        return "magnetic";
     if (single) return category == "extinction" ? "extinction" : std::string();
     if (category == "cell") return "scale";
     if (category == "background") return "background";
@@ -337,8 +339,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
     });
     const auto requested = [&](const ParameterEntry& walk) {
         if (!fittable(walk) || contains(options.fixed, walk.path)) return false;
-        if ((walk.category == "atom_site_moment" || walk.category == "magnetic_form_factor") &&
-            !walk.parameter->free) return false;
+        if (walk.category == "magnetic_form_factor" && !walk.parameter->free) return false;
         if (!options.subset.empty()) return contains(options.subset, walk.path);
         return !declared || walk.parameter->free || generated_backgrounds.contains(walk.path);
     };
@@ -392,7 +393,8 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
     };
     const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [&](const auto* exp) { return tof(*exp); });
     const bool magnetic = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-        return entry.walk.category == "atom_site_moment" && in_scope(project, entry.walk, experiments);
+        return (entry.walk.category == "atom_site_moment" || entry.walk.category == "iso_magneticmode") &&
+               in_scope(project, entry.walk, experiments);
     });
     const auto add_stage = [&](FitSequenceStage stage) {
         if (stage.paths.empty() && stage.skipped.empty()) stage.skipped = "no_eligible_parameter";

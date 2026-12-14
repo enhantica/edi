@@ -49,9 +49,12 @@ The reply gives the published file counts. Scope and givens belong to staged sin
     anchored, per dataset in stable order, then shared ADPs and coordinates;
   - single crystal, constant wavelength and time of flight: scale (per dataset), extinction when present, coordinates,
     ADPs keeping the isotropic or anisotropic model; no cell, profile or background stage;
-  - magnetic structures, in every family above: a final magnetic stage after the nuclear stages, fitting the moment
-    components the project frees; magnetic form-factor coefficients (such as Co²⁺ ⟨j2⟩) stay fixed unless the project
-    frees them. A structure without moments has no magnetic stage. The correlation rule applies as in every stage.
+  - magnetic structures, in every family above: a final magnetic stage after the nuclear stages, fitting the magnetic
+    mode amplitudes, or the independent moment components where no mode drives them (a moment a mode sets is not
+    fitted itself), from a zero start too (crysta seeds an all-zero site or mode family, ADR-0109); magnetic
+    form-factor coefficients (such as Co²⁺ ⟨j2⟩) stay fixed unless the project frees them. A structure without moments
+    or modes has no magnetic stage. The correlation rule applies as in every stage. (Amended 2026-12-14, owner: the
+    stage first fitted only moment components the project had already freed, so mode amplitudes were never fitted.)
 
   Background is estimated before the first fit and held for the first stage, when the project holds none of its own (a
   line-segment background with fewer than two points, or no polynomial terms); a background the project holds is
