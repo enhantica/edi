@@ -79,7 +79,7 @@ QJsonObject collectionOwner(Session& session, VM* model, const QString& root,
         pumpUntil([&] { return !model->property("saving").toBool(); },
                   "The initial admission finishes before a fetch operation begins");
         need(model->needsCollectionData(), "The first admitted dependency is genuinely pending");
-        model->setCollectionFetcher([&, witnessAlive](const QString& id, auto done) {
+        model->setCollectionFetcher([&, witnessAlive](const QString& id, const QString&, std::uint64_t, auto done) {
             if (*witnessAlive) pending.push_back({id, std::move(done)});
         });
         struct Receipt {

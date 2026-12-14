@@ -80,7 +80,7 @@ QJsonObject exactCollectionOwner(Session& session, VM* model, const QString& roo
             std::shared_ptr<std::atomic<bool>> alive;
             ~EndWitness() { *alive = false; }
         } endWitness{alive};
-        model->setCollectionFetcher([&, alive](const QString& entry, auto done) {
+        model->setCollectionFetcher([&, alive](const QString& entry, const QString&, std::uint64_t, auto done) {
             if (*alive) pending.push_back({entry, std::move(done)});
         });
         const auto states = [&](const std::vector<ExactCollectionTarget>& wanted) {
