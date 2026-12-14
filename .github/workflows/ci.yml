@@ -1786,7 +1786,7 @@ jobs:
 
   # The Windows app and its static compile commands use the same MSVC installer configuration.
   build-windows:
-    timeout-minutes: 99
+    timeout-minutes: 150
     name: build · Windows
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.sdk-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -1826,7 +1826,7 @@ jobs:
           platform: win-64
       - *crysta-source
       - name: Build the native code once (core-build, then edi_tests in the same tree)
-        timeout-minutes: 45
+        timeout-minutes: 75
         id: build
         run: pixi run core-build
         env:
