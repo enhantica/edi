@@ -1540,10 +1540,10 @@ void cw_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
     const InstrumentBank* file = pattern.resolution_bank();
     const auto& source_peak = file != nullptr ? file->experiment.peak : PeakBase{};
     const bool file_fcj = file != nullptr && source_peak.asym_fcj_1 &&
-                          (source_peak.asym_fcj_1->value.get() != 0. ||
-                           (source_peak.asym_fcj_2 && source_peak.asym_fcj_2->value.get() != 0.));
+                          (source_peak.asym_fcj_1->value.get() != 0. || source_peak.asym_fcj_2->value.get() != 0.);
     const bool fcj_from_pcr = shape.values.size() >= 8 && shape.codes.size() >= 8 && (nonzero(6) || nonzero(7));
     if (file_fcj && fcj_from_pcr) {
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): file_fcj needs the resolution file's bank
         pcr.fail("FullProf FCJ asymmetry in both the pcr and the resolution file " + pattern.resolution->name);
     }
     const bool fcj = fcj_from_pcr || file_fcj;
