@@ -1347,11 +1347,17 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         // A stage that takes an ADP or an occupancy out of range (a poorly fixed Biso pushed below zero by the
         // coordinates), or a peak width below zero, is fitted once more with that parameter, or the width's moved
         // terms, held at the accepted value, as a correlation retry is; the reintroduction fit at the end frees them.
-        if (const auto held = out_of_range_parameters(failure); !held.empty()) {
-            outcome.undone = true;
-            outcome.chi_square_trial = outcome.chi_square_after;
-            outcome.first_stopping_rule = outcome.stopping_rule;
-            outcome.retry_removed = held;
+        // Each retry may meet another such parameter (a held width term, then a Biso); it is held too, so the
+        // retries end once a fit passes or names nothing new to hold.
+        for (auto held = out_of_range_parameters(failure); !held.empty(); held = out_of_range_parameters(failure)) {
+            if (std::any_of(held.begin(), held.end(), [&](const auto& path) { return !contains(group, path); }))
+                return fell_back("reduced_set_failed:" + failure, outcome);
+            if (!outcome.undone) {
+                outcome.undone = true;
+                outcome.chi_square_trial = outcome.chi_square_after;
+                outcome.first_stopping_rule = outcome.stopping_rule;
+            }
+            outcome.retry_removed.insert(outcome.retry_removed.end(), held.begin(), held.end());
             auto& dropped = dropped_in[report.stages.size()];
             dropped.insert(dropped.end(), held.begin(), held.end());
             std::erase_if(group, [&](const std::string& path) { return contains(held, path); });
@@ -1359,7 +1365,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             if (group.empty()) return fell_back("no_remaining_subset", outcome);
             failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
             if (failure == "cancelled") return restore("cancelled", failure);
-            if (!failure.empty()) return fell_back("reduced_set_failed:" + failure, outcome);
+            if (!failure.empty() && out_of_range_parameters(failure).empty())
+                return fell_back("reduced_set_failed:" + failure, outcome);
         }
         if (!failure.empty()) return fell_back(failure, outcome);
         try {
