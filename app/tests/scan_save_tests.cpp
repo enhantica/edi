@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <functional>
 #include <limits>
 #include <utility>
@@ -818,6 +819,23 @@ private slots:
                 moved = moved || entry.parameter->value.get() != 0.0;
             }
         QVERIFY(moved);
+        if (!cosio) return;
+        // FullProf's fit of the same pattern (docs/user/cli/pd-neut-cwl_cosio-d20_2k/PROVENANCE.md): Co1 (1.01, 3.02,
+        // 0.0) and Co2 (0, 2.62, 0) μB. This intake differs from that project (form factor, background, profile), so a
+        // component counts within 0.4 μB; Co1's Mz is left out, as powder data barely set it. The overall sign is free.
+        const std::map<std::pair<std::string, std::string>, double> fullprof{
+            {{"Co1_1", "crystalaxis_x"}, 1.01}, {{"Co1_1", "crystalaxis_y"}, 3.02}, {{"Co2_1", "crystalaxis_y"}, 2.62}};
+        std::size_t compared = 0;
+        for (auto& entry : edi::parameter_entries(project)) {
+            if (entry.category != "atom_site_moment" || !entry.parameter) continue;
+            const auto reference = fullprof.find({entry.row_label, entry.name});
+            if (reference == fullprof.end()) continue;
+            const double value = entry.parameter->value.get();
+            qInfo("%s.%s = %.3f, FullProf %.2f", entry.row_label.c_str(), entry.name.c_str(), value, reference->second);
+            QVERIFY2(std::abs(std::abs(value) - reference->second) < 0.4, entry.path.c_str());
+            ++compared;
+        }
+        QCOMPARE(compared, fullprof.size());
     }
 
     void finalProjectionFailureSettlesScan_data() {
