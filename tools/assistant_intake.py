@@ -177,16 +177,29 @@ def first(tools: list[str], names: set[str]) -> int | None:
     return next((index for index, tool in enumerate(tools) if tool in names), None)
 
 
-def order_problems(calls: list[dict], record: dict) -> list[str]:
-    """The order of the run's work, read from its tool calls."""
+def answered_after(transcript: list[dict]) -> int | None:
+    """How many tool calls ran before the person's first answer; a steps row counts its calls."""
+    done, users = 0, 0
+    for row in transcript:
+        if row.get('kind') == 'steps':
+            done += int((row.get('payload') or {}).get('count') or 0)
+        elif row.get('kind') == 'user':
+            users += 1
+            if users == 2:
+                return done
+    return None
+
+
+def order_problems(calls: list[dict], record: dict, transcript: list[dict]) -> list[str]:
+    """The order of the run's work, read from its tool calls and the conversation."""
     problems = []
     tools = [call['tool'] for call in calls]
     created = first(tools, set(CREATES))
-    asked = first(tools, {'request_user_input'})
+    asked = answered_after(transcript)
     if not record.get('questions'):
         problems.append('no question asked')
     elif created is not None and (asked is None or asked > created):
-        problems.append('something was created before the first question')
+        problems.append('something was created before the questions were answered')
     places = [
         first(tools, names)
         for names in ({'load_structure', 'create_structure'}, {'create_experiment'}, {'load_data'})
@@ -196,7 +209,8 @@ def order_problems(calls: list[dict], record: dict) -> list[str]:
     elif places != sorted(places):
         problems.append('not structure, then experiment, then data')
     fit = first(tools, {'run_fit_sequence', 'run_fit'})
-    background = first(tools, {'estimate_background'})
+    # Loading the data estimates its starting background; an explicit estimate counts too.
+    background = first(tools, {'estimate_background', 'load_data'})
     if fit is None:
         problems.append('no fit')
     elif background is None or background > fit:
@@ -228,6 +242,12 @@ def case_problems(case: str, calls: list[dict], record: dict, closing: list[dict
     """What a case asks beyond the order: a moved magnetic stage, a new project, a kept thread."""
     problems = []
     spec = CASES[case]
+    # Nobody here asks to hold or anchor anything, so the standard fit takes no givens.
+    problems += [
+        'run_fit_sequence given what nobody asked for: ' + json.dumps(call['arguments'])[:200]
+        for call in calls
+        if call['tool'] == 'run_fit_sequence' and call['arguments'].get('givens')
+    ]
     if spec.get('magnetic'):
         moved = False
         for call in calls:
@@ -276,7 +296,9 @@ def check(case: str, out: Path, code: int, *, show: bool) -> dict:
         f'error dialog: {dialog.get("title")}: {dialog.get("message")}'
         for dialog in record.get('error_dialogs', [])
     ]
-    problems += order_problems(calls, record)
+    # After Reset project the work report holds only the later turn, so its order is not read.
+    if not any(step.get('reset') for step in CASES[case].get('steps', [])):
+        problems += order_problems(calls, record, transcript)
     fits = [call for call in calls if call['tool'] == 'run_fit_sequence']
     report = (fits[-1]['reply'].get('report') or {}) if fits else {}
     closing = [
