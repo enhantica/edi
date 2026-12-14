@@ -762,6 +762,11 @@ private slots:
                                               [](const auto& stage) { return stage.name == "coordinates"; });
         QVERIFY(coordinates != report.stages.end());
         QVERIFY2(coordinates->status == "accepted" || coordinates->status == "reduced", coordinates->reason.c_str());
+        // A stage cut back by a physical check says so and names what it held, as a correlation retry names its pair.
+        QVERIFY(!coordinates->retry_removed.empty());
+        QVERIFY2(coordinates->reason.starts_with("physical_check:"), coordinates->reason.c_str());
+        for (const auto& path : coordinates->retry_removed)
+            QVERIFY2(coordinates->reason.find(path) != std::string::npos, path.c_str());
         for (const auto& slot : edi::named_slots(project))
             if (slot.unique_name.ends_with(".adp_iso")) QVERIFY2(slot.parameter->value.get() >= 0, slot.unique_name.c_str());
     }
@@ -809,6 +814,18 @@ private slots:
                   magnetic->chi_square_before, magnetic->chi_square_after, magnetic->tried.size());
             QCOMPARE(magnetic->tried.size(), modes.size());
             QVERIFY2(magnetic->status == "accepted" || magnetic->status == "reduced", magnetic->reason.c_str());
+            if (cosio) {
+                // The profile stage takes the Lorentzian width below 0, so it holds the term and records why.
+                const auto profile = std::find_if(report.stages.begin(), report.stages.end(),
+                                                  [](const auto& stage) { return stage.name == "profile"; });
+                QVERIFY(profile != report.stages.end());
+                qInfo("profile stage %s reason %s", profile->status.c_str(), profile->reason.c_str());
+                QCOMPARE(profile->status, std::string("reduced"));
+                QVERIFY(!profile->retry_removed.empty());
+                QVERIFY2(profile->reason.starts_with("physical_check:width_lorentz:"), profile->reason.c_str());
+                for (const auto& path : profile->retry_removed)
+                    QVERIFY2(profile->reason.find(path) != std::string::npos, path.c_str());
+            }
         } else {
             // The plain Fit fits exactly what is free, here the modes alone on the intake's nuclear model: they must
             // leave 0 and the fit converge, but nothing ties them to FullProf's answer, which needs the refined model.

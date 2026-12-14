@@ -692,9 +692,9 @@ std::string physical_check(Project& accepted, Project& candidate) {
         }
         const auto fitted = [&](double x) { return x >= low && x <= high && included(x); };
         // The moved terms of that width, the negative ones if any; none moved (a cell moved it) holds nothing.
-        const auto width_failure = [&](const std::string& bank, const std::string& kind) -> std::string {
-            const auto found = moved_widths.find(bank);
-            if (found == moved_widths.end() || !found->second.contains(kind)) return "width:" + bank;
+        const auto width_failure = [&](const std::string& kind) -> std::string {
+            const auto found = moved_widths.find(name);
+            if (found == moved_widths.end() || !found->second.contains(kind)) return "width:" + name;
             const auto negative = [&](const std::string& item) {
                 for (const auto& entry : entries)
                     if (entry.path == item && entry.parameter) return entry.parameter->value < 0;
@@ -742,7 +742,7 @@ std::string physical_check(Project& accepted, Project& candidate) {
                         // (X tan + Y / cos, or gamma) below 0, anywhere in the fitted range: one term may be negative
                         // (V usually is), the width may not. Lorentzian 0 is a pure Gaussian.
                         const char* kind = widths[i].gauss <= 0 ? "broad_gauss" : widths[i].lorentz < 0 ? "broad_lorentz" : nullptr;
-                        if (kind) return width_failure(name, kind);
+                        if (kind) return width_failure(kind);
                         if (!widths[i].valid) return "width:" + name;
                     }
                     if (widths[i].second && fitted(refln.position[chosen[i]] + widths[i].second_shift)) {
@@ -1376,6 +1376,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 outcome.chi_square_trial = outcome.chi_square_after;
                 outcome.first_stopping_rule = outcome.stopping_rule;
             }
+            // The stage records why it held them, as a correlation retry records its pair.
+            outcome.reason += (outcome.reason.empty() ? "physical_check:" : "; physical_check:") +
+                              failure.substr(failure.find(':') + 1);
             outcome.retry_removed.insert(outcome.retry_removed.end(), held.begin(), held.end());
             auto& dropped = dropped_in[report.stages.size()];
             dropped.insert(dropped.end(), held.begin(), held.end());
