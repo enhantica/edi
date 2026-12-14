@@ -307,7 +307,8 @@ FitSequenceOptions fit_sequence_options(const std::string& scope, const std::str
 namespace {
 
 // A given names a parameter by its path or by the unique name list_parameters shows beside it; the plan reads paths.
-FitSequenceOptions with_given_paths(Project& project, FitSequenceOptions options) {
+FitSequenceOptions with_given_paths(Project& project, const FitSequenceOptions& given) {
+    FitSequenceOptions options = given;
     std::map<std::string, std::string> path_of;
     for (const auto& entry : entries_of(project)) path_of.emplace(entry.unique_name, entry.walk.path);
     for (auto* list : {&options.fixed, &options.subset})
@@ -479,7 +480,10 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
                 if (planned.name == stage && !planned.skipped.empty() &&
                     (planned.scope.empty() || planned.scope == walk.block_name))
                     reason = planned.skipped;
-            plan.held.push_back({walk.path, stage + ":" + reason});
+            std::string why = stage;
+            why += ':';
+            why += reason;
+            plan.held.push_back({walk.path, std::move(why)});
         } else if (walk.category == "atom_site" && walk.name == "occupancy") {
             plan.held.push_back({walk.path, "occupancy_fixed"});
         } else if (walk.category == "instrument" && walk.name == "setup_wavelength") {

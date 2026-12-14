@@ -21819,6 +21819,7 @@ void AssistantViewModel::nativeProjectCreateAsked(const QString& intent,QObject*
     creation->ordinary_guard=form;
     const QPointer<AssistantViewModel> receiver(this);auto* original=state_.get();const QPointer<QObject> guard(form);
     QTimer::singleShot(0,this,[receiver,original,creation,guard] {
+        // cppcheck-suppress mismatchingContainers ; state_ holds one state, compared by address as elsewhere here
         if(!receiver || receiver->state_.get()!=original || original->native_creation!=creation || !guard ||
             creation->ordinary_guard!=guard || !creation->ordinary_waiting)return;
         const auto* session=original->result_session();
