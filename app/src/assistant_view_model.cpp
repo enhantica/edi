@@ -4480,6 +4480,17 @@ struct AssistantViewModel::State {
     std::shared_ptr<NativeReceipt> native_receipt;
     QMap<QString, std::shared_ptr<NativeRecord>> native_records;
     std::optional<NativeCall> native_call;
+    // run_fit_sequence with Show actions: each stage played as a user would run it (tick, Fit, untick), one at a time.
+    struct VisibleSequence {
+        std::shared_ptr<NativeRecord> record;
+        QPointer<FitViewModel> fit;
+        const edi::FitSequencePlan* plan = nullptr;
+        std::size_t index = 0;
+        enum class Phase { Tick, Press, Untick, Final } phase = Phase::Tick;
+        std::vector<std::string> release;  // what the last stage tried and did not keep
+        QJsonArray stages;                 // one row per stage, for the result
+    };
+    std::shared_ptr<VisibleSequence> visible_sequence;
     QPointer<FitViewModel> native_fit;
     struct NativeCreateWidget;
     struct NativeWidget {
@@ -10098,6 +10109,12 @@ struct AssistantViewModel::State {
         return typed ? NativeUndoFacts::Typed : NativeUndoFacts::Applied;
     }
     void native_finish(bool success, const Object& proposed_outcome) noexcept {
+        // A visible sequence's own steps (its ticks and Fit presses) settle into the sequence, not into the call.
+        if (visible_sequence && native_call && native_call->record == visible_sequence->record &&
+            visible_sequence->phase != VisibleSequence::Phase::Final && !native_call->finishing) {
+            visible_sequence_step(success, proposed_outcome);
+            return;
+        }
         // Every run_fit that ends without an accepted fit (refused, unavailable, not started, failed, stopped, or its
         // presentation failed) ends the trial: the accepted project comes back over the candidate before the result
         // is answered, and the result says so beside the attempt's own facts (edi ADR-0055).
@@ -11085,6 +11102,128 @@ struct AssistantViewModel::State {
         return false;
     }
     // Scans use the app's scan worker and template, including Continue and Refit.
+    void native_start_visible_sequence(edi::FitSequenceOptions options) {
+        auto* fit = project->fit();
+        if (!native_call) return;
+        if (!fit->stagedReady() && !fit->available()) {
+            const QString reason = fit->unavailableReason();
+            native_finish(false, {{"status", "unavailable"}, {"message", reason.isEmpty()
+                ? QStringLiteral("This action requires an available single or joint fit.") : reason + QStringLiteral(".")}});
+            return;
+        }
+        auto run = std::make_shared<VisibleSequence>();
+        run->record = native_call->record; run->fit = fit;
+        const QPointer<AssistantViewModel> receiver(&owner);
+        run->plan = fit->beginStagedSequence(std::move(options), native_call->fit_attempt,
+            [this, receiver, weak = std::weak_ptr<VisibleSequence>(run)](const edi::FitSequenceStageOutcome& outcome) {
+                const auto held = weak.lock();
+                if (!receiver || receiver->state_.get() != this || !held || visible_sequence != held) return;
+                visible_sequence_stage_ended(held, outcome);
+            });
+        if (!run->plan) {
+            native_finish(false, {{"status", "refused"}, {"message", "The fit is busy; the standard fit did not start."}});
+            return;
+        }
+        visible_sequence = run;
+        native_call->may_have_written = true;
+        visible_sequence_next(run);
+    }
+    // The paths of `paths` whose free flag on the live project is not `free`, as set_free rows.
+    QJsonArray visible_sequence_flags(const std::vector<std::string>& paths, bool free) {
+        QJsonArray rows;
+        const auto entries = edi::parameter_entries(*project->assistantProject());
+        for (const auto& path : paths) {
+            const auto found = std::find_if(entries.begin(), entries.end(), [&](const auto& entry) { return entry.path == path; });
+            if (found == entries.end() || !found->parameter || found->parameter->free.get() == free) continue;
+            rows.append(QJsonObject{{"path", QString::fromStdString(path)}, {"free", free}});
+        }
+        return rows;
+    }
+    void visible_sequence_later(const std::shared_ptr<VisibleSequence>& run, std::function<void()> step) {
+        const QPointer<AssistantViewModel> receiver(&owner);
+        QTimer::singleShot(shown_settle_ms, &owner, [this, receiver, run, step = std::move(step)] {
+            if (!receiver || receiver->state_.get() != this || visible_sequence != run) return;
+            if (!native_call || native_call->record != run->record) {
+                // The call retired between steps: the open sequence goes with it.
+                if (run->fit) run->fit->abandonStagedSequence();
+                visible_sequence.reset();
+                return;
+            }
+            try { step(); } catch (const std::exception& error) {
+                visible_sequence_fail(run, QString::fromUtf8(error.what()));
+            }
+        });
+    }
+    void visible_sequence_fail(const std::shared_ptr<VisibleSequence>& run, const QString& reason) noexcept {
+        try {
+            run->phase = VisibleSequence::Phase::Final;
+            if (run->fit) run->fit->abandonStagedSequence();
+            if (visible_sequence == run) visible_sequence.reset();
+            native_finish(false, {{"status", "refused"}, {"stages", run->stages},
+                {"message", bounded_error(reason.isEmpty() ? QStringLiteral("A visible step of the standard fit did not complete") : reason)}});
+        } catch (...) {}
+    }
+    // Ticks the next stage's boxes, or, with every stage run or the run stopped, finishes and adopts the sequence.
+    void visible_sequence_next(const std::shared_ptr<VisibleSequence>& run) {
+        auto* fit = run->fit.data();
+        if (!fit || !native_call) throw std::runtime_error("The fit of the standard sequence is no longer current");
+        if (fit->stagedSequenceStopped() || run->index >= run->plan->stages.size()) {
+            run->phase = VisibleSequence::Phase::Final;
+            native_fit = fit;
+            fit->finishStagedSequence(native_fit_callback(run->fit, *native_call), native_call->fit_attempt);
+            return;
+        }
+        const auto& stage = run->plan->stages[run->index];
+        const auto flags = visible_sequence_flags(stage.paths, true);
+        if (!stage.skipped.empty() || stage.paths.empty() || flags.isEmpty()) {
+            // Nothing to tick: the stage still runs, and a stage that frees nothing new is fitted without a press.
+            run->phase = VisibleSequence::Phase::Press;
+            if (flags.isEmpty() && stage.skipped.empty() && !stage.paths.empty()) { native_start_widget("run_fit", {}); return; }
+            if (!fit->startStagedStage(native_call->fit_attempt)) throw std::runtime_error("The standard fit's next stage did not start");
+            return;
+        }
+        run->phase = VisibleSequence::Phase::Tick;
+        native_start_widget("set_free", {{"flags", flags}});
+    }
+    // A visible step (ticks or unticks) settled: on to the stage's Fit press, or to the next stage.
+    void visible_sequence_step(bool success, const Object& outcome) noexcept {
+        const auto run = visible_sequence;
+        if (native_widget && native_widget->call.record == run->record) { const auto widget = native_widget; widget_end(widget); }
+        if (!success) {
+            const auto said = outcome.value("message").toString();
+            visible_sequence_fail(run, said);
+            return;
+        }
+        if (run->phase == VisibleSequence::Phase::Tick) {
+            run->phase = VisibleSequence::Phase::Press;
+            visible_sequence_later(run, [this, run] { native_start_widget("run_fit", {}); });
+        } else if (run->phase == VisibleSequence::Phase::Untick) {
+            ++run->index;
+            visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+        } else visible_sequence_fail(run, outcome.value("message").toString());
+    }
+    void visible_sequence_stage_ended(const std::shared_ptr<VisibleSequence>& run, const edi::FitSequenceStageOutcome& outcome) {
+        if (native_widget && native_widget->call.record == run->record) { const auto widget = native_widget; widget_end(widget); }
+        if (native_fit == run->fit) native_fit.clear();
+        QJsonArray tried, kept;
+        for (const auto& path : outcome.tried) tried.append(QString::fromStdString(path));
+        for (const auto& path : outcome.accepted) kept.append(QString::fromStdString(path));
+        const auto number = [](double value) { return std::isfinite(value) ? QJsonValue(value) : QJsonValue(); };
+        run->stages.append(QJsonObject{{"stage", QString::fromStdString(outcome.name)}, {"status", QString::fromStdString(outcome.status)},
+            {"chi_square_before", number(outcome.chi_square_before)}, {"chi_square_after", number(outcome.chi_square_after)},
+            {"tried", tried}, {"accepted", kept}});
+        run->release.clear();
+        for (const auto& path : outcome.tried)
+            if (std::find(outcome.accepted.begin(), outcome.accepted.end(), path) == outcome.accepted.end()) run->release.push_back(path);
+        const auto flags = visible_sequence_flags(run->release, false);
+        if (flags.isEmpty() || (run->fit && run->fit->stagedSequenceStopped())) {
+            ++run->index;
+            visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+            return;
+        }
+        run->phase = VisibleSequence::Phase::Untick;
+        visible_sequence_later(run, [this, run, flags] { native_start_widget("set_free", {{"flags", flags}}); });
+    }
     void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
         const auto& fit_project = *project->assistantProject();
         const bool scan = edi::fits_a_scan(fit_project);
@@ -11347,7 +11486,11 @@ struct AssistantViewModel::State {
             native_call->fit_attempt = fit_attempt;
             native_call->fit_data_projection = project->hasOnlineLinks();
         }
-        if (name == "run_fit_sequence") { native_start_fit_normal(assistant_fit_sequence_options(args)); return; }
+        if (name == "run_fit_sequence") {
+            if (show_actions && !edi::fits_a_scan(*project->assistantProject())) native_start_visible_sequence(assistant_fit_sequence_options(args));
+            else native_start_fit_normal(assistant_fit_sequence_options(args));
+            return;
+        }
         if (name == "run_fit" && edi::fits_a_scan(*project->assistantProject())) { native_start_fit_normal(); return; }
         if (!native_follow_page(name, args)) return;
         if (show_actions) {
