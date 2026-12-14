@@ -1712,9 +1712,11 @@ private slots:
         QVERIFY(project->series());
         const auto& experiments = project->project().experiments;
         QCOMPARE(experiments.size(), std::size_t{2});
-        if (!experiments[0]->data || !experiments[1]->data) QFAIL("Both experiments must keep their data");
-        QCOMPARE(static_cast<const std::vector<double>&>(experiments[0]->data->intensity_meas), (std::vector<double>{5, 10, 15}));
-        QCOMPARE(static_cast<const std::vector<double>&>(experiments[1]->data->intensity_meas), (std::vector<double>{20, 40, 60}));
+        const auto& first = experiments[0]->data;
+        const auto& second = experiments[1]->data;
+        if (!first || !second) QFAIL("Both experiments must keep their data");
+        QCOMPARE(static_cast<const std::vector<double>&>(first->intensity_meas), (std::vector<double>{5, 10, 15}));
+        QCOMPARE(static_cast<const std::vector<double>&>(second->intensity_meas), (std::vector<double>{20, 40, 60}));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         const edi::Project reopened = edi::load_project(folder.toStdString());
         const edi::ScanDatasets listed = edi::scan_datasets(reopened);
@@ -3719,11 +3721,13 @@ private slots:
         QCOMPARE(model.experiments.size(), std::size_t(3));
         QCOMPARE(model.experiments[0]->name.value(), std::string("wish_bank1"));
         QCOMPARE(model.experiments[1]->name.value(), std::string("wish_bank2"));
-        if (!model.experiments[0]->data || !model.experiments[1]->data || !model.experiments[2]->data)
-            QFAIL("Every experiment must keep its data");
-        QCOMPARE(model.experiments[0]->data->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
-        QCOMPARE(model.experiments[1]->data->intensity_meas.get(), (std::vector<double>{25.0, 81.0}));
-        QCOMPARE(model.experiments[2]->data->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
+        const auto& bank1 = model.experiments[0]->data;
+        const auto& bank2 = model.experiments[1]->data;
+        const auto& bank3 = model.experiments[2]->data;
+        if (!bank1 || !bank2 || !bank3) QFAIL("Every experiment must keep its data");
+        QCOMPARE(bank1->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
+        QCOMPARE(bank2->intensity_meas.get(), (std::vector<double>{25.0, 81.0}));
+        QCOMPARE(bank3->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
 
         QVERIFY2(wait_for_load_answered(*project, project->loadData(1, single), false, 15000), qPrintable(project->lastError()));
         QCOMPARE(model.experiments.size(), std::size_t(2));
@@ -3731,8 +3735,9 @@ private slots:
         QCOMPARE(edi::experiment_groups(model)[0].datasets[0].name, std::string("wish"));
         project->undo();
         QCOMPARE(model.experiments.size(), std::size_t(3));
-        if (!model.experiments[1]->data) QFAIL("The second experiment has no data");
-        QCOMPARE(model.experiments[1]->data->intensity_meas.get(), (std::vector<double>{25.0, 81.0}));
+        const auto& restored = model.experiments[1]->data;
+        if (!restored) QFAIL("The second experiment has no data");
+        QCOMPARE(restored->intensity_meas.get(), (std::vector<double>{25.0, 81.0}));
         project->undo();
         QCOMPARE(model.experiments.size(), std::size_t(3));
         QCOMPARE(model.experiments[0]->name.value(), std::string("wish_4_7"));
@@ -3759,8 +3764,9 @@ private slots:
         QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(bank, single), false, 15000),
                  qPrintable(project->lastError()));
         QCOMPARE(model.experiments.size(), std::size_t(1));
-        if (!model.experiments[0]->data) QFAIL("The experiment has no data");
-        QCOMPARE(model.experiments[0]->data->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
+        const auto& loaded = model.experiments[0]->data;
+        if (!loaded) QFAIL("The experiment has no data");
+        QCOMPARE(loaded->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
         QVERIFY(project->currentExperiment() != nullptr);
     }
 
