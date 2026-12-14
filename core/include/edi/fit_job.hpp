@@ -225,6 +225,8 @@ class FitJob {
     // The begun sequence's accepted state between stages, the copy its fits run on; null with none begun or while a
     // stage runs.
     const Project* sequence_accepted() const;
+    // The paths the open sequence's accepted stages keep free; null as sequence_accepted is.
+    const std::set<std::string>* sequence_free() const;
     // Asks a running fit to stop at crysta's next check; it still ends with `finished`.
     void cancel();
     // The owner has shown the last frame: the job may calculate the next.

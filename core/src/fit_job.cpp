@@ -165,6 +165,9 @@ struct FitJob::State {
     // A sequence run one stage at a time (begin_sequence): its snapshot, the run on it and what finishing compares.
     struct Steps {
         std::shared_ptr<WorkSnapshot> snapshot;
+        // The project as the sequence began, never written: a stage that hands back writes the accepted state into
+        // `snapshot`, so the live project is compared with this one.
+        std::shared_ptr<const Project> start;
         std::shared_ptr<FitInputs> inputs;
         std::shared_ptr<FitSequenceRun> run;
     };
@@ -291,6 +294,20 @@ struct FitJob::State {
         if (self->hooks.finished) {
             self->hooks.finished(*self->completed);
         }
+    }
+    // Owner thread: a Stop that reached the owner before a sequence's delivery wins, even when the sequence had
+    // ended and its last pattern was being calculated: nothing it fitted is adopted.
+    static void finish_sequence_unless_stopped(const std::shared_ptr<State>& self, const work::CancelToken& token,
+                                               Outcome& outcome) {
+        if (token.cancelled() && outcome.sequence && !outcome.sequence->project_restored) {
+            auto stopped = std::make_shared<FitSequenceReport>(*outcome.sequence);
+            stopped->status = "cancelled";
+            stopped->reason = "cancelled";
+            stopped->project_restored = true;
+            outcome.sequence = std::move(stopped);
+            outcome.fitted.reset();
+        }
+        finish(self, outcome);
     }
     // Owner thread: a sequence's last accepted state goes onto the live project as one fit, under the same rule as a
     // single fit: nothing it depends on was written since the snapshot.
@@ -715,7 +732,7 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                 self->end_work();
                 State::send_finishing(self, emit, finishing);
                 // The adopted pattern is the fitted values' own calculation, as a single fit publishes its last one.
-                if (!outcome->sequence->project_restored) snapshot->project.calculate();
+                if (!outcome->sequence->project_restored && !token.cancelled()) snapshot->project.calculate();
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
             } catch (const std::exception& error) {
                 outcome->sequence = std::make_shared<FitSequenceReport>();
@@ -723,7 +740,7 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                 outcome->sequence->project_restored = true;
             }
             self->end_work();
-            return [self, outcome] { State::finish(self, *outcome); };
+            return [self, outcome, token] { State::finish_sequence_unless_stopped(self, token, *outcome); };
         });
     return true;
 }
@@ -734,6 +751,7 @@ const FitSequencePlan* FitJob::begin_sequence(FitSequenceOptions options) {
     }
     State::Steps steps;
     steps.snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(state_->live));
+    steps.start = std::make_shared<const Project>(steps.snapshot->project);
     steps.inputs = std::make_shared<FitInputs>(inputs_of(state_->live));
     steps.run = std::make_shared<FitSequenceRun>(steps.snapshot->project, options);
     state_->steps = std::move(steps);
@@ -801,7 +819,7 @@ bool FitJob::finish_sequence(std::function<void(const FitSequenceStageOutcome&)>
                 self->end_work();
                 State::send_finishing(self, emit, finishing);
                 // The adopted pattern is the fitted values' own calculation, as a single fit publishes its last one.
-                if (!outcome->sequence->project_restored) snapshot->project.calculate();
+                if (!outcome->sequence->project_restored && !token.cancelled()) snapshot->project.calculate();
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
             } catch (const std::exception& error) {
                 outcome->sequence = std::make_shared<FitSequenceReport>();
@@ -809,7 +827,7 @@ bool FitJob::finish_sequence(std::function<void(const FitSequenceStageOutcome&)>
                 outcome->sequence->project_restored = true;
             }
             self->end_work();
-            return [self, outcome] { State::finish(self, *outcome); };
+            return [self, outcome, token] { State::finish_sequence_unless_stopped(self, token, *outcome); };
         });
     return true;
 }
@@ -879,8 +897,8 @@ bool same_fit_values(Project& a, Project& b) {
 
 bool FitJob::rebase_sequence(const std::vector<std::pair<std::string, bool>>& flags, bool relations) {
     if (state_->ticket != 0 || !state_->steps) return false;
-    // The snapshot the fits read, with the caller's own writes made the way it made them.
-    Project expected = state_->steps->snapshot->project;
+    // The project the sequence began from, with the caller's own writes made the way it made them.
+    Project expected = *state_->steps->start;
     try {
         if (!flags.empty()) Edit::set_free(expected, flags)();
         if (relations) {
@@ -913,6 +931,11 @@ bool FitJob::abandon_sequence() {
 const Project* FitJob::sequence_accepted() const {
     if (!state_->steps || state_->ticket != 0) return nullptr;
     return &state_->steps->run->accepted();
+}
+
+const std::set<std::string>* FitJob::sequence_free() const {
+    if (!state_->steps || state_->ticket != 0) return nullptr;
+    return &state_->steps->run->accepted_free();
 }
 
 bool FitJob::sequence_begun() const noexcept { return state_->steps.has_value(); }

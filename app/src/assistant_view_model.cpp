@@ -11131,13 +11131,8 @@ struct AssistantViewModel::State {
     void native_start_visible_sequence(edi::FitSequenceOptions options) {
         auto* fit = project->fit();
         if (!native_call) return;
-        if (!fit->stagedReady() && !fit->available()) {
-            const QString reason = fit->unavailableReason();
-            native_finish(false, {{"status", "unavailable"}, {"message", reason.isEmpty()
-                ? QStringLiteral("This action requires an available single or joint fit.") : reason + QStringLiteral(".")}});
-            return;
-        }
-        // Linked data still to fetch come first: the sequence fits the project as it holds them, as a plain fit does.
+        // Linked data still to fetch come first, before readiness, which needs measured data in memory: the sequence
+        // is planned from the project as it holds them, as a plain fit is.
         if (project->needsCollectionData()) {
             const QPointer<AssistantViewModel> receiver(&owner);
             const auto record = native_call->record;
@@ -11150,6 +11145,12 @@ struct AssistantViewModel::State {
                 native_finish(false, {{"status", "refused"}, {"message", error.isEmpty()
                     ? QStringLiteral("The project's linked data could not be prepared; the standard fit did not start.") : error}});
             });
+            return;
+        }
+        if (!fit->stagedReady() && !fit->available()) {
+            const QString reason = fit->unavailableReason();
+            native_finish(false, {{"status", "unavailable"}, {"message", reason.isEmpty()
+                ? QStringLiteral("This action requires an available single or joint fit.") : reason + QStringLiteral(".")}});
             return;
         }
         auto run = std::make_shared<VisibleSequence>();
@@ -11173,6 +11174,7 @@ struct AssistantViewModel::State {
         run->project = project;
         project->staged_fit_hold_ = true;
         project->staged_writes_.clear();
+        project->staged_history_from_ = project->undo_history_.size();
         native_call->may_have_written = true;
         try { visible_sequence_next(run); }
         catch (const std::exception& error) { visible_sequence_fail(run, QString::fromUtf8(error.what())); }
@@ -11188,12 +11190,38 @@ struct AssistantViewModel::State {
         }
         return rows;
     }
+    // The boxes to change so the project shows exactly what the stage fits: what the accepted stages keep free and
+    // the stage's own paths ticked, every other box clear (a box free before the sequence included).
+    QJsonArray visible_sequence_stage_flags(const FitViewModel& fit, const edi::FitSequenceStage& stage) {
+        std::set<std::string> fitted(stage.paths.begin(), stage.paths.end());
+        if (const auto* kept = fit.stagedFree()) fitted.insert(kept->begin(), kept->end());
+        QJsonArray rows;
+        if (!stage.skipped.empty() || stage.paths.empty()) return rows;
+        for (const auto& entry : edi::parameter_entries(*project->assistantProject())) {
+            if (!entry.parameter) continue;
+            const bool free = fitted.count(entry.path) != 0;
+            if (entry.parameter->free.get() != free) rows.append(QJsonObject{{"path", QString::fromStdString(entry.path)}, {"free", free}});
+        }
+        return rows;
+    }
     // Starts a visible set_free step of the playback; the project notes what it writes (staged_writes_).
     void visible_sequence_set_free(const QJsonArray& rows) {
         native_start_widget("set_free", {{"flags", rows}});
     }
     static bool visible_same_state(const edi::RelationsUndo::ParameterState& a, const edi::RelationsUndo::ParameterState& b) {
         return a.value == b.value && a.uncertainty == b.uncertainty && a.free == b.free && a.placeholder == b.placeholder;
+    }
+    // A parameter's three written fields: 0 the value (with whether it is still to be supplied), 1 its uncertainty,
+    // 2 its Free flag.
+    static bool visible_same_field(const edi::RelationsUndo::ParameterState& a, const edi::RelationsUndo::ParameterState& b, int field) {
+        if (field == 0) return a.value == b.value && a.placeholder == b.placeholder;
+        if (field == 1) return a.uncertainty == b.uncertainty;
+        return a.free == b.free;
+    }
+    static void visible_copy_field(edi::RelationsUndo::ParameterState& to, const edi::RelationsUndo::ParameterState& from, int field) {
+        if (field == 0) { to.value = from.value; to.placeholder = from.placeholder; }
+        else if (field == 1) to.uncertainty = from.uncertainty;
+        else to.free = from.free;
     }
     template <class Rows, class Id>
     static bool visible_holds_id(const Rows& rows, const Id& id) {
@@ -11275,55 +11303,57 @@ struct AssistantViewModel::State {
         auto& writes = project->staged_writes_;
         if (writes.empty()) return;
         auto& history = project->undo_history_;
-        std::map<std::string, edi::RelationsUndo::ParameterState> state_now;
-        for (const auto& state : edi::capture_relations(*project->assistantProject()).parameters) state_now.emplace(state.unique_name, state);
-        struct Fields { bool value = false, uncertainty = false, free = false, placeholder = false; };
-        std::map<std::string, Fields> written;
         const auto [alias_ids, constraint_ids] = visible_created(writes);
+        // Per parameter field, the playback's writes in order: where each sat in the history, what the field held
+        // before the playback first wrote it, and what each write left.
+        struct FieldWrite { std::size_t index; edi::RelationsUndo::ParameterState after; };
+        std::map<std::pair<std::string, int>, std::pair<edi::RelationsUndo::ParameterState, std::vector<FieldWrite>>> fields;
         std::vector<std::size_t> own;
         for (const auto& write : writes) {
             for (const auto& first : write.before.parameters) {
                 const auto* then = visible_state(write.after, first.unique_name);
                 if (!then) continue;
-                auto& fields = written[first.unique_name];
-                fields.value |= then->value != first.value;
-                fields.uncertainty |= then->uncertainty != first.uncertainty;
-                fields.free |= then->free != first.free;
-                fields.placeholder |= then->placeholder != first.placeholder;
+                for (int field = 0; field < 3; ++field) {
+                    if (visible_same_field(*then, first, field)) continue;
+                    auto [at, added] = fields.try_emplace({first.unique_name, field}, first, std::vector<FieldWrite>{});
+                    at->second.second.push_back({write.index, *then});
+                }
             }
             if (write.index >= history.size()) continue;
             if (const auto* entry = std::get_if<edi::RelationsUndo>(&history[write.index]); entry && visible_same_undo(*entry, write.before))
                 own.push_back(write.index);
         }
-        std::sort(own.begin(), own.end(), std::greater<>());
-        own.erase(std::unique(own.begin(), own.end()), own.end());
-        std::size_t first = history.size();
-        for (const auto index : own) {
-            history.erase(history.begin() + static_cast<std::ptrdiff_t>(index));
-            first = index;
-        }
-        const auto patch = [&](edi::RelationsUndo::ParameterState& state) {
-            const auto fields = written.find(state.unique_name);
-            const auto now = state_now.find(state.unique_name);
-            if (fields == written.end() || now == state_now.end()) return;
-            if (fields->second.value) state.value = now->second.value;
-            if (fields->second.uncertainty) state.uncertainty = now->second.uncertainty;
-            if (fields->second.free) state.free = now->second.free;
-            if (fields->second.placeholder) state.placeholder = now->second.placeholder;
+        // A surviving entry is rebased on the state at its own edit: a field it recorded as the playback had just
+        // written it goes back to what the field held before the playback.
+        const auto rebase = [&](std::size_t index, const std::string& name, int field, auto&& recorded, auto&& set) {
+            const auto found = fields.find({name, field});
+            if (found == fields.end()) return;
+            const FieldWrite* last = nullptr;
+            for (const auto& write : found->second.second)
+                if (write.index < index) last = &write;
+            if (last && recorded(last->after)) set(found->second.first);
         };
-        for (std::size_t i = first; i < history.size(); ++i) {
+        for (std::size_t i = 0; i < history.size(); ++i) {
+            if (std::find(own.begin(), own.end(), i) != own.end()) continue;
             if (auto* entry = std::get_if<edi::RelationsUndo>(&history[i])) {
-                std::erase_if(entry->aliases, [&](const auto& row) { return alias_ids.count(std::string(row.id.value())) != 0; });
-                std::erase_if(entry->constraints, [&](const auto& row) { return constraint_ids.count(std::string(row.id.value())) != 0; });
-                for (auto& state : entry->parameters) patch(state);
-            } else if (auto* flags = std::get_if<ProjectViewModel::FreeFlags>(&history[i])) {
-                for (auto& [name, free] : flags->before) {
-                    const auto fields = written.find(name);
-                    const auto now = state_now.find(name);
-                    if (fields != written.end() && fields->second.free && now != state_now.end()) free = now->second.free;
+                if (i > writes.front().index) {
+                    std::erase_if(entry->aliases, [&](const auto& row) { return alias_ids.count(std::string(row.id.value())) != 0; });
+                    std::erase_if(entry->constraints, [&](const auto& row) { return constraint_ids.count(std::string(row.id.value())) != 0; });
                 }
+                for (auto& state : entry->parameters)
+                    for (int field = 0; field < 3; ++field)
+                        rebase(i, state.unique_name, field,
+                               [&](const auto& then) { return visible_same_field(state, then, field); },
+                               [&](const auto& before) { visible_copy_field(state, before, field); });
+            } else if (auto* flags = std::get_if<ProjectViewModel::FreeFlags>(&history[i])) {
+                for (auto& [name, free] : flags->before)
+                    rebase(i, name, 2, [&](const auto& then) { return free == then.free; },
+                           [&](const auto& before) { free = before.free; });
             }
         }
+        std::sort(own.begin(), own.end(), std::greater<>());
+        own.erase(std::unique(own.begin(), own.end()), own.end());
+        for (const auto index : own) history.erase(history.begin() + static_cast<std::ptrdiff_t>(index));
         writes.clear();
         project->syncUndo();
     }
@@ -11332,7 +11362,7 @@ struct AssistantViewModel::State {
     bool visible_sequence_rollback(const std::shared_ptr<VisibleSequence>& run) noexcept {
         if (!project || run->project != project) {
             // Another project is open now: the writes were on the one that closed, nothing here to take back.
-            if (run->project) { run->project->staged_fit_hold_ = false; run->project->staged_writes_.clear(); }
+            if (run->project) { run->project->staged_fit_hold_ = false; run->project->staged_writes_.clear(); run->project->staged_history_from_.reset(); }
             return false;
         }
         bool complete = true;
@@ -11347,7 +11377,8 @@ struct AssistantViewModel::State {
             // of the playback's own writes of it.
             std::map<std::string, const edi::Parameter*> by_name;
             for (const auto& slot : edi::named_slots(live)) by_name.emplace(slot.unique_name, slot.parameter);
-            std::set<std::string> kept, restored;  // kept: written by someone else since, or the run broke
+            std::set<std::pair<std::string, int>> kept, restored;  // kept: written by someone else since, or the run broke
+            std::set<std::string> restored_names;
             bool changed = false;
             const auto& writes = project->staged_writes_;
             // Rows the playback created (an alias is appended, renamed and pointed in separate edits) go when they
@@ -11370,37 +11401,40 @@ struct AssistantViewModel::State {
                 }
                 for (const auto& first : write->before.parameters) {
                     const auto& name = first.unique_name;
-                    if (kept.count(name)) continue;
                     const auto* then = visible_state(write->after, name);
                     const auto state = std::find_if(now.parameters.begin(), now.parameters.end(),
                                                     [&](const auto& s) { return s.unique_name == name; });
                     const auto ids = write->written.find(name);
                     const auto slot = by_name.find(name);
-                    if (!then || state == now.parameters.end() || ids == write->written.end() || slot == by_name.end() ||
-                        visible_same_state(*then, first))
-                        continue;
-                    if (!restored.count(name)) {
-                        const auto* parameter = slot->second;
-                        const std::array<std::uint64_t, 3> live_ids{parameter->value.written(), parameter->uncertainty.written(),
-                                                                    parameter->free.written()};
-                        if (live_ids != ids->second) {
-                            // Someone wrote it since. Holding what the playback wrote, it cannot be told whose it is.
-                            if (visible_same_state(*state, *then)) complete = false;
-                            kept.insert(name);
+                    if (!then || state == now.parameters.end() || ids == write->written.end() || slot == by_name.end()) continue;
+                    const auto* parameter = slot->second;
+                    const std::array<std::uint64_t, 3> live_ids{parameter->value.written(), parameter->uncertainty.written(),
+                                                                parameter->free.written()};
+                    // Each field on its own: a user's new value does not keep the playback's tick of the same parameter.
+                    for (int field = 0; field < 3; ++field) {
+                        const auto key = std::pair{name, field};
+                        if (visible_same_field(*then, first, field) || kept.count(key)) continue;
+                        if (!restored.count(key)) {
+                            if (live_ids[static_cast<std::size_t>(field)] != ids->second[static_cast<std::size_t>(field)]) {
+                                // Someone wrote it since. Holding what the playback wrote, it cannot be told whose it is.
+                                if (visible_same_field(*state, *then, field)) complete = false;
+                                kept.insert(key);
+                                continue;
+                            }
+                        } else if (!visible_same_field(*state, *then, field)) {
+                            kept.insert(key);  // an earlier write of the playback's, then someone else's, then its own
                             continue;
                         }
-                    } else if (!visible_same_state(*state, *then)) {
-                        kept.insert(name);  // an earlier write of the playback's, then someone else's, then its own
-                        continue;
+                        visible_copy_field(*state, first, field);
+                        restored.insert(key);
+                        restored_names.insert(name);
+                        changed = true;
                     }
-                    *state = first;
-                    restored.insert(name);
-                    changed = true;
                 }
             }
             if (changed) {
                 // Only what goes back is written.
-                std::erase_if(now.parameters, [&](const auto& state) { return !restored.count(state.unique_name); });
+                std::erase_if(now.parameters, [&](const auto& state) { return !restored_names.count(state.unique_name); });
                 const auto done = project->applyEdit(edi::Edit::restore_relations(live, std::move(now)), true);
                 if (!done.applied) { complete = false; qCInfo(lcApp, "fit sequence: not restored: %s", qPrintable(done.message)); }
             }
@@ -11409,6 +11443,7 @@ struct AssistantViewModel::State {
         }
         try { visible_sequence_retire_undo(); } catch (...) { complete = false; }
         project->staged_writes_.clear();
+        project->staged_history_from_.reset();
         project->staged_fit_hold_ = false;
         qCInfo(lcApp, "fit sequence: rolled back%s", complete ? "" : " in part");
         return complete;
@@ -11486,7 +11521,7 @@ struct AssistantViewModel::State {
                 // whether it wrote anything.
                 const bool kept = report.adopted() && report.sequence && !report.sequence->project_restored;
                 if (!receiver || receiver->state_.get() != this || kept) {
-                    if (run->project) { run->project->staged_fit_hold_ = false; run->project->staged_writes_.clear(); }
+                    if (run->project) { run->project->staged_fit_hold_ = false; run->project->staged_writes_.clear(); run->project->staged_history_from_.reset(); }
                     told(report, presented);
                     return;
                 }
@@ -11506,7 +11541,7 @@ struct AssistantViewModel::State {
             return;
         }
         const auto& stage = run->plan->stages[run->index];
-        const auto flags = visible_sequence_flags(stage.paths, true);
+        const auto flags = visible_sequence_stage_flags(*fit, stage);
         if (!stage.skipped.empty() || stage.paths.empty() || flags.isEmpty()) {
             // Nothing to tick: the stage still runs, and a stage that frees nothing new is fitted without a press.
             run->phase = VisibleSequence::Phase::Press;

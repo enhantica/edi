@@ -1698,6 +1698,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::map<std::string, std::array<std::uint64_t, 3>> written;
     };
     std::vector<StagedWrite> staged_writes_;
+    // The Undo depth when a shown fit began: its fit Undo restores that state, so on success every entry above it
+    // goes, the playback's ticks and anything made between them.
+    std::optional<std::size_t> staged_history_from_;
     struct AssistantEditScope {
         QPointer<ProjectViewModel> project;
         std::uint64_t id;

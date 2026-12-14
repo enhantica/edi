@@ -235,6 +235,7 @@ class FitViewModel : public QObject {
     bool stagedSequenceOpen() const noexcept { return job_ && job_->sequence_begun(); }
     bool stagedSequenceStopped() const noexcept { return job_ && job_->sequence_stopped(); }
     const edi::Project* stagedAccepted() const { return job_ ? job_->sequence_accepted() : nullptr; }
+    const std::set<std::string>* stagedFree() const { return job_ ? job_->sequence_free() : nullptr; }
     // A stage that frees nothing runs without a press.
     bool startStagedStage(std::uint64_t attempt);
     // Closes the open staged sequence; nothing it fitted is adopted. A stage still running is stopped, and the

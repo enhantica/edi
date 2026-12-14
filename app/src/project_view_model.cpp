@@ -712,6 +712,11 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     // second fit in a row is the same entry.
     const auto note_fit = [this] {
         if (auto before = fit_->takeSequenceStart()) {
+            if (const auto from = std::exchange(staged_history_from_, std::nullopt)) {
+                undo_history_.erase(undo_history_.begin() + static_cast<std::ptrdiff_t>(std::min(*from, undo_history_.size())),
+                                    undo_history_.end());
+                staged_writes_.clear();
+            }
             undo_history_.emplace_back(AppliedText{std::move(before), {}});
             syncUndo();
             return;
@@ -11763,10 +11768,10 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyRecordedEdit(const edi::Edi
                                              slot.parameter->free.written()};
                 for (const auto& name : changed)
                     if (const auto found = ids.find(name); found != ids.end()) write.written[name] = found->second;
-                // This write may also have rewritten, at an equal value, what an earlier one of the playback's wrote
-                // (relations are completed on each edit): still its own.
-                const auto same = [](const auto& a, const auto& b) {
-                    return a.value == b.value && a.uncertainty == b.uncertainty && a.free == b.free;
+                // This write may also have rewritten, at an equal value, a field an earlier one of the playback's
+                // wrote (relations are completed on each edit): still its own. Field by field, as the rollback reads them.
+                const auto same = [](const auto& a, const auto& b, std::size_t field) {
+                    return field == 0 ? a.value == b.value : field == 1 ? a.uncertainty == b.uncertainty : a.free == b.free;
                 };
                 for (auto& earlier : staged_writes_)
                     for (auto& [name, held] : earlier.written) {
@@ -11775,9 +11780,13 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyRecordedEdit(const edi::Edi
                         const auto now = std::find_if(write.after.parameters.begin(), write.after.parameters.end(),
                                                       [&](const auto& state) { return state.unique_name == name; });
                         const auto found = ids.find(name);
-                        if (!changed.count(name) && then != earlier.after.parameters.end() &&
-                            now != write.after.parameters.end() && same(*then, *now) && found != ids.end())
-                            held = found->second;
+                        if (then == earlier.after.parameters.end() || now == write.after.parameters.end() || found == ids.end())
+                            continue;
+                        const auto prior = std::find_if(write.before.parameters.begin(), write.before.parameters.end(),
+                                                        [&](const auto& state) { return state.unique_name == name; });
+                        for (std::size_t field = 0; field < 3; ++field)
+                            if (same(*then, *now, field) && (prior == write.before.parameters.end() || same(*prior, *now, field)))
+                                held[field] = found->second[field];
                     }
                 staged_writes_.push_back(std::move(write));
             }

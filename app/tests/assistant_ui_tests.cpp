@@ -4119,6 +4119,118 @@ private slots:
         // The next Undo is the user's tick.
         QVERIFY2(undone == before, qPrintable(stagedDifference(before, undone)));
     }
+    // The assistant ticks a box, then the user changes that parameter's value before the next stage: the value is
+    // the user's and stays, the tick was the assistant's and goes, and Undo of the value brings no tick back.
+    void visibleFitSequenceKeepsAValueButNotItsTick() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QStringList before, after, undone;
+        QString name;
+        double typed = 0.0;
+        bool edited = false, freeAfter = true;
+        double valueAfter = 0.0;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            unfreeAll(*model);
+            if (QTest::currentTestFailed()) return;
+            before = stagedState(*model->assistantProject());
+            auto& live = *model->assistantProject();
+            const auto plan = edi::plan_fit_sequence(live, {});
+            const auto stage = std::find_if(plan.stages.begin(), plan.stages.end(),
+                                            [](const auto& s) { return s.skipped.empty() && !s.paths.empty(); });
+            QVERIFY(stage != plan.stages.end());
+            const auto entries = edi::parameter_entries(live);
+            const auto entry = std::find_if(entries.begin(), entries.end(), [&](const auto& e) { return e.path == stage->paths.front(); });
+            QVERIFY(entry != entries.end() && entry->parameter);
+            for (const auto& slot : edi::named_slots(live))
+                if (slot.parameter == entry->parameter) name = QString::fromStdString(slot.unique_name);
+            QVERIFY(!name.isEmpty());
+            // After the first stage has ended, with its box ticked by the assistant: the user types a new value.
+            auto* rows = session.assistant()->messages();
+            connect(rows, &QAbstractItemModel::rowsInserted, &observer, [&, rows, model](const QModelIndex&, int first, int last) {
+                if (edited) return;
+                for (int row = first; row <= last; ++row) {
+                    if (rows->text(row, "kind") != "activity" || !rows->text(row, "text").startsWith("Stage ")) continue;
+                    edited = true;
+                    QTimer::singleShot(0, &observer, [&, model] {
+                        auto* item = model->parameterNamed(name);
+                        QVERIFY(item && item->isFree());
+                        typed = item->value() * 1.25 + 0.01;
+                        item->setValue(typed);
+                    });
+                    return;
+                }
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            after = stagedState(*model->assistantProject());
+            auto* item = model->parameterNamed(name);
+            QVERIFY(item);
+            freeAfter = item->isFree();
+            valueAfter = item->value();
+            QVERIFY(model->canUndo());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            undone = stagedState(*model->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("value"),
+                    tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(edited);
+        QVERIFY2(!freeAfter, qPrintable(name + " kept the assistant's tick"));
+        QCOMPARE(valueAfter, typed);
+        QVERIFY2(stagedDifference(before, after).count('\n') == 1, qPrintable(stagedDifference(before, after)));
+        // The next Undo is the user's value, and it brings no tick back.
+        QVERIFY2(undone == before, qPrintable(stagedDifference(before, undone)));
+    }
+    // A shown fit that ends with a result is one Undo step: the first Undo goes back to where it began, and the next
+    // is the user's step before it, never one of the playback's ticks.
+    void visibleFitSequenceIsOneUndoStep() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QStringList initial, before, after, first, second;
+        bool more = true;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            initial = stagedState(*model->assistantProject());
+            unfreeAll(*model);
+            before = stagedState(*model->assistantProject());
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            after = stagedState(*model->assistantProject());
+            QVERIFY(model->canUndo());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            first = stagedState(*model->assistantProject());
+            QVERIFY(model->canUndo());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            second = stagedState(*model->assistantProject());
+            more = model->canUndo();
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("one"),
+                    tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(after != before, "The shown fit changed nothing");
+        QVERIFY2(first == before, qPrintable(stagedDifference(before, first)));
+        QVERIFY2(second == initial, qPrintable(stagedDifference(initial, second)));
+        QVERIFY(!more);
+    }
     // While a shown sequence is open its ticks are on the project: Save waits until it has adopted or taken them back.
     void visibleFitSequenceHoldsSaveUntilItEnds() {
         QTemporaryDir storage;

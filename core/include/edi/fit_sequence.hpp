@@ -12,6 +12,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -159,6 +160,8 @@ public:
     const FitSequenceReport& report() const;
     /// The last accepted state, the copy the fits run on; finishing hands it to `project`, after which it is stale.
     const Project& accepted() const;
+    /// The paths the stages accepted so far keep free. With a stage's own paths, the free set its fit starts from.
+    const std::set<std::string>& accepted_free() const;
 
 private:
     struct State;

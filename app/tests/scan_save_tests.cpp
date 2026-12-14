@@ -764,6 +764,39 @@ private slots:
         QVERIFY(job.abandon_sequence());
     }
 
+    // Stop pressed while a shown staged fit finishes: the stop reaches the owner before the finish's delivery, so
+    // nothing the sequence fitted is adopted, even when its last pattern was already being calculated.
+    void stoppedStagedFinishAdoptsNothing() {
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project");
+        live.path = project_dir.path().toStdString();
+        live.metadata.path = live.path;
+        QObject owner;
+        edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
+            QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
+        });
+        std::optional<edi::FitReport> done;
+        edi::FitJob::Hooks hooks;
+        hooks.finished = [&done](const edi::FitReport& report) { done = report; };
+        edi::FitJob job(live, worker, std::move(hooks));
+        QVERIFY(job.begin_sequence({}));
+        bool ended = false;
+        QVERIFY(job.start_sequence_stage([&](const edi::FitSequenceStageOutcome&) { ended = true; }));
+        QTRY_VERIFY_WITH_TIMEOUT(ended && job.sequence_accepted(), 120000);
+        std::vector<double> before;
+        for (const auto* parameter : live.parameters()) before.push_back(parameter->value.get());
+        QVERIFY(job.rebase_sequence({}, false));
+        QVERIFY(job.finish_sequence());
+        job.cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(done.has_value(), 120000);
+        QCOMPARE(done->status, edi::FitStatus::CANCELLED);
+        QVERIFY(done->sequence && done->sequence->project_restored);
+        std::vector<double> after;
+        for (const auto* parameter : live.parameters()) after.push_back(parameter->value.get());
+        QCOMPARE(after, before);
+    }
+
     // A new project as the assistant's intake builds it: the structure, one D20 experiment made for it with the file's
     // points, the owner's wavelength (1.87 Å) and low angles excluded (0-5.395°), nothing free, no relation.
     static edi::Project intake(const QString& dir, const edi::Structure& structure, const std::string& data) {
