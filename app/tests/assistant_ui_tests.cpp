@@ -335,7 +335,8 @@ auto offlinePeer(const QJsonArray& sequence, const QString& receipt = {}) {
 // `watch` runs before the message is sent and `settled` once the assistant is idle again, with the app still open.
 using ToolRunHook = std::function<void(QQuickWindow&, edi_app::Session&)>;
 void toolAnswers(const QString& project, const QString& receipt, const QJsonArray& tools, bool shown, QList<QJsonObject>& out,
-                 const ToolRunHook& watch = {}, const ToolRunHook& settled = {}, int timeout = 90000) {
+                 const ToolRunHook& watch = {}, const ToolRunHook& settled = {}, int timeout = 90000,
+                 const QStringList& ends = {QStringLiteral("idle")}) {
     const auto restore = offlinePeer(tools, receipt);
     QQmlApplicationEngine engine;
     edi_app::configure_engine(engine);
@@ -360,7 +361,7 @@ void toolAnswers(const QString& project, const QString& receipt, const QJsonArra
     assistant->send("Read and fit this project.");
     const auto lines = [&] { return fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts); };
     QTRY_COMPARE_WITH_TIMEOUT(lines().size(), tools.size(), timeout);
-    QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+    QTRY_VERIFY2_WITH_TIMEOUT(ends.contains(assistant->state()), qPrintable(assistant->state()), 10000);
     for (const auto& line : lines()) out.append(QJsonDocument::fromJson(line.toUtf8()).object());
     if (settled) settled(*window, *session);
 }
@@ -3795,7 +3796,7 @@ private slots:
         QMap<QString, bool> flagsBefore;
         QStringList relationsBefore, saidRestored;
         QString userAlias, earlyRestored;
-        bool relationAdded = false, stopped = false;
+        bool relationAdded = false, stopped = false, edited = false;
         const double occupancy = 0.97;  // Co's occupancy, fixed in the fixture and in every stage of this sequence
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
@@ -3815,11 +3816,6 @@ private slots:
                 if (relationAdded || relations(*model->assistantProject()).size() <= relationsBefore.size()) return;
                 relationAdded = true;
                 QTimer::singleShot(0, &observer, [&, model] {
-                    if (userEdit) {
-                        auto* item = model->parameterNamed("lbco.atom_site.Co.occupancy");
-                        QVERIFY(item);
-                        item->setValue(occupancy);
-                    }
                     if (ending == "refused") {
                         // An unused alias added by hand between stages: the sequence's next step cannot adopt over it.
                         const auto had = relations(*model->assistantProject());
@@ -3829,7 +3825,8 @@ private slots:
                     }
                 });
             });
-            // Stop on the status bar while a later stage runs: after its boxes were ticked and the relation added.
+            // Stop on the status bar once the relation is added, at the next fit the sequence runs: in this project
+            // no stage after adp fits, so that is the sequence's closing run.
             connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit, contentItem = window.contentItem(), win = &window] {
                 if (ending != "stop" || stopped || !relationAdded || !fit->running()) return;
                 stopped = true;
@@ -3839,8 +3836,22 @@ private slots:
                     QTest::mouseClick(win, Qt::LeftButton, {}, sceneBox(*button).center().toPoint());
                 });
             });
-            // Whenever the chat says the project was restored, it must already be.
+            // The user's edit, between stages: once the stopped stage has ended, before the sequence closes.
             auto* rows = session.assistant()->messages();
+            connect(rows, &QAbstractItemModel::rowsInserted, &observer, [&, rows, model](const QModelIndex&, int first, int last) {
+                if (!userEdit || !stopped || edited) return;
+                for (int row = first; row <= last; ++row) {
+                    if (rows->text(row, "kind") != "activity" || !rows->text(row, "text").startsWith("Stage ")) continue;
+                    edited = true;
+                    QTimer::singleShot(0, &observer, [&, model] {
+                        auto* item = model->parameterNamed("lbco.atom_site.Co.occupancy");
+                        QVERIFY(item);
+                        item->setValue(occupancy);
+                    });
+                    return;
+                }
+            });
+            // Whenever the chat says the project was restored, it must already be.
             const auto check = [&, rows, model] {
                 for (int row = 0; row < rows->rowCount(); ++row) {
                     const auto text = rows->text(row, "text");
@@ -3865,7 +3876,8 @@ private slots:
             relationsAfter = relations(*model->assistantProject());
             occupancyAfter = model->parameterNamed("lbco.atom_site.Co.occupancy")->value();
         };
-        toolAnswers(project, storage.filePath("visible"), tools, true, out, watch, settled, 300000);
+        // Stop on the status bar also stops the assistant's turn.
+        toolAnswers(project, storage.filePath("visible"), tools, true, out, watch, settled, 300000, {"idle", "interrupted"});
         if (QTest::currentTestFailed()) return;
         QCOMPARE(out.size(), 1);
         qInfo().noquote() << "visible sequence" << ending << "answered" << QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(600);
@@ -3876,18 +3888,22 @@ private slots:
         QStringList changed;
         for (auto it = flagsBefore.cbegin(); it != flagsBefore.cend(); ++it)
             if (flagsAfter.value(it.key(), !it.value()) != it.value()) changed << it.key();
-        QVERIFY2(changed.isEmpty(), qPrintable("Free flags the sequence left changed: " + changed.join(", ")));
         // The relations as before, with only the user's own alias added.
         QStringList expected = relationsBefore;
         if (!userAlias.isEmpty()) expected << userAlias;
-        QVERIFY2(relationsAfter == expected,
-                 qPrintable("Relations after: " + relationsAfter.join("; ") + " / expected: " + expected.join("; ")));
-        if (userEdit) QCOMPARE(occupancyAfter, occupancy);
+        QVERIFY2(changed.isEmpty() && relationsAfter == expected,
+                 qPrintable("Free flags the sequence left changed: " + changed.join(", ") + " / relations after: " +
+                            relationsAfter.join("; ") + " / expected: " + expected.join("; ")));
+        if (userEdit) {
+            QVERIFY2(edited, "The user edited the project after the stopped stage");
+            QCOMPARE(occupancyAfter, occupancy);
+        }
         QVERIFY2(earlyRestored.isEmpty(), qPrintable("Said before it was true: " + earlyRestored));
     }
 
-    // A user edit between the stages of a shown standard fit: the sequence was fitted against the project before it,
-    // so it does not adopt its state over the edit, and publishes none of its values; the user's edit stays.
+    // A user edit between the stages of a shown standard fit, here after its last one: the sequence was fitted
+    // against the project before it, so it does not adopt its state over the edit, and publishes none of its values;
+    // the user's edit stays.
     void visibleFitSequenceRefusesAfterUserEdit_data() {
         QTest::addColumn<QString>("edit");
         QTest::newRow("fitted value changed") << "value";
@@ -3910,15 +3926,17 @@ private slots:
         };
         const double length = 3.8912;  // a value no stage gives: the cell is fitted in a later stage
         QMap<QString, double> atEdit;
-        int stagesEnded = 0, aliasesAtEdit = -1;
+        int aliasesAtEdit = -1;
         bool edited = false;
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
             auto* model = session.project();
             auto* fit = model->fit();
-            // After the first stage, while the next is being prepared.
-            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, model, fit] {
-                if (fit->running() || edited || ++stagesEnded < 1) return;
+            const auto relationsBefore = model->assistantProject()->aliases.size();
+            // After the last stage that follows the sequence's own relation has ended (here the skipped coordinates
+            // stage), when no visible step of the sequence is open and only its adoption is left.
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, model, fit, relationsBefore] {
+                if (fit->running() || edited || model->assistantProject()->aliases.size() <= relationsBefore) return;
                 edited = true;
                 QTimer::singleShot(0, &observer, [&, model] {
                     if (edit == "value") {
