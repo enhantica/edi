@@ -773,7 +773,8 @@ private slots:
     // that stayed empty after switching back).
     void structureShownDuringAFitKeepsItsLastFrame() {
         Session session(nullptr);
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project")),
+        // Two structures, one edited: the Ho2BaNiO5 example kept only its magnetic structure (95928da87).
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_ceb6-d20/project")),
                  qPrintable(session.lastError()));
         ProjectViewModel& project = *session.project();
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
@@ -904,9 +905,12 @@ private slots:
         QVERIFY(file.open(QIODevice::ReadOnly));
         QString text = QString::fromUtf8(file.readAll());
         file.close();
-        const QString line = QStringLiteral("cosio isotropic none 0 0.01()");
+        // The example opens with combined peak widths and no size block (b4c2e477d), so Gs is added free.
+        const QString line = QStringLiteral("cosio 1()\n");
         QVERIFY(text.contains(line));
-        text.replace(line, QStringLiteral("cosio isotropic none 0() 0.01()"));
+        text.replace(line, line + QStringLiteral("\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n"
+                                                 "_microstructure.strain_model\n_microstructure.size_gauss\n"
+                                                 "_microstructure.size_lorentz\ncosio isotropic none 0() 0\n"));
         QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
         file.write(text.toUtf8());
         file.close();
@@ -940,7 +944,7 @@ private slots:
         QString message;
         for (int row = 0; row < fit->results()->rowCount(); ++row)
             if (fit->results()->text(row, QStringLiteral("metric")) == QStringLiteral("Undetermined")) message = fit->results()->text(row, QStringLiteral("value"));
-        QCOMPARE(message, QStringLiteral("U, W, G\u209B: the data cannot separate them, so they have no s.u.; fix one of them"));
+        QCOMPARE(message, QStringLiteral("U, W, Size G: the data cannot separate them, so they have no s.u.; fix one of them"));
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.
@@ -1167,6 +1171,8 @@ private slots:
         QVERIFY(adopted);
         QTemporaryDir output;
         const auto target = output.filePath("saved");
+        // A save waits until the fit's results files are written (e95b3f75e).
+        QTRY_VERIFY_WITH_TIMEOUT(!project.fit()->finishing(), 30000);
         {
             ProjectViewModel::AssistantEditScope edit(&project, 8);
             QVERIFY2(session.saveAs(QUrl::fromLocalFile(target)), qPrintable(session.lastError()));
