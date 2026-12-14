@@ -16,9 +16,9 @@ User experience remains central to the project. Early interface designs received
 
 EasyScience and EasyDiffraction have been shaped by many people through code, testing, discussions, documentation, feature suggestions and scientific feedback. This involvement keeps improving the software and guides its future development.
 
-You are very welcome to take part too: use EasyDiffraction, share feedback, suggest features, report problems, contribute to the code or documentation, or simply tell us about your experience. If you are interested, write to me directly (<span class="ed-email" data-label="show e-mail" data-mail="dWUuc3NlQHZvbm96YXMud2VyZG5h"><noscript>andrew.sazonov [at] ess [dot] eu</noscript></span>), or use the [feedback form](community.md), with your name or anonymously.
+You are very welcome to take part too: use EasyDiffraction, share feedback, suggest features, report problems, contribute to the code or documentation, or simply tell us about your experience. Another great way to help is the [user survey](survey.md). It is anonymous, takes about 10-15 minutes, and helps us understand what you need and what matters most to you.
 
-I'm also happy to discuss your data analysis needs or ideas for collaboration. If you are unsure whether EasyDiffraction fits your experiment, tell me what kind of data you work with. Another great way to help is the [user survey](survey.md). It is anonymous, takes about 10-15 minutes, and helps us understand what you need and what matters most to you.
+I'm also happy to discuss your data analysis needs or ideas for collaboration. If you are unsure whether EasyDiffraction fits your experiment, tell me what kind of data you work with. Write to me directly (<span class="ed-email" data-label="show e-mail" data-mail="dWUuc3NlQHZvbm96YXMud2VyZG5h"><noscript>andrew.sazonov [at] ess [dot] eu</noscript></span>), or use the [feedback form](community.md), with your name or anonymously.
 
 <div class="ed-signature">
 <img src="../assets/about/andrew-sazonov.jpg" alt="Andrew Sazonov" width="72" height="72">
