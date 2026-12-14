@@ -4526,6 +4526,7 @@ struct AssistantViewModel::State {
             tab = to != nullptr && *to->page ? QStringLiteral("appBar.tab.") + QLatin1StringView(to->page) : QString();
         }
         QPointer<QTimer> page_wait;
+        bool stage_page = false;  // a staged fit's Fit press opens the Analysis page first
         std::weak_ptr<NativeCreateWidget> create_parent;
         bool create_counted = false;
         QString save_intent;
@@ -9268,14 +9269,14 @@ struct AssistantViewModel::State {
     void widget_click_tab(const std::shared_ptr<NativeWidget>& run) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry) || !widget_input) { control_failure(run,ControlCause::Superseded); widget_refuse(run, QObject::tr("The visible action owner changed")); return; }
-        if(run->tool=="run_fit"){widget_reach_parameter(run);return;}
+        if(run->tool=="run_fit" && !run->stage_page){widget_reach_parameter(run);return;}
         const QPointer<QQuickItem> target(widget_workflow_tab(run->tab));
         if (!target) { control_failure(run,ControlCause::WorkflowPage); widget_refuse(run, QObject::tr("The actual workflow tab is unavailable")); return; }
         auto refuse=[this,run](const QString& message,ControlCause cause=ControlCause::WorkflowPage){if(widget_owned(run)){control_failure(run,cause);widget_refuse(run,message);}};
         if(widget_wait_workflow_page(run,target,[this,run,entry,target]{return target && widget_entry_current(run,entry) && widget_workflow_tab(run->tab)==target;},
             [this,run,refuse]{try{widget_click_tab(run);}catch(...){refuse(widget_caught());}},refuse))return;
         if (target->property("checked").toBool() && !widget_page_selected(run)) {refuse(QObject::tr("The original checked workflow tab does not own the current page"));return;}
-        if (target->property("checked").toBool()) { widget_click_side(run); return; }
+        if (target->property("checked").toBool()) { if (run->stage_page) widget_reach_parameter(run); else widget_click_side(run); return; }
         AssistantWidgetInput::Request request;
         request.kind = AssistantWidgetInput::Kind::Navigate; request.target = target;
         request.current = [this, run, entry] { return widget_entry_current(run, entry); };
@@ -9292,7 +9293,8 @@ struct AssistantViewModel::State {
                         if (!target || widget_workflow_tab(run->tab) != target || !widget_page_selected(run)) {
                             control_failure(run,ControlCause::WorkflowPage); widget_refuse(run, QObject::tr("The genuine workflow click did not select the expected page; no parameter input was sent")); return;
                         }
-                        widget_click_side(run);
+                        if (run->stage_page) widget_reach_parameter(run);
+                        else widget_click_side(run);
                     } catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
                 });
             } catch (...) { if (widget_entry_owned(run, entry)) widget_refuse(run, widget_caught()); }
@@ -9384,7 +9386,10 @@ struct AssistantViewModel::State {
             }
             run->valueText.clear();
             }
-        } else run->go(control_route(u"statusBar.fit.button"));
+        } else {
+            run->go(control_route(u"statusBar.fit.button"));
+            if (args.value("stage_page").toBool()) { run->tab = QStringLiteral("appBar.tab.analysis"); run->stage_page = true; }
+        }
         if (run->parameter && parameter_table(run->route)) {
             run->parameterFilter.clear();
 
@@ -11129,7 +11134,8 @@ struct AssistantViewModel::State {
         }
         visible_sequence = run;
         native_call->may_have_written = true;
-        visible_sequence_next(run);
+        try { visible_sequence_next(run); }
+        catch (const std::exception& error) { visible_sequence_fail(run, QString::fromUtf8(error.what())); }
     }
     // The paths of `paths` whose free flag on the live project is not `free`, as set_free rows.
     QJsonArray visible_sequence_flags(const std::vector<std::string>& paths, bool free) {
@@ -11194,21 +11200,7 @@ struct AssistantViewModel::State {
     // Presses Fit for the next stage, first opening the Analysis page as a user would when it is not the one shown.
     void visible_sequence_press(const std::shared_ptr<VisibleSequence>& run) {
         run->phase = VisibleSequence::Phase::Press;
-        auto* tab = widget_workflow_tab(QStringLiteral("appBar.tab.analysis"));
-        if (!tab || tab->property("checked").toBool() || !widget_input) { native_start_widget("run_fit", {}); return; }
-        const QPointer<AssistantViewModel> receiver(&owner);
-        AssistantWidgetInput::Request request;
-        request.kind = AssistantWidgetInput::Kind::Navigate; request.target = tab;
-        request.current = [this, receiver, run] {
-            return receiver && receiver->state_.get() == this && visible_sequence == run && native_call && native_call->record == run->record;
-        };
-        request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
-        request.completed = [this, receiver, run](bool delivered, const QString& message, ControlCause) noexcept {
-            if (!receiver || receiver->state_.get() != this || visible_sequence != run) return;
-            if (!delivered) { visible_sequence_fail(run, message); return; }
-            visible_sequence_later(run, [this, run] { native_start_widget("run_fit", {}); });
-        };
-        widget_input->start(std::move(request));
+        native_start_widget("run_fit", {{"stage_page", true}});
     }
     // A visible step (ticks or unticks) settled: on to the stage's Fit press, or to the next stage.
     void visible_sequence_step(bool success, const Object& outcome) noexcept {
@@ -11263,12 +11255,13 @@ struct AssistantViewModel::State {
             {"chi_square_before", number(outcome.chi_square_before)}, {"chi_square_after", number(outcome.chi_square_after)},
             {"tried", tried}, {"accepted", kept}};
         run->stages.append(row);
-        // One chat step per stage, as the user saw it run.
+        // One chat step per played stage, as the user saw it run.
         const auto chi = [](double value) {
             return std::isfinite(value) ? QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", value)) : QStringLiteral("—");
         };
         auto payload = row; payload["type"] = QStringLiteral("fitSequenceStage");
-        (void)generic_present(public_row(QStringLiteral("activity"),
+        // A skipped stage frees nothing and is not played, so it has no step of its own.
+        if (outcome.status != "skipped") (void)generic_present(public_row(QStringLiteral("activity"),
             QObject::tr("Stage %1: χ² %2 → %3 (%4)").arg(QString::fromStdString(outcome.name), chi(outcome.chi_square_before),
                 chi(outcome.chi_square_after), QString::fromStdString(outcome.status)),
             payload, outcome.status == "handed_back" || outcome.status == "error" ? QStringLiteral("failed") : QStringLiteral("completed")));
