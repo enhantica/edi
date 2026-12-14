@@ -131,7 +131,7 @@ struct FitSequenceCallbacks {
     IterationCallback on_iteration;
     CancelCallback should_cancel;
     std::function<void(const FitSequenceStageOutcome&)> on_stage;
-    PreambleCallback on_start;  ///< each stage's fit, before its first iteration
+    PreambleCallback on_start;  ///< once per run: the starting record of its first fit over the whole scope
 };
 
 /// Whether the sequence can fit the project's fitting mode: a single or joint fit, with no scan declared. Checked

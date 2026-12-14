@@ -606,6 +606,43 @@ private slots:
     // Fit with nothing free frees nothing (the owner, 2026-12-14): it offers the fit in auto mode, and until that is asked
     // for nothing runs and nothing changes. Asked for, the standard fit sequence runs as the user's fit and moves the
     // values; with a parameter free there is no offer, and Fit fits the free parameters only.
+    // The standard sequence's starting reduced chi-square, worked out apart from it: on a copy of the project as it
+    // is, the first fitted stage's parameters freed, and that fit's pre-fit record over the whole scope (every fitted
+    // experiment, jointly when there are several) read before its first iteration.
+    static double sequence_start(const edi::Project& from) {
+        edi::Project copy = from;
+        const bool joint = edi::fit_kind(copy) == "joint";
+        copy.fitting_mode = joint ? "joint" : "single";
+        const auto plan = edi::plan_fit_sequence(copy, edi::FitSequenceOptions{});
+        const auto fitted = std::find_if(plan.stages.begin(), plan.stages.end(),
+                                         [](const auto& stage) { return stage.skipped.empty() && !stage.paths.empty(); });
+        if (fitted == plan.stages.end()) return -1.0;
+        for (auto& entry : edi::parameter_entries(copy))
+            if (std::find(fitted->paths.begin(), fitted->paths.end(), entry.path) != fitted->paths.end())
+                entry.parameter->free = true;
+        double starting = -1.0;
+        const auto read = [&](const edi::FitPreamble& preamble) { starting = preamble.pre_fit.reduced_chi_square; };
+        try {
+            if (joint) copy.fit_joint({}, read, [] { return true; });
+            else copy.fit({}, read, [] { return true; });
+        } catch (...) {}
+        return starting;
+    }
+
+    // Runs the auto fit and answers the left side of the first "before → current" the status bar showed.
+    QString shown_start(FitViewModel& fit) {
+        QSignalSpy refused(&fit, &FitViewModel::refused);
+        QSignalSpy running(&fit, &FitViewModel::runningChanged);
+        QStringList shown;
+        const auto watch = connect(&fit, &FitViewModel::goodnessOfFitChanged, this, [&] { shown.append(fit.goodnessOfFit()); });
+        fit.startAuto();
+        const bool done = QTest::qWaitFor([&] { return running.count() >= 2 && !fit.running(); }, 600000);
+        disconnect(watch);
+        if (!done || refused.count() != 0) return QStringLiteral("not run");
+        const auto arrow = std::find_if(shown.begin(), shown.end(), [](const QString& text) { return text.contains(QStringLiteral(" → ")); });
+        return arrow == shown.end() ? QStringLiteral("no arrow: ") + shown.join(" | ") : arrow->section(QStringLiteral(" → "), 0, 0);
+    }
+
     void autoFitWithNothingFree() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir project_dir;
@@ -626,24 +663,7 @@ private slots:
         QVERIFY(model.fit()->nothingSelected());
         QVERIFY(model.fit()->autoFitOffered());
         const auto before = values(model.project());
-        // The sequence's starting reduced chi-square, worked out apart: its first fitted stage's parameters freed on a copy of
-        // the project as it is, and that fit's pre-fit record read before its first iteration.
-        double starting = -1.0;
-        {
-            edi::Project copy = model.project();
-            copy.fitting_mode = "single";
-            const auto plan = edi::plan_fit_sequence(copy, edi::FitSequenceOptions{});
-            const auto fitted = std::find_if(plan.stages.begin(), plan.stages.end(),
-                                             [](const auto& stage) { return stage.skipped.empty() && !stage.paths.empty(); });
-            QVERIFY(fitted != plan.stages.end());
-            const auto& first = fitted->paths;
-            for (auto& entry : edi::parameter_entries(copy))
-                if (std::find(first.begin(), first.end(), entry.path) != first.end()) entry.parameter->free = true;
-            try {
-                copy.fit({}, [&](const edi::FitPreamble& preamble) { starting = preamble.pre_fit.reduced_chi_square; },
-                         [] { return true; });
-            } catch (...) {}
-        }
+        const double starting = sequence_start(model.project());
         QVERIFY(starting > 0.0);
 
         // Cancel in the popup calls nothing: no fit runs and no parameter is freed.
@@ -652,19 +672,8 @@ private slots:
         QCOMPARE(values(model.project()), before);
         QVERIFY(model.fit()->autoFitOffered());
 
-        QSignalSpy refused(model.fit(), &FitViewModel::refused);
-        QSignalSpy running(model.fit(), &FitViewModel::runningChanged);
-        QStringList shown;
-        connect(model.fit(), &FitViewModel::goodnessOfFitChanged, this,
-                [&] { shown.append(model.fit()->goodnessOfFit()); });
-        model.fit()->startAuto();
-        QTRY_VERIFY_WITH_TIMEOUT(running.count() >= 2 && !model.fit()->running(), 180000);
-        QCOMPARE(refused.count(), 0);
         // While it ran, the status bar's before and current started from the project's reduced chi-square.
-        const QString expected = QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", starting));
-        const auto arrow = std::find_if(shown.begin(), shown.end(), [](const QString& text) { return text.contains(QStringLiteral(" → ")); });
-        QVERIFY2(arrow != shown.end(), qPrintable(shown.join(" | ")));
-        QCOMPARE(arrow->section(QStringLiteral(" → "), 0, 0), expected);
+        QCOMPARE(shown_start(*model.fit()), QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", starting)));
         const auto after = values(model.project());
         QCOMPARE(after.size(), before.size());
         int moved = 0;
@@ -690,6 +699,22 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(plain_running.count() >= 2 && !plain.fit()->running(), 60000);
         for (const auto& [name, value] : values(plain.project()))
             QCOMPARE(value.second, plain_before.at(name).second);
+
+        // A joint project whose first stage seeds the cell on one bank (the shipped PbSO4 D1A and laboratory X-ray
+        // example): the start shown is the joint one, over both banks, not the seed bank's.
+        auto pbso4 = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        QTemporaryDir pbso4_dir;
+        QVERIFY(pbso4_dir.isValid());
+        pbso4.path = pbso4_dir.path().toStdString();
+        pbso4.metadata.path = pbso4.path;
+        QCOMPARE(QString::fromStdString(edi::fit_kind(pbso4)), QStringLiteral("joint"));
+        for (edi::NamedSlot& slot : edi::named_slots(pbso4)) slot.parameter->free = false;
+        ProjectViewModel joint(std::move(pbso4), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!joint.calculating(), 20000);
+        QVERIFY(joint.fit()->autoFitOffered());
+        const double joint_starting = sequence_start(joint.project());
+        QVERIFY(joint_starting > 0.0);
+        QCOMPARE(shown_start(*joint.fit()), QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", joint_starting)));
 
         // Independent fitting without a scan (the shipped HEiDi example): the sequence cannot fit it, so the popup
         // says nothing is selected without offering the auto fit, and asking for one anyway starts nothing.
