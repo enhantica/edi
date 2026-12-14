@@ -1540,7 +1540,8 @@ void cw_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
     const InstrumentBank* file = pattern.resolution_bank();
     const auto& source_peak = file != nullptr ? file->experiment.peak : PeakBase{};
     const bool file_fcj = file != nullptr && source_peak.asym_fcj_1 &&
-                          (source_peak.asym_fcj_1->value.get() != 0. || source_peak.asym_fcj_2->value.get() != 0.);
+                          (source_peak.asym_fcj_1->value.get() != 0. ||
+                           (source_peak.asym_fcj_2 && source_peak.asym_fcj_2->value.get() != 0.));
     const bool fcj_from_pcr = shape.values.size() >= 8 && shape.codes.size() >= 8 && (nonzero(6) || nonzero(7));
     if (file_fcj && fcj_from_pcr) {
         pcr.fail("FullProf FCJ asymmetry in both the pcr and the resolution file " + pattern.resolution->name);
@@ -1657,8 +1658,8 @@ void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
     std::string profile;
     switch (pattern.profile) {
         case 7: profile = "tof_pseudo_voigt"; break;
-        case 9: profile = "tof_jorgensen_von_dreele"; break;
         // Npr 10 is the same profile with the thermal/epithermal crossover law (FullProf TOF manual, Panels 9-10).
+        case 9:
         case 10: profile = "tof_jorgensen_von_dreele"; break;
         case 13: profile = "tof_ikeda_carpenter"; break;
         default: pcr.fail("Unsupported FullProf TOF profile Npr=" + std::to_string(pattern.profile));
@@ -2304,7 +2305,7 @@ struct MagneticType {
     std::optional<crysta::MagneticRadialCoefficients> radial;
 };
 
-MagneticType magnetic_type(const PCR& pcr, std::string label, std::size_t source) {
+MagneticType magnetic_type(const PCR& pcr, const std::string& label, std::size_t source) {
     const char family = label.empty() ? '\0' : static_cast<char>(std::toupper(static_cast<unsigned char>(label.front())));
     const auto radial = family == 'J' ? fullprof_magnetic_radial(label) : std::nullopt;
     if (family != 'M' && !radial) {
@@ -3541,8 +3542,8 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         MagneticType type;
         std::optional<NativeMagneticType> native;
         CodedRow observation;
-        bool spherical;
-        std::size_t line;
+        bool spherical = false;
+        std::size_t line = 0;
     };
     std::vector<PendingMoment> moments;
     std::map<std::string, std::set<std::string>> external_ions;

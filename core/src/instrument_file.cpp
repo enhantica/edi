@@ -248,7 +248,7 @@ std::string spelling(const std::string& name) {
 // A data name's identity: its current `.edi` name (an alias and its item are one name), compared without case as CIF
 // compares names and codes (canonical caseless matching, CIF 2.0 §3.4 and Table 1).
 std::string name_key(const std::string& tag) {
-    const std::string folded = unicode_text::caseless(detail::current_edi_name(lower(tag), true));
+    std::string folded = unicode_text::caseless(detail::current_edi_name(lower(tag), true));
     constexpr std::pair<std::string_view, std::string_view> aliases[] = {
         {"_audit_dataset_id", "_audit_dataset.id"},
         {"_pd_diffractogram_id", "_pd_diffractogram.id"},
@@ -585,8 +585,14 @@ bool resolves_diffractogram(const CifDocument& doc, const CifBlock& block, const
         if (!selected && collect_names(doc, candidate, names)) continue;
         for (const std::string& scope : scopes) {
             if (!matched.insert(scope).second) {
-                throw IoError(where + ": diffractogram id " + owner + " is given twice in the lookup scope " +
-                              scope + " (data block " + candidate.code + ", _pd_diffractogram.id)");
+                throw IoError(std::string(where)
+                                  .append(": diffractogram id ")
+                                  .append(owner)
+                                  .append(" is given twice in the lookup scope ")
+                                  .append(scope)
+                                  .append(" (data block ")
+                                  .append(candidate.code)
+                                  .append(", _pd_diffractogram.id)"));
             }
         }
     }
@@ -705,7 +711,8 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
                 }
                 for (const std::string& owner : owners) {
                     if (!resolves_diffractogram(doc, block, membership.ids, local_key, code_count, owner, where)) {
-                        fail(name + " " + owner + " links to a diffractogram the file does not declare (_pd_diffractogram.id)");
+                        fail(std::string(name).append(" ").append(owner).append(
+                            " links to a diffractogram the file does not declare (_pd_diffractogram.id)"));
                     }
                 }
             }
@@ -802,7 +809,7 @@ std::string bank_text(const CifDocument& doc, const std::string& source, const C
         for (const CifToken& value : loop->values) keep(value);
     }
     std::string mapped;
-    for (const auto& [tag, value] : typed.mapped) mapped += " " + tag + " " + value;
+    for (const auto& [tag, value] : typed.mapped) mapped.append(" ").append(tag).append(" ").append(value);
     out.insert(block.head.end, mapped);
     if (!schema) out.insert(block.head.offset, "_edi.schema_version " + std::to_string(schema_version) + " ");
     return out;
@@ -855,7 +862,7 @@ InstrumentFile read_cif(const std::string& path) {
         if (code_count[unicode_text::caseless(name)] > 1) {
             InstrumentBank refused;
             refused.name = name;
-            refused.refusal = path + ": the data block code " + name + " is given twice (codes ignore case)";
+            refused.refusal = std::string(path).append(": the data block code ").append(name).append(" is given twice (codes ignore case)");
             file.banks.push_back(std::move(refused));
             continue;
         }
@@ -879,7 +886,7 @@ InstrumentFile read_cif(const std::string& path) {
             }
             continue;
         }
-        const std::string where = path + " (block " + name + ")";
+        const std::string where = std::string(path).append(" (block ").append(name).append(")");
         InstrumentBank bank;
         bank.name = name;
         try {
@@ -938,8 +945,10 @@ InstrumentFile read_cif(const std::string& path) {
             if (!missing.empty()) {
                 std::string list;
                 for (const std::string& item : missing) list += (list.empty() ? "" : ", ") + item;
-                bank.refusal = where + " is an incomplete instrument: a CIF instrument block states the whole resolution, "
-                               "and this one is missing " + list;
+                bank.refusal = std::string(where)
+                                   .append(" is an incomplete instrument: a CIF instrument block states the whole resolution, "
+                                           "and this one is missing ")
+                                   .append(list);
             } else {
                 try {
                     refuse_ikeda_carpenter_domain(bank.experiment, where);
@@ -990,7 +999,7 @@ BraggPdExperiment instrument_bank_experiment(std::string text, const std::string
             } else if (!deferred.missing_columns.empty()) {
                 std::string list;
                 for (const std::string& tag : deferred.missing_columns) list += (list.empty() ? "" : ", ") + tag;
-                throw IoError(where + ": the resolution table has no " + list + " column");
+                throw IoError(std::string(where).append(": the resolution table has no ").append(list).append(" column"));
             }
             return experiment;
         } catch (const DomainValidationError& error) {
@@ -1027,7 +1036,7 @@ BraggPdExperiment instrument_bank_experiment(std::string text, const std::string
                 const std::string value = tag == "_peak_profile.cutoff_widths"              ? number(PeakBase{}.cutoff_fwhm)
                                           : tag == "_instrument.setup_wavelength" ? std::string("1.")
                                                                                   : std::string("0");
-                missing += tag + " " + value + "\n";
+                missing.append(tag).append(" ").append(value).append("\n");
                 inserted.insert(tag);
             }
             text.insert(*line_end, "\n" + missing);
@@ -1239,7 +1248,9 @@ void swap_in(ExperimentBase& experiment, const InstrumentProfile& profile) {
     const auto slot = [&](OptionalParameter& mine, const OptionalParameter& theirs) {
         if (is_correction(mine) || is_correction(theirs)) return;
         const std::string tag = slot_tag(theirs, mine);
-        if (tag.empty() || !is_instrument_item(*(theirs ? theirs->spec : mine->spec))) return;
+        // The spec the tag came from (slot_tag).
+        const ParameterSpec* spec = theirs && theirs->spec != nullptr ? theirs->spec : mine ? mine->spec : nullptr;
+        if (tag.empty() || spec == nullptr || !is_instrument_item(*spec)) return;
         // Where both hold the slot, the item step below takes the value, by its role.
         if (mine && (theirs || profile.kept.contains(tag))) return;
         mine = theirs;
@@ -1765,8 +1776,9 @@ std::optional<std::size_t> closest_detector_bank(std::optional<double> bank,
     if (!bank) return closest;
     double best = std::numeric_limits<double>::infinity();
     for (std::size_t k = 0; k < sources.size(); ++k) {
-        if (!sources[k]) continue;
-        const double distance = std::abs(*sources[k] - *bank);
+        const std::optional<double>& source = sources[k];
+        if (!source) continue;
+        const double distance = std::abs(*source - *bank);
         if (distance < best) {
             best = distance;
             closest = k;
