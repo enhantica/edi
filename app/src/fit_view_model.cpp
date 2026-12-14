@@ -141,9 +141,9 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
         rows.append(
             {reinterpret_cast<const void*>(static_cast<std::uintptr_t>(++key)), {icon, metric, value, outcome}});
     };
-    const ShownStatus shown = shown_status(result);
+    const ShownStatus recorded = shown_status(result);
     if (sequence_outcome.isEmpty()) {
-        row(QString(), tr("Overall status"), status_text(shown), outcome_key(shown));
+        row(QString(), tr("Overall status"), status_text(recorded), outcome_key(recorded));
     } else {
         row(QString(), tr("Overall status"), sequence_status, sequence_outcome);
     }
