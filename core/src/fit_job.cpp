@@ -829,6 +829,11 @@ bool FitJob::abandon_sequence() {
     return true;
 }
 
+std::vector<std::string> FitJob::sequence_relations() const {
+    if (!state_->steps || state_->ticket != 0) return {};
+    return state_->steps->run->report().relations_added;
+}
+
 bool FitJob::sequence_begun() const noexcept { return state_->steps.has_value(); }
 
 bool FitJob::sequence_stopped() const noexcept { return state_->steps && state_->steps->run->finished(); }

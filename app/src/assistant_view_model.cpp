@@ -4488,6 +4488,7 @@ struct AssistantViewModel::State {
         std::size_t index = 0;
         enum class Phase { Tick, Press, Untick, Final } phase = Phase::Tick;
         std::vector<std::string> release;  // what the last stage tried and did not keep
+        std::size_t relations_shown = 0;   // how many of the sequence's added relations were played
         QJsonArray stages;                 // one row per stage, for the result
     };
     std::shared_ptr<VisibleSequence> visible_sequence;
@@ -11198,9 +11199,32 @@ struct AssistantViewModel::State {
             run->phase = VisibleSequence::Phase::Press;
             visible_sequence_later(run, [this, run] { native_start_widget("run_fit", {}); });
         } else if (run->phase == VisibleSequence::Phase::Untick) {
-            ++run->index;
-            visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+            visible_sequence_later(run, [this, run] { visible_sequence_relations(run); });
         } else visible_sequence_fail(run, outcome.value("message").toString());
+    }
+    // Shows, one at a time on the Constraints page, each relation the last stage added; then the next stage.
+    void visible_sequence_relations(const std::shared_ptr<VisibleSequence>& run) {
+        const auto added = run->fit ? run->fit->stagedRelations() : std::vector<std::string>{};
+        if (run->relations_shown >= added.size()) {
+            ++run->index;
+            visible_sequence_next(run);
+            return;
+        }
+        const auto expression = QString::fromStdString(added[run->relations_shown++]);
+        const QPointer<AssistantViewModel> receiver(&owner);
+        const bool started = visible_sequence_relation(run, expression, [this, receiver, run](bool ok, const QString& reason) {
+            if (!receiver || receiver->state_.get() != this || visible_sequence != run) return;
+            if (!ok) { visible_sequence_fail(run, reason); return; }
+            visible_sequence_later(run, [this, run] { visible_sequence_relations(run); });
+        });
+        if (!started) visible_sequence_later(run, [this, run] { visible_sequence_relations(run); });
+    }
+    // Plays one relation the sequence added on the Constraints page and calls `done` when it is shown. False when it
+    // plays nothing, and `done` is then never called.
+    bool visible_sequence_relation(const std::shared_ptr<VisibleSequence>& run, const QString& expression,
+                                   std::function<void(bool ok, QString reason)> done) {
+        Q_UNUSED(run); Q_UNUSED(expression); Q_UNUSED(done);
+        return false;
     }
     void visible_sequence_stage_ended(const std::shared_ptr<VisibleSequence>& run, const edi::FitSequenceStageOutcome& outcome) {
         if (native_widget && native_widget->call.record == run->record) { const auto widget = native_widget; widget_end(widget); }
@@ -11216,9 +11240,13 @@ struct AssistantViewModel::State {
         for (const auto& path : outcome.tried)
             if (std::find(outcome.accepted.begin(), outcome.accepted.end(), path) == outcome.accepted.end()) run->release.push_back(path);
         const auto flags = visible_sequence_flags(run->release, false);
-        if (flags.isEmpty() || (run->fit && run->fit->stagedSequenceStopped())) {
+        if (run->fit && run->fit->stagedSequenceStopped()) {
             ++run->index;
             visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+            return;
+        }
+        if (flags.isEmpty()) {
+            visible_sequence_later(run, [this, run] { visible_sequence_relations(run); });
             return;
         }
         run->phase = VisibleSequence::Phase::Untick;

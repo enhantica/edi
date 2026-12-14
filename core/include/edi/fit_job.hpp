@@ -219,6 +219,8 @@ class FitJob {
     // Whether a sequence is begun and not yet finished, and whether its run has stopped (a hand-back or cancel).
     bool sequence_begun() const noexcept;
     bool sequence_stopped() const noexcept;
+    // The relations the begun sequence has added so far, as "dependent = owner"; empty with none begun.
+    std::vector<std::string> sequence_relations() const;
     // Asks a running fit to stop at crysta's next check; it still ends with `finished`.
     void cancel();
     // The owner has shown the last frame: the job may calculate the next.
