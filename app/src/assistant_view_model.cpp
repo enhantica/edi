@@ -4488,9 +4488,8 @@ struct AssistantViewModel::State {
         QPointer<FitViewModel> fit;
         const edi::FitSequencePlan* plan = nullptr;
         std::size_t index = 0;
-        enum class Phase { Tick, Press, Untick, Final } phase = Phase::Tick;
+        enum class Phase { Tick, Press, Untick, Relations, Final } phase = Phase::Tick;
         std::vector<std::string> release;  // what the last stage tried and did not keep
-        std::size_t relations_shown = 0;   // how many of the sequence's added relations were played
         QJsonArray stages;                 // one row per stage, for the result
     };
     std::shared_ptr<VisibleSequence> visible_sequence;
@@ -11172,7 +11171,14 @@ struct AssistantViewModel::State {
                 visible_sequence.reset();
                 return;
             }
-            try { step(); } catch (const std::exception& error) {
+            try {
+                // The steps before this one edited the project: this call's receipt follows them, as a single
+                // visible tool's own steps do.
+                const auto call = *native_call;
+                native_refresh(call);
+                if (visible_sequence != run || !native_call || native_call->record != run->record) return;
+                step();
+            } catch (const std::exception& error) {
                 visible_sequence_fail(run, QString::fromUtf8(error.what()));
             }
         });
@@ -11231,31 +11237,18 @@ struct AssistantViewModel::State {
             visible_sequence_later(run, [this, run] { visible_sequence_press(run); });
         } else if (run->phase == VisibleSequence::Phase::Untick) {
             visible_sequence_later(run, [this, run] { visible_sequence_relations(run); });
+        } else if (run->phase == VisibleSequence::Phase::Relations) {
+            ++run->index;
+            visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
         } else visible_sequence_fail(run, outcome.value("message").toString());
     }
-    // Shows, one at a time on the Constraints page, each relation the last stage added; then the next stage.
+    // Adds, on the Aliases and Constraints pages, the relations the last stage tied; then the next stage.
     void visible_sequence_relations(const std::shared_ptr<VisibleSequence>& run) {
-        const auto added = run->fit ? run->fit->stagedRelations() : std::vector<std::string>{};
-        if (run->relations_shown >= added.size()) {
-            ++run->index;
-            visible_sequence_next(run);
-            return;
-        }
-        const auto expression = QString::fromStdString(added[run->relations_shown++]);
-        const QPointer<AssistantViewModel> receiver(&owner);
-        const bool started = visible_sequence_relation(run, expression, [this, receiver, run](bool ok, const QString& reason) {
-            if (!receiver || receiver->state_.get() != this || visible_sequence != run) return;
-            if (!ok) { visible_sequence_fail(run, reason); return; }
-            visible_sequence_later(run, [this, run] { visible_sequence_relations(run); });
-        });
-        if (!started) visible_sequence_later(run, [this, run] { visible_sequence_relations(run); });
-    }
-    // Plays one relation the sequence added on the Constraints page and calls `done` when it is shown. False when it
-    // plays nothing, and `done` is then never called.
-    bool visible_sequence_relation(const std::shared_ptr<VisibleSequence>& run, const QString& expression,
-                                   std::function<void(bool ok, QString reason)> done) {
-        Q_UNUSED(run); Q_UNUSED(expression); Q_UNUSED(done);
-        return false;
+        const auto* accepted = run->fit ? run->fit->stagedAccepted() : nullptr;
+        run->phase = VisibleSequence::Phase::Relations;
+        if (accepted && !visible_sequence_add_relations(*accepted).isEmpty()) return;  // settles in visible_sequence_step
+        ++run->index;
+        visible_sequence_next(run);
     }
     void visible_sequence_stage_ended(const std::shared_ptr<VisibleSequence>& run, const edi::FitSequenceStageOutcome& outcome) {
         qCInfo(lcApp, "fit sequence: stage %s ended %s (%s)", outcome.name.c_str(), outcome.status.c_str(), outcome.reason.c_str());
@@ -11567,10 +11560,10 @@ struct AssistantViewModel::State {
         if (show_actions) {
             edit.reset(); // Actual visible controls own their corresponding native edits.
             if (name == "run_fit" && !project->fit()->available()) {
-                const QString reason = project->fit()->unavailableReason();
-                native_finish(false, {{"status", "unavailable"}, {"message", reason.isEmpty()
+                const QString unavailable = project->fit()->unavailableReason();
+                native_finish(false, {{"status", "unavailable"}, {"message", unavailable.isEmpty()
                     ? QStringLiteral("Only an available single/joint fit has a visible native route")
-                    : reason + QStringLiteral(".")}}); return;
+                    : unavailable + QStringLiteral(".")}}); return;
             }
             if (!native_call) return;
             const auto callCopy = *native_call;
