@@ -809,6 +809,22 @@ private slots:
             QCOMPARE(magnetic->tried.size(), modes.size());
             QVERIFY2(magnetic->status == "accepted" || magnetic->status == "reduced", magnetic->reason.c_str());
         } else {
+            // A user's first Fit refines the scale; then they free the modes, all at 0, and Fit again.
+            if (cosio) {
+                std::vector<edi::Parameter*> held;
+                for (auto& entry : edi::parameter_entries(project))
+                    if (entry.parameter && entry.parameter->free.get()) {
+                        entry.parameter->free = false;
+                        held.push_back(entry.parameter);
+                    }
+                for (auto& entry : edi::parameter_entries(project))
+                    if (entry.category == "linked_structure" && entry.name == "scale" && entry.parameter)
+                        entry.parameter->free = true;
+                QVERIFY(!project.fit({}).values.empty());
+                for (auto& entry : edi::parameter_entries(project))
+                    if (entry.category == "linked_structure" && entry.parameter) entry.parameter->free = false;
+                for (edi::Parameter* mode : held) mode->free = true;
+            }
             const auto result = project.fit({});
             QVERIFY(!result.values.empty());
         }
