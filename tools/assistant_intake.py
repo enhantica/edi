@@ -22,6 +22,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -33,16 +34,43 @@ import assistant_matrix as matrix
 
 ROOT = matrix.ROOT
 # Each case: the files the person attached, what they asked and how they answered the cards.
+COSIO_300K = ['d20_300K.dat', 'cosio_300K_nucl.cif']
+COSIO_2K = ['d20_2K.dat', 'cosio_2K_nucl+magn_isodistort.cif']
+D20 = 'Powder;Neutron;Constant wavelength;text:1.87'
 CASES = {
     'lbco-hrpt': {
         'files': ['app/tutorials/files/hrpt.xye', 'app/tutorials/files/lbco.cif'],
         'prompt': 'Refine structure',
         'answers': 'Powder;Neutron;Constant wavelength;text:1.49',
     },
-    'cosio-d20': {
-        'files': ['d20_300K.dat', 'cosio_300K_nucl.cif'],
+    'cosio-d20': {'files': COSIO_300K, 'prompt': 'Refine structure', 'answers': D20},
+    'cosio-d20-2k': {
+        'files': COSIO_2K,
+        'prompt': 'Refine magnetic structure',
+        'answers': D20,
+        'magnetic': True,
+    },
+    # The 300 K fit, then the 2 K magnetic structure in a new project the person asks for.
+    'cosio-300k-then-2k': {
+        'files': COSIO_300K,
         'prompt': 'Refine structure',
-        'answers': 'Powder;Neutron;Constant wavelength;text:1.87',
+        'answers': D20,
+        'steps': [
+            {
+                'attach': COSIO_2K,
+                'prompt': 'Refine magnetic structure',
+                'answers': 'Create new project;' + D20,
+            }
+        ],
+        'magnetic': True,
+        'new_project': True,
+    },
+    # Reset project keeps the conversation: the next message carries on from it.
+    'reset-continue': {
+        'files': ['app/tutorials/files/hrpt.xye', 'app/tutorials/files/lbco.cif'],
+        'prompt': 'Refine structure',
+        'answers': 'Powder;Neutron;Constant wavelength;text:1.49',
+        'steps': [{'reset': True, 'prompt': 'continue'}],
     },
 }
 CREATES = [
@@ -67,27 +95,51 @@ STAGE_ORDER = [
 ]
 
 
-def files(case: str, extra: Path) -> list[Path]:
+def files(names: list[str], extra: Path) -> list[Path]:
     found = []
-    for name in CASES[case]['files']:
+    for name in names:
         path = ROOT / name
         found.append(path if path.is_file() else extra / Path(name).name)
     missing = [str(path) for path in found if not path.is_file()]
     if missing:
-        raise SystemExit(f'{case}: missing {", ".join(missing)} (pass --files-dir)')
+        raise SystemExit(f'missing {", ".join(missing)} (pass --files-dir)')
     return found
 
 
+def steps(case: str, extra: Path) -> list[dict]:
+    """The later turns, with their files found."""
+    later = []
+    for step in CASES[case].get('steps', []):
+        found = dict(step)
+        found['attach'] = [str(path) for path in files(step.get('attach', []), extra)]
+        later.append(found)
+    return later
+
+
 def run(
-    app: Path, case: str, out: Path, attached: list[Path], args: argparse.Namespace, *, show: bool
+    app: Path,
+    case: str,
+    out: Path,
+    attached: list[Path],
+    later: list[dict],
+    args: argparse.Namespace,
+    *,
+    show: bool,
 ) -> int:
     if out.exists():
         shutil.rmtree(out)
     settings = out / 'settings'
     (settings / 'EasyDiffraction/EasyDiffraction').mkdir(parents=True)
     hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in attached}
+    for turn, step in enumerate(later, start=1):
+        for name in step['attach']:
+            path = Path(name)
+            hashes[f'turn-{turn}/{path.name}'] = hashlib.sha256(path.read_bytes()).hexdigest()
     (out / 'project-inputs.json').write_text(json.dumps(hashes), encoding='utf-8')
     env = dict(os.environ)
+    if later:
+        (out / 'steps.json').write_text(json.dumps(later), encoding='utf-8')
+        env['EDI_MATRIX_STEPS'] = str(out / 'steps.json')
     env.update({
         'EDI_MATRIX_DIR': str(out),
         'EDI_MATRIX_PROJECT': 'intake-' + case,
@@ -172,6 +224,41 @@ def reason(reply: dict) -> object:
     return reply.get('message') or reply.get('error') or reply.get('status')
 
 
+def case_problems(case: str, calls: list[dict], record: dict, closing: list[dict]) -> list[str]:
+    """What a case asks beyond the order: a moved magnetic stage, a new project, a kept thread."""
+    problems = []
+    spec = CASES[case]
+    if spec.get('magnetic'):
+        moved = False
+        for call in calls:
+            report = (
+                (call['reply'].get('report') or {}) if call['tool'] == 'run_fit_sequence' else {}
+            )
+            values = {p.get('path'): p.get('value') for p in report.get('parameters', [])}
+            for stage in report.get('stages', []):
+                if stage.get('name') == 'magnetic' and stage.get('accepted'):
+                    moved = moved or any(
+                        matrix.finite(values.get(path)) and values.get(path) != 0
+                        for path in stage['accepted']
+                    )
+        if not moved:
+            problems.append('no accepted magnetic stage with amplitudes moved off 0')
+    if spec.get('new_project') and not any(
+        'new project' in str(question.get('answer', '')).lower()
+        for question in record.get('questions', [])
+    ):
+        problems.append('continue-or-new project was not asked')
+    if any(step.get('reset') for step in spec.get('steps', [])):
+        text = str(closing[-1].get('text', '')) if closing else ''
+        lost = (
+            r'no (?:open )?project|what would you like me to continue'
+            r'|start(?:ing)? (?:over|from scratch)'
+        )
+        if re.search(lost, text, re.IGNORECASE):
+            problems.append('after Reset project the thread was not continued: ' + text[:200])
+    return problems
+
+
 def check(case: str, out: Path, code: int, *, show: bool) -> dict:
     record = matrix.load(out / 'record.json', {'outcome': 'missing'})
     transcript = matrix.load(out / 'transcript.json', [])
@@ -197,6 +284,7 @@ def check(case: str, out: Path, code: int, *, show: bool) -> dict:
         for row in transcript
         if row.get('kind') == 'assistant' and str(row.get('text', '')).strip()
     ]
+    problems += case_problems(case, calls, record, closing)
     if report and not matrix.reports_objective(
         str(closing[-1]['text']) if closing else '', report.get('reduced_chi_square')
     ):
@@ -243,13 +331,20 @@ def main() -> int:
         raise SystemExit('--modes must be on, off or both')
     matrix.require_current_app(args.app)
     output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
     rows = []
     for case in cases:
-        attached = files(case, args.files_dir)
+        try:
+            attached = files(CASES[case]['files'], args.files_dir)
+            later = steps(case, args.files_dir)
+        except SystemExit as missing:
+            print(f'{case}: not run, {missing}', flush=True)
+            rows.append({'case': case, 'green': False, 'problems': [str(missing)]})
+            continue
         for mode in modes:
             started = time.time()
             out = output / case / mode
-            code = run(args.app.resolve(), case, out, attached, args, show=mode == 'on')
+            code = run(args.app.resolve(), case, out, attached, later, args, show=mode == 'on')
             row = check(case, out, code, show=mode == 'on')
             rows.append(row)
             print(

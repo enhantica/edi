@@ -17,6 +17,8 @@
 //                       attached to the request as a person would attach them.
 //   EDI_MATRIX_ANSWERS  intake run: the person's answers, separated by ';'. A card takes the first option whose label
 //                       contains one of them; a free-text card takes the next answer written as text:<reply>.
+//   EDI_MATRIX_STEPS    a JSON file of later turns, each sent when the previous one ends: {"prompt": ..., "attach":
+//                       [files], "answers": ..., "reset": true to press Reset project first}.
 //
 // A question card is answered as an unattended user would: its recommended choice, else EDI_MATRIX_ANSWER. The
 // record lists each question and the answer given.
@@ -123,6 +125,7 @@ class MatrixRun : public QObject {
         assistant_->setShowActions(qEnvironmentVariableIntValue("EDI_MATRIX_SHOW") != 0);
         const QString project = qEnvironmentVariable("EDI_MATRIX_PROJECT");
         intake_ = !qEnvironmentVariable("EDI_MATRIX_ATTACH").isEmpty();
+        if (!read_steps()) return finish(QStringLiteral("refused"), QStringLiteral("cannot read EDI_MATRIX_STEPS"));
         if (intake_) return start_intake();
         const QString copy = copies_.isValid() ? copy_cli_project(project, QDir(copies_.path())) : QString();
         if (project.isEmpty() || copy.isEmpty())
@@ -162,10 +165,50 @@ class MatrixRun : public QObject {
         if (project_inputs_.isEmpty() || !expected.open(QIODevice::ReadOnly) ||
             QJsonDocument::fromJson(expected.readAll()).object() != project_inputs_)
             return finish(QStringLiteral("refused"), QStringLiteral("copied files differ from the matrix checkout"));
-        for (const auto& answer : qEnvironmentVariable("EDI_MATRIX_ANSWERS").split(QLatin1Char(';'), Qt::SkipEmptyParts))
+        add_answers(qEnvironmentVariable("EDI_MATRIX_ANSWERS"));
+        begin();
+    }
+    void add_answers(const QString& answers) {
+        for (const auto& answer : answers.split(QLatin1Char(';'), Qt::SkipEmptyParts))
             if (answer.startsWith(QLatin1String("text:"))) texts_.append(answer.mid(5).trimmed());
             else choices_.append(answer.trimmed());
-        begin();
+    }
+    // The later turns, their files copied beside the first turn's under turn-<n>.
+    bool read_steps() {
+        const QString path = qEnvironmentVariable("EDI_MATRIX_STEPS");
+        if (path.isEmpty()) return true;
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly) || !copies_.isValid()) return false;
+        const auto steps = QJsonDocument::fromJson(file.readAll()).array();
+        for (int at = 0; at < steps.size(); ++at) {
+            const auto step = steps[at].toObject();
+            Step next{step.value("prompt").toString(), step.value("answers").toString(), step.value("reset").toBool(), {}};
+            const QDir folder(QDir(copies_.path()).filePath(QStringLiteral("turn-%1").arg(at + 1)));
+            if (next.prompt.isEmpty() || !folder.mkpath(QStringLiteral("."))) return false;
+            for (const auto& attached : step.value("attach").toArray()) {
+                const QString source = attached.toString();
+                const QString target = folder.filePath(QFileInfo(source).fileName());
+                if (!QFile::copy(source, target)) return false;
+                next.attach.append(QUrl::fromLocalFile(target));
+            }
+            steps_.append(next);
+        }
+        return !steps_.isEmpty();
+    }
+    // A turn ended: send the next one, after Reset project when it asks for one.
+    bool next_turn() {
+        if (steps_.isEmpty()) return false;
+        const Step step = steps_.takeFirst();
+        add_answers(step.answers);
+        attachments_ = step.attach;
+        attaching_ = false;
+        next_prompt_ = step.prompt;
+        resetting_ = step.reset;
+        if (resetting_)
+            if (QQuickItem* reset = find(QStringLiteral("appBar.button.reset"))) QMetaObject::invokeMethod(reset, "click");
+        stage_ = 3;
+        waited_ = 0;
+        return true;
     }
     // Attach the files through the composer's own selection, then wait until every one is listed.
     bool attach_files() {
@@ -218,8 +261,15 @@ class MatrixRun : public QObject {
             break;
         case 3:
             if (!approve_selection()) break;
-            if (intake_ && !attach_files()) break;
-            prompt_ =setting("EDI_MATRIX_PROMPT", QStringLiteral("Fit this project."));
+            if (resetting_ && waited_ < 3000) break;
+            if (!attachments_.isEmpty() && !attach_files()) break;
+            // Attached files change what goes out, so the context is approved again, as the person would.
+            if (assistant_->contextConsentRequired()) {
+                if (!assistant_->contextConsentIdentity().isEmpty()) assistant_->acceptConnectionOffer(assistant_->contextConsentIdentity());
+                break;
+            }
+            prompt_ = next_prompt_.isEmpty() ? setting("EDI_MATRIX_PROMPT", QStringLiteral("Fit this project.")) : next_prompt_;
+            prompts_.append(prompt_);
             model_ = assistant_->selectedModel();
             effort_ = assistant_->selectedEffort();
             assistant_->send(prompt_);
@@ -231,6 +281,7 @@ class MatrixRun : public QObject {
             if (waited_ < 3000 || assistant_->state() == QLatin1String("agent_active") ||
                 assistant_->state() == QLatin1String("connecting"))
                 break;
+            if (assistant_->lastError().isEmpty() && next_turn()) break;
             finish(assistant_->lastError().isEmpty() ? QStringLiteral("ended") : QStringLiteral("error"), assistant_->lastError());
         }
     }
@@ -337,6 +388,7 @@ class MatrixRun : public QObject {
                            {"model", model_},
                            {"effort", effort_},
                            {"submitted_prompt", prompt_},
+                           {"prompts", QJsonArray::fromStringList(prompts_)},
                            {"seconds", clock_.isValid() ? static_cast<double>(clock_.elapsed()) / 1000.0 : 0.0},
                            {"state", assistant_ ? assistant_->state() : QString()},
                            {"questions", questions_},
@@ -366,7 +418,15 @@ class MatrixRun : public QObject {
     QString prompt_, model_, effort_;
     bool intake_ = false, attaching_ = false;
     QList<QUrl> attachments_;
-    QStringList choices_, texts_;
+    QStringList choices_, texts_, prompts_;
+    struct Step {
+        QString prompt, answers;
+        bool reset = false;
+        QList<QUrl> attach;
+    };
+    QList<Step> steps_;
+    QString next_prompt_;
+    bool resetting_ = false;
     QList<QPointer<QObject>> dialogs_;
     QSet<QObject*> open_dialogs_;
     QJsonArray error_dialogs_;
