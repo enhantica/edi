@@ -3553,20 +3553,18 @@ private slots:
                                            {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
         struct Seen {
             int presses = 0;
-            int firstRow = 0;
             int steps = 0;
             QStringList chis;  // every chi2 the status bar showed, in order
-            QJsonObject result;
+            QJsonObject result;  // the tool's sequence report
         };
+        // A graded start of the HRPT LBCO tutorial: several stages each have something to fit.
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
         const auto run = [&](bool shown, Seen& seen) {
-            const QDir copy(storage.filePath(shown ? "shown-project" : "ordinary-project"));
-            QVERIFY(copyEditableProject(copy));
             QPointF pointer;
             QObject observer;
             const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
                 auto* assistant = session.assistant();
                 auto* fit = session.project()->fit();
-                seen.firstRow = assistant->messages()->rowCount();
                 connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer,
                         [&](const QPointF& point) { pointer = point; });
                 connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, contentItem = window.contentItem()] {
@@ -3579,20 +3577,25 @@ private slots:
                 });
             };
             const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+                // The steps after this run's own message; the home may hold earlier runs' history before it.
                 auto* rows = session.assistant()->messages();
+                int sent = rows->rowCount();
+                while (sent > 0 && !(rows->text(sent - 1, "kind") == "user" && rows->text(sent - 1, "text") == "Read and fit this project.")) --sent;
+                QVERIFY2(sent > 0, "The run's own message is in the chat");
                 QStringList kinds;
-                for (int row = seen.firstRow; row < rows->rowCount(); ++row) {
+                for (int row = sent; row < rows->rowCount(); ++row) {
                     kinds << rows->text(row, "kind");
                     if (rows->text(row, "kind") == "activity") ++seen.steps;
                 }
                 qInfo().noquote() << "run_fit_sequence" << (shown ? "shown" : "ordinary") << "rows:" << kinds.join(",");
             };
             QList<QJsonObject> out;
-            toolAnswers(copy.absolutePath(), storage.filePath(shown ? "shown" : "ordinary"), tools, shown, out,
+            toolAnswers(project, storage.filePath(shown ? "shown" : "ordinary"), tools, shown, out,
                         watch, settled, 300000);
             if (QTest::currentTestFailed()) return;
             QCOMPARE(out.size(), 1);
-            seen.result = out.at(0);
+            seen.result = out.at(0).value("report").toObject();
+            QVERIFY2(!seen.result.isEmpty(), QJsonDocument(out.at(0)).toJson().constData());
             qInfo().noquote() << "run_fit_sequence" << (shown ? "shown:" : "ordinary:") << seen.presses << "presses,"
                               << seen.steps << "steps, chi2" << seen.chis.join(" | ");
         };
