@@ -99,6 +99,14 @@ QString status_text(ShownStatus shown) {
     return shown.best_state ? FitViewModel::tr("Best state kept") : status_text(shown.status);
 }
 
+// A hand-back names the stage it stopped at; the stages before it are kept.
+QString handed_back_text(const edi::FitSequenceReport& sequence) {
+    const auto stage = std::find_if(sequence.stages.rbegin(), sequence.stages.rend(),
+                                    [](const edi::FitSequenceStageOutcome& row) { return row.status == "handed_back"; });
+    if (stage == sequence.stages.rend() || stage->name.empty()) return FitViewModel::tr("Handed back");
+    return FitViewModel::tr("Handed back at the %1 stage").arg(QString::fromStdString(stage->name));
+}
+
 // A fit's time as the status bar shows it: two significant digits, never fewer than the whole seconds (0.41s, 3.2s,
 // 127s; edi::duration_text).
 QString duration(double seconds) { return QString::fromStdString(edi::duration_text(seconds)) + QStringLiteral("s"); }
@@ -116,7 +124,8 @@ QString recorded_outcome(const edi::FitResultRecord& result) {
 FitResultListModel::FitResultListModel(QObject* parent)
     : RowTableModel({"icon", "metric", "value", "outcome"}, parent), agreement_(new FitAgreementModel(this)) {}
 
-void FitResultListModel::setRecord(const edi::Project& project) {
+void FitResultListModel::setRecord(const edi::Project& project, const QString& sequence_outcome,
+                                   const QString& sequence_status) {
     // diffraction-lib's rows (analysis/fit_helpers/reporting.py, _build_fit_results_rows) down to the global reduced
     // χ², from the result the project records; the agreement factors are the second table (edi ADR-0045). The
     // status bar names the minimizer, so the table does not.
@@ -132,8 +141,12 @@ void FitResultListModel::setRecord(const edi::Project& project) {
         rows.append(
             {reinterpret_cast<const void*>(static_cast<std::uintptr_t>(++key)), {icon, metric, value, outcome}});
     };
-    const ShownStatus status = shown_status(result);
-    row(QString(), tr("Overall status"), status_text(status), outcome_key(status));
+    const ShownStatus recorded = shown_status(result);
+    if (sequence_outcome.isEmpty()) {
+        row(QString(), tr("Overall status"), status_text(recorded), outcome_key(recorded));
+    } else {
+        row(QString(), tr("Overall status"), sequence_status, sequence_outcome);
+    }
     row(QStringLiteral("stopwatch"), tr("Fitting time"), seconds(result.fitting_time));
     row(QStringLiteral("redo"), tr("Iterations"), QString::number(result.iterations));
     // The extracted intensities, apart from the parameters: Pawley's fitted, Le Bail's shared out from the data (edi
@@ -426,6 +439,7 @@ QString outcome_word(const QString& key) {
     if (key == QLatin1String("noStep")) return FitViewModel::tr("No step");
     if (key == QLatin1String("bestState")) return FitViewModel::tr("Best state kept");
     if (key == QLatin1String("notConverged")) return FitViewModel::tr("Not converged");
+    if (key == QLatin1String("handedBack")) return FitViewModel::tr("Handed back");
     if (key == QLatin1String("stopped")) return FitViewModel::tr("Stopped");
     if (key == QLatin1String("skipped")) return FitViewModel::tr("Skipped");
     if (key == QLatin1String("refused")) return FitViewModel::tr("Refused");
@@ -1908,14 +1922,19 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
         const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
         setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
-                    handed_back ? tr("Handed back") : status_text(shown_status(report.status, result.stopping_rule)),
-                    handed_back ? QStringLiteral("notConverged")
+                    handed_back ? handed_back_text(*report.sequence)
+                                : status_text(shown_status(report.status, result.stopping_rule)),
+                    handed_back ? QStringLiteral("handedBack")
                                 : outcome_key(shown_status(report.status, result.stopping_rule)));
         if (owner_.retired_) return;
         // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
         setElapsed(duration(waited));
         if (owner_.retired_) return;
-        results_->setRecord(project_);
+        if (handed_back) {
+            results_->setRecord(project_, QStringLiteral("handedBack"), handed_back_text(*report.sequence));
+        } else {
+            results_->setRecord(project_);
+        }
         if (owner_.retired_) return;
         sync();
         if (owner_.retired_) return;

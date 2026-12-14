@@ -381,7 +381,9 @@ EaElements.StatusBar {
             // The last fit's results table, also for a project opened with one.
             clickable: bar.fit !== null && bar.fit.results.count > 0
             framed: clickable
-            ToolTip.text: outdated ? qsTr("These results are from before your parameter changes: click to see them") : clickable ? qsTr("%1: click to see the results").arg(FitOutcomes.meaning(outcome)) : FitOutcomes.meaning(outcome)
+            // A hand-back names its stage here; the word above stays short.
+            readonly property string meaning: outcome === "handedBack" && bar.fit.status !== "" ? qsTr("%1; the stages before it are kept").arg(bar.fit.status) : FitOutcomes.meaning(outcome)
+            ToolTip.text: outdated ? qsTr("These results are from before your parameter changes: click to see them") : clickable ? qsTr("%1: click to see the results").arg(meaning) : meaning
             onClicked: fitResultsDialog.open()
         }
         Row {

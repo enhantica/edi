@@ -645,6 +645,80 @@ private slots:
         return {arrow->section(QStringLiteral(" → "), 0, 0), shown.last().section(QStringLiteral(" → "), 0, 0)};
     }
 
+    // A standard fit that hands back reads "Handed back" and names its stage; a single fit that did not converge
+    // still reads "Not converged". The fixture's profile stage hands back for want of a covariance.
+    void handBackReadsHandedBack() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent words(&engine);
+        words.setData("import QtQml\nimport edi.app\nQtObject {\n"
+                      "  property string handed: FitOutcomes.word('handedBack')\n"
+                      "  property string handedMeaning: FitOutcomes.meaning('handedBack')\n"
+                      "  property string handedIcon: FitOutcomes.icon('handedBack')\n"
+                      "  property string handedColor: '' + FitOutcomes.color('handedBack')\n"
+                      "  property string single: FitOutcomes.word('notConverged')\n"
+                      "  property string singleIcon: FitOutcomes.icon('notConverged')\n"
+                      "  property string singleColor: '' + FitOutcomes.color('notConverged')\n}",
+                      QUrl());
+        QScopedPointer<QObject> table(words.create());
+        QVERIFY2(table, qPrintable(words.errorString()));
+        QCOMPARE(table->property("handed").toString(), QStringLiteral("Handed back"));
+        QVERIFY(table->property("handedMeaning").toString().contains(QStringLiteral("stages before it are kept")));
+        QCOMPARE(table->property("single").toString(), QStringLiteral("Not converged"));
+        QCOMPARE(table->property("handedIcon").toString(), table->property("singleIcon").toString());
+        QCOMPARE(table->property("handedColor").toString(), table->property("singleColor").toString());
+
+        // The results window's overall status of a scan dataset that did not converge keeps its word.
+        FitResultListModel results(nullptr);
+        ScanSummary summary;
+        summary.outcome = QStringLiteral("notConverged");
+        summary.fitted = 1;
+        results.setScan(summary);
+        QCOMPARE(results.text(0, QStringLiteral("value")), QStringLiteral("Not converged"));
+        summary.outcome = QStringLiteral("handedBack");
+        results.setScan(summary);
+        QCOMPARE(results.text(0, QStringLiteral("value")), QStringLiteral("Handed back"));
+
+        auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/fit_quality/uncertainty");
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        project.path = dir.path().toStdString();
+        project.metadata.path = project.path;
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 20000);
+        QVERIFY(model.fit()->autoFitOffered());
+        QSignalSpy running(model.fit(), &FitViewModel::runningChanged);
+        model.fit()->startAuto();
+        QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !model.fit()->running(); }, 600000));
+        QCOMPARE(model.fit()->outcome(), QStringLiteral("handedBack"));
+        QCOMPARE(model.fit()->status(), QStringLiteral("Handed back at the profile stage"));
+        // The results window's Overall status row is the sequence's, not the kept stage's own ending.
+        FitResultListModel* shown = model.fit()->results();
+        QVERIFY(shown->count() > 0);
+        QCOMPARE(shown->text(0, QStringLiteral("metric")), QStringLiteral("Overall status"));
+        QCOMPARE(shown->text(0, QStringLiteral("outcome")), QStringLiteral("handedBack"));
+        QCOMPARE(shown->text(0, QStringLiteral("value")), QStringLiteral("Handed back at the profile stage"));
+
+        // A plain fit of the same project that stops short is not a hand-back, in the status bar or the window.
+        auto single = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/fit_quality/uncertainty");
+        QTemporaryDir single_dir;
+        QVERIFY(single_dir.isValid());
+        single.path = single_dir.path().toStdString();
+        single.metadata.path = single.path;
+        single.minimizer_max_iterations = 1;
+        ProjectViewModel plain(std::move(single), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!plain.calculating(), 20000);
+        QVERIFY(plain.fit()->available());
+        QSignalSpy plain_running(plain.fit(), &FitViewModel::runningChanged);
+        plain.fit()->start();
+        QVERIFY(QTest::qWaitFor([&] { return plain_running.count() >= 2 && !plain.fit()->running(); }, 120000));
+        QCOMPARE(plain.fit()->outcome(), QStringLiteral("maxIterations"));
+        QCOMPARE(plain.fit()->status(), QStringLiteral("Max iterations"));
+        QCOMPARE(plain.fit()->results()->text(0, QStringLiteral("outcome")), QStringLiteral("maxIterations"));
+        QCOMPARE(plain.fit()->results()->text(0, QStringLiteral("value")), QStringLiteral("Max iterations"));
+    }
+
     void autoFitWithNothingFree() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir project_dir;

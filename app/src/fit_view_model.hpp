@@ -121,8 +121,10 @@ class FitResultListModel : public RowTableModel {
     explicit FitResultListModel(QObject* parent);
     FitAgreementModel* agreement() const { return agreement_; }
     // The rows of the result the project records (`_fit_result`): after a fit and after a project that holds
-    // one is opened alike.
-    void setRecord(const edi::Project& project);
+    // one is opened alike. A staged fit that handed back passes its own outcome key and words for the Overall status
+    // row: the result recorded is the last stage it kept, which may have ended well.
+    void setRecord(const edi::Project& project, const QString& sequence_outcome = QString(),
+                   const QString& sequence_status = QString());
     // A scan's summary instead (edi ADR-0017 §19): its outcome, the files fitted, the ok and fail counts and the χ²
     // range, from `analysis/results.csv`.
     void setScan(const ScanSummary& summary);
