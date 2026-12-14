@@ -6618,7 +6618,7 @@ QList<DataLoadRefusal> ProjectViewModel::essentialDraftRefusals(const QList<Data
             }
             preview.checked = std::move(checked);
         }
-        if (!preview.checked) continue;  // set just above when it was not
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): set just above when it was not
         for (const auto& [name, refusal] : preview.checked->refused.asKeyValueRange())
             if (!refused.contains(name)) refused.insert(name, refusal);
     }
