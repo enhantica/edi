@@ -10,6 +10,7 @@
 #include <mutex>
 #include <set>
 #include <stdexcept>
+#include <string>
 #include <tuple>
 #include <iomanip>
 #include <locale>
@@ -814,8 +815,18 @@ bool FitJob::finish_sequence(std::function<void(const FitSequenceStageOutcome&)>
 }
 
 namespace {
+// Which reflections a single crystal's fit uses and counts: no calculation input, so calculation_values leaves it out.
+auto reflection_selection(const ExperimentBase& experiment) {
+    std::vector<std::tuple<std::string, int, int, int>> excluded;
+    for (const auto& row : experiment.excluded_reflections)
+        excluded.emplace_back(row->id.value(), row->index_h.get(), row->index_k.get(), row->index_l.get());
+    return std::tuple{experiment.reflns_merge, experiment.reflns_absences, experiment.reflns_threshold_sigma,
+                      experiment.reflns_threshold_basis, std::move(excluded)};
+}
+
 // Two projects hold the same values for everything a fit reads or adopts over: each parameter's value, uncertainty,
-// free flag and start, the fit settings, the relations, each experiment's calculation and each structure.
+// free flag and start, the fit settings, the relations, each experiment's calculation and reflection selection, and
+// each structure.
 bool same_fit_values(Project& a, Project& b) {
     const auto left = a.parameters(), right = b.parameters();
     if (left.size() != right.size()) return false;
@@ -831,7 +842,8 @@ bool same_fit_values(Project& a, Project& b) {
         a.experiments.size() != b.experiments.size() || a.structures.size() != b.structures.size())
         return false;
     for (std::size_t i = 0; i < a.experiments.size(); ++i)
-        if (detail::calculation_values(a.structures, *a.experiments[i]) != detail::calculation_values(b.structures, *b.experiments[i]))
+        if (detail::calculation_values(a.structures, *a.experiments[i]) != detail::calculation_values(b.structures, *b.experiments[i]) ||
+            reflection_selection(*a.experiments[i]) != reflection_selection(*b.experiments[i]))
             return false;
     for (std::size_t i = 0; i < a.structures.size(); ++i)
         if (detail::conversion_text(*a.structures[i]) != detail::conversion_text(*b.structures[i])) return false;

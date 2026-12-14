@@ -237,8 +237,9 @@ class FitViewModel : public QObject {
     const edi::Project* stagedAccepted() const { return job_ ? job_->sequence_accepted() : nullptr; }
     // A stage that frees nothing runs without a press.
     bool startStagedStage(std::uint64_t attempt);
-    // Drops the open staged sequence after a visible step failed; nothing it fitted is adopted.
-    bool abandonStagedSequence() { staged_stage_ended_ = {}; return job_ && job_->abandon_sequence(); }
+    // Closes the open staged sequence; nothing it fitted is adopted. A stage still running is stopped, and the
+    // sequence closes when it ends, so the next Fit is never one of its stages. False with no sequence open.
+    bool abandonStagedSequence();
     // `flags` and `relations` are what the caller wrote on the live project to show the stages (FitJob::rebase_sequence).
     void finishStagedSequence(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
                               std::vector<std::pair<std::string, bool>> flags, bool relations);
@@ -478,6 +479,7 @@ class FitViewModel : public QObject {
     bool staged_quiet_ = false;      // the assistant starts a stage without a press: its trial's own start
     std::vector<std::pair<std::string, bool>> staged_flags_;  // what the caller wrote to show it
     bool staged_relations_ = false;
+    bool staged_abandoning_ = false;  // the running stage was stopped; the sequence closes when it ends
     void stagedStageEnded(const edi::FitSequenceStageOutcome& outcome);
     // Whether the assistant changed the project since the accepted fit (markCandidate), and which session did.
     bool candidate_ = false, stop_rollback_ = false, manual_since_accepted_ = false, restoring_ = false;

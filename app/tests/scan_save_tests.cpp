@@ -31,6 +31,7 @@
 #include "edi/duration_text.hpp"
 #include "edi/io.hpp"
 #include "edi/edit.hpp"
+#include "edi/fit_job.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/online_link.hpp"
@@ -718,6 +719,37 @@ private slots:
         const auto report = edi::run_fit_sequence(project, {}, callbacks);
         QVERIFY2(scale_accepted, report.reason.c_str());
         QCOMPARE(project.aliases.size(), before);
+    }
+
+    // A shown staged fit on a single crystal: a reflection left out, or the merge mode changed, between stages changes
+    // which reflections the fits read, so the job refuses to take the live project as the one its stages fitted.
+    void sequenceRebaseRefusesAChangedReflectionSelection_data() {
+        QTest::addColumn<QString>("change");
+        QTest::newRow("reflection left out") << "excluded";
+        QTest::newRow("merge mode") << "merge";
+    }
+    void sequenceRebaseRefusesAChangedReflectionSelection() {
+        QFETCH(QString, change);
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project");
+        live.path = project_dir.path().toStdString();
+        live.metadata.path = live.path;
+        QObject owner;
+        edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
+            QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
+        });
+        edi::FitJob job(live, worker, {});
+        QVERIFY(job.begin_sequence({}));
+        bool ended = false;
+        QVERIFY(job.start_sequence_stage([&](const edi::FitSequenceStageOutcome&) { ended = true; }));
+        QTRY_VERIFY_WITH_TIMEOUT(ended && job.sequence_accepted(), 120000);
+        QVERIFY2(job.rebase_sequence({}, false), "Nothing changed yet: the live project is the one the stage fitted");
+        auto& experiment = live.experiment();
+        if (change == "excluded") edi::Edit::toggle_excluded_reflection(live, experiment, 1, 1, 1)();
+        else edi::Edit::reflns_merge(experiment, experiment.reflns_merge == "laue_class" ? "none" : "laue_class")();
+        QVERIFY(!job.rebase_sequence({}, false));
+        QVERIFY(job.abandon_sequence());
     }
 
     // A new project as the assistant's intake builds it: the structure, one D20 experiment made for it with the file's

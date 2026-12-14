@@ -9926,6 +9926,9 @@ struct AssistantViewModel::State {
         }
         native_cancel_creation();
         native_cancel_save();
+        // A stage the playback started without a press is the call's fit too: it is stopped and waited for the same way.
+        if (!native_fit && visible_sequence && visible_sequence->fit && visible_sequence->fit->running())
+            native_fit = visible_sequence->fit;
         if (native_fit) {
             // Worker sets the real cancellation flag before its fallible trace
             // notification. Keep its real report/RPC owner if that trace fails.
@@ -11151,9 +11154,13 @@ struct AssistantViewModel::State {
         run->record = native_call->record; run->fit = fit;
         const QPointer<AssistantViewModel> receiver(&owner);
         run->plan = fit->beginStagedSequence(std::move(options), native_call->fit_attempt,
-            [this, receiver, weak = std::weak_ptr<VisibleSequence>(run)](const edi::FitSequenceStageOutcome& outcome) {
+            [this, receiver, fit = QPointer<FitViewModel>(fit), weak = std::weak_ptr<VisibleSequence>(run)](const edi::FitSequenceStageOutcome& outcome) {
                 const auto held = weak.lock();
-                if (!receiver || receiver->state_.get() != this || !held || visible_sequence != held) return;
+                if (!receiver || receiver->state_.get() != this || !held || visible_sequence != held) {
+                    // No playback goes on from this stage: the sequence closes, so the user's next Fit is their own.
+                    if (fit) fit->abandonStagedSequence();
+                    return;
+                }
                 visible_sequence_stage_ended(held, outcome);
             });
         if (!run->plan) {
