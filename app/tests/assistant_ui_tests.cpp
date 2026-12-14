@@ -3980,6 +3980,115 @@ private slots:
         if (edit == "value") QCOMPARE(lengthAfter, length);
         else QCOMPARE(aliasesAfter, aliasesAtEdit);
     }
+
+    // Every parameter's value and free flag, and the relations, as one list to compare.
+    static QStringList stagedState(edi::Project& project) {
+        QStringList rows;
+        for (const auto& slot : edi::named_slots(project))
+            rows << QStringLiteral("%1 %2 %3").arg(QString::fromStdString(slot.unique_name)).arg(slot.parameter->value.get(), 0, 'g', 17)
+                        .arg(slot.parameter->free.get());
+        for (const auto& alias : project.aliases)
+            rows << QString::fromStdString("alias " + std::string(alias->id.value()) + " " + std::string(alias->parameter_unique_name.value()));
+        for (const auto& rule : project.constraints) rows << QString::fromStdString("constraint " + std::string(rule->expression.value()));
+        return rows;
+    }
+    static QString stagedDifference(const QStringList& before, const QStringList& after) {
+        QStringList out;
+        for (const auto& row : before) if (!after.contains(row)) out << "- " + row;
+        for (const auto& row : after) if (!before.contains(row)) out << "+ " + row;
+        return out.join('\n');
+    }
+    // Nothing free to start with, so each stage of a shown sequence ticks its own boxes. One ordinary Undo step.
+    static void unfreeAll(edi_app::ProjectViewModel& model) {
+        auto& live = *model.assistantProject();
+        std::vector<std::pair<std::string, bool>> flags;
+        for (const auto& slot : edi::named_slots(live))
+            if (slot.parameter->free.get()) flags.emplace_back(slot.unique_name, false);
+        QVERIFY(!flags.empty());
+        QVERIFY(model.applyRecordedEdit(edi::Edit::set_free(live, std::move(flags)), false).applied);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 30000);
+    }
+    // Stopped in a later stage, a shown sequence leaves no Undo step of its own: the next Undo is the user's step
+    // before it, and nothing the sequence ticked comes back.
+    void visibleFitSequenceStopLeavesNoUndoOfItsOwn() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QStringList loaded, before, after, undone;
+        bool undoLeft = true;
+        int started = 0, stopped = 0;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            loaded = stagedState(*model->assistantProject());
+            unfreeAll(*model);
+            if (QTest::currentTestFailed()) return;
+            before = stagedState(*model->assistantProject());
+            auto* fit = model->fit();
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit] {
+                // The second stage, after its own ticks: Stop, as the status bar's button does.
+                if (fit->running() && ++started == 2)
+                    QTimer::singleShot(0, fit, [&, fit] { if (fit->running()) { ++stopped; fit->cancel(); } });
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            after = stagedState(*model->assistantProject());
+            QVERIFY(model->canUndo());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            undone = stagedState(*model->assistantProject());
+            undoLeft = model->canUndo();
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("undo"),
+                    tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(stopped, 1);
+        QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+        QVERIFY2(undone == loaded, qPrintable(stagedDifference(loaded, undone)));
+        QVERIFY(!undoLeft);
+    }
+    // While a shown sequence is open its ticks are on the project: Save waits until it has adopted or taken them back.
+    void visibleFitSequenceHoldsSaveUntilItEnds() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QString between, ended;
+        bool seen = false;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            unfreeAll(*model);
+            if (QTest::currentTestFailed()) return;
+            auto* fit = model->fit();
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, model, fit] {
+                // The first stage has ended; the next is not pressed yet.
+                if (fit->running() || seen) return;
+                seen = true;
+                between = model->saveRefusal();
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            ended = model->saveRefusal();
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("save"),
+                    tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(seen);
+        QVERIFY2(between.contains("standard fit"), qPrintable("Save between stages: '" + between + "'"));
+        QVERIFY2(ended.isEmpty(), qPrintable("Save after the sequence: '" + ended + "'"));
+    }
 #endif
     void sessionTitlesUseAvailableColumnWidth() {
         QQmlApplicationEngine engine;
