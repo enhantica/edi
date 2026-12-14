@@ -4,17 +4,19 @@ icon: fa5/info-circle
 
 # About
 
-Hi, I'm Andrew Sazonov. I work at the [European Spallation Source (ESS)](https://ess.eu), in the [Data Management & Scientific Computing centre (DMSC)](https://ess.eu/data-management-scientific-computing). I started EasyDiffraction and continue to lead its development, helped by code, ideas and feedback from many other people involved in the project.
+Hi, I'm Andrew Sazonov. I work at the [European Spallation Source (ESS)](https://ess.eu), in the [Data Management & Scientific Computing centre (DMSC)](https://ess.eu/data-management-scientific-computing), where I lead the development of EasyDiffraction as part of the [EasyScience](https://github.com/easyscience) ecosystem.
 
-Before joining ESS, I worked as an instrument scientist and as an experimental user, analysing a lot of diffraction data. During my PhD, I found out how hard it could be to get started with diffraction data analysis software. Many tools were powerful, but the learning curve was often frustratingly steep. That experience shaped the main idea behind EasyDiffraction from the very beginning: make diffraction analysis approachable, intuitive and easy to use.
+EasyScience is an open-source initiative to build modern, accessible and interoperable software for scattering techniques and for data analysis in general: tools that are easy to use, easy to extend and easy to fit into real research workflows. EasyDiffraction is one of its projects, alongside other technique-specific tools and the shared libraries and infrastructure built by the EasyScience team and contributors.
 
-It began in 2019 as my simple mock-up of a modern, easy-to-use graphical interface. Since then it has grown into a full application, with many improvements to both its interface and its functionality. You can explore what it can do today on the [Features](../user-guide/features.md) page.
+EasyDiffraction grew out of my own experience as an instrument scientist and as an experimental user analysing a lot of diffraction data. During my PhD, I found out how hard it could be to get started with diffraction analysis software. Many tools were powerful, but the learning curve was often frustratingly steep. That experience shaped the main idea behind EasyDiffraction from the very beginning: make diffraction analysis approachable, intuitive and easy to use.
 
-User experience has always been at the centre of the project. One encouraging milestone was very positive feedback on an intermediate interface design from the company [Design Psychology](https://www.designpsykologi.dk), which confirmed we were moving in the right direction.
+The project began in 2019 as a simple mock-up of an easy-to-use graphical interface. It has since grown into a collaborative effort of software developers, scientists, contributors and users, and into a full-featured application: see what it can do on the [Features](../user-guide/features.md) page.
 
-EasyDiffraction has also benefited from contributors, testers and users who shared ideas, reported problems, suggested improvements, or contributed code and documentation. Their support has helped to shape the project.
+User experience remains central to the project. Early interface designs received very positive feedback from the company [Design Psychology](https://www.designpsykologi.dk), which confirmed the direction of development and the importance of making scientific software approachable.
 
-You are very welcome to take part too: use EasyDiffraction, share feedback, suggest features, report problems, contribute to the code or documentation, or simply tell us about your experience. If you are interested, write to me directly (<span class="ed-email" data-label="show e-mail" data-mail="dWUuc3NlQHZvbm96YXMud2VyZG5h"><noscript>andrew.sazonov [at] ess [dot] eu</noscript></span>), or use the [feedback form](community.md), with your name or anonymously. I read every message and do my best to reply.
+EasyScience and EasyDiffraction have been shaped by many people through code, testing, discussions, documentation, feature suggestions and scientific feedback. This involvement keeps improving the software and guides its future development.
+
+You are very welcome to take part too: use EasyDiffraction, share feedback, suggest features, report problems, contribute to the code or documentation, or simply tell us about your experience. If you are interested, write to me directly (<span class="ed-email" data-label="show e-mail" data-mail="dWUuc3NlQHZvbm96YXMud2VyZG5h"><noscript>andrew.sazonov [at] ess [dot] eu</noscript></span>), or use the [feedback form](community.md), with your name or anonymously.
 
 I'm also happy to discuss your data analysis needs or ideas for collaboration. If you are unsure whether EasyDiffraction fits your experiment, tell me what kind of data you work with. Another great way to help is the [user survey](survey.md). It is anonymous, takes about 10-15 minutes, and helps us understand what you need and what matters most to you.
 
