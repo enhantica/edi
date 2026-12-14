@@ -879,7 +879,11 @@ const Project* FitJob::sequence_accepted() const {
 
 bool FitJob::sequence_begun() const noexcept { return state_->steps.has_value(); }
 
-bool FitJob::sequence_stopped() const noexcept { return state_->steps && state_->steps->run->finished(); }
+bool FitJob::sequence_stopped() const noexcept {
+    // Finished, stopped, or with every stage already run (the run skips what it finds nothing to fit in).
+    return state_->steps &&
+           (state_->steps->run->finished() || state_->steps->run->next_stage() >= state_->steps->run->plan().stages.size());
+}
 
 void FitJob::cancel() {
     State::drop_preview(state_);

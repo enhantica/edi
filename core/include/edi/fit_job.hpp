@@ -218,7 +218,8 @@ class FitJob {
     bool rebase_sequence(const std::vector<std::pair<std::string, bool>>& flags, bool relations);
     // Drops a begun sequence between stages; the live project keeps what it holds. False while a stage runs.
     bool abandon_sequence();
-    // Whether a sequence is begun and not yet finished, and whether its run has stopped (a hand-back or cancel).
+    // Whether a sequence is begun and not yet finished, and whether its run has stopped (a hand-back or cancel) or has
+    // no stage left to run.
     bool sequence_begun() const noexcept;
     bool sequence_stopped() const noexcept;
     // The begun sequence's accepted state between stages, the copy its fits run on; null with none begun or while a
