@@ -557,7 +557,29 @@ SideBarGroup {
                     console.info("parameters column estimates (px, padding included): " + report);
                 }
             }
-            onFittedWidthsChanged: Qt.callLater(reportColumns)
+            // Timers of the table's own, not Qt.callLater: a table destroyed in between (a page or project closed)
+            // takes its pending calls with it, where a queued call ran on it after its context was gone.
+            Timer {
+                id: reportLater
+                interval: 0
+                onTriggered: table.reportColumns()
+            }
+            Timer {
+                id: noteLater
+                interval: 0
+                onTriggered: table.noteWidths()
+            }
+            Timer {
+                id: applyLater
+                interval: 0
+                onTriggered: table.applyColumns()
+            }
+            Timer {
+                id: refitLater
+                interval: 0
+                onTriggered: table.refit()
+            }
+            onFittedWidthsChanged: reportLater.restart()
             // Start, Value, s.u. and Change: the columns that narrow when the row is too wide.
             readonly property var numberColumns: [2, 3, 5, 6]
             function shows(column: int): bool {
@@ -603,7 +625,7 @@ SideBarGroup {
             }
             // What the named widths are made of.
             readonly property var stepInputs: [needFor([6, 8, 7, 2, 4]), needFor([]), group.pickerRowNeed, count > 0]
-            onStepInputsChanged: Qt.callLater(noteWidths)
+            onStepInputsChanged: noteLater.restart()
             readonly property var shownColumns: fittedColumns.filter(column => shows(column))
             readonly property real shownSum: shownColumns.reduce((sum, column) => sum + columnWidth(column), 0)
             function fittedColumn(column: int): real {
@@ -652,12 +674,12 @@ SideBarGroup {
                 columns = wantedColumns;
                 // A new set of columns is measured afresh: a measure made before them had nothing to fill.
                 if (recount)
-                    Qt.callLater(refit);
+                    refitLater.restart();
             }
-            onWantedColumnsChanged: Qt.callLater(applyColumns)
+            onWantedColumnsChanged: applyLater.restart()
             Component.onCompleted: {
                 columns = wantedColumns;
-                Qt.callLater(refit);
+                refitLater.restart();
             }
 
             header: EaComponents.ListViewHeader {
