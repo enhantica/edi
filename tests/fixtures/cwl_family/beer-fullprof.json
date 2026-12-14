@@ -11,19 +11,19 @@
       401.463745117,
       2.162075281
     ],
-    "expt_s2.instrument_profile.broad_gauss_sigma_2": [
+    "expt_s2.peak.broad_gauss_sigma_2": [
       311.707245,
       22.111452
     ],
-    "expt_s2.instrument_profile.broad_gauss_sigma_1": [
+    "expt_s2.peak.broad_gauss_sigma_1": [
       1283.621948,
       111.218941
     ],
-    "expt_s2.instrument_profile.broad_gauss_sigma_0": [
+    "expt_s2.peak.broad_gauss_sigma_0": [
       893.654297,
       111.377541
     ],
-    "expt_s2.instrument_profile.broad_lorentz_gamma_0": [
+    "expt_s2.peak.broad_lorentz_gamma_0": [
       5.033041,
       0.39159
     ],
@@ -31,19 +31,19 @@
       403.594787598,
       2.17118001
     ],
-    "expt_n2.instrument_profile.broad_gauss_sigma_2": [
+    "expt_n2.peak.broad_gauss_sigma_2": [
       325.255157,
       22.317825
     ],
-    "expt_n2.instrument_profile.broad_gauss_sigma_1": [
+    "expt_n2.peak.broad_gauss_sigma_1": [
       1249.421753,
       112.284866
     ],
-    "expt_n2.instrument_profile.broad_gauss_sigma_0": [
+    "expt_n2.peak.broad_gauss_sigma_0": [
       914.509216,
       112.449272
     ],
-    "expt_n2.instrument_profile.broad_lorentz_gamma_0": [
+    "expt_n2.peak.broad_lorentz_gamma_0": [
       5.028535,
       0.393048
     ],

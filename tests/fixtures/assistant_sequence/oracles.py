@@ -264,7 +264,7 @@ def compare_beer_report(report, reference_banks, *, comparable_inputs, evidence=
     parameters = {} if evidence is not None and objective < lower else None
     failed, questions = compare_beer_parameters(
         report.get('parameters', []),
-        catalogue['parameters'],
+        current_beer_names(catalogue['parameters']),
         (objective, reference.value),
         comparable_inputs=comparable_inputs,
         evidence=parameters,
@@ -337,6 +337,14 @@ def beer_report_metric_problems(
         if not finite_number(rwp) or not math.isclose(rwp, expected, abs_tol=0.05 * expected):
             failed.append(f'BEER {row["name"]} Rwp {rwp} vs FullProf {expected}')
     return failed
+
+
+def current_beer_names(parameters):
+    """The catalogue keeps its frozen names; edi reports a bank's widths under instrument_profile."""
+    return {
+        name.replace('.peak.broad_', '.instrument_profile.broad_'): value
+        for name, value in parameters.items()
+    }
 
 
 def compare_beer_parameters(rows, expected, objectives, *, comparable_inputs, evidence=None):
