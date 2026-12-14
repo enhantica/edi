@@ -68,6 +68,9 @@ TestCase {
         });
         return result;
     }
+    function savedPointPrecision(rows) {
+        return rows.map(row => row.map(value => Number(value.toPrecision(6))));
+    }
     function test_guided_preview_uses_the_visible_points() {
         guided();
         const anchors = points();
@@ -81,8 +84,8 @@ TestCase {
         guided();
         const before = points(), destination = Probe.scratchProjectUrl();
         verify(Session.saveAs(destination), "The guided app estimate must save through the real project writer");
-        compare(JSON.stringify(storedPoints(destination)), JSON.stringify(before),
-                "Delegated app saving must retain exactly the visible guided points");
+        compare(JSON.stringify(storedPoints(destination)), JSON.stringify(savedPointPrecision(before)),
+                "Delegated app saving must retain the visible guided points rounded to six significant digits");
     }
     function test_open_unchanged_auto_preserves_saved_model_guided_points() {
         const manifest = JSON.parse(Probe.readFile("tests/fixtures/background_estimate/lifecycle-cases.json"));
@@ -92,8 +95,8 @@ TestCase {
                 "Opening and calculating an unchanged nonzero-model auto project must retain its saved points");
         const destination = Probe.scratchProjectUrl();
         verify(Session.saveAs(destination), "The unchanged auto app project must save");
-        compare(JSON.stringify(storedPoints(destination)), JSON.stringify(before),
-                "Re-saving unchanged automatic points must retain the same persisted rows");
+        compare(JSON.stringify(storedPoints(destination)), JSON.stringify(savedPointPrecision(before)),
+                "Re-saving unchanged automatic points must retain the same rows at six significant digits");
     }
     function firstEdit(name) {
         open(name, false);

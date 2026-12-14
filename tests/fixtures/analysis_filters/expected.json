@@ -272,7 +272,7 @@
   {
     "kind": "experiment",
     "block": "east",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_u",
     "label": "",
     "free": false,
@@ -282,7 +282,7 @@
   {
     "kind": "experiment",
     "block": "east",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_v",
     "label": "",
     "free": false,
@@ -292,7 +292,7 @@
   {
     "kind": "experiment",
     "block": "east",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_w",
     "label": "",
     "free": true,
@@ -302,7 +302,7 @@
   {
     "kind": "experiment",
     "block": "east",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_x",
     "label": "",
     "free": false,
@@ -312,7 +312,7 @@
   {
     "kind": "experiment",
     "block": "east",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_y",
     "label": "",
     "free": false,
@@ -322,8 +322,8 @@
   {
     "kind": "experiment",
     "block": "east",
-    "category": "peak",
-    "name": "cutoff_fwhm",
+    "category": "peak_profile",
+    "name": "cutoff_widths",
     "label": "",
     "free": false,
     "descriptor": true,
@@ -421,8 +421,38 @@
   },
   {
     "kind": "experiment",
+    "block": "east",
+    "category": "instrument",
+    "name": "calib_sample_displacement",
+    "label": "",
+    "free": false,
+    "descriptor": false,
+    "blocked": false
+  },
+  {
+    "kind": "experiment",
+    "block": "east",
+    "category": "instrument",
+    "name": "calib_sample_transparency",
+    "label": "",
+    "free": false,
+    "descriptor": false,
+    "blocked": false
+  },
+  {
+    "kind": "experiment",
+    "block": "east",
+    "category": "instrument_profile",
+    "name": "broad_lorentz_z",
+    "label": "",
+    "free": false,
+    "descriptor": false,
+    "blocked": true
+  },
+  {
+    "kind": "experiment",
     "block": "west",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_u",
     "label": "",
     "free": false,
@@ -432,7 +462,7 @@
   {
     "kind": "experiment",
     "block": "west",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_v",
     "label": "",
     "free": false,
@@ -442,7 +472,7 @@
   {
     "kind": "experiment",
     "block": "west",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_w",
     "label": "",
     "free": true,
@@ -452,7 +482,7 @@
   {
     "kind": "experiment",
     "block": "west",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_x",
     "label": "",
     "free": false,
@@ -462,7 +492,7 @@
   {
     "kind": "experiment",
     "block": "west",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_y",
     "label": "",
     "free": false,
@@ -472,8 +502,8 @@
   {
     "kind": "experiment",
     "block": "west",
-    "category": "peak",
-    "name": "cutoff_fwhm",
+    "category": "peak_profile",
+    "name": "cutoff_widths",
     "label": "",
     "free": false,
     "descriptor": true,
@@ -588,5 +618,35 @@
     "free": true,
     "descriptor": false,
     "blocked": false
+  },
+  {
+    "kind": "experiment",
+    "block": "west",
+    "category": "instrument",
+    "name": "calib_sample_displacement",
+    "label": "",
+    "free": false,
+    "descriptor": false,
+    "blocked": false
+  },
+  {
+    "kind": "experiment",
+    "block": "west",
+    "category": "instrument",
+    "name": "calib_sample_transparency",
+    "label": "",
+    "free": false,
+    "descriptor": false,
+    "blocked": false
+  },
+  {
+    "kind": "experiment",
+    "block": "west",
+    "category": "instrument_profile",
+    "name": "broad_lorentz_z",
+    "label": "",
+    "free": false,
+    "descriptor": false,
+    "blocked": true
   }
 ]
