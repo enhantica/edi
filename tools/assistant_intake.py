@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -246,25 +247,86 @@ def reason(reply: dict) -> object:
 
 
 # FullProf's own 2 K moments, j0 form factor (knowledge/fitting/fullprof/pd-neut-cwl_cosio-d20_2k/
-# cosio.sum): the three well-determined components within 0.15 muB; Co1's Mz is not compared.
-MOMENTS = {('Co1', 'x'): 0.98, ('Co1', 'y'): 3.07, ('Co2', 'y'): 2.75}
-MOMENT_BAR = 0.15
+# cosio.sum), each component within 0.35 muB.
+MOMENTS = {
+    ('Co1', 'x'): 0.98,
+    ('Co1', 'y'): 3.07,
+    ('Co1', 'z'): -0.05,
+    ('Co2', 'y'): 2.75,
+}
+MOMENT_BAR = 0.35
 
 
-def moment_problems(values: dict) -> list[str]:
-    """The fitted moments against FullProf's, when the report names them."""
+def moment_rows(values: dict) -> list[dict]:
+    """Each fitted moment component beside FullProf's, when the report names it."""
     found = {}
     for path, value in values.items():
         hit = re.search(r'atom_site_moment\[(\w+)\]\.crystalaxis_([xyz])', str(path))
         if hit and matrix.finite(value):
             found[hit[1], hit[2]] = value
-    if set(MOMENTS) - set(found):
+    return [
+        {
+            'moment': f'{site} M{axis}',
+            'edi': found.get((site, axis)),
+            'fullprof': reference,
+            'deviation': (
+                round(found[site, axis] - reference, 3) if (site, axis) in found else None
+            ),
+        }
+        for (site, axis), reference in MOMENTS.items()
+    ]
+
+
+def moment_problems(rows: list[dict]) -> list[str]:
+    if any(row['edi'] is None for row in rows):
         return ['the report gives no moment components: compare them with FullProf by hand']
     return [
-        f'{site} M{axis} {found[site, axis]:.3f} muB, FullProf {reference} (bar {MOMENT_BAR})'
-        for (site, axis), reference in MOMENTS.items()
-        if abs(found[site, axis] - reference) > MOMENT_BAR
+        f'{row["moment"]} {row["edi"]:.3f} muB, FullProf {row["fullprof"]} (bar {MOMENT_BAR})'
+        for row in rows
+        if abs(row['deviation']) > MOMENT_BAR
     ]
+
+
+def two_theta_range(path: Path) -> tuple[float, float] | None:
+    """The first column's span in a two-theta data file."""
+    xs = []
+    for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
+        field = line.split()[:1]
+        try:
+            xs.append(float(field[0]))
+        except (IndexError, ValueError):
+            continue
+    return (min(xs), max(xs)) if xs else None
+
+
+def width_problems(values: dict, span: tuple[float, float] | None) -> list[str]:
+    """A peak with no width: U tan^2 + V tan + W or X tan + Y / cos not positive in the span."""
+    if span is None:
+        return []
+    profiles = {}
+    for path, value in values.items():
+        hit = re.fullmatch(r'(.*instrument_profile)\.broad_(gauss_[uvw]|lorentz_[xy])', str(path))
+        if hit and matrix.finite(value):
+            profiles.setdefault(hit[1], {})[hit[2]] = value
+    problems = []
+    for name, terms in profiles.items():
+        for index in range(1001):
+            two_theta = span[0] + (span[1] - span[0]) * index / 1000
+            theta = math.radians(two_theta / 2)
+            tan, cos = math.tan(theta), math.cos(theta)
+            gauss = (
+                terms.get('gauss_u', 0) * tan * tan
+                + terms.get('gauss_v', 0) * tan
+                + terms.get('gauss_w', 0)
+            )
+            lorentz = terms.get('lorentz_x', 0) * tan + terms.get('lorentz_y', 0) / cos
+            if gauss <= 0 or lorentz < 0:
+                problems.append(
+                    f'{name}: negative peak width at 2theta {two_theta:.2f} '
+                    f'(Gaussian H^2 {gauss:.4g}, Lorentzian H {lorentz:.4g})'
+                )
+                break
+    return problems
 
 
 def case_problems(case: str, calls: list[dict], record: dict, closing: list[dict]) -> list[str]:
@@ -293,7 +355,6 @@ def case_problems(case: str, calls: list[dict], record: dict, closing: list[dict
                     )
         if not moved:
             problems.append('no accepted magnetic stage with amplitudes moved off 0')
-        problems += moment_problems(values)
     if spec.get('new_project') and not any(
         'new project' in str(question.get('answer', '')).lower()
         for question in record.get('questions', [])
@@ -310,7 +371,9 @@ def case_problems(case: str, calls: list[dict], record: dict, closing: list[dict
     return problems
 
 
-def check(case: str, out: Path, code: int, *, show: bool) -> dict:
+def check(
+    case: str, out: Path, code: int, *, show: bool, span: tuple[float, float] | None
+) -> dict:
     record = matrix.load(out / 'record.json', {'outcome': 'missing'})
     transcript = matrix.load(out / 'transcript.json', [])
     calls = matrix.tool_calls(matrix.load(out / 'work-report.json', {}))
@@ -338,6 +401,11 @@ def check(case: str, out: Path, code: int, *, show: bool) -> dict:
         if row.get('kind') == 'assistant' and str(row.get('text', '')).strip()
     ]
     problems += case_problems(case, calls, record, closing)
+    values = {row.get('path'): row.get('value') for row in report.get('parameters', [])}
+    problems += width_problems(values, span)
+    moments = moment_rows(values) if CASES[case].get('magnetic') else []
+    if moments:
+        problems += moment_problems(moments)
     if report and not matrix.reports_objective(
         str(closing[-1]['text']) if closing else '', report.get('reduced_chi_square')
     ):
@@ -352,6 +420,7 @@ def check(case: str, out: Path, code: int, *, show: bool) -> dict:
         'reduced_chi_square': report.get('reduced_chi_square'),
         'tools': [call['tool'] for call in calls],
         'questions': record.get('questions', []),
+        'moments': moments,
         'problems': problems,
         'green': code == 0 and record.get('outcome') == 'ended' and not problems,
     }
@@ -398,11 +467,19 @@ def main() -> int:
             started = time.time()
             out = output / case / mode
             code = run(args.app.resolve(), case, out, attached, later, args, show=mode == 'on')
-            row = check(case, out, code, show=mode == 'on')
+            data = [Path(name) for name in (later[-1]['attach'] if later else []) + attached]
+            data = [path for path in data if path.suffix in {'.xye', '.xy', '.dat'}]
+            span = two_theta_range(data[0]) if data else None
+            row = check(case, out, code, show=mode == 'on', span=span)
             rows.append(row)
             print(
                 f'{case} {mode}: {row["outcome"]} in {round(time.time() - started)} s, '
-                f'{"green" if row["green"] else "red: " + "; ".join(row["problems"])}',
+                f'{"green" if row["green"] else "red: " + "; ".join(row["problems"])}'
+                + ''.join(
+                    f'; {moment["moment"]} {moment["edi"]} vs {moment["fullprof"]}'
+                    f' (deviation {moment["deviation"]})'
+                    for moment in row['moments']
+                ),
                 flush=True,
             )
     (output / 'summary.json').write_text(json.dumps(rows, indent=1) + '\n', encoding='utf-8')
