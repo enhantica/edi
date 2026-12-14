@@ -21,6 +21,10 @@ std::vector<std::string> background_estimator_methods();
 
 /// The tolerance, in units of the noise, when the settings leave it blank (the engine's).
 inline constexpr double kDefaultBackgroundTolerance = 2.0;
+// The most points a line-segment estimate places when the options leave the number blank. A pattern with no
+// background to follow, such as a calculated profile that is zero or nearly zero between its peaks, would otherwise
+// get a point on nearly every data point, and a fit that frees them runs out of memory.
+inline constexpr int kMostEstimatedBackgroundPoints = 100;
 // What `auto` allows before it ignores the calculated peaks: the share of the points that fall below three times the
 // noise once they are subtracted.
 inline constexpr double kAutoModelBelowShare = 0.01;

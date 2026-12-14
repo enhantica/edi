@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <numbers>
 #include <functional>
 #include <limits>
 #include <utility>
@@ -29,6 +31,8 @@
 #include "edi/assistant_limits.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/io.hpp"
+#include "edi/edit.hpp"
+#include "edi/parameter_walk.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/online_link.hpp"
 #include "edi/scan_demand.hpp"
@@ -39,6 +43,8 @@
 #include "scan_files.hpp"
 #include "load_wait.hpp"
 #include "structure_view_model.hpp"
+#include "assistant_native_tools.hpp"
+#include "../../core/src/assistant_relation_edits.hpp"
 
 // Keeps what a retried check found, for the steps after it, without an assignment inside the check.
 template <class T, class U>
@@ -650,6 +656,132 @@ private slots:
         QCoreApplication::processEvents();
         QCOMPARE(item->property("font").value<QFont>().pixelSize(), full);
     }
+    // "constrain co1 and co2 biso": a batch edi cannot take names the field, crysta's reason and the form it
+    // accepts, never a generic refusal, so the assistant can read it, inspect and send a corrected batch.
+    void cobaltBisoTieNamesTheRefusedField() {
+        const auto open = [] { return edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20/project"); };
+        const auto json = [](const char* text) { return QJsonDocument::fromJson(QByteArray(text)).object(); };
+        const auto refusal = [&](const char* arguments) -> std::string {
+            auto project = open();
+            std::vector<std::pair<std::string, bool>> flags;
+            try {
+                (void)edi_app::assistant_native_edit(project, QStringLiteral("add_relations"), json(arguments), flags);
+            } catch (const edi::assistant::detail::Refusal& refused) {
+                return refused.what();
+            } catch (const std::exception& other) {
+                return std::string("not a named refusal: ") + other.what();
+            }
+            return "accepted";
+        };
+        {
+            // A new tie lands.
+            auto project = open();
+            std::vector<std::pair<std::string, bool>> flags;
+            auto edit = edi_app::assistant_native_edit(project, QStringLiteral("add_relations"),
+                json(R"({"aliases":[{"id":"o1","path":"structure.atom_sites[O1].adp_iso"},
+                    {"id":"o2","path":"structure.atom_sites[O2].adp_iso"}],
+                    "constraints":[{"id":"o_tie","expression":"o2 = o1","enabled":true}]})"), flags);
+            QVERIFY(edit.has_value());
+            (*edit)();
+            edi::complete_relations(project);
+            bool tied = false;
+            for (const auto& entry : edi::parameter_entries(project))
+                if (entry.path == "structure.atom_sites[O2].adp_iso") tied = entry.parameter->dependence != edi::Dependence::Independent;
+            QVERIFY(tied);
+        }
+        // field, then a word of crysta's own reason the message must carry (empty when edi refuses before crysta)
+        const std::vector<std::tuple<const char*, const char*, const char*>> refused{
+            // This project already sets Co2 by biso_Co2 = biso_Co1: asking for the tie again is a second
+            // constraint on Co2, refused with crysta's reason.
+            {R"({"aliases":[{"id":"co1_biso","path":"structure.atom_sites[Co1].adp_iso"},
+                {"id":"co2_biso","path":"structure.atom_sites[Co2].adp_iso"}],
+                "constraints":[{"id":"shared_co_biso","expression":"co2_biso = co1_biso","enabled":true}]})",
+             "constraints", "biso_Co2"},
+            {R"({"aliases":[],"constraints":[{"id":"t","expression":"biso_Co2 = 2 * biso_Co1","enabled":true}]})",
+             "constraints", "biso_Co2"},
+            // crysta's reason for tie_O2 quotes tie_O1 as the undeclared alias it uses: the field is tie_O2's.
+            {R"({"aliases":[{"id":"o1","path":"structure.atom_sites[O1].adp_iso"},{"id":"o2","path":"structure.atom_sites[O2].adp_iso"},
+                {"id":"o3","path":"structure.atom_sites[O3].adp_iso"}],
+                "constraints":[{"id":"tie_O1","expression":"o1 = o3","enabled":true},
+                {"id":"tie_O2","expression":"o2 = tie_O1","enabled":true}]})", "constraints[1].expression", "tie_O1"},
+            {R"({"aliases":[{"id":"a","path":"structure.atom_sites[Co1].biso"}],"constraints":[]})", "aliases[0].path", ""},
+            {R"({"aliases":[{"id":"a","path":"structure.atom_sites[O1].adp_iso"},{"id":"a","path":"structure.atom_sites[O2].adp_iso"}],
+                "constraints":[]})", "aliases[1].id", ""},
+            {R"({"aliases":[{"id":"a","path":"structure.atom_sites[O1].adp_iso"},{"id":"b","path":"structure.atom_sites[O2].adp_iso"}],
+                "constraints":[{"id":"t","expression":"b == a +","enabled":true}]})", "constraints[0].expression", ""},
+        };
+        for (const auto& [arguments, field, reason] : refused) {
+            const auto message = refusal(arguments);
+            QVERIFY2(message.starts_with(std::string(field) + ":"), (std::string(field) + " <- " + message).c_str());
+            QVERIFY2(message.find(reason) != std::string::npos, message.c_str());
+            QVERIFY2(message.find("list_parameters") != std::string::npos, message.c_str());
+            QVERIFY2(message.size() < edi::assistant::Limits::error_bytes, message.c_str());
+        }
+    }
+    // A relation added on a scan keeps its Shared names and point starts.
+    void relationAppendKeepsScanSharedAndStarts() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp_scan-4f/project");
+        auto& scan = project.sequential_fit;
+        std::string shared_name, start_name;
+        for (const auto& slot : edi::named_slots(project)) {
+            if (shared_name.empty() && slot.unique_name.ends_with(".cell.length_a")) shared_name = slot.unique_name;
+            if (start_name.empty() && slot.unique_name.ends_with(".cell.length_c")) start_name = slot.unique_name;
+        }
+        QVERIFY(!shared_name.empty() && !start_name.empty());
+        auto shared = std::make_shared<edi::ParametricSharedParameter>();
+        shared->parameter_unique_name = shared_name;
+        scan.shared.push_back(shared);
+        auto start = std::make_shared<edi::ParametricFitStart>();
+        start->point = std::string("point-2");
+        start->parameter_unique_name = start_name;
+        start->value = 8.5;
+        scan.starts.push_back(start);
+        const auto before = edi::capture_relations(project);
+        QCOMPARE(before.shared.size(), std::size_t(1));
+        QCOMPARE(before.starts.size(), std::size_t(1));
+        std::string path;
+        for (const auto& entry : edi::parameter_entries(project))
+            if (entry.path.ends_with(".adp_iso")) { path = entry.path; break; }
+        QVERIFY(!path.empty());
+        const auto arguments = QJsonObject{{"aliases", QJsonArray{QJsonObject{{"id", "b1"}, {"path", QString::fromStdString(path)}}}},
+                                           {"constraints", QJsonArray{}}};
+        std::vector<std::pair<std::string, bool>> flags;
+        auto edit = edi_app::assistant_native_edit(project, QStringLiteral("add_relations"), arguments, flags);
+        QVERIFY(edit.has_value());
+        (*edit)();
+        const auto after = edi::capture_relations(project);
+        QCOMPARE(after.aliases.size(), before.aliases.size() + 1);
+        QCOMPARE(after.shared, before.shared);
+        QCOMPARE(after.starts.size(), before.starts.size());
+        QCOMPARE(after.starts.front().point, before.starts.front().point);
+        QCOMPARE(after.starts.front().unique_name, before.starts.front().unique_name);
+        QCOMPARE(after.starts.front().value, before.starts.front().value);
+    }
+    // A tie that makes a Shared parameter dependent drops its Shared row, as the ordinary editor does (ADR-0116).
+    void relationAppendDropsASharedRowItMakesDependent() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp_scan-4f/project");
+        std::string a, c;
+        for (const auto& entry : edi::parameter_entries(project)) {
+            if (a.empty() && entry.path.ends_with("cell.length_a")) a = entry.path;
+            if (c.empty() && entry.path.ends_with("cell.length_c")) c = entry.path;
+        }
+        std::string shared_name;
+        for (const auto& slot : edi::named_slots(project))
+            if (shared_name.empty() && slot.unique_name.ends_with(".cell.length_a")) shared_name = slot.unique_name;
+        QVERIFY(!a.empty() && !c.empty() && !shared_name.empty());
+        auto shared = std::make_shared<edi::ParametricSharedParameter>();
+        shared->parameter_unique_name = shared_name;
+        project.sequential_fit.shared.push_back(shared);
+        const auto arguments = QJsonObject{
+            {"aliases", QJsonArray{QJsonObject{{"id", "la"}, {"path", QString::fromStdString(a)}},
+                                   QJsonObject{{"id", "lc"}, {"path", QString::fromStdString(c)}}}},
+            {"constraints", QJsonArray{QJsonObject{{"id", "tie_a"}, {"expression", "la = lc"}, {"enabled", true}}}}};
+        std::vector<std::pair<std::string, bool>> flags;
+        auto edit = edi_app::assistant_native_edit(project, QStringLiteral("add_relations"), arguments, flags);
+        QVERIFY(edit.has_value());
+        (*edit)();
+        QVERIFY(edi::capture_relations(project).shared.empty());
+    }
     void denseFixedBackgroundDoesNotCrowdOutProjectContext() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
         auto& anchors = project.experiment().background;
@@ -715,6 +847,157 @@ private slots:
         const auto report = edi::run_fit_sequence(project, {}, callbacks);
         QVERIFY2(scale_accepted, report.reason.c_str());
         QCOMPARE(project.aliases.size(), before);
+    }
+
+    // A new project as the assistant's intake builds it: the structure, one D20 experiment made for it with the file's
+    // points, the owner's wavelength (1.87 Å) and low angles excluded (0-5.395°), nothing free, no relation.
+    static edi::Project intake(const QString& dir, const edi::Structure& structure, const std::string& data) {
+        auto project = edi::empty_project("cosio", "");
+        project.path = dir.toStdString();
+        project.metadata.path = project.path;
+        edi::Edit::add_structure(project, structure)();
+        const std::string id(project.structures.back()->name.value());
+        auto loaded = edi::experiment_with_plain_data(edi::simulation_experiment("d20", {}, id), data, false);
+        loaded.experiment.instrument.setup_wavelength->value = 1.87;
+        loaded.experiment.excluded_regions = edi::excluded_region_rows({{0.0, 5.395}});
+        edi::Edit::create_experiment(project, std::move(loaded.experiment))();
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        return project;
+    }
+
+    // Co2SiO4 from its starting values, nothing free and no tie: with the ADPs free the coordinates stage takes Co1's
+    // poorly fixed Biso below zero. The stage is fitted again with that ADP held, so the sequence goes on.
+    void sequenceHoldsAnAdpThatGoesNegative() {
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        auto project = intake(project_dir.path(), edi::load_structure_file(EDI_SOURCE_DIR
+                              "/docs/user/cli/pd-neut-cwl_cosio-d20/project/structures/cosio.edi"),
+                              EDI_SOURCE_DIR "/tests/fixtures/cosio_intake/d20_300K.xye");
+        const auto report = edi::run_fit_sequence(project, {});
+        for (const auto& stage : report.stages) {
+            QString removed;
+            for (const auto& path : stage.retry_removed) removed += QString::fromStdString(path) + " ";
+            qInfo("stage %s %s chi2 %.3f -> %.3f reason %s retry_removed %s", stage.name.c_str(), stage.status.c_str(),
+                  stage.chi_square_before, stage.chi_square_after, stage.reason.c_str(), qPrintable(removed));
+        }
+        for (const auto& parameter : report.parameters)
+            if (parameter.path.find("Co1") != std::string::npos || parameter.label.find("Co1") != std::string::npos)
+                qInfo("%s %s = %.4f su %.4f", parameter.path.c_str(), parameter.label.c_str(), parameter.value,
+                      parameter.su.value_or(std::nan("")));
+        qInfo("sequence %s %s chi2 %.3f", report.status.c_str(), report.reason.c_str(), report.reduced_chi_square);
+        QVERIFY2(report.reason.find("adp_iso") == std::string::npos, report.reason.c_str());
+        const auto coordinates = std::find_if(report.stages.begin(), report.stages.end(),
+                                              [](const auto& stage) { return stage.name == "coordinates"; });
+        QVERIFY(coordinates != report.stages.end());
+        QVERIFY2(coordinates->status == "accepted" || coordinates->status == "reduced", coordinates->reason.c_str());
+        // A stage cut back by a physical check says so and names what it held, as a correlation retry names its pair.
+        QVERIFY(!coordinates->retry_removed.empty());
+        QVERIFY2(coordinates->reason.starts_with("physical_check:"), coordinates->reason.c_str());
+        for (const auto& path : coordinates->retry_removed)
+            QVERIFY2(coordinates->reason.find(path) != std::string::npos, path.c_str());
+        for (const auto& slot : edi::named_slots(project))
+            if (slot.unique_name.ends_with(".adp_iso")) QVERIFY2(slot.parameter->value.get() >= 0, slot.unique_name.c_str());
+    }
+
+    // Magnetic mode amplitudes, every one at 0: the staged fit's magnetic stage fits them, and a plain Fit with them
+    // free moves them too (dI/dA is 0 at 0, so the fit seeds a start), never leaving them at 0.
+    void magneticModesFitFromZero_data() {
+        QTest::addColumn<bool>("cosio");
+        QTest::addColumn<bool>("staged");
+        // The owner's case: ISODISTORT's Co2SiO4 model (4 mGM1+ modes, all 0) and the 2 K D20 points.
+        QTest::newRow("Co2SiO4 2 K staged") << true << true;
+        QTest::newRow("Co2SiO4 2 K plain") << true << false;
+        QTest::newRow("CeB6 plain") << false << false;
+    }
+    void magneticModesFitFromZero() {
+        QFETCH(bool, cosio);
+        QFETCH(bool, staged);
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        edi::Project project;
+        if (cosio) {
+            project = intake(project_dir.path(),
+                             edi::load_structure_file(EDI_SOURCE_DIR "/data/collection/structures/cosio-magnetic.cif"),
+                             EDI_SOURCE_DIR "/tests/fixtures/cosio_intake/d20_2K.xye");
+        } else {
+            project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_ceb6-d20/project");
+            project.path = project_dir.path().toStdString();
+            project.metadata.path = project.path;
+            for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        }
+        std::vector<std::string> modes;
+        for (auto& entry : edi::parameter_entries(project)) {
+            if (entry.category != "iso_magneticmode" || !entry.parameter) continue;
+            entry.parameter->value = 0.0;
+            if (!staged) entry.parameter->free = true;
+            modes.push_back(entry.path);
+        }
+        QVERIFY(!modes.empty());
+        if (staged) {
+            const auto report = edi::run_fit_sequence(project, {});
+            const auto magnetic = std::find_if(report.stages.begin(), report.stages.end(),
+                                               [](const auto& stage) { return stage.name == "magnetic"; });
+            QVERIFY2(magnetic != report.stages.end(), report.reason.c_str());
+            qInfo("magnetic stage %s chi2 %.3f -> %.3f, %zu tried", magnetic->status.c_str(),
+                  magnetic->chi_square_before, magnetic->chi_square_after, magnetic->tried.size());
+            QCOMPARE(magnetic->tried.size(), modes.size());
+            QVERIFY2(magnetic->status == "accepted" || magnetic->status == "reduced", magnetic->reason.c_str());
+            if (cosio) {
+                // The profile stage takes the Lorentzian width below 0, so it holds the term and records why.
+                const auto profile = std::find_if(report.stages.begin(), report.stages.end(),
+                                                  [](const auto& stage) { return stage.name == "profile"; });
+                QVERIFY(profile != report.stages.end());
+                qInfo("profile stage %s reason %s", profile->status.c_str(), profile->reason.c_str());
+                QCOMPARE(profile->status, std::string("reduced"));
+                QVERIFY(!profile->retry_removed.empty());
+                QVERIFY2(profile->reason.starts_with("physical_check:width_lorentz:"), profile->reason.c_str());
+                for (const auto& path : profile->retry_removed)
+                    QVERIFY2(profile->reason.find(path) != std::string::npos, path.c_str());
+            }
+        } else {
+            // The plain Fit fits exactly what is free, here the modes alone on the intake's nuclear model: they must
+            // leave 0 and the fit converge, but nothing ties them to FullProf's answer, which needs the refined model.
+            const auto result = project.fit({});
+            QVERIFY(result.converged);
+        }
+        bool moved = false;
+        for (auto& entry : edi::parameter_entries(project))
+            if (entry.category == "iso_magneticmode" && entry.parameter) {
+                qInfo("%s = %.4f", entry.path.c_str(), entry.parameter->value.get());
+                moved = moved || entry.parameter->value.get() != 0.0;
+            }
+        QVERIFY(moved);
+        if (!cosio || !staged) return;
+        // The profile stage may leave one Lorentzian term negative but not the width X tan + Y / cos, which is
+        // monotone in theta, so its ends over the fitted range (5.395 degrees to the last point) bound it.
+        double x = 0, y = 0;
+        for (auto& entry : edi::parameter_entries(project))
+            if (entry.block_kind == "experiment" && entry.parameter) {
+                if (entry.name == "broad_lorentz_x") x = entry.parameter->value.get();
+                if (entry.name == "broad_lorentz_y") y = entry.parameter->value.get();
+            }
+        const auto axis = project.experiment().data->axis();
+        qInfo("Lorentz X = %.4f, Y = %.4f", x, y);
+        for (const double two_theta : {5.395, axis.back()}) {
+            const double theta = two_theta / 2 * std::numbers::pi / 180;
+            QVERIFY2(x * std::tan(theta) + y / std::cos(theta) >= 0, qPrintable(QString::number(two_theta)));
+        }
+        // FullProf's fit of the same pattern (docs/user/cli/pd-neut-cwl_cosio-d20_2k/PROVENANCE.md): Co1 (1.01, 3.02,
+        // 0.0) and Co2 (0, 2.62, 0) μB. This intake differs from that project (form factor, background, profile), so a
+        // component counts within 0.4 μB; Co1's Mz is left out, as powder data barely set it. The overall sign is free.
+        const std::map<std::pair<std::string, std::string>, double> fullprof{
+            {{"Co1_1", "crystalaxis_x"}, 1.01}, {{"Co1_1", "crystalaxis_y"}, 3.02}, {{"Co2_1", "crystalaxis_y"}, 2.62}};
+        std::size_t compared = 0;
+        for (auto& entry : edi::parameter_entries(project)) {
+            if (entry.category != "atom_site_moment" || !entry.parameter) continue;
+            const auto reference = fullprof.find({entry.row_label, entry.name});
+            if (reference == fullprof.end()) continue;
+            const double value = entry.parameter->value.get();
+            qInfo("%s.%s = %.3f, FullProf %.2f", entry.row_label.c_str(), entry.name.c_str(), value, reference->second);
+            QVERIFY2(std::abs(std::abs(value) - reference->second) < 0.4, entry.path.c_str());
+            ++compared;
+        }
+        QCOMPARE(compared, fullprof.size());
     }
 
     void finalProjectionFailureSettlesScan_data() {
@@ -1697,6 +1980,115 @@ private slots:
             QVERIFY2(c2() != nullptr && c2()->free.get(), "Undo restores the active coefficient's previous free flag");
             QCOMPARE(c2()->value.get(), value);
         }
+    }
+
+    // A value smaller than its s.u. is shown rounded at the s.u.'s last decimal, its sign kept, as every other value is:
+    // after a fit the written value keeps every digit (-0.000489881884487427 beside 0.003), and the table drew all of
+    // them in a shrunk font.
+    void valueBelowItsSuIsRoundedAtTheSu() {
+        // The owner's O2 U33 after a fit: the value as the file writes it, every digit, beside its one-digit s.u.
+        const double value = -0.000489881884487427;
+        const auto shown = edi::table_value_su(value, "-0.000489881884487427", "0.003", true, "iucr_19");
+        QCOMPARE(QString::fromStdString(shown.first), QStringLiteral("-0.000"));
+        QCOMPARE(QString::fromStdString(shown.second), QStringLiteral("0.003"));
+        QCOMPARE(QString::fromStdString(edi::table_value_su(-value, "0.000489881884487427", "0.003", true, "iucr_19").first),
+                 QStringLiteral("0.000"));
+        // A value already at its s.u.'s last decimal is unchanged, and a file keeps every digit.
+        QCOMPARE(QString::fromStdString(edi::table_value_su(0.012, "0.012", "0.003", true, "iucr_19").first), QStringLiteral("0.012"));
+        QVERIFY(QString::fromStdString(edi::table_value_su(value, "-0.000489881884487427", "0.003", false, "iucr_19").first)
+                    .remove(u'.')
+                    .contains(QStringLiteral("489881884487427")));
+    }
+
+    // The parameter table's Change cell is sized from its number at full size, so opening Analysis, and opening it
+    // again, logs no binding loop (the cell had followed the size its own label fitted the number to).
+    void analysisOpensWithoutBindingLoops() {
+        static QStringList loops;
+        loops.clear();
+        static QtMessageHandler previous = nullptr;
+        previous = qInstallMessageHandler([](QtMsgType type, const QMessageLogContext& context, const QString& text) {
+            if (text.contains(QStringLiteral("Binding loop"), Qt::CaseInsensitive)) loops.append(text);
+            if (previous) previous(type, context, text);
+        });
+        const auto restore = qScopeGuard([] { qInstallMessageHandler(previous); });
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project"));
+        QDirIterator input(source.path(), QDir::Files, QDirIterator::Subdirectories);
+        while (input.hasNext()) {
+            const auto file = input.next();
+            const auto target = root.filePath(source.relativeFilePath(file));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QVERIFY(QFile::copy(file, target));
+        }
+
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1480, 900);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
+        const auto shown = [window](const QString& name) -> QQuickItem* {
+            QQuickItem* result = nullptr;
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    const QPointF at = child->mapToScene(QPointF());
+                    if (child->objectName() == name && child->isVisible() && at.x() >= 0 && at.x() < window->width()) result = child;
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return result;
+        };
+        const auto click = [&](const char* name) {
+            QQuickItem* item = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT(take(item, shown(QString::fromLatin1(name))), 20000);
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        // Analysis opens once the project's structure and experiment are in.
+        QQuickItem* analysisTab = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(analysisTab, shown(QStringLiteral("appBar.tab.analysis"))) && analysisTab->isEnabled(), 60000);
+        click("appBar.tab.analysis");
+        click("sideBar.tab.basic");
+        // A fit gives the Change cells their numbers; then Analysis is left and opened again, as after any fit.
+        auto* fit = project->fit();
+        QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        fit->start();
+        QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
+        QTest::qWait(500);
+        // Closed as its OK closes it, keeping the fit.
+        auto* results = window->findChild<QObject*>(QStringLiteral("fit.results"));
+        QTRY_VERIFY_WITH_TIMEOUT(results && results->property("visible").toBool(), 20000);
+        QVERIFY(QMetaObject::invokeMethod(results, "accept"));
+        for (const char* page : {"appBar.tab.project", "appBar.tab.analysis", "sideBar.tab.basic"}) {
+            click(page);
+            QTest::qWait(500);
+        }
+        // The cell that looped holds a change after the fit, so the check covers it.
+        const auto changeText = [window]() -> QString {
+            QString text;
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    if (child->objectName().startsWith(QStringLiteral("parameters.change.")))
+                        for (QQuickItem* label : child->childItems())
+                            if (text.isEmpty()) text = label->property("number").toString();
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return text;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!changeText().isEmpty(), 20000);
+        QVERIFY2(loops.isEmpty(), qPrintable(loops.join(u'\n')));
     }
 
     void firstDataIsCalculatedAndPagesSwitch() {

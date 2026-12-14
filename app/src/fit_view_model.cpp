@@ -12,6 +12,7 @@
 #include <exception>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <string_view>
 
@@ -19,6 +20,7 @@
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/edit.hpp"
+#include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "label_registry.hpp"
@@ -709,6 +711,10 @@ void FitViewModel::startNativeFit(std::optional<edi::FitSequenceOptions> sequenc
 }
 
 void FitViewModel::start() {
+    if (!native_completion_ && userFitLocked()) {
+        emit refused(tr("The assistant is working: wait for it to finish, or stop it, before you fit"));
+        return;
+    }
     // With nothing free there is nothing to fit: refused before it starts, so it never reports Failed.
     if (!native_completion_ && !running_ && !project_.anything_to_fit()) {
         emit refused(tr("Select at least one free parameter"));
@@ -716,6 +722,21 @@ void FitViewModel::start() {
     }
     const QPointer<FitViewModel> self(this);
     try { startWithData(native_completion_ ? native_attempt_ : 0); }
+    catch (...) {
+        if (!self) return;
+        try { if (nativeRunning()) cancel(); } catch (...) {}
+        if (self) try { emit refused(tr("Fitting could not be started or presented; any admitted worker is being stopped")); } catch (...) {}
+    }
+}
+
+void FitViewModel::startAuto() {
+    if (userFitLocked()) {
+        emit refused(tr("The assistant is working: wait for it to finish, or stop it, before you fit"));
+        return;
+    }
+    if (native_completion_ || running_ || !auto_fit_offered_) return;
+    const QPointer<FitViewModel> self(this);
+    try { startWithData(0, edi::FitSequenceOptions{}); }
     catch (...) {
         if (!self) return;
         try { if (nativeRunning()) cancel(); } catch (...) {}
@@ -751,7 +772,8 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
             refusal = tr("The project's linked data could not be prepared");
         // What the downloaded files showed: a scan that cannot run says why.
         if (refusal.isEmpty()) refusal = self->owner_.scanFitNeedsDownload();
-        if (refusal.isEmpty() && !self->available_) refusal = self->unavailable_reason_;
+        if (refusal.isEmpty() && !(self->available_ || (sequence && self->staged_ready_)))
+            refusal = self->unavailable_reason_;
         const auto token = self->native_completion_serial_;
         self->setWaitingForData(false);
         if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
@@ -767,9 +789,9 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
                     return;  // The worker still owns its report.
                 }
                 refusal = tr("Fitting could not be started");
-                emit self->refused(refusal);
+                if (!self->native_completion_) emit self->refused(refusal);
             }
-        } else {
+        } else if (!self->native_completion_) {
             emit self->refused(refusal);
         }
         if (self && self->native_completion_serial_ == token)
@@ -784,6 +806,12 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
     }
 }
 
+// The assistant's fit is refused back to the assistant, with the reason; the user's own fit says it in a dialog.
+void FitViewModel::refuse(const QString& why) {
+    if (native_completion_) finishDataWait(edi::FitStatus::ERROR, why);
+    else emit refused(why);
+}
+
 void FitViewModel::finishDataWait(edi::FitStatus status, const QString& reason) {
     if (auto completion = std::exchange(native_completion_, {})) {
         edi::FitReport report;
@@ -795,7 +823,7 @@ void FitViewModel::finishDataWait(edi::FitStatus status, const QString& reason) 
 
 void FitViewModel::startPrepared(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     if (const QString why = owner_.scanFitNeedsDownload(); !why.isEmpty()) {
-        emit refused(why);
+        refuse(why);
         return;
     }
     startImpl(attempt ? attempt : beginAttempt(), std::move(sequence));
@@ -809,17 +837,18 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         if (writing && counted) --writing->fit_writing_;
     });
     if (const QString critical = owner_.criticalEditRefusal(false, static_cast<bool>(native_completion_)); !critical.isEmpty()) {
-        emit refused(critical);
+        refuse(critical);
         return;
     }
-    if (!attempt || attempt != latest_attempt_ || scan_ending_ || !job_ || job_->running() || !available_) {
+    if (!attempt || attempt != latest_attempt_ || scan_ending_ || !job_ || job_->running() ||
+        !(available_ || (sequence && staged_ready_))) {
         return;
     }
     // A chosen dataset still being read: the model still shows the one before, which is not the one to fit. A scan
     // runs from the template, whatever is shown.
     if (const QString pending = owner_.editReadinessRefusal(false, static_cast<bool>(native_completion_));
         !pending.isEmpty() && !edi::fits_a_scan(project_)) {
-        emit refused(pending);
+        refuse(pending);
         if (owner_.retired_) return;
         return;
     }
@@ -839,7 +868,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
                                                  scan_.files > 0 && scan_.processed() >= scan_.files);
         if (!error.isEmpty()) {
-            emit refused(error);
+            refuse(error);
             if (owner_.retired_) return;
             return;
         }
@@ -863,9 +892,10 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     bool admitted = false;
     if (sequence) {
         if (scan) {
-            emit refused(tr("The standard fitting sequence does not fit a scan"));
+            refuse(tr("The standard fitting sequence does not fit a scan"));
             return;
         }
+        chi_before_ = std::numeric_limits<double>::quiet_NaN();  // until the sequence reports its start
         admitted = job_->start_sequence(std::move(*sequence));
     } else {
         admitted = job_->start(scan ? owner_.scanTemplate() : nullptr);
@@ -1124,27 +1154,34 @@ void FitViewModel::sync() {
         measured_ = measured;
         emit measuredChanged();
     }
-    QString reason;
+    // What else a fit needs once it has measured data and a free parameter.
+    QString rest;
     if (!measured) {
-        reason = tr("A fit needs measured data: no experiment in this project has any");
-    } else if (!project_.anything_to_fit()) {
-        reason = tr("Select at least one free parameter");
     } else if (scan && owner_.linkedScanPending()) {
         // A linked scan not prepared yet: Fit prepares it first (on the desktop its list, joining a preparation already
         // under way; in the browser every file), and the scan is checked again before the fit starts.
     } else if (scan) {
         // A linked scan lists its files once they are downloaded, which start() does first.
-        if (!owner_.needsCollectionData()) reason = owner_.scanRefusal();
+        if (!owner_.needsCollectionData()) rest = owner_.scanRefusal();
         // A complete scan is fitted again from each dataset's own latest result.
     } else if (mode == QLatin1String("joint") && declared) {
-        reason = tr("This project declares a scan (_sequential_fit): its datasets are fitted in the sequential or "
-                    "independent mode, not jointly");
+        rest = tr("This project declares a scan (_sequential_fit): its datasets are fitted in the sequential or "
+                  "independent mode, not jointly");
     } else if (mode != QLatin1String("single") && mode != QLatin1String("joint") &&
                mode != QLatin1String("independent")) {  // independent without a scan: each experiment alone
-        reason = tr("Start fitting runs the single, joint, sequential and independent fitting modes; this project's "
-                    "is %1")
-                     .arg(mode);
+        rest = tr("Start fitting runs the single, joint, sequential and independent fitting modes; this project's "
+                  "is %1")
+                   .arg(mode);
     }
+    QString reason = rest;
+    if (!measured) {
+        reason = tr("A fit needs measured data: no experiment in this project has any");
+    } else if (!project_.anything_to_fit()) {
+        reason = tr("Select at least one free parameter");
+    }
+    // A staged fit frees the parameters of each stage itself, so a new project with none free can run one. A scan is
+    // fitted from its template, never staged.
+    staged_ready_ = measured && !scan && rest.isEmpty();
     const bool available = reason.isEmpty();
     if (available != available_) {
         available_ = available;
@@ -1153,6 +1190,16 @@ void FitViewModel::sync() {
     if (reason != unavailable_reason_) {
         unavailable_reason_ = reason;
         emit unavailableReasonChanged();
+    }
+    const bool nothing = measured && !project_.anything_to_fit();
+    if (nothing != nothing_selected_) {
+        nothing_selected_ = nothing;
+        emit nothingSelectedChanged();
+    }
+    const bool offered = nothing && staged_ready_ && edi::fit_sequence_supports(project_);
+    if (offered != auto_fit_offered_) {
+        auto_fit_offered_ = offered;
+        emit autoFitOfferedChanged();
     }
     const AnalysisViewModel* analysis = owner_.analysis();
     const bool can_undo = !running_ && analysis != nullptr && analysis->fitStart()->count() > 0;
@@ -1855,10 +1902,14 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         const QString steps = result.multistart_probe_iterations > 0
                                   ? tr("%1 + %2 trial").arg(result.iterations).arg(result.multistart_probe_iterations)
                                   : QString::number(result.iterations);
-        setProgress(steps,
-                    QStringLiteral("%1 → %2").arg(chi(result.pre_fit.reduced_chi_square), chi(result.reduced_chi_square)),
-                    status_text(shown_status(report.status, result.stopping_rule)),
-                    outcome_key(shown_status(report.status, result.stopping_rule)));
+        // A staged fit handed back keeps its last accepted stage, which the status bar must not call a success.
+        const bool handed_back = report.sequence && report.sequence->status == "handed_back";
+        // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
+        const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
+        setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
+                    handed_back ? tr("Handed back") : status_text(shown_status(report.status, result.stopping_rule)),
+                    handed_back ? QStringLiteral("notConverged")
+                                : outcome_key(shown_status(report.status, result.stopping_rule)));
         if (owner_.retired_) return;
         // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
         setElapsed(duration(waited));
@@ -1884,7 +1935,8 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;
-    if (report.status == edi::FitStatus::ERROR) {
+    // The assistant's fit has its refusal in its report, for the assistant: only the user's own fit says it here.
+    if (report.status == edi::FitStatus::ERROR && automatic_results) {
         emit refused(QString::fromStdString(report.refusal));
         if (owner_.retired_) return;
     }

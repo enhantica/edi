@@ -956,7 +956,9 @@ SideBarGroup {
                     property int horizontalAlignment: Text.AlignRight
                     readonly property bool keepsAlignment: true
                     readonly property int direction: row.parameter ? row.parameter.changeDirection : 0
-                    implicitWidth: changePercent.implicitWidth + 2 * AppSizes.tableCellMargin
+                    // The number's width at its full size: the label draws it smaller in a narrow column, and a width
+                    // that followed the drawn size would follow its own fit (a binding loop).
+                    implicitWidth: changePercent.measuredNumberWidth + changePercent.leftPadding + changePercent.rightPadding + 2 * AppSizes.tableCellMargin
                     height: parent.height
                     clip: true
 

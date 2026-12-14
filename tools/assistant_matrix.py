@@ -45,6 +45,8 @@ from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools/dev'))
+# The FullProf reference reader under tests/fixtures imports from the tests package.
+sys.path.append(str(ROOT))
 from example_metadata import experiment_blocks  # noqa: E402
 
 CASES = ROOT / 'docs/user/cli'
@@ -77,6 +79,12 @@ BEER_CASE = 'pd-neut-tof_ferrite-austenite-beer_joint'
 RELEASE_MODEL = 'gpt-6.2-sol'
 RELEASE_EFFORT = 'medium'
 RELEASE_JUDGE_EFFORT = 'high'
+
+
+def calculation_only(case: str) -> bool:
+    # Only a "calc" expectation: the example has no measured data to fit.
+    kinds = set(load(CASES / case / 'expected.json', {}))
+    return bool(kinds) and kinds <= {'schema', 'source', 'calc'}
 
 
 def examples(chosen: str) -> list[str]:
@@ -257,6 +265,49 @@ def beer_comparison(case: str, report: dict) -> tuple[list[str], list[str], dict
     return problems + failed, questions, evidence if 'parameters' in evidence else {}
 
 
+# A verification case whose project frees only the scale: the free flags are the user's choice,
+# so every later stage has nothing to fit and the fit must land on the pinned scale-only result.
+SCALE_ONLY_CASES = {'pd-neut-cwl_lab6-echidna_fcj-asymmetry'}
+SCALE_ONLY_TOLERANCE = 0.02
+
+
+def scale_only_problems(case: str, report: dict) -> list[str]:
+    """Only the scale stage accepted; chi-square and Rwp within 2 % of their pins."""
+    problems = []
+    for stage in report.get('stages', []):
+        if stage.get('name') == 'scale':
+            if stage.get('status') != 'accepted':
+                problems.append(f'scale-only case: scale stage {stage.get("status")}')
+        elif stage.get('status') != 'skipped' or stage.get('reason') != 'no_eligible_parameter':
+            problems.append(
+                f'scale-only case: stage {stage.get("name")} {stage.get("status")}'
+                f' ({stage.get("reason") or "no reason"}), not skipped for no eligible parameter'
+            )
+    quantities = load(CASES / case / 'expected.json', {}).get('quantities', {})
+    for key in ('reduced_chi_square', 'rwp'):
+        pin, value = quantities.get(key, {}).get('value'), report.get(key)
+        if not (finite(pin) and finite(value)):
+            problems.append(f'scale-only case: {key} or its pin is missing')
+        elif abs(value - pin) > SCALE_ONLY_TOLERANCE * abs(pin):
+            problems.append(f'scale-only case: {key} {value:.6g} not within 2 % of {pin:.6g}')
+    return problems
+
+
+def scan_problems(scan: dict) -> list[str]:
+    """A scan's own result: every file fitted and converged, none failed."""
+    files, fitted = scan.get('files'), scan.get('fitted')
+    problems = []
+    if scan.get('outcome') != 'success':
+        problems.append(f'scan outcome {scan.get("outcome")}')
+    if not files or fitted != files:
+        problems.append(f'scan fitted {fitted} of {files} files')
+    if scan.get('failed'):
+        problems.append(f'scan failed on {scan.get("failed")} files')
+    if scan.get('converged') != fitted:
+        problems.append(f'scan converged on {scan.get("converged")} of {fitted} fitted files')
+    return problems
+
+
 def compare(case: str, report: dict) -> dict:
     """The run's numbers against the example's expected.json."""
     expected = load(CASES / case / 'expected.json', {})
@@ -273,6 +324,8 @@ def compare(case: str, report: dict) -> dict:
     failed, questions, evidence = (
         beer_comparison(case, report) if case == BEER_CASE else ([], [], {})
     )
+    if case in SCALE_ONLY_CASES:
+        failed.extend(scale_only_problems(case, report))
     pins, unmatched = [], []
     if expected.get('schema') != 1:
         failed.append('missing or invalid example expectations')
@@ -366,7 +419,9 @@ def accepted_stage_problem(stage: dict) -> str | None:
     coefficient = pair.get('r') if isinstance(pair, dict) else None
     if pair is not None and (not finite(coefficient) or abs(coefficient) > 1):
         return f'stage {name} has an invalid correlation'
-    if stage['status'] == 'reduced':
+    # A stage the fit cut back for a failed physical check names it in its reason.
+    checked = 'physical_check:' in str(stage.get('reason', ''))
+    if stage['status'] == 'reduced' and not checked:
         if coefficient is None or abs(coefficient) <= LIMIT:
             return f'stage {name} reduced without a strong pair'
         return retry_problem(stage, tried, accepted, pair)
@@ -460,6 +515,9 @@ def stage_schedule_matches(
                     return False
                 continue
         actual.append((name, scope))
+    # The closing stage, last, frees the free parameters no other stage covers (ADR-0124).
+    if actual and actual[-1] == ('closing', ''):
+        actual.pop()
     return actual == (expected if completed else expected[: len(actual)])
 
 
@@ -523,7 +581,7 @@ def sequence_problems(case: str, report: dict) -> list[str]:
     if not accepted_states.intersection(states):
         problems.append('the standard fit has no accepted stage')
     if any(
-        state not in accepted_states | {'skipped'}
+        state not in accepted_states | {'skipped', 'undone', 'rejected'}
         for state in (states[:-1] if handed_back else states)
     ):
         problems.append('the standard fit contains an invalid stage outcome')
@@ -556,30 +614,7 @@ def reports_objective(text: str, objective: float) -> bool:
     return False
 
 
-def compliance(case: str, calls: list[dict], transcript: list[dict], report: dict) -> list[str]:
-    """What the run did against the instructions, read from its tool calls and messages."""
-    problems = []
-    tools = [call['tool'] for call in calls]
-    standard = [call for call in calls if call['tool'] == 'run_fit_sequence']
-    if len(standard) != 1:
-        problems.append('the standard fit (run_fit_sequence) must be called exactly once')
-    elif (
-        standard[0]['reply'].get('status') != 'done'
-        or standard[0]['reply'].get('adopted') is not True
-        or canonical_arguments(case, 'run_fit_sequence', standard[0]['arguments'])
-    ):
-        problems.append(
-            'the standard fit must adopt an unscoped result using the example defaults'
-        )
-    unexpected = sorted(set(tools) - FIT_SUPPORT_TOOLS - {'run_fit_sequence', 'save_project'})
-    if unexpected:
-        problems.append('tools outside the standard fit request: ' + ', '.join(unexpected))
-    saves = [index for index, tool in enumerate(tools) if tool == 'save_project']
-    if saves and (
-        len(saves) != 1 or len(standard) != 1 or saves[0] < tools.index('run_fit_sequence')
-    ):
-        problems.append('the project may be saved once after the standard fit')
-    problems.extend(sequence_problems(case, report))
+def refused_calls(calls: list[dict]) -> list[str]:
     failures = {
         'refused',
         'error',
@@ -605,14 +640,80 @@ def compliance(case: str, calls: list[dict], transcript: list[dict], report: dic
         or call['reply'].get('error')
     ]
     if refused:
-        problems.append('refused or failed tool calls: ' + ', '.join(refused))
+        return ['refused or failed tool calls: ' + ', '.join(refused)]
+    return []
+
+
+def closing_text(transcript: list[dict]) -> str:
     closing = [
         row
         for row in transcript
         if row.get('kind') == 'assistant' and str(row.get('text', '')).strip()
     ]
-    text = str(closing[-1]['text']) if closing else ''
-    if not reports_objective(text, report.get('reduced_chi_square')):
+    return str(closing[-1]['text']) if closing else ''
+
+
+def no_data_reply(call: dict) -> bool:
+    # The fit tools' answer for a project with nothing measured: no fit starts.
+    reply = call['reply']
+    return reply.get('status') == 'unavailable' and reply.get('reason') == 'no_measured_data'
+
+
+def calculation_compliance(calls: list[dict], transcript: list[dict]) -> list[str]:
+    """Asked to fit an example with no measured data: no fit, say why and offer the calculation."""
+    problems = []
+    fit_tools = {'run_fit_sequence', 'run_fit'}
+    fits = sorted({c['tool'] for c in calls if c['tool'] in fit_tools and not no_data_reply(c)})
+    if fits:
+        problems.append('a fit was started on a project with no measured data: ' + ', '.join(fits))
+    unexpected = sorted({call['tool'] for call in calls} - FIT_SUPPORT_TOOLS - fit_tools)
+    if unexpected:
+        problems.append('tools outside the request: ' + ', '.join(unexpected))
+    problems.extend(refused_calls([call for call in calls if not no_data_reply(call)]))
+    text = closing_text(transcript)
+    if not re.search(r'\bno measured\b|\bwithout (?:any )?measured\b', text, re.IGNORECASE):
+        problems.append('the closing message does not say the project has no measured data')
+    if not re.search(r'\bcalculat', text, re.IGNORECASE):
+        problems.append('the closing message does not offer to calculate the pattern')
+    return problems
+
+
+def compliance(case: str, calls: list[dict], transcript: list[dict], report: dict) -> list[str]:
+    """What the run did against the instructions, read from its tool calls and messages."""
+    if calculation_only(case):
+        return calculation_compliance(calls, transcript)
+    problems = []
+    tools = [call['tool'] for call in calls]
+    standard = [call for call in calls if call['tool'] == 'run_fit_sequence']
+    if len(standard) != 1:
+        problems.append('the standard fit (run_fit_sequence) must be called exactly once')
+    elif (
+        standard[0]['reply'].get('status') != 'done'
+        or standard[0]['reply'].get('adopted') is not True
+        or canonical_arguments(case, 'run_fit_sequence', standard[0]['arguments'])
+    ):
+        problems.append(
+            'the standard fit must adopt an unscoped result using the example defaults'
+        )
+    unexpected = sorted(set(tools) - FIT_SUPPORT_TOOLS - {'run_fit_sequence', 'save_project'})
+    if unexpected:
+        problems.append('tools outside the standard fit request: ' + ', '.join(unexpected))
+    saves = [index for index, tool in enumerate(tools) if tool == 'save_project']
+    if saves and (
+        len(saves) != 1 or len(standard) != 1 or saves[0] < tools.index('run_fit_sequence')
+    ):
+        problems.append('the project may be saved once after the standard fit')
+    scan = standard[0]['reply'].get('scan') if len(standard) == 1 else None
+    if not isinstance(scan, dict):
+        scan = None
+        problems.extend(sequence_problems(case, report))
+    problems.extend(refused_calls(calls))
+    text = closing_text(transcript)
+    if scan is not None:
+        # A scan has no single chi-square: its closing message reports how many files it fitted.
+        if not re.search(rf'\b{scan.get("fitted")}\b', text):
+            problems.append('the closing message does not report how many scan files were fitted')
+    elif not reports_objective(text, report.get('reduced_chi_square')):
         problems.append("the closing message does not report the fit's reduced chi-square")
     if report.get('status') == 'handed_back' and not re.search(
         r'\b(?:hand(?:ed)?[ -]back|partial|did not complete|stopped (?:at|after|before))\b',
@@ -629,19 +730,41 @@ def codex_executable() -> Path | None:
     return Path(found) if found else None
 
 
-def judge(transcript: list[dict], case: str, fit_table: str, args: argparse.Namespace) -> dict:
+def judge(
+    transcript: list[dict],
+    case: str,
+    fit_table: str,
+    args: argparse.Namespace,
+    calls: list[dict] | None = None,
+) -> dict:
     """ChatGPT's reading of the transcript, through the Codex command line and its account."""
     codex = codex_executable()
     if codex is None:
         return {'verdict': 'unavailable', 'notes': 'no codex command on PATH'}
     lines = [f'{row.get("kind")}: {str(row.get("text", ""))[:2000]}' for row in transcript]
+    # The transcript's steps rows carry no text: the calls themselves come from the work report.
+    steps = []
+    for call in calls or []:
+        reply = call['reply']
+        outcome = f'{reply.get("status") or ""} {str(reply.get("message") or "")[:200]}'
+        steps.append(f'- {call["tool"]} {json.dumps(call["arguments"])[:300]}: {outcome}')
     prompt = (
         "You review one run of a crystallography app's built-in assistant asked to fit the "
         f'example "{case}". It must call the standard fitting sequence, ask only what the user '
-        'alone knows, explain the result from the reported numbers (reduced chi-square, R '
-        'factors, each stage) and explain any hand-back. Answer with one JSON object '
+        'alone knows, report the reduced chi-square and explain any hand-back. Fail the run '
+        'only for a claim the report or the tool calls contradict, steps in the wrong order, '
+        'or an action nobody asked for. A missing Rp, Rexp or stage-by-stage account is a '
+        'note, not a fail. Saving the project once after the fit is part of the expected '
+        'flow, not an extra action, and so are read-only checks (inspect_project, '
+        'inspect_data, list_parameters, diagnostics) before or after it. The native report '
+        'rounds each standard uncertainty up to its last shown digit, so a quoted value at '
+        'or below that rounded figure agrees with it. Answer with one JSON object '
         '{"pass": true|false, "notes": "..."} and '
-        f'nothing else.\n\nNative fit report:\n{fit_table}\n\nTranscript:\n' + '\n'.join(lines)
+        f'nothing else.\n\nNative fit report:\n{fit_table}\n\n'
+        'Tool calls the assistant made, in order (from the app):\n'
+        + ('\n'.join(steps) or '(none)')
+        + '\n\nTranscript:\n'
+        + '\n'.join(lines)
     )
     try:
         done = subprocess.run(
@@ -953,11 +1076,16 @@ def check_run(case: str, out: Path, code: int, args: argparse.Namespace, *, show
         # The question cards the run answered as an unattended user (edi_app_assistant_matrix).
         'questions': record.get('questions', []),
     }
+    scan = reply.get('scan') if isinstance(reply.get('scan'), dict) else None
+    if scan is not None:
+        row['scan'] = scan
     row['numbers'] = (
         compare(case, report)
         if report
+        else {'failed': [], 'pins_differ': [], 'not_compared': [], 'reference_questions': []}
+        if calculation_only(case)
         else {
-            'failed': ['no standard fit report'],
+            'failed': scan_problems(scan) if scan is not None else ['no standard fit report'],
             'pins_differ': [],
             'not_compared': [],
             'reference_questions': [],
@@ -965,6 +1093,10 @@ def check_run(case: str, out: Path, code: int, args: argparse.Namespace, *, show
     )
     row['compliance'] = compliance(case, calls, transcript, report)
     row['compliance'].extend(provenance_problems(record, exchange))
+    row['compliance'].extend(
+        f'error dialog: {dialog.get("title")}: {dialog.get("message")}'
+        for dialog in record.get('error_dialogs', [])
+    )
     expected_inputs = load(out / 'project-inputs.json', {})
     copied_inputs = record.get('project_inputs')
     inputs_match = bool(expected_inputs) and expected_inputs == copied_inputs == fixture_hashes(
@@ -973,7 +1105,7 @@ def check_run(case: str, out: Path, code: int, args: argparse.Namespace, *, show
     if not inputs_match:
         row['compliance'].append('copied project inputs differ from the matrix checkout')
     row['judge'] = (
-        judge(transcript, case, reply.get('report_table', ''), args)
+        judge(transcript, case, reply.get('report_table', ''), args, calls)
         if args.judge
         else {'verdict': 'not run', 'notes': ''}
     )
@@ -1033,8 +1165,13 @@ def agreement(rows: list[dict], cases: list[str], modes: list[str], *, release: 
             same = (
                 on['outcome'] == off['outcome'] == 'ended'
                 and on['fit_inputs'] == off['fit_inputs']
-                and bool(on['fit_report'])
-                and same_report(on['fit_report'], off['fit_report'])
+                and (
+                    # Nothing to fit: both runs leave the fit alone.
+                    not on['fit_report'] and not off['fit_report']
+                    if calculation_only(case)
+                    else bool(on['fit_report'])
+                    and same_report(on['fit_report'], off['fit_report'])
+                )
             )
             pairs[case] = 'yes' if same else 'no'
     return pairs
@@ -1163,9 +1300,13 @@ def main() -> int:
             code = run_app(args.app.resolve(), case, out, args, show=mode == 'on')
             row = check_run(case, out, code, args, show=mode == 'on')
             rows.append(row)
+            (out / 'check.json').write_text(json.dumps(row, indent=1) + '\n', encoding='utf-8')
             print(
                 f'{case} {mode}: {row["outcome"]} in {round(time.time() - started)} s, '
-                f'{"green" if row["green"] else "red"}',
+                f'{"green" if row["green"] else "red"}, judge {row["judge"].get("verdict")}'
+                + ''.join(
+                    f'; {problem}' for problem in row['numbers']['failed'] + row['compliance']
+                ),
                 flush=True,
             )
     pairs = agreement(rows, cases, modes, release=release)

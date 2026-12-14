@@ -201,6 +201,7 @@ AppDialog {
     footer: EaElements.DialogButtonBox {
         EaElements.Button {
             objectName: "webAddress.cancel"
+            fontIcon: "ed:close"
             text: qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: {
@@ -212,6 +213,7 @@ AppDialog {
         }
         EaElements.Button {
             objectName: "webAddress.ok"
+            fontIcon: "ed:confirm"
             text: qsTr("OK")
             enabled: dialog.canLoad
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole

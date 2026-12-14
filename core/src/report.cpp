@@ -315,6 +315,22 @@ std::string shown_decimal(const std::string& text, int place) {
     return shorter_form(mantissa, power);
 }
 
+// The digits after the point of a plain decimal text, or nothing for a whole number or another form.
+std::optional<int> decimals_of(const std::string& text) {
+    const std::size_t start = !text.empty() && (text[0] == '-' || text[0] == '+') ? 1 : 0;
+    const std::size_t dot = text.find('.');
+    if (dot == std::string::npos || text.find_first_not_of("0123456789.", start) != std::string::npos) return std::nullopt;
+    return static_cast<int>(text.size() - dot - 1);
+}
+
+// `value` to `decimals` places, its sign kept when it rounds to zero ("-0.000").
+std::string fixed_decimals(double value, int decimals) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::fixed << std::setprecision(decimals) << value;
+    return out.str();
+}
+
 }  // namespace
 
 std::string plain_form(const std::string& mantissa, int power) { return shifted(mantissa, -power); }
@@ -378,7 +394,13 @@ std::pair<std::string, std::string> table_value_su(double value, const std::stri
     const std::string number = expanded(value_text), su = expanded(su_text);
     if (display) {
         const int place = ruled_su_place(su, su_rule);
-        return {shown_decimal(number, place), shown_decimal(su, place)};
+        // A value is shown to its s.u.'s last decimal: one smaller than its s.u. is written with every digit, which
+        // the display rounds as it rounds any other value.
+        const std::optional<int> su_decimals = decimals_of(su), value_decimals = decimals_of(number);
+        const std::string value_shown = su_decimals && value_decimals && *value_decimals > *su_decimals
+                                            ? fixed_decimals(value, *su_decimals)
+                                            : number;
+        return {shown_decimal(value_shown, place), shown_decimal(su, place)};
     }
     if (in_decimal_range(value)) return {number, su};
     const int power = power_of(value);

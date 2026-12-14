@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -49,9 +50,16 @@ struct FitSequenceStage {
     std::vector<FitSequenceCellAnchor> cell_anchors{};
 };
 
+/// A parameter the project frees that the sequence leaves at its value, and the rule that holds it.
+struct FitSequenceHeld {
+    std::string path;
+    std::string rule;  ///< occupancy_fixed, wavelength_held, or `<stage>:<skip reason>` such as calibration:no_anchor
+};
+
 struct FitSequencePlan {
     FitSequenceFamily family = FitSequenceFamily::PowderCw;
     std::vector<FitSequenceStage> stages;
+    std::vector<FitSequenceHeld> held;
 };
 
 /// Plans the stages for the project and options; throws std::invalid_argument for a scope or given that does not
@@ -64,7 +72,7 @@ struct FitSequenceStageOutcome {
     std::string scope;
     std::vector<std::string> tried;     ///< the group the stage added
     std::vector<std::string> accepted;  ///< what stayed of it
-    std::string status;                 ///< accepted, reduced, skipped, handed_back
+    std::string status;                 ///< accepted, reduced, undone, skipped, handed_back
     double chi_square_before = std::numeric_limits<double>::quiet_NaN();  ///< reduced chi-square
     double chi_square_after = std::numeric_limits<double>::quiet_NaN();
     std::string pair_first, pair_second;  ///< the strongest assessed pair, when available
@@ -121,7 +129,12 @@ struct FitSequenceReport {
     std::vector<FitSequenceBank> banks;
     std::vector<FitSequenceRelation> relations;
     std::vector<FitSequenceParameter> parameters;
+    /// The moment components the fitted magnetic modes set: not fitted themselves, so not in `parameters`.
+    std::vector<FitSequenceParameter> moments;
+    std::vector<FitSequenceHeld> held;  ///< the project's free parameters a rule kept out of every stage
     std::vector<FitSequenceStageOutcome> stages;
+    /// One fit of everything the stages set out to fit, from the same start: kept when it ends lower.
+    std::optional<FitSequenceStageOutcome> one_fit;
     std::vector<std::string> relations_added;
     std::optional<FitResultBase> result;  ///< the last accepted fit's own result, when one was accepted
 };
@@ -130,6 +143,43 @@ struct FitSequenceCallbacks {
     IterationCallback on_iteration;
     CancelCallback should_cancel;
     std::function<void(const FitSequenceStageOutcome&)> on_stage;
+    PreambleCallback on_start;  ///< once per run: the starting record of its first fit over the whole scope
+};
+
+/// Whether the sequence can fit the project's fitting mode: a single or joint fit, with no scan declared. Checked
+/// before any stage; anything else is refused as unsupported_fit_kind.
+bool fit_sequence_supports(const Project& project);
+
+/// The sequence one stage at a time, so a caller can show each stage before the next starts. Every fit runs on a
+/// copy; `project` is written only when the run finishes, exactly as run_fit_sequence writes it.
+class FitSequenceRun {
+public:
+    /// Plans on a copy of `project`. A scope or given that does not resolve finishes the run as refused.
+    FitSequenceRun(Project& project, const FitSequenceOptions& options);
+    ~FitSequenceRun();
+    FitSequenceRun(FitSequenceRun&&) noexcept;
+    FitSequenceRun& operator=(FitSequenceRun&&) noexcept;
+
+    const FitSequencePlan& plan() const;
+    /// The index of the next planned stage; plan().stages.size() once every planned stage has run.
+    std::size_t next_stage() const;
+    /// Whether the run has stopped: refused, handed back, cancelled or finished.
+    bool finished() const;
+    /// Runs planned stage `index`, which must be next_stage(), and returns its outcome. A hand-back or cancellation
+    /// finishes the run and writes `project` the way run_fit_sequence would. Throws std::logic_error when the run has
+    /// finished or `index` is not next.
+    FitSequenceStageOutcome run_stage(Project& project, std::size_t index, const FitSequenceCallbacks& callbacks = {});
+    /// Runs what is left (the closing reintroduction and plateau fits, after every planned stage) and returns the
+    /// final report; once finished, returns it again without fitting.
+    const FitSequenceReport& finish(Project& project, const FitSequenceCallbacks& callbacks = {});
+    /// The report so far: the stages run up to now, and the final figures once finished.
+    const FitSequenceReport& report() const;
+    /// The last accepted state, the copy the fits run on; finishing hands it to `project`, after which it is stale.
+    const Project& accepted() const;
+
+private:
+    struct State;
+    std::unique_ptr<State> state_;
 };
 
 /// Runs the sequence on `project`. A completed sequence or a hand-back leaves the last accepted state on it; a

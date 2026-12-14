@@ -11916,6 +11916,26 @@ void refresh_fittability(Project& project) {
             mark(*parameter, crysta::FitBlocker::Data);
         }
     }
+    // crysta cannot yet follow a magnetic site's U or B tensor as the cell changes, and refuses such a fit. The cell is
+    // marked here instead, so the pages, the fit and the staged fit say why, and how to fit it.
+    for (const auto& structure : project.structures) {
+        std::string site;
+        for (const auto& moment : structure->atom_site_moment) {
+            for (const auto& atom : structure->atom_sites) {
+                const crysta::AdpForm form = crysta::adp_form_of(atom->adp_type.value());
+                if (atom->id.value() == moment->id.value() && crysta::is_anisotropic(form) && form != crysta::AdpForm::Beta)
+                    site = atom->id.value();
+            }
+            if (!site.empty()) break;
+        }
+        if (site.empty()) continue;
+        for (Parameter* parameter : structure->cell.parameters()) {
+            if (parameter->fit_blocker != FitBlocker::None) continue;
+            mark(*parameter, crysta::FitBlocker::Capability,
+                 "the magnetic site " + site + " has anisotropic U or B displacements; to fit the cell, give " + site +
+                     " isotropic or beta displacements");
+        }
+    }
 }
 
 void restore_dependent_uncertainties(Project& project) {
@@ -13720,6 +13740,24 @@ class CalculationTrace {
 };
 }  // namespace
 
+namespace {
+// crysta's refusal of a type symbol no scattering table holds, in the user's words: the symbol and the element a
+// case fix gives. A symbol that names an element keeps crysta's own message.
+std::string type_symbol_refusal(const std::string& refusal) {
+    static const std::string missing = "no neutron scattering length for element '";
+    const std::size_t at = refusal.find(missing);
+    if (at == std::string::npos) return refusal;
+    const std::size_t from = at + missing.size();
+    const std::size_t to = refusal.find('\'', from);
+    if (to == std::string::npos) return refusal;
+    const std::string symbol = refusal.substr(from, to - from);
+    if (symbol.empty() || names_element(symbol)) return refusal;
+    std::string text = "Type symbol " + symbol + " is not an element name";
+    if (const std::string fixed = element_case(symbol); fixed != symbol) text += "; did you mean " + fixed + "?";
+    return text;
+}
+}  // namespace
+
 CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& token) {
     const CalculationTrace traced(snapshot);
     CalculationResult result;
@@ -13744,7 +13782,7 @@ CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& tok
     try {
         snapshot.project.calculate();
     } catch (const std::exception& error) {
-        refusal = error.what();
+        refusal = type_symbol_refusal(error.what());
     } catch (...) {
         refusal = "the calculation failed";
     }
@@ -16820,8 +16858,12 @@ BackgroundEstimate estimate_background(const ExperimentBase& experiment, const B
         }
         return out;
     }
-    const crysta::BackgroundEstimate estimate =
-        crysta::estimate_background_points(input, engine_estimate_options(options));
+    crysta::BackgroundEstimate estimate = crysta::estimate_background_points(input, engine_estimate_options(options));
+    if (estimate.anchor_x.size() > static_cast<std::size_t>(kMostEstimatedBackgroundPoints) && !options.n_points) {
+        BackgroundEstimateOptions bounded = options;
+        bounded.n_points = kMostEstimatedBackgroundPoints;
+        estimate = crysta::estimate_background_points(input, engine_estimate_options(bounded));
+    }
     BackgroundEstimate out = from_engine(estimate, input.used_model);
     for (std::size_t i = 0; i < estimate.anchor_x.size(); ++i) {
         LineSegment point;

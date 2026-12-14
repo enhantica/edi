@@ -6,6 +6,8 @@ from pathlib import Path
 
 import numpy as np
 
+from tests.fixtures.assistant_sequence.oracles import current_beer_names
+
 HOME = Path(__file__).with_name('beer')
 PROJECT_ID = 'pd-neut-tof_ferrite-austenite-beer_joint'
 
@@ -25,8 +27,9 @@ def write_initial(home):
 
 def actual_values(project, parameters):
     values = {}
-    for key in parameters:
-        block, category, *parts = key.split('.')
+    archived_names = current_beer_names({key: key for key in parameters})
+    for name, key in archived_names.items():
+        block, category, *parts = name.split('.')
         if category == 'atom_site':
             atom = next(a for a in project.structures[block].atom_sites if a.id == parts[0])
             item = getattr(atom, parts[1])
