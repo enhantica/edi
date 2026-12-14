@@ -245,6 +245,28 @@ def reason(reply: dict) -> object:
     return reply.get('message') or reply.get('error') or reply.get('status')
 
 
+# FullProf's 2 K moments and agreement bar (pd-neut-cwl_cosio-d20_2k/PROVENANCE.md):
+# the three well-determined components within 0.15 muB; Co1's Mz is not compared.
+MOMENTS = {('Co1', 'x'): 1.01, ('Co1', 'y'): 3.02, ('Co2', 'y'): 2.62}
+MOMENT_BAR = 0.15
+
+
+def moment_problems(values: dict) -> list[str]:
+    """The fitted moments against FullProf's, when the report names them."""
+    found = {}
+    for path, value in values.items():
+        hit = re.search(r'atom_site_moment\[(\w+)\]\.crystalaxis_([xyz])', str(path))
+        if hit and matrix.finite(value):
+            found[hit[1], hit[2]] = value
+    if set(MOMENTS) - set(found):
+        return ['the report gives no moment components: compare them with FullProf by hand']
+    return [
+        f'{site} M{axis} {found[site, axis]:.3f} muB, FullProf {reference} (bar {MOMENT_BAR})'
+        for (site, axis), reference in MOMENTS.items()
+        if abs(found[site, axis] - reference) > MOMENT_BAR
+    ]
+
+
 def case_problems(case: str, calls: list[dict], record: dict, closing: list[dict]) -> list[str]:
     """What a case asks beyond the order: a moved magnetic stage, a new project, a kept thread."""
     problems = []
@@ -256,12 +278,13 @@ def case_problems(case: str, calls: list[dict], record: dict, closing: list[dict
         if call['tool'] == 'run_fit_sequence' and call['arguments'].get('givens')
     ]
     if spec.get('magnetic'):
-        moved = False
+        moved, values = False, {}
         for call in calls:
             report = (
                 (call['reply'].get('report') or {}) if call['tool'] == 'run_fit_sequence' else {}
             )
-            values = {p.get('path'): p.get('value') for p in report.get('parameters', [])}
+            if report:
+                values = {p.get('path'): p.get('value') for p in report.get('parameters', [])}
             for stage in report.get('stages', []):
                 if stage.get('name') == 'magnetic' and stage.get('accepted'):
                     moved = moved or any(
@@ -270,6 +293,7 @@ def case_problems(case: str, calls: list[dict], record: dict, closing: list[dict
                     )
         if not moved:
             problems.append('no accepted magnetic stage with amplitudes moved off 0')
+        problems += moment_problems(values)
     if spec.get('new_project') and not any(
         'new project' in str(question.get('answer', '')).lower()
         for question in record.get('questions', [])
