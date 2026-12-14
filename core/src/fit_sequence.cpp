@@ -133,9 +133,11 @@ std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& 
     if (category == "linked_structure" && name == "scale") return "scale";
     if (category == "atom_site" && (name == "fract_x" || name == "fract_y" || name == "fract_z")) return "coordinates";
     if ((category == "atom_site" && name == "adp_iso") || category == "atom_site_aniso") return "adp";
-    // The magnetic stage comes last, after the nuclear structure: moment components, and form-factor coefficients
-    // only where the project frees them (ADR-0124).
-    if (category == "atom_site_moment" || category == "magnetic_form_factor") return "magnetic";
+    // The magnetic stage comes last, after the nuclear structure: the magnetic mode amplitudes, or the moment
+    // components where no mode drives them, and form-factor coefficients only where the project frees them
+    // (ADR-0124).
+    if (category == "atom_site_moment" || category == "iso_magneticmode" || category == "magnetic_form_factor")
+        return "magnetic";
     if (single) return category == "extinction" ? "extinction" : std::string();
     if (category == "cell") return "scale";
     if (category == "background") return "background";
@@ -338,8 +340,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
     });
     const auto requested = [&](const ParameterEntry& walk) {
         if (!fittable(walk) || contains(options.fixed, walk.path)) return false;
-        if ((walk.category == "atom_site_moment" || walk.category == "magnetic_form_factor") &&
-            !walk.parameter->free) return false;
+        if (walk.category == "magnetic_form_factor" && !walk.parameter->free) return false;
         if (!options.subset.empty()) return contains(options.subset, walk.path);
         return !declared || walk.parameter->free || generated_backgrounds.contains(walk.path);
     };
@@ -393,7 +394,8 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
     };
     const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [&](const auto* exp) { return tof(*exp); });
     const bool magnetic = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-        return entry.walk.category == "atom_site_moment" && in_scope(project, entry.walk, experiments);
+        return (entry.walk.category == "atom_site_moment" || entry.walk.category == "iso_magneticmode") &&
+               in_scope(project, entry.walk, experiments);
     });
     const auto add_stage = [&](FitSequenceStage stage) {
         if (stage.paths.empty() && stage.skipped.empty()) stage.skipped = "no_eligible_parameter";
@@ -546,6 +548,14 @@ bool nonnegative_quadratic(double xx, double yy, double zz, double xy, double xz
 }
 
 // The physical checks on every value the candidate changed (ADR-0124). Empty when all hold, else the failed check.
+// The parameter a failed physical check names when holding it can save the stage: an ADP below zero or an occupancy
+// outside [0, 1]; empty for any other failure.
+std::string out_of_range_parameter(const std::string& failure) {
+    for (const std::string prefix : {"check_failed:adp_iso:", "check_failed:occupancy:"})
+        if (failure.starts_with(prefix)) return failure.substr(prefix.size());
+    return {};
+}
+
 std::string physical_check(Project& accepted, Project& candidate) {
     const auto before = values_of(accepted);
     const auto experiments = fitted_experiments(candidate);
@@ -1017,7 +1027,7 @@ struct FitSequenceRun::State {
     double accepted_wss = std::numeric_limits<double>::infinity();
     std::map<std::string, std::string> released_in;
     bool any_accepted = false;
-    std::map<std::size_t, std::vector<std::string>> dropped_in;  // stage index -> members undone for a correlation
+    std::map<std::size_t, std::vector<std::string>> dropped_in;  // stage index -> members undone for a correlation or held out of range
     std::map<std::string, std::string> path_of;
 
     std::function<FitSequenceReport(const std::string&, const std::string&)> restore, finish;
@@ -1296,6 +1306,22 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         std::vector<std::string> ties;
         auto failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
         if (failure == "cancelled") return restore("cancelled", failure);
+        // A stage that takes an ADP or an occupancy out of range (a poorly fixed Biso pushed below zero by the
+        // coordinates) is fitted once more with that parameter held at its accepted value, as a correlation retry is;
+        // the reintroduction fit at the end frees it again.
+        if (const auto held = out_of_range_parameter(failure); !held.empty()) {
+            outcome.undone = true;
+            outcome.chi_square_trial = outcome.chi_square_after;
+            outcome.first_stopping_rule = outcome.stopping_rule;
+            outcome.retry_removed = {held};
+            dropped_in[report.stages.size()].push_back(held);
+            std::erase(group, held);
+            accepted_free.erase(held);
+            if (group.empty()) return fell_back("no_remaining_subset", outcome);
+            failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
+            if (failure == "cancelled") return restore("cancelled", failure);
+            if (!failure.empty()) return fell_back("reduced_set_failed:" + failure, outcome);
+        }
         if (!failure.empty()) return fell_back(failure, outcome);
         try {
             auto drops = fit_sequence_rules::correlation_drops(
@@ -1304,8 +1330,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 outcome.undone = true;
                 outcome.chi_square_trial = outcome.chi_square_after;
                 outcome.first_stopping_rule = outcome.stopping_rule;
-                outcome.retry_removed = drops;
-                dropped_in[report.stages.size()] = drops;
+                outcome.retry_removed.insert(outcome.retry_removed.end(), drops.begin(), drops.end());
+                auto& dropped = dropped_in[report.stages.size()];
+                dropped.insert(dropped.end(), drops.begin(), drops.end());
                 std::erase_if(group, [&](const std::string& path) { return contains(drops, path); });
                 if (group.empty()) return fell_back("no_remaining_subset", outcome);
                 failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
