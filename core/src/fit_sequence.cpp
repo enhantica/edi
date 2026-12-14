@@ -1350,7 +1350,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         // Each retry may meet another such parameter (a held width term, then a Biso); it is held too, so the
         // retries end once a fit passes or names nothing new to hold.
         for (auto held = out_of_range_parameters(failure); !held.empty(); held = out_of_range_parameters(failure)) {
-            if (std::any_of(held.begin(), held.end(), [&](const auto& path) { return !contains(group, path); }))
+            // Free in this fit: the stage's group or a parameter an earlier stage freed.
+            if (std::any_of(held.begin(), held.end(),
+                            [&](const auto& path) { return !contains(group, path) && !accepted_free.contains(path); }))
                 return fell_back("reduced_set_failed:" + failure, outcome);
             if (!outcome.undone) {
                 outcome.undone = true;
