@@ -295,7 +295,12 @@ EaComponents.ListView {
     // The row-number column fits the widest number in the bold the current row's number takes, measured again when
     // the font changes (a web font arriving after the first layout).
     // From the row count alone: a measuring pass advances modelRevision while rows that read this are made.
-    readonly property real numberColumnWidth: Math.ceil(boldMetrics.advanceWidth(String(Math.max(1, count)))) + AppSizes.tableCellMargin * 2
+    readonly property real numberColumnWidth: numberColumnWidthFor(count)
+    // The row-number column's width for a number of rows: a list that sizes itself from its whole catalogue rather
+    // than the rows it shows asks for that count.
+    function numberColumnWidthFor(rows: int): real {
+        return Math.ceil(boldMetrics.advanceWidth(String(Math.max(1, rows)))) + AppSizes.tableCellMargin * 2;
+    }
     property int modelRevision: 0
     // The one column rule (ADR-0029; the owner, 2026-10-24 and 2026-10-27). The row-number column and every flex
     // column (-1) fit their header and their widest cell, each with the same margin, so every two neighbours sit as
