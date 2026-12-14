@@ -693,6 +693,30 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !model.fit()->running(); }, 600000));
         QCOMPARE(model.fit()->outcome(), QStringLiteral("handedBack"));
         QCOMPARE(model.fit()->status(), QStringLiteral("Handed back at the profile stage"));
+        // The results window's Overall status row is the sequence's, not the kept stage's own ending.
+        FitResultListModel* shown = model.fit()->results();
+        QVERIFY(shown->count() > 0);
+        QCOMPARE(shown->text(0, QStringLiteral("metric")), QStringLiteral("Overall status"));
+        QCOMPARE(shown->text(0, QStringLiteral("outcome")), QStringLiteral("handedBack"));
+        QCOMPARE(shown->text(0, QStringLiteral("value")), QStringLiteral("Handed back at the profile stage"));
+
+        // A plain fit of the same project that stops short is not a hand-back, in the status bar or the window.
+        auto single = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/fit_quality/uncertainty");
+        QTemporaryDir single_dir;
+        QVERIFY(single_dir.isValid());
+        single.path = single_dir.path().toStdString();
+        single.metadata.path = single.path;
+        single.minimizer_max_iterations = 1;
+        ProjectViewModel plain(std::move(single), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!plain.calculating(), 20000);
+        QVERIFY(plain.fit()->available());
+        QSignalSpy plain_running(plain.fit(), &FitViewModel::runningChanged);
+        plain.fit()->start();
+        QVERIFY(QTest::qWaitFor([&] { return plain_running.count() >= 2 && !plain.fit()->running(); }, 120000));
+        QCOMPARE(plain.fit()->outcome(), QStringLiteral("maxIterations"));
+        QCOMPARE(plain.fit()->status(), QStringLiteral("Max iterations"));
+        QCOMPARE(plain.fit()->results()->text(0, QStringLiteral("outcome")), QStringLiteral("maxIterations"));
+        QCOMPARE(plain.fit()->results()->text(0, QStringLiteral("value")), QStringLiteral("Max iterations"));
     }
 
     void autoFitWithNothingFree() {
