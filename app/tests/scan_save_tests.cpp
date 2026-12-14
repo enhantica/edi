@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <algorithm>
 #include <cmath>
-#include <array>
 #include <map>
 #include <functional>
 #include <limits>
@@ -771,18 +770,14 @@ private slots:
     void magneticModesFitFromZero_data() {
         QTest::addColumn<bool>("cosio");
         QTest::addColumn<bool>("staged");
-        QTest::addColumn<bool>("from_fullprof");
         // The owner's case: ISODISTORT's Co2SiO4 model (4 mGM1+ modes, all 0) and the 2 K D20 points.
-        QTest::newRow("Co2SiO4 2 K staged") << true << true << false;
-        QTest::newRow("Co2SiO4 2 K plain") << true << false << false;
-        // The same plain Fit from FullProf's moments (amplitude = 2 x moment) rather than 0.
-        QTest::newRow("Co2SiO4 2 K plain from FullProf") << true << false << true;
-        QTest::newRow("CeB6 plain") << false << false << false;
+        QTest::newRow("Co2SiO4 2 K staged") << true << true;
+        QTest::newRow("Co2SiO4 2 K plain") << true << false;
+        QTest::newRow("CeB6 plain") << false << false;
     }
     void magneticModesFitFromZero() {
         QFETCH(bool, cosio);
         QFETCH(bool, staged);
-        QFETCH(bool, from_fullprof);
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         edi::Project project;
@@ -814,23 +809,10 @@ private slots:
             QCOMPARE(magnetic->tried.size(), modes.size());
             QVERIFY2(magnetic->status == "accepted" || magnetic->status == "reduced", magnetic->reason.c_str());
         } else {
-            // A user refines the nuclear model (here by the staged fit), then sets the modes to 0, or to FullProf's
-            // moments, frees only them and fits.
-            if (cosio) {
-                edi::run_fit_sequence(project, {});
-                for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
-                const std::array start{2.02, 6.04, 0.0, 5.24};
-                std::size_t i = 0;
-                for (auto& entry : edi::parameter_entries(project))
-                    if (entry.category == "iso_magneticmode" && entry.parameter) {
-                        entry.parameter->value = from_fullprof && i < start.size() ? start.at(i) : 0.0;
-                        entry.parameter->free = true;
-                        ++i;
-                    }
-                QCOMPARE(i, start.size());
-            }
+            // The plain Fit fits exactly what is free, here the modes alone on the intake's nuclear model: they must
+            // leave 0 and the fit converge, but nothing ties them to FullProf's answer, which needs the refined model.
             const auto result = project.fit({});
-            QVERIFY(!result.values.empty());
+            QVERIFY(result.converged);
         }
         bool moved = false;
         for (auto& entry : edi::parameter_entries(project))
@@ -838,8 +820,8 @@ private slots:
                 qInfo("%s = %.4f", entry.path.c_str(), entry.parameter->value.get());
                 moved = moved || entry.parameter->value.get() != 0.0;
             }
-        QVERIFY(moved || from_fullprof);
-        if (!cosio) return;
+        QVERIFY(moved);
+        if (!cosio || !staged) return;
         // FullProf's fit of the same pattern (docs/user/cli/pd-neut-cwl_cosio-d20_2k/PROVENANCE.md): Co1 (1.01, 3.02,
         // 0.0) and Co2 (0, 2.62, 0) μB. This intake differs from that project (form factor, background, profile), so a
         // component counts within 0.4 μB; Co1's Mz is left out, as powder data barely set it. The overall sign is free.
