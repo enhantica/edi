@@ -124,7 +124,8 @@ QString recorded_outcome(const edi::FitResultRecord& result) {
 FitResultListModel::FitResultListModel(QObject* parent)
     : RowTableModel({"icon", "metric", "value", "outcome"}, parent), agreement_(new FitAgreementModel(this)) {}
 
-void FitResultListModel::setRecord(const edi::Project& project, const QString& outcome, const QString& status) {
+void FitResultListModel::setRecord(const edi::Project& project, const QString& sequence_outcome,
+                                   const QString& sequence_status) {
     // diffraction-lib's rows (analysis/fit_helpers/reporting.py, _build_fit_results_rows) down to the global reduced
     // χ², from the result the project records; the agreement factors are the second table (edi ADR-0045). The
     // status bar names the minimizer, so the table does not.
@@ -141,10 +142,10 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& o
             {reinterpret_cast<const void*>(static_cast<std::uintptr_t>(++key)), {icon, metric, value, outcome}});
     };
     const ShownStatus shown = shown_status(result);
-    if (outcome.isEmpty()) {
+    if (sequence_outcome.isEmpty()) {
         row(QString(), tr("Overall status"), status_text(shown), outcome_key(shown));
     } else {
-        row(QString(), tr("Overall status"), status, outcome);
+        row(QString(), tr("Overall status"), sequence_status, sequence_outcome);
     }
     row(QStringLiteral("stopwatch"), tr("Fitting time"), seconds(result.fitting_time));
     row(QStringLiteral("redo"), tr("Iterations"), QString::number(result.iterations));
