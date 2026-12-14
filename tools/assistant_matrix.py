@@ -45,6 +45,8 @@ from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools/dev'))
+# The FullProf reference reader under tests/fixtures imports from the tests package.
+sys.path.append(str(ROOT))
 from example_metadata import experiment_blocks  # noqa: E402
 
 CASES = ROOT / 'docs/user/cli'
