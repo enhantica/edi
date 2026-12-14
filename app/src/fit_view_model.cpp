@@ -728,6 +728,17 @@ bool FitViewModel::startStagedStage(std::uint64_t attempt) {
     return job_->running();
 }
 
+bool FitViewModel::abandonStagedSequence() {
+    staged_stage_ended_ = {};
+    staged_finishing_ = false;
+    staged_flags_.clear();
+    if (!job_ || !job_->sequence_begun()) return false;
+    if (job_->abandon_sequence()) return true;
+    staged_abandoning_ = true;
+    job_->cancel();
+    return true;
+}
+
 void FitViewModel::finishStagedSequence(std::function<void(const edi::FitReport&, bool)> completion,
                                         std::uint64_t attempt, std::vector<std::pair<std::string, bool>> flags,
                                         bool relations) {
@@ -743,6 +754,7 @@ void FitViewModel::finishStagedSequence(std::function<void(const edi::FitReport&
 // stage's own reduced chi-square before and after.
 void FitViewModel::stagedStageEnded(const edi::FitSequenceStageOutcome& outcome) {
     const ProjectViewModel::PublicationScope publication(owner_);
+    if (std::exchange(staged_abandoning_, false)) job_->abandon_sequence();
     submitted_attempt_ = 0;
     native_completion_ = {};  // a press's completion belongs to its stage only; the sequence answers at its end
     frame_timer_.stop();
@@ -870,11 +882,17 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     const auto written = qScopeGuard([writing, counted = static_cast<bool>(native_completion_)] {
         if (writing && counted) --writing->fit_writing_;
     });
+    const bool staged = job_ && job_->sequence_begun() && !job_->running();
+    // The assistant's refused stage or finish ends its sequence too: left open, the user's next Fit would run the
+    // sequence's next stage. A user's own refused press leaves the assistant's playback alone.
+    const auto refuseStaged = [this, staged, native = static_cast<bool>(native_completion_)](const QString& why) {
+        if (staged && native) abandonStagedSequence();
+        refuse(why);
+    };
     if (const QString critical = owner_.criticalEditRefusal(false, static_cast<bool>(native_completion_)); !critical.isEmpty()) {
-        refuse(critical);
+        refuseStaged(critical);
         return;
     }
-    const bool staged = job_ && job_->sequence_begun();
     if (!attempt || attempt != latest_attempt_ || scan_ending_ || !job_ || job_->running() ||
         !(available_ || ((sequence || staged) && staged_ready_))) {
         return;
@@ -883,7 +901,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     // runs from the template, whatever is shown.
     if (const QString pending = owner_.editReadinessRefusal(false, static_cast<bool>(native_completion_));
         !pending.isEmpty() && !edi::fits_a_scan(project_)) {
-        refuse(pending);
+        refuseStaged(pending);
         if (owner_.retired_) return;
         return;
     }
