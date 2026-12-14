@@ -3758,7 +3758,8 @@ NB_MODULE(_edi, m) {
         const auto member = edi::sample_broadening_field(item);
         sample_broadening.def_prop_rw(
             name, [member](const edi::SampleBroadening& self) { return (self.*member).value(); },
-            [item, check_token, select_in_project](edi::SampleBroadening& self, const std::string& value) {
+            // A copy, not the const name: the closure then moves a string, which cannot throw.
+            [item = item, check_token, select_in_project](edi::SampleBroadening& self, const std::string& value) {
                 check_token(item, value);
                 if (!select_in_project(self, false, item, value)) edi::set_sample_broadening_token(self, item, value);
             });
@@ -3829,7 +3830,7 @@ NB_MODULE(_edi, m) {
         const auto member = edi::microstructure_shape_field(item);
         microstructure_shape.def_prop_rw(
             name, [member](const edi::MicrostructureShape& self) { return (self.*member).value(); },
-            [item, check_token, select_in_project](edi::MicrostructureShape& self, const std::string& value) {
+            [item = item, check_token, select_in_project](edi::MicrostructureShape& self, const std::string& value) {
                 check_token(item, value);
                 if (!select_in_project(self, true, item, value)) {
                     edi::set_microstructure_shape_token(self, item, value);
