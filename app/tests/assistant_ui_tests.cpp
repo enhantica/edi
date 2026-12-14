@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "edi/research.hpp"
 #include "edi/version.hpp"
+#include <filesystem>
 #include <QtTest/QtTest>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -3106,7 +3107,76 @@ private slots:
                 QCOMPARE(actual->data(actual->index(row), role), manual->data(manual->index(row), role));
         assistant->clearHistory();
     }
+    // The user chose a new project in the assistant's question: create_project saves the open project in its own
+    // folder, closes it and creates the new one, with no second question, with Show actions on and off.
+    void createProjectSavesTheOpenProject_data() {
+        QTest::addColumn<bool>("show");
+        QTest::newRow("shown") << true;
+        QTest::newRow("ordinary") << false;
+    }
+    void createProjectSavesTheOpenProject() {
+        QFETCH(bool, show);
+        const auto previousPeer = qgetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
+        const auto previousTool = qgetenv("EDI_UI_TOOL");
+        const auto previousArguments = qgetenv("EDI_UI_LOAD_ARGUMENTS");
+        const auto restore = qScopeGuard([&] {
+            for (const auto& [name, value] : {std::pair{"EDI_CODEX_DEVELOPMENT_EXECUTABLE", previousPeer},
+                     std::pair{"EDI_UI_TOOL", previousTool}, std::pair{"EDI_UI_LOAD_ARGUMENTS", previousArguments}}) {
+                if (value.isNull()) qunsetenv(name);
+                else qputenv(name, value);
+            }
+        });
+        qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+        qputenv("EDI_UI_TOOL", "create_project");
+        // A new project goes to Documents, beside no remembered project here; a fresh name, removed afterwards.
+        const QString second = QStringLiteral("assistant-create-%1").arg(QUuid::createUuid().toString(QUuid::Id128).left(8));
+        const QString created = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + '/' + second;
+        const auto removeCreated = qScopeGuard([&] { QDir(created).removeRecursively(); });
+        qputenv("EDI_UI_LOAD_ARGUMENTS", QJsonDocument(QJsonObject{{"purpose", "Start the new project the user chose"},
+            {"name", second}, {"title", "Second project"}, {"description", "The user's new project"}}).toJson(QJsonDocument::Compact));
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const QString saved = folder.filePath("first");
+        std::error_code copied;
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", saved.toStdString(),
+                              std::filesystem::copy_options::recursive, copied);
+        QVERIFY2(!copied, copied.message().c_str());
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(saved)), qPrintable(session->lastError()));
+        auto* first = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(first->readyForEdit(), 15000);
+        first->setTitle("Changed before the new project");
+        QTRY_VERIFY(first->modified());
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(show);
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        assistant->send("Create a new project.");
+        QTRY_VERIFY2_WITH_TIMEOUT(session->project() && session->project()->name() == second,
+                                  qPrintable(assistant->lastError() + " / " + session->lastError() + " / " +
+                                      (session->project() ? session->project()->name() : QString("no project"))), 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QFile file(saved + "/project.edi");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY2(file.readAll().contains("Changed before the new project"), "the open project was saved in its folder");
+        assistant->clearHistory();
+    }
 #endif
+
     void aliasSearchTypesPlainNameAndSelectsDecoratedEntry() {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);

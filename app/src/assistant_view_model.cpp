@@ -9485,7 +9485,8 @@ struct AssistantViewModel::State {
         QPointer<ProjectViewModel> original_project;
         bool had_original_project=false,ordinary_waiting=false,prior_saved=false,prior_save_attempted=false,prior_save_uncertain=false;
         QSet<QString> consumed_inputs;
-        QPointer<QObject> ordinary_guard;  // the question about the open project, which only the user answers
+        QPointer<QObject> ordinary_guard;  // the question about the open project, which the assistant answers with Save
+        QString prior_name;                // the open project the create saves and closes
         bool ordinary_discard=false;       // the user chose Discard for the project as it was at this revision
         quint64 ordinary_discard_revision=0;
         QString ordinary_name, ordinary_title, ordinary_description, ordinary_intent, ordinary_location, ordinary_failure, ordinary_failure_target;
@@ -12343,6 +12344,8 @@ struct AssistantViewModel::State {
             if(current) {
                 outcome["name"]=project->name();outcome["title"]=project->title();outcome["description"]=project->description();
             }
+            if(complete && creation->prior_saved)
+                outcome["message"]=QObject::tr("The open project %1 was saved in its own folder and closed; the new project was created.").arg(creation->prior_name);
             const auto factsError=creation->ordinary_facts.error;
             if(!factsError.isEmpty())outcome["message"]=bounded_error(factsError);
             else if(!creation->ordinary_failure.isEmpty())outcome["message"]=bounded_error(creation->ordinary_failure);
@@ -12437,6 +12440,7 @@ struct AssistantViewModel::State {
         const QPointer<AssistantViewModel> receiver(&owner);
         auto creation=std::make_shared<NativeCreation>();creation->ordinary_project=true;
         creation->original_project=project;creation->had_original_project=bool(project);
+        if(project)creation->prior_name=project->name();
         creation->epoch=session->assistantEpoch();creation->ordinary_name=args.value("name").toString();
         creation->ordinary_title_supplied=args.contains("title");creation->ordinary_title=args.value("title").toString();creation->ordinary_description=args.value("description").toString();creation->ordinary_intent=QUuid::createUuid().toString(QUuid::WithoutBraces);
         creation->selected=native_selected_bytes(*native_receipt);
@@ -21665,7 +21669,7 @@ void AssistantViewModel::nativeProjectCreateReady(const QString& intent,bool rea
     if(!creation || creation->ordinary_intent!=intent || !creation->ordinary_waiting)return;
     creation->ordinary_waiting=false;
     if(!ready || !original->normal_project_create_current(creation)) {
-        if(!ready && creation->ordinary_guard && original->normal_project_create_current(creation))
+        if(!ready && creation->ordinary_guard && creation->ordinary_failure.isEmpty() && original->normal_project_create_current(creation))
             creation->ordinary_failure=tr("The user kept the open project, so no project was created.");
         original->native_finish_normal_project(creation,false);
         return;
@@ -21682,13 +21686,28 @@ void AssistantViewModel::nativeProjectCreateReady(const QString& intent,bool rea
     Q_UNUSED(intent);Q_UNUSED(ready);
 #endif
 }
-// The window asked the user about the open project. The assistant never answers it.
+// The window asks about the open project. The assistant only creates a project after the user chose a new one, so
+// that choice is the answer: it presses Save (the project is saved in place and closed), or, for a project that has
+// never been saved and so has no folder of its own, Cancel with the reason (the owner, 2026-12-14).
 void AssistantViewModel::nativeProjectCreateAsked(const QString& intent,QObject* form) {
 #ifndef __EMSCRIPTEN__
     const auto creation=state_->native_creation;
     if(!creation || creation->ordinary_intent!=intent || !creation->ordinary_waiting || !form ||
         form->objectName()!=QStringLiteral("unsavedChanges") || !state_->normal_project_create_current(creation))return;
     creation->ordinary_guard=form;
+    const QPointer<AssistantViewModel> receiver(this);auto* original=state_.get();const QPointer<QObject> guard(form);
+    QTimer::singleShot(0,this,[receiver,original,creation,guard] {
+        if(!receiver || receiver->state_.get()!=original || original->native_creation!=creation || !guard ||
+            creation->ordinary_guard!=guard || !creation->ordinary_waiting)return;
+        const auto* session=original->result_session();
+        if(!guard->property("saved").toBool() && (!session || session->untitled() || session->needsSaveAs())) {
+            creation->ordinary_failure=tr("The open project has not been saved to a folder yet, so it stays open and no "
+                                          "project was created. Save it first, then create the new project.");
+            QMetaObject::invokeMethod(guard,"reject");
+            return;
+        }
+        QMetaObject::invokeMethod(guard,"accept");
+    });
 #else
     Q_UNUSED(intent);Q_UNUSED(form);
 #endif
