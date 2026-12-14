@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -136,6 +137,38 @@ struct FitSequenceCallbacks {
 /// Whether the sequence can fit the project's fitting mode: a single or joint fit, with no scan declared. Checked
 /// before any stage; anything else is refused as unsupported_fit_kind.
 bool fit_sequence_supports(const Project& project);
+
+/// The sequence one stage at a time, so a caller can show each stage before the next starts. Every fit runs on a
+/// copy; `project` is written only when the run finishes, exactly as run_fit_sequence writes it.
+class FitSequenceRun {
+public:
+    /// Plans on a copy of `project`. A scope or given that does not resolve finishes the run as refused.
+    FitSequenceRun(Project& project, const FitSequenceOptions& options);
+    ~FitSequenceRun();
+    FitSequenceRun(FitSequenceRun&&) noexcept;
+    FitSequenceRun& operator=(FitSequenceRun&&) noexcept;
+
+    const FitSequencePlan& plan() const;
+    /// The index of the next planned stage; plan().stages.size() once every planned stage has run.
+    std::size_t next_stage() const;
+    /// Whether the run has stopped: refused, handed back, cancelled or finished.
+    bool finished() const;
+    /// Runs planned stage `index`, which must be next_stage(), and returns its outcome. A hand-back or cancellation
+    /// finishes the run and writes `project` the way run_fit_sequence would. Throws std::logic_error when the run has
+    /// finished or `index` is not next.
+    FitSequenceStageOutcome run_stage(Project& project, std::size_t index, const FitSequenceCallbacks& callbacks = {});
+    /// Runs what is left (the closing reintroduction and plateau fits, after every planned stage) and returns the
+    /// final report; once finished, returns it again without fitting.
+    const FitSequenceReport& finish(Project& project, const FitSequenceCallbacks& callbacks = {});
+    /// The report so far: the stages run up to now, and the final figures once finished.
+    const FitSequenceReport& report() const;
+    /// The last accepted state, the copy the fits run on; finishing hands it to `project`, after which it is stale.
+    const Project& accepted() const;
+
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
 
 /// Runs the sequence on `project`. A completed sequence or a hand-back leaves the last accepted state on it; a
 /// cancellation, a refusal before the first fit or an error leaves it as it was.

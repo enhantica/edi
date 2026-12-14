@@ -965,6 +965,10 @@ def check_run(case: str, out: Path, code: int, args: argparse.Namespace, *, show
     )
     row['compliance'] = compliance(case, calls, transcript, report)
     row['compliance'].extend(provenance_problems(record, exchange))
+    row['compliance'].extend(
+        f'error dialog: {dialog.get("title")}: {dialog.get("message")}'
+        for dialog in record.get('error_dialogs', [])
+    )
     expected_inputs = load(out / 'project-inputs.json', {})
     copied_inputs = record.get('project_inputs')
     inputs_match = bool(expected_inputs) and expected_inputs == copied_inputs == fixture_hashes(
