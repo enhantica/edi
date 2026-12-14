@@ -16,7 +16,7 @@ User experience remains central to the project. Early interface designs received
 
 Many people have shaped EasyScience and EasyDiffraction through code, testing, discussions, documentation, feature suggestions and scientific feedback. Their contributions keep improving the software and guide its future development.
 
-You are very welcome to take part too: use EasyDiffraction, share feedback, suggest features, report problems, contribute to the code or documentation, or simply tell us about your experience. Another good way to help is to fill in the [user survey](survey.md). It is anonymous, takes about 10-15 minutes, and helps us understand what you need and what matters most to you.
+You are very welcome to take part too: use EasyDiffraction, suggest features, report problems, contribute to the code or documentation, or simply tell us about your experience. Another good way to help is to fill in the [user survey](survey.md). It is anonymous, takes about 10-15 minutes, and helps us understand what you need and what matters most to you.
 
 I'm also happy to discuss your data analysis needs or ideas for collaboration. If you are unsure whether EasyDiffraction fits your experiment, tell me what kind of data you work with. You can write to me directly (<span class="ed-email" data-label="show e-mail" data-mail="dWUuc3NlQHZvbm96YXMud2VyZG5h"><noscript>andrew.sazonov [at] ess [dot] eu</noscript></span>) or use the [feedback form](community.md), where you can give your name or stay anonymous.
 
