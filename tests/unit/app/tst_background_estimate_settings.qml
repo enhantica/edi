@@ -199,7 +199,7 @@ TestCase {
     function test_saved_auto_project_matches_reference(data) {
         openCase(data.tag);
         awaitAutomatic(data.tag);
-        const before = points();
+        const calculatedPoints = points();
         const destination = Probe.scratchProjectUrl();
         verify(Session.saveAs(destination), "The automatic app calculation must save its settings and points");
         const settings = savedSettings(destination);
@@ -211,9 +211,12 @@ TestCase {
         verify(Session.openProject(destination), "An automatic estimate project must reload in the app");
         tryVerify(() => !Session.project.calculating && !Session.project.currentExperiment.pattern.stale,
                   2000, "The reloaded automatic estimate publishes its calculated pattern");
-        const savedPoints = before.map(point => point.map(value => Number(value.toPrecision(6))));
-        compare(points(), savedPoints, "An unchanged automatic estimate must reload exactly at the project's six-significant-digit save precision");
-        console.log("BACKGROUND_SETTINGS_RECEIPT " + JSON.stringify({case: data.tag, points: points(), settings: settings}));
+        const savedPoints = calculatedPoints.map(point => point.map(value => Number(value.toPrecision(6))));
+        const reloadedPoints = points();
+        compare(reloadedPoints, savedPoints, "An unchanged automatic estimate must reload exactly at the project's six-significant-digit save precision");
+        console.log("BACKGROUND_SETTINGS_RECEIPT " + JSON.stringify({
+            case: data.tag, calculated_points: calculatedPoints, saved_points: reloadedPoints, settings: settings
+        }));
     }
     function test_main_choice_and_extra_overrides_are_real_saved_controls() {
         openCase("auto-overrides");
