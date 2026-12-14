@@ -19,6 +19,7 @@ from tests.fixtures.assistant_sequence.oracles import (
     beer_project_problems,
     beer_reference_banks,
     compare_beer_report,
+    current_beer_names,
     excluded_regions,
     measured_beer_observations,
     powder_rows,
@@ -37,7 +38,12 @@ def load_case(tmp_path, case):
 def archived_path(project, name):
     """Translate FullProf's mapped .edi name into the sequence argument grammar."""
     block, category, *parts = name.split('.')
-    experiment_names = {experiment.name for experiment in project.experiments}
+    experiment_names = {
+        bank.name
+        for experiment in project.experiments
+        for dataset in getattr(experiment, 'datasets', (experiment,))
+        for bank in getattr(dataset, 'banks', (dataset,))
+    }
     if block in experiment_names:
         prefix = f'experiments[{block}]' if len(experiment_names) > 1 else 'experiment'
     else:
@@ -268,7 +274,7 @@ def test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_writt
     reference = json.loads(
         (ROOT / 'tests/fixtures/cwl_family/beer-fullprof.json').read_text(encoding='utf-8')
     )
-    keys = set(reference['parameters'])
+    keys = current_beer_names(reference['parameters'])
     report = project.fit_sequence(
         givens={
             'subset': sorted(archived_path(project, key) for key in keys),

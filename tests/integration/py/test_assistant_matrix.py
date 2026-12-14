@@ -187,9 +187,16 @@ def beer_report():
 
 
 @pytest.fixture(scope='module')
-def beer_objective(beer_report):
+def beer_parameter_catalogue():
+    return matrix.load(matrix.ROOT / 'tests/fixtures/cwl_family/beer-fullprof.json', {})
+
+
+@pytest.fixture(scope='module')
+def beer_objective(beer_parameter_catalogue):
     oracles = matrix.reference_oracles()
-    return oracles.reduced_reference(oracles.beer_banks(), beer_report['n_free'])
+    # FullProf's full-fit.out gives unweighted Chi2 for each bank; W_PAT checks the inputs.
+    banks = [(1.0, print_half_step, rows) for _, print_half_step, rows in oracles.beer_banks()]
+    return oracles.reduced_reference(banks, beer_parameter_catalogue['n_free'])
 
 
 def beer_report_at(report, objective):
@@ -202,7 +209,7 @@ def beer_report_at(report, objective):
     }
 
 
-def test_beer_requires_the_weighted_fullprof_objective(beer_report, beer_objective):
+def test_beer_requires_the_unweighted_fullprof_objective(beer_report, beer_parameter_catalogue):
     numbers = matrix.compare(matrix.BEER_CASE, beer_report)
     assert not numbers['failed'], (
         'The recorded lower BEER fit must pass on the matched observations and weights'
@@ -211,9 +218,10 @@ def test_beer_requires_the_weighted_fullprof_objective(beer_report, beer_objecti
     assert evidence['observation_count'] == dict.fromkeys(
         ('edi', 'fullprof'), beer_report['n_points']
     ), 'The comparison must disclose the same total observation count for both programs'
-    assert evidence['free_parameter_count'] == dict.fromkeys(
-        ('edi', 'fullprof'), beer_report['n_free']
-    ), 'The comparison must disclose the same free-parameter count for both programs'
+    assert evidence['free_parameter_count'] == {
+        'edi': beer_report['n_free'],
+        'fullprof': beer_parameter_catalogue['n_free'],
+    }, 'The receipt must disclose the independently sourced FullProf free-parameter count'
     assert (
         evidence['reduced_chi_square']['edi']
         < evidence['reduced_chi_square']['accepted_interval'][0]
@@ -237,7 +245,7 @@ def test_beer_requires_the_weighted_fullprof_objective(beer_report, beer_objecti
     )
     for changed in (
         {'n_points': beer_report['n_points'] + 1},
-        {'n_free': beer_report['n_free'] - 1},
+        {'n_free': beer_parameter_catalogue['n_free'] - 1},
         {
             'banks': [
                 {**bank, 'n_points': bank['n_points'] + shift}
@@ -245,12 +253,19 @@ def test_beer_requires_the_weighted_fullprof_objective(beer_report, beer_objecti
             ],
         },
         {'weighted_sum_of_squares': 2 * beer_report['weighted_sum_of_squares']},
+        {
+            'weighted_sum_of_squares': 0.5 * beer_report['weighted_sum_of_squares'],
+            'reduced_chi_square': 0.5 * beer_report['reduced_chi_square'],
+        },
         {'reduced_chi_square': 0},
         {'reduced_chi_square': float('nan')},
     ):
         assert matrix.compare(matrix.BEER_CASE, {**beer_report, **changed})['failed'], (
-            'An unmatched population or invalid weighted objective must fail even below FullProf'
+            'Population drift or an objective inconsistent with the bank sums must fail'
         )
+
+
+def test_beer_enforces_the_unweighted_fullprof_upper_bound(beer_report, beer_objective):
     upper = 1.01 * beer_objective.upper
     boundary = beer_report_at(beer_report, upper)
     boundary_numbers = matrix.compare(matrix.BEER_CASE, boundary)
@@ -348,14 +363,15 @@ def test_beer_rejects_a_lower_objective_on_different_inputs(
     )
 
 
-def test_beer_lower_objective_still_checks_every_parameter(beer_report, beer_objective):
+def test_beer_lower_objective_still_checks_every_parameter(
+    beer_report, beer_objective, beer_parameter_catalogue
+):
     first, *rest = beer_report['parameters']
     changed = {**first, 'value': 2 * first['value']}
     numbers = matrix.compare(matrix.BEER_CASE, {**beer_report, 'parameters': [changed, *rest]})
     assert not numbers['failed'], 'A finite difference at the lower comparable fit is a question'
     (question,) = numbers['reference_questions']
-    reference = matrix.load(matrix.ROOT / 'tests/fixtures/cwl_family/beer-fullprof.json', {})
-    expected, tolerance = reference['parameters'][first['name']]
+    expected, tolerance = beer_parameter_catalogue['parameters'][first['name']]
     assert numbers['below_reference']['parameters'][first['name']] == {
         'edi': changed['value'],
         'fullprof': expected,

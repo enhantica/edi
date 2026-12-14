@@ -74,7 +74,9 @@ linked against crysta `edab5435`, `OMP_NUM_THREADS=4`: iterations 2 → 1. No `r
 
 `python -m edi fit <copy> --dry --report machine`, with the pinned SDK and `OMP_NUM_THREADS=1`, reports
 `n_points_fitted=5641`, `n_free=75`, `iterations=1`, `reduced_chi_square=6.926577942` and `rwp=0.07147373667`.
-The regression pin for reduced chi-square follows this run. The FullProf reference values remain as recorded above.
+That value was halved: the two banks each weigh 0.5, and the reduced chi-square was scaled by those weights. With
+the weights no longer scaling it, the regression pin is `reduced_chi_square=13.853155884` (`expected.json`), close to
+FullProf's own 14.1 (S2) and 13.5 (N2). The FullProf reference values remain as recorded above.
 
 ## Experiment and banks
 
