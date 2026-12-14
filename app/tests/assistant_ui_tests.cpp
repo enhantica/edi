@@ -4072,9 +4072,8 @@ private slots:
         }
         QVERIFY2(moved, "The magnetic stage moved the mode amplitudes from 0");
     }
-    // The shipped Co2SiO4 2 K example with its magnetic site Co1 given anisotropic U displacements. The fit cannot yet
-    // follow such a tensor as the cell changes: a plain Fit with the cell free refuses in the usual "cannot be fitted"
-    // form, saying how to fit the cell, and the Auto fit leaves the cell where it is, the plan naming it as held.
+    // The shipped Co2SiO4 2 K example with its magnetic site Co1 given anisotropic U displacements. The fit follows such
+    // a tensor as the cell changes, so a plain Fit with the cell free fits it, and the Auto fit frees the cell too.
     static edi::Project magneticTensorProject(const QTemporaryDir& storage) {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project");
         project.path = storage.path().toStdString();
@@ -4086,10 +4085,11 @@ private slots:
         return project;
     }
 
-    void plainFitRefusesTheCellOfAMagneticTensorSite() {
+    void plainFitFitsTheCellOfAMagneticTensorSite() {
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         auto project = magneticTensorProject(storage);
+        const double length_a = project.structures.front()->cell.length_a.value.get();
         project.structures.front()->cell.length_a.free = true;
         project.experiments.front()->linked_structures.front()->scale.free = true;
         edi_app::ProjectViewModel model(std::move(project), nullptr);
@@ -4099,16 +4099,12 @@ private slots:
         QSignalSpy running(fit, &edi_app::FitViewModel::runningChanged);
         fit->start();
         QTRY_VERIFY_WITH_TIMEOUT(!refused.isEmpty() || (running.count() >= 2 && !fit->running()), 120000);
-        QCOMPARE(refused.count(), 1);
-        const QString said = refused.at(0).value(0).toString();
-        // The refusal names the parameter and the site, and says how to fit the cell; nothing about the engine.
-        QVERIFY2(said.contains("length_a") && said.contains("cannot be fitted") && said.contains("Co1") &&
-                     said.contains("isotropic or beta"),
-                 qPrintable(said));
-        QVERIFY2(!said.contains("crysta") && !said.contains("differentiate"), qPrintable(said));
+        QVERIFY2(refused.isEmpty(), qPrintable(refused.value(0).value(0).toString()));
+        QCOMPARE(fit->outcome(), QString("success"));
+        QVERIFY(model.project().structures.front()->cell.length_a.value.get() != length_a);
     }
 
-    void autoFitHoldsTheCellOfAMagneticTensorSite() {
+    void autoFitFitsTheCellOfAMagneticTensorSite() {
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         auto project = magneticTensorProject(storage);
@@ -4116,12 +4112,13 @@ private slots:
         {
             edi::Project planned = project;
             const auto plan = edi::plan_fit_sequence(planned, edi::FitSequenceOptions{});
-            QStringList held;
-            for (const auto& row : plan.held) held << QString::fromStdString(row.path + " " + row.rule);
-            QVERIFY2(held.contains("structure.cell.length_a magnetic_tensor_site"), qPrintable(held.join(", ")));
+            for (const auto& row : plan.held)
+                QVERIFY2(!QString::fromStdString(row.path).contains(".cell."), (row.path + " " + row.rule).c_str());
+            bool cell_planned = false;
             for (const auto& stage : plan.stages)
                 for (const auto& path : stage.paths)
-                    QVERIFY2(!QString::fromStdString(path).contains(".cell."), path.c_str());
+                    if (path == "structure.cell.length_a") cell_planned = true;
+            QVERIFY(cell_planned);
         }
         edi_app::ProjectViewModel model(std::move(project), nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 30000);
@@ -4133,7 +4130,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(running.count() >= 2 && !fit->running(), 300000);
         QVERIFY2(refused.isEmpty(), qPrintable(refused.value(0).value(0).toString()));
         QCOMPARE(fit->outcome(), QString("success"));
-        QCOMPARE(model.project().structures.front()->cell.length_a.value.get(), length_a);
+        QVERIFY(model.project().structures.front()->cell.length_a.value.get() != length_a);
     }
 
     // What the provider receives, read at its end of the transport: the scan's counts with a skipped file, how many

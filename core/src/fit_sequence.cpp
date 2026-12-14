@@ -488,14 +488,6 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             closing.paths.push_back(walk.path);
         }
     }
-    // A cell the fit cannot vary because a magnetic site has a U or B tensor would be fitted with the scale: the
-    // report names it as held, so the user sees why the cell stayed.
-    for (const auto& entry : entries) {
-        const auto& walk = entry.walk;
-        if (walk.category == "cell" && walk.refinable && walk.parameter->fit_blocker == FitBlocker::Capability &&
-            walk.parameter->dependence == Dependence::Independent && in_scope(project, walk, experiments))
-            plan.held.push_back({walk.path, "magnetic_tensor_site"});
-    }
     if (!closing.paths.empty()) plan.stages.push_back(std::move(closing));
     return plan;
 }

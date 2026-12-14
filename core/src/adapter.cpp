@@ -11916,29 +11916,6 @@ void refresh_fittability(Project& project) {
             mark(*parameter, crysta::FitBlocker::Data);
         }
     }
-    // crysta cannot yet follow a magnetic site's U or B tensor as the cell changes, and refuses such a fit. The cell is
-    // marked here instead, so the pages, the fit and the staged fit say why, and how to fit it.
-    for (const auto& structure : project.structures) {
-        std::string site;
-        for (const auto& moment : structure->atom_site_moment) {
-            for (const auto& atom : structure->atom_sites) {
-                const crysta::AdpForm form = crysta::adp_form_of(atom->adp_type.value());
-                if (atom->id.value() == moment->id.value() && crysta::is_anisotropic(form) && form != crysta::AdpForm::Beta)
-                    site = atom->id.value();
-            }
-            if (!site.empty()) break;
-        }
-        if (site.empty()) continue;
-        std::string reason = "the magnetic site ";
-        reason += site;
-        reason += " has anisotropic U or B displacements; to fit the cell, give ";
-        reason += site;
-        reason += " isotropic or beta displacements";
-        for (Parameter* parameter : structure->cell.parameters()) {
-            if (parameter->fit_blocker != FitBlocker::None) continue;
-            mark(*parameter, crysta::FitBlocker::Capability, reason);
-        }
-    }
 }
 
 void restore_dependent_uncertainties(Project& project) {
