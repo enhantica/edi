@@ -12,6 +12,7 @@
 #include <exception>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <string_view>
 
@@ -886,6 +887,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
             refuse(tr("The standard fitting sequence does not fit a scan"));
             return;
         }
+        chi_before_ = std::numeric_limits<double>::quiet_NaN();  // until the sequence reports its start
         admitted = job_->start_sequence(std::move(*sequence));
     } else {
         admitted = job_->start(scan ? owner_.scanTemplate() : nullptr);
@@ -1894,8 +1896,9 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
                                   : QString::number(result.iterations);
         // A staged fit handed back keeps its last accepted stage, which the status bar must not call a success.
         const bool handed_back = report.sequence && report.sequence->status == "handed_back";
-        setProgress(steps,
-                    QStringLiteral("%1 → %2").arg(chi(result.pre_fit.reduced_chi_square), chi(result.reduced_chi_square)),
+        // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
+        const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
+        setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
                     handed_back ? tr("Handed back") : status_text(shown_status(report.status, result.stopping_rule)),
                     handed_back ? QStringLiteral("notConverged")
                                 : outcome_key(shown_status(report.status, result.stopping_rule)));

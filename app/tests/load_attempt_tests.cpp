@@ -629,8 +629,9 @@ private slots:
         return starting;
     }
 
-    // Runs the auto fit and answers the left side of the first "before → current" the status bar showed.
-    QString shown_start(FitViewModel& fit) {
+    // Runs the auto fit and answers the left side of the first "before → current" the status bar showed, and of the
+    // last one, the finished fit's summary.
+    std::pair<QString, QString> shown_start(FitViewModel& fit) {
         QSignalSpy refused(&fit, &FitViewModel::refused);
         QSignalSpy running(&fit, &FitViewModel::runningChanged);
         QStringList shown;
@@ -638,9 +639,10 @@ private slots:
         fit.startAuto();
         const bool done = QTest::qWaitFor([&] { return running.count() >= 2 && !fit.running(); }, 600000);
         disconnect(watch);
-        if (!done || refused.count() != 0) return QStringLiteral("not run");
+        if (!done || refused.count() != 0) return {QStringLiteral("not run"), {}};
         const auto arrow = std::find_if(shown.begin(), shown.end(), [](const QString& text) { return text.contains(QStringLiteral(" → ")); });
-        return arrow == shown.end() ? QStringLiteral("no arrow: ") + shown.join(" | ") : arrow->section(QStringLiteral(" → "), 0, 0);
+        if (arrow == shown.end()) return {QStringLiteral("no arrow: ") + shown.join(" | "), {}};
+        return {arrow->section(QStringLiteral(" → "), 0, 0), shown.last().section(QStringLiteral(" → "), 0, 0)};
     }
 
     void autoFitWithNothingFree() {
@@ -672,8 +674,9 @@ private slots:
         QCOMPARE(values(model.project()), before);
         QVERIFY(model.fit()->autoFitOffered());
 
-        // While it ran, the status bar's before and current started from the project's reduced chi-square.
-        QCOMPARE(shown_start(*model.fit()), QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", starting)));
+        // While it ran and once it finished, the status bar's before is the project's reduced chi-square.
+        const QString start_text = QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", starting));
+        QCOMPARE(shown_start(*model.fit()), std::make_pair(start_text, start_text));
         const auto after = values(model.project());
         QCOMPARE(after.size(), before.size());
         int moved = 0;
@@ -714,7 +717,28 @@ private slots:
         QVERIFY(joint.fit()->autoFitOffered());
         const double joint_starting = sequence_start(joint.project());
         QVERIFY(joint_starting > 0.0);
-        QCOMPARE(shown_start(*joint.fit()), QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", joint_starting)));
+        const QString joint_text = QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", joint_starting));
+        QCOMPARE(shown_start(*joint.fit()), std::make_pair(joint_text, joint_text));
+        // Every iteration the sequence reports is over both banks: each moves a parameter of the laboratory bank, which
+        // the one-bank cell seed on D1A does not see.
+        {
+            edi::Project copy = joint.project();
+            for (edi::NamedSlot& slot : edi::named_slots(copy)) slot.parameter->free = false;
+            std::set<std::string> lab;
+            for (const auto& entry : edi::parameter_entries(copy))
+                if (entry.block_kind == "experiment" && entry.block_name == "lab") lab.insert(entry.path);
+            QVERIFY(!lab.empty());
+            int reported = 0, one_bank = 0;
+            edi::FitSequenceCallbacks callbacks;
+            callbacks.on_iteration = [&](const edi::IterationRecord& record) {
+                ++reported;
+                if (std::none_of(record.values.begin(), record.values.end(), [&](const auto& value) { return lab.contains(value.first); }))
+                    ++one_bank;
+            };
+            edi::run_fit_sequence(copy, edi::FitSequenceOptions{}, callbacks);
+            QVERIFY(reported > 0);
+            QCOMPARE(one_bank, 0);
+        }
 
         // Independent fitting without a scan (the shipped HEiDi example): the sequence cannot fit it, so the popup
         // says nothing is selected without offering the auto fit, and asking for one anyway starts nothing.

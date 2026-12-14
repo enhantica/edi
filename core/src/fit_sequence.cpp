@@ -1208,7 +1208,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         outcome.cell_anchors.clear();
         // The sequence's start is reported once, from its first fit over the whole scope (the pooled probe before a
         // cell seed, else the stage's fit): the same record as the first stage's chi_square_before. A one-bank seed
-        // fit reports none.
+        // fit reports neither its start nor its iterations, whose chi-square is not the whole scope's.
         FitSequenceCallbacks pooled = *callbacks;
         pooled.on_start = [this](const FitPreamble& preamble) {
             if (std::exchange(started, true)) return;
@@ -1216,6 +1216,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         };
         FitSequenceCallbacks seeding = *callbacks;
         seeding.on_start = {};
+        seeding.on_iteration = {};
         try {
             if (!accepted_result && !stage.cell_anchors.empty()) {
                 Project baseline(*candidate);
