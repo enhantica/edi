@@ -3644,9 +3644,12 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating() && session->project()->viewSettled(), 30000);
         };
         const auto click = [&](const QString& name) {
-            QQuickItem* item = nullptr;
-            QTRY_VERIFY_WITH_TIMEOUT((item = namedItem(window->contentItem(), name)) && item->isVisible() &&
-                                         item->isEnabled() && item->width() > 0, 10000);
+            const auto ready = [&] {
+                const QQuickItem* item = namedItem(window->contentItem(), name);
+                return item && item->isVisible() && item->isEnabled() && item->width() > 0;
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
+            const QQuickItem* item = namedItem(window->contentItem(), name);
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*item).center().toPoint());
         };
         auto* dialog = root->findChild<QObject*>("statusBar.fit.autoDialog");
