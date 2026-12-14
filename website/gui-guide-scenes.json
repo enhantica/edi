@@ -213,5 +213,6 @@
   "application/experiment/reflections.md": {
     "Use this group": "group-refln"
   },
-  "application/experiment/fitted-reflections.md": {}
+  "application/experiment/fitted-reflections.md": {},
+  "application/experiment/magnetic-reflections.md": {}
 }
