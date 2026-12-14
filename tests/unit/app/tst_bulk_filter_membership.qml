@@ -13,6 +13,7 @@ TestCase {
     property var appWindow
     property var expected
     property bool savedSetup
+    property bool savedNotMeasured
     property var directory
     Component {
         id: application
@@ -21,8 +22,10 @@ TestCase {
     function init() {
         Session.closeProject();
         savedSetup = Preferences.analysisShowFixedSettings;
+        savedNotMeasured = Preferences.analysisShowNotMeasured;
         Preferences.analysisShowFixedSettings = false;
-        expected = JSON.parse(Probe.readFile("tests/fixtures/analysis_filters/expected.json"));
+        Preferences.analysisShowNotMeasured = true;
+        expected = JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/analysis_filters"), "expected.json"));
         directory = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/analysis_filters/project"));
         verify(Session.openProject(directory), "The bulk membership oracle loads the authored two-structure two-experiment project");
         appWindow = application.createObject(null);
@@ -35,11 +38,14 @@ TestCase {
         Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
         const observed = parameters();
         compare(observed.map(key).sort(), expected.map(key).sort(), "The authored project independently accounts for the complete mutable parameter inventory");
-        verify(observed.every(parameter => parameter.fittable === !expected.find(row => key(row) === key(parameter)).blocked), "The P1 fixture admits every independent fit parameter and blocks each saved setup value");
+        const mismatched = observed.filter(parameter => parameter.fittable === expected.find(row => key(row) === key(parameter)).blocked);
+        compare(mismatched.map(parameter => [key(parameter), parameter.fitReason]), [],
+                "The P1 fixture admits every independent fit parameter and blocks each documented setup value");
     }
     function cleanup() {
         Session.closeProject();
         Preferences.analysisShowFixedSettings = savedSetup;
+        Preferences.analysisShowNotMeasured = savedNotMeasured;
         appWindow.destroy();
         appWindow = null;
         Probe.releaseScratchProjects();
@@ -119,8 +125,9 @@ TestCase {
         verify(item !== null, "The bulk popup exposes the independently requested state action");
         return item;
     }
-    function targets(state) {
-        return expected.filter(row => !row.blocked && (!state.block || row.block === state.block) && (!state.peak || row.category === "peak") && (!state.query || row.name.startsWith("broad_gauss"))).map(key).sort();
+    function visibleRows(state) {
+        return expected.filter(row => !row.descriptor && (!state.block || row.block === state.block) &&
+            (!state.peak || row.category === "instrument_profile") && (!state.query || row.name.startsWith("broad_gauss")));
     }
     function test_membership_data() {
         const cases = [];
@@ -139,12 +146,12 @@ TestCase {
         verify(project.setParametersFree(original.filter(item => item.fittable), !data.makeFree), "The authored target state supplies a genuine opposite-state bulk transition");
         if (data.transition === "east-west" || data.transition === "west-east") {
             const first = data.transition === "east-west" ? "east" : "west";
-            verify(project.setParametersFree(original.filter(item => item.blockName === first && item.category === "peak"), data.makeFree), "Equal-size banks start in opposite free states before a datablock-only switch");
+            verify(project.setParametersFree(original.filter(item => item.blockName === first && item.category === "instrument_profile"), data.makeFree), "Equal-size banks start in opposite free states before a datablock-only switch");
         }
         if (data.transition === "replace-same-free-count") {
             verify(project.setParametersFree(original.filter(item => item.blockName === "west"), false), "The replaced bank starts fixed so its removal does not change the project's free count");
         }
-        choose("parameters.category", data.transition === "replace-same-free-count" ? "All categories" : "Peak profile");
+        choose("parameters.category", data.transition === "replace-same-free-count" ? "All categories" : "Instrument profile");
         const state = {
             block: "",
             peak: data.transition !== "replace-same-free-count",
@@ -168,6 +175,8 @@ TestCase {
             tryCompare(name, "activeFocus", true, 2000, "The reset witness focuses the actual name editor before sending text");
             verify(SettingsProof.type(name, "broad_gauss"), "The reset witness enters the fourth filter through the actual name editor");
             state.query = "broad_gauss";
+            tryCompare(control("parameters.list").sourceModel, "nameFilter", state.query, 1000,
+                       "The typed query must reach the debounced parameter filter before clearing it");
         }
         const beforePrime = snapshot();
         const primed = popup();
@@ -213,12 +222,13 @@ TestCase {
             compare(control("parameters.list").sourceModel.categoryFilter, originalCategory, "The membership transition leaves the category unchanged instead of refreshing through another filter");
         if (data.transition !== "replace-same-free-count")
             compare(same(snapshot(), beforePrime), true, "Changing only user filters preserves every free flag and value before applying the bulk action");
-        const wanted = targets(state);
+        const visible = visibleRows(state);
+        const wanted = visible.filter(row => !row.blocked).map(key).sort();
         const shown = Probe.rows(control("parameters.list").sourceModel).map(row => key(row.parameter)).sort();
-        compare(shown, wanted, "The user's selections independently predict every visible parameter identity");
+        compare(shown, visible.map(key).sort(), "The user's selections independently predict every visible identity, including ineligible rows");
         verify(wanted.length > 0, "The independent current selection supplies a nonempty bulk target set");
         if (data.transition === "east-west" || data.transition === "west-east")
-            compare(wanted.length, expected.filter(row => !row.blocked && row.block === (state.block === "east" ? "west" : "east") && row.category === "peak").length, "The bank-switch control replaces identities while retaining exactly the same target count");
+            compare(wanted.length, expected.filter(row => !row.blocked && row.block === (state.block === "east" ? "west" : "east") && row.category === "instrument_profile").length, "The bank-switch control replaces identities while retaining exactly the same target count");
         const before = snapshot();
         const after = JSON.parse(JSON.stringify(before));
         wanted.forEach(id => after[id].free = data.makeFree);
