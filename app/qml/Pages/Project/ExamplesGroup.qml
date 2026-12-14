@@ -42,14 +42,16 @@ SideBarGroup {
             objectName: "examples.list"
             // One line more when the widest tag row does not fit the sidebar's cell: the tags wrap, never cut short. The
             // cell is the row less its number, the column margin, the row's padding and borders, and the cell's own insets.
-            readonly property bool tagsWrap: tagWidths.widest > table.width - table.numberColumnWidth - table.autoColumnPadding - table.rowPadding * 2 - EaStyle.Sizes.borderThickness * 2 - EaStyle.Sizes.fontPixelSize * 2
+            // The number at the whole catalogue's count, not the table's: the table holds its rows while hidden and takes
+            // them when shown, and a count that followed its own row height made a binding loop.
+            readonly property bool tagsWrap: tagWidths.widest > table.width - table.numberColumnWidthFor(tagWidths.rows.length) - table.autoColumnPadding - table.rowPadding * 2 - EaStyle.Sizes.borderThickness * 2 - EaStyle.Sizes.fontPixelSize * 2
             // The rows' least height; a row whose tags wrap grows to its own lines (the delegate's height).
             tableRowHeight: Math.ceil(EaStyle.Sizes.fontPixelSize * (table.tagsWrap ? 7.4 : 5.5))
             // Every row kept once made, so scrolling up and down again makes none anew (the owner, 2026-11-21: "not
             // smooth when scrolling - even if scroll up and down multiple times"). The list is short and shows before
             // any project, so the rows made ahead hold no page's layout back. In the browser the rows in view only, as each
             // row made there also makes its accessible elements, all of them at once when the group opens.
-            cacheBuffer: Qt.platform.os === "wasm" ? 0 : Math.max(0, table.count * table.tableRowHeight)
+            cacheBuffer: Qt.platform.os === "wasm" ? 0 : Math.max(0, tagWidths.rows.length * table.tableRowHeight)
             defaultInfoText: qsTr("No matching examples")
             sourceModel: Session.examples
             // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
