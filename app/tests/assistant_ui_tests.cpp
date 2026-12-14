@@ -3866,6 +3866,115 @@ private slots:
         QTRY_VERIFY(!area->property("visible").toBool());
         QTRY_VERIFY(!rotation->property("running").toBool());
     }
+    // The chat's working cue and the status bar's show the same glyph at the same angle, even when the chat opened
+    // later (the owner, 2026-12-14: at 26 s one showed the ring while the other showed the dots).
+    void chatAndStatusBarWorkingShowOneFrame() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        WorkingAssistant assistant;
+        engine.rootContext()->setContextProperty("testAssistant", &assistant);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import EasyApplication.Gui.Globals as EaGlobals
+            import EasyApplication.Gui.Style as EaStyle
+            import edi.app
+            ApplicationWindow {
+                width: 900; height: 260; visible: true
+                color: EaStyle.Colors.contentBackground
+                property alias chatOpen: chat.active
+                property alias composerShown: composer.active
+                Item { id: toggle }
+                Loader {
+                    id: composer
+                    active: false
+                    x: 20; y: 80; width: 860
+                    sourceComponent: AssistantComposer { width: 860; assistant: testAssistant; toggleControl: toggle }
+                }
+                Loader {
+                    id: chat
+                    active: false
+                    x: 20; y: 30; width: 400
+                    sourceComponent: AssistantWorking { objectName: "chat.working"; width: 400; assistant: testAssistant }
+                }
+                StatusBar { y: 200; width: parent.width; height: 40; assistantChatShown: false }
+                Component.onCompleted: EaGlobals.Vars.appBarCurrentIndex = 1
+            }
+        )", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto* bar = qobject_cast<QQuickItem*>(root->findChild<QObject*>("statusBar.assistant.working"));
+        QVERIFY(bar);
+        bar->setProperty("assistant", QVariant::fromValue(static_cast<edi_app::AssistantViewModel*>(&assistant)));
+        assistant.setFixtureState("agent_active");
+        QTRY_VERIFY(bar->isVisible());
+        QTest::qWait(700);
+        root->setProperty("chatOpen", true);
+        QQuickItem* chat = nullptr;
+        QTRY_VERIFY((chat = qobject_cast<QQuickItem*>(root->findChild<QObject*>("chat.working"))) && chat->isVisible());
+        const auto glyph = [](const QImage& shot, QQuickItem* item, qreal ratio) {
+            const qreal extent = item->property("rotationExtent").toReal();
+            const QPointF corner = item->mapToScene(QPointF(0, item->property("textInkCenter").toReal() - extent / 2));
+            return shot.copy(QRectF(corner * ratio, QSizeF(extent, extent) * ratio).toAlignedRect());
+        };
+        // The two sit on different backgrounds and at different sub-pixel offsets, so compare where the ink is:
+        // pixels far from the crop's corner colour, each with ink within one pixel in the other, bar a few edges.
+        const auto sameInk = [](const QImage& a, const QImage& b) {
+            const auto ink = [](const QImage& image, int x, int y) {
+                if (x < 0 || y < 0 || x >= image.width() || y >= image.height()) return false;
+                const QColor corner = image.pixelColor(0, 0), pixel = image.pixelColor(x, y);
+                return std::abs(pixel.red() - corner.red()) + std::abs(pixel.green() - corner.green()) + std::abs(pixel.blue() - corner.blue()) > 120;
+            };
+            const auto near = [&ink](const QImage& image, int x, int y) {
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx)
+                        if (ink(image, x + dx, y + dy)) return true;
+                return false;
+            };
+            int inked = 0, alone = 0;
+            for (int y = 0; y < std::min(a.height(), b.height()); ++y)
+                for (int x = 0; x < std::min(a.width(), b.width()); ++x) {
+                    if (ink(a, x, y)) { ++inked; alone += !near(b, x, y); }
+                    if (ink(b, x, y)) { ++inked; alone += !near(a, x, y); }
+                }
+            return inked > 0 && alone * 20 < inked;
+        };
+        // EDI_WORKING_SHOTS names a folder for a screenshot per theme, with the composer row beside the chat cue;
+        // its Stop and microphone are shown by hand, since this assistant can neither cancel nor listen.
+        const QString shots = qEnvironmentVariable("EDI_WORKING_SHOTS");
+        if (!shots.isEmpty()) {
+            root->setProperty("composerShown", true);
+            for (const char* name : {"assistant.stop", "assistant.voice"}) {
+                QObject* button = nullptr;
+                QTRY_VERIFY((button = root->findChild<QObject*>(name)));
+                button->setProperty("visible", true);
+            }
+        }
+        QObject* colors = engine.singletonInstance<QObject*>("EasyApplication.Gui.Style", "Colors");
+        QVERIFY(colors);
+        const std::pair<int, const char*> themes[] = {{0, "light"}, {1, "dark"}};
+        for (const auto& [theme, name] : themes) {
+            if (shots.isEmpty()) break;
+            QVERIFY(colors->setProperty("theme", theme));
+            QTest::qWait(300);
+            QVERIFY(window->grabWindow().save(QDir(shots).filePath(QString("working-%1.png").arg(name))));
+        }
+        for (const auto& [theme, name] : themes) {
+            QVERIFY(colors->setProperty("theme", theme));
+            for (int sample = 0; sample < 6; ++sample) {
+                QTest::qWait(173);
+                const QImage shot = window->grabWindow();
+                const qreal ratio = window->devicePixelRatio();
+                QCOMPARE(chat->property("variant").toInt(), bar->property("variant").toInt());
+                QVERIFY2(sameInk(glyph(shot, chat, ratio), glyph(shot, bar, ratio)), qPrintable(QString("%1 sample %2").arg(name).arg(sample)));
+            }
+        }
+        assistant.setFixtureState("idle");
+        QTRY_VERIFY(!bar->isVisible());
+    }
     // The Preferences number boxes step by their minus and plus: a click on either reaches the spin box, never the
     // text field beside it (the owner, 2026-11-11: the Tooltip delay buttons only selected the text).
     void testPreferencesSpinBoxSteps() {

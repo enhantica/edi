@@ -977,7 +977,7 @@ Rectangle {
                     font.family: resolvedIcon.family
                     font.styleName: resolvedIcon.style
                     text: resolvedIcon.text
-                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                     color: stopButton.enabled ? EaStyle.Colors.textOnFill : stopButton.foregroundColor()
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
