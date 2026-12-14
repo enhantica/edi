@@ -255,6 +255,9 @@ MOMENTS = {
     ('Co2', 'y'): 2.75,
 }
 MOMENT_BAR = 0.35
+# The magnetic model (data/collection/structures/cosio-magnetic.cif) fits mode amplitudes instead:
+# each mode's norm times its cell length is 0.5, so a moment is half its amplitude.
+MODES = {'1': ('Co1', 'x'), '2': ('Co1', 'y'), '3': ('Co1', 'z'), '4': ('Co2', 'y')}
 
 
 def moment_rows(values: dict) -> list[dict]:
@@ -264,6 +267,9 @@ def moment_rows(values: dict) -> list[dict]:
         hit = re.search(r'atom_site_moment\[(\w+)\]\.crystalaxis_([xyz])', str(path))
         if hit and matrix.finite(value):
             found[hit[1], hit[2]] = value
+        mode = re.search(r'iso_magneticmode\[(\d)\]\.value', str(path))
+        if mode and mode[1] in MODES and matrix.finite(value):
+            found[MODES[mode[1]]] = round(0.5 * value, 4)
     return [
         {
             'moment': f'{site} M{axis}',
