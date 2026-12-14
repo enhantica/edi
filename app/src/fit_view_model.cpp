@@ -124,7 +124,7 @@ QString recorded_outcome(const edi::FitResultRecord& result) {
 FitResultListModel::FitResultListModel(QObject* parent)
     : RowTableModel({"icon", "metric", "value", "outcome"}, parent), agreement_(new FitAgreementModel(this)) {}
 
-void FitResultListModel::setRecord(const edi::Project& project) {
+void FitResultListModel::setRecord(const edi::Project& project, const QString& outcome, const QString& status) {
     // diffraction-lib's rows (analysis/fit_helpers/reporting.py, _build_fit_results_rows) down to the global reduced
     // χ², from the result the project records; the agreement factors are the second table (edi ADR-0045). The
     // status bar names the minimizer, so the table does not.
@@ -140,8 +140,12 @@ void FitResultListModel::setRecord(const edi::Project& project) {
         rows.append(
             {reinterpret_cast<const void*>(static_cast<std::uintptr_t>(++key)), {icon, metric, value, outcome}});
     };
-    const ShownStatus status = shown_status(result);
-    row(QString(), tr("Overall status"), status_text(status), outcome_key(status));
+    const ShownStatus shown = shown_status(result);
+    if (outcome.isEmpty()) {
+        row(QString(), tr("Overall status"), status_text(shown), outcome_key(shown));
+    } else {
+        row(QString(), tr("Overall status"), status, outcome);
+    }
     row(QStringLiteral("stopwatch"), tr("Fitting time"), seconds(result.fitting_time));
     row(QStringLiteral("redo"), tr("Iterations"), QString::number(result.iterations));
     // The extracted intensities, apart from the parameters: Pawley's fitted, Le Bail's shared out from the data (edi
@@ -1925,7 +1929,11 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
         setElapsed(duration(waited));
         if (owner_.retired_) return;
-        results_->setRecord(project_);
+        if (handed_back) {
+            results_->setRecord(project_, QStringLiteral("handedBack"), handed_back_text(*report.sequence));
+        } else {
+            results_->setRecord(project_);
+        }
         if (owner_.retired_) return;
         sync();
         if (owner_.retired_) return;
