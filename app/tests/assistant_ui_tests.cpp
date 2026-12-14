@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "edi/research.hpp"
 #include "edi/version.hpp"
+#include <filesystem>
 #include <QtTest/QtTest>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -106,24 +107,29 @@ static int assistantToolPeer() {
     bool held = false;  // the last card's answers were read and are held unacknowledged
     const auto sequence = QJsonDocument::fromJson(qgetenv("EDI_UI_TOOL_SEQUENCE")).array();
     qsizetype step = 0;
+    int turnCount = 0;  // a later turn of the same conversation gets ids of its own, as a real provider's
+    QString turnId = QStringLiteral("load-turn");
+    int threadCount = 0;  // and a later conversation an id of its own
+    QString threadId = QStringLiteral("load-thread");
     const auto issue = [&] {
         const auto specification = sequence.isEmpty() ? Object{} : sequence.at(step).toObject();
         const auto tool = specification.value("tool").toString(qEnvironmentVariable("EDI_UI_TOOL", "load_data"));
         const auto arguments = sequence.isEmpty() ? QJsonDocument::fromJson(qgetenv("EDI_UI_LOAD_ARGUMENTS")).object()
                                                   : specification.value("arguments").toObject();
-        const auto identity = sequence.isEmpty() ? QStringLiteral("load-item") : QStringLiteral("load-item-%1").arg(step);
+        const auto identity = (sequence.isEmpty() ? QStringLiteral("load-item") : QStringLiteral("load-item-%1").arg(step)) +
+                              (turnCount > 1 ? QStringLiteral("-t%1").arg(turnCount) : QString());
         const auto rpc = sequence.isEmpty() ? QStringLiteral("load-call") : QStringLiteral("load-call-%1").arg(step);
         item = {{"id", identity}, {"type", "dynamicToolCall"}, {"tool", tool},
             {"arguments", arguments}, {"status", "inProgress"}};
-        event("item/started", {{"threadId", "load-thread"}, {"turnId", "load-turn"}, {"item", item}});
+        event("item/started", {{"threadId", threadId}, {"turnId", turnId}, {"item", item}});
         if (tool == "request_user_input") {
             write({{"id", rpc}, {"method", "item/tool/requestUserInput"}, {"params", Object{
-                {"threadId", "load-thread"}, {"turnId", "load-turn"}, {"itemId", identity},
+                {"threadId", threadId}, {"turnId", turnId}, {"itemId", identity},
                 {"questions", arguments.value("questions")}, {"isBlocking", true}, {"autoResolutionMs", QJsonValue::Null}}}});
             return;
         }
         write({{"id", rpc}, {"method", "item/tool/call"},
-            {"params", Object{{"threadId", "load-thread"}, {"turnId", "load-turn"}, {"callId", identity},
+            {"params", Object{{"threadId", threadId}, {"turnId", turnId}, {"callId", identity},
                 {"tool", tool}, {"arguments", arguments}}}});
     };
     for (std::string line; std::getline(std::cin, line);) {
@@ -150,21 +156,21 @@ static int assistantToolPeer() {
                 // another request arrives instead, then a usage update whose read marks that edi has seen both.
                 if (step + 1 == sequence.size() && qEnvironmentVariableIsSet("EDI_UI_HOLD_LAST_RECEIPT")) {
                     held = true;
-                    event("serverRequest/resolved", {{"threadId", "load-thread"}, {"requestId", "another-request"}});
+                    event("serverRequest/resolved", {{"threadId", threadId}, {"requestId", "another-request"}});
                     event("account/rateLimits/updated", {{"rateLimits", Object{}}});
                     continue;
                 }
                 // As Codex does on taking the response: the acknowledgement edi waits for before the card ends.
-                event("serverRequest/resolved", {{"threadId", "load-thread"}, {"requestId", rpc}});
+                event("serverRequest/resolved", {{"threadId", threadId}, {"requestId", rpc}});
                 item["success"] = result.contains("answers");
                 item["contentItems"] = QJsonArray{};
             } else {
                 item["success"] = result.value("success");
                 item["contentItems"] = result.value("contentItems");
             }
-            event("item/completed", {{"threadId", "load-thread"}, {"turnId", "load-turn"}, {"item", item}});
+            event("item/completed", {{"threadId", threadId}, {"turnId", turnId}, {"item", item}});
             if (++step < sequence.size()) { issue(); continue; }
-            event("turn/completed", {{"threadId", "load-thread"}, {"turn", Object{{"id", "load-turn"}, {"status", "completed"}, {"error", QJsonValue::Null}}}});
+            event("turn/completed", {{"threadId", threadId}, {"turn", Object{{"id", turnId}, {"status", "completed"}, {"error", QJsonValue::Null}}}});
             continue;
         }
         if (!request.contains("id")) continue;
@@ -190,7 +196,14 @@ static int assistantToolPeer() {
             result = {{"thread", Object{{"id", params.value("threadId")}, {"originator", "edi"}, {"updatedAt", 1764000000},
                 {"status", Object{{"type", "idle"}}}}}};
         } else if (method == "thread/start" || method == "thread/resume") {
+            if (method == "thread/start" && ++threadCount > 1) threadId = QStringLiteral("load-thread-%1").arg(threadCount);
             const auto receipt = qEnvironmentVariable("EDI_UI_POLICY_RECEIPT");
+            // With EDI_UI_RECORD_RESULTS, one line per conversation started.
+            if (qEnvironmentVariableIsSet("EDI_UI_RECORD_RESULTS") && method == "thread/start") {
+                QFile threads(receipt + ".threads");
+                if (!threads.open(QIODevice::Append)) return 1;
+                threads.write(method.toUtf8() + '\n');
+            }
             if (!receipt.isEmpty() && method == "thread/start") {
                 QFile file(receipt);
                 if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return 1;
@@ -205,11 +218,17 @@ static int assistantToolPeer() {
             }
             policy = {{"schema", "edi.runtime-policy/1"}, {"flavour", "edi-app-server/1"},
                 {"upstreamVersion", EDI_CODEX_RUNTIME_VERSION}, {"upstreamCommit", "092d3acd6bec3e3a14bdc7e7a2810ab628ab759d"},
-                {"sourcePatchSha256", edi_app::CodexAgent::policyPatch()}, {"threadId", "load-thread"}, {"turnId", QJsonValue::Null},
+                {"sourcePatchSha256", edi_app::CodexAgent::policyPatch()}, {"threadId", threadId}, {"turnId", QJsonValue::Null},
                 {"isolation", "isolated"}, {"toolMode", "direct"}, {"sandbox", "readOnly"}, {"approvalPolicy", "never"},
                 {"modelNetwork", false}, {"requestedTools", tools}, {"advertisedTools", advertised}, {"dispatchEqualsAdvertisement", true},
                 {"model", params.value("model")}, {"reasoningEffort", effort}};
-            result = {{"thread", Object{{"id", "load-thread"}, {"ephemeral", false}}}, {"cwd", params.value("cwd")},
+            Object thread{{"id", threadId}, {"ephemeral", false}};
+            // EDI_UI_OWNED_THREADS: the conversation is edi's own, as the runtime records it, so it can be archived.
+            if (qEnvironmentVariableIsSet("EDI_UI_OWNED_THREADS")) {
+                thread["originator"] = "edi";
+                thread["updatedAt"] = 1764000000;
+            }
+            result = {{"thread", thread}, {"cwd", params.value("cwd")},
                 {"modelProvider", "openai"}, {"model", params.value("model")}, {"reasoningEffort", effort},
                 {"approvalPolicy", "never"}, {"approvalsReviewer", "user"},
                 {"sandbox", Object{{"type", "readOnly"}, {"networkAccess", false}}}, {"ediPolicy", policy}};
@@ -218,9 +237,14 @@ static int assistantToolPeer() {
                 QFile turn(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".turn");
                 if (!turn.open(QIODevice::WriteOnly)) return 1;
                 turn.write(QJsonDocument(params).toJson(QJsonDocument::Compact));
+                QFile turns(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".turns");
+                if (!turns.open(QIODevice::Append)) return 1;
+                turns.write(QJsonDocument(params).toJson(QJsonDocument::Compact) + '\n');
             }
-            policy["turnId"] = "load-turn";
-            result = {{"turn", Object{{"id", "load-turn"}, {"status", "inProgress"}}}, {"ediPolicy", policy}};
+            ++turnCount;
+            turnId = turnCount > 1 ? QStringLiteral("load-turn-t%1").arg(turnCount) : QStringLiteral("load-turn");
+            policy["turnId"] = turnId;
+            result = {{"turn", Object{{"id", turnId}, {"status", "inProgress"}}}, {"ediPolicy", policy}};
         } else if (method == "thread/list") result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
         // A reopened conversation's history: this peer keeps none, so one empty page.
         else if (method == "thread/items/list") {
@@ -237,7 +261,7 @@ static int assistantToolPeer() {
         }
         write({{"id", request.value("id")}, {"result", result}});
         if (method == "turn/start") {
-            event("turn/started", {{"threadId", "load-thread"}, {"turn", Object{{"id", "load-turn"}, {"status", "inProgress"}}}});
+            event("turn/started", {{"threadId", threadId}, {"turn", Object{{"id", turnId}, {"status", "inProgress"}}}});
             step = 0;
             issue();
         }
@@ -3108,7 +3132,243 @@ private slots:
                 QCOMPARE(actual->data(actual->index(row), role), manual->data(manual->index(row), role));
         assistant->clearHistory();
     }
+    // The user chose a new project in the assistant's question: create_project saves the open project in its own
+    // folder, closes it and creates the new one, with no second question, with Show actions on and off. When that
+    // save fails, the project stays open, nothing is created, and the model is told the save failed.
+    void createProjectSavesTheOpenProject_data() {
+        QTest::addColumn<bool>("show");
+        QTest::addColumn<bool>("failing");
+        QTest::newRow("shown") << true << false;
+        QTest::newRow("ordinary") << false << false;
+        QTest::newRow("shown-save-fails") << true << true;
+        QTest::newRow("ordinary-save-fails") << false << true;
+    }
+    void createProjectSavesTheOpenProject() {
+        QFETCH(bool, show);
+        QFETCH(bool, failing);
+        const auto previousPeer = qgetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
+        const auto previousTool = qgetenv("EDI_UI_TOOL");
+        const auto previousArguments = qgetenv("EDI_UI_LOAD_ARGUMENTS");
+        const auto previousReceipt = qgetenv("EDI_UI_POLICY_RECEIPT");
+        const auto restore = qScopeGuard([&] {
+            for (const auto& [name, value] : {std::pair{"EDI_CODEX_DEVELOPMENT_EXECUTABLE", previousPeer},
+                     std::pair{"EDI_UI_TOOL", previousTool}, std::pair{"EDI_UI_LOAD_ARGUMENTS", previousArguments},
+                     std::pair{"EDI_UI_POLICY_RECEIPT", previousReceipt}}) {
+                if (value.isNull()) qunsetenv(name);
+                else qputenv(name, value);
+            }
+            qunsetenv("EDI_UI_RECORD_RESULTS");
+        });
+        qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+        qputenv("EDI_UI_TOOL", "create_project");
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        // A new project goes to Documents, beside no remembered project here; a fresh name, removed afterwards.
+        const QString second = QStringLiteral("assistant-create-%1").arg(QUuid::createUuid().toString(QUuid::Id128).left(8));
+        const QString created = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + '/' + second;
+        const auto removeCreated = qScopeGuard([&] { QDir(created).removeRecursively(); });
+        qputenv("EDI_UI_LOAD_ARGUMENTS", QJsonDocument(QJsonObject{{"purpose", "Start the new project the user chose"},
+            {"name", second}, {"title", "Second project"}, {"description", "The user's new project"}}).toJson(QJsonDocument::Compact));
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const QString saved = folder.filePath("first");
+        std::error_code copied;
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", saved.toStdString(),
+                              std::filesystem::copy_options::recursive, copied);
+        QVERIFY2(!copied, copied.message().c_str());
+        const QString receipt = folder.filePath("peer");
+        qputenv("EDI_UI_POLICY_RECEIPT", receipt.toUtf8());
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(saved)), qPrintable(session->lastError()));
+        auto* first = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(first->readyForEdit(), 15000);
+        const QString firstName = first->name();
+        first->setTitle("Changed before the new project");
+        QTRY_VERIFY(first->modified());
+        // A folder that takes no writes: the save of the open project fails, as on a drive gone offline.
+        const auto writable = QFile::permissions(saved);
+        const auto unlock = qScopeGuard([&] {
+            for (const auto& entry : QDir(folder.path()).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
+                QFile::setPermissions(entry.absoluteFilePath(), writable);
+        });
+        if (failing) QVERIFY(QFile::setPermissions(saved, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        const auto result = [&] { return fileText(receipt + ".results"); };
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(show);
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        assistant->send("Create a new project.");
+        if (failing) {
+            QTRY_VERIFY_WITH_TIMEOUT(!result().isEmpty(), 30000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QCOMPARE(session->project(), first);  // the open project stays open
+            QVERIFY(!QFileInfo::exists(created));  // and nothing was created
+            QVERIFY2(QFileInfo::exists(saved + "/project.edi"), qPrintable(QDir(folder.path()).entryList().join(", ")));
+            QVERIFY2(result().contains("The open project " + firstName + " could not be saved, so it stays open and no "
+                                       "project was created"), qPrintable(result()));
+            QVERIFY2(!result().contains("The user kept"), qPrintable(result()));
+            assistant->clearHistory();
+            return;
+        }
+        QTRY_VERIFY2_WITH_TIMEOUT(session->project() && session->project()->name() == second,
+                                  qPrintable(assistant->lastError() + " / " + session->lastError() + " / " +
+                                      (session->project() ? session->project()->name() : QString("no project"))), 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QFile file(saved + "/project.edi");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY2(file.readAll().contains("Changed before the new project"), "the open project was saved in its folder");
+        QTRY_VERIFY_WITH_TIMEOUT(!result().isEmpty(), 10000);
+        QVERIFY2(result().contains("The open project " + firstName + " was saved in its own folder and closed"),
+                 qPrintable(result()));
+        assistant->clearHistory();
+    }
+    // Reset project resets the project only (the owner, 2026-12-14): the conversation keeps its history, the next
+    // message continues the same thread and tells the model the project was reset, and New session starts over. A
+    // project started after the Reset, at once or after more messages, does not take that conversation.
+    void resetProjectKeepsTheConversation_data() {
+        QTest::addColumn<QString>("flow");
+        QTest::newRow("reset-continues") << "reset-continues";
+        QTest::newRow("create-at-once") << "create-at-once";
+        QTest::newRow("create-after-message") << "create-after-message";
+        QTest::newRow("untitled-at-once") << "untitled-at-once";
+        QTest::newRow("archived-then-fresh") << "archived-then-fresh";
+    }
+    void resetProjectKeepsTheConversation() {
+        QFETCH(QString, flow);
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const QString saved = folder.filePath("project");
+        std::error_code copied;
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", saved.toStdString(),
+                              std::filesystem::copy_options::recursive, copied);
+        QVERIFY2(!copied, copied.message().c_str());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        qputenv("EDI_UI_OWNED_THREADS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); qunsetenv("EDI_UI_OWNED_THREADS"); });
+        const QString receipt = folder.filePath("peer");
+        const auto restore = offlinePeer({QJsonObject{{"tool", "inspect_project"}, {"arguments", QJsonObject{}}}}, receipt);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(false);
+        const auto lines = [&](const QString& suffix) { return fileText(receipt + suffix).split('\n', Qt::SkipEmptyParts); };
+        const auto shown = [&](const QString& text) {
+            for (int row = 0; row < assistant->messages()->rowCount(); ++row)
+                if (assistant->messages()->text(row, "text") == text) return true;
+            return false;
+        };
+        const auto told = [&](int turn) {
+            for (const auto& input : QJsonDocument::fromJson(lines(".turns").at(turn).toUtf8()).object().value("input").toArray())
+                if (input.toObject().value("text").toString().startsWith("The user reset the project")) return true;
+            return false;
+        };
+        const auto send = [&](const QString& text, int turns) {
+            // A message to a conversation not started yet starts it and is kept; it is sent again once it is ready.
+            for (int attempt = 0; attempt < 2 && lines(".turns").size() < turns; ++attempt) {
+                QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+                (void)assistant->submitDraft(text);
+                QTRY_VERIFY_WITH_TIMEOUT(lines(".turns").size() == turns || !assistant->lastError().isEmpty(), 20000);
+            }
+            QTRY_VERIFY2_WITH_TIMEOUT(lines(".turns").size() == turns, qPrintable(text + ": " + assistant->lastError()), 20000);
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".results").size(), turns, 30000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        };
+        QSignalSpy retired(assistant, &edi_app::AssistantViewModel::conversationRetired);
+
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(saved)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session->project() && !session->project()->calculating() && session->project()->viewSettled(), 30000);
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        send("Read this project.", 1);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(lines(".threads").size(), 1);
+        QVERIFY(!told(0));
+
+        session->closeProject();  // what the toolbar's Reset does
+        QTRY_VERIFY(!session->project());
+        QVERIFY2(shown("Read this project."), "the history stays after Reset");
+        if (flow == "reset-continues" || flow == "create-after-message") {
+            send("continue", 2);
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(lines(".threads").size(), 1);  // the same conversation, no new thread
+            QVERIFY2(shown("Read this project.") && shown("continue"), "one conversation holds both messages");
+            QVERIFY2(told(1), "the model is told the project was reset");
+        }
+        if (flow == "reset-continues") {
+            send("And now?", 3);
+            if (QTest::currentTestFailed()) return;
+            QVERIFY2(!told(2), "the reset is told once");
+            assistant->clearHistory();  // New session
+            QTRY_VERIFY(!shown("Read this project."));
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);  // a new conversation
+            send("Start again.", 4);
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(lines(".threads").size(), 2);
+            QVERIFY(!told(3));
+            assistant->clearHistory();
+            return;
+        }
+
+        if (flow == "archived-then-fresh") {
+            // Archived from the session list, the Reset conversation takes its Reset with it: a fresh conversation with
+            // no project is not told of it and goes on into the project the user then starts.
+            assistant->archiveSession("load-thread");  // the peer's first conversation
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
+            assistant->signIn();  // a conversation archived, the next one starts on approval
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);  // a fresh conversation
+            send("Start here.", 2);
+            if (QTest::currentTestFailed()) return;
+            QVERIFY2(!told(1), "a fresh conversation is not told of another one's Reset");
+            const auto before = retired.count();
+            QVERIFY2(session->createProject("b", {}, folder.filePath("b")), qPrintable(session->lastError()));
+            QTRY_VERIFY(session->project());
+            QCOMPARE(retired.count(), before);  // the conversation goes on
+            QVERIFY(!assistant->contextConsentRequired());
+            send("Set it up.", 3);
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(lines(".threads").size(), 2);  // the same thread
+            QVERIFY(!told(2));
+            assistant->clearHistory();
+            return;
+        }
+
+        // A project started now is a new context: the conversation is retired, and what the new project shares
+        // waits for the user's approval (a conversation that went on would keep its approval).
+        const auto before = retired.count();
+        if (flow == "untitled-at-once") QVERIFY2(session->startUntitledProject({}, false), qPrintable(session->lastError()));
+        else QVERIFY2(session->createProject("b", {}, folder.filePath("b")), qPrintable(session->lastError()));
+        QTRY_VERIFY(session->project());
+        QVERIFY2(retired.count() > before, "the conversation is retired");
+        QTRY_VERIFY_WITH_TIMEOUT(assistant->contextConsentRequired(), 10000);
+        assistant->clearHistory();
+    }
 #endif
+
     void aliasSearchTypesPlainNameAndSelectsDecoratedEntry() {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
