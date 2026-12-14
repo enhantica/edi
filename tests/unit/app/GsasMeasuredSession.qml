@@ -264,8 +264,8 @@ ExperimentWorkflowSession {
         const project = prepare();
         const file = gsasInput[data.tag];
         refuse(project, () => project.loadDataInto(project.currentExperiment, file), file.split("/").pop());
-        verify(/load.*new experiment/i.test(project.lastError),
-               "The refusal offers a way to load the file without reusing the existing calibration");
+        verify(/new experiment.*\bload|\bload.*new experiment/i.test(project.lastError),
+               "The refusal offers a way to load the file without reusing the existing calibration: " + project.lastError);
         calibration(project, 84.5, 5112.75);
     }
 
@@ -400,7 +400,7 @@ ExperimentWorkflowSession {
             compare(settlements, [[request, true]], "The distinct answers are admitted together");
             compare(project.experimentGroups.count, beforeGroups + sources.length,
                     "Each selected file is published as its own experiment group");
-            const expected = sources.flatMap(source => source.banks.map(bank => ({rows: bank.rows, difc: bank.difc, file: source.file})));
+            const expected = [].concat(...Array.from(sources, source => source.banks.map(bank => ({rows: bank.rows, difc: bank.difc, file: source.file}))));
             compare(project.experiments.count, before + expected.length,
                     "The published runs contain every authored detector exactly once");
             for (let index = before; index < project.experiments.count; ++index) {
