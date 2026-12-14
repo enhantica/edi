@@ -29,6 +29,7 @@
 #include "edi/assistant_limits.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/io.hpp"
+#include "edi/edit.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/online_link.hpp"
@@ -718,17 +719,30 @@ private slots:
         QCOMPARE(project.aliases.size(), before);
     }
 
+    // A new project as the assistant's intake builds it: the structure, one D20 experiment made for it with the file's
+    // points, the owner's wavelength (1.87 Å) and low angles excluded (0-5.395°), nothing free, no relation.
+    static edi::Project intake(const QString& dir, const edi::Structure& structure, const std::string& data) {
+        auto project = edi::empty_project("cosio", "");
+        project.path = dir.toStdString();
+        project.metadata.path = project.path;
+        edi::Edit::add_structure(project, structure)();
+        const std::string id(project.structures.back()->name.value());
+        auto loaded = edi::experiment_with_plain_data(edi::simulation_experiment("d20", {}, id), data, false);
+        loaded.experiment.instrument.setup_wavelength->value = 1.87;
+        loaded.experiment.excluded_regions = edi::excluded_region_rows({{0.0, 5.395}});
+        edi::Edit::create_experiment(project, std::move(loaded.experiment))();
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        return project;
+    }
+
     // Co2SiO4 from its starting values, nothing free and no tie: with the ADPs free the coordinates stage takes Co1's
     // poorly fixed Biso below zero. The stage is fitted again with that ADP held, so the sequence goes on.
     void sequenceHoldsAnAdpThatGoesNegative() {
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20/project");
-        project.path = project_dir.path().toStdString();
-        project.metadata.path = project.path;
-        project.constraints.clear();
-        project.aliases.clear();
-        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        auto project = intake(project_dir.path(), edi::load_structure_file(EDI_SOURCE_DIR
+                              "/docs/user/cli/pd-neut-cwl_cosio-d20/project/structures/cosio.edi"),
+                              EDI_SOURCE_DIR "/tests/fixtures/cosio_intake/d20_300K.xye");
         const auto report = edi::run_fit_sequence(project, {});
         for (const auto& stage : report.stages) {
             QString removed;
@@ -753,18 +767,29 @@ private slots:
     // Magnetic mode amplitudes, every one at 0: the staged fit's magnetic stage fits them, and a plain Fit with them
     // free moves them too (dI/dA is 0 at 0, so the fit seeds a start), never leaving them at 0.
     void magneticModesFitFromZero_data() {
+        QTest::addColumn<bool>("cosio");
         QTest::addColumn<bool>("staged");
-        QTest::newRow("staged") << true;
-        QTest::newRow("plain") << false;
+        // The owner's case: ISODISTORT's Co2SiO4 model (4 mGM1+ modes, all 0) and the 2 K D20 points.
+        QTest::newRow("Co2SiO4 2 K staged") << true << true;
+        QTest::newRow("Co2SiO4 2 K plain") << true << false;
+        QTest::newRow("CeB6 plain") << false << false;
     }
     void magneticModesFitFromZero() {
+        QFETCH(bool, cosio);
         QFETCH(bool, staged);
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_ceb6-d20/project");
-        project.path = project_dir.path().toStdString();
-        project.metadata.path = project.path;
-        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        edi::Project project;
+        if (cosio) {
+            project = intake(project_dir.path(),
+                             edi::load_structure_file(EDI_SOURCE_DIR "/data/collection/structures/cosio-magnetic.cif"),
+                             EDI_SOURCE_DIR "/tests/fixtures/cosio_intake/d20_2K.xye");
+        } else {
+            project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_ceb6-d20/project");
+            project.path = project_dir.path().toStdString();
+            project.metadata.path = project.path;
+            for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        }
         std::vector<std::string> modes;
         for (auto& entry : edi::parameter_entries(project)) {
             if (entry.category != "iso_magneticmode" || !entry.parameter) continue;
