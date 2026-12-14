@@ -441,7 +441,7 @@ jobs:
           pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore \
             --folder build/earlier-app --run "$APP_RUN" --attempt "$APP_ATTEMPT" ${OBSERVER:+--observer}
       - name: Build the app host, the test runner and the image comparator
-        timeout-minutes: 43
+        timeout-minutes: 75
         id: apphost
         if: ${{ !cancelled() && steps.inputs.outputs.run == 'true' && steps.build.outcome == 'success' }}
         env:
