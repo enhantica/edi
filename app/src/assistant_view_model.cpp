@@ -11560,10 +11560,10 @@ struct AssistantViewModel::State {
         if (show_actions) {
             edit.reset(); // Actual visible controls own their corresponding native edits.
             if (name == "run_fit" && !project->fit()->available()) {
-                const QString unavailable = project->fit()->unavailableReason();
-                native_finish(false, {{"status", "unavailable"}, {"message", unavailable.isEmpty()
+                const QString fitReason = project->fit()->unavailableReason();
+                native_finish(false, {{"status", "unavailable"}, {"message", fitReason.isEmpty()
                     ? QStringLiteral("Only an available single/joint fit has a visible native route")
-                    : unavailable + QStringLiteral(".")}}); return;
+                    : fitReason + QStringLiteral(".")}}); return;
             }
             if (!native_call) return;
             const auto callCopy = *native_call;

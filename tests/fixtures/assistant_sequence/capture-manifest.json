@@ -3,7 +3,7 @@
     "model": "gpt-6.2-sol",
     "effort": "medium",
     "capture_site": "task VM",
-    "crysta_revision": "529a7f3c82dffac07bfd57a11b08dc0cadff924f"
+    "crysta_revision": "8ef703aee6a1725348dcb98f30c6990a6987e994"
   },
   "cases": {
     "pd-neut-cwl_lbco-hrpt": {

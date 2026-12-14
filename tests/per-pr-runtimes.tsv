@@ -10,8 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-13T18:54:42Z
+# measured_utc = 2026-12-14T02:52:37Z
 #
+# Recorded from: BEER serial durations on edi 4b92adaee with the live-path repairs (one OpenMP thread)
+# Recorded from: tests-seq28 BEER serial durations on edi 116525492 (3 BEER nodes)
 # Recorded from: tests-seq79-final-measure.log on edi 0b68397b3 with crysta 09e0b0dee (2 verified release gate measurements)
 # Recorded from: tests-seq78-release-rebase.log on edi 29b581ea0 with crysta 47566c4b (58 release gate nodes)
 # Recorded from: tests-seq20-tiered.log (CW width mode, focused serial replay)
@@ -116,12 +118,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316056
+# inventory_python = 316057
 # inventory_cpp = 75
-# inventory_measured = 222443
+# inventory_measured = 222444
 # inventory_unmeasured = 93688
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119985
+# inventory_pr_python = 119986
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1961,10 +1963,11 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_anisotropic_shipment.py:
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[core-system-present]
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[explicit-app-system-absent]
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[explicit-app-system-present]
-0.300	tests/integration/py/test_assistant_matrix.py::test_beer_lower_objective_still_checks_every_parameter
+0.185	tests/integration/py/test_assistant_matrix.py::test_beer_enforces_the_unweighted_fullprof_upper_bound
+0.840	tests/integration/py/test_assistant_matrix.py::test_beer_lower_objective_still_checks_every_parameter
 0.340	tests/integration/py/test_assistant_matrix.py::test_beer_rejects_a_lower_objective_on_different_inputs[different-mask-same-count]
 0.400	tests/integration/py/test_assistant_matrix.py::test_beer_rejects_a_lower_objective_on_different_inputs[different-weight]
-0.731	tests/integration/py/test_assistant_matrix.py::test_beer_requires_the_weighted_fullprof_objective
+0.820	tests/integration/py/test_assistant_matrix.py::test_beer_requires_the_unweighted_fullprof_objective
 0.000	tests/integration/py/test_assistant_matrix.py::test_capture_checks_native_completion_of_the_current_projected_row
 0.000	tests/integration/py/test_assistant_matrix.py::test_capture_rejects_runtime_or_model_drift
 0.020	tests/integration/py/test_assistant_matrix.py::test_closing_message_must_give_the_result_and_tools_must_complete
@@ -211744,7 +211747,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_app_collection_referen
 0.000	tests/system/py/test_approved_palettes.py::test_independent_oklab_observer_reaches_neutral_and_nonidentity_controls
 0.700	tests/system/py/test_assistant_fit_sequence.py::test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation
 0.270	tests/system/py/test_assistant_fit_sequence.py::test_invalid_scope_leaves_the_project_untouched
-4.190	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
+4.940	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_joint_powder_matches_fullprof_for_the_shared_factors
 1.090	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[pd-neut-cwl_lbco-hrpt]
 0.920	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[sc-neut-cwl_pr2nio4-5c2]
@@ -212381,7 +212384,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_background_estimate_series_cl
 2.380	tests/system/py/test_balzar_ceria_fit.py::test_measured_ceria_recovers_published_zero_strain_sizes[ellipsoid-hrpd]
 0.717	tests/system/py/test_balzar_ceria_fit.py::test_measured_ceria_recovers_published_zero_strain_sizes[isotropic-birmingham]
 2.660	tests/system/py/test_balzar_ceria_fit.py::test_measured_ceria_recovers_published_zero_strain_sizes[isotropic-hrpd]
-0.000	tests/system/py/test_beer_fullprof_agreement.py::test_beer_fit_agrees_with_every_fullprof_parameter
+0.820	tests/system/py/test_beer_fullprof_agreement.py::test_beer_fit_agrees_with_every_fullprof_parameter
 0.000	tests/system/py/test_beer_fullprof_agreement.py::test_delivered_beer_project_preserves_shared_biso_and_free_set
 0.000	tests/system/py/test_beer_fullprof_agreement.py::test_fullprof_beer_reference_preserves_all_independent_variables
 1.360	tests/system/py/test_beer_multiphase.py::test_beer_joint_fit_preserves_both_phases_and_independent_bank_scales
@@ -316304,7 +316307,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 20.019	tests/integration/app/test_table_about_and_scan_views.py
 # module-cost: 0.357	tests/integration/app/test_tooltip_contract.py
 # module-cost: 1.250	tests/integration/app/test_tooltip_delay.py
-# module-cost: 0.129	tests/integration/py/test_assistant_matrix.py
+# module-cost: 0.075	tests/integration/py/test_assistant_matrix.py
 # module-cost: 4.066	tests/integration/py/test_browser_capture_order.py
 # module-cost: 0.161	tests/integration/py/test_browser_warning_confirmation.py
 # module-cost: 0.652	tests/integration/py/test_ci_source_boundary.py
