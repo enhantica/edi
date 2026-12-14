@@ -45,6 +45,8 @@ from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools/dev'))
+# The FullProf reference reader under tests/fixtures imports from the tests package.
+sys.path.append(str(ROOT))
 from example_metadata import experiment_blocks  # noqa: E402
 
 CASES = ROOT / 'docs/user/cli'
@@ -1167,9 +1169,13 @@ def main() -> int:
             code = run_app(args.app.resolve(), case, out, args, show=mode == 'on')
             row = check_run(case, out, code, args, show=mode == 'on')
             rows.append(row)
+            (out / 'check.json').write_text(json.dumps(row, indent=1) + '\n', encoding='utf-8')
             print(
                 f'{case} {mode}: {row["outcome"]} in {round(time.time() - started)} s, '
-                f'{"green" if row["green"] else "red"}',
+                f'{"green" if row["green"] else "red"}, judge {row["judge"].get("verdict")}'
+                + ''.join(
+                    f'; {problem}' for problem in row['numbers']['failed'] + row['compliance']
+                ),
                 flush=True,
             )
     pairs = agreement(rows, cases, modes, release=release)
