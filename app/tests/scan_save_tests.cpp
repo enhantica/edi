@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <algorithm>
 #include <cmath>
+#include <array>
 #include <map>
 #include <functional>
 #include <limits>
@@ -770,14 +771,18 @@ private slots:
     void magneticModesFitFromZero_data() {
         QTest::addColumn<bool>("cosio");
         QTest::addColumn<bool>("staged");
+        QTest::addColumn<bool>("from_fullprof");
         // The owner's case: ISODISTORT's Co2SiO4 model (4 mGM1+ modes, all 0) and the 2 K D20 points.
-        QTest::newRow("Co2SiO4 2 K staged") << true << true;
-        QTest::newRow("Co2SiO4 2 K plain") << true << false;
-        QTest::newRow("CeB6 plain") << false << false;
+        QTest::newRow("Co2SiO4 2 K staged") << true << true << false;
+        QTest::newRow("Co2SiO4 2 K plain") << true << false << false;
+        // The same plain Fit from FullProf's moments (amplitude = 2 x moment) rather than 0.
+        QTest::newRow("Co2SiO4 2 K plain from FullProf") << true << false << true;
+        QTest::newRow("CeB6 plain") << false << false << false;
     }
     void magneticModesFitFromZero() {
         QFETCH(bool, cosio);
         QFETCH(bool, staged);
+        QFETCH(bool, from_fullprof);
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         edi::Project project;
@@ -824,6 +829,10 @@ private slots:
                 for (auto& entry : edi::parameter_entries(project))
                     if (entry.category == "linked_structure" && entry.parameter) entry.parameter->free = false;
                 for (edi::Parameter* mode : held) mode->free = true;
+                if (from_fullprof) {
+                    const std::array start{2.02, 6.04, 0.0, 5.24};
+                    for (std::size_t i = 0; i < held.size() && i < start.size(); ++i) held[i]->value = start.at(i);
+                }
             }
             const auto result = project.fit({});
             QVERIFY(!result.values.empty());
@@ -834,7 +843,7 @@ private slots:
                 qInfo("%s = %.4f", entry.path.c_str(), entry.parameter->value.get());
                 moved = moved || entry.parameter->value.get() != 0.0;
             }
-        QVERIFY(moved);
+        QVERIFY(moved || from_fullprof);
         if (!cosio) return;
         // FullProf's fit of the same pattern (docs/user/cli/pd-neut-cwl_cosio-d20_2k/PROVENANCE.md): Co1 (1.01, 3.02,
         // 0.0) and Co2 (0, 2.62, 0) μB. This intake differs from that project (form factor, background, profile), so a
