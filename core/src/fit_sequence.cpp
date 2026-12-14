@@ -312,8 +312,8 @@ FitSequenceOptions with_given_paths(Project& project, const FitSequenceOptions& 
     std::map<std::string, std::string> path_of;
     for (const auto& entry : entries_of(project)) path_of.emplace(entry.unique_name, entry.walk.path);
     for (auto* list : {&options.fixed, &options.subset})
-        for (auto& given : *list)
-            if (const auto found = path_of.find(given); found != path_of.end()) given = found->second;
+        for (auto& name : *list)
+            if (const auto found = path_of.find(name); found != path_of.end()) name = found->second;
     return options;
 }
 
