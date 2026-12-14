@@ -54,6 +54,7 @@
 #include "assistant_test_settings.hpp"
 #include "assistant_widget_input.hpp"
 #include "row_table_model.hpp"
+#include "analysis_view_model.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
 #include "run_log.hpp"
@@ -3754,6 +3755,212 @@ private slots:
         const double chiOff = ordinary.result.value("reduced_chi_square").toDouble();
         const double chiOn = shown.result.value("reduced_chi_square").toDouble();
         QVERIFY2(std::abs(chiOff - chiOn) <= 1e-6 * std::max(1.0, chiOff), qPrintable(QStringLiteral("%1 vs %2").arg(chiOff).arg(chiOn)));
+    }
+    // A shown standard fit stopped, or refused, part way: the live project gets back the free flags and relations it
+    // had before the sequence, the sequence's own ticks and the relation it added included, while an edit the user made
+    // between stages stays; and nothing tells the user the project was restored before it is.
+    void visibleFitSequenceUndoesItsOwnEdits_data() {
+        QTest::addColumn<QString>("ending");     // "stop": Stop on the status bar; "refused": a later step refuses
+        QTest::addColumn<bool>("acceptedFit");   // an accepted fit before the sequence
+        QTest::addColumn<bool>("userEdit");      // a fixed value the user changes between stages
+        QTest::newRow("stop, no earlier fit") << "stop" << false << false;
+        QTest::newRow("stop, after an accepted fit") << "stop" << true << false;
+        QTest::newRow("stop, user edit kept") << "stop" << false << true;
+        QTest::newRow("refused step, user alias kept") << "refused" << false << false;
+    }
+    void visibleFitSequenceUndoesItsOwnEdits() {
+        QFETCH(QString, ending);
+        QFETCH(bool, acceptedFit);
+        QFETCH(bool, userEdit);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        const auto flags = [](edi::Project& live) {
+            QMap<QString, bool> rows;
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter) rows.insert(QString::fromStdString(entry.path), entry.parameter->free.get());
+            return rows;
+        };
+        const auto relations = [](const edi::Project& live) {
+            QStringList rows;
+            for (const auto& alias : live.aliases)
+                rows << QString::fromStdString(alias->id.value() + " = " + alias->parameter_unique_name.value());
+            for (const auto& constraint : live.constraints) rows << QString::fromStdString(constraint->expression.value());
+            return rows;
+        };
+        QMap<QString, bool> flagsBefore;
+        QStringList relationsBefore, saidRestored;
+        QString userAlias, earlyRestored;
+        bool relationAdded = false, stopped = false;
+        const double occupancy = 0.97;  // Co's occupancy, fixed in the fixture and in every stage of this sequence
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            if (acceptedFit) {
+                QVERIFY(fit->available());
+                fit->start();
+                QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
+                QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
+            }
+            flagsBefore = flags(*model->assistantProject());
+            relationsBefore = relations(*model->assistantProject());
+            QVERIFY(!flagsBefore.isEmpty());
+            // The sequence's own relation (La and Ba share one displacement) appears between the adp stage and the next.
+            connect(model->analysis()->aliases(), &QAbstractItemModel::rowsInserted, &observer, [&, model] {
+                if (relationAdded || relations(*model->assistantProject()).size() <= relationsBefore.size()) return;
+                relationAdded = true;
+                QTimer::singleShot(0, &observer, [&, model] {
+                    if (userEdit) {
+                        auto* item = model->parameterNamed("lbco.atom_site.Co.occupancy");
+                        QVERIFY(item);
+                        item->setValue(occupancy);
+                    }
+                    if (ending == "refused") {
+                        // An unused alias added by hand between stages: the sequence's next step cannot adopt over it.
+                        const auto had = relations(*model->assistantProject());
+                        model->analysis()->aliases()->append();
+                        for (const auto& row : relations(*model->assistantProject()))
+                            if (!had.contains(row)) userAlias = row;
+                    }
+                });
+            });
+            // Stop on the status bar while a later stage runs: after its boxes were ticked and the relation added.
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit, contentItem = window.contentItem(), win = &window] {
+                if (ending != "stop" || stopped || !relationAdded || !fit->running()) return;
+                stopped = true;
+                QTimer::singleShot(0, &observer, [contentItem, win] {
+                    auto* button = namedItem(contentItem, "statusBar.fit.button");
+                    QVERIFY(button && button->isVisible());
+                    QTest::mouseClick(win, Qt::LeftButton, {}, sceneBox(*button).center().toPoint());
+                });
+            });
+            // Whenever the chat says the project was restored, it must already be.
+            auto* rows = session.assistant()->messages();
+            const auto check = [&, rows, model] {
+                for (int row = 0; row < rows->rowCount(); ++row) {
+                    const auto text = rows->text(row, "text");
+                    if (!text.contains("restor", Qt::CaseInsensitive) || saidRestored.contains(text)) continue;
+                    saidRestored << text;
+                    if (flags(*model->assistantProject()) != flagsBefore ||
+                        relations(*model->assistantProject()).size() != relationsBefore.size() + (userAlias.isEmpty() ? 0 : 1))
+                        earlyRestored = text;
+                }
+            };
+            connect(rows, &QAbstractItemModel::rowsInserted, &observer, check);
+            connect(rows, &QAbstractItemModel::dataChanged, &observer, check);
+        };
+        QList<QJsonObject> out;
+        QMap<QString, bool> flagsAfter;
+        QStringList relationsAfter;
+        double occupancyAfter = 0;
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            flagsAfter = flags(*model->assistantProject());
+            relationsAfter = relations(*model->assistantProject());
+            occupancyAfter = model->parameterNamed("lbco.atom_site.Co.occupancy")->value();
+        };
+        toolAnswers(project, storage.filePath("visible"), tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), 1);
+        qInfo().noquote() << "visible sequence" << ending << "answered" << QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(600);
+        QVERIFY2(relationAdded, "The sequence added its relation before the later stage");
+        if (ending == "stop") QVERIFY2(stopped, "Stop was pressed during a later stage");
+        if (ending == "refused") QVERIFY2(!userAlias.isEmpty(), "The user's alias was added between stages");
+        // Every free flag as it was before the sequence: its ticks and the relation's tie undone.
+        QStringList changed;
+        for (auto it = flagsBefore.cbegin(); it != flagsBefore.cend(); ++it)
+            if (flagsAfter.value(it.key(), !it.value()) != it.value()) changed << it.key();
+        QVERIFY2(changed.isEmpty(), qPrintable("Free flags the sequence left changed: " + changed.join(", ")));
+        // The relations as before, with only the user's own alias added.
+        QStringList expected = relationsBefore;
+        if (!userAlias.isEmpty()) expected << userAlias;
+        QVERIFY2(relationsAfter == expected,
+                 qPrintable("Relations after: " + relationsAfter.join("; ") + " / expected: " + expected.join("; ")));
+        if (userEdit) QCOMPARE(occupancyAfter, occupancy);
+        QVERIFY2(earlyRestored.isEmpty(), qPrintable("Said before it was true: " + earlyRestored));
+    }
+
+    // A user edit between the stages of a shown standard fit: the sequence was fitted against the project before it,
+    // so it does not adopt its state over the edit, and publishes none of its values; the user's edit stays.
+    void visibleFitSequenceRefusesAfterUserEdit_data() {
+        QTest::addColumn<QString>("edit");
+        QTest::newRow("fitted value changed") << "value";
+        QTest::newRow("unused alias added") << "alias";
+    }
+    void visibleFitSequenceRefusesAfterUserEdit() {
+        QFETCH(QString, edit);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        const auto values = [](edi::Project& live) {
+            QMap<QString, double> rows;
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter) rows.insert(QString::fromStdString(entry.path), static_cast<double>(entry.parameter->value));
+            return rows;
+        };
+        const double length = 3.8912;  // a value no stage gives: the cell is fitted in a later stage
+        QMap<QString, double> atEdit;
+        int stagesEnded = 0, aliasesAtEdit = -1;
+        bool edited = false;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            auto* fit = model->fit();
+            // After the first stage, while the next is being prepared.
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, model, fit] {
+                if (fit->running() || edited || ++stagesEnded < 1) return;
+                edited = true;
+                QTimer::singleShot(0, &observer, [&, model] {
+                    if (edit == "value") {
+                        auto* item = model->parameterNamed("lbco.cell.length_a");
+                        QVERIFY(item);
+                        item->setValue(length);
+                    } else {
+                        model->analysis()->aliases()->append();
+                    }
+                    atEdit = values(*model->assistantProject());
+                    aliasesAtEdit = int(model->assistantProject()->aliases.size());
+                });
+            });
+        };
+        QList<QJsonObject> out;
+        QMap<QString, double> after;
+        int aliasesAfter = -1;
+        double lengthAfter = 0;
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            after = values(*model->assistantProject());
+            aliasesAfter = int(model->assistantProject()->aliases.size());
+            lengthAfter = model->parameterNamed("lbco.cell.length_a")->value();
+        };
+        toolAnswers(project, storage.filePath("visible"), tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), 1);
+        qInfo().noquote() << "visible sequence after" << edit << "answered" << QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(600);
+        QVERIFY2(edited && !atEdit.isEmpty(), "The user edited the project between stages");
+        // Not adopted: the tool does not answer with an adopted, completed sequence.
+        const auto status = out.at(0).value("status").toString();
+        QVERIFY2(status != "completed" && status != "ok",
+                 qPrintable("The sequence adopted over the user's edit: status " + status));
+        // Nothing published after the edit: every value is the one the project held right after it.
+        QStringList moved;
+        for (auto it = atEdit.cbegin(); it != atEdit.cend(); ++it)
+            if (after.value(it.key()) != it.value()) moved << QStringLiteral("%1 %2 -> %3").arg(it.key()).arg(it.value()).arg(after.value(it.key()));
+        QVERIFY2(moved.isEmpty(), qPrintable("Values written over the user's edit: " + moved.join(", ")));
+        // The user's own edit stays.
+        if (edit == "value") QCOMPARE(lengthAfter, length);
+        else QCOMPARE(aliasesAfter, aliasesAtEdit);
     }
 #endif
     void sessionTitlesUseAvailableColumnWidth() {
