@@ -31,8 +31,9 @@ StatusBarButton {
     // With nothing selected a click offers Auto fit, so the button shows Auto fit's wand (the owner, 2026-12-14).
     readonly property bool offersAutoFit: fit !== null && !fit.available && fit.nothingSelected && fit.autoFitOffered
     keyIcon: operation !== "fit" ? "ed:stop-assistant-work" : offersAutoFit ? "ed:estimate-automatically" : "ed:fit"
-    // Every state's icon smaller than the word and further from the frame's left end (the owner, 2026-11-16).
-    smallIcon: true
+    // Every state's icon smaller than the word and further from the frame's left end (the owner, 2026-11-16); the
+    // wand is drawn finer than the other icons, so it keeps the full size (the owner, 2026-12-14).
+    smallIcon: !offersAutoFit
     iconLeftPadding: Math.round(font.pixelSize * 0.8)
     // Refit while a scan's results are outdated: every file again from the template (the owner, 2026-10-26).
     valueText: loading ? qsTr("Stop") : fit !== null && fit.waitingForData ? qsTr("Downloading… Stop") : running ? qsTr("Stop") : fit !== null && fit.outOfDate ? qsTr("Refit") : fit !== null && fit.continuable ? qsTr("Continue") : qsTr("Fit")
