@@ -29,6 +29,7 @@ if(EDI_APP_ASSISTANT)
     set(EDI_APP_ASSISTANT_QML
         qml/Components/AssistantPanel.qml
         qml/Components/AssistantWorking.qml
+        qml/Components/AssistantWorkingClock.qml
         qml/Components/AssistantMessage.qml
         qml/Components/AssistantSteps.qml
         qml/Components/AssistantComposer.qml
@@ -106,7 +107,7 @@ configure_file(src/app_build_info.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/app_build_i
 # Singletons are marked before the module is declared: qt_add_qml_module reads the property then.
 set_source_files_properties(qml/Globals/AppState.qml qml/Globals/DialogFolders.qml qml/Globals/FactorText.qml qml/Globals/FieldTitles.qml qml/Globals/FitOutcomes.qml qml/Globals/IrrepLabels.qml qml/Globals/NumberText.qml qml/Globals/ParameterNames.qml
                             qml/Globals/Preferences.qml qml/Globals/RecentProjects.qml qml/Globals/SideBarGroups.qml qml/Globals/TypedInput.qml
-                            qml/Style/AppColors.qml qml/Style/AppSizes.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+                            qml/Style/AppColors.qml qml/Style/AppSizes.qml qml/Components/AssistantWorkingClock.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 # Keep the browser scripts as QML resources imported explicitly by path.
 set_source_files_properties(qml/Components/HomeSeasons.js qml/Components/DecemberIntro.js
                             PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)

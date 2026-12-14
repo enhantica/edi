@@ -1870,10 +1870,13 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         const QString steps = result.multistart_probe_iterations > 0
                                   ? tr("%1 + %2 trial").arg(result.iterations).arg(result.multistart_probe_iterations)
                                   : QString::number(result.iterations);
+        // A staged fit handed back keeps its last accepted stage, which the status bar must not call a success.
+        const bool handed_back = report.sequence && report.sequence->status == "handed_back";
         setProgress(steps,
                     QStringLiteral("%1 → %2").arg(chi(result.pre_fit.reduced_chi_square), chi(result.reduced_chi_square)),
-                    status_text(shown_status(report.status, result.stopping_rule)),
-                    outcome_key(shown_status(report.status, result.stopping_rule)));
+                    handed_back ? tr("Handed back") : status_text(shown_status(report.status, result.stopping_rule)),
+                    handed_back ? QStringLiteral("notConverged")
+                                : outcome_key(shown_status(report.status, result.stopping_rule)));
         if (owner_.retired_) return;
         // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
         setElapsed(duration(waited));
