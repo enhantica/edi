@@ -656,6 +656,14 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                     if (self->open && self->hooks.iterated) self->hooks.iterated(record);
                 });
             };
+            // The sequence reports its start once, over the whole scope, so the status bar's before and current are
+            // the whole sequence's.
+            callbacks.on_start = [&self, &emit](const FitPreamble& preamble) {
+                // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+                emit([self, preamble] {
+                    if (self->open && self->hooks.started) self->hooks.started(preamble);
+                });
+            };
             callbacks.should_cancel = [&self, &token] { return token.cancelled() || (self->checkpoint && self->checkpoint()); };
             callbacks.on_stage = [&self, &emit, &stage](const FitSequenceStageOutcome& done) {
                 self->end_work();  // what follows a stage's fit is not its last unit

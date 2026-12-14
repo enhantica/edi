@@ -131,7 +131,12 @@ struct FitSequenceCallbacks {
     IterationCallback on_iteration;
     CancelCallback should_cancel;
     std::function<void(const FitSequenceStageOutcome&)> on_stage;
+    PreambleCallback on_start;  ///< once per run: the starting record of its first fit over the whole scope
 };
+
+/// Whether the sequence can fit the project's fitting mode: a single or joint fit, with no scan declared. Checked
+/// before any stage; anything else is refused as unsupported_fit_kind.
+bool fit_sequence_supports(const Project& project);
 
 /// The sequence one stage at a time, so a caller can show each stage before the next starts. Every fit runs on a
 /// copy; `project` is written only when the run finishes, exactly as run_fit_sequence writes it.

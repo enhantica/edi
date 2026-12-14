@@ -20,12 +20,14 @@ StatusBarButton {
     // A data load the bar shows: the button stops it, before a fit that runs as well.
     property bool loading: false
     signal stopLoad
+    // Fit with nothing free: the bar says so, and offers the fit in auto mode where it can run (the owner, 2026-12-14).
+    signal autoFitAsked
 
     // Waiting for collection data to download counts as running: Stop ends the wait (edi ADR-0069).
     readonly property bool running: fit !== null && (fit.running || fit.waitingForData)
 
     operation: loading ? "stopLoad" : running ? "stopFit" : "fit"
-    clickable: loading || (fit !== null && (running || fit.available))
+    clickable: loading || (fit !== null && (running || fit.available || fit.nothingSelected))
     keyIcon: operation !== "fit" ? "ed:stop-assistant-work" : "ed:fit"
     // Every state's icon smaller than the word and further from the frame's left end (the owner, 2026-11-16).
     smallIcon: true
@@ -40,6 +42,6 @@ StatusBarButton {
     tintsOnHover: !clickable
     // Shown only while tool tips are on, as every tool tip is.
     // Why it cannot fit, when it cannot (no free parameter, no measured data).
-    ToolTip.text: fit !== null && !clickable && fit.unavailableReason !== "" ? fit.unavailableReason : loading ? qsTr("Stop loading the data") : running ? qsTr("Stop the fit") : qsTr("Fit the free parameters")
-    onClicked: loading ? stopLoad() : running ? fit.cancel() : fit.start()
+    ToolTip.text: fit !== null && !clickable && fit.unavailableReason !== "" ? fit.unavailableReason : loading ? qsTr("Stop loading the data") : running ? qsTr("Stop the fit") : fit !== null && !fit.available ? (fit.autoFitOffered ? qsTr("Nothing is selected: select the parameters to fit, or run the fit in auto mode") : qsTr("Nothing is selected: select the parameters to fit")) : qsTr("Fit the free parameters")
+    onClicked: loading ? stopLoad() : running ? fit.cancel() : !fit.available && fit.nothingSelected ? autoFitAsked() : fit.start()
 }

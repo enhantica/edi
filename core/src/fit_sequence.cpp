@@ -108,6 +108,11 @@ bool positive_definite(double t11, double t22, double t33, double t12, double t1
 
 }  // namespace fit_sequence_rules
 
+bool fit_sequence_supports(const Project& project) {
+    const std::string kind = fit_kind(project);
+    return !project.sequential_fit.declared() && (kind == "single" || kind == "joint");
+}
+
 namespace {
 
 using fit_sequence_rules::Pair;
@@ -190,7 +195,7 @@ std::vector<const BraggPdExperiment*> fitted_experiments(const Project& project)
 }
 
 void select_scope(Project& project, const FitSequenceOptions& options) {
-    if (project.sequential_fit.declared() || (fit_kind(project) != "single" && fit_kind(project) != "joint"))
+    if (!fit_sequence_supports(project))
         throw std::invalid_argument("unsupported_fit_kind: the standard sequence fits a single or joint project");
     const auto experiments = fitted_experiments(project);
     for (const auto& name : options.experiments)
@@ -488,8 +493,8 @@ FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, b
         entry.parameter->free = false;
     }
     outcome.result = joint
-                         ? candidate.fit_joint(callbacks.on_iteration, {}, callbacks.should_cancel)
-                         : candidate.fit(callbacks.on_iteration, {}, callbacks.should_cancel);
+                         ? candidate.fit_joint(callbacks.on_iteration, callbacks.on_start, callbacks.should_cancel)
+                         : candidate.fit(callbacks.on_iteration, callbacks.on_start, callbacks.should_cancel);
     if (!held_outside_scope.empty())
         for (auto& entry : parameter_entries(candidate))
             if (held_outside_scope.contains(entry.path)) entry.parameter->free = true;
@@ -1051,6 +1056,7 @@ struct FitSequenceRun::State {
     const FitSequenceCallbacks* callbacks = nullptr;  // the callbacks of the current call
     std::size_t next = 0;
     bool finished = false;
+    bool started = false;  // the sequence's starting record has been reported
 
     const FitSequenceOptions options;
     FitSequenceReport report;
@@ -1238,11 +1244,22 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         }
         std::optional<FitResultBase> pre_seed;
         outcome.cell_anchors.clear();
+        // The sequence's start is reported once, from its first fit over the whole scope (the pooled probe before a
+        // cell seed, else the stage's fit): the same record as the first stage's chi_square_before. A one-bank seed
+        // fit reports neither its start nor its iterations, whose chi-square is not the whole scope's.
+        FitSequenceCallbacks pooled = *callbacks;
+        pooled.on_start = [this](const FitPreamble& preamble) {
+            if (std::exchange(started, true)) return;
+            if (callbacks->on_start) callbacks->on_start(preamble);
+        };
+        FitSequenceCallbacks seeding = *callbacks;
+        seeding.on_start = {};
+        seeding.on_iteration = {};
         try {
             if (!accepted_result && !stage.cell_anchors.empty()) {
                 Project baseline(*candidate);
                 // Ask the native provider for its exact starting mask and WSS without taking a descent step.
-                pre_seed = fit_once(baseline, {{}, [] { return true; }, {}}, joint).result;
+                pre_seed = fit_once(baseline, {{}, [] { return true; }, {}, pooled.on_start}, joint).result;
                 if (cancelled()) return "cancelled";
             }
             for (const auto& anchor : stage.cell_anchors) {
@@ -1261,7 +1278,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                         (entry.category == "cell" && !contains(anchor.paths, entry.path)) ||
                         (entry.category == "instrument" && entry.name.starts_with("calib_d_to_tof_"))))
                         entry.parameter->free = false;
-                const auto seeded = fit_once(seed, *callbacks, false);
+                const auto seeded = fit_once(seed, seeding, false);
                 if (seeded.result.status == FitStatus::CANCELLED || cancelled()) return "cancelled";
                 if (seeded.result.status == FitStatus::ERROR)
                     return "engine_refusal: the anchored cell fit failed";
@@ -1275,7 +1292,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                     }
                 outcome.cell_anchors.push_back(anchor);
             }
-            fitted = fit_once(*candidate, *callbacks, joint);
+            fitted = fit_once(*candidate, pooled, joint);
         } catch (const std::exception& error) {
             return std::string("engine_refusal: ") + error.what();
         }

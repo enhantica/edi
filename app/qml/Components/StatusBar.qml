@@ -568,6 +568,7 @@ EaElements.StatusBar {
                 fit: bar.fit
                 loading: fitArea.loading
                 onStopLoad: bar.project.cancelDataLoad()
+                onAutoFitAsked: autoFitDialog.open()
             }
         }
     }
@@ -591,6 +592,44 @@ EaElements.StatusBar {
 
     WarningsDialog {
         id: warningsDialog
+    }
+    // Fit with nothing free (the owner, 2026-12-14): nothing is freed silently. Auto fit runs the standard fit sequence,
+    // which frees its own stages, with the usual fit progress; it is offered only where the sequence can fit the
+    // project's fitting mode. Cancel leaves the project as it is.
+    AppDialog {
+        id: autoFitDialog
+        objectName: "statusBar.fit.autoDialog"
+        parent: Overlay.overlay
+        modal: true
+        title: qsTr("Nothing is selected")
+        contentWidth: Math.min(AppSizes.messagesDialogContentWidth, AppSizes.unit * 28)
+        contentHeight: autoFitText.implicitHeight
+        EaElements.Label {
+            id: autoFitText
+            objectName: "statusBar.fit.autoDialog.text"
+            width: autoFitDialog.contentWidth
+            wrapMode: Text.WordWrap
+            text: bar.fit !== null && bar.fit.autoFitOffered ? qsTr("Select the parameters to fit, or run the fit in auto mode.") : qsTr("Select the parameters to fit.")
+        }
+        footer: EaElements.DialogButtonBox {
+            EaElements.Button {
+                objectName: "statusBar.fit.autoDialog.cancel"
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+            EaElements.Button {
+                objectName: "statusBar.fit.autoDialog.auto"
+                visible: bar.fit !== null && bar.fit.autoFitOffered
+                fontIcon: "ed:estimate-automatically"
+                text: qsTr("Auto fit")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+                onClicked: {
+                    autoFitDialog.close();
+                    if (bar.fit !== null)
+                        bar.fit.startAuto();
+                }
+            }
+        }
     }
     FitResultsDialog {
         id: fitResultsDialog

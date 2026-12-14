@@ -21,13 +21,16 @@
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 #include <cmath>
+#include <algorithm>
 #include <map>
 #include <set>
 
 #include "edi/assistant.hpp"
+#include "edi/display.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/gsas_data.hpp"
 #include "edi/io.hpp"
+#include "edi/parameter_walk.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
@@ -598,6 +601,163 @@ private slots:
         }, 0);
         QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 180000);
         QVERIFY(!model.fit()->running());
+    }
+
+    // Fit with nothing free frees nothing (the owner, 2026-12-14): it offers the fit in auto mode, and until that is asked
+    // for nothing runs and nothing changes. Asked for, the standard fit sequence runs as the user's fit and moves the
+    // values; with a parameter free there is no offer, and Fit fits the free parameters only.
+    // The standard sequence's starting reduced chi-square, worked out apart from it: on a copy of the project as it
+    // is, the first fitted stage's parameters freed, and that fit's pre-fit record over the whole scope (every fitted
+    // experiment, jointly when there are several) read before its first iteration.
+    static double sequence_start(const edi::Project& from) {
+        edi::Project copy = from;
+        const bool joint = edi::fit_kind(copy) == "joint";
+        copy.fitting_mode = joint ? "joint" : "single";
+        const auto plan = edi::plan_fit_sequence(copy, edi::FitSequenceOptions{});
+        const auto fitted = std::find_if(plan.stages.begin(), plan.stages.end(),
+                                         [](const auto& stage) { return stage.skipped.empty() && !stage.paths.empty(); });
+        if (fitted == plan.stages.end()) return -1.0;
+        for (auto& entry : edi::parameter_entries(copy))
+            if (std::find(fitted->paths.begin(), fitted->paths.end(), entry.path) != fitted->paths.end())
+                entry.parameter->free = true;
+        double starting = -1.0;
+        const auto read = [&](const edi::FitPreamble& preamble) { starting = preamble.pre_fit.reduced_chi_square; };
+        try {
+            if (joint) copy.fit_joint({}, read, [] { return true; });
+            else copy.fit({}, read, [] { return true; });
+        } catch (...) {}
+        return starting;
+    }
+
+    // Runs the auto fit and answers the left side of the first "before → current" the status bar showed, and of the
+    // last one, the finished fit's summary.
+    std::pair<QString, QString> shown_start(FitViewModel& fit) {
+        QSignalSpy refused(&fit, &FitViewModel::refused);
+        QSignalSpy running(&fit, &FitViewModel::runningChanged);
+        QStringList shown;
+        const auto watch = connect(&fit, &FitViewModel::goodnessOfFitChanged, this, [&] { shown.append(fit.goodnessOfFit()); });
+        fit.startAuto();
+        const bool done = QTest::qWaitFor([&] { return running.count() >= 2 && !fit.running(); }, 600000);
+        disconnect(watch);
+        if (!done || refused.count() != 0) return {QStringLiteral("not run"), {}};
+        const auto arrow = std::find_if(shown.begin(), shown.end(), [](const QString& text) { return text.contains(QStringLiteral(" → ")); });
+        if (arrow == shown.end()) return {QStringLiteral("no arrow: ") + shown.join(" | "), {}};
+        return {arrow->section(QStringLiteral(" → "), 0, 0), shown.last().section(QStringLiteral(" → "), 0, 0)};
+    }
+
+    void autoFitWithNothingFree() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode.clear();
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        const auto values = [](edi::Project from) {
+            std::map<std::string, std::pair<double, bool>> found;
+            for (const edi::NamedSlot& slot : edi::named_slots(from))
+                found[slot.unique_name] = {slot.parameter->value.get(), slot.parameter->free};
+            return found;
+        };
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
+        QVERIFY(!model.fit()->available());
+        QVERIFY(model.fit()->nothingSelected());
+        QVERIFY(model.fit()->autoFitOffered());
+        const auto before = values(model.project());
+        const double starting = sequence_start(model.project());
+        QVERIFY(starting > 0.0);
+
+        // Cancel in the popup calls nothing: no fit runs and no parameter is freed.
+        QTest::qWait(50);
+        QVERIFY(!model.fit()->running());
+        QCOMPARE(values(model.project()), before);
+        QVERIFY(model.fit()->autoFitOffered());
+
+        // While it ran and once it finished, the status bar's before is the project's reduced chi-square.
+        const QString start_text = QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", starting));
+        QCOMPARE(shown_start(*model.fit()), std::make_pair(start_text, start_text));
+        const auto after = values(model.project());
+        QCOMPARE(after.size(), before.size());
+        int moved = 0;
+        for (const auto& [name, value] : after)
+            if (value.first != before.at(name).first) ++moved;
+        QVERIFY2(moved > 0, "the standard fit sequence moved no value");
+
+        // A parameter free: no offer, and Fit fits only the free parameters, leaving the free set as it is.
+        auto freed = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir freed_dir;
+        QVERIFY(freed_dir.isValid());
+        freed.path = freed_dir.path().toStdString();
+        freed.metadata.path = freed.path;
+        freed.fitting_mode.clear();
+        freed.minimizer_max_iterations = 1;
+        ProjectViewModel plain(std::move(freed), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!plain.calculating(), 10000);
+        QVERIFY(plain.fit()->available());
+        QVERIFY(!plain.fit()->autoFitOffered());
+        const auto plain_before = values(plain.project());
+        QSignalSpy plain_running(plain.fit(), &FitViewModel::runningChanged);
+        plain.fit()->start();
+        QTRY_VERIFY_WITH_TIMEOUT(plain_running.count() >= 2 && !plain.fit()->running(), 60000);
+        for (const auto& [name, value] : values(plain.project()))
+            QCOMPARE(value.second, plain_before.at(name).second);
+
+        // A joint project whose first stage seeds the cell on one bank (the shipped PbSO4 D1A and laboratory X-ray
+        // example): the start shown is the joint one, over both banks, not the seed bank's.
+        auto pbso4 = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        QTemporaryDir pbso4_dir;
+        QVERIFY(pbso4_dir.isValid());
+        pbso4.path = pbso4_dir.path().toStdString();
+        pbso4.metadata.path = pbso4.path;
+        QCOMPARE(QString::fromStdString(edi::fit_kind(pbso4)), QStringLiteral("joint"));
+        for (edi::NamedSlot& slot : edi::named_slots(pbso4)) slot.parameter->free = false;
+        ProjectViewModel joint(std::move(pbso4), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!joint.calculating(), 20000);
+        QVERIFY(joint.fit()->autoFitOffered());
+        const double joint_starting = sequence_start(joint.project());
+        QVERIFY(joint_starting > 0.0);
+        const QString joint_text = QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", joint_starting));
+        QCOMPARE(shown_start(*joint.fit()), std::make_pair(joint_text, joint_text));
+        // Every iteration the sequence reports is over both banks: each moves a parameter of the laboratory bank, which
+        // the one-bank cell seed on D1A does not see.
+        {
+            edi::Project copy = joint.project();
+            for (edi::NamedSlot& slot : edi::named_slots(copy)) slot.parameter->free = false;
+            std::set<std::string> lab;
+            for (const auto& entry : edi::parameter_entries(copy))
+                if (entry.block_kind == "experiment" && entry.block_name == "lab") lab.insert(entry.path);
+            QVERIFY(!lab.empty());
+            int reported = 0, one_bank = 0;
+            edi::FitSequenceCallbacks callbacks;
+            callbacks.on_iteration = [&](const edi::IterationRecord& record) {
+                ++reported;
+                if (std::none_of(record.values.begin(), record.values.end(), [&](const auto& value) { return lab.contains(value.first); }))
+                    ++one_bank;
+            };
+            edi::run_fit_sequence(copy, edi::FitSequenceOptions{}, callbacks);
+            QVERIFY(reported > 0);
+            QCOMPARE(one_bank, 0);
+        }
+
+        // Independent fitting without a scan (the shipped HEiDi example): the sequence cannot fit it, so the popup
+        // says nothing is selected without offering the auto fit, and asking for one anyway starts nothing.
+        auto heidi = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project");
+        QTemporaryDir heidi_dir;
+        QVERIFY(heidi_dir.isValid());
+        heidi.path = heidi_dir.path().toStdString();
+        heidi.metadata.path = heidi.path;
+        QCOMPARE(QString::fromStdString(edi::fit_kind(heidi)), QStringLiteral("independent"));
+        for (edi::NamedSlot& slot : edi::named_slots(heidi)) slot.parameter->free = false;
+        ProjectViewModel independent(std::move(heidi), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!independent.calculating(), 20000);
+        QVERIFY(!independent.fit()->available());
+        QVERIFY(independent.fit()->nothingSelected());
+        QVERIFY(!independent.fit()->autoFitOffered());
+        QSignalSpy independent_running(independent.fit(), &FitViewModel::runningChanged);
+        independent.fit()->startAuto();
+        QTest::qWait(100);
+        QCOMPARE(independent_running.count(), 0);
     }
 
     // A staged fit's givens take a parameter's unique name, as list_parameters shows it, as well as its path; and a

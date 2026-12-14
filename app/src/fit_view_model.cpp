@@ -12,6 +12,7 @@
 #include <exception>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <string_view>
 
@@ -19,6 +20,7 @@
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/edit.hpp"
+#include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "label_registry.hpp"
@@ -723,6 +725,17 @@ void FitViewModel::start() {
     }
 }
 
+void FitViewModel::startAuto() {
+    if (native_completion_ || running_ || !auto_fit_offered_) return;
+    const QPointer<FitViewModel> self(this);
+    try { startWithData(0, edi::FitSequenceOptions{}); }
+    catch (...) {
+        if (!self) return;
+        try { if (nativeRunning()) cancel(); } catch (...) {}
+        if (self) try { emit refused(tr("Fitting could not be started or presented; any admitted worker is being stopped")); } catch (...) {}
+    }
+}
+
 void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     if (waiting_for_data_ || nativeRunning()) return;
     // The wall time runs from Start: a download of linked data and the preparation are part of the wait.
@@ -874,6 +887,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
             refuse(tr("The standard fitting sequence does not fit a scan"));
             return;
         }
+        chi_before_ = std::numeric_limits<double>::quiet_NaN();  // until the sequence reports its start
         admitted = job_->start_sequence(std::move(*sequence));
     } else {
         admitted = job_->start(scan ? owner_.scanTemplate() : nullptr);
@@ -1168,6 +1182,16 @@ void FitViewModel::sync() {
     if (reason != unavailable_reason_) {
         unavailable_reason_ = reason;
         emit unavailableReasonChanged();
+    }
+    const bool nothing = measured && !project_.anything_to_fit();
+    if (nothing != nothing_selected_) {
+        nothing_selected_ = nothing;
+        emit nothingSelectedChanged();
+    }
+    const bool offered = nothing && staged_ready_ && edi::fit_sequence_supports(project_);
+    if (offered != auto_fit_offered_) {
+        auto_fit_offered_ = offered;
+        emit autoFitOfferedChanged();
     }
     const AnalysisViewModel* analysis = owner_.analysis();
     const bool can_undo = !running_ && analysis != nullptr && analysis->fitStart()->count() > 0;
@@ -1872,8 +1896,9 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
                                   : QString::number(result.iterations);
         // A staged fit handed back keeps its last accepted stage, which the status bar must not call a success.
         const bool handed_back = report.sequence && report.sequence->status == "handed_back";
-        setProgress(steps,
-                    QStringLiteral("%1 → %2").arg(chi(result.pre_fit.reduced_chi_square), chi(result.reduced_chi_square)),
+        // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
+        const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
+        setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
                     handed_back ? tr("Handed back") : status_text(shown_status(report.status, result.stopping_rule)),
                     handed_back ? QStringLiteral("notConverged")
                                 : outcome_key(shown_status(report.status, result.stopping_rule)));
