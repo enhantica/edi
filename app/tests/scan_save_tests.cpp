@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <functional>
 #include <limits>
 #include <utility>
@@ -822,6 +823,20 @@ private slots:
             }
         QVERIFY(moved);
         if (!cosio || !staged) return;
+        // The profile stage may leave one Lorentzian term negative but not the width X tan + Y / cos, which is
+        // monotone in theta, so its ends over the fitted range (5.395 degrees to the last point) bound it.
+        double x = 0, y = 0;
+        for (auto& entry : edi::parameter_entries(project))
+            if (entry.block_kind == "experiment" && entry.parameter) {
+                if (entry.name == "broad_lorentz_x") x = entry.parameter->value.get();
+                if (entry.name == "broad_lorentz_y") y = entry.parameter->value.get();
+            }
+        const auto axis = project.experiment().data->axis();
+        qInfo("Lorentz X = %.4f, Y = %.4f", x, y);
+        for (const double two_theta : {5.395, axis.back()}) {
+            const double theta = two_theta / 2 * std::numbers::pi / 180;
+            QVERIFY2(x * std::tan(theta) + y / std::cos(theta) >= 0, qPrintable(QString::number(two_theta)));
+        }
         // FullProf's fit of the same pattern (docs/user/cli/pd-neut-cwl_cosio-d20_2k/PROVENANCE.md): Co1 (1.01, 3.02,
         // 0.0) and Co2 (0, 2.62, 0) μB. This intake differs from that project (form factor, background, profile), so a
         // component counts within 0.4 μB; Co1's Mz is left out, as powder data barely set it. The overall sign is free.

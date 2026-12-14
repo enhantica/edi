@@ -555,10 +555,18 @@ bool nonnegative_quadratic(double xx, double yy, double zz, double xy, double xz
 // The physical checks on every value the candidate changed (ADR-0124). Empty when all hold, else the failed check.
 // The parameter a failed physical check names when holding it can save the stage: an ADP below zero or an occupancy
 // outside [0, 1]; empty for any other failure.
-std::string out_of_range_parameter(const std::string& failure) {
+// The parameters a stage took out of range, which its retry holds: an ADP or an occupancy, or the width terms of a
+// Gaussian or Lorentzian width that went negative (space-separated).
+std::vector<std::string> out_of_range_parameters(const std::string& failure) {
     for (const std::string prefix : {"check_failed:adp_iso:", "check_failed:occupancy:"})
-        if (failure.starts_with(prefix)) return failure.substr(prefix.size());
-    return {};
+        if (failure.starts_with(prefix)) return {failure.substr(prefix.size())};
+    std::vector<std::string> held;
+    for (const std::string prefix : {"check_failed:width_gauss:", "check_failed:width_lorentz:"}) {
+        if (!failure.starts_with(prefix)) continue;
+        std::istringstream paths(failure.substr(prefix.size()));
+        for (std::string path; paths >> path;) held.push_back(path);
+    }
+    return held;
 }
 
 std::string physical_check(Project& accepted, Project& candidate) {
@@ -566,6 +574,8 @@ std::string physical_check(Project& accepted, Project& candidate) {
     const auto experiments = fitted_experiments(candidate);
     const auto entries = parameter_entries(candidate);
     std::set<std::string> changed_cells, changed_profiles, changed_tensors, changed_extinction;
+    // The width terms that moved, by bank and kind, the negative ones first: what a negative width holds.
+    std::map<std::string, std::map<std::string, std::vector<std::string>>> moved_widths;
     std::map<std::string, std::map<std::string, double>> tensors;
     for (const auto& entry : entries) {
         if (!entry.parameter || !in_scope(candidate, entry, experiments)) continue;
@@ -587,6 +597,11 @@ std::string physical_check(Project& accepted, Project& candidate) {
             (entry.category == "instrument" &&
             (entry.name.starts_with("calib_") || entry.name.starts_with("setup_wavelength"))))
             changed_profiles.insert(entry.block_name);
+        for (const std::string kind : {"broad_gauss", "broad_lorentz"}) {
+            if (!entry.name.starts_with(kind)) continue;
+            auto& terms = moved_widths[entry.block_name][kind];
+            terms.insert(value < 0 ? terms.begin() : terms.end(), entry.path);
+        }
         if (entry.category == "linked_structure" && entry.name == "scale" && value <= 0) return "scale:" + entry.path;
         if (entry.category == "atom_site" && entry.name == "adp_iso" && value < 0) return "adp_iso:" + entry.path;
         if (entry.category == "atom_site" && entry.name == "occupancy" && (value < 0 || value > 1))
@@ -676,6 +691,24 @@ std::string physical_check(Project& accepted, Project& candidate) {
             rows_of[refln.structure_id[row]].push_back(row);
         }
         const auto fitted = [&](double x) { return x >= low && x <= high && included(x); };
+        // The moved terms of that width, the negative ones if any; none moved (a cell moved it) holds nothing.
+        const auto width_failure = [&](const std::string& bank, const std::string& kind) -> std::string {
+            const auto found = moved_widths.find(bank);
+            if (found == moved_widths.end() || !found->second.contains(kind)) return "width:" + bank;
+            const auto negative = [&](const std::string& item) {
+                for (const auto& entry : entries)
+                    if (entry.path == item && entry.parameter) return entry.parameter->value < 0;
+                return false;
+            };
+            const auto& terms = found->second.at(kind);
+            const bool some_negative = negative(terms.front());
+            std::string paths;
+            for (const auto& path : terms) {
+                if (some_negative && !negative(path)) break;
+                paths += (paths.empty() ? "" : " ") + path;
+            }
+            return (kind == "broad_gauss" ? "width_gauss:" : "width_lorentz:") + paths;
+        };
         bool any = false;
         for (const auto& [structure_id, rows] : rows_of) {
             // A reflection whose first line is in range must have widths there; one outside is read only for a
@@ -705,6 +738,11 @@ std::string physical_check(Project& accepted, Project& candidate) {
                 for (std::size_t i = 0; i < chosen.size(); ++i) {
                     if (inside) {
                         any = true;
+                        // A Gaussian width (U tan^2 + V tan + W, or sigma^2) not positive, or a Lorentzian one
+                        // (X tan + Y / cos, or gamma) below 0, anywhere in the fitted range: one term may be negative
+                        // (V usually is), the width may not. Lorentzian 0 is a pure Gaussian.
+                        const char* kind = widths[i].gauss <= 0 ? "broad_gauss" : widths[i].lorentz < 0 ? "broad_lorentz" : nullptr;
+                        if (kind) return width_failure(name, kind);
                         if (!widths[i].valid) return "width:" + name;
                     }
                     if (widths[i].second && fitted(refln.position[chosen[i]] + widths[i].second_shift)) {
@@ -1324,20 +1362,30 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         auto failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
         if (failure == "cancelled") return restore("cancelled", failure);
         // A stage that takes an ADP or an occupancy out of range (a poorly fixed Biso pushed below zero by the
-        // coordinates) is fitted once more with that parameter held at its accepted value, as a correlation retry is;
-        // the reintroduction fit at the end frees it again.
-        if (const auto held = out_of_range_parameter(failure); !held.empty()) {
-            outcome.undone = true;
-            outcome.chi_square_trial = outcome.chi_square_after;
-            outcome.first_stopping_rule = outcome.stopping_rule;
-            outcome.retry_removed = {held};
-            dropped_in[report.stages.size()].push_back(held);
-            std::erase(group, held);
-            accepted_free.erase(held);
+        // coordinates), or a peak width below zero, is fitted once more with that parameter, or the width's moved
+        // terms, held at the accepted value, as a correlation retry is; the reintroduction fit at the end frees them.
+        // Each retry may meet another such parameter (a held width term, then a Biso); it is held too, so the
+        // retries end once a fit passes or names nothing new to hold.
+        for (auto held = out_of_range_parameters(failure); !held.empty(); held = out_of_range_parameters(failure)) {
+            // Free in this fit: the stage's group or a parameter an earlier stage freed.
+            if (std::any_of(held.begin(), held.end(),
+                            [&](const auto& path) { return !contains(group, path) && !accepted_free.contains(path); }))
+                return fell_back("reduced_set_failed:" + failure, outcome);
+            if (!outcome.undone) {
+                outcome.undone = true;
+                outcome.chi_square_trial = outcome.chi_square_after;
+                outcome.first_stopping_rule = outcome.stopping_rule;
+            }
+            outcome.retry_removed.insert(outcome.retry_removed.end(), held.begin(), held.end());
+            auto& dropped = dropped_in[report.stages.size()];
+            dropped.insert(dropped.end(), held.begin(), held.end());
+            std::erase_if(group, [&](const std::string& path) { return contains(held, path); });
+            for (const auto& path : held) accepted_free.erase(path);
             if (group.empty()) return fell_back("no_remaining_subset", outcome);
             failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
             if (failure == "cancelled") return restore("cancelled", failure);
-            if (!failure.empty()) return fell_back("reduced_set_failed:" + failure, outcome);
+            if (!failure.empty() && out_of_range_parameters(failure).empty())
+                return fell_back("reduced_set_failed:" + failure, outcome);
         }
         if (!failure.empty()) return fell_back(failure, outcome);
         try {
