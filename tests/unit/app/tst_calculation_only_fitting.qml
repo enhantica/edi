@@ -23,6 +23,7 @@ TestCase {
     Component {
         id: parameterField
         ParameterField {
+            objectName: "calculationOnly.fitField"
             x: 25
             y: 80
             z: 10000
@@ -135,11 +136,12 @@ TestCase {
     function test_start(data) {
         open(false);
         const fit = Session.project.fit, button = control("statusBar.fit.button");
+        const disabledReason = "A fit needs measured data: no experiment in this project has any";
         if (data.route === "disabled") {
             verify(!button.clickable && !fit.available, "A project without measured data disables both Start fitting and its application command");
         } else if (data.route === "tooltip") {
-            compare(button.ToolTip.text, "Fit the free parameters", "The disabled status Fit retains the exact owner tooltip");
-            verify(/measur/i.test(fit.unavailableReason) && /data/i.test(fit.unavailableReason), "The unavailable model still explains the measured-data requirement");
+            compare(button.ToolTip.text, disabledReason, "The disabled Fit button displays the exact measured-data reason");
+            compare(fit.unavailableReason, disabledReason, "The unavailable fit model provides the same measured-data reason");
         } else if (data.route === "hover-tooltip") {
             Ui.scrollIntoView(button);
             verify(waitForPolish(appWindow.contentItem), "The disabled fitting hover target completes its actual layout");
@@ -148,7 +150,7 @@ TestCase {
             const point = Ui.clickPoint(button);
             verify(point !== null, "The disabled fitting button remains reachable for its explanatory hover");
             mouseMove(button, point.x, point.y);
-            tryVerify(() => Probe.objectsWithProperty(button, "enterAnimationDuration").some(tip => tip.visible && tip.opened && tip.opacity >= 0.99 && View.textItems(tip.contentItem).some(item => item.text === "Fit the free parameters")), 3000, "Hovering disabled Start fitting displays the owner tooltip when preferences enable it");
+            tryVerify(() => Probe.objectsWithProperty(button, "enterAnimationDuration").some(tip => tip.visible && tip.opened && tip.opacity >= 0.99 && View.textItems(tip.contentItem).some(item => item.text === disabledReason)), 3000, "Hovering disabled Fit displays the measured-data reason when preferences enable tooltips");
         } else {
             running.clear();
             const status = fit.status;
@@ -178,19 +180,17 @@ TestCase {
     function test_free_controls(data) {
         open(false);
         scaleRow();
-        if (data.route === "checkbox") {
-            const box = control("parameters.free.0");
-            verify(!box.enabled, "The visible free checkbox is disabled in a calculation-only project");
-            noFreeChange(() => input(box), "A disabled free checkbox cannot change the saved free flag");
-        } else if (data.route === "checkbox-keyboard") {
-            const box = control("parameters.free.0");
-            noFreeChange(() => {
-                Ui.scrollIntoView(box);
-                appWindow.requestActivate();
-                box.forceActiveFocus();
-                tryVerify(() => !box.enabled || box.activeFocus, 1000, "An enabled free checkbox receives focus before its keyboard attempt");
-                verify(SettingsProof.key(box, Qt.Key_Space), "The free-checkbox keyboard attempt reaches the actual application window");
-            }, "Keyboard input cannot toggle a free checkbox without measured data");
+        if (data.route === "checkbox" || data.route === "checkbox-keyboard") {
+            const box = findChild(control("parameters.list"), "parameters.free.0");
+            verify(box !== null && !box.visible && !box.enabled,
+                   "The materialized scale row hides and disables its Free checkbox without measurements");
+            compare(Ui.clickPoint(box), null, "A hidden Free checkbox must offer no pointer target");
+            if (data.route === "checkbox-keyboard") {
+                noFreeChange(() => {
+                    box.forceActiveFocus();
+                    verify(!box.activeFocus, "The hidden Free checkbox cannot receive keyboard focus");
+                }, "Keyboard focus cannot reach the hidden Free checkbox");
+            }
         } else if (data.route === "header" || data.route === "header-pointer") {
             const header = control("parameters.freeHeader");
             if (data.route === "header") {
@@ -209,7 +209,14 @@ TestCase {
                 field = extraField;
             }
             if (data.route.endsWith("signal")) {
-                noFreeChange(() => field.fitToggled(!scale().free), "The parameter menu's free signal cannot bypass the no-measured-data rule");
+                let actor = field;
+                if (field.opensPopup) {
+                    const popup = Ui.parameterPopup(test, field);
+                    actor = findChild(field, field.objectName + ".menu");
+                    verify(actor !== null && actor.item === scale() && popup.opened,
+                           "A standalone field routes Free through its production parameter popup cell");
+                }
+                noFreeChange(() => actor.fitToggled(!scale().free), "The parameter popup's free signal cannot bypass the no-measured-data rule");
             } else {
                 const popup = Ui.parameterPopup(test, field);
                 const toggle = Ui.parameterPopupItem(test, field, popup, "free");
@@ -297,13 +304,17 @@ TestCase {
         scale().free = before;
         compare(scale().free, before, "Measured-data direct free assignment retains ordinary behavior");
         for (const makeFree of [false, true]) {
-            input(control("parameters.freeHeader"));
+            const header = control("parameters.freeHeader");
+            const menu = header.menu;
+            tryCompare(menu, "visible", false, 1000, "The preceding bulk menu finishes closing before the next header click");
+            input(header);
+            tryCompare(menu, "opened", true, 1000, "Measured data preserves the real bulk-free header menu");
             const name = "parameters.freeHeader." + (makeFree ? "free" : "fixed");
-            tryVerify(() => Probe.visiblePopups(appWindow).some(popup => findChild(popup, name) !== null), 1000, "Measured data preserves the real bulk-free header menu");
-            const popup = Probe.visiblePopups(appWindow).find(item => findChild(item, name) !== null);
-            const choice = findChild(popup, name);
+            const choice = findChild(menu.contentItem, name);
             verify(choice !== null && choice.enabled, "Measured-data bulk menu choices remain enabled");
-            input(choice);
+            tryVerify(() => Ui.clickPoint(choice) !== null, 1000, "The opened bulk action has an exposed pointer target");
+            const hit = Ui.clickPoint(choice);
+            mouseClick(choice, hit.x, hit.y);
             compare(scale().free, makeFree, "Measured-data header actions still write the selected free or fixed state");
         }
     }
@@ -335,7 +346,8 @@ TestCase {
             return;
         verify(!control("statusBar.fit.button").clickable && !project.fit.available, "Removing the last measured data disables fitting again in the same application project");
         scaleRow();
-        verify(!control("parameters.free.0").enabled && control("parameters.freeHeader").interactionEnabled === false, "Removing the last measured data disables free edits again without a restart");
+        compare(Ui.find(Ui.page(appWindow), "parameters.free.0", true), null, "Removing the last measured data hides the Free checkbox in the same project");
+        compare(control("parameters.freeHeader").interactionEnabled, false, "Removing the last measured data disables the Free header in the same project");
     }
     function test_measured_and_mixed_projects() {
         open(true);
@@ -354,13 +366,11 @@ TestCase {
     function test_visible_disabled_controls_without_measurements() {
         open(false);
         scaleRow();
-        const free = control("parameters.free.0");
-        verify(Ui.exposed(free) && !free.enabled, "Without measured data the Free column stays visible and disabled");
-        const header = control("parameters.freeHeader");
-        verify(Ui.exposed(header) && !header.interactionEnabled, "Without measured data the Free header retains its visible column geometry");
+        compare(Ui.find(Ui.page(appWindow), "parameters.free.0", true), null, "Without measured data the Free column is hidden");
+        verify(Ui.exposed(control("parameters.freeHeader")) && !control("parameters.freeHeader").interactionEnabled, "Without measured data the Free header remains visible and disables bulk edits");
         const variability = control("parameters.variability");
         verify(Ui.exposed(variability) && !variability.enabled, "The parameter variability selector remains visible and disabled without measured data");
-        compare(control("statusBar.fit.button").keyIcon, "play", "The idle Fit button uses the plain play icon");
+        compare(control("statusBar.fit.button").keyIcon, "ed:fit", "The disabled idle Fit button uses the Fit glyph");
     }
     function rejectedPowderPoint(x) {
         return x<=15 || (x>=38.5 && x<=41.5) || x>=85;
@@ -377,82 +387,78 @@ TestCase {
         for(let i=0;i<count;++i) Session.project.undo();
         ready();
     }
+    function powderPeakFactor(observed, calculatedPeak) {
+        const sorted = observed.slice().sort((a, b) => a - b);
+        return (sorted[sorted.length - 1] - sorted[Math.floor(sorted.length / 10)]) / calculatedPeak;
+    }
     function powderStimulus() {
         open(false);
-        const count=removePowderRanges(), rows=Probe.rows(Session.project.currentExperiment.pattern);
-        let data="",wn=0,wd=0,un=0,ud=0,rn=0,rd=0,peak=0,peakRatio=0;
-        for(let i=0;i<rows.length;++i) {
-            const row=rows[i],net=row.intensityCalc-row.intensityBkg;
-            if(!isFinite(net)) continue;
-            // The engine profile is an input stimulus for a normal-equation invariant.
-            // Nonproportional net observations distinguish weighting and peak ratios.
-            const sigma=[1,4,2][i%3],ratio=rejectedPowderPoint(row.x)?1e10:1.2+0.35*(i%5);
-            const observed=row.intensityBkg+ratio*net+100+17*(i%7);
-            data+=row.x+" "+observed+" "+sigma+"\n";
-            rn+=net*(observed-row.intensityBkg)/(sigma*sigma); rd+=net*net/(sigma*sigma);
-            if(rejectedPowderPoint(row.x)) continue;
-            wn+=net*(observed-row.intensityBkg)/(sigma*sigma); wd+=net*net/(sigma*sigma);
-            un+=net*(observed-row.intensityBkg); ud+=net*net;
-            if(net>peak) {peak=net;peakRatio=(observed-row.intensityBkg)/net;}
+        const count = removePowderRanges();
+        const rows = Probe.rows(Session.project.currentExperiment.pattern);
+        const included = [], all = [];
+        let data = "", weightedSum = 0, weightedNorm = 0, peak = 0, rawPeak = 0;
+        for (let i = 0; i < rows.length; ++i) {
+            const row = rows[i], net = row.intensityCalc - row.intensityBkg;
+            if (!isFinite(net))
+                continue;
+            const excluded = rejectedPowderPoint(row.x);
+            const sigma = [1, 4, 2][i % 3], ratio = excluded ? 1e10 : 1.2 + 0.35 * (i % 5);
+            const observed = row.intensityBkg + ratio * net + 100 + 17 * (i % 7);
+            data += row.x + " " + observed + " " + sigma + "\n";
+            all.push(observed);
+            rawPeak = Math.max(rawPeak, net);
+            if (excluded)
+                continue;
+            included.push(observed);
+            peak = Math.max(peak, net);
+            weightedSum += net * (observed - row.intensityBkg) / (sigma * sigma);
+            weightedNorm += net * net / (sigma * sigma);
         }
         restorePowderRanges(count);
-        console.info("Independent scale stimuli:",JSON.stringify({weighted:wn/wd,unit:un/ud,raw:rn/rd,peak:peakRatio,admittedDenominator:wd,rawDenominator:rd}));
-        verify(wd>0 && rd>wd,"Admitted and rejected powder points both carry calculated Bragg intensity");
-        verify(Math.abs(wn/wd-un/ud)>1e-4,"The powder load witness separates inverse-variance weights from unit weights");
-        verify(Math.abs(wn/wd-peakRatio)>1e-4,"The powder load witness separates WLS from a background-subtracted peak ratio");
-        verify(Math.abs(wn/wd-rn/rd)>1e-3,"Rejected observations change the optimum if the automatic initializer bypasses admission");
-        verify(SettingsProof.write(source,"scaled.xye",data),"The powder scale witness stages nonproportional measurements and poisoned excluded points");
-        return {k:wn/wd,unit:un/ud,peak:peakRatio,raw:rn/rd,data:data};
+        verify(peak > 0 && weightedNorm > 0, "The admitted powder measurements contain calculated Bragg signal");
+        const k = powderPeakFactor(included, peak);
+        const weighted = weightedSum / weightedNorm;
+        const raw = powderPeakFactor(all, rawPeak);
+        verify(!scaleMatches(k, weighted), "The observations distinguish the admitted peak-height factor from weighted least squares");
+        verify(!scaleMatches(k, raw), "Poisoned observations distinguish admitted peak heights from an unfiltered estimate");
+        verify(SettingsProof.write(source, "scaled.xye", data), "The powder scale witness stages nonproportional measurements and poisoned excluded points");
+        return {k, weighted, raw};
     }
     function loadPowderStimulus() {
-        const stimulus=powderStimulus();
+        const stimulus = powderStimulus();
         MeasuredLoad.run(this, appWindow, Session.project, () =>
-            verify(Session.project.loadDataInto(Session.project.currentExperiment,Qt.resolvedUrl(source+"/scaled.xye")),"The real powder data loader receives the admission-sensitive witness"), {uncheck: ["excludedRegions", "background"]});
+            verify(Session.project.loadDataInto(Session.project.currentExperiment, Qt.resolvedUrl(source + "/scaled.xye")), "The real powder data loader receives the admission-sensitive witness"), {uncheck: ["excludedRegions", "background"]});
         ready();
         return stimulus;
     }
-    function commonFactorWitness() {
-        let wn=0,wd=0,un=0,ud=0;
-        for(const row of Probe.rows(Session.project.currentExperiment.pattern)) {
-            if(!isFinite(row.intensityCalc)||!isFinite(row.intensityMeas)||!(row.intensityMeasSu>0)) continue;
-            const background=40+(row.x-10)/2, net=row.intensityCalc-background;
-            fuzzyCompare(row.intensityBkg,background,1e-8,"Every scale trigger holds the authored background fixed");
-            const observed=row.intensityMeas-background,w=1/(row.intensityMeasSu*row.intensityMeasSu);
-            wn+=w*net*observed;wd+=w*net*net;un+=net*observed;ud+=net*net;
-        }
-        verify(wd>0,"Every phase trigger leaves admitted measured calculated signal");
-        verify(Math.abs(wn/wd-un/ud)>1e-4,"Every phase-trigger witness distinguishes inverse-variance from unit weights");
-        const count=removePowderRanges();
-        let rn=0,rd=0;
-        for(const row of Probe.rows(Session.project.currentExperiment.pattern)) {
-            const net=row.intensityCalc-row.intensityBkg,w=1/(row.intensityMeasSu*row.intensityMeasSu);
-            if(!isFinite(net)||!isFinite(row.intensityMeas)||!isFinite(w)) continue;
-            rn+=w*net*(row.intensityMeas-row.intensityBkg);rd+=w*net*net;
-        }
-        restorePowderRanges(count);
-        verify(Math.abs(rn/rd-wn/wd)>1e-3,"Every phase trigger's rejected points change the optimum if admission is bypassed");
-        return wn/wd;
+    function scaleMatches(actual, expected) {
+        return isFinite(actual) && Math.abs(actual - expected) <= 3e-5;
     }
-    function scaleMatches(actual,expected) { return isFinite(actual) && Math.abs(actual-expected)<=3e-5; }
     function test_scale_gate_rejects_competing_estimators_and_missing_trigger() {
-        const stimulus=powderStimulus();
-        verify(scaleMatches(stimulus.k,stimulus.k),"The scale gate accepts the independent admitted weighted optimum");
-        for(const wrong of [stimulus.unit,stimulus.peak,stimulus.raw,1])
-            verify(!scaleMatches(wrong,stimulus.k),"The actual scale comparison rejects unit weights, peak ratio, raw admission and an omitted load trigger");
+        const stimulus = powderStimulus();
+        verify(scaleMatches(stimulus.k, stimulus.k), "The scale gate accepts the independent admitted peak-height factor");
+        for (const wrong of [stimulus.weighted, stimulus.raw, 1])
+            verify(!scaleMatches(wrong, stimulus.k), "The scale comparison rejects weighted least squares, raw peak height and an omitted load trigger");
     }
     function test_measured_load_fits_common_scale_with_fixed_background_and_one_undo() {
-        const stimulus=powderStimulus(), project=Session.project, before=scale().value;
-        MeasuredLoad.run(this, appWindow, Session.project, () =>
-            verify(project.loadDataInto(project.currentExperiment,Qt.resolvedUrl(source+"/scaled.xye")),"Loading measurements exercises the actual automatic scale trigger"), {uncheck: ["excludedRegions", "background"]});
+        const stimulus = loadPowderStimulus();
+        verify(scaleMatches(scale().value, stimulus.k), "Loading powder data applies the admitted peak-height factor");
+        const observations = [];
+        let peak = 0;
+        for (const row of Probe.rows(Session.project.currentExperiment.pattern)) {
+            if (!isFinite(row.intensityCalc) || !isFinite(row.intensityMeas) || rejectedPowderPoint(row.x))
+                continue;
+            const background = 40 + (row.x - 10) / 2;
+            fuzzyCompare(row.intensityBkg, background, 1e-8, "Automatic scale retains the independently authored linear background");
+            observations.push(row.intensityMeas);
+            peak = Math.max(peak, row.intensityCalc - background);
+        }
+        verify(peak > 0 && observations.length > 0, "The scaled profile has non-vacuous admitted measurements and peak signal");
+        verify(scaleMatches(powderPeakFactor(observations, peak), 1), "The scaled profile matches the admitted measured peak height above its baseline");
+        Session.project.undo();
         ready();
-        const actual=scale().value;
-        // Also exercises the same admitted objective after initialization.
-        const remaining=commonFactorWitness();
-        project.undo();ready();
-        fuzzyCompare(scale().value,before,1e-12,"One undo restores the pre-load scale with the measurement load");
-        verify(project.currentExperiment.calculationOnly,"One undo restores the calculation-only experiment");
-        verify(scaleMatches(actual,before*stimulus.k),"Loading data applies the independent weighted admitted optimum rather than a peak or unit-weight estimator");
-        verify(scaleMatches(remaining,1),"The automatically scaled powder profile satisfies the admitted normal equation");
+        fuzzyCompare(scale().value, 1, 1e-12, "One undo restores the authored pre-load scale alongside the measurement load");
+        verify(Session.project.currentExperiment.calculationOnly, "One undo restores the calculation-only experiment");
     }
 
     function phaseScales() {
@@ -488,18 +494,15 @@ TestCase {
             links.remove(2);
         ready();
         const scales = phaseScales();
-        compare(scales.length, 2, "A phase edit leaves two live scales whose ratio can distinguish one common factor from independent fitting");
-        const expectedRatio = data.action === "add" ? 2 : 2 / 3;
-        fuzzyCompare(scales[0].value / scales[1].value, expectedRatio, 1e-8, "Automatic scale adjustment preserves the pre-edit ratio, including the newly added phase's default scale");
-        const remainingFactor=commonFactorWitness();
+        const expected = data.action === "add" ? before.concat([{id: "extra", value: 1}]) : before.slice(0, 2);
+        compare(scales, expected, "A measured powder phase add or removal keeps each surviving scale and starts a newly linked phase at one");
         project.undo();
         ready();
         compare(JSON.stringify(phaseScales()), JSON.stringify(before), "One undo restores every prior phase scale and the phase membership");
         compare(project.currentExperiment.text.inputText, undoText, "Undo restores the complete pre-edit experiment declaration");
-        verify(scaleMatches(remainingFactor,1), "Adding or removing a phase automatically reaches the closed-form common-factor optimum");
     }
 
-    function test_single_crystal_phase_replacement_fits_scale_and_undoes_once() {
+    function test_single_crystal_phase_replacement_keeps_scale_and_undoes_once() {
         Session.closeProject();
         source = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/fitting_correctness/admission_project"));
         const structure = SettingsProof.text(source, "structures/phase.edi");
@@ -517,26 +520,25 @@ TestCase {
         tryVerify(() => !project.calculating, 10000, "Replacing the single-crystal phase publishes its later calculation");
         compare(experiment.linkedStructureId, "extra", "The phase selector really replaces the enabled single-crystal link");
         const loadedScale = experiment.scale.value;
-        const expected=JSON.parse(SettingsProof.text(source,"reference.json")).bank.scale;
         project.undo();
         tryVerify(() => !project.calculating, 10000, "Undo of the single-crystal phase replacement settles");
         compare(experiment.linkedStructureId, oldId, "One undo restores the former single-crystal phase link");
-        fuzzyCompare(experiment.scale.value, 2.3, 1e-12, "One undo restores the scale before the automatic phase-change fit");
+        fuzzyCompare(experiment.scale.value, 2.3, 1e-12, "One undo restores the scale before the phase change");
         compare(experiment.text.inputText, before, "Undo restores the full pre-replacement single-crystal declaration");
-        fuzzyCompare(loadedScale, expected, 1e-5, "Replacing a single-crystal phase fits only the independently merged, non-absent, non-excluded observations above the cutoff");
+        compare(loadedScale, 2.3, "Replacing a single-crystal phase preserves its entered scale");
     }
-    function test_running_fit_uses_plain_stop_then_plain_play() {
+    function test_running_fit_uses_stop_then_fit_glyphs() {
         open(true);
         scale().free = true;
         const fit = Session.project.fit;
         const button = control("statusBar.fit.button");
-        compare(button.keyIcon, "play", "An idle measured-data fit exposes the plain play icon");
+        compare(button.keyIcon, "ed:fit", "An idle measured-data fit exposes the Fit glyph");
         fit.start();
         verify(fit.running, "The icon transition is observed during an actual started fit");
-        compare(button.keyIcon, "stop", "An actual running fit exposes the plain stop icon");
+        compare(button.keyIcon, "ed:stop-assistant-work", "An actual running fit exposes the Stop glyph");
         fit.cancel();
         tryVerify(() => !fit.running, 10000, "The actual fit settles after Stop");
-        compare(button.keyIcon, "play", "A settled fit restores the plain play icon");
+        compare(button.keyIcon, "ed:fit", "A settled fit restores the Fit glyph");
     }
 
     function test_single_crystal_measured_load_and_one_undo() {
@@ -563,7 +565,7 @@ TestCase {
         compare(project.currentExperiment.text.inputText,before,"One undo restores the complete previous single-crystal input declaration");
         fuzzyCompare(afterScale,expected,1e-5,"Single-crystal data replacement composes merging, absence policy, omission, range and fit cutoff in the independent weighted optimum");
     }
-    function test_disabled_phase_keeps_scale_while_remaining_phase_rescales() {
+    function test_disabling_phase_keeps_both_scales() {
         loadPowderStimulus();
         const project=Session.project, experiment=project.currentExperiment;
         const structure=SettingsProof.text(source,"structures/phase.edi");
@@ -579,18 +581,19 @@ TestCase {
         ready();
         rows=Probe.rows(experiment.linkedStructures);
         const disabledScale=rows[1].scale.value;
-        const remainingFactor=commonFactorWitness();
+        const remainingScale = rows[0].scale.value;
+        verify(!rows[1].enabled, "The disabled link is absent from the calculated contribution");
         project.undo();
         ready();
         const restored=Probe.rows(experiment.linkedStructures);
         verify(restored[1].enabled,"One undo restores the disabled phase membership");
         fuzzyCompare(restored[0].scale.value,2,1e-12,"One undo restores the first pre-disable scale");
         fuzzyCompare(restored[1].scale.value,3,1e-12,"One undo restores the second pre-disable scale");
-        fuzzyCompare(disabledScale,3,1e-12,"A disabled link keeps its own scale during common-factor initialization");
-        verify(scaleMatches(remainingFactor,1),"Disabling a phase fits only the remaining enabled phase contribution");
+        compare(disabledScale, 3, "Disabling a phase preserves its own entered scale");
+        compare(remainingScale, 2, "Disabling a phase preserves the other phase's entered scale");
     }
 
-    function test_powder_link_replacement_fits_scale_and_undoes_once() {
+    function test_powder_link_replacement_keeps_scale_and_undoes_once() {
         loadPowderStimulus();
         const project=Session.project,experiment=project.currentExperiment;
         const structure=SettingsProof.text(source,"structures/phase.edi");
@@ -601,16 +604,15 @@ TestCase {
         const before=experiment.text.inputText,old=experiment.linkedStructureId;
         experiment.linkedStructureId="extra";ready();
         compare(experiment.linkedStructureId,"extra","The powder phase selector actually replaces its one linked structure");
-        const remaining=commonFactorWitness();
+        compare(experiment.scale.value, 2.3, "Replacing the powder linked phase preserves its entered scale");
         project.undo();ready();
         compare(experiment.linkedStructureId,old,"One undo restores the former powder linked structure");
         fuzzyCompare(experiment.scale.value,2.3,1e-12,"One undo restores the pre-replacement powder scale");
         compare(experiment.text.inputText,before,"One undo restores the full powder phase declaration");
-        verify(scaleMatches(remaining,1),"Powder linked-structure replacement applies the admitted weighted common factor with the background fixed");
     }
 
     function test_common_scale_no_change_data() {
-        return [{tag:"zero-calculation",zero:true},{tag:"negative-optimum",zero:false}];
+        return [{tag:"zero-calculation",zero:true},{tag:"flat-measurement",zero:false}];
     }
     function test_common_scale_no_change(data) {
         open(false);
@@ -618,21 +620,20 @@ TestCase {
         scale().value=data.zero?0:2.3;
         ready();
         const before=scale().value;
-        let observations="", numerator=0, denominator=0;
+        let observations = "", peak = 0;
         const rows=Probe.rows(project.currentExperiment.pattern);
         for(let index=0;index<rows.length;++index) {
             const row=rows[index];
             if(!isFinite(row.intensityCalc)||!isFinite(row.intensityBkg)) continue;
-            const observed=row.intensityBkg/2, sigma=1+index%3, net=row.intensityCalc-row.intensityBkg;
-            observations+=row.x+" "+observed+" "+sigma+"\n";
-            numerator+=net*(observed-row.intensityBkg)/(sigma*sigma);
-            denominator+=net*net/(sigma*sigma);
+            const observed = 80, sigma = 1 + index % 3, net = row.intensityCalc - row.intensityBkg;
+            observations += row.x + " " + observed + " " + sigma + "\n";
+            peak = Math.max(peak, net);
         }
         if(data.zero)
-            fuzzyCompare(denominator,0,1e-20,"The zero-signal guard genuinely has a zero normal-equation denominator");
+            fuzzyCompare(peak, 0, 1e-20, "The zero-signal guard has a zero calculated peak height");
         else
-            verify(denominator>0 && numerator<0,"The nonpositive-factor guard genuinely has calculated signal and a negative weighted optimum");
-        verify(SettingsProof.write(source,"guard.xye",observations),"The no-change witness declares either zero calculated signal or a negative optimum");
+            verify(peak > 0, "The flat measured profile has a positive calculated peak and a measured maximum equal to its baseline");
+        verify(SettingsProof.write(source,"guard.xye",observations),"The no-change witness declares a flat measured pattern with either zero or positive calculated signal");
         MeasuredLoad.run(this, appWindow, Session.project, () =>
             verify(project.loadDataInto(project.currentExperiment,Qt.resolvedUrl(source+"/guard.xye")),"The no-change guard is reached by a real measured-data load: "+project.lastError), {uncheck: ["excludedRegions", "background"]});
         ready();
