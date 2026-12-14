@@ -438,6 +438,7 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
                     EDI_UI_TRACE("deliver", report_request(generation));
                     EDI_UI_TRACE("view-publication", self->traceViewState());
                     if (changed) {
+                        // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
                         self->publishModel();
                         if (!self) return;
                     }

@@ -1581,9 +1581,7 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
                 refusal=tr("The final linked structure cannot be removed");
             else if(actual.kind==Kind::PhaseEnabled && actual.number!=0 && actual.number!=1)
                 refusal=tr("The linked structure flag must be boolean");
-            else if(actual.kind==Kind::PhaseEnabled && actual.number==1 && link && !link->enabled.get())
-                link_refused=link_refusal(*project_,*experiment,link->structure_id.value());
-            else if(actual.kind==Kind::PhaseSolo && link && !link->enabled.get())
+            else if(((actual.kind==Kind::PhaseEnabled && actual.number==1) || actual.kind==Kind::PhaseSolo) && link && !link->enabled.get())
                 link_refused=link_refusal(*project_,*experiment,link->structure_id.value());
             else if(actual.kind==Kind::PhaseAppend) {
                 const std::string next=next_link_target(*project_,*experiment,link_refused);
@@ -3660,6 +3658,7 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
             if (fetcher) fetcher->forgetAnswers(operation);  // the attempt has ended
             if (!error.isEmpty()) return done(error, false);
             bool filled = false;
+            // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
             const QString refused = self->applyPreparedData(ran, *copy, prepared, filled);
             if (!self || self->retired_) return;
             done(refused, filled);
@@ -4242,6 +4241,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     std::set<std::string> extensions;
                     for (const edi::SeriesGroup& group : groups) {
                         std::vector<std::string> members;
+                        members.reserve(group.files.size());
                         for (const std::string& file : group.files) members.push_back(QDir(from).filePath(QString::fromStdString(file)).toStdString());
                         if (const std::string refusal = edi::mixed_files_refusal(members); !refusal.empty()) {
                             error = QString::fromStdString(refusal);
@@ -6338,7 +6338,7 @@ void ProjectViewModel::proceedDataLoad(PendingLoad pending, std::map<std::string
 }
 
 QString ProjectViewModel::essentialKey(const ReadPreview& preview, const std::string& item) {
-    const QString name = QString::fromStdString(item);
+    QString name = QString::fromStdString(item);
     if (preview.bank.isEmpty() && preview.bank_file.isEmpty()) return name;
     return preview.bank_file.isEmpty() ? name + u'@' + preview.bank : name + u'@' + preview.bank + u'@' + preview.bank_file;
 }
@@ -6509,10 +6509,10 @@ bool ProjectViewModel::stageLoadPlan(LoadPlan plan) {
         staged_plan_ = std::move(plan);
         return true;
     }
-    return completePlanNow(std::move(plan));
+    return completePlanNow(plan);
 }
 
-bool ProjectViewModel::completePlanNow(LoadPlan plan) {
+bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
     // A route applying in its own call (the assistant's admitted input, a non-local file): the defaults, prepared
     // and published here. The assistant asks essential values beforehand through its own cards (edi ADR-0058).
     const QPointer<ProjectViewModel> self(this);
@@ -6618,6 +6618,7 @@ QList<DataLoadRefusal> ProjectViewModel::essentialDraftRefusals(const QList<Data
             }
             preview.checked = std::move(checked);
         }
+        if (!preview.checked) continue;  // set just above when it was not
         for (const auto& [name, refusal] : preview.checked->refused.asKeyValueRange())
             if (!refused.contains(name)) refused.insert(name, refusal);
     }
@@ -7423,6 +7424,7 @@ bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes,
                                              const QList<int>& primaryChoices, bool select, bool symmetryModes) {
     try {
         validateMagneticAdd(graph);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): validateMagneticAdd refused an empty graph
         const auto result = prepareMagneticAdd(*project_, magnetic_graph_structure_, *magnetic_graph_, nodes,
                                                startMoments, chosenOrderOnly, primaryChoices, symmetryModes);
         return publishMagneticAdd(magnetic_graph_snapshot_, result.prepared, result.withoutIntensity, select,
@@ -7445,6 +7447,7 @@ int ProjectViewModel::startMagneticAdd(int graph, const QList<int>& nodes, bool 
         const qint64 snapshot = magnetic_graph_snapshot_;
         const edi::Project* identity = project_.get();
         auto source = std::make_shared<const edi::WorkSnapshot>(edi::snapshot_for_work(*project_));
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): validateMagneticAdd refused an empty graph
         auto candidates = std::make_shared<const edi::MagneticCandidateGraph>(*magnetic_graph_);
         auto job = std::make_shared<MagneticAddJob>();
         job->request = request;
@@ -8121,7 +8124,7 @@ void ProjectViewModel::findPropagationVectors(qint64 id, bool multi) {
                 return edi::magnetic_k_search(
                     *project, static_cast<std::size_t>(experiment),
                     static_cast<std::size_t>(index), snapshot->marks, multi, job->stop.get_token(),
-                    [&job](edi::MagneticKProgress progress) {
+                    [&job](const edi::MagneticKProgress& progress) {
                         const std::scoped_lock lock(job->mutex);
                         job->progress = progress;
                     },
@@ -11259,7 +11262,7 @@ QString ProjectViewModel::apply_undoable(const edi::Edit& change, const std::fun
     const auto changed = qScopeGuard([self] {
         if (self) self->template_change_ = nullptr;
     });
-    const QString error = apply(change, true);
+    QString error = apply(change, true);
     if (!self || retired_ || !error.isEmpty()) return error;
     undo_history_.emplace_back(AppliedText{std::move(before), {}, std::move(scan_template)});
     syncUndo();
@@ -12075,8 +12078,9 @@ void ProjectViewModel::undo() {
     }
     // A refused Undo, whichever way it returns, leaves it waiting for its calculation or its reversal.
     const auto keep_due = qScopeGuard([self, &due, refused] {
-        if (!self || !due) return;
-        auto& held = refused ? self->refused_edit_ : self->edit_calculation_;
+        ProjectViewModel* const model = self.data();
+        if (model == nullptr || !due) return;
+        auto& held = refused ? model->refused_edit_ : model->edit_calculation_;
         if (!held) held = std::move(due);
     });
     bool undone = false;
@@ -12173,6 +12177,7 @@ void ProjectViewModel::undo() {
         template_change_ = nullptr;
         // The project put back shows the run of the change; the chosen one's view is made again.
         if (undone && scan_template && scan_ && current_dataset_ >= 0) viewDatasetNow(current_dataset_, true);
+        // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can delete it
         if (!self || retired_) return;
     } else if (const auto* report = std::get_if<edi::ReportSettingsState>(&undo_history_.back())) {
         undone = write_report_settings(edi::Edit::report_settings(*project_, *report)).isEmpty();
@@ -13341,6 +13346,7 @@ void ProjectViewModel::undoRefusedEdit(const EditCalculation& edit, const QStrin
                 return;
             }
             const bool loaded = edit.load || std::holds_alternative<LoadedData>(self->undo_history_.back());
+            // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
             self->undo();
             if (!self || self->retired_) return;
             if (self->undo_history_.size() != edit.undo_base) {

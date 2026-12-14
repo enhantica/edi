@@ -70,7 +70,7 @@ QString BlockText::withOutputs(const QString& edited) const {
 }
 
 std::string BlockText::blockText() const {
-    const std::string text = this->text().toStdString();
+    std::string text = this->text().toStdString();
     if (!block_ || edi::data_block_names(text).size() < 2) return text;
     return edi::block_section(text, block_());
 }

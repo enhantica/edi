@@ -386,7 +386,8 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
         std::vector<edi::CategoryField> fields;
         if (row == nullptr) return fields;
         const auto* begin = static_cast<const char*>(row);
-        for (const edi::CategoryField& field : category(id.c_str()).fields) {
+        const edi::Category described = category(id.c_str());
+        for (const edi::CategoryField& field : described.fields) {
             const auto* at = reinterpret_cast<const char*>(field.parameter);
             if (at >= begin && at < begin + size && (kept(field.name) || field.parameter->free.get())) {
                 fields.push_back(field);
@@ -626,7 +627,8 @@ std::vector<edi::CategoryField> ExperimentViewModel::line_fields(const std::stri
     const auto own = [&](const std::string& id, const void* start, std::size_t bytes, const auto& kept) {
         const auto* from = static_cast<const char*>(start);
         const bool whole_row = start != static_cast<const void*>(row);
-        for (const edi::CategoryField& field : category(id.c_str()).fields) {
+        const edi::Category described = category(id.c_str());
+        for (const edi::CategoryField& field : described.fields) {
             const auto* at = reinterpret_cast<const char*>(field.parameter);
             if (at >= from && at < from + bytes && (whole_row || of_kind(field.name)) &&
                 (kept(field.name) || field.parameter->free.get())) {
@@ -1486,14 +1488,15 @@ void ExperimentViewModel::showPattern(edi::PatternSource source, std::optional<e
     }
     pattern_source_ = std::move(source);
     pattern_source_.experiment_place = colourPlace();
-    if (d_source) {
+    const bool has_d_source = d_source.has_value();
+    if (has_d_source) {
         d_source_ = std::move(d_source);
         d_source_->experiment_place = colourPlace();
         ++d_revision_;
     }
 #if EDI_UI_INSTRUMENTATION
     trace_pattern_work_ = work;
-    trace_d_pattern_work_ = d_source ? work : QJsonObject{};
+    trace_d_pattern_work_ = has_d_source ? work : QJsonObject{};
 #endif
     ++pattern_generation_;
     emit patternSourceChanged();

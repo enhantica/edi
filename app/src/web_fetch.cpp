@@ -166,8 +166,11 @@ void web_fetch_abort(int id) {
 
 namespace edi_app {
 
+// The browser build moves both callbacks into its job.
+// NOLINTBEGIN(performance-unnecessary-value-param)
 int web_fetch(const QString&, const QByteArray&, qint64, qint64, std::function<void(qint64, qint64)>,
               std::function<void(const WebAnswer&)> done) {
+    // NOLINTEND(performance-unnecessary-value-param)
     WebAnswer answer;
     answer.error = QStringLiteral("the browser's fetch is only in the browser build");
     if (done) done(answer);

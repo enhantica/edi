@@ -1187,6 +1187,7 @@ void OnlineSearch::fetchToFile(const QStringList& bases, const QString& path, lo
             }
             return wanted->load();
         };
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
         run_in_background([self, path, bytes, digest, name, into, done, going, wanted, key, stop = stop_] {
             const edi::online::FileReply reply = download_watched(path.toStdString(), into, edi::online::body_bound(bytes), going);
             QString problem;

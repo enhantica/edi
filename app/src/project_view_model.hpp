@@ -2301,7 +2301,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A route's first phase hands its plan here: staged for the job when the route started in the background, else
     // (the assistant's admitted input, a non-local file) prepared and published in this call.
     bool stageLoadPlan(LoadPlan plan);
-    bool completePlanNow(LoadPlan plan);
+    bool completePlanNow(const LoadPlan& plan);
     // The copied scan folder a dropped or refused load leaves behind.
     static void removeScanCopy(const std::optional<PreparedScan>& scan) noexcept;
     // The popup's question for the load as previewed (edi ADR-0126); empty when nothing is asked and the Settings
