@@ -2281,7 +2281,6 @@ jobs:
       - name: Add 16 GB of swap
         timeout-minutes: 5
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        shell: bash
         run: |
           dir=/mnt
           if [ "$(df --output=avail -k /mnt 2>/dev/null | tail -1)" -lt 18000000 ] 2>/dev/null; then dir=/; fi
