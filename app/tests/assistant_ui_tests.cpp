@@ -220,7 +220,13 @@ static int assistantToolPeer() {
                 {"isolation", "isolated"}, {"toolMode", "direct"}, {"sandbox", "readOnly"}, {"approvalPolicy", "never"},
                 {"modelNetwork", false}, {"requestedTools", tools}, {"advertisedTools", advertised}, {"dispatchEqualsAdvertisement", true},
                 {"model", params.value("model")}, {"reasoningEffort", effort}};
-            result = {{"thread", Object{{"id", threadId}, {"ephemeral", false}}}, {"cwd", params.value("cwd")},
+            Object thread{{"id", threadId}, {"ephemeral", false}};
+            // EDI_UI_OWNED_THREADS: the conversation is edi's own, as the runtime records it, so it can be archived.
+            if (qEnvironmentVariableIsSet("EDI_UI_OWNED_THREADS")) {
+                thread["originator"] = "edi";
+                thread["updatedAt"] = 1764000000;
+            }
+            result = {{"thread", thread}, {"cwd", params.value("cwd")},
                 {"modelProvider", "openai"}, {"model", params.value("model")}, {"reasoningEffort", effort},
                 {"approvalPolicy", "never"}, {"approvalsReviewer", "user"},
                 {"sandbox", Object{{"type", "readOnly"}, {"networkAccess", false}}}, {"ediPolicy", policy}};
@@ -3236,6 +3242,7 @@ private slots:
         QTest::newRow("create-at-once") << "create-at-once";
         QTest::newRow("create-after-message") << "create-after-message";
         QTest::newRow("untitled-at-once") << "untitled-at-once";
+        QTest::newRow("archived-then-fresh") << "archived-then-fresh";
     }
     void resetProjectKeepsTheConversation() {
         QFETCH(QString, flow);
@@ -3247,7 +3254,8 @@ private slots:
                               std::filesystem::copy_options::recursive, copied);
         QVERIFY2(!copied, copied.message().c_str());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
-        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        qputenv("EDI_UI_OWNED_THREADS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); qunsetenv("EDI_UI_OWNED_THREADS"); });
         const QString receipt = folder.filePath("peer");
         const auto restore = offlinePeer({QJsonObject{{"tool", "inspect_project"}, {"arguments", QJsonObject{}}}}, receipt);
         QQmlApplicationEngine engine;
@@ -3320,6 +3328,29 @@ private slots:
             if (QTest::currentTestFailed()) return;
             QCOMPARE(lines(".threads").size(), 2);
             QVERIFY(!told(3));
+            assistant->clearHistory();
+            return;
+        }
+
+        if (flow == "archived-then-fresh") {
+            // Archived from the session list, the Reset conversation takes its Reset with it: a fresh conversation with
+            // no project is not told of it and goes on into the project the user then starts.
+            assistant->archiveSession("load-thread");  // the peer's first conversation
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
+            assistant->signIn();  // a conversation archived, the next one starts on approval
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);  // a fresh conversation
+            send("Start here.", 2);
+            if (QTest::currentTestFailed()) return;
+            QVERIFY2(!told(1), "a fresh conversation is not told of another one's Reset");
+            const auto before = retired.count();
+            QVERIFY2(session->createProject("b", {}, folder.filePath("b")), qPrintable(session->lastError()));
+            QTRY_VERIFY(session->project());
+            QCOMPARE(retired.count(), before);  // the conversation goes on
+            QVERIFY(!assistant->contextConsentRequired());
+            send("Set it up.", 3);
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(lines(".threads").size(), 2);  // the same thread
+            QVERIFY(!told(2));
             assistant->clearHistory();
             return;
         }

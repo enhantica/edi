@@ -2040,8 +2040,9 @@ struct AssistantViewModel::State {
     QString genuine_objective_row;
     QPointer<ProjectViewModel> genuine_objective_project;
     quint64 genuine_objective_generation=0,genuine_objective_account=0;
-    bool project_reset_notice=false;  // the user reset the project; the next message of this conversation says so
-    bool reset_carried=false;  // this conversation began with a project and went on through a Reset
+    // The conversation (thread) the user reset the project in: its next message says so, and it began with a project
+    // and went on through the Reset. Any other thread (archived, retired, started fresh) has neither.
+    QString reset_notice_thread, reset_carried_thread;
     // An actual correlated input ACK, never message wording, establishes that
     // this backend thread already owns its genuine UI instruction history.
     bool generic_thread_has_input = false;
@@ -15382,7 +15383,7 @@ struct AssistantViewModel::State {
         if (!receiver || generation != binding || usage_epoch != account || native_serial != input || project != target) return;
         retire_result(); consented_context.clear();
         generic_turn.clear(); generic_terminal_turn.clear();
-        if (!reuse) {resume_checkpoint.reset();generic_resuming=false;generic_thread.clear();generic_thread_has_input=false;reset_carried=false;invalidate_policy();backend_scope.reset();bootstrap_scope.reset();}
+        if (!reuse) {resume_checkpoint.reset();generic_resuming=false;generic_thread.clear();generic_thread_has_input=false;reset_notice_thread.clear();reset_carried_thread.clear();invalidate_policy();backend_scope.reset();bootstrap_scope.reset();}
         generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear();
         generic_item_bytes = 0; generic_progress_bytes = 2;
         generic_plan_progress = {}; generic_summary_parts.clear();
@@ -17937,7 +17938,7 @@ struct AssistantViewModel::State {
             if(row.value("kind")=="user" && row.value("status")=="completed" && row.value("text").isString())
                 userInput.append(Object{{"type","text"},{"text",prefix+row.value("text").toString()}});
         }
-        if(project_reset_notice)
+        if(!reset_notice_thread.isEmpty() && reset_notice_thread==generic_thread)
             userInput.append(Object{{"type","text"},{"text",QStringLiteral("The user reset the project since the last message: the "
                 "project discussed above was closed and is no longer open. The current state is in the data below; act on that.")}});
         userInput.append(Object{{"type","text"},{"text",text}}); // Current real instructions are last; approved context remains data.
@@ -18068,7 +18069,7 @@ struct AssistantViewModel::State {
                 if (!entries_current() || !admissible()) { release(); return false; }
                 nativeReceipt->input_issued=true; // This original input's write permission is spent, including uncertainty.
                 generic_writing_input = true; generic_busy = true;
-                project_reset_notice=false;  // written with this input
+                reset_notice_thread.clear();  // written with this input
                 return true;
             } catch (...) {
                 release(); return false;
@@ -19699,7 +19700,7 @@ struct AssistantViewModel::State {
         const bool preserveSetup=ordinaryEmptyCreate && !project && target && edi::empty_for_population(*target->assistantProject()) &&
             generic_mode && generic_authenticated && !generic_retiring && !generic_revoke_pending && !generic_clear_pending &&
             !generic_context_pending && !generic_busy && !native_call && !native_creation && !native_save &&
-            !generic_thread.isEmpty() && generic_thread_has_input && !reset_carried && disclosure_approved();
+            !generic_thread.isEmpty() && generic_thread_has_input && reset_carried_thread!=generic_thread && disclosure_approved();
         // Reset project resets the project only: the conversation goes on, and its next message tells the model
         // (the owner, 2026-12-14). Open, New project and New session still start over.
         const bool keepThread=projectReset && project && !target && generic_mode && generic_authenticated && !generic_retiring &&
@@ -19751,7 +19752,7 @@ struct AssistantViewModel::State {
         }
         if(!keepThread)retire_session_history();
         // A project created after a Reset is a new context: only a conversation that began with no project goes on.
-        if(!keepConversation){project_reset_notice=false;reset_carried=false;}
+        if(!keepConversation){reset_notice_thread.clear();reset_carried_thread.clear();}
 
         if(!keepConversation && target!=project && session_restore_target.isEmpty()) {
             remember_session_draft();
@@ -19937,7 +19938,7 @@ struct AssistantViewModel::State {
                     if(!current())return false;
                     approved_scope=scope;backend_scope=scope;bootstrap_scope=std::move(scope);
                     consented_context=QJsonDocument(context).toJson(QJsonDocument::Compact);
-                    project_reset_notice=true;reset_carried=true;kept=true;
+                    reset_notice_thread=generic_thread;reset_carried_thread=generic_thread;kept=true;
                     if(oldViewed && oldViewed->thread==generic_thread && oldViewed->account==usage_epoch) {
                         viewed_session=*oldViewed;viewed_session->project=nullptr;viewed_session->has_project=false;
                         viewed_session->model=nullptr;viewed_session->controller=controller.get();viewed_session->generation=binding;
