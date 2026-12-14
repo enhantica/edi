@@ -814,25 +814,20 @@ private slots:
             QCOMPARE(magnetic->tried.size(), modes.size());
             QVERIFY2(magnetic->status == "accepted" || magnetic->status == "reduced", magnetic->reason.c_str());
         } else {
-            // A user's first Fit refines the scale; then they free the modes, all at 0, and Fit again.
+            // A user refines the nuclear model (here by the staged fit), then sets the modes to 0, or to FullProf's
+            // moments, frees only them and fits.
             if (cosio) {
-                std::vector<edi::Parameter*> held;
+                edi::run_fit_sequence(project, {});
+                for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+                const std::array start{2.02, 6.04, 0.0, 5.24};
+                std::size_t i = 0;
                 for (auto& entry : edi::parameter_entries(project))
-                    if (entry.parameter && entry.parameter->free.get()) {
-                        entry.parameter->free = false;
-                        held.push_back(entry.parameter);
-                    }
-                for (auto& entry : edi::parameter_entries(project))
-                    if (entry.category == "linked_structure" && entry.name == "scale" && entry.parameter)
+                    if (entry.category == "iso_magneticmode" && entry.parameter) {
+                        entry.parameter->value = from_fullprof && i < start.size() ? start.at(i) : 0.0;
                         entry.parameter->free = true;
-                QVERIFY(!project.fit({}).values.empty());
-                for (auto& entry : edi::parameter_entries(project))
-                    if (entry.category == "linked_structure" && entry.parameter) entry.parameter->free = false;
-                for (edi::Parameter* mode : held) mode->free = true;
-                if (from_fullprof) {
-                    const std::array start{2.02, 6.04, 0.0, 5.24};
-                    for (std::size_t i = 0; i < held.size() && i < start.size(); ++i) held[i]->value = start.at(i);
-                }
+                        ++i;
+                    }
+                QCOMPARE(i, start.size());
             }
             const auto result = project.fit({});
             QVERIFY(!result.values.empty());
