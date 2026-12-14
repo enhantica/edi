@@ -158,6 +158,13 @@ struct FitJob::State {
     FitSolverClock solver_clock;
     bool open = true;
     work::Ticket ticket = 0;  // the running fit's job, or 0
+    // A sequence run one stage at a time (begin_sequence): its snapshot, the run on it and what finishing compares.
+    struct Steps {
+        std::shared_ptr<WorkSnapshot> snapshot;
+        std::shared_ptr<FitInputs> inputs;
+        std::shared_ptr<FitSequenceRun> run;
+    };
+    std::optional<Steps> steps;
     // Set by the owner when it has shown a frame, cleared by the worker when it emits one.
     std::atomic<bool> frame_wanted{true};
     // A scan draws each file it fits (Follow).
@@ -634,8 +641,36 @@ bool FitJob::start(const Project* scan_template) {
     return true;
 }
 
+namespace {
+
+// The worker's callbacks for a sequence's fits: iterations, cancellation and each stage's end, sent to the owner.
+template <typename Self>
+FitSequenceCallbacks sequence_callbacks(const Self& self, const work::CancelToken& token, const work::Emit& emit,
+                                        const std::function<void(const FitSequenceStageOutcome&)>& stage) {
+    FitSequenceCallbacks callbacks;
+    callbacks.on_iteration = [self, &emit](const IterationRecord& record) {
+        // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+        emit([self, record] {
+            if (self->open && self->hooks.iterated) self->hooks.iterated(record);
+        });
+    };
+    callbacks.should_cancel = [self, &token] { return token.cancelled() || (self->checkpoint && self->checkpoint()); };
+    callbacks.on_stage = [self, &emit, stage](const FitSequenceStageOutcome& done) {
+        self->end_work();  // what follows a stage's fit is not its last unit
+        if (stage) {
+            // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+            emit([self, stage, done] {
+                if (self->open) stage(done);
+            });
+        }
+    };
+    return callbacks;
+}
+
+}  // namespace
+
 bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const FitSequenceStageOutcome&)> stage) {
-    if (state_->ticket != 0 || fits_a_scan(state_->live)) {
+    if (state_->ticket != 0 || state_->steps || fits_a_scan(state_->live)) {
         return false;
     }
     auto snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(state_->live));
@@ -688,6 +723,104 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
         });
     return true;
 }
+
+const FitSequencePlan* FitJob::begin_sequence(FitSequenceOptions options) {
+    if (state_->ticket != 0 || state_->steps || fits_a_scan(state_->live)) {
+        return nullptr;
+    }
+    State::Steps steps;
+    steps.snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(state_->live));
+    steps.inputs = std::make_shared<FitInputs>(inputs_of(state_->live));
+    steps.run = std::make_shared<FitSequenceRun>(steps.snapshot->project, options);
+    state_->steps = std::move(steps);
+    return &state_->steps->run->plan();
+}
+
+bool FitJob::start_sequence_stage(std::function<void(const FitSequenceStageOutcome&)> stage) {
+    if (state_->ticket != 0 || !state_->steps || state_->steps->run->finished() ||
+        state_->steps->run->next_stage() >= state_->steps->run->plan().stages.size()) {
+        return false;
+    }
+    const auto steps = *state_->steps;
+    const CoresBudget budget = cores_budget_for_mode(fit_kind(steps.snapshot->project));
+    const std::shared_ptr<State> self = state_;
+    state_->ticket = state_->worker.submit(
+        kChannel, [self, steps, budget, stage = std::move(stage)](const work::CancelToken& token,
+                                                                  const work::Emit& emit) -> work::Delivery {
+            auto outcome = std::make_shared<std::optional<FitSequenceStageOutcome>>();
+            {
+                const FitWorkScope fit_work([&self](const FitWorkProgress& progress) { self->note_work(progress); },
+                                            [&self] { self->end_work(); });
+                const auto callbacks = sequence_callbacks(self, token, emit, {});
+                try {
+                    const ScopedCores cores(budget);
+                    *outcome = steps.run->run_stage(steps.snapshot->project, steps.run->next_stage(), callbacks);
+                } catch (const std::exception& error) {
+                    FitSequenceStageOutcome failed;
+                    failed.status = "error";
+                    failed.reason = std::string("internal_error: ") + error.what();
+                    *outcome = std::move(failed);
+                }
+                self->end_work();
+            }
+            return [self, outcome, stage] {
+                if (!self->open) return;
+                self->ticket = 0;
+                if (stage && *outcome) stage(**outcome);
+            };
+        });
+    return true;
+}
+
+bool FitJob::finish_sequence(std::function<void(const FitSequenceStageOutcome&)> stage) {
+    if (state_->ticket != 0 || !state_->steps) {
+        return false;
+    }
+    const auto steps = *std::exchange(state_->steps, std::nullopt);
+    const CoresBudget budget = cores_budget_for_mode(fit_kind(steps.snapshot->project));
+    state_->solver_clock.reset();
+    const std::shared_ptr<State> self = state_;
+    state_->ticket = state_->worker.submit(
+        kChannel, [self, steps, budget, stage = std::move(stage)](const work::CancelToken& token,
+                                                                  const work::Emit& emit) -> work::Delivery {
+            const auto& snapshot = steps.snapshot;
+            auto outcome = std::make_shared<Outcome>();
+            outcome->stamps = snapshot->stamps;
+            outcome->inputs = *steps.inputs;
+            const auto callbacks = sequence_callbacks(self, token, emit, stage);
+            bool finishing = false;
+            const FitWorkScope fit_work([&self](const FitWorkProgress& progress) { self->note_work(progress); },
+                                        [&self] { self->end_work(); });
+            try {
+                const ScopedCores cores(budget);
+                outcome->sequence = std::make_shared<FitSequenceReport>(steps.run->finish(snapshot->project, callbacks));
+                self->end_work();
+                State::send_finishing(self, emit, finishing);
+                // The adopted pattern is the fitted values' own calculation, as a single fit publishes its last one.
+                if (!outcome->sequence->project_restored) snapshot->project.calculate();
+                outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
+            } catch (const std::exception& error) {
+                outcome->sequence = std::make_shared<FitSequenceReport>();
+                outcome->sequence->reason = std::string("internal_error: ") + error.what();
+                outcome->sequence->project_restored = true;
+            }
+            self->end_work();
+            return [self, outcome] { State::finish(self, *outcome); };
+        });
+    return true;
+}
+
+bool FitJob::rebase_sequence() {
+    if (state_->ticket != 0 || !state_->steps || inputs_of(state_->live) != *state_->steps->inputs) {
+        return false;
+    }
+    state_->steps->snapshot->stamps = work_stamps(state_->live);
+    return true;
+}
+
+bool FitJob::sequence_begun() const noexcept { return state_->steps.has_value(); }
+
+bool FitJob::sequence_stopped() const noexcept { return state_->steps && state_->steps->run->finished(); }
 
 void FitJob::cancel() {
     State::drop_preview(state_);

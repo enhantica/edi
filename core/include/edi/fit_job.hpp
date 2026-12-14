@@ -201,6 +201,22 @@ class FitJob {
     // state once, as a single fit. `stage` is called on the owner thread as each stage ends. False, and nothing starts,
     // while a fit is running or for a scan.
     bool start_sequence(FitSequenceOptions options, std::function<void(const FitSequenceStageOutcome&)> stage = {});
+    // The same sequence one stage at a time, so the app can show each stage as a user would run it.
+    // begin_sequence plans on a snapshot of the live project and returns the plan; null, and nothing is planned,
+    // while a fit is running, a sequence is begun or for a scan. Throws std::invalid_argument as the planner does.
+    const FitSequencePlan* begin_sequence(FitSequenceOptions options);
+    // Runs the next planned stage on the worker; `stage` is called on the owner thread when it ends, and the job is
+    // then idle again. False while a fit is running, with no sequence begun, or once the sequence has stopped.
+    bool start_sequence_stage(std::function<void(const FitSequenceStageOutcome&)> stage);
+    // Runs what is left of the begun sequence and adopts it as start_sequence does, ending with `finished`.
+    bool finish_sequence(std::function<void(const FitSequenceStageOutcome&)> stage = {});
+    // The live project now differs from the begun sequence's snapshot only by edits the caller made itself between
+    // stages (free flags it ticked to show a stage): take its current stamps, so finishing still adopts. False, and
+    // nothing changes, when the parameters or fit settings themselves changed.
+    bool rebase_sequence();
+    // Whether a sequence is begun and not yet finished, and whether its run has stopped (a hand-back or cancel).
+    bool sequence_begun() const noexcept;
+    bool sequence_stopped() const noexcept;
     // Asks a running fit to stop at crysta's next check; it still ends with `finished`.
     void cancel();
     // The owner has shown the last frame: the job may calculate the next.
