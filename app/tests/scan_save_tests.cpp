@@ -29,6 +29,7 @@
 #include "edi/assistant_limits.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/io.hpp"
+#include "edi/parameter_walk.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/online_link.hpp"
 #include "edi/scan_demand.hpp"
@@ -747,6 +748,51 @@ private slots:
         QVERIFY2(coordinates->status == "accepted" || coordinates->status == "reduced", coordinates->reason.c_str());
         for (const auto& slot : edi::named_slots(project))
             if (slot.unique_name.ends_with(".adp_iso")) QVERIFY2(slot.parameter->value.get() >= 0, slot.unique_name.c_str());
+    }
+
+    // Magnetic mode amplitudes, every one at 0: the staged fit's magnetic stage fits them, and a plain Fit with them
+    // free moves them too (dI/dA is 0 at 0, so the fit seeds a start), never leaving them at 0.
+    void magneticModesFitFromZero_data() {
+        QTest::addColumn<bool>("staged");
+        QTest::newRow("staged") << true;
+        QTest::newRow("plain") << false;
+    }
+    void magneticModesFitFromZero() {
+        QFETCH(bool, staged);
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_ceb6-d20/project");
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        std::vector<std::string> modes;
+        for (auto& entry : edi::parameter_entries(project)) {
+            if (entry.category != "iso_magneticmode" || !entry.parameter) continue;
+            entry.parameter->value = 0.0;
+            if (!staged) entry.parameter->free = true;
+            modes.push_back(entry.path);
+        }
+        QVERIFY(!modes.empty());
+        if (staged) {
+            const auto report = edi::run_fit_sequence(project, {});
+            const auto magnetic = std::find_if(report.stages.begin(), report.stages.end(),
+                                               [](const auto& stage) { return stage.name == "magnetic"; });
+            QVERIFY2(magnetic != report.stages.end(), report.reason.c_str());
+            qInfo("magnetic stage %s chi2 %.3f -> %.3f, %zu tried", magnetic->status.c_str(),
+                  magnetic->chi_square_before, magnetic->chi_square_after, magnetic->tried.size());
+            QCOMPARE(magnetic->tried.size(), modes.size());
+            QVERIFY2(magnetic->status == "accepted" || magnetic->status == "reduced", magnetic->reason.c_str());
+        } else {
+            const auto result = project.fit({});
+            QVERIFY(!result.values.empty());
+        }
+        bool moved = false;
+        for (auto& entry : edi::parameter_entries(project))
+            if (entry.category == "iso_magneticmode" && entry.parameter) {
+                qInfo("%s = %.4f", entry.path.c_str(), entry.parameter->value.get());
+                moved = moved || entry.parameter->value.get() != 0.0;
+            }
+        QVERIFY(moved);
     }
 
     void finalProjectionFailureSettlesScan_data() {
