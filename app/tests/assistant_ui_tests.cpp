@@ -3122,26 +3122,35 @@ private slots:
         assistant->clearHistory();
     }
     // The user chose a new project in the assistant's question: create_project saves the open project in its own
-    // folder, closes it and creates the new one, with no second question, with Show actions on and off.
+    // folder, closes it and creates the new one, with no second question, with Show actions on and off. When that
+    // save fails, the project stays open, nothing is created, and the model is told the save failed.
     void createProjectSavesTheOpenProject_data() {
         QTest::addColumn<bool>("show");
-        QTest::newRow("shown") << true;
-        QTest::newRow("ordinary") << false;
+        QTest::addColumn<bool>("failing");
+        QTest::newRow("shown") << true << false;
+        QTest::newRow("ordinary") << false << false;
+        QTest::newRow("shown-save-fails") << true << true;
+        QTest::newRow("ordinary-save-fails") << false << true;
     }
     void createProjectSavesTheOpenProject() {
         QFETCH(bool, show);
+        QFETCH(bool, failing);
         const auto previousPeer = qgetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
         const auto previousTool = qgetenv("EDI_UI_TOOL");
         const auto previousArguments = qgetenv("EDI_UI_LOAD_ARGUMENTS");
+        const auto previousReceipt = qgetenv("EDI_UI_POLICY_RECEIPT");
         const auto restore = qScopeGuard([&] {
             for (const auto& [name, value] : {std::pair{"EDI_CODEX_DEVELOPMENT_EXECUTABLE", previousPeer},
-                     std::pair{"EDI_UI_TOOL", previousTool}, std::pair{"EDI_UI_LOAD_ARGUMENTS", previousArguments}}) {
+                     std::pair{"EDI_UI_TOOL", previousTool}, std::pair{"EDI_UI_LOAD_ARGUMENTS", previousArguments},
+                     std::pair{"EDI_UI_POLICY_RECEIPT", previousReceipt}}) {
                 if (value.isNull()) qunsetenv(name);
                 else qputenv(name, value);
             }
+            qunsetenv("EDI_UI_RECORD_RESULTS");
         });
         qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
         qputenv("EDI_UI_TOOL", "create_project");
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
         // A new project goes to Documents, beside no remembered project here; a fresh name, removed afterwards.
         const QString second = QStringLiteral("assistant-create-%1").arg(QUuid::createUuid().toString(QUuid::Id128).left(8));
         const QString created = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + '/' + second;
@@ -3155,6 +3164,8 @@ private slots:
         std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", saved.toStdString(),
                               std::filesystem::copy_options::recursive, copied);
         QVERIFY2(!copied, copied.message().c_str());
+        const QString receipt = folder.filePath("peer");
+        qputenv("EDI_UI_POLICY_RECEIPT", receipt.toUtf8());
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         edi_app::test::assistant_defaults();
@@ -3171,8 +3182,17 @@ private slots:
         QVERIFY2(session->openProject(QUrl::fromLocalFile(saved)), qPrintable(session->lastError()));
         auto* first = session->project();
         QTRY_VERIFY_WITH_TIMEOUT(first->readyForEdit(), 15000);
+        const QString firstName = first->name();
         first->setTitle("Changed before the new project");
         QTRY_VERIFY(first->modified());
+        // A folder that takes no writes: the save of the open project fails, as on a drive gone offline.
+        const auto writable = QFile::permissions(saved);
+        const auto unlock = qScopeGuard([&] {
+            for (const auto& entry : QDir(folder.path()).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
+                QFile::setPermissions(entry.absoluteFilePath(), writable);
+        });
+        if (failing) QVERIFY(QFile::setPermissions(saved, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        const auto result = [&] { return fileText(receipt + ".results"); };
         auto* assistant = session->assistant();
         assistant->setActionWindow(window);
         assistant->setShowActions(show);
@@ -3180,6 +3200,18 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
         assistant->send("Create a new project.");
+        if (failing) {
+            QTRY_VERIFY_WITH_TIMEOUT(!result().isEmpty(), 30000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QCOMPARE(session->project(), first);  // the open project stays open
+            QVERIFY(!QFileInfo::exists(created));  // and nothing was created
+            QVERIFY2(QFileInfo::exists(saved + "/project.edi"), qPrintable(QDir(folder.path()).entryList().join(", ")));
+            QVERIFY2(result().contains("The open project " + firstName + " could not be saved, so it stays open and no "
+                                       "project was created"), qPrintable(result()));
+            QVERIFY2(!result().contains("The user kept"), qPrintable(result()));
+            assistant->clearHistory();
+            return;
+        }
         QTRY_VERIFY2_WITH_TIMEOUT(session->project() && session->project()->name() == second,
                                   qPrintable(assistant->lastError() + " / " + session->lastError() + " / " +
                                       (session->project() ? session->project()->name() : QString("no project"))), 30000);
@@ -3187,6 +3219,9 @@ private slots:
         QFile file(saved + "/project.edi");
         QVERIFY(file.open(QIODevice::ReadOnly));
         QVERIFY2(file.readAll().contains("Changed before the new project"), "the open project was saved in its folder");
+        QTRY_VERIFY_WITH_TIMEOUT(!result().isEmpty(), 10000);
+        QVERIFY2(result().contains("The open project " + firstName + " was saved in its own folder and closed"),
+                 qPrintable(result()));
         assistant->clearHistory();
     }
     // Reset project resets the project only (the owner, 2026-12-14): the conversation keeps its history, the next

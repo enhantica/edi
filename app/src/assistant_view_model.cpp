@@ -12422,6 +12422,13 @@ struct AssistantViewModel::State {
                 native_call->record!=creation->record || native_call->receipt!=creation->receipt)return;
             creation->prior_saved=saved->committed;creation->prior_save_attempted=saved->call.may_have_written;
             creation->prior_save_uncertain=!saved->committed && saved->call.may_have_written;
+            // A failed Save is not the user keeping the project: the model is told why, so it can ask about it.
+            if(!saved->committed && creation->ordinary_failure.isEmpty()) {
+                const auto reason=saved->failure_size?QString::fromUtf8(saved->failure.data(),static_cast<qsizetype>(saved->failure_size)):
+                    QObject::tr("the save did not complete");
+                creation->ordinary_failure=QObject::tr("The open project %1 could not be saved, so it stays open and no project "
+                                                       "was created: %2").arg(creation->prior_name,reason);
+            }
             if(saved->committed && saved->active && !creation->cancelled && project==creation->original_project &&
                 result_session() && result_session()->assistantOwner(creation->epoch,creation->original_project) && native_call)native_refresh(*native_call);
         };
