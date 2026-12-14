@@ -129,6 +129,7 @@
 #include "assistant_native_create.hpp"
 #include "category_list_model.hpp"
 #include "run_log.hpp"
+#include "edi/display.hpp"
 #include "connection_services.hpp"
 #include "assistant_skill_import.hpp"
 #endif
@@ -11183,12 +11184,31 @@ struct AssistantViewModel::State {
         if (!stage.skipped.empty() || stage.paths.empty() || flags.isEmpty()) {
             // Nothing to tick: the stage still runs, and a stage that frees nothing new is fitted without a press.
             run->phase = VisibleSequence::Phase::Press;
-            if (flags.isEmpty() && stage.skipped.empty() && !stage.paths.empty()) { native_start_widget("run_fit", {}); return; }
+            if (flags.isEmpty() && stage.skipped.empty() && !stage.paths.empty()) { visible_sequence_press(run); return; }
             if (!fit->startStagedStage(native_call->fit_attempt)) throw std::runtime_error("The standard fit's next stage did not start");
             return;
         }
         run->phase = VisibleSequence::Phase::Tick;
         native_start_widget("set_free", {{"flags", flags}});
+    }
+    // Presses Fit for the next stage, first opening the Analysis page as a user would when it is not the one shown.
+    void visible_sequence_press(const std::shared_ptr<VisibleSequence>& run) {
+        run->phase = VisibleSequence::Phase::Press;
+        auto* tab = widget_workflow_tab(QStringLiteral("appBar.tab.analysis"));
+        if (!tab || tab->property("checked").toBool() || !widget_input) { native_start_widget("run_fit", {}); return; }
+        const QPointer<AssistantViewModel> receiver(&owner);
+        AssistantWidgetInput::Request request;
+        request.kind = AssistantWidgetInput::Kind::Navigate; request.target = tab;
+        request.current = [this, receiver, run] {
+            return receiver && receiver->state_.get() == this && visible_sequence == run && native_call && native_call->record == run->record;
+        };
+        request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
+        request.completed = [this, receiver, run](bool delivered, const QString& message, ControlCause) noexcept {
+            if (!receiver || receiver->state_.get() != this || visible_sequence != run) return;
+            if (!delivered) { visible_sequence_fail(run, message); return; }
+            visible_sequence_later(run, [this, run] { native_start_widget("run_fit", {}); });
+        };
+        widget_input->start(std::move(request));
     }
     // A visible step (ticks or unticks) settled: on to the stage's Fit press, or to the next stage.
     void visible_sequence_step(bool success, const Object& outcome) noexcept {
@@ -11202,8 +11222,7 @@ struct AssistantViewModel::State {
             return;
         }
         if (run->phase == VisibleSequence::Phase::Tick) {
-            run->phase = VisibleSequence::Phase::Press;
-            visible_sequence_later(run, [this, run] { native_start_widget("run_fit", {}); });
+            visible_sequence_later(run, [this, run] { visible_sequence_press(run); });
         } else if (run->phase == VisibleSequence::Phase::Untick) {
             visible_sequence_later(run, [this, run] { visible_sequence_relations(run); });
         } else visible_sequence_fail(run, outcome.value("message").toString());
@@ -11240,9 +11259,19 @@ struct AssistantViewModel::State {
         for (const auto& path : outcome.tried) tried.append(QString::fromStdString(path));
         for (const auto& path : outcome.accepted) kept.append(QString::fromStdString(path));
         const auto number = [](double value) { return std::isfinite(value) ? QJsonValue(value) : QJsonValue(); };
-        run->stages.append(QJsonObject{{"stage", QString::fromStdString(outcome.name)}, {"status", QString::fromStdString(outcome.status)},
+        const QJsonObject row{{"stage", QString::fromStdString(outcome.name)}, {"status", QString::fromStdString(outcome.status)},
             {"chi_square_before", number(outcome.chi_square_before)}, {"chi_square_after", number(outcome.chi_square_after)},
-            {"tried", tried}, {"accepted", kept}});
+            {"tried", tried}, {"accepted", kept}};
+        run->stages.append(row);
+        // One chat step per stage, as the user saw it run.
+        const auto chi = [](double value) {
+            return std::isfinite(value) ? QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", value)) : QStringLiteral("—");
+        };
+        auto payload = row; payload["type"] = QStringLiteral("fitSequenceStage");
+        (void)generic_present(public_row(QStringLiteral("activity"),
+            QObject::tr("Stage %1: χ² %2 → %3 (%4)").arg(QString::fromStdString(outcome.name), chi(outcome.chi_square_before),
+                chi(outcome.chi_square_after), QString::fromStdString(outcome.status)),
+            payload, outcome.status == "handed_back" || outcome.status == "error" ? QStringLiteral("failed") : QStringLiteral("completed")));
         run->release.clear();
         for (const auto& path : outcome.tried)
             if (std::find(outcome.accepted.begin(), outcome.accepted.end(), path) == outcome.accepted.end()) run->release.push_back(path);
