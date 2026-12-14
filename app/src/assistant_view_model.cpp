@@ -11084,6 +11084,20 @@ struct AssistantViewModel::State {
         for(const auto& member:target->assistantProject()->experiments)if(member.get()==inspection->data_member)return true;
         return false;
     }
+    // Show actions: a standard fit stage that tied parameters (a mixed site's shared displacement) adds those relations
+    // to the live project the way add_relations shows them, on the Aliases and Constraints pages. `accepted` is the
+    // sequence's accepted state; only what it holds and the live project lacks is added, and the step settles through
+    // native_finish like any other visible step. Returns the constraint expressions being added, for the chat; empty,
+    // and nothing starts, when the live project already has every relation.
+    QStringList visible_sequence_add_relations(const edi::Project& accepted) {
+        if (!project || !show_actions) return {};
+        const auto batch = assistant_sequence_relations(accepted, *project->assistantProject());
+        if (batch.value("aliases").toArray().isEmpty() && batch.value("constraints").toArray().isEmpty()) return {};
+        QStringList added;
+        for (const auto& row : batch.value("constraints").toArray()) added.append(row.toObject().value("expression").toString());
+        native_start_widget(QStringLiteral("add_relations"), batch);
+        return added;
+    }
     // Scans use the app's scan worker and template, including Continue and Refit.
     void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
         const auto& fit_project = *project->assistantProject();
