@@ -1687,6 +1687,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A shown standard fit is open: its ticks and relations are on the project until it adopts or takes them back,
     // so nothing is saved in between.
     bool staged_fit_hold_ = false;
+    // The Undo steps the shown fit's own widget inputs add while it holds the project, noted where they write: the
+    // step's place in the history and the relations and flags right before and after it. Its cleanup takes back only
+    // these, so a box the user ticked in between stays theirs, Undo step included.
+    // `written` holds, per parameter the step changed, the write identities of its value, uncertainty and free flag
+    // right after it: a later write by anyone, of an equal value too, changes them.
+    struct StagedWrite {
+        std::size_t index = 0;
+        edi::RelationsUndo before, after;
+        std::map<std::string, std::array<std::uint64_t, 3>> written;
+    };
+    std::vector<StagedWrite> staged_writes_;
     struct AssistantEditScope {
         QPointer<ProjectViewModel> project;
         std::uint64_t id;

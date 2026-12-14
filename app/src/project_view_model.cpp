@@ -11750,7 +11750,38 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyRecordedEdit(const edi::Edi
         undo_history_.pop_back();
     } else if (dragging) {
         drag_undo_ = DragUndo{record.index, std::move(record.targets)};
-    } else finishRecordedEdit();
+    } else {
+        finishRecordedEdit();
+        if (staged_fit_hold_ && (widget_input_executing_ || assistant_edit_ != 0))
+            if (const auto* step = std::get_if<edi::RelationsUndo>(&undo_history_[record.index])) {
+                StagedWrite write{record.index, *step, edi::capture_relations(*project_), {}};
+                std::set<std::string> changed;
+                for (const auto& state : step->parameters) changed.insert(state.unique_name);
+                std::map<std::string, std::array<std::uint64_t, 3>> ids;
+                for (const edi::NamedSlot& slot : edi::named_slots(*project_))
+                    ids[slot.unique_name] = {slot.parameter->value.written(), slot.parameter->uncertainty.written(),
+                                             slot.parameter->free.written()};
+                for (const auto& name : changed)
+                    if (const auto found = ids.find(name); found != ids.end()) write.written[name] = found->second;
+                // This write may also have rewritten, at an equal value, what an earlier one of the playback's wrote
+                // (relations are completed on each edit): still its own.
+                const auto same = [](const auto& a, const auto& b) {
+                    return a.value == b.value && a.uncertainty == b.uncertainty && a.free == b.free;
+                };
+                for (auto& earlier : staged_writes_)
+                    for (auto& [name, held] : earlier.written) {
+                        const auto then = std::find_if(earlier.after.parameters.begin(), earlier.after.parameters.end(),
+                                                       [&](const auto& state) { return state.unique_name == name; });
+                        const auto now = std::find_if(write.after.parameters.begin(), write.after.parameters.end(),
+                                                      [&](const auto& state) { return state.unique_name == name; });
+                        const auto found = ids.find(name);
+                        if (!changed.count(name) && then != earlier.after.parameters.end() &&
+                            now != write.after.parameters.end() && same(*then, *now) && found != ids.end())
+                            held = found->second;
+                    }
+                staged_writes_.push_back(std::move(write));
+            }
+    }
     try { syncUndo(); }
     catch (...) {
         if (result.applied) {

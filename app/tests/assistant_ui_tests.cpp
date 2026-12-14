@@ -46,6 +46,7 @@
 #include "assistant_runtime_config.hpp"
 #endif
 #include "edi/io.hpp"
+#include "edi/fit_sequence.hpp"
 #include "fit_view_model.hpp"
 #include <QtQml/qqmlextensionplugin.h>
 #include "assistant_view_model.hpp"
@@ -4052,6 +4053,71 @@ private slots:
         QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
         QVERIFY2(undone == loaded, qPrintable(stagedDifference(loaded, undone)));
         QVERIFY(!undoLeft);
+    }
+    // A box the user ticks after the sequence starts and before the assistant's own click on it is the user's: the
+    // sequence, which no longer fits what it read, refuses and leaves the tick and its ordinary Undo step.
+    void visibleFitSequenceKeepsAFlagTheUserTicked() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QStringList before, ticked, after, undone;
+        QString name;
+        bool tickedFirst = false, freeAfter = false;
+        QObject observer;
+        QTimer poll;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            unfreeAll(*model);
+            if (QTest::currentTestFailed()) return;
+            before = stagedState(*model->assistantProject());
+            // The first box the sequence will tick, by its unique name.
+            auto& live = *model->assistantProject();
+            const auto plan = edi::plan_fit_sequence(live, {});
+            const auto stage = std::find_if(plan.stages.begin(), plan.stages.end(),
+                                            [](const auto& s) { return s.skipped.empty() && !s.paths.empty(); });
+            QVERIFY(stage != plan.stages.end());
+            const auto entries = edi::parameter_entries(live);
+            const auto entry = std::find_if(entries.begin(), entries.end(), [&](const auto& e) { return e.path == stage->paths.front(); });
+            QVERIFY(entry != entries.end() && entry->parameter);
+            for (const auto& slot : edi::named_slots(live))
+                if (slot.parameter == entry->parameter) name = QString::fromStdString(slot.unique_name);
+            QVERIFY(!name.isEmpty());
+            // Once the sequence holds the project, before its first click lands: the user ticks that box.
+            poll.setInterval(5);
+            connect(&poll, &QTimer::timeout, &observer, [&, model] {
+                if (tickedFirst || !model->saveRefusal().contains("standard fit")) return;
+                tickedFirst = true;
+                poll.stop();
+                auto* item = model->parameterNamed(name);
+                QVERIFY(item && !item->isFree());
+                item->setFree(true);
+                ticked = stagedState(*model->assistantProject());
+            });
+            poll.start();
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            after = stagedState(*model->assistantProject());
+            freeAfter = model->parameterNamed(name) && model->parameterNamed(name)->isFree();
+            QVERIFY(model->canUndo());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            undone = stagedState(*model->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"), storage.filePath("tick"),
+                    tools, true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(tickedFirst);
+        QVERIFY2(stagedDifference(before, ticked).count('\n') == 1, qPrintable(stagedDifference(before, ticked)));
+        QVERIFY2(freeAfter, qPrintable(name + " lost the user's tick"));
+        QVERIFY2(after == ticked, qPrintable(stagedDifference(ticked, after)));
+        // The next Undo is the user's tick.
+        QVERIFY2(undone == before, qPrintable(stagedDifference(before, undone)));
     }
     // While a shown sequence is open its ticks are on the project: Save waits until it has adopted or taken them back.
     void visibleFitSequenceHoldsSaveUntilItEnds() {
