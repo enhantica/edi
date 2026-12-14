@@ -1,0 +1,265 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Run the assistant on a person's own files, with no project open, and check its order of work.
+
+The intake cases of the assistant matrix (edi ADR-0124 §5): the desktop app starts empty, the
+files are attached to the request, and each question card gets the answer the person gave. Each
+run is checked for:
+
+* no failed or refused tool call and no error dialog;
+* questions asked before anything is created;
+* the structure, then the experiment, then its data;
+* the background estimated before the fit, the standard fit's stages in order;
+* the project saved last, and a closing message that reports the fit's reduced chi-square.
+
+Usage, in the app environment after app-build:
+    cmake --build build/app --target edi_app_assistant_matrix -j 4
+    python tools/assistant_intake.py --approve --output intake-runs [--cases lbco-hrpt]
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assistant_matrix as matrix
+
+ROOT = matrix.ROOT
+# Each case: the files the person attached, what they asked and how they answered the cards.
+CASES = {
+    'lbco-hrpt': {
+        'files': ['app/tutorials/files/hrpt.xye', 'app/tutorials/files/lbco.cif'],
+        'prompt': 'Refine structure',
+        'answers': 'Powder;Neutron;Constant wavelength;text:1.49',
+    },
+    'cosio-d20': {
+        'files': ['d20_300K.dat', 'cosio_300K_nucl.cif'],
+        'prompt': 'Refine structure',
+        'answers': 'Powder;Neutron;Constant wavelength;text:1.87',
+    },
+}
+CREATES = [
+    'create_project',
+    'load_structure',
+    'create_structure',
+    'create_experiment',
+    'load_data',
+]
+STAGE_ORDER = [
+    'scale',
+    'background',
+    'calibration',
+    'profile',
+    'asymmetry',
+    'wavelength_ratio',
+    'absorption',
+    'extinction',
+    'adp',
+    'coordinates',
+    'magnetic',
+]
+
+
+def files(case: str, extra: Path) -> list[Path]:
+    found = []
+    for name in CASES[case]['files']:
+        path = ROOT / name
+        found.append(path if path.is_file() else extra / Path(name).name)
+    missing = [str(path) for path in found if not path.is_file()]
+    if missing:
+        raise SystemExit(f'{case}: missing {", ".join(missing)} (pass --files-dir)')
+    return found
+
+
+def run(
+    app: Path, case: str, out: Path, attached: list[Path], args: argparse.Namespace, *, show: bool
+) -> int:
+    if out.exists():
+        shutil.rmtree(out)
+    settings = out / 'settings'
+    (settings / 'EasyDiffraction/EasyDiffraction').mkdir(parents=True)
+    hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in attached}
+    (out / 'project-inputs.json').write_text(json.dumps(hashes), encoding='utf-8')
+    env = dict(os.environ)
+    env.update({
+        'EDI_MATRIX_DIR': str(out),
+        'EDI_MATRIX_PROJECT': 'intake-' + case,
+        'EDI_MATRIX_ATTACH': ';'.join(str(path) for path in attached),
+        'EDI_MATRIX_ANSWERS': CASES[case]['answers'],
+        'EDI_MATRIX_PROMPT': CASES[case]['prompt'],
+        'EDI_MATRIX_SHOW': '1' if show else '0',
+        'EDI_MATRIX_MODEL': args.model,
+        'EDI_MATRIX_EFFORT': args.effort,
+        'EDI_MATRIX_APPROVE': '1',
+        'EDI_MATRIX_LIMIT': str(args.limit),
+        'XDG_CONFIG_HOME': str(settings),
+        'XDG_DATA_HOME': str(settings),
+    })
+    script = (
+        'source tools/ci/app-platform.sh && app_capture_platform assistant-matrix && exec "$@"'
+    )
+    with (out / 'app.log').open('w', encoding='utf-8') as log:
+        try:
+            done = subprocess.run(
+                ['bash', '-c', script, 'assistant-intake', str(app)],
+                cwd=ROOT,
+                env=env,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                timeout=args.limit + 300,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return 124
+        return done.returncode
+
+
+def first(tools: list[str], names: set[str]) -> int | None:
+    return next((index for index, tool in enumerate(tools) if tool in names), None)
+
+
+def order_problems(calls: list[dict], record: dict) -> list[str]:
+    """The order of the run's work, read from its tool calls."""
+    problems = []
+    tools = [call['tool'] for call in calls]
+    created = first(tools, set(CREATES))
+    asked = first(tools, {'request_user_input'})
+    if not record.get('questions'):
+        problems.append('no question asked')
+    elif created is not None and (asked is None or asked > created):
+        problems.append('something was created before the first question')
+    places = [
+        first(tools, names)
+        for names in ({'load_structure', 'create_structure'}, {'create_experiment'}, {'load_data'})
+    ]
+    if None in places:
+        problems.append('missing structure, experiment or data step')
+    elif places != sorted(places):
+        problems.append('not structure, then experiment, then data')
+    fit = first(tools, {'run_fit_sequence', 'run_fit'})
+    background = first(tools, {'estimate_background'})
+    if fit is None:
+        problems.append('no fit')
+    elif background is None or background > fit:
+        problems.append('the background was not estimated before the fit')
+    for call in calls:
+        if call['tool'] != 'run_fit_sequence':
+            continue
+        stages = [
+            stage.get('name', '')
+            for stage in (call['reply'].get('report') or {}).get('stages', [])
+        ]
+        ranks = [STAGE_ORDER.index(name) for name in stages if name in STAGE_ORDER]
+        if ranks != sorted(ranks):
+            problems.append('fit stages out of order: ' + ', '.join(stages))
+    saves = [index for index, tool in enumerate(tools) if tool == 'save_project']
+    edits = [index for index, tool in enumerate(tools) if tool not in matrix.FIT_SUPPORT_TOOLS]
+    if not saves:
+        problems.append('the project was not saved')
+    elif edits and saves[-1] != edits[-1]:
+        problems.append('the project was changed after its last save')
+    return problems
+
+
+def reason(reply: dict) -> object:
+    return reply.get('message') or reply.get('error') or reply.get('status')
+
+
+def check(case: str, out: Path, code: int, *, show: bool) -> dict:
+    record = matrix.load(out / 'record.json', {'outcome': 'missing'})
+    transcript = matrix.load(out / 'transcript.json', [])
+    calls = matrix.tool_calls(matrix.load(out / 'work-report.json', {}))
+    problems = [
+        f'{call["tool"]} {call["status"]}: {json.dumps(call["arguments"])[:200]} -> '
+        f'{str(reason(call["reply"]))[:200]}'
+        for call in calls
+        if call['status'] != 'completed'
+        or call['success'] is not True
+        or call['reply'].get('status') in {'refused', 'error', 'failed'}
+        or call['reply'].get('error')
+    ]
+    problems += [
+        f'error dialog: {dialog.get("title")}: {dialog.get("message")}'
+        for dialog in record.get('error_dialogs', [])
+    ]
+    problems += order_problems(calls, record)
+    fits = [call for call in calls if call['tool'] == 'run_fit_sequence']
+    report = (fits[-1]['reply'].get('report') or {}) if fits else {}
+    closing = [
+        row
+        for row in transcript
+        if row.get('kind') == 'assistant' and str(row.get('text', '')).strip()
+    ]
+    if report and not matrix.reports_objective(
+        str(closing[-1]['text']) if closing else '', report.get('reduced_chi_square')
+    ):
+        problems.append("the closing message does not report the fit's reduced chi-square")
+    return {
+        'case': case,
+        'mode': 'on' if show else 'off',
+        'outcome': record.get('outcome', 'missing'),
+        'exit': code,
+        'seconds': round(record.get('seconds', 0.0)),
+        'sequence': report.get('status', '—'),
+        'reduced_chi_square': report.get('reduced_chi_square'),
+        'tools': [call['tool'] for call in calls],
+        'questions': record.get('questions', []),
+        'problems': problems,
+        'green': code == 0 and record.get('outcome') == 'ended' and not problems,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument(
+        '--app', type=Path, default=ROOT / 'build/app/app/edi_app_assistant_matrix'
+    )
+    parser.add_argument('--cases', default=','.join(CASES))
+    parser.add_argument('--modes', default='on,off')
+    parser.add_argument(
+        '--files-dir', type=Path, default=ROOT, help='where files not in the checkout are'
+    )
+    parser.add_argument('--model', default=matrix.RELEASE_MODEL)
+    parser.add_argument('--effort', default=matrix.RELEASE_EFFORT)
+    parser.add_argument('--limit', type=int, default=1800, help='seconds a run may take')
+    parser.add_argument('--approve', action='store_true', help='send the files to ChatGPT')
+    args = parser.parse_args()
+    if not args.approve:
+        raise SystemExit('Each run sends the files to ChatGPT: pass --approve to run.')
+    cases = [name.strip() for name in args.cases.split(',') if name.strip()]
+    unknown = sorted(set(cases) - set(CASES))
+    if unknown:
+        raise SystemExit('unknown cases: ' + ', '.join(unknown))
+    modes = [mode.strip() for mode in args.modes.split(',') if mode.strip()]
+    if not modes or set(modes) - {'on', 'off'}:
+        raise SystemExit('--modes must be on, off or both')
+    matrix.require_current_app(args.app)
+    output = args.output.resolve()
+    rows = []
+    for case in cases:
+        attached = files(case, args.files_dir)
+        for mode in modes:
+            started = time.time()
+            out = output / case / mode
+            code = run(args.app.resolve(), case, out, attached, args, show=mode == 'on')
+            row = check(case, out, code, show=mode == 'on')
+            rows.append(row)
+            print(
+                f'{case} {mode}: {row["outcome"]} in {round(time.time() - started)} s, '
+                f'{"green" if row["green"] else "red: " + "; ".join(row["problems"])}',
+                flush=True,
+            )
+    (output / 'summary.json').write_text(json.dumps(rows, indent=1) + '\n', encoding='utf-8')
+    return 0 if rows and all(row['green'] for row in rows) else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
