@@ -787,7 +787,7 @@ private slots:
         auto& anchors = project.experiment().background;
         QCOMPARE(anchors.size(), std::size_t(3194));
         anchors.back()->intensity.free = true;
-        edi::work::Worker worker([](edi::work::Delivery) {});
+        edi::work::Worker worker([](const edi::work::Delivery&) {});
         edi::assistant::Controller assistant(worker, {});
         QVERIFY(assistant.attach(&project, "fcj").ok);
 

@@ -556,7 +556,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
         QVERIFY(model.needsCollectionData());
 
-        edi::work::Worker worker([](edi::work::Delivery) {});
+        edi::work::Worker worker([](const edi::work::Delivery&) {});
         edi::assistant::Controller assistant(worker, {});
         QVERIFY(assistant.attach(model.assistantProject(), "linked").ok);
         const auto dataset = QJsonDocument::fromJson(QByteArray::fromStdString(assistant.context()))
@@ -1665,7 +1665,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY(project->series());
         for (const auto& experiment : project->project().experiments) {
-            QVERIFY(experiment->data);
+            if (!experiment->data) QFAIL("Every experiment must keep its data");
             QCOMPARE(static_cast<const std::vector<double>&>(experiment->data->intensity_meas), (std::vector<double>{5, 10, 15}));
         }
         QVERIFY2(session.save(), qPrintable(session.lastError()));
@@ -1712,6 +1712,7 @@ private slots:
         QVERIFY(project->series());
         const auto& experiments = project->project().experiments;
         QCOMPARE(experiments.size(), std::size_t{2});
+        if (!experiments[0]->data || !experiments[1]->data) QFAIL("Both experiments must keep their data");
         QCOMPARE(static_cast<const std::vector<double>&>(experiments[0]->data->intensity_meas), (std::vector<double>{5, 10, 15}));
         QCOMPARE(static_cast<const std::vector<double>&>(experiments[1]->data->intensity_meas), (std::vector<double>{20, 40, 60}));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
@@ -1742,11 +1743,14 @@ private slots:
             ProjectViewModel* project = nullptr;
             if (banks) {
                 project = twoBankProject(session, root.filePath(QStringLiteral("project")));
-            } else if ((project = freshProject(session))) {
-                QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
-                QVERIFY(project->createExperiment());
+            } else {
+                project = freshProject(session);
+                if (project) {
+                    QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+                    QVERIFY(project->createExperiment());
+                }
             }
-            QVERIFY2(project, qPrintable(session.lastError()));
+            if (!project) QFAIL(qPrintable(session.lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
             QSignalSpy information(project, &ProjectViewModel::information);
             QVERIFY2(wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, false)),
@@ -3495,7 +3499,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
 
         const QByteArray file = bytes(series);
-        const qsizetype block = 4 * 1024 * 1024;
+        const qsizetype block = qsizetype{4} * 1024 * 1024;
         QByteArray expected = "edi-blocks/1\n" + QByteArray::number(file.size()) + ' ' +
                               QCryptographicHash::hash(file, QCryptographicHash::Sha256).toHex() + ' ' +
                               QByteArray::number(block) + '\n';
@@ -3674,9 +3678,11 @@ private slots:
                  qPrintable(project->lastError()));
         QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
         const auto& experiment = *project->project().experiments[static_cast<std::size_t>(index)];
-        QVERIFY(experiment.data.has_value() && experiment.pending_axis.empty());
+        if (!experiment.data) QFAIL("The experiment has no data");
+        QVERIFY(experiment.pending_axis.empty());
         const std::optional<std::vector<double>>& two_theta = experiment.data->two_theta;
-        QVERIFY(two_theta && two_theta->size() == 31);
+        if (!two_theta) QFAIL("The data has no two-theta axis");
+        QVERIFY(two_theta->size() == 31);
         QVERIFY(std::abs((*two_theta)[10] - 28.386610072324036) < 1e-9);
         QVERIFY(std::abs(two_theta->front() - 14.084019367344904) < 1e-9);
     }
@@ -3713,7 +3719,8 @@ private slots:
         QCOMPARE(model.experiments.size(), std::size_t(3));
         QCOMPARE(model.experiments[0]->name.value(), std::string("wish_bank1"));
         QCOMPARE(model.experiments[1]->name.value(), std::string("wish_bank2"));
-        QVERIFY(model.experiments[0]->data && model.experiments[1]->data && model.experiments[2]->data);
+        if (!model.experiments[0]->data || !model.experiments[1]->data || !model.experiments[2]->data)
+            QFAIL("Every experiment must keep its data");
         QCOMPARE(model.experiments[0]->data->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
         QCOMPARE(model.experiments[1]->data->intensity_meas.get(), (std::vector<double>{25.0, 81.0}));
         QCOMPARE(model.experiments[2]->data->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
@@ -3724,7 +3731,7 @@ private slots:
         QCOMPARE(edi::experiment_groups(model)[0].datasets[0].name, std::string("wish"));
         project->undo();
         QCOMPARE(model.experiments.size(), std::size_t(3));
-        QVERIFY(model.experiments[1]->data);
+        if (!model.experiments[1]->data) QFAIL("The second experiment has no data");
         QCOMPARE(model.experiments[1]->data->intensity_meas.get(), (std::vector<double>{25.0, 81.0}));
         project->undo();
         QCOMPARE(model.experiments.size(), std::size_t(3));
@@ -3752,7 +3759,7 @@ private slots:
         QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(bank, single), false, 15000),
                  qPrintable(project->lastError()));
         QCOMPARE(model.experiments.size(), std::size_t(1));
-        QVERIFY(model.experiments[0]->data);
+        if (!model.experiments[0]->data) QFAIL("The experiment has no data");
         QCOMPARE(model.experiments[0]->data->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
         QVERIFY(project->currentExperiment() != nullptr);
     }
