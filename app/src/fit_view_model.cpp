@@ -711,7 +711,9 @@ void FitViewModel::startNativeFit(std::optional<edi::FitSequenceOptions> sequenc
 const edi::FitSequencePlan* FitViewModel::beginStagedSequence(
     edi::FitSequenceOptions options, std::uint64_t attempt,
     std::function<void(const edi::FitSequenceStageOutcome&)> stage_ended) {
-    if (!job_ || job_->running() || job_->sequence_begun() || running_ || waiting_for_data_ || native_completion_)
+    // Its plan and copy are taken from the project with its linked data in (its steps wait for no download).
+    if (!job_ || job_->running() || job_->sequence_begun() || running_ || waiting_for_data_ || native_completion_ ||
+        owner_.needsCollectionData())
         return nullptr;
     const auto* plan = job_->begin_sequence(std::move(options));
     if (!plan) return nullptr;
@@ -804,7 +806,9 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         setElapsed(duration(0.0));
         clock_timer_.start();
     }
-    if (!owner_.hasOnlineLinks()) {
+    // A staged sequence began once its linked data were ready and fits the copy it took then; the live data are
+    // compared when it finishes. So its steps wait for no download, and no late download starts a fit of its own.
+    if (!owner_.hasOnlineLinks() || (job_ && job_->sequence_begun())) {
         startPrepared(attempt, std::move(sequence));
         return;
     }
@@ -895,6 +899,11 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         if (staged && trial) abandonStagedSequence();
         refuse(why);
     };
+    // An open sequence's next step is the assistant's to start; a plain Fit pressed meanwhile is not one of them.
+    if (staged && !trial) {
+        refuse(tr("The standard fit is being shown: stop it before starting another fit"));
+        return;
+    }
     if (const QString critical = owner_.criticalEditRefusal(false, trial); !critical.isEmpty()) {
         refuseStaged(critical);
         return;

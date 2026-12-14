@@ -11150,6 +11150,21 @@ struct AssistantViewModel::State {
                 ? QStringLiteral("This action requires an available single or joint fit.") : reason + QStringLiteral(".")}});
             return;
         }
+        // Linked data still to fetch come first: the sequence fits the project as it holds them, as a plain fit does.
+        if (project->needsCollectionData()) {
+            const QPointer<AssistantViewModel> receiver(&owner);
+            const auto record = native_call->record;
+            project->fetchCollectionData([this, receiver, record, options = std::move(options)](const QString& error) mutable {
+                if (!receiver || receiver->state_.get() != this || !native_call || native_call->record != record) return;
+                if (error.isEmpty() && project && !project->needsCollectionData()) {
+                    native_start_visible_sequence(std::move(options));
+                    return;
+                }
+                native_finish(false, {{"status", "refused"}, {"message", error.isEmpty()
+                    ? QStringLiteral("The project's linked data could not be prepared; the standard fit did not start.") : error}});
+            });
+            return;
+        }
         auto run = std::make_shared<VisibleSequence>();
         run->record = native_call->record; run->fit = fit;
         const QPointer<AssistantViewModel> receiver(&owner);

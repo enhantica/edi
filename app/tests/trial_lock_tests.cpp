@@ -458,6 +458,30 @@ private slots:
         QVERIFY(!fit->stagedSequenceOpen());
         QVERIFY(!told);
     }
+    // A plain Fit pressed while a shown standard fit is open between its stages is the user's, not the sequence's: it
+    // is refused, no stage runs, and the sequence stays the assistant's to go on with or close.
+    void plainFitDoesNotRunAStagedStage() {
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
+        auto* fit = project.fit();
+        const auto attempt = fit->beginAttempt();
+        int ended = 0;
+        QVERIFY(fit->beginStagedSequence({}, attempt, [&ended](const edi::FitSequenceStageOutcome&) { ++ended; }));
+        QVERIFY(fit->startStagedStage(attempt));
+        QTRY_VERIFY_WITH_TIMEOUT(ended == 1 && !fit->running(), 120000);
+        QSignalSpy refused(fit, &FitViewModel::refused);
+        fit->start();
+        QCOMPARE(refused.count(), 1);
+        QVERIFY2(refused.at(0).at(0).toString().contains("standard fit"), qPrintable(refused.at(0).at(0).toString()));
+        QVERIFY(!fit->running());
+        QVERIFY(fit->stagedSequenceOpen());
+        QCOMPARE(ended, 1);
+        QVERIFY(fit->abandonStagedSequence());
+    }
     // The assistant's last step of a shown standard fit refused before it starts (here an edit still being published):
     // the sequence closes with the refusal, so the user's next Fit does not finish it.
     void refusedStagedFinishClosesTheSequence() {
