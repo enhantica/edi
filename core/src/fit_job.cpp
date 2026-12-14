@@ -19,11 +19,13 @@
 
 #include "edi/calculation.hpp"
 #include "edi/categories.hpp"
+#include "edi/edit.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/scan.hpp"
 #include "edi/selectors.hpp"
 #include "edi/threading.hpp"
+#include "canonical_encoding.hpp"
 #include "fit_policy.hpp"
 
 namespace edi {
@@ -811,32 +813,55 @@ bool FitJob::finish_sequence(std::function<void(const FitSequenceStageOutcome&)>
     return true;
 }
 
-bool FitJob::rebase_sequence() {
+namespace {
+// Two projects hold the same values for everything a fit reads or adopts over: each parameter's value, uncertainty,
+// free flag and start, the fit settings, the relations, each experiment's calculation and each structure.
+bool same_fit_values(Project& a, Project& b) {
+    const auto left = a.parameters(), right = b.parameters();
+    if (left.size() != right.size()) return false;
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        const Parameter& x = *left[i];
+        const Parameter& y = *right[i];
+        if (x.value.get() != y.value.get() || x.uncertainty.get() != y.uncertainty.get() || x.free.get() != y.free.get() ||
+            x.start_value.get() != y.start_value.get() || x.start_uncertainty.get() != y.start_uncertainty.get())
+            return false;
+    }
+    if (inputs_of(a).settings != inputs_of(b).settings ||
+        detail::relation_values(a.aliases, a.constraints) != detail::relation_values(b.aliases, b.constraints) ||
+        a.experiments.size() != b.experiments.size() || a.structures.size() != b.structures.size())
+        return false;
+    for (std::size_t i = 0; i < a.experiments.size(); ++i)
+        if (detail::calculation_values(a.structures, *a.experiments[i]) != detail::calculation_values(b.structures, *b.experiments[i]))
+            return false;
+    for (std::size_t i = 0; i < a.structures.size(); ++i)
+        if (detail::conversion_text(*a.structures[i]) != detail::conversion_text(*b.structures[i])) return false;
+    return true;
+}
+}  // namespace
+
+bool FitJob::rebase_sequence(const std::vector<std::pair<std::string, bool>>& flags, bool relations) {
     if (state_->ticket != 0 || !state_->steps) return false;
-    auto now = inputs_of(state_->live);
-    const auto& before = *state_->steps->inputs;
-    if (now.settings != before.settings || now.identities.size() != before.identities.size()) return false;
-    // A relation copied from the accepted state makes its dependent parameter follow the owner: that parameter's
-    // writes are the relation's own, as long as the live relations are the accepted ones.
-    const auto relations = [](const Project& project) {
-        std::vector<std::pair<std::string, std::string>> rows;
-        for (const auto& alias : project.aliases) rows.emplace_back(alias->id.value(), alias->parameter_unique_name.value());
-        for (const auto& rule : project.constraints)
-            if (rule->enabled.get()) rows.emplace_back(rule->id.value(), rule->expression.value());
-        std::sort(rows.begin(), rows.end());
-        return rows;
-    };
-    const bool same_relations = relations(state_->live) == relations(state_->steps->run->accepted());
-    const auto parameters = state_->live.parameters();
-    // Each parameter gives five identities (inputs_of); the third is its free flag, which the caller may have ticked.
-    for (std::size_t i = 0; i < now.identities.size(); ++i) {
-        if (i % 5 == 2 || now.identities[i] == before.identities[i]) continue;
-        const auto index = i / 5;
-        if (same_relations && index < parameters.size() && parameters[index]->dependence != Dependence::Independent)
-            continue;
+    // The snapshot the fits read, with the caller's own writes made the way it made them.
+    Project expected = state_->steps->snapshot->project;
+    try {
+        if (!flags.empty()) Edit::set_free(expected, flags)();
+        if (relations) {
+            const Project& accepted = state_->steps->run->accepted();
+            for (const auto& alias : accepted.aliases)
+                if (std::none_of(expected.aliases.begin(), expected.aliases.end(),
+                                 [&](const auto& row) { return row->id.value() == alias->id.value(); }))
+                    Edit::append_alias(expected, *alias)();
+            for (const auto& rule : accepted.constraints)
+                if (std::none_of(expected.constraints.begin(), expected.constraints.end(),
+                                 [&](const auto& row) { return row->id.value() == rule->id.value(); }))
+                    Edit::constraint_append(expected, *rule)();
+        }
+        complete_relations(expected);
+    } catch (const std::exception&) {
         return false;
     }
-    *state_->steps->inputs = std::move(now);
+    if (!same_fit_values(expected, state_->live)) return false;
+    *state_->steps->inputs = inputs_of(state_->live);
     state_->steps->snapshot->stamps = work_stamps(state_->live);
     return true;
 }

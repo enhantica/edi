@@ -729,9 +729,12 @@ bool FitViewModel::startStagedStage(std::uint64_t attempt) {
 }
 
 void FitViewModel::finishStagedSequence(std::function<void(const edi::FitReport&, bool)> completion,
-                                        std::uint64_t attempt) {
+                                        std::uint64_t attempt, std::vector<std::pair<std::string, bool>> flags,
+                                        bool relations) {
     if (!job_ || !job_->sequence_begun()) throw std::runtime_error("No staged fit sequence is open");
     staged_finishing_ = true;
+    staged_flags_ = std::move(flags);
+    staged_relations_ = relations;
     staged_stage_ended_ = {};
     startNativeFit(std::nullopt, std::move(completion), attempt);  // startImpl takes staged_finishing_
 }
@@ -925,7 +928,13 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     bool admitted = false;
     if (staged) {
         if (std::exchange(staged_finishing_, false)) {
-            (void)job_->rebase_sequence();
+            // Anything on the live project beyond the shown writes means the fits read another project: refuse.
+            if (!job_->rebase_sequence(std::exchange(staged_flags_, {}), staged_relations_)) {
+                job_->abandon_sequence();
+                staged_stage_ended_ = {};
+                refuse(tr("The project changed while the standard fit was shown; its result was not adopted"));
+                return;
+            }
             admitted = job_->finish_sequence();
         } else {
             const QPointer<FitViewModel> self(this);

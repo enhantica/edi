@@ -210,11 +210,12 @@ class FitJob {
     bool start_sequence_stage(std::function<void(const FitSequenceStageOutcome&)> stage);
     // Runs what is left of the begun sequence and adopts it as start_sequence does, ending with `finished`.
     bool finish_sequence(std::function<void(const FitSequenceStageOutcome&)> stage = {});
-    // The live project now differs from the begun sequence's snapshot only by edits the caller made itself between
-    // stages: free flags it ticked to show a stage, and relations the sequence added, which the caller copied from
-    // its accepted state (a constrained parameter's value then follows its owner). Take the live project's current
-    // stamps, so finishing still adopts. False, and nothing changes, when anything else changed.
-    bool rebase_sequence();
+    // The caller showed the begun sequence on the live project between stages: `flags` are the free flags it set
+    // (unique name, value), and `relations` says it added the accepted state's relations. Proves the live project
+    // holds exactly the snapshot the fits read with those writes, value for value, then takes its current stamps so
+    // finishing still adopts. False, and nothing changes, when anything else differs: a result is never adopted
+    // over a project its fits did not read.
+    bool rebase_sequence(const std::vector<std::pair<std::string, bool>>& flags, bool relations);
     // Drops a begun sequence between stages; the live project keeps what it holds. False while a stage runs.
     bool abandon_sequence();
     // Whether a sequence is begun and not yet finished, and whether its run has stopped (a hand-back or cancel).

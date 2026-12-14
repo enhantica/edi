@@ -239,7 +239,9 @@ class FitViewModel : public QObject {
     bool startStagedStage(std::uint64_t attempt);
     // Drops the open staged sequence after a visible step failed; nothing it fitted is adopted.
     bool abandonStagedSequence() { staged_stage_ended_ = {}; return job_ && job_->abandon_sequence(); }
-    void finishStagedSequence(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt);
+    // `flags` and `relations` are what the caller wrote on the live project to show the stages (FitJob::rebase_sequence).
+    void finishStagedSequence(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
+                              std::vector<std::pair<std::string, bool>> flags, bool relations);
     // The project as the last adopted sequence found it, once: its Undo restores that whole state.
     std::shared_ptr<const edi::Project> takeSequenceStart() noexcept { return std::exchange(sequence_before_, nullptr); }
     bool continuable() const { return continuable_; }
@@ -473,6 +475,8 @@ class FitViewModel : public QObject {
     UndoTarget starting_, undo_target_;
     std::function<void(const edi::FitSequenceStageOutcome&)> staged_stage_ended_;
     bool staged_finishing_ = false;  // the next start of an open staged sequence finishes it
+    std::vector<std::pair<std::string, bool>> staged_flags_;  // what the caller wrote to show it
+    bool staged_relations_ = false;
     void stagedStageEnded(const edi::FitSequenceStageOutcome& outcome);
     // Whether the assistant changed the project since the accepted fit (markCandidate), and which session did.
     bool candidate_ = false, stop_rollback_ = false, manual_since_accepted_ = false, restoring_ = false;
