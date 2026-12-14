@@ -34,8 +34,15 @@ import assistant_matrix as matrix
 
 ROOT = matrix.ROOT
 # Each case: the files the person attached, what they asked and how they answered the cards.
-COSIO_300K = ['d20_300K.dat', 'cosio_300K_nucl.cif']
-COSIO_2K = ['d20_2K.dat', 'cosio_2K_nucl+magn_isodistort.cif']
+# Co2SiO4 as published: the D20 points from edi-data (--files-dir), the models from this checkout.
+COSIO_300K = [
+    'data/pd-neut-cwl_cosio-d20-d20.xye',
+    'docs/user/cli/pd-neut-cwl_cosio-d20/project/structures/cosio.edi',
+]
+COSIO_2K = [
+    'data/pd-neut-cwl_cosio-d20_2k-d20.xye',
+    'data/collection/structures/cosio-magnetic.cif',
+]
 D20 = 'Powder;Neutron;Constant wavelength;text:1.87'
 CASES = {
     'lbco-hrpt': {
@@ -99,7 +106,7 @@ def files(names: list[str], extra: Path) -> list[Path]:
     found = []
     for name in names:
         path = ROOT / name
-        found.append(path if path.is_file() else extra / Path(name).name)
+        found.append(path if path.is_file() else extra / name)
     missing = [str(path) for path in found if not path.is_file()]
     if missing:
         raise SystemExit(f'missing {", ".join(missing)} (pass --files-dir)')
@@ -335,7 +342,7 @@ def main() -> int:
     parser.add_argument('--cases', default=','.join(CASES))
     parser.add_argument('--modes', default='on,off')
     parser.add_argument(
-        '--files-dir', type=Path, default=ROOT, help='where files not in the checkout are'
+        '--files-dir', type=Path, default=ROOT.parent / 'edi-data', help='an edi-data checkout'
     )
     parser.add_argument('--model', default=matrix.RELEASE_MODEL)
     parser.add_argument('--effort', default=matrix.RELEASE_EFFORT)
