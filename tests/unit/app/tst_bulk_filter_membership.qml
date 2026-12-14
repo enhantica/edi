@@ -110,19 +110,21 @@ TestCase {
         const point = Ui.clickPoint(header);
         verify(point !== null, "The bulk header remains an exposed pointer target");
         mouseClick(header, point.x, point.y);
-        let menu = null;
-        tryVerify(() => {
-            menu = Probe.objectsWithProperty(header, "shown").find(item => item.visible && item.contentItem !== undefined);
-            return menu !== undefined;
-        }, 1000, "The actual header interaction opens its own production bulk menu");
+        const menu = header.menu;
+        verify(menu !== null, "The Free header owns its production bulk menu");
+        tryCompare(menu, "opened", true, 1000, "The actual Free header pointer input opens its own bulk menu");
         verify(waitForPolish(menu.contentItem), "The actual bulk menu finishes binding and layout before inspecting its state");
         appWindow.update();
         verify(waitForRendering(appWindow.contentItem), "The opened bulk menu reaches a settled rendered frame before its captions are checked");
         return menu;
     }
     function radio(menu, state) {
-        const item = Ui.find(menu.contentItem, "parameters.freeHeader." + state, true);
-        verify(item !== null, "The bulk popup exposes the independently requested state action");
+        const name = "parameters.freeHeader." + state;
+        let item = null;
+        tryVerify(() => {
+            item = Ui.find(menu.contentItem, name, true);
+            return item !== null && Ui.clickPoint(item) !== null;
+        }, 1000, "The opened bulk popup exposes the requested state action: " + name);
         return item;
     }
     function visibleRows(state) {
@@ -181,6 +183,7 @@ TestCase {
         const beforePrime = snapshot();
         const primed = popup();
         primed.close();
+        tryCompare(primed, "visible", false, 1000, "The primed bulk menu finishes closing before layout and membership change");
         compare(same(snapshot(), beforePrime), true, "Priming and closing the old menu preserves every parameter before the filter transition");
         const originalCategory = control("parameters.list").sourceModel.categoryFilter;
         if (data.transition === "all-east" || data.transition === "west-east") {
@@ -212,6 +215,8 @@ TestCase {
             compare(project.parameters.freeCount, freeCount, "Removing a fixed bank leaves the project's free count unchanged");
             verify(project.loadExperiments([Qt.resolvedUrl(directory + "/north.edi")]), "The public loader installs the independently authored replacement bank");
             compare(project.parameters.freeCount, freeCount, "Replacing bank membership leaves the project's total free count unchanged");
+            tryVerify(() => !project.calculating && !Ui.moving(appWindow.contentItem), 3000,
+                      "The new bank's calculation and visible Analysis layout settle before reopening the bulk menu");
             expected = expected.map(row => row.block === "west" ? Object.assign({}, row, {
                     block: "north",
                     free: false
@@ -244,7 +249,9 @@ TestCase {
         if (freeAction.checked !== (fixed === 0) || fixedAction.checked !== (free === 0) || mixed.checked !== isMixed || mixed.enabled !== isMixed || mixed.checkable)
             failures.push("menu selected state describes stale filter members");
         const action = data.makeFree ? freeAction : fixedAction;
-        mouseClick(action, action.width / 2, action.height / 2);
+        const hit = Ui.clickPoint(action);
+        verify(hit !== null, "The current bulk action has an exposed pointer target");
+        mouseClick(action, hit.x, hit.y);
         verify(waitForPolish(appWindow.contentItem), "The actual bulk menu action finishes its ordinary publication");
         if (!same(snapshot(), after))
             failures.push("bulk action changes the wrong flags or hidden values");
