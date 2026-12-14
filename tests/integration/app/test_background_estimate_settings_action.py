@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -57,6 +58,43 @@ def persisted_provenance(project, expected):
     )
     return require_settings_receipt(
         {**read_settings(project), **{key: raw[key] for key in PROVENANCE}}, expected
+    )
+
+
+def require_cli_calculation(source, destination, data):
+    shutil.copytree(source, destination)
+    bank = destination / 'experiments/bank.edi'
+    authored = bank.read_bytes()
+    result = subprocess.run(
+        [sys.executable, '-m', 'edi', 'calc', str(destination)],
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert result.returncode == 0, (
+        'The existing CLI must consume the same saved automatic project: ' + result.stderr
+    )
+    # ADR-0040: calc uses automatic points in memory and appends only the calculated series.
+    marker = b'# --- calculated series (crysta calc; regenerated on every run) ---\n'
+    original, _, series = bank.read_bytes().partition(marker)
+    assert original == authored, (
+        'CLI calc must keep the authored points, settings and provenance bytes intact'
+    )
+    expected_series = [
+        'loop_',
+        '_data_calc.point_id',
+        '_data_calc.x',
+        '_data_calc.intensity_calc',
+        *(
+            f'{index} {x:.6g} {intensity:.6g}'
+            for index, (x, intensity) in enumerate(
+                zip(data.axis(), data.intensity_calc, strict=True), start=1
+            )
+        ),
+    ]
+    assert series.decode().splitlines() == expected_series, (
+        'CLI calc must write the same pattern Python calculates from the automatic estimate'
     )
 
 
@@ -118,6 +156,7 @@ def test_saved_auto_app_cli_python_points_are_identical(settings_actor, case, tm
     assert matches[0]['calculated_points'] == expected, (
         'The app and Python must calculate the same full-precision automatic points'
     )
+    require_cli_calculation(source, tmp_path / 'cli', project.experiment.data)
     python_save = tmp_path / 'python'
     project.save_as(python_save)
     persisted = [list(row) for row in saved_points(python_save)]
@@ -126,26 +165,6 @@ def test_saved_auto_app_cli_python_points_are_identical(settings_actor, case, tm
     )
     assert persisted_provenance(python_save, settings) == provenance, (
         'App and Python must persist identical input and point provenance for the same estimate'
-    )
-    cli = tmp_path / 'cli'
-    import shutil  # noqa: PLC0415
-
-    shutil.copytree(source, cli)
-    result = subprocess.run(
-        [sys.executable, '-m', 'edi', 'calc', str(cli)],
-        capture_output=True,
-        text=True,
-        timeout=20,
-        check=False,
-    )
-    assert result.returncode == 0, (
-        'The existing CLI must consume the same saved automatic project: ' + result.stderr
-    )
-    assert [list(row) for row in saved_points(cli)] == persisted, (
-        'CLI, Python and app must persist identical automatic points from one saved project'
-    )
-    assert persisted_provenance(cli, settings) == provenance, (
-        'CLI, Python and app must retain identical settings and both provenance digests'
     )
 
 
