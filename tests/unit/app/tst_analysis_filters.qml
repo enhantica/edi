@@ -514,7 +514,11 @@ TestCase {
             tryCompare(dialog, "opened", true, 2000, "The fitting rebuild witness waits for its completed result dialog to open");
             mouseClick(dialog.standardButton(Dialog.Ok));
         } else if (data.action === "load") {
-            open("tests/fixtures/fit_tables/five");
+            checkRebuild(state, "rows");
+            expected = JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/analysis_filters"), "expected.json"));
+            open("tests/fixtures/analysis_filters/project");
+            // A newly opened ProjectViewModel owns a fresh filter model.
+            state = {block: "", category: "", variability: 0, query: ""};
         }
         checkRebuild(state, data.aspect);
     }
