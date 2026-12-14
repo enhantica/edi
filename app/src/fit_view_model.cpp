@@ -708,6 +708,58 @@ void FitViewModel::startNativeFit(std::optional<edi::FitSequenceOptions> sequenc
     if (self) self->discardNativePreparation(token);
 }
 
+const edi::FitSequencePlan* FitViewModel::beginStagedSequence(
+    edi::FitSequenceOptions options, std::uint64_t attempt,
+    std::function<void(const edi::FitSequenceStageOutcome&)> stage_ended) {
+    if (!job_ || job_->running() || job_->sequence_begun() || running_ || waiting_for_data_ || native_completion_)
+        return nullptr;
+    const auto* plan = job_->begin_sequence(std::move(options));
+    if (!plan) return nullptr;
+    staged_stage_ended_ = std::move(stage_ended);
+    staged_finishing_ = false;
+    starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
+                 accepted_history_depth_};
+    return plan;
+}
+
+bool FitViewModel::startStagedStage(std::uint64_t attempt) {
+    if (!job_ || !job_->sequence_begun() || job_->running()) return false;
+    startWithData(attempt);
+    return job_->running();
+}
+
+void FitViewModel::finishStagedSequence(std::function<void(const edi::FitReport&, bool)> completion,
+                                        std::uint64_t attempt) {
+    if (!job_ || !job_->sequence_begun()) throw std::runtime_error("No staged fit sequence is open");
+    staged_finishing_ = true;
+    staged_stage_ended_ = {};
+    startNativeFit(std::nullopt, std::move(completion), attempt);  // startImpl takes staged_finishing_
+}
+
+// One stage of a staged sequence has ended: the fit is idle again until the next press, and the status bar shows the
+// stage's own reduced chi-square before and after.
+void FitViewModel::stagedStageEnded(const edi::FitSequenceStageOutcome& outcome) {
+    const ProjectViewModel::PublicationScope publication(owner_);
+    submitted_attempt_ = 0;
+    native_completion_ = {};  // a press's completion belongs to its stage only; the sequence answers at its end
+    frame_timer_.stop();
+    follow_timer_.stop();
+    clock_timer_.stop();
+    stage_timer_.stop();
+    pending_frame_.reset();
+    setWorkProgress(std::nullopt);
+    if (owner_.retired_) return;
+    setRunning(false);
+    if (owner_.retired_) return;
+    const QString name = QString::fromStdString(outcome.name);
+    const QString change = std::isfinite(outcome.chi_square_before) && std::isfinite(outcome.chi_square_after)
+                               ? QStringLiteral("%1 → %2").arg(chi(outcome.chi_square_before), chi(outcome.chi_square_after))
+                               : QString();
+    setProgress(QString(), change, tr("Stage %1: %2").arg(name, QString::fromStdString(outcome.status)), QString());
+    if (owner_.retired_) return;
+    if (const auto told = staged_stage_ended_) told(outcome);
+}
+
 void FitViewModel::start() {
     // With nothing free there is nothing to fit: refused before it starts, so it never reports Failed.
     if (!native_completion_ && !running_ && !project_.anything_to_fit()) {
@@ -819,8 +871,9 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         refuse(critical);
         return;
     }
+    const bool staged = job_ && job_->sequence_begun();
     if (!attempt || attempt != latest_attempt_ || scan_ending_ || !job_ || job_->running() ||
-        !(available_ || (sequence && staged_ready_))) {
+        !(available_ || ((sequence || staged) && staged_ready_))) {
         return;
     }
     // A chosen dataset still being read: the model still shows the one before, which is not the one to fit. A scan
@@ -866,10 +919,21 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
 #if EDI_UI_INSTRUMENTATION
     trace_scan_completion_ = {};
 #endif
-    if (!scan) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
+    // A staged sequence's Undo goes back to the project before its first stage, taken when it began.
+    if (!scan && !staged) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
                             accepted_history_depth_};
     bool admitted = false;
-    if (sequence) {
+    if (staged) {
+        if (std::exchange(staged_finishing_, false)) {
+            (void)job_->rebase_sequence();
+            admitted = job_->finish_sequence();
+        } else {
+            const QPointer<FitViewModel> self(this);
+            admitted = job_->start_sequence_stage([self](const edi::FitSequenceStageOutcome& outcome) {
+                if (self) self->stagedStageEnded(outcome);
+            });
+        }
+    } else if (sequence) {
         if (scan) {
             refuse(tr("The standard fitting sequence does not fit a scan"));
             return;

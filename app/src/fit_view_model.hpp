@@ -227,6 +227,18 @@ class FitViewModel : public QObject {
     // The assistant's standard fitting sequence (edi ADR-0124): the same native start, adopted once as one fit.
     void startNativeSequence(edi::FitSequenceOptions options, std::function<void(const edi::FitReport&, bool)> completion,
                              std::uint64_t attempt);
+    // With Show actions the assistant runs the sequence one stage at a time, as a user would: it plans here, ticks a
+    // stage's boxes and presses Fit, which runs that stage alone. `stage_ended` is told each stage's outcome; the last
+    // step, finishStagedSequence, adopts the sequence as startNativeSequence does. Null when a fit is running.
+    const edi::FitSequencePlan* beginStagedSequence(edi::FitSequenceOptions options, std::uint64_t attempt,
+                                                    std::function<void(const edi::FitSequenceStageOutcome&)> stage_ended);
+    bool stagedSequenceOpen() const noexcept { return job_ && job_->sequence_begun(); }
+    bool stagedSequenceStopped() const noexcept { return job_ && job_->sequence_stopped(); }
+    // A stage that frees nothing runs without a press.
+    bool startStagedStage(std::uint64_t attempt);
+    // Drops the open staged sequence after a visible step failed; nothing it fitted is adopted.
+    bool abandonStagedSequence() { staged_stage_ended_ = {}; return job_ && job_->abandon_sequence(); }
+    void finishStagedSequence(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt);
     // The project as the last adopted sequence found it, once: its Undo restores that whole state.
     std::shared_ptr<const edi::Project> takeSequenceStart() noexcept { return std::exchange(sequence_before_, nullptr); }
     bool continuable() const { return continuable_; }
@@ -458,6 +470,9 @@ class FitViewModel : public QObject {
     };
     std::shared_ptr<const edi::Project> accepted_fit_;
     UndoTarget starting_, undo_target_;
+    std::function<void(const edi::FitSequenceStageOutcome&)> staged_stage_ended_;
+    bool staged_finishing_ = false;  // the next start of an open staged sequence finishes it
+    void stagedStageEnded(const edi::FitSequenceStageOutcome& outcome);
     // Whether the assistant changed the project since the accepted fit (markCandidate), and which session did.
     bool candidate_ = false, stop_rollback_ = false, manual_since_accepted_ = false, restoring_ = false;
     int fit_writing_ = 0;
