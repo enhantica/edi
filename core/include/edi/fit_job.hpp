@@ -214,6 +214,8 @@ class FitJob {
     // stages (free flags it ticked to show a stage): take its current stamps, so finishing still adopts. False, and
     // nothing changes, when the parameters or fit settings themselves changed.
     bool rebase_sequence();
+    // Drops a begun sequence between stages; the live project keeps what it holds. False while a stage runs.
+    bool abandon_sequence();
     // Whether a sequence is begun and not yet finished, and whether its run has stopped (a hand-back or cancel).
     bool sequence_begun() const noexcept;
     bool sequence_stopped() const noexcept;

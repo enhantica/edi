@@ -811,10 +811,21 @@ bool FitJob::finish_sequence(std::function<void(const FitSequenceStageOutcome&)>
 }
 
 bool FitJob::rebase_sequence() {
-    if (state_->ticket != 0 || !state_->steps || inputs_of(state_->live) != *state_->steps->inputs) {
-        return false;
-    }
+    if (state_->ticket != 0 || !state_->steps) return false;
+    auto now = inputs_of(state_->live);
+    const auto& before = *state_->steps->inputs;
+    if (now.settings != before.settings || now.identities.size() != before.identities.size()) return false;
+    // Each parameter gives five identities (inputs_of); the third is its free flag, which the caller may have ticked.
+    for (std::size_t i = 0; i < now.identities.size(); ++i)
+        if (i % 5 != 2 && now.identities[i] != before.identities[i]) return false;
+    *state_->steps->inputs = std::move(now);
     state_->steps->snapshot->stamps = work_stamps(state_->live);
+    return true;
+}
+
+bool FitJob::abandon_sequence() {
+    if (state_->ticket != 0 || !state_->steps) return false;
+    state_->steps.reset();
     return true;
 }
 
