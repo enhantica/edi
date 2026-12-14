@@ -685,6 +685,47 @@ std::vector<std::string> clear_unfittable_free(Project& project) {
     return notes;
 }
 
+namespace {
+
+// A structure's magnetic modes, all free and all 0, have no gradient there, and crysta starts each at the same 1
+// (ADR-0109). From that even start a joint fit can settle in a wrong minimum, so each mode is first fitted alone, the
+// others held at 0 and nothing else free, and the joint fit starts from those amplitudes.
+template <class Fit>
+void fit_zero_modes_alone(Project& project, const Fit& fit) {
+    std::map<std::string, std::vector<Parameter*>> families;
+    std::vector<Parameter*> free;
+    for (const ParameterEntry& entry : parameter_entries(project)) {
+        if (!entry.parameter || !entry.parameter->free.get() || entry.parameter->fit_idle) continue;
+        free.push_back(entry.parameter);
+        if (entry.category == "iso_magneticmode") families[entry.block_name].push_back(entry.parameter);
+    }
+    std::erase_if(families, [](const auto& family) {
+        return family.second.size() < 2 ||
+               std::any_of(family.second.begin(), family.second.end(), [](Parameter* mode) { return mode->value.get() != 0.0; });
+    });
+    if (families.empty()) return;
+    struct Restore {
+        std::vector<Parameter*>& free;
+        ~Restore() {
+            for (Parameter* parameter : free) parameter->free = true;
+        }
+    } restore{free};
+    for (Parameter* parameter : free) parameter->free = false;
+    for (auto& [name, modes] : families) {
+        std::vector<double> alone;
+        for (Parameter* mode : modes) {
+            mode->free = true;
+            fit();
+            alone.push_back(mode->value.get());
+            mode->free = false;
+            mode->value = 0.0;
+        }
+        for (std::size_t i = 0; i < modes.size(); ++i) modes[i]->value = alone[i];
+    }
+}
+
+}  // namespace
+
 FitResultBase Project::fit(const IterationCallback& on_iteration,
                            const PreambleCallback& on_start, const CancelCallback& should_cancel) {
     refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
@@ -712,6 +753,7 @@ FitResultBase Project::fit(const IterationCallback& on_iteration,
         throw std::invalid_argument("edi fit: experiment '" + experiment().name +
                                     "' links no structure; link one before fitting");
     }
+    fit_zero_modes_alone(*this, [&] { fit(IterationCallback{}, {}, should_cancel); });
     if (experiment().reflections.has_value()) {  // a single crystal fits its own reflections
         return fit({}, {}, {}, on_iteration, on_start, should_cancel);
     }
@@ -752,6 +794,7 @@ FitResultBase Project::fit_joint(const IterationCallback& on_iteration,
             return measured.fit_joint(forward, on_start, should_cancel);
         });
     }
+    fit_zero_modes_alone(*this, [&] { fit_joint(IterationCallback{}, {}, should_cancel); });
     // Single crystals fit together over their one structure from their own reflections: no pattern crosses.
     const bool single_crystals = std::all_of(experiments.begin(), experiments.end(),
                                              [](const auto& bank) { return bank->reflections.has_value(); });
