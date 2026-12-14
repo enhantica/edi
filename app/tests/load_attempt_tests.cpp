@@ -261,6 +261,9 @@ class LoadAttemptTests : public QObject {
     // files by detector angle (edi ADR-0135).
     static ProjectViewModel* twoBankProject(Session& session, const QString& folder) {
         edi::Project held;
+        // Only the two banks: a default project's nameless placeholders are not ones the writer takes.
+        held.structures.clear();
+        held.experiments.clear();
         for (const auto& [name, angle] : {std::pair{"north", 60.0}, std::pair{"south", 90.0}}) {
             edi::BraggPdExperiment experiment =
                 edi::simulation_experiment(name, {"powder", "time-of-flight", "neutron", "bragg"}, std::vector<std::string>{});
@@ -272,10 +275,10 @@ class LoadAttemptTests : public QObject {
         return session.openProject(QUrl::fromLocalFile(folder)) ? session.project() : nullptr;
     }
 
-    // One GSAS point at the detector angle `tth`: three bins 2 µs wide whose ESD records are `rows`.
+    // One GSAS point at the detector angle `tth`: three bins 2 µs wide whose ESD records are `rows`, near 1 Å at DIFC 1000.
     static bool writeGsasPoint(const QString& path, double tth, const QByteArray& rows) {
         return write(path, "title\n# Total flight path 42.0m, tth " + QByteArray::number(tth, 'f', 1) +
-                               "deg, DIFC 15000.0\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows + '\n');
+                               "deg, DIFC 1000.0\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows + '\n');
     }
 
     // The x of each data row of a copied point, as the fit of a series reads it.
@@ -397,7 +400,8 @@ private slots:
         REFUSES(wait_for_load(*project, project->loadData(index, fixture(QStringLiteral("bad.xye")))), "bad.xye");
         REFUSES(wait_for_load(*project, project->loadData(index, QUrl(QStringLiteral("https://example.org/data.xye")))), "");
         REFUSES(wait_for_load(*project, project->loadDatasets(experiment, {fixture(QStringLiteral("bad.xye"))}, false, false)), "bad.xye");
-        REFUSES(project->locateDataFile(experiment, fixture(QStringLiteral("bad.xye"))), "bad.xye");
+        // Locate reads only for an experiment whose linked file is missing: one that has none refuses before reading.
+        REFUSES(project->locateDataFile(experiment, fixture(QStringLiteral("bad.xye"))), "");
         // A refusal no load makes: the selector refuses a single crystal with X-rays.
         QVERIFY(project->setNewExperimentType(QStringLiteral("sampleForm"), QStringLiteral("single crystal")));
         REFUSES(project->setNewExperimentType(QStringLiteral("radiationProbe"), QStringLiteral("xray")), "");
@@ -1265,7 +1269,12 @@ private slots:
         // The link that came back is saved and read again, beside the copies.
         session.setNextSaveData(QStringLiteral("linked"));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
-        QCOMPARE(links(edi::load_project(saved.toStdString())), linked);
+        // A reopened project lists its experiments by file name, so the links compare as a set.
+        QStringList reopened = links(edi::load_project(saved.toStdString()));
+        QStringList expected = linked;
+        reopened.sort();
+        expected.sort();
+        QCOMPARE(reopened, expected);
     }
 
     void undoStaysWhereTheProjectWasSavedLast_data() {
@@ -1395,7 +1404,12 @@ private slots:
         const edi::Project read = edi::load_project(reopened.toStdString());
         QCOMPARE(QString::fromStdString(read.metadata.title), QStringLiteral("Named after the change"));
         if (!zip) {
-            QCOMPARE(links(read), linked);
+            // Read back, the experiments come in file name order: the links compare as a set.
+            QStringList reopenedLinks = links(read);
+            QStringList expected = linked;
+            reopenedLinks.sort();
+            expected.sort();
+            QCOMPARE(reopenedLinks, expected);
             return;
         }
         const edi::ScanDatasets datasets = edi::scan_datasets(read);
@@ -1453,7 +1467,8 @@ private slots:
             QList<QUrl> files;
             for (int i = 1; i <= count; ++i) {
                 const QString path = root.filePath(QStringLiteral("%1_%2.gss").arg(name).arg(i));
-                if (write(path, "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+                // DIFC 1000 puts the bins near 1 Å, a pattern the calculation takes.
+                if (write(path, "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 1000.0\n"
                                 "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"))
                     files.append(QUrl::fromLocalFile(path));
             }
@@ -1494,7 +1509,8 @@ private slots:
         QVERIFY(inside(project->project()));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         QVERIFY(!QFileInfo::exists(first));
-        const edi::Project reopened = edi::load_project(moved.toStdString());
+        // Read as Open reads it: the project has no structure yet, which only a complete model needs.
+        const edi::Project reopened = edi::load_project(moved.toStdString(), edi::ProjectLoadMode::Construction);
         QVERIFY(inside(reopened));
         const edi::ScanDatasets datasets = edi::scan_datasets(reopened);
         QCOMPARE(datasets.files.size(), std::size_t{2});
@@ -1540,7 +1556,8 @@ private slots:
         QCOMPARE(project->project().experiments.size(), std::size_t{1});
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         QVERIFY(!QFileInfo::exists(first));
-        QCOMPARE(edi::load_project(moved.toStdString()).experiments.size(), std::size_t{1});
+        // Read as Open reads it: the project has no structure yet, which only a complete model needs.
+        QCOMPARE(edi::load_project(moved.toStdString(), edi::ProjectLoadMode::Construction).experiments.size(), std::size_t{1});
     }
 
     // An instrument file loaded into a series changes the scan's template too. Undo after a save elsewhere gives the shown run
@@ -1632,7 +1649,8 @@ private slots:
         // A save writes the template.
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         QVERIFY(!QFileInfo::exists(first));
-        const edi::Project reopened = edi::load_project(moved.toStdString());
+        // Read as Open reads it: the project has no structure yet, which only a complete model needs.
+        const edi::Project reopened = edi::load_project(moved.toStdString(), edi::ProjectLoadMode::Construction);
         QCOMPARE(calibration(reopened), old);
         QVERIFY(inside(reopened));
     }
@@ -1669,7 +1687,8 @@ private slots:
             QCOMPARE(static_cast<const std::vector<double>&>(experiment->data->intensity_meas), (std::vector<double>{5, 10, 15}));
         }
         QVERIFY2(session.save(), qPrintable(session.lastError()));
-        const edi::Project reopened = edi::load_project(folder.toStdString());
+        // Read as Open reads it: the project has no structure, which only a complete model needs.
+        const edi::Project reopened = edi::load_project(folder.toStdString(), edi::ProjectLoadMode::Construction);
         const QDir copies(QString::fromStdString(edi::scan_datasets(reopened).directory));
         for (const char* bank : {"north", "south"}) {
             QCOMPARE(copiedRows(copies.filePath(QStringLiteral("%1_1.xye").arg(QLatin1String(bank)))).size(), 3);
@@ -1718,7 +1737,8 @@ private slots:
         QCOMPARE(static_cast<const std::vector<double>&>(first->intensity_meas), (std::vector<double>{5, 10, 15}));
         QCOMPARE(static_cast<const std::vector<double>&>(second->intensity_meas), (std::vector<double>{20, 40, 60}));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
-        const edi::Project reopened = edi::load_project(folder.toStdString());
+        // Read as Open reads it: the project has no structure, which only a complete model needs.
+        const edi::Project reopened = edi::load_project(folder.toStdString(), edi::ProjectLoadMode::Construction);
         const edi::ScanDatasets listed = edi::scan_datasets(reopened);
         const QDir copies(QString::fromStdString(listed.directory));
         for (const char* name : {"run_1.gss.xye", "run_2.gss.xye", "run_1.fxye.xye", "run_2.fxye.xye"})
@@ -1909,7 +1929,8 @@ private slots:
         QList<QUrl> files;
         for (const char* name : {"run_1.gss", "run_2.gss"}) {
             const QString path = root.filePath(QString::fromLatin1(name));
-            QVERIFY(write(path, "sample T=5K\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+            // DIFC 1000 puts the bins near 1 Å, a pattern the calculation takes.
+            QVERIFY(write(path, "sample T=5K\n# Total flight path 42.0m, tth 90.0deg, DIFC 1000.0\n"
                                 "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
             files.append(QUrl::fromLocalFile(path));
         }
@@ -1925,7 +1946,7 @@ private slots:
         const edi::Project& held = project->project();
         QCOMPARE(edi::scan_datasets(held).files, (std::vector<std::string>{"run_1.xye", "run_2.xye"}));
         const edi::BraggPdExperiment& experiment = *held.experiments.front();
-        QCOMPARE(experiment.instrument.calib_d_to_tof_linear.value, 15000.0);
+        QCOMPARE(experiment.instrument.calib_d_to_tof_linear.value, 1000.0);
         QCOMPARE(experiment.instrument.setup_twotheta_bank.value, 90.0);
         const edi::ScanDatasets datasets = edi::scan_datasets(held);
         const edi::PdDataBase data = edi::read_scan_dataset(datasets.directory, "run_2.xye", edi::BeamModeEnum::TIME_OF_FLIGHT);
@@ -2307,15 +2328,22 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         const QString saved = root.filePath(QStringLiteral("saved"));
         QVERIFY2(window.session->saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(window.session->lastError()));
-        const edi::Project reopened = edi::load_project(saved.toStdString());
+        // Read as Open reads it: the project has no structure yet, which only a complete model needs.
+        const edi::Project reopened = edi::load_project(saved.toStdString(), edi::ProjectLoadMode::Construction);
         for (const edi::Project* held : {&project->project(), &reopened}) {
             const auto& members = held->sequential_fit.experiments;
             QCOMPARE(members.size(), std::size_t{2});
             QCOMPARE(held->experiments.size(), std::size_t{2});
             QCOMPARE(members[0]->file_pattern, std::string("a_*.xye"));
             QCOMPARE(members[1]->file_pattern, std::string("b_*.xye"));
-            QCOMPARE(held->experiments[0]->instrument.calib_d_to_tof_linear.value.get(), 1500.0);
-            QCOMPARE(held->experiments[1]->instrument.calib_d_to_tof_linear.value.get(), 2500.0);
+            // Each series member's own experiment, by name: a reopened project lists them by file name.
+            const auto difc = [held](const edi::SequentialFitExperiment& member) {
+                for (const auto& experiment : held->experiments)
+                    if (experiment->name.value() == member.experiment_id.value()) return experiment->instrument.calib_d_to_tof_linear.value.get();
+                return -1.0;
+            };
+            QCOMPARE(difc(*members[0]), 1500.0);
+            QCOMPARE(difc(*members[1]), 2500.0);
         }
     }
 
@@ -2436,7 +2464,8 @@ private slots:
         QList<QUrl> files;
         for (int i = 1; i <= 6; ++i) {
             files.append(QUrl::fromLocalFile(root.filePath(QStringLiteral("run_%1.gss").arg(i))));
-            QVERIFY(write(files.last().toLocalFile(), "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+            // DIFC 1000 puts the bins near 1 Å, a pattern the calculation takes.
+            QVERIFY(write(files.last().toLocalFile(), "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 1000.0\n"
                                                       "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
         }
         const auto said = [](const QSignalSpy& information) {
@@ -2545,7 +2574,8 @@ private slots:
         QList<QUrl> files;
         for (const char* name : {"run_1.gss", "run_2.GSS", "run_1.gsa", "run_2.gsa"}) {
             const QString path = root.filePath(QString::fromLatin1(name));
-            QVERIFY(write(path, "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+            // DIFC 1000 puts the bins near 1 Å, a pattern the calculation takes.
+            QVERIFY(write(path, "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 1000.0\n"
                                 "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
             files.append(QUrl::fromLocalFile(path));
         }
@@ -2613,7 +2643,8 @@ private slots:
             QCOMPARE(other.sequential_fit.template_file, std::string("run02.XYE"));
             session.setNextSaveData(copy ? QStringLiteral("copy") : QStringLiteral("linked"));
             QVERIFY2(session.save(), qPrintable(session.lastError()));
-            QCOMPARE(edi::scan_datasets(edi::load_project(saved.toStdString())).files, all);
+            // Read as Open reads it: the project has no structure yet, which only a complete model needs.
+            QCOMPARE(edi::scan_datasets(edi::load_project(saved.toStdString(), edi::ProjectLoadMode::Construction)).files, all);
         }
     }
 
@@ -2770,6 +2801,7 @@ private slots:
             {"https://example.org/bank.dat", "title\nBANK 1 4 4 RALF 1 1 1 1 FXYE\n10 10 1\n20 20 2\n30 30 3\n"},
             {"https://example.org/good.dat", "10 10 1\n20 20 2\n30 30 3\n"}};
         edi::Project project;
+        project.experiments.clear();  // only the two links: a default project holds a nameless placeholder
         for (const auto& [url, text] : served) {
             edi::BraggPdExperiment experiment =
                 edi::simulation_experiment(url.find("bank") != std::string::npos ? "bank" : "good", {}, std::vector<std::string>{});
@@ -3064,7 +3096,11 @@ private slots:
             QVERIFY(write(path, text.replace(digest(QStringLiteral("a_2.xye")), digest(QStringLiteral("a_2.dat")))));
             host.files.insert(QStringLiteral("/run/a_2.dat"), host.files.take(QStringLiteral("/run/a_2.xye")));
         }
-        QVERIFY(QDir(cache.path()).removeRecursively());
+        // A cold machine: an empty cache of its own. Deleting the open cache under this process would take the views it
+        // holds too.
+        QTemporaryDir cold;
+        QVERIFY(cold.isValid());
+        edi::online::set_cache_root(cold.path().toStdString());
         host.requests.clear();
         QVERIFY2(session.openProject(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
         project = session.project();
@@ -3076,7 +3112,7 @@ private slots:
         if (!unreadable) return;
         // With a pattern changed no files match, and the refusal names the file that could not be read.
         session.closeProject();
-        QVERIFY(QDir(cache.path()).removeRecursively());
+        QVERIFY(QDir(cold.path()).removeRecursively());
         host.files[QStringLiteral("/run/a_1.xye")].replace("10 10 1", "10 12 1");
         edi::Project linked = edi::load_project(saved.toStdString());
         const edi::online::Transport transport = [&host](const std::string& url, std::uint64_t) {

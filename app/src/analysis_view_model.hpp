@@ -268,6 +268,9 @@ class AnalysisViewModel : public QObject {
     BlockText* text() const { return text_; }
     QString lastError() const { return last_error_; }
     void sync();
+    // A fitting mode that no longer applies is replaced right after the edit that made it so. A load replaces it at once
+    // before it starts, so the switch cannot change the project under the load's read.
+    void settleFittingMode();
 
    signals:
     void fittingModeChanged();

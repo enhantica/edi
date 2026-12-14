@@ -73,18 +73,17 @@ std::string format_of(const std::string& name) {
     return known ? extension : std::string();
 }
 
-// Whether a page of `kind` loads a file of `format`: structures from CIF, experiments from .edi or CIF, measured data
-// from the types From file… takes (an instrument file, published beside the tutorials' data, is not one).
+// Whether a page of `kind` loads a file of `format`: structures and experiments from .edi or CIF, as From file… takes
+// them, measured data from the types From file… takes (an instrument file, published beside the tutorials' data, is
+// not one).
 bool kind_takes(const std::string& kind, const std::string& format) {
     if (format.empty()) return false;
-    if (kind == "structure") return format == "cif";
-    if (kind == "experiment") return format == "edi" || format == "cif";
+    if (kind == "structure" || kind == "experiment") return format == "edi" || format == "cif";
     return format != "cif" && format != "edi" && format != "irf";
 }
 
 // Whether a found entry belongs on a measured-data page: a collection lists its tutorial instrument file with the data
-// it is published beside, and an observation loader cannot read it. Structures and experiments keep their entries,
-// as a collection's structures are .edi files the plain-file rule above would not take.
+// it is published beside, and an observation loader cannot read it. Structures and experiments keep their entries.
 bool entry_loads_on(const std::string& kind, const edi::online::Entry& entry) {
     if (kind != "data") return true;
     return std::all_of(entry.files.begin(), entry.files.end(),

@@ -3261,6 +3261,12 @@ bool ProjectViewModel::fillCollectionData(std::size_t index, const QString& file
         }
         project_->linked_series_serving = 0;  // read whole
     }
+    // A save writes the template a shown scan point stashed, so it reads the same file.
+    if (scan_template_) {
+        scan_template_->linked_series_file = project_->linked_series_file;
+        scan_template_->linked_series_file_hold = project_->linked_series_file_hold;
+        scan_template_->linked_series_serving = project_->linked_series_serving;
+    }
     try {
         edi::prepare_hdf5_series(*project_);
     } catch (const std::exception&) {
@@ -4085,6 +4091,8 @@ std::vector<edi::SeriesBank> ProjectViewModel::seriesBanks() const {
 }
 
 bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, const QList<QUrl>& files, bool copy) {
+    // A fitting mode the last edit left inapplicable is replaced now, not under this load's read.
+    if (analysis_ != nullptr && !retired_) analysis_->settleFittingMode();
     data_join_.clear();  // a folder or a series is its own route, never an addition
     started_load_ = 0;
     const QPointer<ProjectViewModel> self(this);
@@ -4437,6 +4445,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
 bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan,
                                        bool copy, const QList<CollectionOrigin>& origins, bool joining,
                                        bool firstPattern) {
+    if (analysis_ != nullptr && !retired_) analysis_->settleFittingMode();  // not under this load's read
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
@@ -5160,6 +5169,7 @@ bool ProjectViewModel::setNewExperimentType(const QString& axis, const QString& 
 
 bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm,
                                                     const QString& beamMode, const QString& radiationProbe) {
+    if (analysis_ != nullptr && !retired_) analysis_->settleFittingMode();  // not under this load's read
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
@@ -5586,6 +5596,7 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
 }
 
 bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
+    if (analysis_ != nullptr && !retired_) analysis_->settleFittingMode();  // not under this load's read
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
