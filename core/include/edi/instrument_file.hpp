@@ -24,14 +24,14 @@ namespace edi {
 // stated by the file and stays the experiment's own: an offset or setup item (`own`), or a term the file leaves
 // unknown, which stays but leaves the fit (`own_fixed`). `stated` is the record's list: the items the file states,
 // except the offsets.
-struct InstrumentProfile {
+struct InstrumentProfile {  // NOLINT(bugprone-exception-escape): an experiment's move may throw, by the model's rule.
     enum class Keep { own, own_fixed };
     BraggPdExperiment part;
     std::map<std::string, Keep> kept;
     std::vector<std::pair<std::string, double>> stated;
 };
 
-struct InstrumentBank {
+struct InstrumentBank {  // NOLINT(bugprone-exception-escape): an experiment's move may throw, by the model's rule.
     std::string name;  // the bank's name in the file ("1", "lab6"); empty for a one-bank file
     BraggPdExperiment experiment;
     // The `.edi` tags the file gave a value, under any spelling the reader accepts; absent only when every instrument item

@@ -70,6 +70,7 @@ void RowTableModel::setTableRows(const QList<Row>& target) {
         if (!self) return;
         rows_.remove(first, last - first + 1);
         endRemoveRows();
+        // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can delete it
         if (!self) return;
         last = first;
     }
@@ -87,6 +88,7 @@ void RowTableModel::setTableRows(const QList<Row>& target) {
             rows_.insert(i, end - i, Row());
             std::copy(target.begin() + i, target.begin() + end, rows_.begin() + i);
             endInsertRows();
+            // cppcheck-suppress identicalConditionAfterEarlyExit ; the call above can delete it
             if (!self) return;
             i = end - 1;
             continue;

@@ -125,7 +125,7 @@ std::optional<std::pair<std::string, std::size_t>> typed(Items& items, std::size
     for (const auto& [key, text] : items.values) {
         if (text_item(key)) continue;
         const auto read = scan_number(text, Grammar::python);
-        if (!read) return std::pair{key + " '" + text + "' is not a number", line_of(key)};
+        if (!read) return std::pair{std::string(key).append(" '").append(text).append("' is not a number"), line_of(key)};
         items.numbers[key] = read->value;
     }
     // The wavelength is declared whole, one way: Lam alone, or the doublet Lam1, Lam2 and I(L2)/I(L1) together, as
@@ -299,8 +299,13 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
         if (index == " ") continue;  // the set's header, read above
         ++k;
         if (index != std::to_string(k)) {
-            file.fail("the PRCF" + set + index + " row of bank " + std::to_string(bank) + " stands without row " +
-                          std::to_string(k),
+            file.fail(std::string("the PRCF")
+                          .append(set)
+                          .append(index)
+                          .append(" row of bank ")
+                          .append(std::to_string(bank))
+                          .append(" stands without row ")
+                          .append(std::to_string(k)),
                       line->second);
         }
         // Some files label each coefficient (`GU 1.163 GV -0.126`): then every value follows its label, and a word
@@ -322,8 +327,14 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
         // GSAS writes four coefficients a row, the last row holding the rest, and GSAS-II reads each coefficient
         // from its row and place (GSASIIfiles.SetPowderInstParms): a row of another length moves every term after it.
         if (values.empty() || values.size() > 4 || (k < rows.size() - (rows.contains(" ") ? 1 : 0) && values.size() != 4)) {
-            file.fail("the PRCF" + set + index + " row of bank " + std::to_string(bank) + " holds " +
-                          std::to_string(values.size()) + " coefficients; GSAS writes four a row, the last row the rest",
+            file.fail(std::string("the PRCF")
+                          .append(set)
+                          .append(index)
+                          .append(" row of bank ")
+                          .append(std::to_string(bank))
+                          .append(" holds ")
+                          .append(std::to_string(values.size()))
+                          .append(" coefficients; GSAS writes four a row, the last row the rest"),
                       line->second);
         }
         out.insert(out.end(), values.begin(), values.end());
@@ -414,7 +425,8 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
                     for (std::size_t field = 0; field < (row == 8 ? 8u : 10u); ++field) {
                         const std::string text = line->first.size() > 6 * field ? line->first.substr(6 * field, 6) : std::string();
                         if (!scan_number(text, Grammar::python)) {
-                            file.fail(record + " field " + std::to_string(field + 1) + " '" + text + "' is not a number", line->second);
+                            file.fail(std::string(record).append(" field ").append(std::to_string(field + 1)).append(" '").append(text).append("' is not a number"),
+                                      line->second);
                         }
                     }
                 }

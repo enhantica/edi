@@ -1201,7 +1201,7 @@ static nb::object peak_factory_create(const std::string& tag, nb::object experim
     }
     experiment = (*g_bragg_experiment_cls)();
     auto& model = nb::cast<edi::ExperimentBase&>(experiment);
-    model.experiment_type.beam_mode = *mode;
+    model.experiment_type.beam_mode = mode;
     edi::select_peak_profile(model, tag);
     if (*mode == edi::BeamModeEnum::CONSTANT_WAVELENGTH) {
         model.peak.broad_gauss_u = edi::Parameter(0.0);
@@ -3000,7 +3000,7 @@ NB_MODULE(_edi, m) {
             },
             "root"_a)
         .def("__enter__", [](HeldProjectLock& self) -> HeldProjectLock& { return self; }, nb::rv_policy::reference)
-        .def("__exit__", [](HeldProjectLock& self, nb::args) { self.held.reset(); });
+        .def("__exit__", [](HeldProjectLock& self, const nb::args&) { self.held.reset(); });
     m.def(
         "_settle_project",
         [](const std::filesystem::path& root) {
@@ -3758,7 +3758,7 @@ NB_MODULE(_edi, m) {
         const auto member = edi::sample_broadening_field(item);
         sample_broadening.def_prop_rw(
             name, [member](const edi::SampleBroadening& self) { return (self.*member).value(); },
-            [item, check_token, select_in_project](edi::SampleBroadening& self, std::string value) {
+            [item, check_token, select_in_project](edi::SampleBroadening& self, const std::string& value) {
                 check_token(item, value);
                 if (!select_in_project(self, false, item, value)) edi::set_sample_broadening_token(self, item, value);
             });
@@ -3829,7 +3829,7 @@ NB_MODULE(_edi, m) {
         const auto member = edi::microstructure_shape_field(item);
         microstructure_shape.def_prop_rw(
             name, [member](const edi::MicrostructureShape& self) { return (self.*member).value(); },
-            [item, check_token, select_in_project](edi::MicrostructureShape& self, std::string value) {
+            [item, check_token, select_in_project](edi::MicrostructureShape& self, const std::string& value) {
                 check_token(item, value);
                 if (!select_in_project(self, true, item, value)) {
                     edi::set_microstructure_shape_token(self, item, value);
@@ -3872,7 +3872,7 @@ NB_MODULE(_edi, m) {
         };
         sample_broadening.def_prop_rw(
             name, [row_of, name](const edi::SampleBroadening& self) { return nb::getattr(row_of(self), name); },
-            [row_of, name](const edi::SampleBroadening& self, nb::object value) {
+            [row_of, name](const edi::SampleBroadening& self, const nb::object& value) {
                 nb::setattr(row_of(self), name, value);
             });
     }

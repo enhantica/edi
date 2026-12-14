@@ -486,7 +486,7 @@ class Written {
     auto operator->() const noexcept
         requires arrow_reaches_value<T>
     {
-        return std::addressof(*state_.v());
+        return std::addressof(*state_.v());  // NOLINT(bugprone-unchecked-optional-access): unchecked as std::optional's own operator->
     }
     // The value, or an optional's contained value, read-only.
     decltype(auto) operator*() const {
@@ -1513,6 +1513,7 @@ class ProjectAnchor {
     ProjectAnchor(const ProjectAnchor& other) { open(); link_->saved_scan_names = other.link_->saved_scan_names; }
     // NOLINTNEXTLINE(performance-noexcept-move-constructor): a move opens a fresh record, which allocates
     ProjectAnchor(ProjectAnchor&& other) { open(); link_->saved_scan_names = std::move(other.link_->saved_scan_names); }
+    // cppcheck-suppress operatorEqVarError ; an assignment keeps this object's own record
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
     ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
         link_->saved_scan_names = other.link_->saved_scan_names;

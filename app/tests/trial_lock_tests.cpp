@@ -263,11 +263,15 @@ private slots:
         edi::Edit::restore_experiment_controls(model, std::move(before))();
         QCOMPARE(experiment.background.size(), std::size_t(0));
         QCOMPARE(experiment.linked_structures.size(), std::size_t(1));
-        const auto observations = project.assistantProject()->experiments[0]->data->intensity_meas.get();
+        const auto& loaded = project.assistantProject()->experiments[0]->data;
+        if (!loaded) QFAIL("The experiment has no data");
+        const auto observations = loaded->intensity_meas.get();
         // A measured experiment takes another load again (edi 2fe3637f6, 8 Dec 2026); this asserted a refusal before.
         // The same file loaded again leaves the same observations and the level.
         QVERIFY(wait_for_load_answered(project, project.loadData(0, data)));
-        QVERIFY2(project.assistantProject()->experiments[0]->data->intensity_meas.get() == observations,
+        const auto& reloaded = project.assistantProject()->experiments[0]->data;
+        if (!reloaded) QFAIL("The experiment has no data after the reload");
+        QVERIFY2(reloaded->intensity_meas.get() == observations,
                  "The same file loaded again must give the same measured values");
         QVERIFY(std::abs(peakRatioOf(*project.assistantProject()) - 1.0) < 1e-6);
     }
@@ -492,7 +496,7 @@ private slots:
         ParameterItem* item = nullptr;
         for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject()))
             if (slot.unique_name.ends_with("broad_gauss_w")) item = project.parameterNamed(QString::fromStdString(slot.unique_name));
-        QVERIFY(item);
+        if (!item) QFAIL("No broad_gauss_w parameter");
         const double width = item->value();
         const std::size_t steps = project.undo_history_.size();
         QSignalSpy refused(&project, &ProjectViewModel::refused);
@@ -781,7 +785,7 @@ private slots:
         ParameterItem* item = nullptr;
         for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject()))
             if (!item && slot.unique_name.ends_with("length_a")) item = project.parameterNamed(QString::fromStdString(slot.unique_name));
-        QVERIFY(item);
+        if (!item) QFAIL("No length_a parameter");
         const double length = item->value();
         item->setValue(length * 1.001);
         // The fit's publication of this step: the edited structure's geometry is not computed yet.
@@ -789,8 +793,7 @@ private slots:
         StructureViewModel* other = nullptr;
         for (StructureViewModel* structure : project.structureModels())
             (structure->structure()->geometry_current() ? other : edited) = structure;
-        QVERIFY(edited);
-        QVERIFY(other);
+        if (!edited || !other) QFAIL("Both structure views must be there");
         edited->captureScene();
         QVERIFY(!edited->sceneSource().current);
         view.setStructure(other);
@@ -847,6 +850,7 @@ private slots:
         ExperimentViewModel* model = project.experimentModels().value(0);
         QVERIFY(model);
         const edi::ExperimentBase& experiment = *project.project().experiments[0];
+        if (!experiment.data) QFAIL("The experiment has no data");
         const std::vector<double>& axis = experiment.data->axis();
         const double last = *std::max_element(axis.begin(), axis.end());
         QSignalSpy refused(&project, &ProjectViewModel::refused);

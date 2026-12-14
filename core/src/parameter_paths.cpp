@@ -819,7 +819,7 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                     else if (category.id == names::kSizeCoefficientCategory) find_coefficient(experiment->size_coefficients);
                     else find_coefficient(experiment->strain_coefficients);
                     entry.row_label = structure;
-                    entry.path = prefix + category.id + "[" + structure + "]." + leaf;
+                    entry.path = std::string(prefix).append(category.id).append("[").append(structure).append("].").append(leaf);
                     entries.push_back(entry);
                     continue;
                 } else if (category.id == "linked_structure") {

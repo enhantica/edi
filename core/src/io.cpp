@@ -3913,8 +3913,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                     });
                 if (!shaped) {
                     fail_domain(where, "sample-broadening-structure",
-                                shape_prefix + "structure_id '" + item->structure_id.value() +
-                                    "' has no " + sb + "size_model shape");
+                                std::string(shape_prefix)
+                                    .append("structure_id '")
+                                    .append(item->structure_id.value())
+                                    .append("' has no ")
+                                    .append(sb)
+                                    .append("size_model shape"));
                 }
                 token(*loop, row, shape_prefix, item->shape, "shape");
                 token(*loop, row, shape_prefix, item->shape_axis, "shape_axis");
@@ -4369,8 +4373,13 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
         if (!link->enabled.get() || link->fixed_peak_profile.get().empty()) continue;
         const auto fixed = detail::parse_fixed_peak_profile(link->fixed_peak_profile.get());
         if (const std::string domain = check(fixed, link->structure_id.value()); !domain.empty())
-            throw IoError(where + ": experiment '" + experiment.name + "': phase '" +
-                          link->structure_id.value() + "': " + domain);
+            throw IoError(std::string(where)
+                              .append(": experiment '")
+                              .append(experiment.name)
+                              .append("': phase '")
+                              .append(link->structure_id.value())
+                              .append("': ")
+                              .append(domain));
     }
 }
 
@@ -4433,7 +4442,7 @@ template <typename ParameterPtr>
 struct ParameterSlot {
     std::string id;
     std::string unique_name;
-    ParameterPtr parameter;
+    ParameterPtr parameter{};
     const ExperimentBase* experiment = nullptr;  // the one that owns it; null for a structure's
 };
 
@@ -6155,6 +6164,7 @@ static void link_savable_names(BraggPdExperiment& experiment);
 static void rename_for_saving(Project& project, const WarningSink& on_warning);
 struct PreparedTextEdit {
     const Project& live;
+    // cppcheck-suppress uninitMemberVarNoCtor ; a reference, bound wherever the edit is built
     const std::string& relative;
     const Structure* edited;
 };
