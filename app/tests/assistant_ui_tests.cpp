@@ -3012,6 +3012,110 @@ private slots:
         }
         assistant->clearHistory();
     }
+    // A standard fit stage that ties a mixed site's displacements: with Show actions the relation it added is added on
+    // the Constraints page through add_relations' own visible path; without, the sequence adopts it as before and
+    // nothing is shown.
+    void sequenceRelationAddedOnConstraintsPage_data() {
+        QTest::addColumn<bool>("show");
+        QTest::newRow("shown") << true;
+        QTest::newRow("ordinary") << false;
+    }
+    void sequenceRelationAddedOnConstraintsPage() {
+        QFETCH(bool, show);
+        const auto previousPeer = qgetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
+        const auto previousArguments = qgetenv("EDI_UI_LOAD_ARGUMENTS");
+        const auto previousTool = qgetenv("EDI_UI_TOOL");
+        const auto restore = qScopeGuard([&] {
+            for (const auto& entry : {qMakePair("EDI_CODEX_DEVELOPMENT_EXECUTABLE", previousPeer),
+                     qMakePair("EDI_UI_LOAD_ARGUMENTS", previousArguments), qMakePair("EDI_UI_TOOL", previousTool)}) {
+                if (entry.second.isNull()) qunsetenv(entry.first);
+                else qputenv(entry.first, entry.second);
+            }
+        });
+        qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        if (!session->hasProject()) QVERIFY(session->startUntitledProject());
+        auto* project = session->project();
+        QVERIFY(project->loadStructure(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif")));
+        project->createExperiment();
+        QTRY_VERIFY(project->currentExperiment());
+        QVERIFY(wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/plain_data/cwl/three_columns/pattern.xye"))));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(show);
+        auto& live = *project->assistantProject();
+        QVERIFY(live.constraints.empty());
+        // The sequence's own stages on a copy, as the stage playback runs them: La and Ba share the origin site.
+        edi::FitSequenceOptions options;
+        options.subset = {"structure.atom_sites[La].adp_iso", "structure.atom_sites[Ba].adp_iso"};
+        edi::Project copy = live;
+        edi::FitSequenceRun run(copy, options);
+        while (!run.finished() && run.next_stage() < run.plan().stages.size()) run.run_stage(copy, run.next_stage());
+        QCOMPARE(run.report().relations_added.size(), std::size_t(1));
+        const auto expression = QString::fromStdString(run.report().relations_added.front());
+        const auto batch = edi_app::assistant_sequence_relations(run.accepted(), live);
+        QCOMPARE(batch.value("aliases").toArray().size(), qsizetype(2));
+        const auto constraints = batch.value("constraints").toArray();
+        QCOMPARE(constraints.size(), qsizetype(1));
+        QCOMPARE(constraints[0].toObject().value("expression").toString(), expression);
+        QVERIFY(live.constraints.empty());  // computing the batch adds nothing
+        const auto find = [&](const QString& name) {
+            const auto walk = [&](QQuickItem* item, auto&& self) -> QQuickItem* {
+                if (item->objectName() == name) return item;
+                for (auto* child : item->childItems()) if (auto* found = self(child, self)) return found;
+                return nullptr;
+            };
+            return walk(window->contentItem(), walk);
+        };
+        // Shown: the assistant's visible add_relations step with the batch; ordinary: the sequence itself.
+        qputenv("EDI_UI_TOOL", show ? "add_relations" : "run_fit_sequence");
+        const QJsonObject arguments = show ? batch
+            : QJsonObject{{"purpose", "Run the standard fit on the mixed site"},
+                {"givens", QJsonObject{{"subset", QJsonArray{"structure.atom_sites[La].adp_iso", "structure.atom_sites[Ba].adp_iso"}}}}};
+        qputenv("EDI_UI_LOAD_ARGUMENTS", QJsonDocument(arguments).toJson(QJsonDocument::Compact));
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        QPointF pointer;
+        int presses = 0;
+        bool appendPressed = false;
+        QObject observer;
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
+            ++presses;
+            auto* button = find("constraints.append");
+            if (button && button->isVisible() &&
+                QLineF(pointer, button->mapToScene(QPointF(button->width() / 2, button->height() / 2))).length() < 1)
+                appendPressed = true;
+        });
+        assistant->send(show ? "Add the relation the standard fit tied." : "Run the standard fit on the mixed site.");
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 60000);
+        QCOMPARE(live.constraints.size(), std::size_t(1));
+        QCOMPARE(QString::fromStdString(std::string(live.constraints.front()->expression.value())), expression);
+        if (show) {
+            QVERIFY2(appendPressed, qPrintable(assistant->lastError()));
+            auto* list = find("constraints.list");
+            QVERIFY(list && list->isVisible());
+            qInfo().noquote() << "Shown sequence relation on the Constraints page:" << expression;
+        } else {
+            QCOMPARE(presses, 0);
+            qInfo().noquote() << "Ordinary sequence adopted its relation without a shown step:" << expression;
+        }
+        assistant->clearHistory();
+    }
     void loadDataReplaysShownActions_data() {
         QTest::addColumn<bool>("show");
         QTest::newRow("shown") << true;
