@@ -248,8 +248,11 @@ def compare_beer_report(report, reference_banks, *, comparable_inputs, evidence=
     catalogue_path = 'tests/fixtures/cwl_family/beer-fullprof.json'
     catalogue = json.loads((ROOT / catalogue_path).read_text(encoding='utf-8'))
     free = catalogue['n_free']
+    # The W_PAT weights share the fit between the banks; they do not scale its chi-square.
+    # FullProf's own fit reports Chi2 14.1 for S2 and 13.5 for N2
+    # (BEER_ARCHIVE / 'full-fit.out'), so both banks pool unweighted.
     reference = reduced_reference(
-        [(bank.weight, 0.0005, bank.residual_rows) for bank in reference_banks.values()], free
+        [(1.0, 0.0005, bank.residual_rows) for bank in reference_banks.values()], free
     )
     failed = beer_report_metric_problems(
         report, reference_banks, reference, catalogue, comparable_inputs=comparable_inputs
@@ -311,15 +314,14 @@ def beer_report_metric_problems(
         or any(not finite_number(row.get('chi_square')) or row['chi_square'] < 0 for row in banks)
     ):
         return ['BEER independent reduced chi-square requires finite valid residual sums']
-    wss = math.fsum(reference_banks[row['name']].weight * row['chi_square'] for row in banks)
+    # Unweighted, as FullProf reports it (compare_beer_report).
+    wss = math.fsum(row['chi_square'] for row in banks)
     failed = []
     if not (
         math.isclose(total, wss, rel_tol=1e-10, abs_tol=1e-12)
         and math.isclose(objective, wss / (reference.points - free), rel_tol=1e-10, abs_tol=1e-12)
     ):
-        failed.append(
-            'BEER weighted sum or reduced chi-square disagrees with the FullProf weights'
-        )
+        failed.append('BEER sum of squares or reduced chi-square disagrees with the bank sums')
 
     lower, upper = reference.lower * 0.99, reference.upper * 1.01
     if objective > upper:
