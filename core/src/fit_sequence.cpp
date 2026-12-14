@@ -545,6 +545,14 @@ bool nonnegative_quadratic(double xx, double yy, double zz, double xy, double xz
 }
 
 // The physical checks on every value the candidate changed (ADR-0124). Empty when all hold, else the failed check.
+// The parameter a failed physical check names when holding it can save the stage: an ADP below zero or an occupancy
+// outside [0, 1]; empty for any other failure.
+std::string out_of_range_parameter(const std::string& failure) {
+    for (const std::string prefix : {"check_failed:adp_iso:", "check_failed:occupancy:"})
+        if (failure.starts_with(prefix)) return failure.substr(prefix.size());
+    return {};
+}
+
 std::string physical_check(Project& accepted, Project& candidate) {
     const auto before = values_of(accepted);
     const auto experiments = fitted_experiments(candidate);
@@ -1024,7 +1032,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
     double accepted_wss = std::numeric_limits<double>::infinity();
     std::map<std::string, std::string> released_in;
     bool any_accepted = false;
-    std::map<std::size_t, std::vector<std::string>> dropped_in;  // stage index -> members undone for a correlation
+    std::map<std::size_t, std::vector<std::string>> dropped_in;  // stage index -> members undone for a correlation or held out of range
 
     const auto finish = [&](const std::string& status, const std::string& reason) {
         if (!any_accepted && status != "completed") return restore(status, reason);
@@ -1260,6 +1268,22 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
         std::vector<std::string> ties;
         auto failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
         if (failure == "cancelled") return restore("cancelled", failure);
+        // A stage that takes an ADP or an occupancy out of range (a poorly fixed Biso pushed below zero by the
+        // coordinates) is fitted once more with that parameter held at its accepted value, as a correlation retry is;
+        // the reintroduction fit at the end frees it again.
+        if (const auto held = out_of_range_parameter(failure); !held.empty()) {
+            outcome.undone = true;
+            outcome.chi_square_trial = outcome.chi_square_after;
+            outcome.first_stopping_rule = outcome.stopping_rule;
+            outcome.retry_removed = {held};
+            dropped_in[report.stages.size()].push_back(held);
+            std::erase(group, held);
+            accepted_free.erase(held);
+            if (group.empty()) return fell_back("no_remaining_subset", outcome);
+            failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
+            if (failure == "cancelled") return restore("cancelled", failure);
+            if (!failure.empty()) return fell_back("reduced_set_failed:" + failure, outcome);
+        }
         if (!failure.empty()) return fell_back(failure, outcome);
         try {
             auto drops = fit_sequence_rules::correlation_drops(
@@ -1268,8 +1292,9 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
                 outcome.undone = true;
                 outcome.chi_square_trial = outcome.chi_square_after;
                 outcome.first_stopping_rule = outcome.stopping_rule;
-                outcome.retry_removed = drops;
-                dropped_in[report.stages.size()] = drops;
+                outcome.retry_removed.insert(outcome.retry_removed.end(), drops.begin(), drops.end());
+                auto& dropped = dropped_in[report.stages.size()];
+                dropped.insert(dropped.end(), drops.begin(), drops.end());
                 std::erase_if(group, [&](const std::string& path) { return contains(drops, path); });
                 if (group.empty()) return fell_back("no_remaining_subset", outcome);
                 failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
