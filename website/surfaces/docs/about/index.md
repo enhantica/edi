@@ -10,7 +10,7 @@ EasyScience is an open-source initiative to build modern, accessible and interop
 
 EasyDiffraction grew out of my own experience as an instrument scientist and as an experimental user analysing a lot of diffraction data. During my PhD, I found out how hard it could be to get started with diffraction analysis software. Many tools were powerful, but the learning curve was often frustratingly steep. That experience shaped the main idea behind EasyDiffraction from the very beginning: make diffraction analysis approachable, intuitive and easy to use.
 
-The project began in 2019 as a simple mock-up of an easy-to-use graphical interface. It has since grown into a collaborative effort of software developers, scientists, contributors and users, and into a full-featured application: see what it can do on the [Features](../user-guide/features.md) page.
+I started the project in 2019 as a simple mock-up of an easy-to-use graphical interface. It has since grown into a collaborative effort of software developers, scientists, contributors and users, and into a full-featured application: see what it can do on the [Features](../user-guide/features.md) page.
 
 User experience remains central to the project. Early interface designs received very positive feedback from the company [Design Psychology](https://www.designpsykologi.dk), which confirmed the direction of development and the importance of making scientific software approachable.
 
