@@ -2040,6 +2040,7 @@ struct AssistantViewModel::State {
     QString genuine_objective_row;
     QPointer<ProjectViewModel> genuine_objective_project;
     quint64 genuine_objective_generation=0,genuine_objective_account=0;
+    bool project_reset_notice=false;  // the user reset the project; the next message of this conversation says so
     // An actual correlated input ACK, never message wording, establishes that
     // this backend thread already owns its genuine UI instruction history.
     bool generic_thread_has_input = false;
@@ -17928,6 +17929,9 @@ struct AssistantViewModel::State {
             if(row.value("kind")=="user" && row.value("status")=="completed" && row.value("text").isString())
                 userInput.append(Object{{"type","text"},{"text",prefix+row.value("text").toString()}});
         }
+        if(project_reset_notice)
+            userInput.append(Object{{"type","text"},{"text",QStringLiteral("The user reset the project since the last message: the "
+                "project discussed above was closed and is no longer open. The current state is in the data below; act on that.")}});
         userInput.append(Object{{"type","text"},{"text",text}}); // Current real instructions are last; approved context remains data.
         userInput.append(Object{{"type","text"},{"text",contextData}});
         (void)generic_measured_size(userInput);
@@ -18056,6 +18060,7 @@ struct AssistantViewModel::State {
                 if (!entries_current() || !admissible()) { release(); return false; }
                 nativeReceipt->input_issued=true; // This original input's write permission is spent, including uncertainty.
                 generic_writing_input = true; generic_busy = true;
+                project_reset_notice=false;  // written with this input
                 return true;
             } catch (...) {
                 release(); return false;
@@ -19674,7 +19679,7 @@ struct AssistantViewModel::State {
     QPointer<ProjectViewModel> ordinary_empty_setup_target;
     bool bind(ProjectViewModel* next, bool managedResult = false, bool preserveNativeSettlement = false, bool ordinaryEmptyCreate = false
 #ifndef __EMSCRIPTEN__
-        , SessionInputs* resetInputs = nullptr
+        , SessionInputs* resetInputs = nullptr, bool projectReset = false
 #endif
     ) {
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -19687,9 +19692,15 @@ struct AssistantViewModel::State {
             generic_mode && generic_authenticated && !generic_retiring && !generic_revoke_pending && !generic_clear_pending &&
             !generic_context_pending && !generic_busy && !native_call && !native_creation && !native_save &&
             !generic_thread.isEmpty() && generic_thread_has_input && disclosure_approved();
+        // Reset project resets the project only: the conversation goes on, and its next message tells the model
+        // (the owner, 2026-12-14). Open, New project and New session still start over.
+        const bool keepThread=projectReset && project && !target && generic_mode && generic_authenticated && !generic_retiring &&
+            !generic_revoke_pending && !generic_clear_pending && !generic_context_pending && !generic_busy && !native_call &&
+            !native_creation && !native_save && !generic_thread.isEmpty() && generic_thread_has_input && disclosure_approved();
 #else
-        const bool preserveSetup=false;Q_UNUSED(ordinaryEmptyCreate);
+        const bool preserveSetup=false,keepThread=false;Q_UNUSED(ordinaryEmptyCreate);
 #endif
+        const bool keepConversation=preserveSetup || keepThread;
         if (generation == UINT64_MAX) throw std::length_error("Assistant owner identity is exhausted");
         std::unique_ptr<edi::assistant::Controller> setupController;
         std::shared_ptr<bool> setupActive;
@@ -19730,16 +19741,17 @@ struct AssistantViewModel::State {
                 if(!receiver || receiver->state_.get()!=this)return false;
             }
         }
-        retire_session_history();
+        if(!keepThread)retire_session_history();
+        if(!keepConversation)project_reset_notice=false;
 
-        if(!preserveSetup && target!=project && session_restore_target.isEmpty()) {
+        if(!keepConversation && target!=project && session_restore_target.isEmpty()) {
             remember_session_draft();
             // Only the constructor's initial binding may precede startup selection.
             // A later unrelated ordinary Open/Create/Reset is a new user context.
             if(oldBinding!=0 && startup_restore_pending())retire_startup_restore();
             if(!startup_restore_pending() && !startup_reopen_kept)forget_last_session();
         }
-        if(!preserveSetup){resume_checkpoint.reset();generic_resuming=false;viewed_session.reset();}
+        if(!keepConversation){resume_checkpoint.reset();generic_resuming=false;viewed_session.reset();}
 #endif
         const auto reportBinding=generation;
         work_end("retired","project_binding_retired");
@@ -19775,7 +19787,7 @@ struct AssistantViewModel::State {
         // including after acknowledgement. Rebinding cannot erase that proof.
 #endif
         if (!current()) return false;
-        if(!preserveSetup)emit owner.conversationRetired(); // Unrelated replacement still retires the conversation scope.
+        if(!keepConversation)emit owner.conversationRetired(); // Unrelated replacement still retires the conversation scope.
         if (!current()) return false;
         emit owner.workReportReceiptChanged();
         if (!current()) return false;
@@ -19791,7 +19803,7 @@ struct AssistantViewModel::State {
                 retire_prepared_workspace();
                 generic_item_bytes = 0; generic_progress_bytes = 2; generic_plan_progress = {}; generic_summary_parts.clear();
                 // Keep only the actual managed process/account/catalog. No old thread/call/context authority survives.
-            } else if(!preserveSetup) {
+            } else if(!keepConversation) {
                 if(resetInputs) {
                     auto originalRetirement=file_projection();
                     (void)generic_context_changed(false,&originalRetirement);
@@ -19825,7 +19837,7 @@ struct AssistantViewModel::State {
         if (!current()) return false;
         retentions.clear(); failure_slot.reset(); queued_request.clear();
         skill_catalog_binding.clear(); selected_skill.clear();
-        if (!managedResult && !preserveSetup) {
+        if (!managedResult && !keepConversation) {
 #ifndef __EMSCRIPTEN__
             native_skill_catalog.reset();
 #endif
@@ -19903,6 +19915,27 @@ struct AssistantViewModel::State {
             if(genuine_objective_generation==oldBinding && genuine_objective_account==usage_epoch && !genuine_objective_project) {
                 genuine_objective_generation=binding;genuine_objective_project=target;
             }
+        }
+        if(keepThread) {
+            // With no project the conversation shares less than the user approved, so it asks for nothing new. If
+            // that cannot be read, the next message asks for approval and starts over, as before.
+            bool kept=false;
+            try {
+                const auto context=outgoing_context();
+                if(!current())return false;
+                if(!context.contains("error")) {
+                    auto scope=current_disclosure(&context);
+                    if(!current())return false;
+                    approved_scope=scope;backend_scope=scope;bootstrap_scope=std::move(scope);
+                    consented_context=QJsonDocument(context).toJson(QJsonDocument::Compact);
+                    project_reset_notice=true;kept=true;
+                    if(oldViewed && oldViewed->thread==generic_thread && oldViewed->account==usage_epoch) {
+                        viewed_session=*oldViewed;viewed_session->project=nullptr;viewed_session->has_project=false;
+                        viewed_session->model=nullptr;viewed_session->controller=controller.get();viewed_session->generation=binding;
+                    }
+                }
+            }catch(...) {if(!current())return false;}
+            if(!kept){resume_checkpoint.reset();generic_resuming=false;viewed_session.reset();}
         }
 #endif
         sync();
@@ -21255,7 +21288,7 @@ bool AssistantViewModel::attachProject(ProjectViewModel* project, bool managedRe
     try {
 #ifndef __EMSCRIPTEN__
         if (managedResult && state_->generic_mode && state_->generic_authenticated) (void)state_->bind(target, true);
-        else (void)state_->bind(target,false,false,ordinaryEmptyCreate,resetInputs?resetInputs->inputs.get():nullptr);
+        else (void)state_->bind(target,false,false,ordinaryEmptyCreate,resetInputs?resetInputs->inputs.get():nullptr,bool(resetInputs));
 #else
         (void)managedResult;(void)ordinaryEmptyCreate;
         (void)state_->bind(target);
