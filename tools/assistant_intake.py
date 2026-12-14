@@ -245,9 +245,9 @@ def reason(reply: dict) -> object:
     return reply.get('message') or reply.get('error') or reply.get('status')
 
 
-# FullProf's 2 K moments and agreement bar (pd-neut-cwl_cosio-d20_2k/PROVENANCE.md):
-# the three well-determined components within 0.15 muB; Co1's Mz is not compared.
-MOMENTS = {('Co1', 'x'): 1.01, ('Co1', 'y'): 3.02, ('Co2', 'y'): 2.62}
+# FullProf's own 2 K moments, j0 form factor (knowledge/fitting/fullprof/pd-neut-cwl_cosio-d20_2k/
+# cosio.sum): the three well-determined components within 0.15 muB; Co1's Mz is not compared.
+MOMENTS = {('Co1', 'x'): 0.98, ('Co1', 'y'): 3.07, ('Co2', 'y'): 2.75}
 MOMENT_BAR = 0.15
 
 
