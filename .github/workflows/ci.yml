@@ -2277,6 +2277,19 @@ jobs:
       - name: Reset browser compiler-cache statistics
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: pixi run --skip-deps ccache --zero-stats
+      # The last app compiles and the link need more than the runner's 16 GB, which shut it down mid-build.
+      - name: Add 16 GB of swap
+        timeout-minutes: 5
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        shell: bash
+        run: |
+          dir=/mnt
+          if [ "$(df --output=avail -k /mnt 2>/dev/null | tail -1)" -lt 18000000 ] 2>/dev/null; then dir=/; fi
+          sudo fallocate -l 16G "$dir/edi-swap"
+          sudo chmod 600 "$dir/edi-swap"
+          sudo mkswap "$dir/edi-swap"
+          sudo swapon "$dir/edi-swap"
+          free -m
       - name: Build the multithread kit and pack the site
         timeout-minutes: 80
         id: site
