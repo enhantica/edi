@@ -15,6 +15,7 @@ FIELDS = {
         'broad_gauss_w',
         'broad_lorentz_x',
         'broad_lorentz_y',
+        'broad_lorentz_z',
         'rise_alpha_0',
         'rise_alpha_1',
         'decay_beta_0',
@@ -22,17 +23,15 @@ FIELDS = {
         'broad_gauss_sigma_0',
         'broad_gauss_sigma_1',
         'broad_gauss_sigma_2',
-        'broad_gauss_size',
-        'broad_gauss_strain',
         'broad_lorentz_gamma_0',
         'broad_lorentz_gamma_1',
         'broad_lorentz_gamma_2',
-        'broad_lorentz_size',
-        'broad_lorentz_strain',
     },
     'instrument': {
         'setup_wavelength',
         'calib_twotheta_offset',
+        'calib_sample_displacement',
+        'calib_sample_transparency',
         'setup_twotheta_bank',
         'calib_d_to_tof_offset',
         'calib_d_to_tof_linear',
@@ -87,6 +86,21 @@ def read_block(kind, file):
             parts = shlex.split(line)
             if len(parts) == 2:
                 append(result, kind, file.stem, parts[0], '', parts[1])
+    # ADR-0129 and the TCH profile supply fixed zero defaults for omitted coefficients.
+    if kind == 'experiment':
+        scalar_tags = {line.split()[0]: shlex.split(line)[1] for line in lines
+                       if line.startswith(('_peak.type ', '_instrument.setup_wavelength '))}
+        defaults = []
+        if '_instrument.setup_wavelength' in scalar_tags:
+            defaults.extend(('_instrument.calib_sample_displacement', '_instrument.calib_sample_transparency'))
+        if scalar_tags.get('_peak.type') == 'cwl-tch-pseudo-voigt':
+            defaults.append('_peak.broad_lorentz_z')
+        for tag in defaults:
+            category, name = tag[1:].split('.', 1)
+            if category == 'peak':
+                category = 'instrument_profile'
+            if not any(row['category'] == category and row['name'] == name for row in result):
+                append(result, kind, file.stem, tag, '', '0')
     if kind == 'structure' and file.stem == 'ncaf':
         if '_space_group.it_number 199' not in file.read_text():
             raise ValueError('The NCAF oracle requires its declared cubic I 21 3 setting')
@@ -110,6 +124,11 @@ def mark_symmetry(rows):
 def append(result, kind, block, tag, label, value):
     category, name = tag.removeprefix('_').split('.', 1)
     if name in FIELDS.get(category, set()):
+        if category == 'peak':
+            if name == 'cutoff_fwhm':
+                category, name = 'peak_profile', 'cutoff_widths'
+            else:
+                category = 'instrument_profile'
         result.append({
             'kind': kind,
             'block': block,
@@ -118,15 +137,16 @@ def append(result, kind, block, tag, label, value):
             'label': label,
             'free': '(' in value,
             'descriptor': name
-            in {'position', 'order', 'origin', 'cutoff_fwhm', 'setup_twotheta_bank'},
+            in {'position', 'order', 'origin', 'cutoff_widths', 'setup_twotheta_bank'},
             'blocked': name
             in {
                 'position',
                 'order',
                 'origin',
-                'cutoff_fwhm',
+                'cutoff_widths',
                 'setup_twotheta_bank',
                 'calib_d_to_tof_reciprocal',
+                'broad_lorentz_z',
             },
         })
 

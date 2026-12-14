@@ -362,7 +362,7 @@
   {
     "kind": "experiment",
     "block": "wish_1_10",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "rise_alpha_0",
     "label": "",
     "free": false,
@@ -372,7 +372,7 @@
   {
     "kind": "experiment",
     "block": "wish_1_10",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "rise_alpha_1",
     "label": "",
     "free": false,
@@ -382,7 +382,7 @@
   {
     "kind": "experiment",
     "block": "wish_1_10",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "decay_beta_0",
     "label": "",
     "free": false,
@@ -392,7 +392,7 @@
   {
     "kind": "experiment",
     "block": "wish_1_10",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "decay_beta_1",
     "label": "",
     "free": false,
@@ -402,7 +402,7 @@
   {
     "kind": "experiment",
     "block": "wish_1_10",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_0",
     "label": "",
     "free": false,
@@ -412,7 +412,7 @@
   {
     "kind": "experiment",
     "block": "wish_1_10",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_1",
     "label": "",
     "free": false,
@@ -422,7 +422,7 @@
   {
     "kind": "experiment",
     "block": "wish_1_10",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_2",
     "label": "",
     "free": false,
@@ -432,27 +432,7 @@
   {
     "kind": "experiment",
     "block": "wish_1_10",
-    "category": "peak",
-    "name": "broad_gauss_size",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_1_10",
-    "category": "peak",
-    "name": "broad_gauss_strain",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_1_10",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_0",
     "label": "",
     "free": false,
@@ -462,7 +442,7 @@
   {
     "kind": "experiment",
     "block": "wish_1_10",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_1",
     "label": "",
     "free": false,
@@ -472,7 +452,7 @@
   {
     "kind": "experiment",
     "block": "wish_1_10",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_2",
     "label": "",
     "free": false,
@@ -482,28 +462,8 @@
   {
     "kind": "experiment",
     "block": "wish_1_10",
-    "category": "peak",
-    "name": "broad_lorentz_size",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_1_10",
-    "category": "peak",
-    "name": "broad_lorentz_strain",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_1_10",
-    "category": "peak",
-    "name": "cutoff_fwhm",
+    "category": "peak_profile",
+    "name": "cutoff_widths",
     "label": "",
     "free": false,
     "descriptor": true,
@@ -1302,7 +1262,7 @@
   {
     "kind": "experiment",
     "block": "wish_2_9",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "rise_alpha_0",
     "label": "",
     "free": true,
@@ -1312,7 +1272,7 @@
   {
     "kind": "experiment",
     "block": "wish_2_9",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "rise_alpha_1",
     "label": "",
     "free": true,
@@ -1322,7 +1282,7 @@
   {
     "kind": "experiment",
     "block": "wish_2_9",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "decay_beta_0",
     "label": "",
     "free": true,
@@ -1332,7 +1292,7 @@
   {
     "kind": "experiment",
     "block": "wish_2_9",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "decay_beta_1",
     "label": "",
     "free": true,
@@ -1342,7 +1302,7 @@
   {
     "kind": "experiment",
     "block": "wish_2_9",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_0",
     "label": "",
     "free": false,
@@ -1352,7 +1312,7 @@
   {
     "kind": "experiment",
     "block": "wish_2_9",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_1",
     "label": "",
     "free": true,
@@ -1362,7 +1322,7 @@
   {
     "kind": "experiment",
     "block": "wish_2_9",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_2",
     "label": "",
     "free": true,
@@ -1372,27 +1332,7 @@
   {
     "kind": "experiment",
     "block": "wish_2_9",
-    "category": "peak",
-    "name": "broad_gauss_size",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_2_9",
-    "category": "peak",
-    "name": "broad_gauss_strain",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_2_9",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_0",
     "label": "",
     "free": false,
@@ -1402,7 +1342,7 @@
   {
     "kind": "experiment",
     "block": "wish_2_9",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_1",
     "label": "",
     "free": true,
@@ -1412,7 +1352,7 @@
   {
     "kind": "experiment",
     "block": "wish_2_9",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_2",
     "label": "",
     "free": false,
@@ -1422,28 +1362,8 @@
   {
     "kind": "experiment",
     "block": "wish_2_9",
-    "category": "peak",
-    "name": "broad_lorentz_size",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_2_9",
-    "category": "peak",
-    "name": "broad_lorentz_strain",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_2_9",
-    "category": "peak",
-    "name": "cutoff_fwhm",
+    "category": "peak_profile",
+    "name": "cutoff_widths",
     "label": "",
     "free": false,
     "descriptor": true,
@@ -1962,7 +1882,7 @@
   {
     "kind": "experiment",
     "block": "wish_3_8",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "rise_alpha_0",
     "label": "",
     "free": true,
@@ -1972,7 +1892,7 @@
   {
     "kind": "experiment",
     "block": "wish_3_8",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "rise_alpha_1",
     "label": "",
     "free": true,
@@ -1982,7 +1902,7 @@
   {
     "kind": "experiment",
     "block": "wish_3_8",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "decay_beta_0",
     "label": "",
     "free": true,
@@ -1992,7 +1912,7 @@
   {
     "kind": "experiment",
     "block": "wish_3_8",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "decay_beta_1",
     "label": "",
     "free": true,
@@ -2002,7 +1922,7 @@
   {
     "kind": "experiment",
     "block": "wish_3_8",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_0",
     "label": "",
     "free": false,
@@ -2012,7 +1932,7 @@
   {
     "kind": "experiment",
     "block": "wish_3_8",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_1",
     "label": "",
     "free": true,
@@ -2022,7 +1942,7 @@
   {
     "kind": "experiment",
     "block": "wish_3_8",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_2",
     "label": "",
     "free": true,
@@ -2032,27 +1952,7 @@
   {
     "kind": "experiment",
     "block": "wish_3_8",
-    "category": "peak",
-    "name": "broad_gauss_size",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_3_8",
-    "category": "peak",
-    "name": "broad_gauss_strain",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_3_8",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_0",
     "label": "",
     "free": false,
@@ -2062,7 +1962,7 @@
   {
     "kind": "experiment",
     "block": "wish_3_8",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_1",
     "label": "",
     "free": false,
@@ -2072,7 +1972,7 @@
   {
     "kind": "experiment",
     "block": "wish_3_8",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_2",
     "label": "",
     "free": false,
@@ -2082,28 +1982,8 @@
   {
     "kind": "experiment",
     "block": "wish_3_8",
-    "category": "peak",
-    "name": "broad_lorentz_size",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_3_8",
-    "category": "peak",
-    "name": "broad_lorentz_strain",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_3_8",
-    "category": "peak",
-    "name": "cutoff_fwhm",
+    "category": "peak_profile",
+    "name": "cutoff_widths",
     "label": "",
     "free": false,
     "descriptor": true,
@@ -2622,7 +2502,7 @@
   {
     "kind": "experiment",
     "block": "wish_4_7",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "rise_alpha_0",
     "label": "",
     "free": true,
@@ -2632,7 +2512,7 @@
   {
     "kind": "experiment",
     "block": "wish_4_7",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "rise_alpha_1",
     "label": "",
     "free": true,
@@ -2642,7 +2522,7 @@
   {
     "kind": "experiment",
     "block": "wish_4_7",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "decay_beta_0",
     "label": "",
     "free": true,
@@ -2652,7 +2532,7 @@
   {
     "kind": "experiment",
     "block": "wish_4_7",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "decay_beta_1",
     "label": "",
     "free": true,
@@ -2662,7 +2542,7 @@
   {
     "kind": "experiment",
     "block": "wish_4_7",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_0",
     "label": "",
     "free": false,
@@ -2672,7 +2552,7 @@
   {
     "kind": "experiment",
     "block": "wish_4_7",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_1",
     "label": "",
     "free": true,
@@ -2682,7 +2562,7 @@
   {
     "kind": "experiment",
     "block": "wish_4_7",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_2",
     "label": "",
     "free": true,
@@ -2692,27 +2572,7 @@
   {
     "kind": "experiment",
     "block": "wish_4_7",
-    "category": "peak",
-    "name": "broad_gauss_size",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_4_7",
-    "category": "peak",
-    "name": "broad_gauss_strain",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_4_7",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_0",
     "label": "",
     "free": false,
@@ -2722,7 +2582,7 @@
   {
     "kind": "experiment",
     "block": "wish_4_7",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_1",
     "label": "",
     "free": false,
@@ -2732,7 +2592,7 @@
   {
     "kind": "experiment",
     "block": "wish_4_7",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_2",
     "label": "",
     "free": false,
@@ -2742,28 +2602,8 @@
   {
     "kind": "experiment",
     "block": "wish_4_7",
-    "category": "peak",
-    "name": "broad_lorentz_size",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_4_7",
-    "category": "peak",
-    "name": "broad_lorentz_strain",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_4_7",
-    "category": "peak",
-    "name": "cutoff_fwhm",
+    "category": "peak_profile",
+    "name": "cutoff_widths",
     "label": "",
     "free": false,
     "descriptor": true,
@@ -3402,7 +3242,7 @@
   {
     "kind": "experiment",
     "block": "wish_5_6",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "rise_alpha_0",
     "label": "",
     "free": true,
@@ -3412,7 +3252,7 @@
   {
     "kind": "experiment",
     "block": "wish_5_6",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "rise_alpha_1",
     "label": "",
     "free": true,
@@ -3422,7 +3262,7 @@
   {
     "kind": "experiment",
     "block": "wish_5_6",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "decay_beta_0",
     "label": "",
     "free": true,
@@ -3432,7 +3272,7 @@
   {
     "kind": "experiment",
     "block": "wish_5_6",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "decay_beta_1",
     "label": "",
     "free": true,
@@ -3442,7 +3282,7 @@
   {
     "kind": "experiment",
     "block": "wish_5_6",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_0",
     "label": "",
     "free": false,
@@ -3452,7 +3292,7 @@
   {
     "kind": "experiment",
     "block": "wish_5_6",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_1",
     "label": "",
     "free": false,
@@ -3462,7 +3302,7 @@
   {
     "kind": "experiment",
     "block": "wish_5_6",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_gauss_sigma_2",
     "label": "",
     "free": true,
@@ -3472,27 +3312,7 @@
   {
     "kind": "experiment",
     "block": "wish_5_6",
-    "category": "peak",
-    "name": "broad_gauss_size",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_5_6",
-    "category": "peak",
-    "name": "broad_gauss_strain",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_5_6",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_0",
     "label": "",
     "free": false,
@@ -3502,7 +3322,7 @@
   {
     "kind": "experiment",
     "block": "wish_5_6",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_1",
     "label": "",
     "free": false,
@@ -3512,7 +3332,7 @@
   {
     "kind": "experiment",
     "block": "wish_5_6",
-    "category": "peak",
+    "category": "instrument_profile",
     "name": "broad_lorentz_gamma_2",
     "label": "",
     "free": false,
@@ -3522,28 +3342,8 @@
   {
     "kind": "experiment",
     "block": "wish_5_6",
-    "category": "peak",
-    "name": "broad_lorentz_size",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_5_6",
-    "category": "peak",
-    "name": "broad_lorentz_strain",
-    "label": "",
-    "free": false,
-    "descriptor": false,
-    "blocked": false
-  },
-  {
-    "kind": "experiment",
-    "block": "wish_5_6",
-    "category": "peak",
-    "name": "cutoff_fwhm",
+    "category": "peak_profile",
+    "name": "cutoff_widths",
     "label": "",
     "free": false,
     "descriptor": true,
