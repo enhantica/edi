@@ -211,16 +211,18 @@ class FitJob {
     // Runs what is left of the begun sequence and adopts it as start_sequence does, ending with `finished`.
     bool finish_sequence(std::function<void(const FitSequenceStageOutcome&)> stage = {});
     // The live project now differs from the begun sequence's snapshot only by edits the caller made itself between
-    // stages (free flags it ticked to show a stage): take its current stamps, so finishing still adopts. False, and
-    // nothing changes, when the parameters or fit settings themselves changed.
+    // stages: free flags it ticked to show a stage, and relations the sequence added, which the caller copied from
+    // its accepted state (a constrained parameter's value then follows its owner). Take the live project's current
+    // stamps, so finishing still adopts. False, and nothing changes, when anything else changed.
     bool rebase_sequence();
     // Drops a begun sequence between stages; the live project keeps what it holds. False while a stage runs.
     bool abandon_sequence();
     // Whether a sequence is begun and not yet finished, and whether its run has stopped (a hand-back or cancel).
     bool sequence_begun() const noexcept;
     bool sequence_stopped() const noexcept;
-    // The relations the begun sequence has added so far, as "dependent = owner"; empty with none begun.
-    std::vector<std::string> sequence_relations() const;
+    // The begun sequence's accepted state between stages, the copy its fits run on; null with none begun or while a
+    // stage runs.
+    const Project* sequence_accepted() const;
     // Asks a running fit to stop at crysta's next check; it still ends with `finished`.
     void cancel();
     // The owner has shown the last frame: the job may calculate the next.

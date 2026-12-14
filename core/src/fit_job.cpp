@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "edi/fit_job.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -815,9 +816,26 @@ bool FitJob::rebase_sequence() {
     auto now = inputs_of(state_->live);
     const auto& before = *state_->steps->inputs;
     if (now.settings != before.settings || now.identities.size() != before.identities.size()) return false;
+    // A relation copied from the accepted state makes its dependent parameter follow the owner: that parameter's
+    // writes are the relation's own, as long as the live relations are the accepted ones.
+    const auto relations = [](const Project& project) {
+        std::vector<std::pair<std::string, std::string>> rows;
+        for (const auto& alias : project.aliases) rows.emplace_back(alias->id.value(), alias->parameter_unique_name.value());
+        for (const auto& rule : project.constraints)
+            if (rule->enabled.get()) rows.emplace_back(rule->id.value(), rule->expression.value());
+        std::sort(rows.begin(), rows.end());
+        return rows;
+    };
+    const bool same_relations = relations(state_->live) == relations(state_->steps->run->accepted());
+    const auto parameters = state_->live.parameters();
     // Each parameter gives five identities (inputs_of); the third is its free flag, which the caller may have ticked.
-    for (std::size_t i = 0; i < now.identities.size(); ++i)
-        if (i % 5 != 2 && now.identities[i] != before.identities[i]) return false;
+    for (std::size_t i = 0; i < now.identities.size(); ++i) {
+        if (i % 5 == 2 || now.identities[i] == before.identities[i]) continue;
+        const auto index = i / 5;
+        if (same_relations && index < parameters.size() && parameters[index]->dependence != Dependence::Independent)
+            continue;
+        return false;
+    }
     *state_->steps->inputs = std::move(now);
     state_->steps->snapshot->stamps = work_stamps(state_->live);
     return true;
@@ -829,9 +847,9 @@ bool FitJob::abandon_sequence() {
     return true;
 }
 
-std::vector<std::string> FitJob::sequence_relations() const {
-    if (!state_->steps || state_->ticket != 0) return {};
-    return state_->steps->run->report().relations_added;
+const Project* FitJob::sequence_accepted() const {
+    if (!state_->steps || state_->ticket != 0) return nullptr;
+    return &state_->steps->run->accepted();
 }
 
 bool FitJob::sequence_begun() const noexcept { return state_->steps.has_value(); }
