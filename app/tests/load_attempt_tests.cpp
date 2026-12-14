@@ -21,13 +21,16 @@
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 #include <cmath>
+#include <algorithm>
 #include <map>
 #include <set>
 
 #include "edi/assistant.hpp"
+#include "edi/display.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/gsas_data.hpp"
 #include "edi/io.hpp"
+#include "edi/parameter_walk.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
@@ -620,8 +623,28 @@ private slots:
         ProjectViewModel model(std::move(project), nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
         QVERIFY(!model.fit()->available());
+        QVERIFY(model.fit()->nothingSelected());
         QVERIFY(model.fit()->autoFitOffered());
         const auto before = values(model.project());
+        // The sequence's starting reduced chi-square, worked out apart: its first fitted stage's parameters freed on a copy of
+        // the project as it is, and that fit's pre-fit record read before its first iteration.
+        double starting = -1.0;
+        {
+            edi::Project copy = model.project();
+            copy.fitting_mode = "single";
+            const auto plan = edi::plan_fit_sequence(copy, edi::FitSequenceOptions{});
+            const auto fitted = std::find_if(plan.stages.begin(), plan.stages.end(),
+                                             [](const auto& stage) { return stage.skipped.empty() && !stage.paths.empty(); });
+            QVERIFY(fitted != plan.stages.end());
+            const auto& first = fitted->paths;
+            for (auto& entry : edi::parameter_entries(copy))
+                if (std::find(first.begin(), first.end(), entry.path) != first.end()) entry.parameter->free = true;
+            try {
+                copy.fit({}, [&](const edi::FitPreamble& preamble) { starting = preamble.pre_fit.reduced_chi_square; },
+                         [] { return true; });
+            } catch (...) {}
+        }
+        QVERIFY(starting > 0.0);
 
         // Cancel in the popup calls nothing: no fit runs and no parameter is freed.
         QTest::qWait(50);
@@ -631,9 +654,17 @@ private slots:
 
         QSignalSpy refused(model.fit(), &FitViewModel::refused);
         QSignalSpy running(model.fit(), &FitViewModel::runningChanged);
+        QStringList shown;
+        connect(model.fit(), &FitViewModel::goodnessOfFitChanged, this,
+                [&] { shown.append(model.fit()->goodnessOfFit()); });
         model.fit()->startAuto();
         QTRY_VERIFY_WITH_TIMEOUT(running.count() >= 2 && !model.fit()->running(), 180000);
         QCOMPARE(refused.count(), 0);
+        // While it ran, the status bar's before and current started from the project's reduced chi-square.
+        const QString expected = QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", starting));
+        const auto arrow = std::find_if(shown.begin(), shown.end(), [](const QString& text) { return text.contains(QStringLiteral(" → ")); });
+        QVERIFY2(arrow != shown.end(), qPrintable(shown.join(" | ")));
+        QCOMPARE(arrow->section(QStringLiteral(" → "), 0, 0), expected);
         const auto after = values(model.project());
         QCOMPARE(after.size(), before.size());
         int moved = 0;
@@ -659,6 +690,25 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(plain_running.count() >= 2 && !plain.fit()->running(), 60000);
         for (const auto& [name, value] : values(plain.project()))
             QCOMPARE(value.second, plain_before.at(name).second);
+
+        // Independent fitting without a scan (the shipped HEiDi example): the sequence cannot fit it, so the popup
+        // says nothing is selected without offering the auto fit, and asking for one anyway starts nothing.
+        auto heidi = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project");
+        QTemporaryDir heidi_dir;
+        QVERIFY(heidi_dir.isValid());
+        heidi.path = heidi_dir.path().toStdString();
+        heidi.metadata.path = heidi.path;
+        QCOMPARE(QString::fromStdString(edi::fit_kind(heidi)), QStringLiteral("independent"));
+        for (edi::NamedSlot& slot : edi::named_slots(heidi)) slot.parameter->free = false;
+        ProjectViewModel independent(std::move(heidi), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!independent.calculating(), 20000);
+        QVERIFY(!independent.fit()->available());
+        QVERIFY(independent.fit()->nothingSelected());
+        QVERIFY(!independent.fit()->autoFitOffered());
+        QSignalSpy independent_running(independent.fit(), &FitViewModel::runningChanged);
+        independent.fit()->startAuto();
+        QTest::qWait(100);
+        QCOMPARE(independent_running.count(), 0);
     }
 
     // A staged fit's givens take a parameter's unique name, as list_parameters shows it, as well as its path; and a

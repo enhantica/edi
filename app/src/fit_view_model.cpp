@@ -19,6 +19,7 @@
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/edit.hpp"
+#include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "label_registry.hpp"
@@ -724,7 +725,7 @@ void FitViewModel::start() {
 }
 
 void FitViewModel::startAuto() {
-    if (native_completion_ || running_ || !staged_ready_) return;
+    if (native_completion_ || running_ || !auto_fit_offered_) return;
     const QPointer<FitViewModel> self(this);
     try { startWithData(0, edi::FitSequenceOptions{}); }
     catch (...) {
@@ -1180,7 +1181,12 @@ void FitViewModel::sync() {
         unavailable_reason_ = reason;
         emit unavailableReasonChanged();
     }
-    const bool offered = staged_ready_ && !project_.anything_to_fit();
+    const bool nothing = measured && !project_.anything_to_fit();
+    if (nothing != nothing_selected_) {
+        nothing_selected_ = nothing;
+        emit nothingSelectedChanged();
+    }
+    const bool offered = nothing && staged_ready_ && edi::fit_sequence_supports(project_);
     if (offered != auto_fit_offered_) {
         auto_fit_offered_ = offered;
         emit autoFitOfferedChanged();

@@ -3611,9 +3611,10 @@ private slots:
     void fitWithNothingFreeOffersAutoFit() {
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
-        const auto write = [&](const QString& name, bool none_free) {
-            auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
-            project.fitting_mode.clear();
+        const auto write = [&](const QString& name, bool none_free,
+                               const char* source = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project") {
+            auto project = edi::load_project(source);
+            if (name != QStringLiteral("independent")) project.fitting_mode.clear();
             if (none_free)
                 for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
             else
@@ -3659,7 +3660,7 @@ private slots:
         // The status bar is never shown on Home.
         click("appBar.tab.analysis");
         auto* fit = session->project()->fit();
-        QVERIFY(!fit->available() && fit->autoFitOffered());
+        QVERIFY(!fit->available() && fit->nothingSelected() && fit->autoFitOffered());
         const auto before = values(session->project()->project());
         QSignalSpy running(fit, &edi_app::FitViewModel::runningChanged);
         click("statusBar.fit.button");
@@ -3690,6 +3691,19 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(plain_running.count() >= 1, 10000);
         QVERIFY(!dialog->property("opened").toBool());
         QTRY_VERIFY_WITH_TIMEOUT(!plain->running(), 60000);
+
+        // Independent fitting, which the standard sequence does not fit: the popup has Cancel only.
+        open(write("independent", true, EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project"));
+        click("appBar.tab.analysis");
+        auto* independent = session->project()->fit();
+        QVERIFY(independent->nothingSelected() && !independent->autoFitOffered());
+        click("statusBar.fit.button");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        const QQuickItem* autoButton = namedItem(window->contentItem(), QStringLiteral("statusBar.fit.autoDialog.auto"));
+        QVERIFY(autoButton && !autoButton->isVisible());
+        click("statusBar.fit.autoDialog.cancel");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!independent->running());
     }
     void shownActionsKeepWorkingIndicator() {
         QQmlApplicationEngine engine;

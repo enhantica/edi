@@ -594,7 +594,8 @@ EaElements.StatusBar {
         id: warningsDialog
     }
     // Fit with nothing free (the owner, 2026-12-14): nothing is freed silently. Auto fit runs the standard fit sequence,
-    // which frees its own stages, with the usual fit progress; Cancel leaves the project as it is.
+    // which frees its own stages, with the usual fit progress; it is offered only where the sequence can fit the
+    // project's fitting mode. Cancel leaves the project as it is.
     AppDialog {
         id: autoFitDialog
         objectName: "statusBar.fit.autoDialog"
@@ -608,7 +609,7 @@ EaElements.StatusBar {
             objectName: "statusBar.fit.autoDialog.text"
             width: autoFitDialog.contentWidth
             wrapMode: Text.WordWrap
-            text: qsTr("Select the parameters to fit, or run the fit in auto mode.")
+            text: bar.fit !== null && bar.fit.autoFitOffered ? qsTr("Select the parameters to fit, or run the fit in auto mode.") : qsTr("Select the parameters to fit.")
         }
         footer: EaElements.DialogButtonBox {
             EaElements.Button {
@@ -618,6 +619,7 @@ EaElements.StatusBar {
             }
             EaElements.Button {
                 objectName: "statusBar.fit.autoDialog.auto"
+                visible: bar.fit !== null && bar.fit.autoFitOffered
                 fontIcon: "ed:estimate-automatically"
                 text: qsTr("Auto fit")
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole

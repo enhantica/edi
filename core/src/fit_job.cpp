@@ -656,6 +656,15 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                     if (self->open && self->hooks.iterated) self->hooks.iterated(record);
                 });
             };
+            // The first stage's start is the sequence's: its reduced chi-square is the one the fit starts from, so the
+            // status bar's before and current are the whole sequence's.
+            callbacks.on_start = [&self, &emit, first = true](const FitPreamble& preamble) mutable {
+                if (!std::exchange(first, false)) return;
+                // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+                emit([self, preamble] {
+                    if (self->open && self->hooks.started) self->hooks.started(preamble);
+                });
+            };
             callbacks.should_cancel = [&self, &token] { return token.cancelled() || (self->checkpoint && self->checkpoint()); };
             callbacks.on_stage = [&self, &emit, &stage](const FitSequenceStageOutcome& done) {
                 self->end_work();  // what follows a stage's fit is not its last unit

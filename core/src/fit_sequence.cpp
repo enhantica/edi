@@ -107,6 +107,11 @@ bool positive_definite(double t11, double t22, double t33, double t12, double t1
 
 }  // namespace fit_sequence_rules
 
+bool fit_sequence_supports(const Project& project) {
+    const std::string kind = fit_kind(project);
+    return !project.sequential_fit.declared() && (kind == "single" || kind == "joint");
+}
+
 namespace {
 
 using fit_sequence_rules::Pair;
@@ -187,7 +192,7 @@ std::vector<const BraggPdExperiment*> fitted_experiments(const Project& project)
 }
 
 void select_scope(Project& project, const FitSequenceOptions& options) {
-    if (project.sequential_fit.declared() || (fit_kind(project) != "single" && fit_kind(project) != "joint"))
+    if (!fit_sequence_supports(project))
         throw std::invalid_argument("unsupported_fit_kind: the standard sequence fits a single or joint project");
     const auto experiments = fitted_experiments(project);
     for (const auto& name : options.experiments)
@@ -485,8 +490,8 @@ FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, b
         entry.parameter->free = false;
     }
     outcome.result = joint
-                         ? candidate.fit_joint(callbacks.on_iteration, {}, callbacks.should_cancel)
-                         : candidate.fit(callbacks.on_iteration, {}, callbacks.should_cancel);
+                         ? candidate.fit_joint(callbacks.on_iteration, callbacks.on_start, callbacks.should_cancel)
+                         : candidate.fit(callbacks.on_iteration, callbacks.on_start, callbacks.should_cancel);
     if (!held_outside_scope.empty())
         for (auto& entry : parameter_entries(candidate))
             if (held_outside_scope.contains(entry.path)) entry.parameter->free = true;
@@ -1158,7 +1163,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
             if (!accepted_result && !stage.cell_anchors.empty()) {
                 Project baseline(*candidate);
                 // Ask the native provider for its exact starting mask and WSS without taking a descent step.
-                pre_seed = fit_once(baseline, {{}, [] { return true; }, {}}, joint).result;
+                pre_seed = fit_once(baseline, {{}, [] { return true; }, {}, {}}, joint).result;
                 if (cancelled()) return "cancelled";
             }
             for (const auto& anchor : stage.cell_anchors) {
