@@ -723,6 +723,17 @@ void FitViewModel::start() {
     }
 }
 
+void FitViewModel::startAuto() {
+    if (native_completion_ || running_ || !staged_ready_) return;
+    const QPointer<FitViewModel> self(this);
+    try { startWithData(0, edi::FitSequenceOptions{}); }
+    catch (...) {
+        if (!self) return;
+        try { if (nativeRunning()) cancel(); } catch (...) {}
+        if (self) try { emit refused(tr("Fitting could not be started or presented; any admitted worker is being stopped")); } catch (...) {}
+    }
+}
+
 void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     if (waiting_for_data_ || nativeRunning()) return;
     // The wall time runs from Start: a download of linked data and the preparation are part of the wait.
@@ -1168,6 +1179,11 @@ void FitViewModel::sync() {
     if (reason != unavailable_reason_) {
         unavailable_reason_ = reason;
         emit unavailableReasonChanged();
+    }
+    const bool offered = staged_ready_ && !project_.anything_to_fit();
+    if (offered != auto_fit_offered_) {
+        auto_fit_offered_ = offered;
+        emit autoFitOfferedChanged();
     }
     const AnalysisViewModel* analysis = owner_.analysis();
     const bool can_undo = !running_ && analysis != nullptr && analysis->fitStart()->count() > 0;

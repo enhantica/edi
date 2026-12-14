@@ -173,6 +173,8 @@ class FitViewModel : public QObject {
     // The project's fitting mode is one Start fitting runs (single, joint); otherwise `unavailableReason`.
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
     Q_PROPERTY(QString unavailableReason READ unavailableReason NOTIFY unavailableReasonChanged)
+    // Nothing is free, but the standard fit sequence could run: Fit asks whether to run it (the owner, 2026-12-14).
+    Q_PROPERTY(bool autoFitOffered READ autoFitOffered NOTIFY autoFitOfferedChanged)
     // The model holds a fit's start state (`_fit_parameter`): the app bar's Undo restores it.
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
     // The status bar's fit area: empty before the first fit and after an undo. `elapsed` is the running
@@ -280,6 +282,7 @@ class FitViewModel : public QObject {
     bool available() const { return available_; }
     // Whether the assistant's staged fit can start: what a fit needs except a free parameter, which its stages free.
     bool stagedReady() const { return staged_ready_; }
+    bool autoFitOffered() const { return auto_fit_offered_; }
     QString unavailableReason() const { return unavailable_reason_; }
     bool canUndo() const { return can_undo_; }
     QString iterations() const { return iterations_; }
@@ -311,6 +314,8 @@ class FitViewModel : public QObject {
     void setOutOfDate(bool out_of_date);
 
     Q_INVOKABLE void start();
+    // The standard fit sequence for the project (edi ADR-0124), with the usual fit progress: it frees its own stages.
+    Q_INVOKABLE void startAuto();
     /// A fit asked for while its collection data downloads: Stop ends the wait, and an edit meanwhile makes it start
     /// nothing (it asks to be started again).
     Q_PROPERTY(bool waitingForData READ waitingForData NOTIFY waitingForDataChanged)
@@ -388,6 +393,7 @@ class FitViewModel : public QObject {
     void measuredChanged();
     void availableChanged();
     void unavailableReasonChanged();
+    void autoFitOfferedChanged();
     void canUndoChanged();
     void iterationsChanged();
     void elapsedChanged();
@@ -603,7 +609,7 @@ class FitViewModel : public QObject {
     void clearTimeLeft();
     TimeLeft time_left_;
     bool running_ = false, available_ = false, can_undo_ = false, following_ = true, measured_ = false;
-    bool staged_ready_ = false;
+    bool staged_ready_ = false, auto_fit_offered_ = false;
     bool can_reset_ = false;
     bool scan_mode_ = false;
     bool scanning_ = false, continuable_ = false, out_of_date_ = false, scan_last_ = true;

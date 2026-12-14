@@ -34,6 +34,7 @@
 #include <csignal>
 #include <functional>
 #include <iostream>
+#include <map>
 #include <memory>
 #include "edi/display.hpp"
 #ifndef __EMSCRIPTEN__
@@ -45,6 +46,7 @@
 #include "copilot_session.hpp"
 #include "assistant_runtime_config.hpp"
 #endif
+#include "edi/categories.hpp"
 #include "edi/io.hpp"
 #include "fit_view_model.hpp"
 #include <QtQml/qqmlextensionplugin.h>
@@ -3602,6 +3604,89 @@ private slots:
         QTRY_VERIFY(titleCell->property("truncated").toBool());
         QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
         QVERIFY(table->setProperty("sourceModel", QVariant{}));
+    }
+    // The status-bar Fit with nothing free (the owner, 2026-12-14): a popup offers the fit in auto mode and frees nothing.
+    // Cancel leaves the project as it was; Auto fit runs the standard fit sequence, which moves the values; with a
+    // parameter free, Fit fits at once, without the popup.
+    void fitWithNothingFreeOffersAutoFit() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto write = [&](const QString& name, bool none_free) {
+            auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+            project.fitting_mode.clear();
+            if (none_free)
+                for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+            else
+                project.minimizer_max_iterations = 1;
+            const QString directory = storage.filePath(name);
+            edi::save_project_as(project, directory.toStdString());
+            return directory;
+        };
+        const auto values = [](edi::Project from) {
+            std::map<std::string, std::pair<double, bool>> found;
+            for (const edi::NamedSlot& slot : edi::named_slots(from))
+                found[slot.unique_name] = {slot.parameter->value.get(), slot.parameter->free};
+            return found;
+        };
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 900; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto open = [&](const QString& directory) {
+            QVERIFY2(session->openProject(QUrl::fromLocalFile(directory)), qPrintable(session->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating() && session->project()->viewSettled(), 30000);
+        };
+        const auto click = [&](const QString& name) {
+            QQuickItem* item = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT((item = namedItem(window->contentItem(), name)) && item->isVisible() &&
+                                         item->isEnabled() && item->width() > 0, 10000);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*item).center().toPoint());
+        };
+        auto* dialog = root->findChild<QObject*>("statusBar.fit.autoDialog");
+        QVERIFY(dialog);
+
+        open(write("none-free", true));
+        // The status bar is never shown on Home.
+        click("appBar.tab.analysis");
+        auto* fit = session->project()->fit();
+        QVERIFY(!fit->available() && fit->autoFitOffered());
+        const auto before = values(session->project()->project());
+        QSignalSpy running(fit, &edi_app::FitViewModel::runningChanged);
+        click("statusBar.fit.button");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        click("statusBar.fit.autoDialog.cancel");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTest::qWait(100);
+        QCOMPARE(running.count(), 0);
+        QCOMPARE(values(session->project()->project()), before);
+
+        click("statusBar.fit.button");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        click("statusBar.fit.autoDialog.auto");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(running.count() >= 2 && !fit->running(), 180000);
+        const auto after = values(session->project()->project());
+        int moved = 0;
+        for (const auto& [name, value] : after)
+            if (before.contains(name) && value.first != before.at(name).first) ++moved;
+        QVERIFY2(moved > 0, "Auto fit moved no value");
+
+        open(write("some-free", false));
+        click("appBar.tab.analysis");
+        auto* plain = session->project()->fit();
+        QVERIFY(plain->available() && !plain->autoFitOffered());
+        QSignalSpy plain_running(plain, &edi_app::FitViewModel::runningChanged);
+        click("statusBar.fit.button");
+        QTRY_VERIFY_WITH_TIMEOUT(plain_running.count() >= 1, 10000);
+        QVERIFY(!dialog->property("opened").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!plain->running(), 60000);
     }
     void shownActionsKeepWorkingIndicator() {
         QQmlApplicationEngine engine;

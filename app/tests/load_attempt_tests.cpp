@@ -600,6 +600,67 @@ private slots:
         QVERIFY(!model.fit()->running());
     }
 
+    // Fit with nothing free frees nothing (the owner, 2026-12-14): it offers the fit in auto mode, and until that is asked
+    // for nothing runs and nothing changes. Asked for, the standard fit sequence runs as the user's fit and moves the
+    // values; with a parameter free there is no offer, and Fit fits the free parameters only.
+    void autoFitWithNothingFree() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode.clear();
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        const auto values = [](edi::Project from) {
+            std::map<std::string, std::pair<double, bool>> found;
+            for (const edi::NamedSlot& slot : edi::named_slots(from))
+                found[slot.unique_name] = {slot.parameter->value.get(), slot.parameter->free};
+            return found;
+        };
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
+        QVERIFY(!model.fit()->available());
+        QVERIFY(model.fit()->autoFitOffered());
+        const auto before = values(model.project());
+
+        // Cancel in the popup calls nothing: no fit runs and no parameter is freed.
+        QTest::qWait(50);
+        QVERIFY(!model.fit()->running());
+        QCOMPARE(values(model.project()), before);
+        QVERIFY(model.fit()->autoFitOffered());
+
+        QSignalSpy refused(model.fit(), &FitViewModel::refused);
+        QSignalSpy running(model.fit(), &FitViewModel::runningChanged);
+        model.fit()->startAuto();
+        QTRY_VERIFY_WITH_TIMEOUT(running.count() >= 2 && !model.fit()->running(), 180000);
+        QCOMPARE(refused.count(), 0);
+        const auto after = values(model.project());
+        QCOMPARE(after.size(), before.size());
+        int moved = 0;
+        for (const auto& [name, value] : after)
+            if (value.first != before.at(name).first) ++moved;
+        QVERIFY2(moved > 0, "the standard fit sequence moved no value");
+
+        // A parameter free: no offer, and Fit fits only the free parameters, leaving the free set as it is.
+        auto freed = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir freed_dir;
+        QVERIFY(freed_dir.isValid());
+        freed.path = freed_dir.path().toStdString();
+        freed.metadata.path = freed.path;
+        freed.fitting_mode.clear();
+        freed.minimizer_max_iterations = 1;
+        ProjectViewModel plain(std::move(freed), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!plain.calculating(), 10000);
+        QVERIFY(plain.fit()->available());
+        QVERIFY(!plain.fit()->autoFitOffered());
+        const auto plain_before = values(plain.project());
+        QSignalSpy plain_running(plain.fit(), &FitViewModel::runningChanged);
+        plain.fit()->start();
+        QTRY_VERIFY_WITH_TIMEOUT(plain_running.count() >= 2 && !plain.fit()->running(), 60000);
+        for (const auto& [name, value] : values(plain.project()))
+            QCOMPARE(value.second, plain_before.at(name).second);
+    }
+
     // A staged fit's givens take a parameter's unique name, as list_parameters shows it, as well as its path; and a
     // refused staged fit answers the assistant only: the user sees no "The fit did not run" dialog.
     void stagedFitGivensAndRefusals() {
