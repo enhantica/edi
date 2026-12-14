@@ -67,7 +67,7 @@ CASES = {
             {
                 'attach': COSIO_2K,
                 'prompt': 'Refine magnetic structure',
-                'answers': 'Create new project;' + D20,
+                'answers': 'new project;' + D20,
             }
         ],
         'magnetic': True,

@@ -342,7 +342,9 @@ class MatrixRun : public QObject {
                 answer = question.options.constFirst().label;
             }
         }
-        questions_.append(QJsonObject{{"question", question.text}, {"answer", answer}});
+        QJsonArray labels;
+        for (const auto& option : question.options) labels.append(option.label);
+        questions_.append(QJsonObject{{"question", question.text}, {"options", labels}, {"answer", answer}});
         return true;
     }
     void next() {
