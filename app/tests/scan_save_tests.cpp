@@ -717,6 +717,38 @@ private slots:
         QCOMPARE(project.aliases.size(), before);
     }
 
+    // Co2SiO4 from its starting values, nothing free and no tie: with the ADPs free the coordinates stage takes Co1's
+    // poorly fixed Biso below zero. The stage is fitted again with that ADP held, so the sequence goes on.
+    void sequenceHoldsAnAdpThatGoesNegative() {
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20/project");
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
+        project.constraints.clear();
+        project.aliases.clear();
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        const auto report = edi::run_fit_sequence(project, {});
+        for (const auto& stage : report.stages) {
+            QString removed;
+            for (const auto& path : stage.retry_removed) removed += QString::fromStdString(path) + " ";
+            qInfo("stage %s %s chi2 %.3f -> %.3f reason %s retry_removed %s", stage.name.c_str(), stage.status.c_str(),
+                  stage.chi_square_before, stage.chi_square_after, stage.reason.c_str(), qPrintable(removed));
+        }
+        for (const auto& parameter : report.parameters)
+            if (parameter.path.find("Co1") != std::string::npos || parameter.label.find("Co1") != std::string::npos)
+                qInfo("%s %s = %.4f su %.4f", parameter.path.c_str(), parameter.label.c_str(), parameter.value,
+                      parameter.su.value_or(std::nan("")));
+        qInfo("sequence %s %s chi2 %.3f", report.status.c_str(), report.reason.c_str(), report.reduced_chi_square);
+        QVERIFY2(report.reason.find("adp_iso") == std::string::npos, report.reason.c_str());
+        const auto coordinates = std::find_if(report.stages.begin(), report.stages.end(),
+                                              [](const auto& stage) { return stage.name == "coordinates"; });
+        QVERIFY(coordinates != report.stages.end());
+        QVERIFY2(coordinates->status == "accepted" || coordinates->status == "reduced", coordinates->reason.c_str());
+        for (const auto& slot : edi::named_slots(project))
+            if (slot.unique_name.ends_with(".adp_iso")) QVERIFY2(slot.parameter->value.get() >= 0, slot.unique_name.c_str());
+    }
+
     void finalProjectionFailureSettlesScan_data() {
         QTest::addColumn<bool>("follow");
         QTest::newRow("async-dataset-read") << true;
