@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <memory>
 #include <numbers>
@@ -991,33 +992,25 @@ struct SequenceAdoption {
 
 }  // namespace
 
-FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& given,
-                                   const FitSequenceCallbacks& callbacks) {
-    const FitSequenceOptions options = with_given_paths(project, given);
+// The sequence between stages: what one run_fit_sequence call used to keep as locals. Each step is a member so a
+// caller can run the planned stages one at a time; the closing reintroduction and plateau fits run in close().
+struct FitSequenceRun::State {
+    State(Project& project, const FitSequenceOptions& given);
+    State(const State&) = delete;
+    State& operator=(const State&) = delete;
+
+    Project* live = nullptr;                          // the caller's project, written when the run finishes
+    const FitSequenceCallbacks* callbacks = nullptr;  // the callbacks of the current call
+    std::size_t next = 0;
+    bool finished = false;
+
+    const FitSequenceOptions options;
     FitSequenceReport report;
-    // Every fit runs on a copy; the project is written once, at the end, so restoring it is not writing it.
-    const auto restore = [&](const std::string& status, const std::string& reason) {
-        report.status = status;
-        report.reason = reason;
-        report.project_restored = true;
-        report.relations_added.clear();
-        return report;
-    };
-    auto accepted = std::make_unique<Project>(project);
+    std::unique_ptr<Project> accepted;
     FitSequencePlan plan;
-    try {
-        select_scope(*accepted, options);
-        const auto generated = estimate_missing_backgrounds(*accepted);
-        plan = plan_selected(*accepted, options, generated);
-    } catch (const std::invalid_argument& error) {
-        return restore("refused", error.what());
-    }
-    report.family = plan.family;
     std::vector<std::string> bank_names;
-    for (const auto* experiment : fitted_experiments(*accepted)) bank_names.emplace_back(experiment->name.value());
-    const bool joint = bank_names.size() > 1;
-    report.experiments = bank_names;
-    const auto starts = values_of(*accepted);  // the report's Start column: the values before the sequence
+    bool joint = false;
+    std::map<std::string, double> starts;
     std::set<std::string> accepted_free;
     std::optional<FitResultBase> accepted_result;
     std::set<std::string> accepted_population;
@@ -1025,8 +1018,52 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
     std::map<std::string, std::string> released_in;
     bool any_accepted = false;
     std::map<std::size_t, std::vector<std::string>> dropped_in;  // stage index -> members undone for a correlation
+    std::map<std::string, std::string> path_of;
 
-    const auto finish = [&](const std::string& status, const std::string& reason) {
+    std::function<FitSequenceReport(const std::string&, const std::string&)> restore, finish;
+    std::function<void(const FitSequenceStageOutcome&)> record;
+    std::function<void(std::unique_ptr<Project>, FitOutcome, Covariance, const std::vector<std::string>&,
+                       const std::string&)>
+        adopt;
+    std::function<FitSequenceReport(const std::string&, FitSequenceStageOutcome&)> fell_back;
+    std::function<bool()> cancelled;
+    std::function<std::string(const FitSequenceStage&, const std::vector<std::string>&, FitOutcome&, Covariance&,
+                              std::unique_ptr<Project>&, FitSequenceStageOutcome&, std::vector<std::string>&)>
+        attempt;
+    std::function<double()> prior_chi_square;
+    std::function<bool(const Covariance&)> strong_pair;
+    std::function<FitSequenceStageOutcome(const std::string&, const std::vector<std::string>&)> final_attempt;
+    std::function<std::optional<FitSequenceReport>(std::size_t, FitSequenceStageOutcome&)> step;
+    std::function<FitSequenceReport()> close;
+};
+
+FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
+    : options(with_given_paths(project, given)) {
+    // Every fit runs on a copy; the project is written once, at the end, so restoring it is not writing it.
+    restore = [this](const std::string& status, const std::string& reason) {
+        report.status = status;
+        report.reason = reason;
+        report.project_restored = true;
+        report.relations_added.clear();
+        return report;
+    };
+    accepted = std::make_unique<Project>(project);
+    try {
+        select_scope(*accepted, options);
+        const auto generated = estimate_missing_backgrounds(*accepted);
+        plan = plan_selected(*accepted, options, generated);
+    } catch (const std::invalid_argument& error) {
+        restore("refused", error.what());
+        finished = true;
+        return;
+    }
+    report.family = plan.family;
+    for (const auto* experiment : fitted_experiments(*accepted)) bank_names.emplace_back(experiment->name.value());
+    joint = bank_names.size() > 1;
+    report.experiments = bank_names;
+    starts = values_of(*accepted);  // the report's Start column: the values before the sequence
+
+    finish = [this](const std::string& status, const std::string& reason) {
         if (!any_accepted && status != "completed") return restore(status, reason);
         report.result = accepted_result;
         report.status = status;
@@ -1095,7 +1132,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
             report.parameters.push_back(std::move(row));
         }
         try {
-            adopt_fit_sequence(project, *accepted);
+            adopt_fit_sequence(*live, *accepted);
         } catch (const std::exception& error) {
             report.result.reset();
             report.parameters.clear();
@@ -1113,14 +1150,13 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
         return report;
     };
 
-    std::map<std::string, std::string> path_of;
     for (auto& entry : parameter_entries(*accepted)) path_of[edi_name_of(entry)] = entry.path;
 
-    const auto record = [&](const FitSequenceStageOutcome& outcome) {
+    record = [this](const FitSequenceStageOutcome& outcome) {
         report.stages.push_back(outcome);
-        if (callbacks.on_stage) callbacks.on_stage(outcome);
+        if (callbacks->on_stage) callbacks->on_stage(outcome);
     };
-    const auto adopt = [&](std::unique_ptr<Project> candidate, FitOutcome fit, Covariance covariance,
+    adopt = [this](std::unique_ptr<Project> candidate, FitOutcome fit, Covariance covariance,
                            const std::vector<std::string>& released, const std::string& stage) {
         for (const auto& path : released) released_in.emplace(path, stage);
         accepted_free.insert(released.begin(), released.end());
@@ -1130,14 +1166,14 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
         accepted = std::move(candidate);
         any_accepted = true;
     };
-    const auto fell_back = [&](const std::string& reason, FitSequenceStageOutcome& outcome) {
+    fell_back = [this](const std::string& reason, FitSequenceStageOutcome& outcome) {
         outcome.status = "handed_back";
         outcome.reason = reason;
         record(outcome);
         return finish("handed_back", outcome.reason);
     };
-    const auto cancelled = [&] { return callbacks.should_cancel && callbacks.should_cancel(); };
-    const auto attempt = [&](const FitSequenceStage& stage, const std::vector<std::string>& group,
+    cancelled = [this] { return callbacks->should_cancel && callbacks->should_cancel(); };
+    attempt = [this](const FitSequenceStage& stage, const std::vector<std::string>& group,
                              FitOutcome& fitted, Covariance& covariance, std::unique_ptr<Project>& candidate,
                              FitSequenceStageOutcome& outcome, std::vector<std::string>& ties) -> std::string {
         if (cancelled()) return "cancelled";
@@ -1177,7 +1213,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
                         (entry.category == "cell" && !contains(anchor.paths, entry.path)) ||
                         (entry.category == "instrument" && entry.name.starts_with("calib_d_to_tof_"))))
                         entry.parameter->free = false;
-                const auto seeded = fit_once(seed, callbacks, false);
+                const auto seeded = fit_once(seed, *callbacks, false);
                 if (seeded.result.status == FitStatus::CANCELLED || cancelled()) return "cancelled";
                 if (seeded.result.status == FitStatus::ERROR)
                     return "engine_refusal: the anchored cell fit failed";
@@ -1191,7 +1227,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
                     }
                 outcome.cell_anchors.push_back(anchor);
             }
-            fitted = fit_once(*candidate, callbacks, joint);
+            fitted = fit_once(*candidate, *callbacks, joint);
         } catch (const std::exception& error) {
             return std::string("engine_refusal: ") + error.what();
         }
@@ -1233,16 +1269,16 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
             }
         return {};
     };
-    const auto prior_chi_square = [&] {
+    prior_chi_square = [this] {
         return accepted_result ? accepted_result->reduced_chi_square : std::numeric_limits<double>::quiet_NaN();
     };
-    const auto strong_pair = [](const Covariance& covariance) {
+    strong_pair = [](const Covariance& covariance) {
         return std::any_of(covariance.pairs.begin(), covariance.pairs.end(),
                            [](const Pair& pair) { return std::abs(pair.correlation) > 0.99; });
     };
 
-    for (const auto& stage : plan.stages) {
-        FitSequenceStageOutcome outcome;
+    step = [this](std::size_t index, FitSequenceStageOutcome& outcome) -> std::optional<FitSequenceReport> {
+        const auto& stage = plan.stages[index];
         outcome.name = stage.name;
         outcome.scope = stage.scope;
         outcome.tried = stage.paths;
@@ -1251,7 +1287,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
             outcome.status = "skipped";
             outcome.reason = stage.skipped;
             record(outcome);
-            continue;
+            return std::nullopt;
         }
         FitOutcome fitted;
         Covariance covariance;
@@ -1292,9 +1328,9 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
         report.relations_added.insert(report.relations_added.end(), ties.begin(), ties.end());
         adopt(std::move(candidate), std::move(fitted), std::move(covariance), group, stage.name);
         record(outcome);
-    }
-    if (!any_accepted) return restore("refused", "no_eligible_parameter");
-    const auto final_attempt = [&](const std::string& name, const std::vector<std::string>& group) {
+        return std::nullopt;
+    };
+    final_attempt = [this](const std::string& name, const std::vector<std::string>& group) {
         FitSequenceStageOutcome outcome;
         outcome.name = name;
         outcome.tried = group;
@@ -1318,16 +1354,65 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& g
         record(outcome);
         return outcome;
     };
-    if (!dropped_in.empty()) {
-        std::vector<std::string> again;
-        for (const auto& [index, drops] : dropped_in) again.insert(again.end(), drops.begin(), drops.end());
-        if (final_attempt("reintroduction", again).reason == "cancelled") return restore("cancelled", "cancelled");
-    }
-    const auto plateau = final_attempt("plateau", {});
-    if (plateau.reason == "cancelled") return restore("cancelled", "cancelled");
-    const bool reached = plateau.status == "accepted" &&
-                         fit_sequence_rules::plateau(plateau.chi_square_before, plateau.chi_square_after);
-    return finish("completed", reached ? "plateau" : "pass_limit");
+    close = [this]() -> FitSequenceReport {
+        if (!any_accepted) return restore("refused", "no_eligible_parameter");
+        if (!dropped_in.empty()) {
+            std::vector<std::string> again;
+            for (const auto& [index, drops] : dropped_in) again.insert(again.end(), drops.begin(), drops.end());
+            if (final_attempt("reintroduction", again).reason == "cancelled") return restore("cancelled", "cancelled");
+        }
+        const auto plateau = final_attempt("plateau", {});
+        if (plateau.reason == "cancelled") return restore("cancelled", "cancelled");
+        const bool reached = plateau.status == "accepted" &&
+                             fit_sequence_rules::plateau(plateau.chi_square_before, plateau.chi_square_after);
+        return finish("completed", reached ? "plateau" : "pass_limit");
+    };
+}
+
+FitSequenceRun::FitSequenceRun(Project& project, const FitSequenceOptions& options)
+    : state_(std::make_unique<State>(project, options)) {}
+FitSequenceRun::~FitSequenceRun() = default;
+FitSequenceRun::FitSequenceRun(FitSequenceRun&&) noexcept = default;
+FitSequenceRun& FitSequenceRun::operator=(FitSequenceRun&&) noexcept = default;
+
+const FitSequencePlan& FitSequenceRun::plan() const { return state_->plan; }
+std::size_t FitSequenceRun::next_stage() const { return state_->next; }
+bool FitSequenceRun::finished() const { return state_->finished; }
+const FitSequenceReport& FitSequenceRun::report() const { return state_->report; }
+const Project& FitSequenceRun::accepted() const { return *state_->accepted; }
+
+FitSequenceStageOutcome FitSequenceRun::run_stage(Project& project, std::size_t index,
+                                                  const FitSequenceCallbacks& callbacks) {
+    auto& state = *state_;
+    if (state.finished) throw std::logic_error("The fit sequence has finished");
+    if (index != state.next || index >= state.plan.stages.size())
+        throw std::logic_error("Fit sequence stages run in order, one at a time");
+    state.live = &project;
+    state.callbacks = &callbacks;
+    FitSequenceStageOutcome outcome;
+    ++state.next;
+    // A stopped stage has written the run's final report and, for a hand-back, the project.
+    if (state.step(index, outcome)) state.finished = true;
+    return outcome;
+}
+
+const FitSequenceReport& FitSequenceRun::finish(Project& project, const FitSequenceCallbacks& callbacks) {
+    auto& state = *state_;
+    while (!state.finished && state.next < state.plan.stages.size()) run_stage(project, state.next, callbacks);
+    if (state.finished) return state.report;
+    state.live = &project;
+    state.callbacks = &callbacks;
+    state.finished = true;
+    state.close();
+    return state.report;
+}
+
+FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& options,
+                                   const FitSequenceCallbacks& callbacks) {
+    FitSequenceRun run(project, options);
+    while (!run.finished() && run.next_stage() < run.plan().stages.size())
+        run.run_stage(project, run.next_stage(), callbacks);
+    return run.finish(project, callbacks);
 }
 
 namespace {
