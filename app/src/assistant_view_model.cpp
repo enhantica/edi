@@ -11303,7 +11303,10 @@ struct AssistantViewModel::State {
             auto told = native_fit_callback(run->fit, *native_call);
             const QPointer<AssistantViewModel> receiver(&owner);
             auto completion = [this, receiver, run, told = std::move(told)](const edi::FitReport& report, bool presented) noexcept {
-                if (receiver && receiver->state_.get() == this && !report.adopted()) (void)visible_sequence_rollback(run);
+                // A stopped sequence ends cancelled, which counts as adopted for a single fit; its own report says
+                // whether it wrote anything.
+                const bool kept = report.adopted() && report.sequence && !report.sequence->project_restored;
+                if (receiver && receiver->state_.get() == this && !kept) (void)visible_sequence_rollback(run);
                 told(report, presented);
             };
             fit->finishStagedSequence(std::move(completion), native_call->fit_attempt, visible_sequence_written(*run), !run->relations.empty());
