@@ -330,6 +330,40 @@ auto offlinePeer(const QJsonArray& sequence, const QString& receipt = {}) {
     });
 }
 
+// Each of the tools' answers, after `project` was opened and one message sent; EDI_UI_RECORD_RESULTS must be set.
+// `watch` runs before the message is sent and `settled` once the assistant is idle again, with the app still open.
+using ToolRunHook = std::function<void(QQuickWindow&, edi_app::Session&)>;
+void toolAnswers(const QString& project, const QString& receipt, const QJsonArray& tools, bool shown, QList<QJsonObject>& out,
+                 const ToolRunHook& watch = {}, const ToolRunHook& settled = {}, int timeout = 90000) {
+    const auto restore = offlinePeer(tools, receipt);
+    QQmlApplicationEngine engine;
+    edi_app::configure_engine(engine);
+    edi_app::test::assistant_defaults();
+    QQmlComponent component(&engine);
+    component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+    QScopedPointer<QObject> root(component.create());
+    QVERIFY2(root, qPrintable(component.errorString()));
+    auto* window = qobject_cast<QQuickWindow*>(root.data());
+    QVERIFY(window);
+    window->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+    QVERIFY2(session && session->openProject(QUrl::fromLocalFile(project)), session ? qPrintable(session->lastError()) : "no session");
+    QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating() && session->project()->viewSettled(), 30000);
+    auto* assistant = session->assistant();
+    assistant->setActionWindow(window);
+    assistant->setShowActions(shown);
+    assistant->signIn();
+    QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+    if (watch) watch(*window, *session);
+    assistant->send("Read and fit this project.");
+    const auto lines = [&] { return fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts); };
+    QTRY_COMPARE_WITH_TIMEOUT(lines().size(), tools.size(), timeout);
+    QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+    for (const auto& line : lines()) out.append(QJsonDocument::fromJson(line.toUtf8()).object());
+    if (settled) settled(*window, *session);
+}
+
 // Observe and retain Qt's delivered events, including their original device and timestamp.
 // A later copy with a new device would be a new manual click and prove nothing about retirement.
 class HeldAssistantPress : public QObject {
@@ -3436,33 +3470,8 @@ private slots:
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
-        // Each of the tools' answers, after `project` was opened and one message sent.
         const auto answers = [&](const QString& project, const QString& receipt, const QJsonArray& tools, QList<QJsonObject>& out) {
-            const auto restore = offlinePeer(tools, receipt);
-            QQmlApplicationEngine engine;
-            edi_app::configure_engine(engine);
-            edi_app::test::assistant_defaults();
-            QQmlComponent component(&engine);
-            component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
-            QScopedPointer<QObject> root(component.create());
-            QVERIFY2(root, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(root.data());
-            QVERIFY(window);
-            window->requestActivate();
-            QVERIFY(QTest::qWaitForWindowActive(window));
-            auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
-            QVERIFY2(session && session->openProject(QUrl::fromLocalFile(project)), session ? qPrintable(session->lastError()) : "no session");
-            QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating() && session->project()->viewSettled(), 30000);
-            auto* assistant = session->assistant();
-            assistant->setActionWindow(window);
-            assistant->setShowActions(shown);
-            assistant->signIn();
-            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
-            assistant->send("Read and fit this project.");
-            const auto lines = [&] { return fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts); };
-            QTRY_COMPARE_WITH_TIMEOUT(lines().size(), tools.size(), 90000);
-            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
-            for (const auto& line : lines()) out.append(QJsonDocument::fromJson(line.toUtf8()).object());
+            toolAnswers(project, receipt, tools, shown, out);
         };
 
         const QString dense = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
@@ -3531,6 +3540,116 @@ private slots:
         QCOMPARE(counts.value("skipped").toInt(), 1);
         QCOMPARE(counts.value("converged").toInt() + counts.value("failed").toInt(), 2);
         QVERIFY(!counts.value("outcome").toString().isEmpty());
+    }
+    // run_fit_sequence with Show actions plays each stage as a user would: the stage's free boxes ticked, Fit pressed,
+    // the status bar's chi2 before -> after for that stage, one chat step per stage. Without Show actions the tool is
+    // one step with nothing pressed, as before. Both end at the same parameters.
+    void fitSequenceShownStageByStage() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        struct Seen {
+            int presses = 0;
+            int steps = 0;
+            QStringList chis;  // every chi2 the status bar showed, in order
+            QJsonObject result;  // the tool's sequence report
+        };
+        // A graded start of the HRPT LBCO tutorial: several stages each have something to fit.
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        const auto run = [&](bool shown, Seen& seen) {
+            QPointF pointer;
+            QObject observer;
+            const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+                auto* assistant = session.assistant();
+                auto* fit = session.project()->fit();
+                connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer,
+                        [&](const QPointF& point) { pointer = point; });
+                connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, contentItem = window.contentItem()] {
+                    auto* button = namedItem(contentItem, "statusBar.fit.button");
+                    if (button && button->isVisible() && sceneBox(*button).contains(pointer)) ++seen.presses;
+                });
+                connect(fit, &edi_app::FitViewModel::goodnessOfFitChanged, &observer, [&, fit] {
+                    const auto text = fit->goodnessOfFit();
+                    if (!text.isEmpty() && (seen.chis.isEmpty() || seen.chis.last() != text)) seen.chis << text;
+                });
+            };
+            const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+                // The steps after this run's own message; the home may hold earlier runs' history before it.
+                auto* rows = session.assistant()->messages();
+                int sent = rows->rowCount();
+                while (sent > 0 && !(rows->text(sent - 1, "kind") == "user" && rows->text(sent - 1, "text") == "Read and fit this project.")) --sent;
+                QVERIFY2(sent > 0, "The run's own message is in the chat");
+                QStringList kinds;
+                for (int row = sent; row < rows->rowCount(); ++row) {
+                    kinds << rows->text(row, "kind");
+                    if (rows->text(row, "kind") == "activity") ++seen.steps;
+                }
+                qInfo().noquote() << "run_fit_sequence" << (shown ? "shown" : "ordinary") << "rows:" << kinds.join(",");
+            };
+            QList<QJsonObject> out;
+            toolAnswers(project, storage.filePath(shown ? "shown" : "ordinary"), tools, shown, out,
+                        watch, settled, 300000);
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(out.size(), 1);
+            seen.result = out.at(0).value("report").toObject();
+            QVERIFY2(!seen.result.isEmpty(), QJsonDocument(out.at(0)).toJson().constData());
+            qInfo().noquote() << "run_fit_sequence" << (shown ? "shown:" : "ordinary:") << seen.presses << "presses,"
+                              << seen.steps << "steps, chi2" << seen.chis.join(" | ");
+        };
+        Seen ordinary, shown;
+        run(false, ordinary);
+        if (QTest::currentTestFailed()) return;
+        run(true, shown);
+        if (QTest::currentTestFailed()) return;
+
+        const auto stages = ordinary.result.value("stages").toArray();
+        QStringList played;  // the stages that fit something, each with its chi2 as the status bar writes it
+        for (const auto& value : stages) {
+            const auto stage = value.toObject();
+            if (stage.value("status").toString() == "skipped") continue;
+            const auto chi = [](const QJsonValue& v) {
+                return QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", v.toDouble()));
+            };
+            played << QStringLiteral("%1→%2").arg(chi(stage.value("chi_square_before")), chi(stage.value("chi_square_after")));
+        }
+        QVERIFY2(played.size() >= 2, QJsonDocument(ordinary.result).toJson().constData());
+
+        // Show actions OFF: unchanged, one tool step and nothing pressed.
+        QCOMPARE(ordinary.presses, 0);
+        QCOMPARE(ordinary.steps, 1);
+
+        // Show actions ON: one Fit press and one chat step per stage, each stage's chi2 shown before -> after.
+        const auto shownStages = shown.result.value("stages").toArray();
+        QCOMPARE(shownStages.size(), stages.size());
+        QCOMPARE(shown.presses, played.size());
+        QVERIFY2(shown.steps >= played.size() && shown.steps <= stages.size(),
+                 qPrintable(QStringLiteral("%1 chat steps for %2 stages, %3 fitted").arg(shown.steps).arg(stages.size()).arg(played.size())));
+        QStringList statusBar;
+        for (const auto& text : shown.chis) statusBar << QString(text).remove(QRegularExpression("\\s"));
+        for (const auto& expected : played)
+            QVERIFY2(statusBar.contains(expected), qPrintable(expected + " not among " + statusBar.join(" | ")));
+
+        // The same fit either way, to the fit's own uncertainty.
+        const auto byPath = [](const QJsonObject& result) {
+            QHash<QString, QJsonObject> rows;
+            for (const auto& value : result.value("parameters").toArray()) rows.insert(value.toObject().value("path").toString(), value.toObject());
+            return rows;
+        };
+        const auto before = byPath(ordinary.result), after = byPath(shown.result);
+        QVERIFY(!before.isEmpty());
+        QCOMPARE(QSet<QString>(after.keyBegin(), after.keyEnd()), QSet<QString>(before.keyBegin(), before.keyEnd()));
+        for (auto it = before.cbegin(); it != before.cend(); ++it) {
+            const double a = it->value("value").toDouble(), b = after.value(it.key()).value("value").toDouble();
+            const double su = it->value("su").toDouble(0.0);
+            const double tolerance = std::isfinite(su) && su > 0 ? su : 1e-6 * std::max(1.0, std::abs(a));
+            QVERIFY2(std::abs(a - b) <= tolerance, qPrintable(QStringLiteral("%1: %2 vs %3 (su %4)").arg(it.key()).arg(a).arg(b).arg(su)));
+        }
+        const double chiOff = ordinary.result.value("reduced_chi_square").toDouble();
+        const double chiOn = shown.result.value("reduced_chi_square").toDouble();
+        QVERIFY2(std::abs(chiOff - chiOn) <= 1e-6 * std::max(1.0, chiOff), qPrintable(QStringLiteral("%1 vs %2").arg(chiOff).arg(chiOn)));
     }
 #endif
     void sessionTitlesUseAvailableColumnWidth() {
