@@ -12592,6 +12592,7 @@ QString ProjectViewModel::saveRefusal() const { return saveRefusal(false); }
 QString ProjectViewModel::saveRefusal(bool admitted) const {
     if ((editing_ && !admitted) || edit_notification_ || (fit_ && fit_->presenting_))
         return tr("The current project change is still being published");
+    if (staged_fit_hold_) return tr("The standard fit is still running: save once it has finished");
     if (assistant_edit_ == 0)
         if (const QString lock = trialLockRefusal(); !lock.isEmpty()) return lock;
     // A running fit owns the project's output (a scan appends its results there): nothing is saved under it.

@@ -725,6 +725,9 @@ const edi::FitSequencePlan* FitViewModel::beginStagedSequence(
 bool FitViewModel::startStagedStage(std::uint64_t attempt) {
     if (!job_ || !job_->sequence_begun() || job_->running()) return false;
     startWithData(attempt);
+    if (!job_->running())
+        qCInfo(lcApp, "staged stage not started: %s", qPrintable(owner_.criticalEditRefusal(false, true) + " | " +
+               owner_.editReadinessRefusal(false, true)));
     return job_->running();
 }
 

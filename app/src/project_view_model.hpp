@@ -1684,6 +1684,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString trialLockRefusal() const;
     // The assistant edit in progress (its own-edit identity), which the trial lock admits.
     std::uint64_t assistant_edit_ = 0;
+    // A shown standard fit is open: its ticks and relations are on the project until it adopts or takes them back,
+    // so nothing is saved in between.
+    bool staged_fit_hold_ = false;
     struct AssistantEditScope {
         QPointer<ProjectViewModel> project;
         std::uint64_t id;
