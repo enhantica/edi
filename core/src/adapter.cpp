@@ -11929,11 +11929,14 @@ void refresh_fittability(Project& project) {
             if (!site.empty()) break;
         }
         if (site.empty()) continue;
+        std::string reason = "the magnetic site ";
+        reason += site;
+        reason += " has anisotropic U or B displacements; to fit the cell, give ";
+        reason += site;
+        reason += " isotropic or beta displacements";
         for (Parameter* parameter : structure->cell.parameters()) {
             if (parameter->fit_blocker != FitBlocker::None) continue;
-            mark(*parameter, crysta::FitBlocker::Capability,
-                 "the magnetic site " + site + " has anisotropic U or B displacements; to fit the cell, give " + site +
-                     " isotropic or beta displacements");
+            mark(*parameter, crysta::FitBlocker::Capability, reason);
         }
     }
 }

@@ -4515,7 +4515,10 @@ private slots:
         QTest::qWait(700);
         root->setProperty("chatOpen", true);
         QQuickItem* chat = nullptr;
-        QTRY_VERIFY((chat = qobject_cast<QQuickItem*>(root->findChild<QObject*>("chat.working"))) && chat->isVisible());
+        QTRY_VERIFY([&] {
+            chat = qobject_cast<QQuickItem*>(root->findChild<QObject*>("chat.working"));
+            return chat != nullptr && chat->isVisible();
+        }());
         const auto glyph = [](const QImage& shot, QQuickItem* item, qreal ratio) {
             const qreal extent = item->property("rotationExtent").toReal();
             const QPointF corner = item->mapToScene(QPointF(0, item->property("textInkCenter").toReal() - extent / 2));
@@ -4550,7 +4553,10 @@ private slots:
             root->setProperty("composerShown", true);
             for (const char* name : {"assistant.stop", "assistant.voice"}) {
                 QObject* button = nullptr;
-                QTRY_VERIFY((button = root->findChild<QObject*>(name)));
+                QTRY_VERIFY([&] {
+                    button = root->findChild<QObject*>(name);
+                    return button != nullptr;
+                }());
                 button->setProperty("visible", true);
             }
         }

@@ -1156,9 +1156,8 @@ void FitViewModel::sync() {
     }
     // What else a fit needs once it has measured data and a free parameter.
     QString rest;
-    if (!measured) {
-    } else if (scan && owner_.linkedScanPending()) {
-        // A linked scan not prepared yet: Fit prepares it first (on the desktop its list, joining a preparation already
+    if (!measured || (scan && owner_.linkedScanPending())) {
+        // Without measured data nothing else is asked. A linked scan not prepared yet: Fit prepares it first (on the desktop its list, joining a preparation already
         // under way; in the browser every file), and the scan is checked again before the fit starts.
     } else if (scan) {
         // A linked scan lists its files once they are downloaded, which start() does first.
