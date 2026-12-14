@@ -128,6 +128,7 @@
 #include "background_input.hpp"
 #include "assistant_native_create.hpp"
 #include "category_list_model.hpp"
+#include "run_log.hpp"
 #include "connection_services.hpp"
 #include "assistant_skill_import.hpp"
 #endif
@@ -11157,6 +11158,7 @@ struct AssistantViewModel::State {
     }
     void visible_sequence_fail(const std::shared_ptr<VisibleSequence>& run, const QString& reason) noexcept {
         try {
+            qCInfo(lcApp, "fit sequence: failed: %s", qPrintable(reason));
             run->phase = VisibleSequence::Phase::Final;
             if (run->fit) run->fit->abandonStagedSequence();
             if (visible_sequence == run) visible_sequence.reset();
@@ -11168,6 +11170,8 @@ struct AssistantViewModel::State {
     void visible_sequence_next(const std::shared_ptr<VisibleSequence>& run) {
         auto* fit = run->fit.data();
         if (!fit || !native_call) throw std::runtime_error("The fit of the standard sequence is no longer current");
+        qCInfo(lcApp, "fit sequence: stage %d of %d%s", int(run->index) + 1, int(run->plan->stages.size()),
+               fit->stagedSequenceStopped() ? " (stopped)" : "");
         if (fit->stagedSequenceStopped() || run->index >= run->plan->stages.size()) {
             run->phase = VisibleSequence::Phase::Final;
             native_fit = fit;
@@ -11189,6 +11193,8 @@ struct AssistantViewModel::State {
     // A visible step (ticks or unticks) settled: on to the stage's Fit press, or to the next stage.
     void visible_sequence_step(bool success, const Object& outcome) noexcept {
         const auto run = visible_sequence;
+        qCInfo(lcApp, "fit sequence: step %d settled %s: %s", int(run->phase), success ? "ok" : "failed",
+               qPrintable(outcome.value("message").toString()));
         if (native_widget && native_widget->call.record == run->record) { const auto widget = native_widget; widget_end(widget); }
         if (!success) {
             const auto said = outcome.value("message").toString();
@@ -11227,6 +11233,7 @@ struct AssistantViewModel::State {
         return false;
     }
     void visible_sequence_stage_ended(const std::shared_ptr<VisibleSequence>& run, const edi::FitSequenceStageOutcome& outcome) {
+        qCInfo(lcApp, "fit sequence: stage %s ended %s (%s)", outcome.name.c_str(), outcome.status.c_str(), outcome.reason.c_str());
         if (native_widget && native_widget->call.record == run->record) { const auto widget = native_widget; widget_end(widget); }
         if (native_fit == run->fit) native_fit.clear();
         QJsonArray tried, kept;
