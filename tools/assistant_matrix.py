@@ -1300,6 +1300,8 @@ def main() -> int:
             code = run_app(args.app.resolve(), case, out, args, show=mode == 'on')
             row = check_run(case, out, code, args, show=mode == 'on')
             rows.append(row)
+            # A run that never started leaves no folder of its own.
+            out.mkdir(parents=True, exist_ok=True)
             (out / 'check.json').write_text(json.dumps(row, indent=1) + '\n', encoding='utf-8')
             print(
                 f'{case} {mode}: {row["outcome"]} in {round(time.time() - started)} s, '
