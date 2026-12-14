@@ -1167,9 +1167,13 @@ def main() -> int:
             code = run_app(args.app.resolve(), case, out, args, show=mode == 'on')
             row = check_run(case, out, code, args, show=mode == 'on')
             rows.append(row)
+            (out / 'check.json').write_text(json.dumps(row, indent=1) + '\n', encoding='utf-8')
             print(
                 f'{case} {mode}: {row["outcome"]} in {round(time.time() - started)} s, '
-                f'{"green" if row["green"] else "red"}',
+                f'{"green" if row["green"] else "red"}, judge {row["judge"].get("verdict")}'
+                + ''.join(
+                    f'; {problem}' for problem in row['numbers']['failed'] + row['compliance']
+                ),
                 flush=True,
             )
     pairs = agreement(rows, cases, modes, release=release)
