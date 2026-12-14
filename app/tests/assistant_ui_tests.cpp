@@ -4202,7 +4202,7 @@ private slots:
         QCOMPARE(rows.size(), 2);
         for (int i = 0; i < 2; ++i) {
             const auto row = rows.at(i).toObject();
-            const auto& anchor = *anchors[static_cast<std::size_t>(3192 + i)];
+            const auto& anchor = *anchors[std::size_t{3192} + static_cast<std::size_t>(i)];
             QCOMPARE(row.value("id").toString(), QString::fromStdString(anchor.id.value()));
             QCOMPARE(row.value("position").toDouble(), anchor.position.get());
             QCOMPARE(row.value("intensity").toDouble(), anchor.intensity.value.get());

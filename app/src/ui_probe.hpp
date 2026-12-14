@@ -57,7 +57,7 @@ inline bool ui_trace_tab_payloads() { return false; }
 inline bool ui_trace_series_work() { return false; }
 inline double ui_trace_ms() { return 0; }
 inline QString ui_trace_thread() { return {}; }
-inline void ui_trace(const char*, QJsonObject = {}) {}
+inline void ui_trace(const char*, const QJsonObject& = {}) {}
 inline void ui_trace_group(const std::vector<std::pair<const char*, QJsonObject>>&) {}
 inline qint64 ui_trace_next_frame() { return 0; }
 inline qint64 ui_trace_frame_synced() { return 0; }

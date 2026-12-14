@@ -260,15 +260,15 @@ class EvolutionViewModel : public QObject {
     // Rows that came in while a full read ran, with the index end after each: the read's arrival appends those past its
     // own end, so a fast fit cannot keep the read from ever landing.
     struct PendingRow {
-        int dataset;
+        int dataset = 0;
         std::vector<std::string> cells;
-        std::int64_t end;
+        std::int64_t end = 0;
     };
     std::vector<PendingRow> pending_rows_;
     void appendRow(int dataset, const std::vector<std::string>& cells);
 #if EDI_UI_INSTRUMENTATION
     struct TracedRebuild {
-        std::uint64_t generation;
+        std::uint64_t generation = 0;
         std::atomic<bool> withdrawn{false};
     };
     using LayerRevisions = QList<std::pair<QPointer<MeasuredLayer>, int>>;
@@ -278,9 +278,9 @@ class EvolutionViewModel : public QObject {
     void traceRouteRebuild(std::uint64_t request, bool successful, std::function<void()> arrive);
     void traceReleaseStaleArrival();
     struct StaleArrival {
-        std::uint64_t first_request;
+        std::uint64_t first_request = 0;
         std::uint64_t replacement_request = 0;
-        int replacement_parameter;
+        int replacement_parameter = 0;
         std::function<void()> arrive;
     };
     std::optional<StaleArrival> trace_stale_arrival_;

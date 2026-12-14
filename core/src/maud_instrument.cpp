@@ -53,7 +53,7 @@ constexpr std::string_view instrument_object_name = "diffraction instrument";
 
 struct MaudObject {
     std::string name;
-    std::size_t first, end, first_instrument;
+    std::size_t first = 0, end = 0, first_instrument = 0;
     std::optional<std::size_t> device;
     bool instrument = false;
 
@@ -285,7 +285,7 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
                         instrument.error = "the object '" + owner.name +
                                            "' already holds an instrument; this is a second _diffrn_measurement_device";
                         instrument.error_line = i;
-                        auto& first = out[*owner.device];
+                        auto& first = out[*owner.device];  // NOLINT(bugprone-unchecked-optional-access): found by its device
                         if (first.error.empty()) {
                             first.error = instrument.error;
                             first.error_line = i;
@@ -367,7 +367,7 @@ struct MaudAsymmetry {
     }
     // `f` on the increasing grid `x`; `increasing` is the measured data's own direction.
     Row apply(const Row& x, const Row& f, bool increasing) const {
-        const std::ptrdiff_t direction = (increasing ? 1 : -1) * (truncation > 0. ? 1 : -1);
+        const std::ptrdiff_t direction = static_cast<std::ptrdiff_t>(increasing ? 1 : -1) * (truncation > 0. ? 1 : -1);
         const double cut = std::abs(truncation);
         const auto n = std::ssize(x);
         Row out = f;
@@ -410,9 +410,9 @@ constexpr double kMaxConversionWork = 2e8;
 FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function<std::pair<double, double>(double)>& width,
                              double low, double high, double step, bool increasing) {
     struct Peak {
-        double centre, h, eta;
+        double centre = 0., h = 0., eta = 0.;
         Row x, tailed;
-        double norm;
+        double norm = 0.;
     };
     if (!(std::isfinite(low) && std::isfinite(high) && low > 0. && high > low && high < 180.)) {
         throw std::invalid_argument("MAUD's asymmetry cannot be converted over 2θ " + number(low) + "–" + number(high) + "°");
@@ -618,8 +618,8 @@ Span data_span(const Source& file, const MaudBlock& block, const Instrument& ins
         // The stream framed into its declarations first: an item and its one value, or a loop column and its rows.
         // A bound is a data set's scalar, so one written as a loop column, of any number of rows, is no range.
         struct Declared {
-            const CifToken* name;
-            std::size_t line;
+            const CifToken* name = nullptr;
+            std::size_t line = 0;
             bool column = false;
             std::vector<const CifToken*> values;
         };

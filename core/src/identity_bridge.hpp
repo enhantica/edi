@@ -133,7 +133,7 @@ int current_experiment_schema_version();
 bool has_legacy_experiment_widths(std::string_view version);
 struct ProjectItemSpelling {
     std::string name;
-    bool retired;
+    bool retired = false;
 };
 ProjectItemSpelling project_item_spelling(const std::string& tag, int version, bool every_name);
 std::string project_item_value(std::string_view tag, std::string_view value, int version);

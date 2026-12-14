@@ -681,7 +681,7 @@ private slots:
                 json(R"({"aliases":[{"id":"o1","path":"structure.atom_sites[O1].adp_iso"},
                     {"id":"o2","path":"structure.atom_sites[O2].adp_iso"}],
                     "constraints":[{"id":"o_tie","expression":"o2 = o1","enabled":true}]})"), flags);
-            QVERIFY(edit.has_value());
+            if (!edit) QFAIL("add_relations was refused");
             (*edit)();
             edi::complete_relations(project);
             bool tied = false;
@@ -747,7 +747,7 @@ private slots:
                                            {"constraints", QJsonArray{}}};
         std::vector<std::pair<std::string, bool>> flags;
         auto edit = edi_app::assistant_native_edit(project, QStringLiteral("add_relations"), arguments, flags);
-        QVERIFY(edit.has_value());
+        if (!edit) QFAIL("add_relations was refused");
         (*edit)();
         const auto after = edi::capture_relations(project);
         QCOMPARE(after.aliases.size(), before.aliases.size() + 1);
@@ -778,7 +778,7 @@ private slots:
             {"constraints", QJsonArray{QJsonObject{{"id", "tie_a"}, {"expression", "la = lc"}, {"enabled", true}}}}};
         std::vector<std::pair<std::string, bool>> flags;
         auto edit = edi_app::assistant_native_edit(project, QStringLiteral("add_relations"), arguments, flags);
-        QVERIFY(edit.has_value());
+        if (!edit) QFAIL("add_relations was refused");
         (*edit)();
         QVERIFY(edi::capture_relations(project).shared.empty());
     }
@@ -787,7 +787,7 @@ private slots:
         auto& anchors = project.experiment().background;
         QCOMPARE(anchors.size(), std::size_t(3194));
         anchors.back()->intensity.free = true;
-        edi::work::Worker worker([](edi::work::Delivery) {});
+        edi::work::Worker worker([](const edi::work::Delivery&) {});
         edi::assistant::Controller assistant(worker, {});
         QVERIFY(assistant.attach(&project, "fcj").ok);
 
@@ -976,7 +976,9 @@ private slots:
                 if (entry.name == "broad_lorentz_x") x = entry.parameter->value.get();
                 if (entry.name == "broad_lorentz_y") y = entry.parameter->value.get();
             }
-        const auto axis = project.experiment().data->axis();
+        const auto& data = project.experiment().data;
+        if (!data) QFAIL("the experiment has no data");
+        const auto axis = data->axis();
         qInfo("Lorentz X = %.4f, Y = %.4f", x, y);
         for (const double two_theta : {5.395, axis.back()}) {
             const double theta = two_theta / 2 * std::numbers::pi / 180;

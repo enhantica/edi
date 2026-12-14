@@ -45,6 +45,9 @@ TAR, MANIFEST = 'edi-native.tar', 'edi-native.json'
 # The third-party sources CMake fetched and built beside edi (HDF5, zlib, HighFive): already
 # linked into edi's own outputs, and not stored, as no consumer builds anything.
 FETCHED = TREE / '_deps'
+# CMake's record of its configure checks: HDF5's checks can quote lines the source scan refuses,
+# and no consumer reads it.
+CONFIGURE_LOG = TREE / 'CMakeFiles' / 'CMakeConfigureLog.yaml'
 # What the native build reads: the root CMakeLists.txt, its subdirectories core, cli and lib, and
 # the probe and test sources core/CMakeLists.txt names. A CMake source added elsewhere joins it.
 SOURCES = (
@@ -205,14 +208,16 @@ def runnable() -> None:
 
 
 def digest_tree() -> dict:
-    """Every file of build/ci but the marker and FETCHED -> its sha256 and mode, a link -> target.
+    """Every file of build/ci but the marker, FETCHED and CONFIGURE_LOG -> sha256 and mode.
+
+    A link maps to its target.
 
     F04: a dropped execute bit is a different state. The mode is masked to 0o755, what tar's 'data'
     filter keeps.
     """
     found = {}
     for path in sorted(TREE.rglob('*')):
-        if path.is_relative_to(FETCHED):
+        if path.is_relative_to(FETCHED) or path == CONFIGURE_LOG:
             continue
         if path != MARK and (path.is_symlink() or path.is_file()):
             found[path.relative_to(ROOT).as_posix()] = (
@@ -278,10 +283,15 @@ def pack(out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     with tarfile.open(out / TAR, 'w', format=tarfile.PAX_FORMAT) as tar:
         fetched = FETCHED.relative_to(ROOT).as_posix()
+        configure_log = CONFIGURE_LOG.relative_to(ROOT).as_posix()
         tar.add(  # repo-relative members, restored at the checkout root
             TREE,
             arcname='build/ci',
-            filter=lambda m: None if m.name == fetched or m.name.startswith(fetched + '/') else m,
+            filter=lambda m: (
+                None
+                if m.name in {fetched, configure_log} or m.name.startswith(fetched + '/')
+                else m
+            ),
         )
     record = mine | {
         'run_attempt': os.environ.get('GITHUB_RUN_ATTEMPT'),

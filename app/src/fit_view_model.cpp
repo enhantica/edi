@@ -774,7 +774,9 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         if (refusal.isEmpty()) refusal = self->owner_.scanFitNeedsDownload();
         if (refusal.isEmpty() && !(self->available_ || (sequence && self->staged_ready_)))
             refusal = self->unavailable_reason_;
+        // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
         const auto token = self->native_completion_serial_;
+        // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
         self->setWaitingForData(false);
         if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
         if (refusal.isEmpty()) {
