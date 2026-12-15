@@ -12679,7 +12679,7 @@ constexpr double kNoWidthSize = 1.e9;
 
 // The largest size-distribution parameter tau crysta computes a crystallite shape with (its crystallite_shape.hpp
 // tau_max): a sphere's 16/9 is above a cylinder's and a prism's, whose body is a hexagonal prism in the trigonal and
-// hexagonal classes and a box otherwise.
+// hexagonal classes and a box otherwise. A copy of crysta's values until crysta's public interface gives them.
 double shape_tau_limit(const Structure& structure, const std::string& shape) {
     if (shape == "cylinder") return 1.468168702987;
     if (shape != "prism") return 16. / 9.;
