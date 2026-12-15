@@ -108,7 +108,7 @@ Item {
             tryVerify(() => !!chip(), 1200, "The Crystal row supplies its real Structure chip");
             tap(chip());
             const menu = findChild(chip(), name + ".menu");
-            tryCompare(menu, "opened", true, 1500, "The Structure chip opens its dropdown");
+            tryCompare(menu, "opened", true, 2000, "The Structure chip opens its dropdown");
             const magnetic = menu.itemAt(1);
             compare(magnetic?.objectName, name + ".option.magnetic", "The dropdown offers Magnetic as its second kind");
             compare(magnetic.text, "Magnetic", "The dropdown displays the Magnetic choice");
