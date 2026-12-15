@@ -532,7 +532,7 @@ APP_CONTROLS = {
         experiments.locateFolder
     """,
     'Pages/Experiment/PeakGroup.qml': """
-        peak.instrumentFile peak.resolutionTable peak_profile.function
+        peak.resolutionTable peak_profile.function
         peak_profile.section.instrument peak_profile.section.microstructure
         peak_profile.width_model
     """,
@@ -550,3 +550,12 @@ def test_experiment_app_control_inventory(qml_file):
     source = (ROOT / 'app/qml' / qml_file).read_text()
     controls = set(re.findall(r'objectName:\s*["`]([^"`]+)["`]', source))
     assert controls == set(APP_CONTROLS[qml_file].split())
+
+
+def test_locked_peak_function_names_the_instrument_file():
+    # The Peak profile group no longer repeats the file name in a field of its own: the locked
+    # Function selector's reason names it.
+    source = (ROOT / 'app/qml/Pages/Experiment/PeakGroup.qml').read_text()
+    assert 'qsTr("The instrument file %1 fixes the peak profile")' in source
+    assert '.arg(group.experiment.instrumentFile)' in source
+    assert 'instrument_file.name' not in source
