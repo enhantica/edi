@@ -987,6 +987,9 @@ private slots:
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project");
+        // The example starts from its tutorial values, far from the fit, and its short iteration limit stops the
+        // scale stage before it converges: the stage gets the default limit.
+        project.minimizer_max_iterations = edi::default_max_iterations();
         project.path = project_dir.path().toStdString();
         project.metadata.path = project.path;
         bool scale_accepted = false;
