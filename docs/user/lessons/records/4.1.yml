@@ -116,9 +116,14 @@ steps:
   - app
   - python
   - cli
-  python: "# The type the experiment gets when the next step loads its reflections\nexperiment_type = {\n    'sample_form':\
-    \ 'single crystal',\n    'beam_mode': 'constant wavelength',\n    'radiation_probe': 'neutron',\n    'scattering_type':\
-    \ 'bragg',\n}"
+  python: |-
+    # The type the experiment gets when the next step loads its reflections
+    experiment_type = {
+        'sample_form': 'single crystal',
+        'beam_mode': 'constant wavelength',
+        'radiation_probe': 'neutron',
+        'scattering_type': 'bragg',
+    }
   cli: 'grep _experiment_type tb/experiments/heidi.edi
 
     '

@@ -93,10 +93,11 @@ def read_block(path):
 
 
 def cli():
+    leaf = 'easydiffraction.exe' if os.name == 'nt' else 'easydiffraction'
     candidates = [
         os.environ.get('EDI_CLI_EXECUTABLE'),
-        ROOT / 'build/ci-consumer/cli/easydiffraction',
-        ROOT / 'build/ci/cli/easydiffraction',
+        ROOT / 'build/ci-consumer/cli' / leaf,
+        ROOT / 'build/ci/cli' / leaf,
     ]
     binary = next((Path(path) for path in candidates if path and Path(path).is_file()), None)
     assert binary is not None, 'The published powder projects run through the standalone command'
