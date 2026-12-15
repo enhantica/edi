@@ -7,6 +7,10 @@ add_executable(cache_probe probe.cpp "${EDI_VIEW}/correlation_view_model.hpp")
 target_compile_features(cache_probe PRIVATE cxx_std_20)
 target_include_directories(cache_probe PRIVATE "${EDI_INCLUDE}" "${EDI_VIEW}")
 target_link_libraries(cache_probe PRIVATE "${EDI_CORE}" crysta::crysta Qt6::Core Qt6::Qml)
+# The archive is linked by path, so HDF5's own Windows dependency (StrStrIA) is named here.
+if(WIN32)
+    target_link_libraries(cache_probe PRIVATE shlwapi)
+endif()
 
 # Keep the launched observer on the same Qt runtime that this target links.
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/qt-runtime-dir.txt"
