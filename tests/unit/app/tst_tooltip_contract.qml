@@ -291,7 +291,8 @@ TestCase {
         control.ToolTip.text = data.withHelp ? help : "";
         hover(false);
         const text = [data.shortened ? data.fullText : "", data.withHelp ? help : ""].filter(x => x !== "").join("\n");
-        if (data.shortened && !data.withHelp)
+        const immediate = ["C.ListViewLabel", "C.ListViewTextInput"].includes(data.kind);
+        if (immediate && data.shortened && !data.withHelp)
             expectData(text === "" ? [] : [text], data.tag);
         else
             expect(text === "" ? [] : [text], data.tag);
