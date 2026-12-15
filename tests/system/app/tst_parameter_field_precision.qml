@@ -111,9 +111,9 @@ TestCase {
              file: "experiments/experiment.edi", old: "_instrument.setup_wavelength 1.540560",
              key: "_instrument.setup_wavelength", full: "1.540790346", noSu: 1.54079, su: 1.54079035}
         ];
-        return rows.flatMap(row => [false, true].map(hasSu => Object.assign({}, row, {
+        return rows.map(row => [false, true].map(hasSu => Object.assign({}, row, {
             tag: row.page + (hasSu ? "-with-su" : "-without-su"), hasSu
-        })));
+        }))).reduce((all, part) => all.concat(part), []);
     }
 
     function test_display_and_full_precision(data) {

@@ -326,9 +326,9 @@ OnlineLoadRefusalSession {
     }
 
     function check_existing_structure_data() {
-        return ["address", "database"].flatMap(route => ["same", "different"].map(content => ({
+        return ["address", "database"].map(route => ["same", "different"].map(content => ({
             tag: route + "-" + content, route, different: content === "different"
-        })));
+        }))).reduce((all, part) => all.concat(part), []);
     }
 
     function check_existing_structure(data) {
@@ -380,9 +380,9 @@ OnlineLoadRefusalSession {
     }
 
     function check_observe_staged_download_data() {
-        return ["file", "folder"].flatMap(shape => ["finished", "refused", "cancelled"].map(outcome => ({
+        return ["file", "folder"].map(shape => ["finished", "refused", "cancelled"].map(outcome => ({
             tag: shape + "-" + outcome, folder: shape === "folder", outcome
-        })));
+        }))).reduce((all, part) => all.concat(part), []);
     }
 
     function check_observe_staged_download(data) {

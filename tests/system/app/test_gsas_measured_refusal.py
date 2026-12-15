@@ -11,18 +11,12 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.gsas_measured.patterns import manual_pattern
-from tests.fixtures.online_links.project import (
-    NAMES,
-    link_experiment,
-    scan_project,
-    write_members,
-)
+from tests.fixtures.gsas_measured.refusal_projects import PLAIN, bank_file, columns, stage
 from tests.integration.app.online_load_host import run_online_host
 from tests.integration.app.test_gsas_measured_app import inputs
 from tests.system.app.test_release_application_behavior import ROOT, run_release_case
 
 VARIANTS = ((1, 'gss'), (1, 'dat'), (2, 'gss'), (2, 'dat'), (1, 'h5'))
-PLAIN = ((3000, 20, 2), (3002, 48, 4), (3006, 128, 8), (3014, 1000, 1))
 # RALF starts enclose 2, 4 and 8 us bins. The final start only closes the last bin.
 NORMALIZED = (
     ((3001, 10, 1), (3004, 12, 1), (3010, 16, 1)),
@@ -35,37 +29,10 @@ def library():
     return importlib.import_module('edi')
 
 
-def columns(rows):
-    return ''.join(f'{x} {y} {su}\n' for x, y, su in rows)
-
-
-def bank_file(banks):
-    return 'Synthetic TOF counts integrated over bin widths\n' + ''.join(
-        f'BANK {number} 4 4 RALF {(3000 + offset) * 32} 64 96000 0.00069 FXYE\n'
-        + columns((x + offset, y * number, su) for x, y, su in PLAIN)
-        for number, offset in enumerate((0, 1000)[:banks], 1)
-    )
-
-
 def alt_bank():
     points = ((96000, 20, 2), (96064, 48, 4), (96192, 128, 8), (96448, 1000, 1))
     record = ''.join(f'{x:8d}{y:7.1f}{su:5.1f}' for x, y, su in points)
     return manual_pattern('BANK 1 4 1 RALF 96000 64 96000 0.00067 ALT', record)
-
-
-def stage(tmp_path, name, banks, extension, *, multiple):
-    project = tmp_path / name
-    members = scan_project(project, template=NAMES[0] if multiple else None)
-    leaf = f'p002-{banks}-banks.{extension}'
-    body = bank_file(banks).encode()
-    if multiple:
-        write_members(project, {NAMES[0]: members[NAMES[0]], leaf: body})
-    else:
-        analysis = project / 'analysis/analysis.edi'
-        analysis.write_text('_edi.schema_version 3\n_fitting_mode.type single\n')
-        (project / leaf).write_bytes(body)
-        link_experiment(project, path=leaf)
-    return project, leaf
 
 
 def snapshot(project):
@@ -109,7 +76,7 @@ def test_python_copies_gsas_and_refuses_a_saved_scan_reference(
         'Python loads normalized bin centres, intensities and errors from the GSAS contents'
     )
 
-    scan, leaf = stage(tmp_path, 'scan', banks, extension, multiple=True)
+    scan, leaf = stage(tmp_path, 'scan', banks, extension)
     before = snapshot(scan)
     with pytest.raises((ValueError, RuntimeError)) as error:
         library.Project.load(scan).analysis.fit(verbosity='off')
@@ -140,9 +107,7 @@ def test_both_commands_refuse_in_place_gsas_file_and_scan_references(
     prefix = cli_prefix(command)
     for multiple in (False, True):
         operation = 'fit' if command == 'native' or multiple else 'calc'
-        project, leaf = stage(
-            tmp_path, 'scan' if multiple else 'single', banks, extension, multiple=multiple
-        )
+        project, leaf = stage(tmp_path, 'scan' if multiple else 'single', banks, extension)
         before = snapshot(project)
         options = ['--cores', '1', '--dry'] if operation == 'fit' else []
         run = subprocess.run(

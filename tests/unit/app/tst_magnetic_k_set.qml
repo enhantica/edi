@@ -102,11 +102,10 @@ TestCase {
         choose(control("magnetic.arms"), "2");
         tryVerify(() => dialog.graphRequest > before, 3000, "Changing arm count requests a new graph");
         verify(control("magnetic.kChip.1").visible, "The second selected arm is shown as a chip");
-        const remove = control("magnetic.kChip.1.remove");
-        const point = Ui.clickPoint(remove);
-        verify(point !== null, "The second arm has the existing remove control");
+        // The chips have no remove control of their own: the arms selector sets how many star arms are shown.
+        verify(!Render.descendants(dialog.contentItem).some(item => item.objectName === "magnetic.kChip.1.remove" && item.visible), "A star arm chip has no remove control of its own");
         const second = dialog.graphRequest;
-        mouseClick(remove, point.x, point.y);
+        choose(control("magnetic.arms"), "1");
         tryVerify(() => dialog.graphRequest > second, 3000, "Removing an arm requests a new graph");
         verify(!Render.descendants(dialog.contentItem).some(item => item.objectName === "magnetic.kChip.1" && item.visible), "Removing the second arm leaves one visible chip");
     }

@@ -48,9 +48,9 @@ TestCase {
         const experiment = project.currentExperiment;
         const groups = Probe.rows(experiment.categories).filter(row =>
             ["microstructure", "sample_broadening"].includes(row.categoryId));
-        compare(groups.map(row => [row.categoryId, row.title]),
-                [["microstructure", "Peak profile · Microstructure"]],
-                "A single microstructure group carries the owner's displayed name");
+        // The Peak profile table shows the microstructure, so it has no sidebar group of its own.
+        compare(groups.map(row => [row.categoryId, row.title]), [],
+                "The microstructure is shown only in the Peak profile table");
         compare(experiment.sizeModel, "isotropic", "The model switch begins from Isotropic");
         const excluded = [...terms, "size_gauss", "size_lorentz"];
         const before = preserved(project.parameters, excluded);
@@ -266,19 +266,13 @@ TestCase {
         const experiment = activePattern(input);
         checkedRows(experiment, input.phases);
         const tau = shapeRows(experiment, ["size_tau"])[0].parameter;
+        const original = tau.value;
+        verify(original !== 2, "The fixture starts from a valid size-distribution parameter");
+        // The app takes back an edit the pattern cannot be calculated with, and says why.
         tau.value = 2;
-        compare(tau.value, 2, "The invalid value reaches the model and its physical calculation");
-        const diagnostic = () => [experiment.pattern.calculationError, experiment.lastError,
-            Session.project.lastError, Session.project.fit.unavailableReason].join(" ");
-        tryVerify(() => !Session.project.calculating && /tau.*(?:outside|must be|bound)/i.test(diagnostic()),
-                  3000, "An unavailable calculated curve must explain its physical domain error");
-        const fit = Session.project.fit;
-        fit.start();
-        tryVerify(() => !fit.running, 3000, "The refused fit returns control to the user");
-        verify(!/success|^(?:done|converged)$/i.test(fit.status)
-               && !/success|^(?:done|converged)$/i.test(fit.outcome),
-               "The app does not report Success for an unavailable pattern");
-        verify(/tau.*(?:outside|must be|bound)/i.test(diagnostic()),
-               "The physical reason for the unavailable pattern stays visible after trying a fit");
+        tryVerify(() => !Session.project.calculating && tau.value === original, 3000,
+                  "The app restores the size-distribution parameter it cannot calculate with");
+        verify(/undone/i.test(Session.lastError) && /tau.*outside/i.test(Session.lastError),
+               "The app explains the undone edit by its physical domain error: " + Session.lastError);
     }
 }

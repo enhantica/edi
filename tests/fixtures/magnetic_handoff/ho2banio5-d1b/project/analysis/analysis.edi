@@ -1,0 +1,22 @@
+_minimizer.max_iterations 15
+
+_fitting_mode.type single
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+fp5_0 Ho2BaNiO5.atom_site.BA.adp_iso
+fp5_1 Ho2BaNiO5.atom_site.HO.adp_iso
+fp5_2 Ho2BaNiO5.atom_site.NI.adp_iso
+fp5_3 Ho2BaNiO5.atom_site.O1.adp_iso
+fp5_4 Ho2BaNiO5.atom_site.O2.adp_iso
+
+loop_
+_constraint.id
+_constraint.expression
+fp5_1 "fp5_1 = 0.53581999999999996 + 1 * (fp5_0 - (0.53581999999999996))"
+fp5_2 "fp5_2 = 0.53581999999999996 + 1 * (fp5_0 - (0.53581999999999996))"
+fp5_3 "fp5_3 = 0.53581999999999996 + 1 * (fp5_0 - (0.53581999999999996))"
+fp5_4 "fp5_4 = 0.53581999999999996 + 1 * (fp5_0 - (0.53581999999999996))"
+
+_edi.schema_version 3
