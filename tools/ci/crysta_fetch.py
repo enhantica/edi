@@ -247,13 +247,24 @@ def lists(home: Path, pins: set[str], public: list[tuple[Path, str]]) -> Lists:
     shown: dict[Path, set[str]] = {}
     for where, commit in public:
         shown.setdefault(where, set()).update(tree(where, commit).values())
+    # A crysta line that edi holds only inside a longer line of its own (a lesson's code, a table
+    # cell) is edi's text too, matched the way the check matches printed lines.
+    within = source_lists.Source(lines)
     known: set[str] = set()
+    inside: set[str] = set()
     for where, ids in shown.items():
         known |= ids
         for data in opened(contents(where, ids)):
             known.add(source_lists.blob_id(data))
             lines -= bare(data, settings=True)
-    listed = {entry: line for line in lines if (entry := source_lists.line_id(line))}
+            if source_lists.is_text(data):
+                for line in data.splitlines():
+                    inside.update(within.hits(line))
+    listed = {
+        entry: line
+        for line in lines
+        if (entry := source_lists.line_id(line)) and entry not in inside
+    }
     if not blobs - known or not listed:
         raise RefusedError('the source lists are empty')
     return Lists(blobs - known, listed, known, carried)
