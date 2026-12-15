@@ -189,6 +189,17 @@ jobs:
         run: pixi run crysta-sdk
       - name: Reset browser compiler-cache statistics
         run: pixi run --skip-deps ccache --zero-stats
+      # The last app compiles and the link need more than the runner's 16 GB, which shut it down mid-build.
+      - name: Add 16 GB of swap
+        timeout-minutes: 5
+        run: |
+          dir=/mnt
+          if [ "$(df --output=avail -k /mnt 2>/dev/null | tail -1)" -lt 18000000 ] 2>/dev/null; then dir=/; fi
+          sudo fallocate -l 16G "$dir/edi-swap"
+          sudo chmod 600 "$dir/edi-swap"
+          sudo mkswap "$dir/edi-swap"
+          sudo swapon "$dir/edi-swap"
+          free -m
       - name: Build the multithread kit and pack the web app
         run: pixi run -e app --skip-deps wasm-build
       - name: Browser compiler-cache statistics
