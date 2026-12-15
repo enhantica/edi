@@ -7,14 +7,14 @@
 Fetches the commit into $RUNNER_TEMP/crysta, refuses any other, writes the lists source_lists.py
 reads, proves the output filter with them and names the checkout and the lists to the later steps.
 A job that publishes what another commit of edi made lists every commit edi's history has pinned
-(`--history`) and those its receipts were written against (`--receipts`) as well. A site carries
-the list of the commits its content was checked against and is published with it (`--site`), so
-what it keeps is compared with the source that content was made from. A comparison against
-another crysta commit (`--base`, the performance A/B against crysta main) gets that branch's head
-listed too and checked out beside, in $RUNNER_TEMP/crysta-base. A job that reads crysta's history,
-such as the wheel build whose version comes from crysta's tags, fetches every commit and tag
-(`--full-history`); only the listed commits are checked out. Nothing a child process prints is
-passed on: it could be the source.
+(`--history`), less the lines edi's release tags held, and those its receipts were written against
+(`--receipts`) as well. A site carries the list of the commits its content was checked against and
+is published with it (`--site`), so what it keeps is compared with the source that content was made
+from. A comparison against another crysta commit (`--base`, the performance A/B against crysta
+main) gets that branch's head listed too and checked out beside, in $RUNNER_TEMP/crysta-base. A job
+that reads crysta's history, such as the wheel build whose version comes from crysta's tags,
+fetches every commit and tag (`--full-history`); only the listed commits are checked out. Nothing a
+child process prints is passed on: it could be the source.
 """
 
 from __future__ import annotations
@@ -127,6 +127,12 @@ def history(root: Path) -> set[str]:
     return found
 
 
+def releases(root: Path) -> list[tuple[Path, str]]:
+    """The commit of every edi release tag: the site still serves what each one published."""
+    listed = git(root, 'tag', '--list', 'v*', '--format=%(objectname)^{commit}').decode().split()
+    return [(root, commit) for commit in listed]
+
+
 def receipted(folder: Path) -> set[str]:
     """The crysta commits these receipts were written against."""
     found = {json.loads(file.read_bytes())['crysta'] for file in folder.rglob('*.json')}
@@ -151,16 +157,19 @@ def tree(where: Path, commit: str) -> dict[str, str]:
 
 def contents(where: Path, ids: set[str]) -> Iterator[bytes]:
     """The blobs this repository holds; a sparse checkout lacks some, and none is fetched."""
-    asked = '\n'.join(sorted(ids)).encode()
-    out = git(where, 'cat-file', '--batch', stdin=asked, GIT_NO_LAZY_FETCH='1')
-    at = 0
-    while at < len(out):
-        end = out.index(b'\n', at)
-        head = out[at:end].split()
-        at = end + 1
-        if head[1] != b'missing':
-            yield out[at : at + int(head[2])]
-            at += int(head[2]) + 1
+    # A few hundred at a time: every release of edi together is more than a runner should hold.
+    ordered = sorted(ids)
+    for first in range(0, len(ordered), 256):
+        asked = '\n'.join(ordered[first : first + 256]).encode()
+        out = git(where, 'cat-file', '--batch', stdin=asked, GIT_NO_LAZY_FETCH='1')
+        at = 0
+        while at < len(out):
+            end = out.index(b'\n', at)
+            head = out[at:end].split()
+            at = end + 1
+            if head[1] != b'missing':
+                yield out[at : at + int(head[2])]
+                at += int(head[2]) + 1
 
 
 def bare(data: bytes, *, settings: bool = False) -> set[bytes]:
@@ -235,11 +244,13 @@ def lists(home: Path, pins: set[str], public: list[tuple[Path, str]]) -> Lists:
     # Qt moc also emits public dictionary names as standalone quoted identifiers.
     for data in contents(home, censuses):
         lines.update(line for line in bare(data) if not CENSUS_IDENTIFIER.fullmatch(line))
-    known: set[str] = set()
+    shown: dict[Path, set[str]] = {}
     for where, commit in public:
-        shown = set(tree(where, commit).values())
-        known |= shown
-        for data in opened(contents(where, shown)):
+        shown.setdefault(where, set()).update(tree(where, commit).values())
+    known: set[str] = set()
+    for where, ids in shown.items():
+        known |= ids
+        for data in opened(contents(where, ids)):
             known.add(source_lists.blob_id(data))
             lines -= bare(data, settings=True)
     listed = {entry: line for line in lines if (entry := source_lists.line_id(line))}
@@ -323,9 +334,10 @@ def prepare(temp: Path, args: argparse.Namespace) -> int:
     """Fetch, list and prove; name the checkout and the lists to the later steps."""
     if not re.fullmatch(r'[0-9a-f]{40}', args.sha):
         raise RefusedError('the commit is not a full id')
-    pins = {args.sha}
+    pins, published = {args.sha}, []
     if args.history:
         pins |= history(ROOT)
+        published = releases(ROOT)
     if args.receipts:
         pins |= receipted(args.receipts)
     if args.site:
@@ -336,7 +348,8 @@ def prepare(temp: Path, args: argparse.Namespace) -> int:
         pins.add(base)
     home = temp / 'crysta'
     fetch(home, args.sha, pins, os.environ['TOKEN'], full=args.full_history)
-    made = lists(home, pins, [*checkout(ROOT), *collection(temp / 'edi-data-published')])
+    public = [*checkout(ROOT), *published, *collection(temp / 'edi-data-published')]
+    made = lists(home, pins, public)
     environment = {
         'CRYSTA_SRC': str(home),
         'CRYSTA_LISTED_SHA': args.sha,
