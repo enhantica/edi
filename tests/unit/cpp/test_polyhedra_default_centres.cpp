@@ -6,6 +6,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "edi/io.hpp"
 #include "edi/structure_scene.hpp"
@@ -47,14 +48,19 @@ edi::Structure ho2banio5_with_row(const std::string& row) {
     return structure;
 }
 
-// Each drawn polyhedron's centre element, with every corner count seen for it.
-std::map<std::string, std::set<std::size_t>> centres(const edi::Structure& structure,
-                                                     edi::SceneOptions options) {
+edi::StructureScene complete_polyhedra_scene(const edi::Structure& structure,
+                                             edi::SceneOptions options) {
     const auto source = edi::capture_scene(structure);
     REQUIRE_MESSAGE(source.current, "The scene reads the structure's current geometry");
     options.polyhedra = true;
     options.polyhedra_complete = true;
-    const auto scene = edi::present_structure(source, options);
+    return edi::present_structure(source, options);
+}
+
+// Each drawn polyhedron's centre element, with every corner count seen for it.
+std::map<std::string, std::set<std::size_t>> centres(const edi::Structure& structure,
+                                                     edi::SceneOptions options) {
+    const auto scene = complete_polyhedra_scene(structure, options);
     std::map<std::string, std::set<std::size_t>> out;
     for (const auto& polyhedron : scene.polyhedra) {
         const auto& atom = scene.atoms.at(polyhedron.atom);
@@ -159,7 +165,9 @@ TEST_CASE("A Ni-O pair range draws a polyhedron only when its corners enclose vo
     CHECK_MESSAGE(full_shell.at("Ni") == std::set<std::size_t>{6},
                   "The wider range keeps both axial O and all four equatorial O");
 
-    const auto equatorial_shell = centres(ho2banio5_with_row("Ni O 1.9 2.3 true"), {});
-    CHECK_MESSAGE(equatorial_shell.empty(),
-                  "The four remaining coplanar O enclose no volume");
+    const auto equatorial_scene = complete_polyhedra_scene(ho2banio5_with_row("Ni O 1.9 2.3 true"), {});
+    CHECK_MESSAGE(equatorial_scene.polyhedra_centres == std::vector<std::string>{"Ni"},
+                  "The narrower range keeps Ni as the only automatic centre");
+    CHECK_MESSAGE(equatorial_scene.polyhedra.empty(),
+                  "The coplanar Ni-O configuration produces no 3D mesh");
 }
