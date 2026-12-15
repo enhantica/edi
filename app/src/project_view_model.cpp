@@ -7448,6 +7448,8 @@ bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes,
     }
 }
 
+// The watcher is parented to this and deletes itself on finished; the analyzer reports it on Windows.
+// NOLINTBEGIN(clang-analyzer-cplusplus.NewDeleteLeaks)
 int ProjectViewModel::startMagneticAdd(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
                                        const QList<int>& primaryChoices, bool select, bool symmetryModes) {
     if (magnetic_add_job_) cancelMagneticAdd(magnetic_add_job_->request);
@@ -7516,7 +7518,8 @@ int ProjectViewModel::startMagneticAdd(int graph, const QList<int>& nodes, bool 
         return 0;
     }
     return request;
-}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented and deletes itself on finished
+}
+// NOLINTEND(clang-analyzer-cplusplus.NewDeleteLeaks)
 
 void ProjectViewModel::cancelMagneticAdd(int request) {
     if (!magnetic_add_job_ || magnetic_add_job_->request != request) return;
