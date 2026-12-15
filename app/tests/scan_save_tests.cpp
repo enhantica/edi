@@ -1418,10 +1418,11 @@ private slots:
         QQuickItem* symmetry = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(symmetry, shown("geom.bonds.symmetry2.0")), 20000);
         QVERIFY2(QRegularExpression("^\\d+_\\d{3,}$").match(symmetry->property("text").toString()).hasMatch(), qPrintable(symmetry->property("text").toString()));
-        // The delegate takes its contrast from the active Info pane after the pane has arrived.
+        // The delegate takes its contrast from the active Info pane after the pane has arrived: on Info every row
+        // reads in the read-only role (the owner, 2026-12-12).
         QTRY_VERIFY2_WITH_TIMEOUT(shown("geom.bonds.site1.0") &&
-                                  !shown("geom.bonds.site1.0")->property("readOnlyRow").toBool(),
-                                  "The read-only bonds table has full text contrast on Info", 20000);
+                                  shown("geom.bonds.site1.0")->property("readOnlyRow").toBool(),
+                                  "The read-only bonds table reads in the read-only role on Info", 20000);
 
         // Magnetic space group pairs Number BNS with Name BNS. The derived UNI symbol is read on Info.
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"))), qPrintable(session->lastError()));
