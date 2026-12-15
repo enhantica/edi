@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Pinned gui-components copy; its title takes the title text role (ADR-0140), and its menu items show while the box is
-// enabled (the base asked for a readOnly the box does not have).
+// enabled (the base asked for a readOnly the box does not have), and its value and error are shown as ParamTextField's.
 import QtQuick
+import edi.app
 import QtQuick.Templates as T
 import QtQuick.Controls
 import QtQuick.Controls.impl
 
+import EasyApplication.Gui.Logic as EaLogic
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
@@ -29,23 +31,9 @@ EaElements.ComboBox {
         'cifDict': ''
     }
 
-    property var value: {
-        if (typeof parameter.value === 'undefined') {
-            return 0;
-        } else if (typeof parameter.value === 'number') {
-            return parseFloat(parameter.value.toFixed(4));
-        } else {
-            return parameter.value;
-        }
-    }
+    property var value: ApplicationInfo.parameterFieldValue(false)
     property var permittedValues: parameter.permittedValues ?? []
-    property var error: {
-        if (typeof parameter.error === 'undefined') {
-            return 0;
-        } else {
-            return parseFloat(parameter.error.toFixed(4));
-        }
-    }
+    property var error: ApplicationInfo.parameterFieldValue(true)
 
     property bool fittable: parameter.fittable ?? false
     property bool fit: parameter.fit ?? false
