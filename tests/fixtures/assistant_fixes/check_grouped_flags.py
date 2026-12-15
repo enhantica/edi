@@ -19,7 +19,7 @@ SPEC.loader.exec_module(DRIVER)
 
 
 def _calls(parameters):
-    profile = [p['path'] for p in parameters if p['category'] == 'peak']
+    profile = [p['path'] for p in parameters if p['category'] == 'instrument_profile']
     adps = [p for p in parameters if p['field'] == 'adp_iso']
     independent = [p['path'] for p in adps if p['row_label'] in {'Ba', 'Co', 'O'}]
     assert len(profile) == 5 and len(adps) == 4 and len(independent) == 3, (
