@@ -1526,7 +1526,7 @@ void settle_phase_rows(Project& project, ExperimentBase& experiment) {
     const Names before = names_by_parameter(project);
     std::map<std::string, std::string> successor;
     for (const std::string& key : going)
-        for (auto [from, to] : successors(project, experiment, key, before, false)) successor.emplace(from, to);
+        for (const auto& [from, to] : successors(project, experiment, key, before, false)) successor.emplace(from, to);
     for (const std::string& key : going) drop_phase_rows(experiment, key);
     follow_names(project, before, successor);
 }
@@ -1536,7 +1536,7 @@ void remove_structure_phases(Project& project, const std::string& name) {
     const Names before = names_by_parameter(project);
     std::map<std::string, std::string> successor;
     for (const auto& experiment : project.experiments) {
-        for (auto [from, to] : successors(project, *experiment, key, before)) successor.emplace(from, to);
+        for (const auto& [from, to] : successors(project, *experiment, key, before)) successor.emplace(from, to);
     }
     for (const auto& experiment : project.experiments) drop_phase_rows(*experiment, key);
     follow_names(project, before, successor);
