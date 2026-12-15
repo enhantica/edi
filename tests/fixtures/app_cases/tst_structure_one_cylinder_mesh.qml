@@ -4,9 +4,9 @@ import QtTest
 
 import edi.app
 
-// The bonds, the cell edges and the axes' shafts draw through one cylinder mesh and one material, so a Direct3D 11
-// driver that draws the shafts draws the bonds and edges too: with a mesh of their own they were refused on some
-// Windows machines ("Failed to create input layout") while the shafts drew.
+// The bonds, the cell edges and the axes' shafts draw through cylinder meshes with the same fixed settings and one
+// material. On some Windows Direct3D 11 drivers a mesh whose detail followed the atom count was refused
+// ("Failed to create input layout") while the shafts' fixed one drew.
 Item {
     id: root
 
@@ -44,10 +44,14 @@ Item {
             verify(cylinders && shafts, "both models exist");
             const table = findChild(view, "structure.view.cylinders");
             compare(table.count, 2 * view.bondCount + view.cellEdgeCount, "each bond's two halves and each edge are instances");
-            verify(cylinders.geometry === shafts.geometry, "the bonds and edges use the shafts' mesh");
-            compare(cylinders.geometry.objectName, "structure.view.cylinderMesh");
+            for (const model of [cylinders, shafts]) {
+                compare(model.geometry.segments, 16, "fixed segments");
+                compare(model.geometry.rings, 1);
+                compare(model.geometry.radius, 1);
+                compare(model.geometry.length, 1);
+            }
             compare(cylinders.materials.length, 1);
-            verify(cylinders.materials[0] === shafts.materials[0], "and the shafts' material");
+            verify(cylinders.materials[0] === shafts.materials[0], "the shafts' material");
         }
     }
 }
