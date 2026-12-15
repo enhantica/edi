@@ -79,10 +79,16 @@ TestCase {
         verify(dialog !== null, "The isotropy filter gate creates the real magnetic analysis dialog");
         dialog.open();
         tryVerify(() => !dialog.busy && dialog.found !== null, 3000, "The real engine supplies the magnetic group graph before pointer input");
+        // The dialog opens on Moments and searches irreps only once Symmetry modes is chosen (the owner, 2026-12-10).
+        chooseIn("magnetic.parameters", "Symmetry modes");
+        tryVerify(() => dialog.symmetryModes && !dialog.busy && dialog.found?.irrepsFound, 15000, "The selected Symmetry modes supply the graph's irreps");
         return dialog;
     }
     function chooseIsotropyFilter(label) {
-        const combo = pcontrol("magnetic.isotropy");
+        chooseIn("magnetic.isotropy", label);
+    }
+    function chooseIn(name, label) {
+        const combo = pcontrol(name);
         const index = Array.from({
             length: combo.count
         }, (_, i) => combo.textAt(i)).indexOf(label);
