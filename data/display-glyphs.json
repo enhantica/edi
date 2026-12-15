@@ -3696,6 +3696,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/StatusBar.qml",
+    "app/qml/Components/StatusBarFitButton.qml",
     "app/qml/Pages/Experiment/BackgroundGroup.qml",
     "app/qml/Pages/Experiment/ExcludedRegionsGroup.qml",
     "app/qml/Pages/Experiment/LinkedStructureGroup.qml",

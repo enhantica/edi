@@ -729,6 +729,18 @@ def icon_metrics() -> list[dict]:
     return rows
 
 
+# FitStatusItem's default icon size, which its users may set.
+FIT_ICON_SIZE = re.compile(r'\bproperty int iconPixelSize: ([^\n]+)')
+ICON_SIZE_OVERRIDE = re.compile(r'^\s*iconPixelSize:[ \t]*(\S[^\n]*?)[ \t]*$', re.MULTILINE)
+# The Fit button draws the Auto fit wand a little larger (the owner, 2026-12-14).
+FIT_BUTTON_SIZES = {
+    'StatusBarFitButton.qml': (
+        'offersAutoFit ? Math.round(EaStyle.Sizes.fontPixelSize * 1.1)'
+        ' : EaStyle.Sizes.smallIconPixelSize'
+    )
+}
+
+
 def icon_size_findings() -> list[str]:
     """Keep icon labels on the three shared sizes, including font overrides."""
     labels = re.compile(r'\b(?:Text|Label|IconLabel)\s*\{')
@@ -791,6 +803,20 @@ def icon_size_findings() -> list[str]:
                 and (line_size := line_icon_size.search(text))
                 and line_size[1] == 'EaStyle.Sizes.mediumIconPixelSize'
             ):
+                continue
+            if (
+                path.name == 'FitStatusItem.qml'
+                and size
+                and size[1] == 'control.iconPixelSize'
+                and (fit_size := FIT_ICON_SIZE.search(text))
+                and shared_size.fullmatch(fit_size[1].strip())
+            ):
+                continue
+            line = text.count('\n', 0, match.start()) + 1
+            findings.append(f'{path.relative_to(ROOT)}:{line}: use a shared icon pixel size')
+        # A FitStatusItem user that sets the icon's size.
+        for match in ICON_SIZE_OVERRIDE.finditer(text):
+            if shared_size.fullmatch(match[1]) or FIT_BUTTON_SIZES.get(path.name) == match[1]:
                 continue
             line = text.count('\n', 0, match.start()) + 1
             findings.append(f'{path.relative_to(ROOT)}:{line}: use a shared icon pixel size')
