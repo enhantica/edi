@@ -729,16 +729,33 @@ def icon_metrics() -> list[dict]:
     return rows
 
 
-# FitStatusItem's default icon size, which its users may set.
-FIT_ICON_SIZE = re.compile(r'\bproperty int iconPixelSize: ([^\n]+)')
-ICON_SIZE_OVERRIDE = re.compile(r'^\s*iconPixelSize:[ \t]*(\S[^\n]*?)[ \t]*$', re.MULTILINE)
-# The Fit button draws the Auto fit wand a little larger (the owner, 2026-12-14).
-FIT_BUTTON_SIZES = {
-    'StatusBarFitButton.qml': (
-        'offersAutoFit ? Math.round(EaStyle.Sizes.fontPixelSize * 1.1)'
-        ' : EaStyle.Sizes.smallIconPixelSize'
+# The one icon size that is not a shared tier: the Fit button draws the Auto fit wand a little
+# larger (the owner, 2026-12-14). It holds only as this whole binding on that file's root object.
+WAND_SIZE = (
+    'app/qml/Components/StatusBarFitButton.qml',
+    'showsWand ? Math.round(EaStyle.Sizes.fontPixelSize * 1.1) : EaStyle.Sizes.smallIconPixelSize',
+)
+
+
+def icon_size_property_findings(path: Path, text: str, shared_size: re.Pattern[str]) -> list[str]:
+    """Every iconPixelSize binding, inline or over several lines, must be a shared size."""
+    relative = path.relative_to(ROOT).as_posix()
+    owners, ends = qml_scopes(text)
+    root = min(
+        (start for start, owner in owners.items() if owner == -1 and start != -1), default=-1
     )
-}
+    findings = []
+    for name, offset, expression in qml_bindings(text):
+        if name != 'iconPixelSize':
+            continue
+        value = expression.strip()
+        if shared_size.fullmatch(value):
+            continue
+        if (relative, value) == WAND_SIZE and qml_owner(offset, ends) == root:
+            continue
+        line = text.count('\n', 0, offset) + 1
+        findings.append(f'{relative}:{line}: use a shared icon pixel size')
+    return findings
 
 
 def icon_size_findings() -> list[str]:
@@ -804,22 +821,16 @@ def icon_size_findings() -> list[str]:
                 and line_size[1] == 'EaStyle.Sizes.mediumIconPixelSize'
             ):
                 continue
+            # Its iconPixelSize, which every binding below keeps to a shared size.
             if (
-                path.name == 'FitStatusItem.qml'
+                path.relative_to(ROOT).as_posix() == 'app/qml/Components/FitStatusItem.qml'
                 and size
                 and size[1] == 'control.iconPixelSize'
-                and (fit_size := FIT_ICON_SIZE.search(text))
-                and shared_size.fullmatch(fit_size[1].strip())
             ):
                 continue
             line = text.count('\n', 0, match.start()) + 1
             findings.append(f'{path.relative_to(ROOT)}:{line}: use a shared icon pixel size')
-        # A FitStatusItem user that sets the icon's size.
-        for match in ICON_SIZE_OVERRIDE.finditer(text):
-            if shared_size.fullmatch(match[1]) or FIT_BUTTON_SIZES.get(path.name) == match[1]:
-                continue
-            line = text.count('\n', 0, match.start()) + 1
-            findings.append(f'{path.relative_to(ROOT)}:{line}: use a shared icon pixel size')
+        findings += icon_size_property_findings(path, text, shared_size)
     return findings
 
 
