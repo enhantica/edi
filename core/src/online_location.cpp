@@ -306,16 +306,14 @@ void Resolve::answered(const std::string& bytes) {
 
 void Resolve::failed(const std::string& message, bool outage) {
     if (done_) return;
-    if (outage) {
-        finish(message, true);
-        return;
-    }
+    // A folder without an index.json is read from its listing, whatever the index request answered: a reader that
+    // cannot tell a 404 from an outage still finds the folder, and an outage fails the listing too.
     if (step_ == Step::index) {
         step_ = Step::listing;
         url_ = folder_base(address_);
         return;
     }
-    finish(message);
+    finish(message, outage);
 }
 
 Location resolve_location(const std::string& address, const Transport& transport) {
