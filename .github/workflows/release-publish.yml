@@ -46,9 +46,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INSTALLER_RUN: ${{ inputs.installer_run }}
+      # The lessons run at the planned commit, which main may have moved past since the plan.
       - name: Run the lesson notebooks on the qualified candidate wheel
         shell: bash
-        run: python website/notebook_wheel.py --staged publication
+        run: |
+          git checkout -q --detach "$(python3 -c 'import json; print(json.load(open("publication/release.json"))["commit"])')"
+          python website/notebook_wheel.py --staged publication
       # An app reading the legacy stable.json sees later YY.N releases only as 2026.11.x aliases, which it ranks
       # below its own version, so a YY.N release must be built from a commit whose app reads stable-v2.json.
       - name: Check that the release's app reads the newer feed
