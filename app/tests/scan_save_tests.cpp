@@ -39,6 +39,7 @@
 #include "edi/report.hpp"
 #include "pattern_chart_controller.hpp"
 #include "analysis_view_model.hpp"
+#include "parameter_item.hpp"
 #include "project_view_model.hpp"
 #include "scan_files.hpp"
 #include "load_wait.hpp"
@@ -565,19 +566,48 @@ private slots:
     }
     // After a fit a field row keeps its font, and the popup's editor shows the value as the .edi writes it, rounded by
     // its s.u.; opening and leaving it writes nothing, so the stored value keeps every digit (the owner, 2026-12-10).
+    // A structure imported from a Crystal report keeps its identity, and a save writes its cell with every digit, also
+    // after a fit (the Y2O3 tutorial's): its editor keeps that text, while the Analysis table and the field read the
+    // value rounded by its s.u., as every other fitted value does.
+    void fittedFieldsKeepTheirFontAndThePopupItsRounding_data() {
+        QTest::addColumn<QString>("example");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<bool>("exact");
+        QTest::newRow("rounded cell") << "pd-neut-cwl_lbco-hrpt" << "lbco.cell.length_a" << false;
+        QTest::newRow("exact cell") << "pd-neut-cwl_y2o3-spodi" << "y2o3.cell.length_a" << true;
+    }
     void fittedFieldsKeepTheirFontAndThePopupItsRounding() {
+        QFETCH(QString, example);
+        QFETCH(QString, name);
+        QFETCH(bool, exact);
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
-        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")),
-                 qPrintable(session->lastError()));
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") + example + "/project");
+        QTemporaryDir copy;
+        QVERIFY(copy.isValid());
+        QDirIterator files(source.path(), QDir::Files, QDirIterator::Subdirectories);
+        while (files.hasNext()) {
+            const QString from = files.next();
+            const QString to = copy.filePath(source.relativeFilePath(from));
+            QVERIFY(QDir().mkpath(QFileInfo(to).path()) && QFile::copy(from, to));
+        }
+        if (exact) {
+            QFile structure(copy.filePath(QStringLiteral("structures/y2o3.edi")));
+            QVERIFY(structure.open(QIODevice::Append));
+            structure.write("\n_edi_crystal_identity.preserve yes\n");
+        }
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
         QQmlComponent component(&engine);
-        component.setData("import QtQuick; import edi.app; Item { width: 600; height: 100; property alias field: page; "
-                          "property alias editor: popup; property var item: Session.project.parameterNamed(\"lbco.cell.length_a\");"
-                          "ParameterField { id: page; width: 400; item: parent.item }"
-                          "ParameterField { id: popup; y: 40; width: 400; opensPopup: false; item: parent.item } }", QUrl());
+        component.setData(QStringLiteral("import QtQuick; import edi.app; Item { width: 600; height: 100; property alias field: page; "
+                                         "property alias editor: popup; property var item: Session.project.parameterNamed(\"%1\");"
+                                         "ParameterField { id: page; width: 400; item: parent.item }"
+                                         "ParameterField { id: popup; y: 40; width: 400; opensPopup: false; item: parent.item } }")
+                              .arg(name)
+                              .toUtf8(),
+                          QUrl());
         QScopedPointer<QObject> holder(component.create());
         QVERIFY2(holder, qPrintable(component.errorString()));
         auto* field = holder->property("field").value<QQuickItem*>();
@@ -612,7 +642,48 @@ private slots:
         field->forceActiveFocus();
         QCoreApplication::processEvents();
         QCOMPARE(item->property("value").toDouble(), stored);
-        QVERIFY(saved.toDouble() != stored);
+        // The table's value and s.u.: the value to the s.u.'s last decimal, the s.u. with one or two significant digits.
+        const auto decimals = [](const QString& text) {
+            const qsizetype dot = text.indexOf(u'.');
+            return dot < 0 ? 0 : static_cast<int>(text.size() - dot - 1);
+        };
+        const QString shown = item->property("fileValue").toString();
+        const QString su = item->property("fileSu").toString();
+        const double uncertainty = item->property("uncertainty").toDouble();
+        const QString message = QStringLiteral("%1 (%2) for %3 ± %4, saved %5")
+                                    .arg(shown, su)
+                                    .arg(stored, 0, 'g', 17)
+                                    .arg(uncertainty, 0, 'g', 17)
+                                    .arg(saved);
+        const QString digits = QString(su).remove(u'.').remove(QRegularExpression(QStringLiteral("^0+")));
+        QVERIFY2(digits.size() >= 1 && digits.size() <= 2, qPrintable(message));
+        QVERIFY2(decimals(shown) == decimals(su), qPrintable(message));
+        QVERIFY2(std::abs(shown.toDouble() - stored) <= uncertainty, qPrintable(message));
+        if (exact) {
+            // The save and the editor keep every digit: the text reads back as the stored number.
+            QVERIFY2(saved.toDouble() == stored, qPrintable(message));
+            QVERIFY2(decimals(saved) > decimals(shown), qPrintable(message));
+        } else {
+            QVERIFY(saved.toDouble() != stored);
+        }
+        // A new s.u. that leaves the value's text as it is still tells the table its s.u. changed.
+        auto* parameter = qobject_cast<edi_app::ParameterItem*>(item);
+        QVERIFY(parameter);
+        edi::Parameter* core = nullptr;
+        for (const edi::ParameterEntry& entry : edi::parameter_entries(*session->project()->assistantProject()))
+            if (entry.parameter == parameter->parameter()) core = entry.parameter;
+        QVERIFY(core);
+        // One step of the s.u.'s last digit, as the rule rounds it up, never across a power of ten.
+        const double unit = std::pow(10.0, -decimals(su));
+        core->uncertainty = su.toDouble() + (su.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit);
+        QSignalSpy valueSpy(item, SIGNAL(fileValueChanged()));
+        QSignalSpy suSpy(item, SIGNAL(fileSuChanged()));
+        parameter->publish(true);
+        const QString moved = item->property("fileSu").toString();
+        QVERIFY2(item->property("fileValue").toString() == shown && moved != su,
+                 qPrintable(message + QStringLiteral(" -> ") + item->property("fileValue").toString() + " (" + moved + ")"));
+        QCOMPARE(valueSpy.count(), 0);
+        QCOMPARE(suSpy.count(), 1);
     }
     // A cell too narrow for its number keeps the text and draws it smaller; at its own width it has the full size.
     void narrowCellsKeepTheirNumber_data() {
