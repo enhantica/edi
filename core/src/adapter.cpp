@@ -12683,7 +12683,7 @@ constexpr double kNoWidthSize = 1.e9;
 double shape_tau_limit(const Structure& structure, const std::string& shape) {
     if (shape == "cylinder") return 1.468168702987;
     if (shape != "prism") return 16. / 9.;
-    const std::string laue = detail::laue_class_name_of(structure);
+    const std::string laue = crysta::native_form(to_crysta_structure(structure), 2, {}).laue_class;
     const bool hexagonal = laue.starts_with("-3") || laue.starts_with("6/");
     return hexagonal ? 1.401384083045 : 4. / 3.;
 }
