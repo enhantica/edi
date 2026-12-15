@@ -74,12 +74,13 @@ Column {
     spacing: AppSizes.groupContentSpacing
 
     // One line above the table (the owner, 2026-10-20): the type, then a polynomial's origin or a Chebyshev series'
-    // domain, all of one width. The estimation mode is an advanced choice, on Tools beside the method (the owner, 2026-12-10).
+    // domain, all of one width; a type alone fills the line (the owner, 2026-12-14). The estimation mode is an advanced
+    // choice, on Tools beside the method (the owner, 2026-12-10).
     EaElements.GroupRow {
         id: settingsRow
 
         readonly property string kind: group.experiment ? group.experiment.backgroundType : ""
-        readonly property int fields: kind === "chebyshev" ? 3 : 2
+        readonly property int fields: kind === "chebyshev" ? 3 : kind === "polynomial" ? 2 : 1
         readonly property real fieldWidth: (EaStyle.Sizes.sideBarContentWidth - (fields - 1) * spacing) / fields
 
         spacing: AppSizes.inputSpacing

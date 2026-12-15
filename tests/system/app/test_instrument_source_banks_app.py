@@ -52,7 +52,7 @@ TestCase {
             plan = project.planInstrumentLoad(row.path, blocks);
         }
         const accepted = !plan.error && project.loadInstrumentBanks(row.path, blocks, [row.bank]);
-        const error = plan.error ?? project.lastError;
+        const error = plan.error || project.lastError;
         const valid = !(accepted && row.mustRefuse);
         if (valid)
             tryCompare(project, "calculating", false, 5000, "The instrument calculation settles");

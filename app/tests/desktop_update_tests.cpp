@@ -520,7 +520,8 @@ private slots:
             }
         }
         QVERIFY(close && close->isVisible());
-        const auto gap = close->mapToScene({0, 0}).x() - update->mapToScene({update->width(), 0}).x();
+        // Close, then Update at the right end.
+        const auto gap = update->mapToScene({0, 0}).x() - close->mapToScene({close->width(), 0}).x();
         QVERIFY(gap >= 0);
         QVERIFY(gap <= footer->property("spacing").toReal() + 1);
     }

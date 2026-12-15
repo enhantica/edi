@@ -115,7 +115,8 @@ AppDialog {
             fontIcon: dialog.updateMode ? "ed:download" : "ed:magnetic-list"
             enabled: dialog.updateMode ? !DesktopUpdates.toolOpen : !dialog.showAll && dialog.days.length > dialog.newDays.length
             text: dialog.updateMode ? (DesktopUpdates.toolOpen ? qsTr("Updater open") : qsTr("Update")) : qsTr("Show all changes")
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+            // In this layout an apply role comes after Close, so Update is the rightmost; Show all changes stays left.
+            DialogButtonBox.buttonRole: dialog.updateMode ? DialogButtonBox.ApplyRole : DialogButtonBox.ActionRole
             onClicked: {
                 if (dialog.updateMode) {
                     dialog.close();

@@ -129,7 +129,7 @@ TestCase {
         if (datasets.length) {
             verify(project.scan, "Scan examples expose their dataset catalogue");
             same(Probe.rows(project.experiments).map(r => r.file), datasets.map(d => d.file), "Every independently inventoried scan filename appears once in scan order");
-            same(Probe.rows(project.experiments).map(r => r.name), datasets.map(() => expected.experiments[0]), "Every scan dataset retains its declared template experiment identity");
+            same(Probe.rows(project.experiments).map(r => r.name), datasets.map(d => d.file.replace(/\.[^.]+$/, "")), "Every scan row is named after its independently inventoried data file");
         } else if (expected.series) {
             verify(project.series, "The authored per-bank scan opens as a joint series");
             compare(project.seriesPointCount, expected.series.points.length, "Every complete independently declared series point is listed");
@@ -188,7 +188,7 @@ TestCase {
                     });
                 }
             } else {
-                compare(experiment.peakType, frozen.peakType, "I19: loaded powder profile is preserved");
+                compare(experiment.peakType, frozen.peakType.replace(/-/g, "_"), "I19: loaded powder profile is preserved");
                 const pointInput = expected.series ? expected.series.first_point[experiment.name] : (datasets.length ? datasets[i] : null);
                 const range = pointInput ? pointInput.range : frozen.range;
                 tryCompare(experiment.measuredRange, "points", range[3], 5000, "The selected experiment publishes its independently measured point count");

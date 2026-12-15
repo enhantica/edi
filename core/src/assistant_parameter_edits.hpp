@@ -33,7 +33,10 @@ Edit prepare_parameter_edit(Project& project, const std::vector<std::pair<std::s
     std::vector<std::pair<std::string, T>> edits;
     for (const auto& [path, value] : requested) {
         const auto found = metadata.find(path);
-        if (!seen.insert(path).second || found == metadata.end()) refuse("invalid_argument", "Unknown or duplicate parameter: " + path);
+        if (found == metadata.end())
+            refuse("invalid_argument", "Unknown parameter path: " + path +
+                ". Read the exact path with list_parameters before you retry; never guess a path.");
+        if (!seen.insert(path).second) refuse("invalid_argument", "Unknown or duplicate parameter: " + path);
         if (allowed && !allowed->count(path)) refuse("out_of_scope", "Parameter not approved: " + path);
         const auto& entry = found->second;
         if (entry.parameter->dependence != Dependence::Independent) refuse("out_of_scope", "Dependent parameter: " + path);

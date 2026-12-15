@@ -117,10 +117,10 @@ WebAddressSession {
     }
 
     function check_mixed_folder_data() {
-        return ["local", "web"].flatMap(location => ["separate", "scan"].flatMap(organization =>
+        return ["local", "web"].map(location => ["separate", "scan"].map(organization =>
             ["readable", "with-gsas", "gsas-as-hdf5", "mixed-text", "powder-with-reflections", "same-suffix"].map(kind => ({
                 tag: location + "-" + organization + "-" + kind, location, organization, kind
-            }))));
+            }))).reduce((all, part) => all.concat(part), [])).reduce((all, part) => all.concat(part), []);
     }
 
     function chooseLocalFolder(folder) {
@@ -309,8 +309,8 @@ WebAddressSession {
     }
 
     function jointFiles(folder) {
-        return [1, 2].flatMap(run => [1, 2].map(bank =>
-            SettingsProof.childUrl(folder, "run0" + run + ".bank" + bank + ".xye")));
+        return [1, 2].map(run => [1, 2].map(bank =>
+            SettingsProof.childUrl(folder, "run0" + run + ".bank" + bank + ".xye"))).reduce((all, part) => all.concat(part), []);
     }
 
     function namesEmptyPattern(text, leaf) {

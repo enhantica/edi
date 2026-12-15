@@ -7,7 +7,7 @@
     ],
     "id": "scan-experiment-stacked",
     "image": "scan-experiment-stacked.webp",
-    "image_sha256": "9cbe5cf0f0f2475af512a7773b3fba180b2e620d1a21888722a2eda6946bce1b",
+    "image_sha256": "ea8178a9fd1b865b5c9f0b155f2c7a9c8b5901c3c9a9f4766cd63dffb66ca213",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -58,7 +58,20 @@
             ]
         },
         "SideBarGroup": {
-            "ambiguous": true
+            "bounds": [
+                846,
+                168,
+                620,
+                131
+            ],
+            "enabled": true,
+            "label": "",
+            "visible_bounds": [
+                846,
+                168,
+                620,
+                131
+            ]
         },
         "appBar": {
             "bounds": [
@@ -315,7 +328,7 @@
         },
         "currentRowBar": {
             "bounds": [
-                804,
+                847,
                 207,
                 2,
                 39
@@ -323,601 +336,261 @@
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                804,
+                847,
                 207,
                 2,
                 39
-            ]
-        },
-        "datasets.color.0": {
-            "bounds": [
-                845,
-                401,
-                24,
-                39
-            ],
-            "enabled": true,
-            "icon": "ed:experiment",
-            "label": "",
-            "visible_bounds": [
-                845,
-                401,
-                24,
-                39
-            ]
-        },
-        "datasets.color.1": {
-            "bounds": [
-                845,
-                440,
-                24,
-                39
-            ],
-            "enabled": true,
-            "icon": "ed:experiment",
-            "label": "",
-            "visible_bounds": [
-                845,
-                440,
-                24,
-                39
-            ]
-        },
-        "datasets.color.2": {
-            "bounds": [
-                845,
-                479,
-                24,
-                39
-            ],
-            "enabled": true,
-            "icon": "ed:experiment",
-            "label": "",
-            "visible_bounds": [
-                845,
-                479,
-                24,
-                19.5
-            ]
-        },
-        "datasets.file.0": {
-            "bounds": [
-                965,
-                401,
-                132.65625,
-                39
-            ],
-            "enabled": true,
-            "label": "01_213_002p3440.dat",
-            "visible_bounds": [
-                965,
-                401,
-                132.65625,
-                39
-            ]
-        },
-        "datasets.file.1": {
-            "bounds": [
-                965,
-                440,
-                132.65625,
-                39
-            ],
-            "enabled": true,
-            "label": "01_212_002p3560.dat",
-            "visible_bounds": [
-                965,
-                440,
-                132.65625,
-                39
-            ]
-        },
-        "datasets.file.2": {
-            "bounds": [
-                965,
-                479,
-                132.65625,
-                39
-            ],
-            "enabled": true,
-            "label": "01_211_002p3630.dat",
-            "visible_bounds": [
-                965,
-                479,
-                132.65625,
-                19.5
-            ]
-        },
-        "datasets.fit.0": {
-            "bounds": [
-                878,
-                410,
-                28,
-                21
-            ],
-            "enabled": true,
-            "label": "",
-            "visible_bounds": [
-                878,
-                410,
-                28,
-                21
-            ]
-        },
-        "datasets.fit.1": {
-            "bounds": [
-                878,
-                449,
-                28,
-                21
-            ],
-            "enabled": true,
-            "label": "",
-            "visible_bounds": [
-                878,
-                449,
-                28,
-                21
-            ]
-        },
-        "datasets.fit.2": {
-            "bounds": [
-                878,
-                488,
-                28,
-                21
-            ],
-            "enabled": true,
-            "label": "",
-            "visible_bounds": [
-                878,
-                488,
-                28,
-                10.5
-            ]
-        },
-        "datasets.list": {
-            "bounds": [
-                803,
-                362,
-                663,
-                136.5
-            ],
-            "enabled": true,
-            "label": "",
-            "visible_bounds": [
-                803,
-                362,
-                663,
-                136.5
-            ]
-        },
-        "datasets.load": {
-            "bounds": [
-                803,
-                512.5,
-                663,
-                39
-            ],
-            "enabled": true,
-            "icon": "ed:upload",
-            "label": "Load data",
-            "visible_bounds": [
-                803,
-                512.5,
-                663,
-                39
-            ]
-        },
-        "datasets.name.0": {
-            "bounds": [
-                911,
-                401,
-                45,
-                39
-            ],
-            "enabled": true,
-            "label": "d20",
-            "visible_bounds": [
-                911,
-                401,
-                45,
-                39
-            ]
-        },
-        "datasets.name.1": {
-            "bounds": [
-                911,
-                440,
-                45,
-                39
-            ],
-            "enabled": true,
-            "label": "d20",
-            "visible_bounds": [
-                911,
-                440,
-                45,
-                39
-            ]
-        },
-        "datasets.name.2": {
-            "bounds": [
-                911,
-                479,
-                45,
-                39
-            ],
-            "enabled": true,
-            "label": "d20",
-            "visible_bounds": [
-                911,
-                479,
-                45,
-                19.5
-            ]
-        },
-        "datasets.row.0": {
-            "bounds": [
-                803,
-                401,
-                663,
-                39
-            ],
-            "enabled": true,
-            "label": "",
-            "visible_bounds": [
-                803,
-                401,
-                663,
-                39
-            ]
-        },
-        "datasets.row.1": {
-            "bounds": [
-                803,
-                440,
-                663,
-                39
-            ],
-            "enabled": true,
-            "label": "",
-            "visible_bounds": [
-                803,
-                440,
-                663,
-                39
-            ]
-        },
-        "datasets.row.2": {
-            "bounds": [
-                803,
-                479,
-                663,
-                39
-            ],
-            "enabled": true,
-            "label": "",
-            "visible_bounds": [
-                803,
-                479,
-                663,
-                19.5
-            ]
-        },
-        "datasets.start.0": {
-            "bounds": [
-                1148,
-                397,
-                32.2,
-                47
-            ],
-            "enabled": true,
-            "label": "",
-            "visible_bounds": [
-                1148,
-                397,
-                32.200000000000045,
-                47
-            ]
-        },
-        "datasets.start.1": {
-            "bounds": [
-                1148,
-                436,
-                32.2,
-                47
-            ],
-            "enabled": true,
-            "label": "",
-            "visible_bounds": [
-                1148,
-                436,
-                32.200000000000045,
-                47
-            ]
-        },
-        "datasets.start.2": {
-            "bounds": [
-                1148,
-                475,
-                32.2,
-                47
-            ],
-            "enabled": true,
-            "label": "",
-            "visible_bounds": [
-                1148,
-                475,
-                32.200000000000045,
-                23.5
             ]
         },
         "experiments.color.0": {
             "bounds": [
-                829,
+                867.3333333333334,
                 207,
-                24,
+                19,
                 39
             ],
             "enabled": true,
             "icon": "ed:experiment",
             "label": "",
             "visible_bounds": [
-                829,
+                867.3333333333334,
                 207,
-                24,
+                19,
                 39
             ]
         },
         "experiments.create": {
             "bounds": [
-                803,
+                846,
                 260,
-                211.66666666666666,
+                197.33333333333334,
                 39
             ],
             "enabled": false,
             "icon": "ed:add-an-item",
             "label": "Create experiment",
             "visible_bounds": [
-                803,
+                846,
                 260,
-                211.66666666666663,
+                197.33333333333326,
                 39
             ]
         },
         "experiments.datasets.0": {
             "bounds": [
-                1130,
+                1202.3333333333335,
                 207,
-                70,
+                217.99899999999997,
                 39
             ],
-            "enabled": false,
+            "enabled": true,
             "label": "",
             "visible_bounds": [
-                1130,
+                1202.3333333333335,
                 207,
-                70,
+                217.99900000000002,
                 39
             ]
         },
         "experiments.duplicate": {
             "bounds": [
-                1254.3333333333333,
+                1268.6666666666667,
                 260,
-                211.66666666666666,
+                197.33333333333334,
                 39
             ],
             "enabled": false,
             "icon": "ed:duplicate-an-item",
             "label": "Duplicate experiment",
             "visible_bounds": [
-                1254.3333333333333,
+                1268.6666666666667,
                 260,
-                211.66666666666674,
+                197.33333333333326,
                 39
             ]
         },
         "experiments.fit.0": {
             "bounds": [
-                862,
-                216,
-                28,
-                21
+                890.3333333333334,
+                207,
+                82.33333333333333,
+                39
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                862,
-                216,
-                28,
-                21
+                890.3333333333334,
+                207,
+                82.33333333333337,
+                39
             ]
         },
         "experiments.header.datasets": {
             "bounds": [
-                1130,
+                1202.3333333333335,
                 168,
-                70,
+                217.99899999999997,
                 39
             ],
             "enabled": true,
             "label": "Datasets",
             "visible_bounds": [
-                1130,
+                1202.3333333333335,
                 168,
-                70,
+                217.99900000000002,
+                39
+            ]
+        },
+        "experiments.header.fitted": {
+            "bounds": [
+                890.3333333333334,
+                168,
+                82.33333333333333,
+                39
+            ],
+            "enabled": true,
+            "label": "Fitted",
+            "visible_bounds": [
+                890.3333333333334,
+                168,
+                82.33333333333337,
                 39
             ]
         },
         "experiments.header.name": {
             "bounds": [
-                895,
+                976.6666666666666,
                 168,
-                45,
+                40.333333333333336,
                 39
             ],
             "enabled": true,
             "label": "Name",
             "visible_bounds": [
-                895,
+                976.6666666666666,
                 168,
-                45,
-                39
-            ]
-        },
-        "experiments.header.resolution": {
-            "bounds": [
-                1204,
-                168,
-                214,
-                39
-            ],
-            "enabled": true,
-            "label": "Resolution",
-            "visible_bounds": [
-                1204,
-                168,
-                214,
+                40.33333333333337,
                 39
             ]
         },
         "experiments.header.type": {
             "bounds": [
-                944,
+                1021,
                 168,
-                182,
+                177.33333333333334,
                 39
             ],
             "enabled": true,
             "label": "Type",
             "visible_bounds": [
-                944,
+                1021,
                 168,
-                182,
+                177.33333333333326,
                 39
             ]
         },
         "experiments.list": {
             "bounds": [
-                803,
+                846,
                 168,
-                663,
+                620,
                 78
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                803,
+                846,
                 168,
-                663,
+                620,
                 78
             ]
         },
         "experiments.load": {
             "bounds": [
-                1028.6666666666667,
+                1057.3333333333333,
                 260,
-                211.66666666666666,
+                197.33333333333334,
                 39
             ],
             "enabled": true,
             "icon": "ed:upload",
             "label": "Load experiment",
             "visible_bounds": [
-                1028.6666666666667,
+                1057.3333333333333,
                 260,
-                211.66666666666674,
+                197.33333333333326,
                 39
             ]
         },
         "experiments.name.0": {
             "bounds": [
-                895,
+                976.6666666666666,
                 207,
-                45,
+                40.333333333333336,
                 39
             ],
             "enabled": true,
             "label": "d20",
             "visible_bounds": [
-                895,
+                976.6666666666666,
                 207,
-                45,
-                39
-            ]
-        },
-        "experiments.resolution.0": {
-            "bounds": [
-                1204,
-                207,
-                214,
-                39
-            ],
-            "enabled": true,
-            "label": "Load…",
-            "visible_bounds": [
-                1204,
-                207,
-                214,
+                40.33333333333337,
                 39
             ]
         },
         "experiments.row.0": {
             "bounds": [
-                803,
+                846,
                 207,
-                663,
+                620,
                 39
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                803,
+                846,
                 207,
-                663,
+                620,
                 39
             ]
         },
         "experiments.type.0": {
             "bounds": [
-                944,
+                1021,
                 207,
-                182,
+                177.33333333333334,
                 39
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                944,
+                1021,
                 207,
-                182,
+                177.33333333333326,
                 39
             ]
         },
         "group.background": {
             "bounds": [
-                789,
-                649.5,
-                691,
+                832,
+                439,
+                648,
                 42
             ],
             "enabled": true,
             "icon": "ed:background",
             "label": "Background (16)",
             "visible_bounds": [
-                789,
-                649.5,
-                691,
+                832,
+                439,
+                648,
                 42
             ]
         },
         "group.background.pin": {
             "bounds": [
                 1445,
-                649.5,
+                439,
                 21,
                 42
             ],
@@ -925,26 +598,26 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                649.5,
+                439,
                 21,
                 42
             ]
         },
         "group.datasets": {
             "bounds": [
-                789,
+                832,
                 313,
-                691,
-                252.5
+                648,
+                42
             ],
             "enabled": true,
             "icon": "ed:measured-data",
             "label": "Datasets (213)",
             "visible_bounds": [
-                789,
+                832,
                 313,
-                691,
-                252.5
+                648,
+                42
             ]
         },
         "group.datasets.pin": {
@@ -965,25 +638,25 @@
         },
         "group.excluded_region": {
             "bounds": [
-                789,
-                607.5,
-                691,
+                832,
+                397,
+                648,
                 42
             ],
             "enabled": true,
             "icon": "ed:eraser",
             "label": "Excluded regions (3)",
             "visible_bounds": [
-                789,
-                607.5,
-                691,
+                832,
+                397,
+                648,
                 42
             ]
         },
         "group.excluded_region.pin": {
             "bounds": [
                 1445,
-                607.5,
+                397,
                 21,
                 42
             ],
@@ -991,25 +664,25 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                607.5,
+                397,
                 21,
                 42
             ]
         },
         "group.experiments": {
             "bounds": [
-                789,
+                832,
                 119,
-                691,
+                648,
                 194
             ],
             "enabled": true,
             "icon": "ed:experiment",
             "label": "Experiments (1)",
             "visible_bounds": [
-                789,
+                832,
                 119,
-                691,
+                648,
                 194
             ]
         },
@@ -1031,25 +704,25 @@
         },
         "group.instrument": {
             "bounds": [
-                789,
-                565.5,
-                691,
+                832,
+                355,
+                648,
                 42
             ],
             "enabled": true,
             "icon": "ed:instrument",
             "label": "Instrument",
             "visible_bounds": [
-                789,
-                565.5,
-                691,
+                832,
+                355,
+                648,
                 42
             ]
         },
         "group.instrument.pin": {
             "bounds": [
                 1445,
-                565.5,
+                355,
                 21,
                 42
             ],
@@ -1057,32 +730,32 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                565.5,
+                355,
                 21,
                 42
             ]
         },
         "group.linked_structure": {
             "bounds": [
-                789,
-                691.5,
-                691,
+                832,
+                481,
+                648,
                 42
             ],
             "enabled": true,
             "icon": "ed:structure",
             "label": "Linked structures (1)",
             "visible_bounds": [
-                789,
-                691.5,
-                691,
+                832,
+                481,
+                648,
                 42
             ]
         },
         "group.linked_structure.pin": {
             "bounds": [
                 1445,
-                691.5,
+                481,
                 21,
                 42
             ],
@@ -1090,32 +763,32 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                691.5,
+                481,
                 21,
                 42
             ]
         },
-        "group.peak": {
+        "group.peak_profile": {
             "bounds": [
-                789,
-                733.5,
-                691,
+                832,
+                523,
+                648,
                 42
             ],
             "enabled": true,
             "icon": "ed:peak-profile",
             "label": "Peak profile",
             "visible_bounds": [
-                789,
-                733.5,
-                691,
-                24.5
+                832,
+                523,
+                648,
+                42
             ]
         },
-        "group.peak.pin": {
+        "group.peak_profile.pin": {
             "bounds": [
                 1445,
-                733.5,
+                523,
                 21,
                 42
             ],
@@ -1123,9 +796,9 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                733.5,
+                523,
                 21,
-                24.5
+                42
             ]
         },
         "label": {
@@ -1135,7 +808,7 @@
             "bounds": [
                 28,
                 133,
-                747,
+                790,
                 35
             ],
             "enabled": true,
@@ -1143,7 +816,7 @@
             "visible_bounds": [
                 28,
                 133,
-                747,
+                790,
                 35
             ]
         },
@@ -1151,7 +824,7 @@
             "bounds": [
                 28,
                 133,
-                366,
+                388,
                 35
             ],
             "enabled": true,
@@ -1159,7 +832,7 @@
             "visible_bounds": [
                 28,
                 133,
-                366,
+                388,
                 35
             ]
         },
@@ -1167,7 +840,7 @@
             "bounds": [
                 28,
                 133,
-                289,
+                311,
                 35
             ],
             "enabled": true,
@@ -1175,13 +848,13 @@
             "visible_bounds": [
                 28,
                 133,
-                289,
+                311,
                 35
             ]
         },
         "mainArea.blocks.down": {
             "bounds": [
-                359,
+                381,
                 133,
                 35,
                 35
@@ -1190,15 +863,31 @@
             "icon": "ed:next-experiment",
             "label": "",
             "visible_bounds": [
-                359,
+                381,
                 133,
                 35,
                 35
             ]
         },
+        "mainArea.blocks.line": {
+            "bounds": [
+                38.5,
+                142,
+                278.5,
+                18.109375
+            ],
+            "enabled": true,
+            "label": "",
+            "visible_bounds": [
+                38.5,
+                142,
+                278.5,
+                18.109375
+            ]
+        },
         "mainArea.blocks.up": {
             "bounds": [
-                320.5,
+                342.5,
                 133,
                 35,
                 35
@@ -1207,7 +896,7 @@
             "icon": "ed:previous-experiment",
             "label": "",
             "visible_bounds": [
-                320.5,
+                342.5,
                 133,
                 35,
                 35
@@ -1215,39 +904,39 @@
         },
         "mainArea.datasets": {
             "bounds": [
-                408,
+                430,
                 133,
-                366,
+                388,
                 35
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                408,
+                430,
                 133,
-                366,
+                388,
                 35
             ]
         },
         "mainArea.datasets.box": {
             "bounds": [
-                408,
+                430,
                 133,
-                289,
+                311,
                 35
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                408,
+                430,
                 133,
-                289,
+                311,
                 35
             ]
         },
         "mainArea.datasets.down": {
             "bounds": [
-                739,
+                783,
                 133,
                 35,
                 35
@@ -1256,15 +945,31 @@
             "icon": "ed:next-experiment",
             "label": "",
             "visible_bounds": [
-                739,
+                783,
                 133,
                 35,
                 35
             ]
         },
+        "mainArea.datasets.line": {
+            "bounds": [
+                440.5,
+                142,
+                278.5,
+                18.109375
+            ],
+            "enabled": true,
+            "label": "",
+            "visible_bounds": [
+                440.5,
+                142,
+                278.5,
+                18.109375
+            ]
+        },
         "mainArea.datasets.up": {
             "bounds": [
-                700.5,
+                744.5,
                 133,
                 35,
                 35
@@ -1273,7 +978,7 @@
             "icon": "ed:previous-experiment",
             "label": "",
             "visible_bounds": [
-                700.5,
+                744.5,
                 133,
                 35,
                 35
@@ -1384,7 +1089,7 @@
             "bounds": [
                 0,
                 168,
-                789,
+                832,
                 590
             ],
             "enabled": true,
@@ -1392,7 +1097,7 @@
             "visible_bounds": [
                 0,
                 168,
-                789,
+                832,
                 590
             ]
         },
@@ -1400,7 +1105,7 @@
             "bounds": [
                 0,
                 268,
-                789,
+                832,
                 452
             ],
             "enabled": true,
@@ -1408,7 +1113,7 @@
             "visible_bounds": [
                 0,
                 268,
-                789,
+                832,
                 452
             ]
         },
@@ -1416,7 +1121,7 @@
             "bounds": [
                 141,
                 268,
-                620,
+                663,
                 412
             ],
             "enabled": true,
@@ -1424,7 +1129,7 @@
             "visible_bounds": [
                 141,
                 268,
-                620,
+                663,
                 412
             ]
         },
@@ -1432,7 +1137,7 @@
             "bounds": [
                 141,
                 268,
-                620,
+                663,
                 412
             ],
             "enabled": true,
@@ -1440,13 +1145,13 @@
             "visible_bounds": [
                 141,
                 268,
-                620,
+                663,
                 412
             ]
         },
         "scanView.stacked.progress": {
             "bounds": [
-                606.359375,
+                649.359375,
                 245,
                 154.640625,
                 19
@@ -1454,7 +1159,7 @@
             "enabled": true,
             "label": "Showing 34 of 213 curves",
             "visible_bounds": [
-                606.359375,
+                649.359375,
                 245,
                 154.640625,
                 19
@@ -1654,7 +1359,7 @@
         },
         "scanView.stacked.rowTicks": {
             "bounds": [
-                762,
+                805,
                 268,
                 6,
                 412
@@ -1662,7 +1367,7 @@
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                762,
+                805,
                 268,
                 6,
                 412
@@ -1670,18 +1375,18 @@
         },
         "scanView.stacked.title.x": {
             "bounds": [
-                426.2578125,
-                722,
+                447.7578125,
+                722.5,
                 49.484375,
-                20
+                19
             ],
             "enabled": true,
             "label": "2θ (deg)",
             "visible_bounds": [
-                426.2578125,
-                722,
+                447.7578125,
+                722.5,
                 49.484375,
-                20
+                19
             ]
         },
         "scanView.stacked.title.y": {
@@ -1704,7 +1409,7 @@
             "bounds": [
                 0,
                 182,
-                789,
+                832,
                 35
             ],
             "enabled": true,
@@ -1712,13 +1417,13 @@
             "visible_bounds": [
                 0,
                 182,
-                789,
+                832,
                 35
             ]
         },
         "scanView.stacked.toolbar.highlight": {
             "bounds": [
-                637,
+                658.5,
                 182,
                 35,
                 35
@@ -1727,7 +1432,7 @@
             "icon": "ed:curve-highlight-on",
             "label": "",
             "visible_bounds": [
-                637,
+                658.5,
                 182,
                 35,
                 35
@@ -1735,7 +1440,7 @@
         },
         "scanView.stacked.toolbar.hover": {
             "bounds": [
-                521.5,
+                543,
                 182,
                 35,
                 35
@@ -1744,7 +1449,7 @@
             "icon": "ed:hover-details-shown",
             "label": "",
             "visible_bounds": [
-                521.5,
+                543,
                 182,
                 35,
                 35
@@ -1752,7 +1457,7 @@
         },
         "scanView.stacked.toolbar.includedRange": {
             "bounds": [
-                560,
+                581.5,
                 182,
                 35,
                 35
@@ -1761,7 +1466,7 @@
             "icon": "ed:full-range",
             "label": "",
             "visible_bounds": [
-                560,
+                581.5,
                 182,
                 35,
                 35
@@ -1769,7 +1474,7 @@
         },
         "scanView.stacked.toolbar.legend": {
             "bounds": [
-                483,
+                504.5,
                 182,
                 35,
                 35
@@ -1778,7 +1483,7 @@
             "icon": "ed:legend-hidden",
             "label": "",
             "visible_bounds": [
-                483,
+                504.5,
                 182,
                 35,
                 35
@@ -1786,7 +1491,7 @@
         },
         "scanView.stacked.toolbar.reset": {
             "bounds": [
-                686,
+                707.5,
                 182,
                 35,
                 35
@@ -1795,7 +1500,7 @@
             "icon": "ed:home",
             "label": "",
             "visible_bounds": [
-                686,
+                707.5,
                 182,
                 35,
                 35
@@ -1803,7 +1508,7 @@
         },
         "scanView.stacked.toolbar.rows": {
             "bounds": [
-                133.5,
+                155,
                 182,
                 120,
                 35
@@ -1811,7 +1516,7 @@
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                133.5,
+                155,
                 182,
                 120,
                 35
@@ -1819,7 +1524,7 @@
         },
         "scanView.stacked.toolbar.spacing": {
             "bounds": [
-                354,
+                375.5,
                 182,
                 115,
                 35
@@ -1827,7 +1532,7 @@
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                354,
+                375.5,
                 182,
                 115,
                 35
@@ -1835,7 +1540,7 @@
         },
         "scanView.stacked.toolbar.subtractBackground": {
             "bounds": [
-                598.5,
+                620,
                 182,
                 35,
                 35
@@ -1844,7 +1549,7 @@
             "icon": "ed:background",
             "label": "",
             "visible_bounds": [
-                598.5,
+                620,
                 182,
                 35,
                 35
@@ -1852,7 +1557,7 @@
         },
         "scanView.stacked.toolbar.xaxis": {
             "bounds": [
-                68,
+                89.5,
                 182,
                 62,
                 35
@@ -1860,7 +1565,7 @@
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                68,
+                89.5,
                 182,
                 62,
                 35
@@ -1868,7 +1573,7 @@
         },
         "scanView.stacked.toolbar.yscale": {
             "bounds": [
-                257,
+                278.5,
                 182,
                 83,
                 35
@@ -1876,7 +1581,7 @@
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                257,
+                278.5,
                 182,
                 83,
                 35
@@ -1884,23 +1589,23 @@
         },
         "sideBar.content.basic": {
             "bounds": [
-                789,
+                832,
                 119,
-                691,
+                648,
                 639
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                789,
+                832,
                 119,
-                691,
+                648,
                 639
             ]
         },
         "sideBar.tab.basic": {
             "bounds": [
-                789,
+                832,
                 77,
                 69.515625,
                 42
@@ -1909,7 +1614,7 @@
             "icon": "ed:main",
             "label": "Main",
             "visible_bounds": [
-                789,
+                832,
                 77,
                 69.515625,
                 42
@@ -1917,7 +1622,7 @@
         },
         "sideBar.tab.extras": {
             "bounds": [
-                858.515625,
+                901.515625,
                 77,
                 71.125,
                 42
@@ -1926,7 +1631,7 @@
             "icon": "ed:extra",
             "label": "Extra",
             "visible_bounds": [
-                858.515625,
+                901.515625,
                 77,
                 71.125,
                 42
@@ -1934,7 +1639,7 @@
         },
         "sideBar.tab.info": {
             "bounds": [
-                929.640625,
+                972.640625,
                 77,
                 63.515625,
                 42
@@ -1943,7 +1648,7 @@
             "icon": "ed:info",
             "label": "Info",
             "visible_bounds": [
-                929.640625,
+                972.640625,
                 77,
                 63.515625,
                 42
@@ -1951,7 +1656,7 @@
         },
         "sideBar.tab.settings": {
             "bounds": [
-                1128.78125,
+                1171.78125,
                 77,
                 88.8125,
                 42
@@ -1960,7 +1665,7 @@
             "icon": "ed:preferences",
             "label": "Settings",
             "visible_bounds": [
-                1128.78125,
+                1171.78125,
                 77,
                 88.8125,
                 42
@@ -1968,7 +1673,7 @@
         },
         "sideBar.tab.text": {
             "bounds": [
-                993.15625,
+                1036.15625,
                 77,
                 64.6875,
                 42
@@ -1977,7 +1682,7 @@
             "icon": "ed:text",
             "label": "Text",
             "visible_bounds": [
-                993.15625,
+                1036.15625,
                 77,
                 64.6875,
                 42
@@ -1985,7 +1690,7 @@
         },
         "sideBar.tab.tools": {
             "bounds": [
-                1057.84375,
+                1100.84375,
                 77,
                 70.9375,
                 42
@@ -1994,7 +1699,7 @@
             "icon": "ed:tools",
             "label": "Tools",
             "visible_bounds": [
-                1057.84375,
+                1100.84375,
                 77,
                 70.9375,
                 42
@@ -2034,51 +1739,51 @@
         },
         "statusBar.calculator": {
             "bounds": [
-                397.73125000000005,
-                772,
-                54.140625,
-                14
+                411.28125,
+                769,
+                61.140625,
+                19
             ],
             "enabled": true,
             "icon": "ed:calculate",
             "label": "",
             "visible_bounds": [
-                397.73125000000005,
-                772,
-                54.140625,
-                14
+                411.28125,
+                769,
+                61.140625,
+                19
             ]
         },
         "statusBar.experiments": {
             "bounds": [
-                339.05625000000003,
-                772,
-                41.875,
-                14
+                360.65625,
+                769,
+                33.625,
+                19
             ],
             "enabled": true,
             "icon": "ed:experiment",
             "label": "",
             "visible_bounds": [
-                339.05625000000003,
-                772,
-                41.875,
-                14
+                360.65625,
+                769,
+                33.625,
+                19
             ]
         },
         "statusBar.fit": {
             "bounds": [
-                825,
+                814,
                 769,
-                641,
+                652,
                 19
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                825,
+                814,
                 769,
-                641,
+                652,
                 19
             ]
         },
@@ -2134,7 +1839,7 @@
         },
         "statusBar.fit.outcome": {
             "bounds": [
-                843,
+                832,
                 769,
                 87,
                 19
@@ -2143,7 +1848,7 @@
             "icon": "ed:fit-converged",
             "label": "",
             "visible_bounds": [
-                843,
+                832,
                 769,
                 87,
                 19
@@ -2171,86 +1876,86 @@
         },
         "statusBar.fit.values": {
             "bounds": [
-                947,
+                936,
                 769,
-                378,
+                389,
                 19
             ],
             "enabled": true,
-            "label": "213/213 213 0 131s 4.30–6.30",
+            "label": "4.30–6.30 213/213 213 0 35s",
             "visible_bounds": [
-                947,
+                936,
                 769,
-                378,
+                389,
                 19
             ]
         },
         "statusBar.minimizer": {
             "bounds": [
-                468.67187500000006,
-                772,
-                54.140625,
-                14
+                489.421875,
+                769,
+                61.140625,
+                19
             ],
             "enabled": true,
             "icon": "ed:minimizer",
             "label": "",
             "visible_bounds": [
-                468.67187500000006,
-                772,
-                54.14062499999994,
-                14
+                489.421875,
+                769,
+                61.140625,
+                19
             ]
         },
         "statusBar.parameters": {
             "bounds": [
-                539.6125000000001,
-                772,
-                198.03125,
-                14
+                567.5625,
+                769,
+                205.78125,
+                19
             ],
             "enabled": true,
             "icon": "ed:parameters-in-this-fit",
             "label": "",
             "visible_bounds": [
-                539.6125000000001,
-                772,
-                198.03125,
-                14
+                567.5625,
+                769,
+                205.78125,
+                19
             ]
         },
         "statusBar.project": {
             "bounds": [
-                57.425,
-                772,
-                221.40625,
-                14
+                64.625,
+                769,
+                228.40625,
+                19
             ],
             "enabled": true,
             "icon": "ed:project",
             "label": "",
             "visible_bounds": [
-                57.425,
-                772,
-                221.40625,
-                14
+                64.625,
+                769,
+                228.40625,
+                19
             ]
         },
         "statusBar.structures": {
             "bounds": [
-                295.63125,
-                772,
-                26.625,
-                14
+                310.03125,
+                769,
+                33.625,
+                19
             ],
             "enabled": true,
             "icon": "ed:structure",
             "label": "",
             "visible_bounds": [
-                295.63125,
-                772,
-                26.625,
-                14
+                310.03125,
+                769,
+                33.625,
+                19
             ]
         },
         "statusBar.value": {
@@ -2259,18 +1964,18 @@
         "statusBar.warnings": {
             "bounds": [
                 14,
-                772,
-                26.625,
-                14
+                769,
+                33.625,
+                19
             ],
             "enabled": true,
             "icon": "ed:messages",
             "label": "",
             "visible_bounds": [
                 14,
-                772,
-                26.625,
-                14
+                769,
+                33.625,
+                19
             ]
         },
         "window.projectDrop": {
@@ -2293,7 +1998,7 @@
             "bounds": [
                 0,
                 77,
-                789,
+                832,
                 681
             ],
             "enabled": true,
@@ -2301,55 +2006,55 @@
             "visible_bounds": [
                 0,
                 77,
-                789,
+                832,
                 681
             ]
         },
         "workflow.experiment.manualSidebar": {
             "bounds": [
-                789,
+                832,
                 77,
-                691,
+                648,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                789,
+                832,
                 77,
-                691,
+                648,
                 681
             ]
         },
         "workflow.experiment.sidebarHost": {
             "bounds": [
-                789,
+                832,
                 77,
-                691,
+                648,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                789,
+                832,
                 77,
-                691,
+                648,
                 681
             ]
         },
         "workflow.home.sidebarHost": {
             "bounds": [
-                789,
+                832,
                 77,
-                691,
+                648,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                789,
+                832,
                 77,
-                691,
+                648,
                 681
             ]
         }
@@ -2365,7 +2070,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "aafcab47cdbae3d354c535ccd24a07dc035693feaeac8140bf3854dd1017fb84",
-    "source_revision": "76ef9eb5d52a086675a04feae02425d8ef48d97b",
+    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

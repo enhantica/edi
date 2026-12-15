@@ -152,7 +152,14 @@ def dependency_matrix():
     for row in rows[rows.index(header) + 1 :]:
         if len(row) != len(header) or set(''.join(row)) <= {'-', ':', ' '} or row == header:
             continue
-        result[row[0].strip('`')] = {name: row[index] for name, index in indices.items()}
+        cells = {name: row[index] for name, index in indices.items()}
+        # A component listed in two tables (zlib: in edi's core and among Qt's libraries) is
+        # carried on a surface when either row says so.
+        earlier = result.get(row[0].strip('`'), {})
+        for name, cell in earlier.items():
+            if cells[name].casefold() in {'', '-', '—', 'no', 'n/a'}:
+                cells[name] = cell
+        result[row[0].strip('`')] = cells
     assert result, 'The dependency overview must contain actual component rows'
     return result
 

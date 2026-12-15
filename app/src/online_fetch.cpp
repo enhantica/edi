@@ -43,7 +43,7 @@ bool unreachable_error(QNetworkReply::NetworkError error, int status) {
 }
 
 // An error page is kept only this far: its status decides the answer.
-constexpr qint64 kErrorBytes = 64 * 1024;
+constexpr qint64 kErrorBytes = qint64{64} * 1024;
 constexpr qint64 kChunkBytes = 1 << 20;  // what one read takes from a reply, and what Qt may hold before it
 
 // Appends at most `most` bytes from `device` to `out`, a chunk at a time, so the buffer grows with what arrives and

@@ -8,6 +8,7 @@
 // than a parity to prove.
 
 #include "edi/io.hpp"
+#include "edi/structure_scene.hpp"
 #include "edi/calculation.hpp"
 #include "edi/data_load.hpp"
 #include "edi/instrument_file.hpp"
@@ -147,6 +148,7 @@ struct Block {
     std::vector<std::pair<std::string, std::string>> items;  // ordered `_tag value`
     std::vector<Loop> loops;
     std::set<std::string> bare_markers;  // the items given as a bare `?` or `.`
+    bool from_cif = false;  // converted from a CIF being imported, not read from saved edi text
 
     const std::string* find(const std::string& tag) const {
         for (const auto& item : items) {
@@ -1193,9 +1195,37 @@ void refuse_empty_form_factor_values(const Loop& loop, const std::string& where)
     }
 }
 
+// An imported CIF's type symbols in element case: a CIF in capitals (`CO`, `SI`) names Co and Si, which every
+// scattering table spells that way. Built once from the atom sites, the map renames every row keyed by type symbol
+// alike: the sites, the magnetic radial coefficients and the form-factor overrides. Saved edi text keeps its spelling,
+// which its fit starts and aliases name. A symbol the block declares its own scattering length for, or whose element
+// spelling the block also uses, keeps its spelling too.
+using TypeCase = std::map<std::string, std::string>;
+TypeCase type_case_of(const Block& block, const std::string& where) {
+    TypeCase renamed;
+    const Loop* sites = block.loop_with("_atom_site.id");
+    if (!block.from_cif || sites == nullptr || sites->column("_atom_site.type_symbol") < 0) return renamed;
+    std::set<std::string> declared;
+    if (const Loop* lengths = block.loop_with("_scattering_length.type_symbol")) {
+        for (const auto& row : lengths->rows) declared.insert(loop_cell(*lengths, row, "_scattering_length.type_symbol", where));
+    }
+    std::set<std::string> used;
+    for (const auto& row : sites->rows) used.insert(loop_cell(*sites, row, "_atom_site.type_symbol", where));
+    for (const std::string& symbol : used) {
+        if (const std::string fixed = element_case(symbol);
+            fixed != symbol && !declared.contains(symbol) && !used.contains(fixed))
+            renamed.emplace(symbol, fixed);
+    }
+    return renamed;
+}
+std::string in_case(const TypeCase& type_case, const std::string& symbol) {
+    const auto found = type_case.find(symbol);
+    return found == type_case.end() ? symbol : found->second;
+}
+
 // The magnetic description of a structure block, each category as written; crysta checks it
 // when the structure reaches it (edi ADR-0078).
-void read_magnetic(const Block& block, Structure& structure, const std::string& where) {
+void read_magnetic(const Block& block, Structure& structure, const std::string& where, const TypeCase& type_case) {
     // A bare `?` or `.` gives no text; a quoted one is the literal character, which the writer keeps quoted. Text
     // no single-line spelling can carry could not be saved as read, so it refuses, naming its item.
     const auto representable = [&where](const std::string& value, const std::string& tag) {
@@ -1355,7 +1385,8 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                     {static_cast<std::size_t>(&row - loop->rows.data()), static_cast<std::size_t>(column)});
                 if (quoted != loop->quoted_empty.end()) coefficients.source = std::string(2, quoted->second);
             }
-            magnetic.radial_coefficients.emplace_back(key(*loop, row, "_atom_type_scat.symbol"), std::move(coefficients));
+            magnetic.radial_coefficients.emplace_back(in_case(type_case, key(*loop, row, "_atom_type_scat.symbol")),
+                                                      std::move(coefficients));
         }
     }
     // The dictionary's scalar spelling of the transform to the BNS standard: kept as the loop's BNS row, which is how
@@ -1390,7 +1421,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
         for (const auto& row : loop->rows) {
             const auto cell = [&](const char* tag) { return given(*loop, row, tag); };
             MagneticFormFactor form_factor;
-            form_factor.id = key(*loop, row, kFormFactorType);
+            form_factor.id = in_case(type_case, key(*loop, row, kFormFactorType));
             form_factor.ion = cell("_magnetic_form_factor.ion");
             const std::vector<Parameter*> coefficients = form_factor.parameters();
             for (std::size_t n = 0; n < 3; ++n) {
@@ -1764,6 +1795,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
 
     // A Le Bail or Pawley structure needs no atoms (edi ADR-0114); a Rietveld one does.
     const Loop* loop = block.loop_with("_atom_site.id");
+    const TypeCase type_case = type_case_of(block, where);
     if (loop == nullptr && !extracts_intensities(structure)) {
         fail_schema(where, "missing-atom-site-loop", "missing _atom_site loop");
     }
@@ -1778,7 +1810,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
         const auto& row = site_rows[row_index];
         AtomSite site;
         site.id = loop_cell(*loop, row, "_atom_site.id", where);
-        site.type_symbol = loop_cell(*loop, row, "_atom_site.type_symbol", where);
+        site.type_symbol = in_case(type_case, loop_cell(*loop, row, "_atom_site.type_symbol", where));
         if (wyckoff >= 0) {
             site.wyckoff_letter = row[static_cast<std::size_t>(wyckoff)];
         }
@@ -1875,7 +1907,7 @@ Structure structure_from_block(const Block& block, const std::string& where,
                         "isotropic type '" + site->adp_type.value() + "'");
         }
     }
-    read_magnetic(block, structure, where);
+    read_magnetic(block, structure, where, type_case);
     // A Magnetic structure is written without `_space_group` (edi ADR-0078): its family table setting is found again
     // from its operators, else its symmetry comes from them alone. Older files also declare `_space_group`: when a
     // BNS number is given, resolve the family the same way, before applying any displacement or coordinate ties.
@@ -3881,8 +3913,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                     });
                 if (!shaped) {
                     fail_domain(where, "sample-broadening-structure",
-                                shape_prefix + "structure_id '" + item->structure_id.value() +
-                                    "' has no " + sb + "size_model shape");
+                                std::string(shape_prefix)
+                                    .append("structure_id '")
+                                    .append(item->structure_id.value())
+                                    .append("' has no ")
+                                    .append(sb)
+                                    .append("size_model shape"));
                 }
                 token(*loop, row, shape_prefix, item->shape, "shape");
                 token(*loop, row, shape_prefix, item->shape_axis, "shape_axis");
@@ -4337,8 +4373,13 @@ static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experimen
         if (!link->enabled.get() || link->fixed_peak_profile.get().empty()) continue;
         const auto fixed = detail::parse_fixed_peak_profile(link->fixed_peak_profile.get());
         if (const std::string domain = check(fixed, link->structure_id.value()); !domain.empty())
-            throw IoError(where + ": experiment '" + experiment.name + "': phase '" +
-                          link->structure_id.value() + "': " + domain);
+            throw IoError(std::string(where)
+                              .append(": experiment '")
+                              .append(experiment.name)
+                              .append("': phase '")
+                              .append(link->structure_id.value())
+                              .append("': ")
+                              .append(domain));
     }
 }
 
@@ -4401,7 +4442,7 @@ template <typename ParameterPtr>
 struct ParameterSlot {
     std::string id;
     std::string unique_name;
-    ParameterPtr parameter;
+    ParameterPtr parameter{};
     const ExperimentBase* experiment = nullptr;  // the one that owns it; null for a structure's
 };
 
@@ -5114,7 +5155,9 @@ static Block edi_text_block(const std::string& text, const std::string& where, b
             throw IoError(error.what());
         }
         report_notes(notes, on_warning);
-        return parse_block(written, where, true, true);
+        Block block = parse_block(written, where, true, true);
+        block.from_cif = true;
+        return block;
     }
     if (std::any_of(tags.begin(), tags.end(), [](const std::string& tag) { return !detail::name_variants(tag).empty(); })) {
         refuse_adp_spellings(parse_block(text, where, true, false), where);
@@ -6121,6 +6164,7 @@ static void link_savable_names(BraggPdExperiment& experiment);
 static void rename_for_saving(Project& project, const WarningSink& on_warning);
 struct PreparedTextEdit {
     const Project& live;
+    // cppcheck-suppress uninitMemberVarNoCtor ; a reference, bound wherever the edit is built
     const std::string& relative;
     const Structure* edited;
 };

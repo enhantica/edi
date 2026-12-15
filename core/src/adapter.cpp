@@ -1626,6 +1626,7 @@ detail::NativeFree detail::native_free_set(const std::vector<std::vector<double>
         }
         // kept = sum of weights times the chosen coefficients' vectors, by least squares.
         std::vector<std::vector<double>> columns;
+        columns.reserve(chosen.size());
         for (const std::size_t c : chosen) columns.push_back(native[c]);
         const std::vector<double> weights = crysta::least_squares_in_basis(columns, kept);
         std::vector<double> rebuilt(kept.size(), 0.0);
@@ -2811,7 +2812,7 @@ namespace {
 
 struct ModeFamily {
     std::string_view token;
-    const char* type;
+    const char* type = nullptr;
     crysta::ModeType native;
 };
 
@@ -2901,7 +2902,7 @@ void adopt_amplitude_rows(Structure& s, const crysta::Structure& built, const st
         added.value.value = from->value();
         added.value.uncertainty = from->uncertainty();
         added.value.free = from->free();
-        s.mode_amplitudes.push_back(std::move(added));
+        s.mode_amplitudes.push_back(added);
     }
 }
 
@@ -5148,9 +5149,12 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths) {
         if (!gsas || own.empty())
             if (const std::string refusal = scan_file_refusal(path); !refusal.empty()) return refusal;
         if (own.empty()) continue;
-        const std::string why = name + (gsas ? " is a GSAS data file (it has a BANK record) and" : " is") + " not a " + own +
-                                " file like the others, and a scan reads one kind of file. Move it out of the folder, or load "
-                                "the files as separate experiments.";
+        const std::string why = std::string(name)
+                                    .append(gsas ? " is a GSAS data file (it has a BANK record) and" : " is")
+                                    .append(" not a ")
+                                    .append(own)
+                                    .append(" file like the others, and a scan reads one kind of file. Move it out of the "
+                                            "folder, or load the files as separate experiments.");
         if (gsas) return why;
         if (other.empty()) other = why;
     }
@@ -6925,7 +6929,7 @@ RecordedBanks recorded_banks(const Project& project, const std::vector<std::stri
     RecordedBanks result;
     result.width = stored.size();
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
-        auto names = migrated.empty() ? stored : std::move(migrated[e]);
+        auto names = migrated.empty() ? stored : migrated[e];
         std::set<std::string> seen;
         for (const auto& name : names) {
             if (!name.empty() && !seen.insert(name).second) {
@@ -7607,7 +7611,7 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
         }
         const auto file = scan_rows_directory(project) + check.files[e];
         if (const std::string why = recorded_bank_refusal(names, cells, file, check.succeeded); !why.empty()) {
-            refuse("'s row for " + bank + " " + why);
+            refuse(std::string("'s row for ").append(bank).append(" ").append(why));
         }
         auto& row = cells_of[bank];
         for (std::size_t c = 5; c < cells.size(); ++c) {
@@ -8552,7 +8556,7 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted, con
         for (std::size_t m = 1; m < tied.size(); ++m) {
             const std::string alias = fresh("phase_tie_" + std::to_string(group) + "_" + std::to_string(m));
             converted.aliases.push_back({alias, tied[m]});
-            converted.constraints.push_back({alias, alias + " = " + leader, true});
+            converted.constraints.push_back({alias, std::string(alias).append(" = ").append(leader), true});
             try {
                 crysta::resolve_unique_name(converted, tied[m]).set_free(false);
             } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): a name crysta does not hold
@@ -12673,6 +12677,17 @@ namespace {
 // size model starts when the phase had no size, so the switch leaves the pattern as it was.
 constexpr double kNoWidthSize = 1.e9;
 
+// The largest size-distribution parameter tau crysta computes a crystallite shape with (its crystallite_shape.hpp
+// tau_max): a sphere's 16/9 is above a cylinder's and a prism's, whose body is a hexagonal prism in the trigonal and
+// hexagonal classes and a box otherwise. A copy of crysta's values until crysta's public interface gives them.
+double shape_tau_limit(const Structure& structure, const std::string& shape) {
+    if (shape == "cylinder") return 1.468168702987;
+    if (shape != "prism") return 16. / 9.;
+    const std::string laue = crysta::native_form(to_crysta_structure(structure), 2, {}).laue_class;
+    const bool hexagonal = laue.starts_with("-3") || laue.starts_with("6/");
+    return hexagonal ? 1.401384083045 : 4. / 3.;
+}
+
 // The beam's scale an isotropic size converts with: DIFC on time of flight, the wavelength on constant wavelength.
 // Empty when it is unknown.
 std::optional<double> isotropic_size_scale(const ExperimentBase& experiment) {
@@ -12888,7 +12903,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
             // The volume-weighted size (nm), 1/βV, admits the start; the same breadths seed it.
             const auto breadths = isotropic_size_breadths(experiment, next);  // 1/Å
             const double lvol = breadths ? 0.1 / (*breadths)[1] : std::numeric_limits<double>::quiet_NaN();
-            if (!(lvol > 0.) || !std::isfinite(lvol)) {
+            if (!breadths || !(lvol > 0.) || !std::isfinite(lvol)) {
                 throw std::invalid_argument("structure '" + structure.name +
                                             "' has an isotropic size with no positive apparent size to start a "
                                             "crystallite shape from; set its terms to 0 and fixed first");
@@ -12934,7 +12949,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
             if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
             const auto widths = isotropic_size_widths(experiment, next);
             const double width = widths ? widths->first + widths->second : 0.;
-            if (!(width > 0.) || !std::isfinite(width)) {
+            if (!widths || !(width > 0.) || !std::isfinite(width)) {
                 throw std::invalid_argument("structure '" + structure.name +
                                             "' has an isotropic size with no positive width to start an "
                                             "ellipsoid from; set its terms to 0 and fixed first");
@@ -12970,7 +12985,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
             angle->value = 0.;
             angle->free = false;
         }
-        next_shape.size_tau.value = *start_tau;
+        next_shape.size_tau.value = start_tau.value_or(1.);  // set with start
         next_shape.size_tau.free = false;
     }
     // The lengths the class shares are one length (crysta ties them the same way): a cubic shape has one, a
@@ -12985,6 +13000,9 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         } else if (count == 2) {
             next_shape.length_2.value = next_shape.length_1.value.get();
         }
+        // A tau the new body cannot take would stop the calculation, so it moves to that body's largest.
+        const double most = shape_tau_limit(structure, next_shape.shape.value());
+        if (next_shape.size_tau.value.get() > most) next_shape.size_tau.value = most;
     }
     // Throws before any change when the structure's class does not offer the choice.
     const auto [size_labels, strain_labels] = broadening_labels_of(structure, next);
@@ -13182,11 +13200,19 @@ void settle_isotropic_models(ExperimentBase& experiment) {
                 model = std::string("isotropic");
                 return;
             }
-            throw std::invalid_argument("structure '" + id + "' sets " + std::string(crysta::microstructure::kLoop) + "." +
-                                        (in_use(gauss) ? gauss_name : lorentz_name) + " beside the " + kind +
-                                        " model '" +
-                                        model.value() + "'; an isotropic and an anisotropic " + kind +
-                                        " model are not set together");
+            throw std::invalid_argument(std::string("structure '")
+                                            .append(id)
+                                            .append("' sets ")
+                                            .append(crysta::microstructure::kLoop)
+                                            .append(".")
+                                            .append(in_use(gauss) ? gauss_name : lorentz_name)
+                                            .append(" beside the ")
+                                            .append(kind)
+                                            .append(" model '")
+                                            .append(model.value())
+                                            .append("'; an isotropic and an anisotropic ")
+                                            .append(kind)
+                                            .append(" model are not set together"));
         };
         settle("size", row->size_model, row->broad_gauss_size, row->broad_lorentz_size, "size_gauss",
                "size_lorentz");
@@ -13506,7 +13532,7 @@ void Project::publish_calculation(DueEstimates due) {
         fill_crysta_relations(*this, *built, aside);
         ++engine_calculations();
     }
-    crysta::Project& engine = reuse ? *kept_engine->engine : *built;
+    crysta::Project& engine = built ? *built : *kept_engine->engine;
 
     std::vector<PdDataBase> data;
     std::vector<PowderReflnDataBase> reflections;
@@ -13720,6 +13746,24 @@ class CalculationTrace {
 };
 }  // namespace
 
+namespace {
+// crysta's refusal of a type symbol no scattering table holds, in the user's words: the symbol and the element a
+// case fix gives. A symbol that names an element keeps crysta's own message.
+std::string type_symbol_refusal(const std::string& refusal) {
+    static const std::string missing = "no neutron scattering length for element '";
+    const std::size_t at = refusal.find(missing);
+    if (at == std::string::npos) return refusal;
+    const std::size_t from = at + missing.size();
+    const std::size_t to = refusal.find('\'', from);
+    if (to == std::string::npos) return refusal;
+    const std::string symbol = refusal.substr(from, to - from);
+    if (symbol.empty() || names_element(symbol)) return refusal;
+    std::string text = "Type symbol " + symbol + " is not an element name";
+    if (const std::string fixed = element_case(symbol); fixed != symbol) text += "; did you mean " + fixed + "?";
+    return text;
+}
+}  // namespace
+
 CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& token) {
     const CalculationTrace traced(snapshot);
     CalculationResult result;
@@ -13744,7 +13788,7 @@ CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& tok
     try {
         snapshot.project.calculate();
     } catch (const std::exception& error) {
-        refusal = error.what();
+        refusal = type_symbol_refusal(error.what());
     } catch (...) {
         refusal = "the calculation failed";
     }
@@ -16820,8 +16864,12 @@ BackgroundEstimate estimate_background(const ExperimentBase& experiment, const B
         }
         return out;
     }
-    const crysta::BackgroundEstimate estimate =
-        crysta::estimate_background_points(input, engine_estimate_options(options));
+    crysta::BackgroundEstimate estimate = crysta::estimate_background_points(input, engine_estimate_options(options));
+    if (estimate.anchor_x.size() > static_cast<std::size_t>(kMostEstimatedBackgroundPoints) && !options.n_points) {
+        BackgroundEstimateOptions bounded = options;
+        bounded.n_points = kMostEstimatedBackgroundPoints;
+        estimate = crysta::estimate_background_points(input, engine_estimate_options(bounded));
+    }
     BackgroundEstimate out = from_engine(estimate, input.used_model);
     for (std::size_t i = 0; i < estimate.anchor_x.size(); ++i) {
         LineSegment point;
@@ -17239,8 +17287,8 @@ FractionalPoint affine_point(const std::array<Scalar, 9>& basis, FractionalPoint
 
 struct SiteImage {
     std::string species;
-    double occupancy;
-    FractionalPoint position;
+    double occupancy = 0.0;
+    FractionalPoint position{};
 };
 
 constexpr double kLatticeTolerance = 1e-9;

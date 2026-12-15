@@ -1053,7 +1053,7 @@ VerifiedView verified_view(const DataLink& link, const std::string& folder) {
     for (std::string line; std::getline(lines, line);) {
         const std::size_t tab = line.find('\t');
         const std::string name = tab == std::string::npos ? std::string() : line.substr(0, tab);
-        if (!admitted_name(name)) throw std::invalid_argument("the file list of " + folder + " names '" + name + "'");
+        if (!admitted_name(name)) throw std::invalid_argument(std::string("the file list of ").append(folder).append(" names '").append(name).append("'"));
         members.emplace_back(name, line.substr(tab + 1));
     }
     if (static_cast<long long>(members.size()) != link.file_count)

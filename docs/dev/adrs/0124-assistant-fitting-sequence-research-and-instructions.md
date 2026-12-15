@@ -49,9 +49,18 @@ The reply gives the published file counts. Scope and givens belong to staged sin
     anchored, per dataset in stable order, then shared ADPs and coordinates;
   - single crystal, constant wavelength and time of flight: scale (per dataset), extinction when present, coordinates,
     ADPs keeping the isotropic or anisotropic model; no cell, profile or background stage;
-  - magnetic structures, in every family above: a final magnetic stage after the nuclear stages, fitting the moment
-    components the project frees; magnetic form-factor coefficients (such as Co²⁺ ⟨j2⟩) stay fixed unless the project
-    frees them. A structure without moments has no magnetic stage. The correlation rule applies as in every stage.
+  - magnetic structures, in every family above: a final magnetic stage after the nuclear stages, fitting the magnetic
+    mode amplitudes, or the independent moment components where no mode drives them (a moment a mode sets is not
+    fitted itself), from a zero start too (crysta seeds an all-zero site or mode family, ADR-0109); magnetic
+    form-factor coefficients (such as Co²⁺ ⟨j2⟩) stay fixed unless the project frees them. A structure without moments
+    or modes has no magnetic stage. The correlation rule applies as in every stage. (Amended 2026-12-14, owner: the
+    stage first fitted only moment components the project had already freed, so mode amplitudes were never fitted.)
+  - a closing stage, last, in every family: every parameter the project frees that no stage above covers (sample
+    displacement and transparency, size and strain broadening, time-of-flight absorption and the like) is freed with
+    everything accepted, under the same checks. A free parameter a rule holds is not freed and the report lists it
+    with its rule: an occupancy (`occupancy_fixed`), the constant-wavelength wavelength (`wavelength_held`), or a term
+    whose own stage was skipped (`<stage>:<reason>`, such as `calibration:no_anchor`). There is no closing stage when
+    nothing is left to free. (Amended 2026-12-14, owner: such parameters were left out silently.)
 
   Background is estimated before the first fit and held for the first stage, when the project holds none of its own (a
   line-segment background with fewer than two points, or no polynomial terms); a background the project holds is
@@ -84,7 +93,11 @@ The reply gives the published file counts. Scope and givens belong to staged sin
   direction and uses signed cross coefficients, with half the polynomial coefficient in each symmetric matrix entry.
   At every listed reflection the active profile must have a positive width. Gaussian Jorgensen uses positive Gaussian
   variance. Mixed Thompson-Cox-Hastings profiles use nonnegative Gaussian variance and positive combined width, which
-  allows a negative Lorentzian term while the peak keeps its width. A held, unchanged value is not checked. In a
+  allows a negative Lorentzian term while the peak keeps its width. A held, unchanged value is not checked. A
+  Biso below zero, an occupancy outside [0, 1], an anisotropic tensor that is no longer positive definite or a
+  negative width holds that parameter (the site's tensor terms, the width's moved terms) at its accepted value, and
+  the stage is fitted once more without it, recorded as `physical_check:<check>:<path>` in the stage's reason; the
+  reintroduction fit frees it again (amended 2026-12-14: a tensor used to hand back, leaving the coordinates unfitted). In a
   joint fit a stage is judged by the summed weighted chi-square, which may stay the same or fall, and no dataset's
   chi-square may rise by
   more than 2 % of its value before the stage; a larger rise hands back (owner, 2026-12-02: freeing the lab asymmetry
@@ -92,16 +105,26 @@ The reply gives the published file counts. Scope and givens belong to staged sin
 - **Hand-back.** A strong pair between two accepted parameters, missing covariance, a failed reduced-set fit, no
   remaining subset, a failed or unavailable check, missing prerequisites or an engine refusal stop the sequence at the
   last accepted state with a typed reason.
+  A stage whose hold-and-retry refit still fails, or whose fit the engine refuses, is the exception: it is undone
+  (status `undone`, the failure in its reason) and the later stages run. A reintroduced parameter that fails its
+  check again is held once more and the rest are refitted in the same reintroduction row. (Amended 2026-12-14: a WISH bank's width run to NaN ended the Auto fit before
+  the ADP and coordinate stages.)
 - **Stop.** Every stage is completed or skipped. After the last, at most one more same-set fit tests
   `|χ²ᵣ,new − χ²ᵣ,old| ≤ 0.001 × max(1, |χ²ᵣ,old|)`. The final reintroduction and plateau fits each have their own
   `terminal_trials` row and stopping rule. The `stages` list describes the plan. A rejected plateau fit leaves
   the accepted result in place and ends at the pass limit.
+- **One fit.** Whether the sequence completed or handed back, it then fits everything its stages set out to free,
+  once, from the same start. When that fit converges, passes the checks and ends with a lower objective, it replaces
+  the stages' result and the sequence completes with `one_fit_lower`; the report's `one_fit` row records it either
+  way. (Amended 2026-12-14, owner: the ncaf WISH Auto fit stopped at χ²ᵣ 31.2 while one fit of the example's free
+  parameters reaches 9.50.)
 - **Mixed sites.** Before the ADP stage, atoms sharing a site in one phase get one shared isotropic displacement
   relation, reusing a matching one. Only the selected independent direction is freed. The peer follows as a dependent
   parameter unless explicitly fixed. Occupancies stay fixed and a request to keep distinct ADPs wins.
 - **Result.** One structured report: the summary (scope, stop reason, N, P, N − P, χ²ᵣ, Rp, Rwp and Rexp for powder,
   R(F²) and wR(F²) for single crystal, pooled and per dataset for joint fits), the free parameters with s.u. or the
-  reason one is missing, the relations, and every stage. The desktop panel shows it as its own card, the same for every
+  reason one is missing, the moment components the fitted magnetic modes set, the free parameters a rule held with
+  their rules, the relations, and every stage. The desktop panel shows it as its own card, the same for every
   provider; numbers come from the fit records, never from model text.
 - **Effect on the project.** A completed sequence or a hand-back publishes the last accepted state as one Undo step.
   The values, relations, pooled fit record, dataset and phase shares, and computed curves belong to that same fit.
