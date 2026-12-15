@@ -219,7 +219,7 @@ WebAddressSession {
                 compare(question.title, title, "The folder counts the measurement files and excludes the ancillary note");
             if (succeeds) {
                 MeasuredLoad.run(this, app, project, () => chooseOrganization(question, data.organization),
-                                 {uncheck: ["excludedRegions", "background", "scale"], keyboard: includesNexus});
+                                 {uncheck: ["excludedRegions", "background", "scale"]});
                 checkLoadedFolder(project, before[0], files, scan);
             } else {
                 if (question)
