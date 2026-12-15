@@ -19,7 +19,12 @@ SPEC.loader.exec_module(DRIVER)
 
 
 def _calls(parameters):
-    profile = [p['path'] for p in parameters if p['category'] == 'instrument_profile']
+    # Only the profile terms this pattern can fit; Lorentzian Z is listed but refused here.
+    profile = [
+        p['path']
+        for p in parameters
+        if p['category'] == 'instrument_profile' and not p['fit_blocker']
+    ]
     adps = [p for p in parameters if p['field'] == 'adp_iso']
     independent = [p['path'] for p in adps if p['row_label'] in {'Ba', 'Co', 'O'}]
     assert len(profile) == 5 and len(adps) == 4 and len(independent) == 3, (
@@ -181,7 +186,7 @@ def test_prepared_controls_after_fit(tmp_path, monkeypatch, show_actions):
                 'edit_experiment',
                 'experiment-control-after-fit',
                 experiment='hrpt',
-                operation='cutoff_fwhm',
+                operation='cutoff_widths',
                 value=9.0,
             ),
             DRIVER.tool_call(
