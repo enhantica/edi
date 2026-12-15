@@ -18,11 +18,14 @@ jobs:
   redirects:
     timeout-minutes: 5
     if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, macOS, mac-mini]
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
       - name: Check that the download host applies its redirect rules
-        run: python3 tools/release/redirect_check.py
+        run: python tools/release/redirect_check.py
   publish:
     timeout-minutes: 55
     needs: [redirects]
