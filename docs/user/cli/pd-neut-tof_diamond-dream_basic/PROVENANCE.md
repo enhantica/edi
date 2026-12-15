@@ -29,3 +29,10 @@ references for edi's Rwp or χ²; edi's `rwp = 0.1696` agrees with them to that 
 **Re-pinned 2026-11-04.** The project declares the Shift/s.u. stop rule (`_minimizer.stop_rule shift_su`, 0.1; the χ²
 change still ends a fit when it passes first), as every example does. Pins retaken with `python -m edi fit --report
 machine` linked against crysta `609586d9`, `OMP_NUM_THREADS=1`: iterations 2 → 1.
+
+**Re-pinned 2026-12-13.** A fit now reports χ² and Rwp from the pattern it shows, not from the fit's own last step. The
+two differ here because the peak window of 30 widths reaches back to time zero, so only reflections centred inside the
+calculated range contribute. The fit calculates the included points, which start at 10009 µs. The pattern it shows starts
+at 8530 µs, and the reflections centred in the excluded part before 9999 µs add their tails. Without those 51 excluded
+points both give the old values. The fitted scale does not change: reduced_chi_square 18.24025953 → 18.22777971; rwp
+0.169634072 → 0.1695760311.
