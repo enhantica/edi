@@ -1586,8 +1586,21 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         auto candidate = std::make_unique<Project>(*origin);
         FitOutcome fitted;
         Covariance covariance;
+        std::vector<std::string> ties;
         if (failure.empty()) {
             set_free(*candidate, free);
+            // Atoms sharing a site share one displacement here too, as in the stages' own fit.
+            const auto adp = std::find_if(plan.stages.begin(), plan.stages.end(),
+                                          [](const auto& stage) { return stage.name == "adp" && stage.skipped.empty(); });
+            if (adp != plan.stages.end() && !options.keep_distinct_adp) {
+                try {
+                    ties = tie_mixed_sites(*candidate, options, adp->paths);
+                } catch (const std::exception&) {
+                    failure = "mixed_site_relation_refused";
+                }
+            }
+        }
+        if (failure.empty()) {
             // A comparison, not a stage: its iterations are not part of the sequence's trace.
             FitSequenceCallbacks quiet = *callbacks;
             quiet.on_start = {};
@@ -1623,7 +1636,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             // The one fit replaces the stages' result: none of their releases or relations carry over.
             accepted_free.clear();
             released_in.clear();
-            report.relations_added.clear();
+            report.relations_added = ties;
             adopt(std::move(candidate), std::move(fitted), std::move(covariance), released, "one_fit");
         }
         report.one_fit = outcome;
