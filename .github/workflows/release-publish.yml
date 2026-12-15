@@ -7,6 +7,11 @@ on:
         description: Desktop installers run ID qualified on main with release_plan_run
         required: true
         type: string
+      lesson_exception:
+        description: Why this release ships with failing lesson notebooks (empty means the lessons must pass)
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -48,8 +53,13 @@ jobs:
           INSTALLER_RUN: ${{ inputs.installer_run }}
       # The lessons run at the planned commit, which main may have moved past since the plan.
       - name: Run the lesson notebooks on the qualified candidate wheel
+        id: lessons
+        continue-on-error: ${{ inputs.lesson_exception != '' }}
         shell: bash
+        env:
+          LESSON_EXCEPTION: ${{ inputs.lesson_exception }}
         run: |
+          if [ -n "$LESSON_EXCEPTION" ]; then echo "::warning::Lesson notebooks may fail: $LESSON_EXCEPTION"; fi
           git checkout -q --detach "$(python3 -c 'import json; print(json.load(open("publication/release.json"))["commit"])')"
           python website/notebook_wheel.py --staged publication
       # An app reading the legacy stable.json sees later YY.N releases only as 2026.11.x aliases, which it ranks
@@ -130,6 +140,7 @@ jobs:
           history: 'true'
           receipts: source-checks
       - name: Keep the installed lesson notebook receipt
+        if: steps.lessons.outcome == 'success'
         uses: ./.github/actions/store
         with:
           artifact: lesson-notebook-wheel-proof
