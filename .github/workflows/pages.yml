@@ -201,6 +201,9 @@ jobs:
           sudo swapon "$dir/edi-swap"
           free -m
       - name: Build the multithread kit and pack the web app
+        # The optimized module stays under GitHub's 100 MB file limit when it is published.
+        env:
+          EDI_WASM_OPTIMIZE_SIZE: 1
         run: pixi run -e app --skip-deps wasm-build
       - name: Browser compiler-cache statistics
         if: ${{ !cancelled() }}

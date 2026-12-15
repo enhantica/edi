@@ -2293,6 +2293,9 @@ jobs:
         timeout-minutes: 80
         id: site
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        # The optimized module stays under GitHub's 100 MB file limit when the release publishes it.
+        env:
+          EDI_WASM_OPTIMIZE_SIZE: 1
         # Memory and disk every 30 s: the hosted runner has shut down mid-build without saying why.
         run: |
           (while sleep 30 >/dev/null 2>&1; do echo "wasm-build resources: $(free -m | awk '/^Mem:/ {print $3 " MB used, " $7 " MB available"}'), $(df -h --output=avail / | tail -1 | tr -d ' ') disk free"; done) &
