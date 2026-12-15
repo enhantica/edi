@@ -56,7 +56,6 @@ Control {
     property real frameHeight: Math.round(font.pixelSize * 2)
     // Compact controls in the status bar and tutorial use the small icon tier.
     property bool smallIcon: false
-    property int iconPixelSize: smallIcon ? EaStyle.Sizes.smallIconPixelSize : EaStyle.Sizes.mediumIconPixelSize
     readonly property bool wordShown: framed && (showWord || !dropsWord)
     readonly property bool iconOnly: framed && !wordShown
     // A framed item's padding before its icon and after its word.
@@ -146,7 +145,7 @@ Control {
             readonly property var resolvedIcon: EaStyle.Fonts.icon(control.keyIcon)
             font.family: resolvedIcon.family
             font.styleName: resolvedIcon.style
-            font.pixelSize: control.iconPixelSize
+            font.pixelSize: control.smallIcon ? EaStyle.Sizes.smallIconPixelSize : EaStyle.Sizes.mediumIconPixelSize
             color: control.hoverTinted ? EaStyle.Colors.themeAccent : control.iconColor
             Behavior on color {
                 EaAnimations.ThemeChange {}
