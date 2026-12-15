@@ -312,9 +312,18 @@ struct ViewOwner {
         remove_view(folder);
         drop_lock(probe);
     }
-    ~ViewOwner() { let_go(); }
+    // At exit nothing can report a failure, so whatever is left stays for the next sweep.
+    ~ViewOwner() {
+        try {
+            let_go();
+        } catch (...) {
+        }
+    }
 };
 ViewOwner& view_owner() {
+    // let_go() reads the cache root, so its statics are made first and so outlive the owner.
+    root_mutex();
+    chosen_root();
     static ViewOwner owner;
     return owner;
 }
