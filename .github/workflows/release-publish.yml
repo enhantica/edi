@@ -12,23 +12,8 @@ permissions:
   contents: read
 
 jobs:
-  # Updates fetch every archive through the host's redirects, so a host that stopped applying them stops the
-  # release before it attaches anything (tools/release/redirect_check.py). It runs on our own runner because
-  # the download host does not answer GitHub's hosted runners.
-  redirects:
-    timeout-minutes: 5
-    if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
-    runs-on: [self-hosted, macOS, mac-mini]
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.14'
-      - name: Check that the download host applies its redirect rules
-        run: python tools/release/redirect_check.py
   publish:
     timeout-minutes: 55
-    needs: [redirects]
     if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
     environment: crysta-sdk
     runs-on: ubuntu-24.04
@@ -47,6 +32,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
+      # Updates fetch every archive through the host's redirects, so a host that stopped applying them stops the
+      # release before it attaches anything (tools/release/redirect_check.py).
+      - name: Check that the download host applies its redirect rules
+        shell: bash
+        run: python tools/release/redirect_check.py
       - name: Check the distribution builder on a fixture release
         shell: bash
         run: python tools/release/distribution.py --dry-run --output dry-run
