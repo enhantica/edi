@@ -12677,6 +12677,17 @@ namespace {
 // size model starts when the phase had no size, so the switch leaves the pattern as it was.
 constexpr double kNoWidthSize = 1.e9;
 
+// The largest size-distribution parameter tau crysta computes a crystallite shape with (its crystallite_shape.hpp
+// tau_max): a sphere's 16/9 is above a cylinder's and a prism's, whose body is a hexagonal prism in the trigonal and
+// hexagonal classes and a box otherwise. A copy of crysta's values until crysta's public interface gives them.
+double shape_tau_limit(const Structure& structure, const std::string& shape) {
+    if (shape == "cylinder") return 1.468168702987;
+    if (shape != "prism") return 16. / 9.;
+    const std::string laue = detail::laue_class_name_of(structure);
+    const bool hexagonal = laue.starts_with("-3") || laue.starts_with("6/");
+    return hexagonal ? 1.401384083045 : 4. / 3.;
+}
+
 // The beam's scale an isotropic size converts with: DIFC on time of flight, the wavelength on constant wavelength.
 // Empty when it is unknown.
 std::optional<double> isotropic_size_scale(const ExperimentBase& experiment) {
@@ -12989,6 +13000,9 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         } else if (count == 2) {
             next_shape.length_2.value = next_shape.length_1.value.get();
         }
+        // A tau the new body cannot take would stop the calculation, so it moves to that body's largest.
+        const double most = shape_tau_limit(structure, next_shape.shape.value());
+        if (next_shape.size_tau.value.get() > most) next_shape.size_tau.value = most;
     }
     // Throws before any change when the structure's class does not offer the choice.
     const auto [size_labels, strain_labels] = broadening_labels_of(structure, next);

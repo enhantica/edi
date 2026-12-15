@@ -4968,7 +4968,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         QStringList held = QDir(parent).entryList(QStringList{pattern}, QDir::Files, QDir::Name);  // whatever the extension's case
         held.sort();
         if (held != names)
-            return refuse(tr("%1 holds other %2 files too; copy the chosen ones into the project instead").arg(parent, oneSuffix ? QStringLiteral(".") + suffix : QString()));
+            return refuse(tr("%1 holds other %2files too; copy the chosen ones into the project instead").arg(parent, oneSuffix ? QStringLiteral(".") + suffix + QLatin1Char(' ') : QString()));
         edi::Project next(base);
         const std::string first = QDir(parent).filePath(names.front()).toStdString();
         try {
