@@ -2957,6 +2957,11 @@ private slots:
             // Every free mark dropped: the cell, profile and background are fixed.
             text.replace(QRegularExpression(QStringLiteral("(?<=[0-9.])\\([0-9]*\\)")), QString());
             if (QString::fromUtf8(relative) == QStringLiteral("experiments/lab.edi")) {
+                // The example ships fitted, with intensities of its own: these three take their place.
+                const QRegularExpression shipped(
+                    QStringLiteral("loop_\n(?:_extracted_intensity\\.\\w+\n)+(?:pbso4 [^\n]*\n?)*"));
+                QVERIFY(text.contains(shipped));
+                text.remove(shipped);
                 text += QStringLiteral("\nloop_\n_extracted_intensity.structure_id\n_extracted_intensity.index_h\n"
                                        "_extracted_intensity.index_k\n_extracted_intensity.index_l\n"
                                        "_extracted_intensity.f_squared\npbso4 1 0 1 100\npbso4 0 1 1 100\n"
