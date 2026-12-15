@@ -737,13 +737,33 @@ WAND_SIZE = (
 )
 
 
+def qml_root(owners: dict[int, int]) -> int:
+    """The brace of the file's root object."""
+    return min(
+        (start for start, owner in owners.items() if owner == -1 and start != -1), default=-1
+    )
+
+
+def root_icon_size(text: str) -> str | None:
+    """The initializer of the root object's own iconPixelSize declaration, if it has one."""
+    owners, ends = qml_scopes(text)
+    root = qml_root(owners)
+    declaration = re.compile(r'\s*(?:readonly\s+)?property\s+int\s+iconPixelSize\b')
+    for name, offset, expression in qml_bindings(text):
+        if (
+            name == 'iconPixelSize'
+            and declaration.match(text, offset)
+            and qml_owner(offset, ends) == root
+        ):
+            return expression.strip()
+    return None
+
+
 def icon_size_property_findings(path: Path, text: str, shared_size: re.Pattern[str]) -> list[str]:
     """Every iconPixelSize binding, inline or over several lines, must be a shared size."""
     relative = path.relative_to(ROOT).as_posix()
     owners, ends = qml_scopes(text)
-    root = min(
-        (start for start, owner in owners.items() if owner == -1 and start != -1), default=-1
-    )
+    root = qml_root(owners)
     findings = []
     for name, offset, expression in qml_bindings(text):
         if name != 'iconPixelSize':
@@ -821,11 +841,14 @@ def icon_size_findings() -> list[str]:
                 and line_size[1] == 'EaStyle.Sizes.mediumIconPixelSize'
             ):
                 continue
-            # Its iconPixelSize, which every binding below keeps to a shared size.
+            # Its root's iconPixelSize, a shared size by default, which every binding below keeps
+            # to a shared size.
             if (
                 path.relative_to(ROOT).as_posix() == 'app/qml/Components/FitStatusItem.qml'
                 and size
                 and size[1] == 'control.iconPixelSize'
+                and (default := root_icon_size(text)) is not None
+                and shared_size.fullmatch(default)
             ):
                 continue
             line = text.count('\n', 0, match.start()) + 1
