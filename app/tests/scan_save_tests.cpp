@@ -666,13 +666,50 @@ private slots:
         } else {
             QVERIFY(saved.toDouble() != stored);
         }
-        // A new s.u. that leaves the value's text as it is still tells the table its s.u. changed.
         auto* parameter = qobject_cast<edi_app::ParameterItem*>(item);
         QVERIFY(parameter);
         edi::Parameter* core = nullptr;
+        QString path;
         for (const edi::ParameterEntry& entry : edi::parameter_entries(*session->project()->assistantProject()))
-            if (entry.parameter == parameter->parameter()) core = entry.parameter;
-        QVERIFY(core);
+            if (entry.parameter == parameter->parameter()) {
+                core = entry.parameter;
+                path = QString::fromStdString(entry.path);
+            }
+        QVERIFY(core && core->uncertainty.get().has_value());
+        // The assistant is given the pair as the file's text only where the field shows that text; the number and
+        // its s.u. go with every row. Another fitted value outside the cell, given in the same call, shows that the
+        // file's text is current.
+        const auto rowOf = [](const edi::Parameter& given, const QString& givenPath) {
+            return QJsonObject{{"path", givenPath},
+                               {"value", given.value.get()},
+                               {"uncertainty", *given.uncertainty.get()},
+                               {"free", given.free.get()},
+                               {"dependence", "independent"}};
+        };
+        QJsonArray rows{rowOf(*core, path)};
+        for (const edi::ParameterEntry& entry : edi::parameter_entries(*session->project()->assistantProject()))
+            if (rows.size() == 1 && entry.category != "cell" && entry.parameter->free.get() &&
+                entry.parameter->uncertainty.get().has_value() &&
+                entry.parameter->dependence == edi::Dependence::Independent)
+                rows.append(rowOf(*entry.parameter, QString::fromStdString(entry.path)));
+        QCOMPARE(rows.size(), qsizetype(2));
+        QCOMPARE(core->dependence, edi::Dependence::Independent);
+        QJsonArray given;
+        const auto current = [&] {
+            given = session->project()->assistantParameterText(rows);
+            return given.at(1).toObject().contains("file_value");
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(current(), 20000);
+        const QJsonObject row = given.at(0).toObject();
+        const QString text = QString::fromUtf8(QJsonDocument(row).toJson(QJsonDocument::Compact));
+        if (exact) {
+            QVERIFY2(!row.contains("file_value") && !row.contains("file_su"), qPrintable(text));
+        } else {
+            QVERIFY2(row.value("file_value").toString() == shown && row.value("file_su").toString() == su,
+                     qPrintable(text));
+        }
+        QCOMPARE(row.value("value").toDouble(), stored);
+        // A new s.u. that leaves the value's text as it is still tells the table its s.u. changed.
         // One step of the s.u.'s last digit, as the rule rounds it up, never across a power of ten.
         const double unit = std::pow(10.0, -decimals(su));
         core->uncertainty = su.toDouble() + (su.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit);
@@ -684,6 +721,18 @@ private slots:
                  qPrintable(message + QStringLiteral(" -> ") + item->property("fileValue").toString() + " (" + moved + ")"));
         QCOMPARE(valueSpy.count(), 0);
         QCOMPARE(suSpy.count(), 1);
+        if (!exact) return;
+        // Saved and opened again, the exact cell keeps its stored number.
+        holder.reset();
+        QTRY_VERIFY_WITH_TIMEOUT(!fit->finishing(), 30000);
+        const QString again = copy.filePath(QStringLiteral("saved"));
+        QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(again), false, false), qPrintable(session->lastError()));
+        session->closeProject();
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(again)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        const auto* reopened = session->project()->parameterNamed(name);
+        QVERIFY(reopened);
+        QCOMPARE(reopened->value(), stored);
     }
     // A cell too narrow for its number keeps the text and draws it smaller; at its own width it has the full size.
     void narrowCellsKeepTheirNumber_data() {

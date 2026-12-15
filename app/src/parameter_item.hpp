@@ -221,6 +221,9 @@ class ParameterItem : public QObject {
     int phaseIndex() const { return phase_index_; }
     QString fileValue() const { return file_value_; }
     QString fileSu() const { return file_su_; }
+    // Whether fileValue and fileSu differ from the file's text: a value the save writes with every digit reads
+    // rounded by its s.u.
+    bool shownRounded() const;
     QString fileEditValue() const { return file_edit_value_; }
     QString fileSavedValue() const { return file_saved_value_; }
     QString startText() const { return start_text_; }

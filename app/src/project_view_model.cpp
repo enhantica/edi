@@ -983,7 +983,8 @@ QJsonArray ProjectViewModel::assistantParameterText(const QJsonArray& rows) cons
                 row.value("free").isBool() && row.value("free").toBool()==parameter->free.get() &&
                 row.value("dependence").toString()==dependence(parameter->dependence) &&
                 item->value()==parameter->value.get() && item->hasUncertainty()==uncertainty.has_value() &&
-                (!uncertainty || item->uncertainty()==*uncertainty) && item->isFree()==parameter->free.get() && !item->fileValue().isEmpty()) {
+                (!uncertainty || item->uncertainty()==*uncertainty) && item->isFree()==parameter->free.get() && !item->fileValue().isEmpty() &&
+                !item->shownRounded()) {
                 row["file_value"]=item->fileValue();
                 row["file_su"]=item->fileSu().isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(item->fileSu());
             }

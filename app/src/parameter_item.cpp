@@ -179,6 +179,12 @@ void ParameterItem::setSpelling(const std::string& rule, bool exact) {
     }
 }
 
+bool ParameterItem::shownRounded() const {
+    if (!exact_ || parameter_ == nullptr) return false;
+    const std::optional<double> su = parameter_->uncertainty.get();
+    return su.has_value() && *su != 0.0 && std::isfinite(*su);
+}
+
 void ParameterItem::refreshFileText() {
     // Empty for a parameter the dictionary does not know; a page then shows the value itself.
     QString value;
@@ -203,7 +209,7 @@ void ParameterItem::refreshFileText() {
         if (uncertainty.has_value() && *uncertainty != 0.0 && std::isfinite(*uncertainty)) {
             // A value the save writes with every digit (a cell that rounded would not load) still reads rounded by
             // its s.u., as every other fitted value does; the save keeps the exact text.
-            const edi::FileText rounded = exact_ ? edi::file_text(*parameter_, su_rule_) : text;
+            const edi::FileText rounded = shownRounded() ? edi::file_text(*parameter_, su_rule_) : text;
             const auto [shown, shown_su] = edi::table_value_su(number, rounded.value, rounded.su, true, su_rule_);
             saved = QString::fromStdString(text.value);
             value = QString::fromStdString(shown);
