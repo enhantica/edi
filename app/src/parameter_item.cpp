@@ -192,7 +192,9 @@ void ParameterItem::refreshFileText() {
         value = QString::fromStdString(edi::table_number(value_, text, true));
         edit = QString::fromStdString(edi::edit_text(value_));
     } else if (parameter_->spec != nullptr && !su_rule_.empty()) {
-        const edi::FileText text = edi::file_text(*parameter_, su_rule_, exact_);
+        // The table rounds by the s.u. like every other row; a cell written exactly keeps its digits for saving only.
+        const edi::FileText text = edi::file_text(*parameter_, su_rule_, false);
+        const edi::FileText written = exact_ ? edi::file_text(*parameter_, su_rule_, true) : text;
         const double number = parameter_->value.get();
         const std::optional<double> uncertainty = parameter_->uncertainty.get();
         const bool mode_amplitude = category_.startsWith(QLatin1String("iso_")) &&
@@ -202,7 +204,7 @@ void ParameterItem::refreshFileText() {
         saved = edit;
         if (uncertainty.has_value() && *uncertainty != 0.0 && std::isfinite(*uncertainty)) {
             const auto [shown, shown_su] = edi::table_value_su(number, text.value, text.su, true, su_rule_);
-            saved = QString::fromStdString(text.value);
+            saved = QString::fromStdString(written.value);
             value = QString::fromStdString(shown);
             su = QString::fromStdString(shown_su);
         } else if (mode_amplitude) {
