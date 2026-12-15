@@ -1307,12 +1307,16 @@ private slots:
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/app/examples/pd-xray-cwl_lif/project"))), qPrintable(session->lastError()));
         openAnalysis();
         QVERIFY2(session->openProject(QUrl::fromLocalFile(ncaf)), qPrintable(session->lastError()));
-        // Its Analysis page built beside the Project page, before it is shown.
+        // Its Analysis page built beside the Project page, before it is shown, its table given the project's
+        // parameters; the table takes the rows when it is shown (ADR-0102 rule 1).
         const auto builtHidden = [window]() {
             bool found = false;
             std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
                 for (QQuickItem* child : parent->childItems()) {
-                    if (child->objectName() == "parameters.list" && child->property("count").toInt() > 200 && child->mapToScene(QPointF()).x() >= window->width())
+                    const auto* rows =
+                        qobject_cast<QAbstractItemModel*>(child->property("sourceModel").value<QObject*>());
+                    if (child->objectName() == "parameters.list" && rows && rows->rowCount() > 200 &&
+                        child->mapToScene(QPointF()).x() >= window->width())
                         found = true;
                     walk(child);
                 }
