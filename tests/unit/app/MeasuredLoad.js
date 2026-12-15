@@ -12,10 +12,16 @@ function confirm(test, app, options = {}) {
     test.verify(test.waitForPolish(dialog.contentItem), "The measured-data question completes layout before input");
     for (const name of options.uncheck ?? []) {
         const box = test.findChild(dialog.contentItem, "dataLoad." + name);
-        test.verify(box !== null && box.visible && box.checked,
-                    "The automatic option starts checked before the test declines it: " + name);
-        const point = box.indicator.mapToItem(box, box.indicator.width / 2, box.indicator.height / 2);
-        test.mouseClick(box, point.x, point.y);
+        test.verify(box !== null && box.visible && box.enabled && box.checked,
+                    "The automatic option starts checked and enabled before the test declines it: " + name);
+        if (options.keyboard) {
+            box.forceActiveFocus();
+            test.verify(box.activeFocus, "The rendered option receives keyboard focus: " + name);
+            test.keyClick(Qt.Key_Space);
+        } else {
+            const point = box.indicator.mapToItem(box, box.indicator.width / 2, box.indicator.height / 2);
+            test.mouseClick(box, point.x, point.y);
+        }
         test.compare(box.checked, false, "The rendered option is declined: " + name);
     }
     const ok = dialog.standardButton(Controls.Dialog.Ok);

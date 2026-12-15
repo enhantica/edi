@@ -211,7 +211,7 @@ ACTOR_STARTUP = {
     'tst_magnetic_operator_workflow.qml': (
         'direct',
         'selector',
-        '4edbb93d626efe0defd1531e8d0bbe53f9f078112daab1316fa8e014854b4fcd',
+        'b3b713a5361bbe52131a0959fd880fff8f85569e95d64a65f1a1f232ee658925',
     ),
     'tst_magnetic_parent_output.qml': (
         'direct',

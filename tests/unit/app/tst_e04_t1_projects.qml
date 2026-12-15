@@ -325,6 +325,12 @@ TestCase {
         }
         compare(Probe.libraryLoadWarning(Probe.repoUrl(data.expected.path)), diagnostics.map(message => "Warning: " + message).join("\n"), "The library emits exactly the diagnostics implied by the saved project");
         openExample(data.expected.id);
+        if (data.expected.datasets?.length) {
+            const project = Session.project;
+            tryVerify(() => project.scan && !project.calculating &&
+                      project.currentExperiment?.measuredRange.points > 0, 8000,
+                      "I19: the opened scan reads its initial measured pattern before checking calculation notices");
+        }
         const expectedMessages = diagnostics.map(message => ["warning", message]);
         if (["pd-neut-cwl_cosio-d20_2k", "pd-neut-cwl_cosio-d20_scan-213f"].includes(data.expected.id)) {
             // Both saved D20 axes start at 0.0953°, 0.1953°, 0.2953° with a 0.29433° offset.

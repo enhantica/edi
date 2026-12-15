@@ -381,8 +381,13 @@ def test_scan_explorer_header_has_declared_columns_in_order():
         + 'Object.assign(group,{scan:true,series:false,startColumnWidth:31,fitColumnWidth:24});'
         'const AppSizes={tableControlWidth:25,tableCellMargin:5};'
         'const EaStyle={Sizes:{fontPixelSize:14,tableColumnSpacing:4}};const width=930;'
-        'const count=29,modelRevision=0;const boldMetrics={advanceWidth:s=>s==="29"?12.25:99};'
-        'const numberColumnWidth=(' + property_value(common, 'numberColumnWidth') + ');'
+        'const count=29;const boldMetrics={advanceWidth:s=>s==="29"?12.25:99};'
+        + block(common, 'function numberColumnWidthFor(')
+        .replace('rows: int', 'rows')
+        .replace('): real', ')')
+        + 'const numberColumnWidth=('
+        + property_value(common, 'numberColumnWidth')
+        + ');'
         'const naturalTextColumnWidth=()=>90,widestText=()=>90,qsTr=s=>s;'
         'const rowPadding=3,contentGap=14,controlColumnWidth=25,advance=s=>8*s.length;'
         'const column={modelData:"field (T)"};const modelData=column.modelData;'
