@@ -1,6 +1,5 @@
 """Run the project-page checks once per test session and selected case."""
 
-import hashlib
 import json
 import os
 import subprocess
@@ -12,6 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import yaml
 
 from tests.fixtures.fast_chart_redraws.rendering import native_arguments
+from tools.data.build_collection import entries_of, export_scan
 
 ROOT = Path(__file__).resolve().parents[3]
 ORACLE = json.loads(
@@ -101,7 +101,7 @@ def project_collection(destination):
     """Expose the checkout's projects through the collection transport in ADR-0068."""
     projects = destination / 'projects'
     projects.mkdir()
-    entries = []
+    (destination / 'data').mkdir()
     for example in PROJECTS:
         identity = example['id']
         if identity not in ORACLE['app_ids']:
@@ -112,22 +112,11 @@ def project_collection(destination):
             for file in sorted(path.rglob('*')):
                 if file.is_file():
                     zipped.write(file, Path(identity) / file.relative_to(path))
-        with archive.open('rb') as stream:
-            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-        entries.append({
-            'id': identity,
-            'kind': 'project',
-            'files': [
-                {
-                    'path': archive.relative_to(destination).as_posix(),
-                    'format': 'zip',
-                    'sha256': digest,
-                    'bytes': archive.stat().st_size,
-                }
-            ],
-        })
+        # The LATP project keeps its scan linked to the published collection.
+        if identity == 'pd-xray-cwl_latp-bm01_scan':
+            export_scan(path, destination, identity, {})
     (destination / 'index.json').write_text(
-        json.dumps({'schema': 'edi-data-index/1', 'entries': entries}),
+        json.dumps({'schema': 'edi-data-index/1', 'entries': entries_of(destination)}),
         encoding='utf-8',
     )
     return destination.as_uri()
