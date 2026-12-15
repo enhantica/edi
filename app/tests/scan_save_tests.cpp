@@ -686,20 +686,24 @@ private slots:
                                {"free", given.free.get()},
                                {"dependence", "independent"}};
         };
-        QJsonArray rows{rowOf(*core, path)};
-        for (const edi::ParameterEntry& entry : edi::parameter_entries(*session->project()->assistantProject()))
-            if (rows.size() == 1 && entry.category != "cell" && entry.parameter->free.get() &&
-                entry.parameter->uncertainty.get().has_value() &&
-                entry.parameter->dependence == edi::Dependence::Independent)
-                rows.append(rowOf(*entry.parameter, QString::fromStdString(entry.path)));
+        const auto rowsFor = [&](const edi::Parameter& first, const QString& firstPath) {
+            QJsonArray rows{rowOf(first, firstPath)};
+            for (const edi::ParameterEntry& entry : edi::parameter_entries(*session->project()->assistantProject()))
+                if (rows.size() == 1 && entry.category != "cell" && entry.parameter->free.get() &&
+                    entry.parameter->uncertainty.get().has_value() &&
+                    entry.parameter->dependence == edi::Dependence::Independent)
+                    rows.append(rowOf(*entry.parameter, QString::fromStdString(entry.path)));
+            return rows;
+        };
+        QJsonArray given;
+        const auto current = [&](const QJsonArray& rows) {
+            given = session->project()->assistantParameterText(rows);
+            return given.size() == 2 && given.at(1).toObject().contains("file_value");
+        };
+        const QJsonArray rows = rowsFor(*core, path);
         QCOMPARE(rows.size(), qsizetype(2));
         QCOMPARE(core->dependence, edi::Dependence::Independent);
-        QJsonArray given;
-        const auto current = [&] {
-            given = session->project()->assistantParameterText(rows);
-            return given.at(1).toObject().contains("file_value");
-        };
-        QTRY_VERIFY_WITH_TIMEOUT(current(), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(current(rows), 20000);
         const QJsonObject row = given.at(0).toObject();
         const QString text = QString::fromUtf8(QJsonDocument(row).toJson(QJsonDocument::Compact));
         if (exact) {
@@ -733,6 +737,38 @@ private slots:
         const auto* reopened = session->project()->parameterNamed(name);
         QVERIFY(reopened);
         QCOMPARE(reopened->value(), stored);
+        QVERIFY2(reopened->fileSavedValue() != reopened->fileValue(), qPrintable(reopened->fileSavedValue()));
+        // An exact-written value whose text reads the same rounded by its s.u. gives the assistant the file's text.
+        session->closeProject();
+        QFile cell(QDir(again).filePath(QStringLiteral("structures/y2o3.edi")));
+        QVERIFY(cell.open(QIODevice::ReadOnly));
+        QString cellText = QString::fromUtf8(cell.readAll());
+        cell.close();
+        const QRegularExpression lengthA(QStringLiteral("_cell\\.length_a [^\\n]*"));
+        QVERIFY(cellText.contains(lengthA));
+        cellText.replace(lengthA, QStringLiteral("_cell.length_a 10.612(12)"));
+        QVERIFY(cell.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        cell.write(cellText.toUtf8());
+        cell.close();
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(again)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        const auto* matching = session->project()->parameterNamed(name);
+        QVERIFY(matching);
+        QCOMPARE(matching->fileSavedValue(), QStringLiteral("10.612"));
+        QCOMPARE(matching->fileValue(), QStringLiteral("10.612"));
+        QCOMPARE(matching->fileSu(), QStringLiteral("0.012"));
+        const edi::Parameter* written = matching->parameter();
+        QString writtenPath;
+        for (const edi::ParameterEntry& entry : edi::parameter_entries(*session->project()->assistantProject()))
+            if (entry.parameter == written) writtenPath = QString::fromStdString(entry.path);
+        QVERIFY(!writtenPath.isEmpty());
+        const QJsonArray same = rowsFor(*written, writtenPath);
+        QCOMPARE(same.size(), qsizetype(2));
+        QTRY_VERIFY_WITH_TIMEOUT(current(same), 20000);
+        const QJsonObject sameRow = given.at(0).toObject();
+        QVERIFY2(sameRow.value("file_value").toString() == QStringLiteral("10.612") &&
+                     sameRow.value("file_su").toString() == QStringLiteral("0.012"),
+                 qPrintable(QString::fromUtf8(QJsonDocument(sameRow).toJson(QJsonDocument::Compact))));
     }
     // A cell too narrow for its number keeps the text and draws it smaller; at its own width it has the full size.
     void narrowCellsKeepTheirNumber_data() {

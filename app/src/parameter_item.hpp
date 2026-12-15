@@ -221,9 +221,9 @@ class ParameterItem : public QObject {
     int phaseIndex() const { return phase_index_; }
     QString fileValue() const { return file_value_; }
     QString fileSu() const { return file_su_; }
-    // Whether fileValue and fileSu differ from the file's text: a value the save writes with every digit reads
-    // rounded by its s.u.
-    bool shownRounded() const;
+    // Whether fileValue and fileSu read as the file's own text does in a table: false for a value the save writes
+    // with more digits than its s.u. rounding shows.
+    bool showsFileText() const { return shows_file_text_; }
     QString fileEditValue() const { return file_edit_value_; }
     QString fileSavedValue() const { return file_saved_value_; }
     QString startText() const { return start_text_; }
@@ -329,6 +329,7 @@ class ParameterItem : public QObject {
     // (its variant's or basis's name) in place of a `%1`; `base` alone where there is no row.
     void applyNames(const QString& base);
     bool exact_ = false;
+    bool shows_file_text_ = true;
     double minimum_, maximum_;
     int block_index_ = -1;
     int phase_index_ = -1;

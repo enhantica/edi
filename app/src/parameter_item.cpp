@@ -179,18 +179,13 @@ void ParameterItem::setSpelling(const std::string& rule, bool exact) {
     }
 }
 
-bool ParameterItem::shownRounded() const {
-    if (!exact_ || parameter_ == nullptr) return false;
-    const std::optional<double> su = parameter_->uncertainty.get();
-    return su.has_value() && *su != 0.0 && std::isfinite(*su);
-}
-
 void ParameterItem::refreshFileText() {
     // Empty for a parameter the dictionary does not know; a page then shows the value itself.
     QString value;
     QString su;
     QString edit;
     QString saved;
+    bool shows_file_text = true;
     // Each number in its shorter form, as every parameter table writes it (ADR-0017 §21): a value with an s.u. keeps its
     // rounding, one without has three significant digits outside 0.001 to 1000.
     if (own_ != nullptr) {
@@ -209,8 +204,10 @@ void ParameterItem::refreshFileText() {
         if (uncertainty.has_value() && *uncertainty != 0.0 && std::isfinite(*uncertainty)) {
             // A value the save writes with every digit (a cell that rounded would not load) still reads rounded by
             // its s.u., as every other fitted value does; the save keeps the exact text.
-            const edi::FileText rounded = shownRounded() ? edi::file_text(*parameter_, su_rule_) : text;
+            const edi::FileText rounded = exact_ ? edi::file_text(*parameter_, su_rule_) : text;
             const auto [shown, shown_su] = edi::table_value_su(number, rounded.value, rounded.su, true, su_rule_);
+            if (exact_) shows_file_text = edi::table_value_su(number, text.value, text.su, true, su_rule_) ==
+                                          std::pair{shown, shown_su};
             saved = QString::fromStdString(text.value);
             value = QString::fromStdString(shown);
             su = QString::fromStdString(shown_su);
@@ -233,6 +230,7 @@ void ParameterItem::refreshFileText() {
         }
     }
     if (saved.isEmpty()) saved = edit;
+    shows_file_text_ = shows_file_text;
     if (value != file_value_ || edit != file_edit_value_) {
         file_value_ = value;
         file_edit_value_ = edit;
