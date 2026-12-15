@@ -5,8 +5,8 @@
  "model": "gpt-6.2-sol",
  "effort": "medium",
  "show_actions": false,
- "edi_revision": "e0b101d51887553fd1db45bf7d6231ef5c320bf5",
- "crysta_revision": "8ef703aee6a1725348dcb98f30c6990a6987e994",
+ "edi_revision": "9c80a9ea9e426475f36e6287df4f4fa9efd54ec4",
+ "crysta_revision": "9a7dca458405601cb9a92d4e3da6b8527e2cfc61",
  "sdk_source_kind": "manifest",
  "runtime_pin": "codex 0.172.0",
  "runtime": {
@@ -14,14 +14,14 @@
   "version": "codex-app-server 0.172.0"
  },
  "instruction_digest": "4f78132313fb6a83a086bc1ab94456045a8c3e2a56dc76e7f716da33e5592a63",
- "instructions_sha256": "eafa1f203fc5f18727cd9e625296e835ed04e0c5be547ea2e66cc8ca6a9dbe12",
+ "instructions_sha256": "ad1270c9a86721663a35587018d462586e9317008c5b04734bf276efea2c0e2f",
  "fixture_digest": "da7d661e1dd0a7b83a83069fe5556f289f8720bb4e01ec4477f940af3d58e04e",
  "submitted_prompt": "Fit this project.",
  "assistant_terminal": {
   "status": "completed",
   "native_settlement": "settled",
   "message_status": "completed",
-  "text": "Edi completed the joint fit of the two neutron time-of-flight patterns and stopped at a plateau. **Project saved.**\n\nThe fit used 5,641 observations and 75 free parameters. Before saving, the joint reduced \u03c7\u00b2 was **13.85** and Rwp was **7.15%** (7.08% for `expt_n2` and 7.22% for `expt_s2`). The saved calculation still shows a mismatch at the ferrite peak near 79,220 \u00b5s in both patterns, so the plateau does not mean the model fully accounts for the data.\n\n| Saved fitted value | `expt_n2` | `expt_s2` |\n|---|---:|---:|\n| Ferrite scale | 403.5 \u00b1 1.2 | 401.3 \u00b1 1.2 |\n| Austenite scale | 95.84 \u00b1 0.24 | 96.14 \u00b1 0.24 |\n| Time-of-flight offset (\u00b5s) | \u22122.09 \u00b1 0.13 | \u221210.29 \u00b1 0.13 |\n\nThe shared Fe isotropic displacement, `ferrite.atom_site.Fe.adp_iso`, fitted to **1.7153 \u00b1 0.0089 \u00c5\u00b2**. The fit also varied 30 background intensities and three Gaussian width terms per pattern. Of the Lorentzian terms, only \u03b3\u2080 was free; it was tried and retained in both patterns at **4.99 \u00b1 0.21 \u00b5s**. \u03b3\u2081 and \u03b3\u2082 stayed fixed at zero and were not tried. Both lattice constants stayed fixed."
+  "text": "Edi completed the joint fit of `expt_n2` and `expt_s2`. **Project saved.**\n\nThe fit reached a plateau at **reduced \u03c7\u00b2 = 13.85** and **Rwp = 7.15%** (7.08% for `expt_n2`, 7.22% for `expt_s2`). The largest remaining mismatch in both patterns was a ferrite peak near 79,200 \u00b5s, where the calculated intensity was about 9% below the measured intensity.\n\n| Saved fitted value | `expt_n2` | `expt_s2` |\n|---|---:|---:|\n| Ferrite scale | 403.5 \u00b1 1.2 | 401.3 \u00b1 1.2 |\n| Austenite scale | 95.84 \u00b1 0.24 | 96.14 \u00b1 0.24 |\n| Time-of-flight offset (\u00b5s) | \u22122.09 \u00b1 0.13 | \u221210.29 \u00b1 0.13 |\n\nThe two phases retained their shared iron displacement parameter, **Biso = 1.7153 \u00b1 0.0089 \u00c5\u00b2**. The fit varied 75 parameters: the phase scales, offsets, 60 background intensities, three Gaussian width terms and the constant Lorentzian term in each pattern, and the shared Biso. The width terms tried were retained; the higher-order Lorentzian terms were fixed in the project and were not tried."
  },
  "sequence_version": 1,
  "tool_calls": [
@@ -755,7 +755,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261214-012136",
+     "creation_timestamp_utc": "20261215-215330",
      "fit_result_current": false,
      "fit_undo_available": false,
      "fitting": false,
@@ -2576,7 +2576,7 @@
     ],
     "project": {
      "fitting_mode": "joint",
-     "id": "f2a54cfe-f02b-4e96-9af8-fe6ed165030a",
+     "id": "092780aa-3108-4fa3-bdc2-ab6557fb83db",
      "revision": "0"
     },
     "relations": {
@@ -2690,8 +2690,96 @@
      ],
      "degrees_of_freedom": 5566,
      "family": "powder_joint",
+     "held": [],
+     "moments": [],
      "n_free": 75,
      "n_points": 5641,
+     "one_fit": {
+      "accepted": [],
+      "chi_square": 13.853155883445933,
+      "chi_square_sequence": 13.853155883452473,
+      "reason": "not_lower",
+      "status": "rejected",
+      "stopping_rule": "chi_square_change",
+      "tried": [
+       "experiments[expt_n2].background[10].intensity",
+       "experiments[expt_n2].background[11].intensity",
+       "experiments[expt_n2].background[12].intensity",
+       "experiments[expt_n2].background[13].intensity",
+       "experiments[expt_n2].background[14].intensity",
+       "experiments[expt_n2].background[15].intensity",
+       "experiments[expt_n2].background[16].intensity",
+       "experiments[expt_n2].background[17].intensity",
+       "experiments[expt_n2].background[18].intensity",
+       "experiments[expt_n2].background[19].intensity",
+       "experiments[expt_n2].background[1].intensity",
+       "experiments[expt_n2].background[20].intensity",
+       "experiments[expt_n2].background[21].intensity",
+       "experiments[expt_n2].background[22].intensity",
+       "experiments[expt_n2].background[23].intensity",
+       "experiments[expt_n2].background[24].intensity",
+       "experiments[expt_n2].background[25].intensity",
+       "experiments[expt_n2].background[26].intensity",
+       "experiments[expt_n2].background[27].intensity",
+       "experiments[expt_n2].background[28].intensity",
+       "experiments[expt_n2].background[29].intensity",
+       "experiments[expt_n2].background[2].intensity",
+       "experiments[expt_n2].background[30].intensity",
+       "experiments[expt_n2].background[3].intensity",
+       "experiments[expt_n2].background[4].intensity",
+       "experiments[expt_n2].background[5].intensity",
+       "experiments[expt_n2].background[6].intensity",
+       "experiments[expt_n2].background[7].intensity",
+       "experiments[expt_n2].background[8].intensity",
+       "experiments[expt_n2].background[9].intensity",
+       "experiments[expt_n2].instrument.calib_d_to_tof_offset",
+       "experiments[expt_n2].instrument_profile.broad_gauss_sigma_0",
+       "experiments[expt_n2].instrument_profile.broad_gauss_sigma_1",
+       "experiments[expt_n2].instrument_profile.broad_gauss_sigma_2",
+       "experiments[expt_n2].instrument_profile.broad_lorentz_gamma_0",
+       "experiments[expt_n2].linked_structures[austenite].scale",
+       "experiments[expt_n2].linked_structures[ferrite].scale",
+       "experiments[expt_s2].background[10].intensity",
+       "experiments[expt_s2].background[11].intensity",
+       "experiments[expt_s2].background[12].intensity",
+       "experiments[expt_s2].background[13].intensity",
+       "experiments[expt_s2].background[14].intensity",
+       "experiments[expt_s2].background[15].intensity",
+       "experiments[expt_s2].background[16].intensity",
+       "experiments[expt_s2].background[17].intensity",
+       "experiments[expt_s2].background[18].intensity",
+       "experiments[expt_s2].background[19].intensity",
+       "experiments[expt_s2].background[1].intensity",
+       "experiments[expt_s2].background[20].intensity",
+       "experiments[expt_s2].background[21].intensity",
+       "experiments[expt_s2].background[22].intensity",
+       "experiments[expt_s2].background[23].intensity",
+       "experiments[expt_s2].background[24].intensity",
+       "experiments[expt_s2].background[25].intensity",
+       "experiments[expt_s2].background[26].intensity",
+       "experiments[expt_s2].background[27].intensity",
+       "experiments[expt_s2].background[28].intensity",
+       "experiments[expt_s2].background[29].intensity",
+       "experiments[expt_s2].background[2].intensity",
+       "experiments[expt_s2].background[30].intensity",
+       "experiments[expt_s2].background[3].intensity",
+       "experiments[expt_s2].background[4].intensity",
+       "experiments[expt_s2].background[5].intensity",
+       "experiments[expt_s2].background[6].intensity",
+       "experiments[expt_s2].background[7].intensity",
+       "experiments[expt_s2].background[8].intensity",
+       "experiments[expt_s2].background[9].intensity",
+       "experiments[expt_s2].instrument.calib_d_to_tof_offset",
+       "experiments[expt_s2].instrument_profile.broad_gauss_sigma_0",
+       "experiments[expt_s2].instrument_profile.broad_gauss_sigma_1",
+       "experiments[expt_s2].instrument_profile.broad_gauss_sigma_2",
+       "experiments[expt_s2].instrument_profile.broad_lorentz_gamma_0",
+       "experiments[expt_s2].linked_structures[austenite].scale",
+       "experiments[expt_s2].linked_structures[ferrite].scale",
+       "structures[ferrite].atom_sites[Fe].adp_iso"
+      ],
+      "weighted_sum_of_squares": 77106.66564726006
+     },
      "parameters": [
       {
        "label": "ferrite.Fe.adp_iso",
@@ -5499,467 +5587,13 @@
    }
   },
   {
-   "tool": "diagnostics",
-   "arguments": {},
-   "reply": {
-    "diagnostics": [
-     {
-      "code": "edi.assistant.diagnostics_unavailable",
-      "message": "A general engine diagnostic/action catalog is not available",
-      "path": "",
-      "severity": "info"
-     }
-    ],
-    "misfit": [
-     {
-      "available": true,
-      "axis_kind": "data.time_of_flight",
-      "axis_unit": "\u00b5s",
-      "background": {
-       "quiet_points": 1789,
-       "weighted_mean": -0.10268045849986793,
-       "weighted_rms": 1.692924634799124
-      },
-      "coverage": "calculation",
-      "current": true,
-      "dataset_id": "expt_n2",
-      "points": 2820,
-      "regions": [
-       {
-        "points": 352,
-        "weighted_mean": 0.9781598349652344,
-        "weighted_rms": 4.802543076431199,
-        "x_from": 40158.2311891045,
-        "x_to": 51370.79919938101
-       },
-       {
-        "points": 353,
-        "weighted_mean": 0.19476949089678242,
-        "weighted_rms": 2.7789271231351136,
-        "x_from": 51402.653085773825,
-        "x_to": 62615.22109605033
-       },
-       {
-        "points": 352,
-        "weighted_mean": 0.23416551116343817,
-        "weighted_rms": 3.3796426746226635,
-        "x_from": 62647.07498244316,
-        "x_to": 73827.78910632682
-       },
-       {
-        "points": 353,
-        "weighted_mean": 0.007728103148585819,
-        "weighted_rms": 4.860772429704575,
-        "x_from": 73859.64299271966,
-        "x_to": 85072.21100299616
-       },
-       {
-        "points": 352,
-        "weighted_mean": -1.2678209617227099,
-        "weighted_rms": 1.9761507790580455,
-        "x_from": 85104.06488938897,
-        "x_to": 96284.77901327265
-       },
-       {
-        "points": 353,
-        "weighted_mean": 0.3614503734930323,
-        "weighted_rms": 4.528381790340617,
-        "x_from": 96316.63289966549,
-        "x_to": 107529.20090994198
-       },
-       {
-        "points": 352,
-        "weighted_mean": 1.0912152763856466,
-        "weighted_rms": 3.8245519721040453,
-        "x_from": 107561.05479633482,
-        "x_to": 118741.7689202185
-       },
-       {
-        "points": 353,
-        "weighted_mean": 0.3795970486272826,
-        "weighted_rms": 1.4253035003148022,
-        "x_from": 118773.62280661131,
-        "x_to": 129986.1908168878
-       }
-      ],
-      "weighted_rms": 3.655599856587735,
-      "worst_peaks": [
-       {
-        "centroid_shift": -0.5671493154513882,
-        "intensity_ratio": 0.9066275572269663,
-        "phase_id": "ferrite",
-        "position": 79221.76618444892,
-        "weighted_square_sum": 6401.0562705407265,
-        "width_ratio": 1.0044293972782972
-       },
-       {
-        "centroid_shift": -0.03723470775003079,
-        "intensity_ratio": 1.00369732484128,
-        "phase_id": "austenite",
-        "position": 100106.55830944891,
-        "weighted_square_sum": 3291.0346341111294,
-        "width_ratio": 0.9737011299343082
-       },
-       {
-        "centroid_shift": 0.16291846673266264,
-        "combined": true,
-        "intensity_ratio": 1.2089865470846535,
-        "phase_ids": [
-         "ferrite",
-         "austenite"
-        ],
-        "positions": [
-         50103.47597394447,
-         50052.23396569891
-        ],
-        "weighted_square_sum": 2637.774534838013,
-        "width_ratio": 0.9765139826838996
-       },
-       {
-        "centroid_shift": -2.2098128993675346,
-        "intensity_ratio": 0.9504552809018739,
-        "phase_id": "austenite",
-        "position": 70785.41396430193,
-        "weighted_square_sum": 2140.8244613970774,
-        "width_ratio": 1.0179861940133277
-       },
-       {
-        "centroid_shift": -2.1708829713825253,
-        "combined": true,
-        "intensity_ratio": 1.1666659201163863,
-        "phase_ids": [
-         "austenite",
-         "ferrite"
-        ],
-        "positions": [
-         45930.907832815035,
-         45737.8245345486
-        ],
-        "weighted_square_sum": 1931.1490237034345,
-        "width_ratio": 0.9903272510461427
-       }
-      ],
-      "x_max": 129986.1908168878,
-      "x_min": 40158.2311891045
-     },
-     {
-      "available": true,
-      "axis_kind": "data.time_of_flight",
-      "axis_unit": "\u00b5s",
-      "background": {
-       "quiet_points": 1779,
-       "weighted_mean": -0.11077795713502445,
-       "weighted_rms": 1.6122382509940725
-      },
-      "coverage": "calculation",
-      "current": true,
-      "dataset_id": "expt_s2",
-      "points": 2821,
-      "regions": [
-       {
-        "points": 352,
-        "weighted_mean": 0.7973803909412815,
-        "weighted_rms": 4.1898837213841365,
-        "x_from": 40158.2311891045,
-        "x_to": 51338.945312988166
-       },
-       {
-        "points": 353,
-        "weighted_mean": 0.27438472790094537,
-        "weighted_rms": 3.758438502117349,
-        "x_from": 51370.79919938101,
-        "x_to": 62583.367209657496
-       },
-       {
-        "points": 352,
-        "weighted_mean": 0.03304647875558976,
-        "weighted_rms": 3.7464798148440632,
-        "x_from": 62615.22109605033,
-        "x_to": 73795.935219934
-       },
-       {
-        "points": 353,
-        "weighted_mean": -0.018639700765231526,
-        "weighted_rms": 4.6563479342151455,
-        "x_from": 73827.78910632682,
-        "x_to": 85040.35711660334
-       },
-       {
-        "points": 353,
-        "weighted_mean": -1.1950546469614283,
-        "weighted_rms": 1.800801452725855,
-        "x_from": 85072.21100299616,
-        "x_to": 96284.77901327265
-       },
-       {
-        "points": 352,
-        "weighted_mean": 0.3341679245091365,
-        "weighted_rms": 4.684593334531829,
-        "x_from": 96316.63289966549,
-        "x_to": 107497.34702354914
-       },
-       {
-        "points": 353,
-        "weighted_mean": 1.2381678775261,
-        "weighted_rms": 4.1709196876800165,
-        "x_from": 107529.20090994198,
-        "x_to": 118741.7689202185
-       },
-       {
-        "points": 353,
-        "weighted_mean": 0.37735108384614924,
-        "weighted_rms": 1.3582129653563677,
-        "x_from": 118773.62280661131,
-        "x_to": 129986.1908168878
-       }
-      ],
-      "weighted_rms": 3.738238014872128,
-      "worst_peaks": [
-       {
-        "centroid_shift": 0.26623361157544423,
-        "intensity_ratio": 0.9095616264416639,
-        "phase_id": "ferrite",
-        "position": 79213.56951492281,
-        "weighted_square_sum": 5707.588835347455,
-        "width_ratio": 1.003638402591632
-       },
-       {
-        "centroid_shift": -1.6121389599138638,
-        "intensity_ratio": 1.0079103893744001,
-        "phase_id": "austenite",
-        "position": 100098.3616399228,
-        "weighted_square_sum": 3908.72672472654,
-        "width_ratio": 0.975278969863543
-       },
-       {
-        "centroid_shift": -2.578248247882584,
-        "intensity_ratio": 1.0340705619766484,
-        "phase_id": "ferrite",
-        "position": 112029.16536661104,
-        "weighted_square_sum": 2809.118807262605,
-        "width_ratio": 1.007112613624788
-       },
-       {
-        "centroid_shift": 0.17384148080600426,
-        "intensity_ratio": 0.9311536006896125,
-        "phase_id": "austenite",
-        "position": 70777.21729477582,
-        "weighted_square_sum": 2595.576983300412,
-        "width_ratio": 1.0214061502793228
-       },
-       {
-        "centroid_shift": 4.96701263574505,
-        "intensity_ratio": 1.0142752599607123,
-        "phase_id": "austenite",
-        "position": 60357.49949168499,
-        "weighted_square_sum": 1810.0794871524386,
-        "width_ratio": 1.01047066886342
-       }
-      ],
-      "x_max": 129986.1908168878,
-      "x_min": 40158.2311891045
-     }
-    ],
-    "native_state": {
-     "calculating": false,
-     "calculations": [
-      {
-       "calculated_available": true,
-       "calculated_points": 2999,
-       "calculation_error": "",
-       "calculation_error_complete": true,
-       "calculation_error_present": false,
-       "dataset_id": "expt_n2",
-       "pattern_available": true,
-       "stale": false
-      },
-      {
-       "calculated_available": true,
-       "calculated_points": 2999,
-       "calculation_error": "",
-       "calculation_error_complete": true,
-       "calculation_error_present": false,
-       "dataset_id": "expt_s2",
-       "pattern_available": true,
-       "stale": false
-      }
-     ],
-     "creation_timestamp_utc": "20261214-012156",
-     "fit_result_current": true,
-     "fit_undo_available": false,
-     "fitting": false,
-     "interface_groups": [
-      {
-       "admitted": true,
-       "category_id": "space_group",
-       "member_id": "austenite",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "cell",
-       "member_id": "austenite",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "atom_site",
-       "member_id": "austenite",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "atom_site_aniso",
-       "member_id": "austenite",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "scattering_length",
-       "member_id": "austenite",
-       "page": "structure",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "geom",
-       "member_id": "austenite",
-       "page": "structure",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "space_group_symop",
-       "member_id": "austenite",
-       "page": "structure",
-       "tier": "Info"
-      },
-      {
-       "admitted": true,
-       "category_id": "expanded_atom_site",
-       "member_id": "austenite",
-       "page": "structure",
-       "tier": "Info"
-      },
-      {
-       "admitted": true,
-       "category_id": "geom_bond",
-       "member_id": "austenite",
-       "page": "structure",
-       "tier": "Info"
-      },
-      {
-       "admitted": true,
-       "category_id": "instrument",
-       "member_id": "expt_n2",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "excluded_region",
-       "member_id": "expt_n2",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "background",
-       "member_id": "expt_n2",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "linked_structure",
-       "member_id": "expt_n2",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "peak_profile",
-       "member_id": "expt_n2",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "background_estimate",
-       "member_id": "expt_n2",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "linked_structure",
-       "member_id": "expt_n2",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "peak_profile",
-       "member_id": "expt_n2",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "absorption",
-       "member_id": "expt_n2",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "scattering_source",
-       "member_id": "expt_n2",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "data",
-       "member_id": "expt_n2",
-       "page": "experiment",
-       "tier": "Info"
-      },
-      {
-       "admitted": true,
-       "category_id": "pd_calc",
-       "member_id": "expt_n2",
-       "page": "experiment",
-       "tier": "Info"
-      },
-      {
-       "admitted": true,
-       "category_id": "refln",
-       "member_id": "expt_n2",
-       "page": "experiment",
-       "tier": "Info"
-      }
-     ],
-     "project_modified": true,
-     "selected_experiment_id": "expt_n2",
-     "selected_structure_id": "austenite",
-     "show_actions": false
-    },
-    "schema": "edi.assistant.outgoing/1"
-   }
-  },
-  {
    "tool": "save_project",
    "arguments": {},
    "reply": {
     "active": true,
     "committed": true,
     "message": "Project saved.",
-    "path": "/tmp/EasyDiffraction-TsnjtU/pd-neut-tof_ferrite-austenite-beer_joint/project",
+    "path": "/tmp/EasyDiffraction-CFQEQy/pd-neut-tof_ferrite-austenite-beer_joint/project",
     "presentation_complete": true,
     "reopened": false,
     "saved": true,
@@ -6254,7 +5888,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261214-012207",
+     "creation_timestamp_utc": "20261215-215352",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
@@ -8105,8 +7739,96 @@
   ],
   "degrees_of_freedom": 5566,
   "family": "powder_joint",
+  "held": [],
+  "moments": [],
   "n_free": 75,
   "n_points": 5641,
+  "one_fit": {
+   "accepted": [],
+   "chi_square": 13.853155883445933,
+   "chi_square_sequence": 13.853155883452473,
+   "reason": "not_lower",
+   "status": "rejected",
+   "stopping_rule": "chi_square_change",
+   "tried": [
+    "experiments[expt_n2].background[10].intensity",
+    "experiments[expt_n2].background[11].intensity",
+    "experiments[expt_n2].background[12].intensity",
+    "experiments[expt_n2].background[13].intensity",
+    "experiments[expt_n2].background[14].intensity",
+    "experiments[expt_n2].background[15].intensity",
+    "experiments[expt_n2].background[16].intensity",
+    "experiments[expt_n2].background[17].intensity",
+    "experiments[expt_n2].background[18].intensity",
+    "experiments[expt_n2].background[19].intensity",
+    "experiments[expt_n2].background[1].intensity",
+    "experiments[expt_n2].background[20].intensity",
+    "experiments[expt_n2].background[21].intensity",
+    "experiments[expt_n2].background[22].intensity",
+    "experiments[expt_n2].background[23].intensity",
+    "experiments[expt_n2].background[24].intensity",
+    "experiments[expt_n2].background[25].intensity",
+    "experiments[expt_n2].background[26].intensity",
+    "experiments[expt_n2].background[27].intensity",
+    "experiments[expt_n2].background[28].intensity",
+    "experiments[expt_n2].background[29].intensity",
+    "experiments[expt_n2].background[2].intensity",
+    "experiments[expt_n2].background[30].intensity",
+    "experiments[expt_n2].background[3].intensity",
+    "experiments[expt_n2].background[4].intensity",
+    "experiments[expt_n2].background[5].intensity",
+    "experiments[expt_n2].background[6].intensity",
+    "experiments[expt_n2].background[7].intensity",
+    "experiments[expt_n2].background[8].intensity",
+    "experiments[expt_n2].background[9].intensity",
+    "experiments[expt_n2].instrument.calib_d_to_tof_offset",
+    "experiments[expt_n2].instrument_profile.broad_gauss_sigma_0",
+    "experiments[expt_n2].instrument_profile.broad_gauss_sigma_1",
+    "experiments[expt_n2].instrument_profile.broad_gauss_sigma_2",
+    "experiments[expt_n2].instrument_profile.broad_lorentz_gamma_0",
+    "experiments[expt_n2].linked_structures[austenite].scale",
+    "experiments[expt_n2].linked_structures[ferrite].scale",
+    "experiments[expt_s2].background[10].intensity",
+    "experiments[expt_s2].background[11].intensity",
+    "experiments[expt_s2].background[12].intensity",
+    "experiments[expt_s2].background[13].intensity",
+    "experiments[expt_s2].background[14].intensity",
+    "experiments[expt_s2].background[15].intensity",
+    "experiments[expt_s2].background[16].intensity",
+    "experiments[expt_s2].background[17].intensity",
+    "experiments[expt_s2].background[18].intensity",
+    "experiments[expt_s2].background[19].intensity",
+    "experiments[expt_s2].background[1].intensity",
+    "experiments[expt_s2].background[20].intensity",
+    "experiments[expt_s2].background[21].intensity",
+    "experiments[expt_s2].background[22].intensity",
+    "experiments[expt_s2].background[23].intensity",
+    "experiments[expt_s2].background[24].intensity",
+    "experiments[expt_s2].background[25].intensity",
+    "experiments[expt_s2].background[26].intensity",
+    "experiments[expt_s2].background[27].intensity",
+    "experiments[expt_s2].background[28].intensity",
+    "experiments[expt_s2].background[29].intensity",
+    "experiments[expt_s2].background[2].intensity",
+    "experiments[expt_s2].background[30].intensity",
+    "experiments[expt_s2].background[3].intensity",
+    "experiments[expt_s2].background[4].intensity",
+    "experiments[expt_s2].background[5].intensity",
+    "experiments[expt_s2].background[6].intensity",
+    "experiments[expt_s2].background[7].intensity",
+    "experiments[expt_s2].background[8].intensity",
+    "experiments[expt_s2].background[9].intensity",
+    "experiments[expt_s2].instrument.calib_d_to_tof_offset",
+    "experiments[expt_s2].instrument_profile.broad_gauss_sigma_0",
+    "experiments[expt_s2].instrument_profile.broad_gauss_sigma_1",
+    "experiments[expt_s2].instrument_profile.broad_gauss_sigma_2",
+    "experiments[expt_s2].instrument_profile.broad_lorentz_gamma_0",
+    "experiments[expt_s2].linked_structures[austenite].scale",
+    "experiments[expt_s2].linked_structures[ferrite].scale",
+    "structures[ferrite].atom_sites[Fe].adp_iso"
+   ],
+   "weighted_sum_of_squares": 77106.66564726006
+  },
   "parameters": [
    {
     "label": "ferrite.Fe.adp_iso",
