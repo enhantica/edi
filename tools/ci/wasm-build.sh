@@ -111,7 +111,7 @@ build_kit() {
   # qt-cmake carries no exec bit in Qt's all_os archive.
   sh "$kit/bin/qt-cmake" "${args[@]}"
   # Fewer parallel compiles and link threads: the hosted runner runs out of memory with HDF5 in the build.
-  BINARYEN_CORES=2 cmake --build "$out/app" --target edi_app -j 3
+  BINARYEN_CORES=2 cmake --build "$out/app" --target edi_app -j 2
   # The web app carries no AI assistant (ADR-0023 §6): the linked kit is checked for its names.
   bash "$ROOT/tools/ci/wasm-assistant-check.sh" "$out/app"
   printf '%s\n' "$SHA" >"$out/app/app/CRYSTA_SOURCE_SHA"

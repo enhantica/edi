@@ -191,10 +191,10 @@ def github():
 @pytest.fixture
 def folder(tmp_path):
     (tmp_path / 'assets').mkdir()
-    (tmp_path / 'release.json').write_text(json.dumps(RELEASE))
-    (tmp_path / 'assets/release-history.json').write_text(json.dumps(HISTORY))
+    (tmp_path / 'release.json').write_text(json.dumps(RELEASE), encoding='utf-8')
+    (tmp_path / 'assets/release-history.json').write_text(json.dumps(HISTORY), encoding='utf-8')
     (tmp_path / 'assets/installer.zip').write_bytes(b'qualified installer')
-    (tmp_path / 'notes.md').write_text(PLAN.markdown_notes(RELEASE))
+    (tmp_path / 'notes.md').write_text(PLAN.markdown_notes(RELEASE), encoding='utf-8')
     return tmp_path
 
 
