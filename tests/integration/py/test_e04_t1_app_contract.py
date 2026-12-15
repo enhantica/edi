@@ -1147,10 +1147,18 @@ def test_adr_records_the_decision_and_comparison_plan():
 
 
 def oracle_input_bytes(path):
-    # The magnetic additions and the WISH retake bind their current input epochs.
+    # The WISH retake and fitted Pawley example are pinned to their current inputs.
     # Earlier witnesses keep the exact archived metadata and stop-rule bridge.
     name = path.relative_to(ROOT)
-    if name.as_posix() in example_starts.rows():
+    pawley = Path('docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project')
+    if (
+        name
+        in {
+            pawley / 'structures/pbso4.edi',
+            pawley / 'experiments/lab.edi',
+        }
+        or name.as_posix() in example_starts.rows()
+    ):
         return experiment_blocks.read_source(path)
     relative = name.parts
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
