@@ -30,7 +30,7 @@ Model* attached(const QObject* object, const char* property) {
 }
 
 QVariant read_value(const QObject& object, const char* property) {
-    const QVariant v = object.property(property);
+    QVariant v = object.property(property);
     if (v.metaType() == QMetaType::fromType<QJSValue>()) return v.value<QJSValue>().toVariant();
     return v;
 }

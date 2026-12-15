@@ -89,7 +89,7 @@
             "scene": "group-refine-ls"
         }
     ],
-    "binary_sha256": "35a8baeebb1e6a7e3b79a627732c0c87deb714e6a5fcba8b37634c5749bedeca",
+    "binary_sha256": "a7827f0c152ab35d42e5de9bf2b054ca114f33a3bd71551d3c8fef338d652583",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
@@ -216,7 +216,7 @@
     ],
     "schema": 1,
     "script_sha256": "d5122f9a30b820ddb8e950bd218add712484af4ed386761370e29f6deabec864",
-    "source_revision": "3a5d8dcb69ca1f0a7952f7ccd42d3bfbfbf7ba6a",
+    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
     "status": "complete",
     "workflow": "reference"
 }

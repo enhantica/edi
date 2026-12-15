@@ -21,12 +21,16 @@
 #include <QTemporaryDir>
 #include <QtTest/QtTest>
 #include <cmath>
+#include <algorithm>
 #include <map>
 #include <set>
 
 #include "edi/assistant.hpp"
+#include "edi/display.hpp"
+#include "edi/fit_sequence.hpp"
 #include "edi/gsas_data.hpp"
 #include "edi/io.hpp"
+#include "edi/parameter_walk.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
@@ -257,6 +261,9 @@ class LoadAttemptTests : public QObject {
     // files by detector angle (edi ADR-0135).
     static ProjectViewModel* twoBankProject(Session& session, const QString& folder) {
         edi::Project held;
+        // Only the two banks: a default project's nameless placeholders are not ones the writer takes.
+        held.structures.clear();
+        held.experiments.clear();
         for (const auto& [name, angle] : {std::pair{"north", 60.0}, std::pair{"south", 90.0}}) {
             edi::BraggPdExperiment experiment =
                 edi::simulation_experiment(name, {"powder", "time-of-flight", "neutron", "bragg"}, std::vector<std::string>{});
@@ -268,10 +275,10 @@ class LoadAttemptTests : public QObject {
         return session.openProject(QUrl::fromLocalFile(folder)) ? session.project() : nullptr;
     }
 
-    // One GSAS point at the detector angle `tth`: three bins 2 µs wide whose ESD records are `rows`.
+    // One GSAS point at the detector angle `tth`: three bins 2 µs wide whose ESD records are `rows`, near 1 Å at DIFC 1000.
     static bool writeGsasPoint(const QString& path, double tth, const QByteArray& rows) {
         return write(path, "title\n# Total flight path 42.0m, tth " + QByteArray::number(tth, 'f', 1) +
-                               "deg, DIFC 15000.0\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows + '\n');
+                               "deg, DIFC 1000.0\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n" + rows + '\n');
     }
 
     // The x of each data row of a copied point, as the fit of a series reads it.
@@ -393,7 +400,8 @@ private slots:
         REFUSES(wait_for_load(*project, project->loadData(index, fixture(QStringLiteral("bad.xye")))), "bad.xye");
         REFUSES(wait_for_load(*project, project->loadData(index, QUrl(QStringLiteral("https://example.org/data.xye")))), "");
         REFUSES(wait_for_load(*project, project->loadDatasets(experiment, {fixture(QStringLiteral("bad.xye"))}, false, false)), "bad.xye");
-        REFUSES(project->locateDataFile(experiment, fixture(QStringLiteral("bad.xye"))), "bad.xye");
+        // Locate reads only for an experiment whose linked file is missing: one that has none refuses before reading.
+        REFUSES(project->locateDataFile(experiment, fixture(QStringLiteral("bad.xye"))), "");
         // A refusal no load makes: the selector refuses a single crystal with X-rays.
         QVERIFY(project->setNewExperimentType(QStringLiteral("sampleForm"), QStringLiteral("single crystal")));
         REFUSES(project->setNewExperimentType(QStringLiteral("radiationProbe"), QStringLiteral("xray")), "");
@@ -552,7 +560,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
         QVERIFY(model.needsCollectionData());
 
-        edi::work::Worker worker([](edi::work::Delivery) {});
+        edi::work::Worker worker([](const edi::work::Delivery&) {});
         edi::assistant::Controller assistant(worker, {});
         QVERIFY(assistant.attach(model.assistantProject(), "linked").ok);
         const auto dataset = QJsonDocument::fromJson(QByteArray::fromStdString(assistant.context()))
@@ -571,6 +579,305 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 15000);
         QVERIFY(!model.needsCollectionData());
         QVERIFY(!host.requests.isEmpty());
+    }
+
+    // A new project has nothing free. Fit waits for a freed parameter, but the assistant's staged fit frees its own
+    // stages, so it starts.
+    void stagedFitStartsWithNothingFree() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode.clear();
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
+        QVERIFY(!model.fit()->available());
+        QCOMPARE(model.fit()->unavailableReason(), QStringLiteral("Select at least one free parameter"));
+        QVERIFY(model.fit()->stagedReady());
+
+        int completions = 0;
+        model.fit()->startNativeSequence(edi::FitSequenceOptions{}, [&](const edi::FitReport& report, bool) {
+            ++completions;
+            QVERIFY2(report.adopted(), report.refusal.c_str());
+            QVERIFY(report.result && report.result->n_points_fitted > 0);
+        }, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 180000);
+        QVERIFY(!model.fit()->running());
+    }
+
+    // Fit with nothing free frees nothing (the owner, 2026-12-14): it offers the fit in auto mode, and until that is asked
+    // for nothing runs and nothing changes. Asked for, the standard fit sequence runs as the user's fit and moves the
+    // values; with a parameter free there is no offer, and Fit fits the free parameters only.
+    // The standard sequence's starting reduced chi-square, worked out apart from it: on a copy of the project as it
+    // is, the first fitted stage's parameters freed, and that fit's pre-fit record over the whole scope (every fitted
+    // experiment, jointly when there are several) read before its first iteration.
+    static double sequence_start(const edi::Project& from) {
+        edi::Project copy = from;
+        const bool joint = edi::fit_kind(copy) == "joint";
+        copy.fitting_mode = joint ? "joint" : "single";
+        const auto plan = edi::plan_fit_sequence(copy, edi::FitSequenceOptions{});
+        const auto fitted = std::find_if(plan.stages.begin(), plan.stages.end(),
+                                         [](const auto& stage) { return stage.skipped.empty() && !stage.paths.empty(); });
+        if (fitted == plan.stages.end()) return -1.0;
+        for (auto& entry : edi::parameter_entries(copy))
+            if (std::find(fitted->paths.begin(), fitted->paths.end(), entry.path) != fitted->paths.end())
+                entry.parameter->free = true;
+        double starting = -1.0;
+        const auto read = [&](const edi::FitPreamble& preamble) { starting = preamble.pre_fit.reduced_chi_square; };
+        try {
+            if (joint) copy.fit_joint({}, read, [] { return true; });
+            else copy.fit({}, read, [] { return true; });
+        } catch (...) {}
+        return starting;
+    }
+
+    // Runs the auto fit and answers the left side of the first "before → current" the status bar showed, and of the
+    // last one, the finished fit's summary.
+    std::pair<QString, QString> shown_start(FitViewModel& fit) {
+        QSignalSpy refused(&fit, &FitViewModel::refused);
+        QSignalSpy running(&fit, &FitViewModel::runningChanged);
+        QStringList shown;
+        const auto watch = connect(&fit, &FitViewModel::goodnessOfFitChanged, this, [&] { shown.append(fit.goodnessOfFit()); });
+        fit.startAuto();
+        const bool done = QTest::qWaitFor([&] { return running.count() >= 2 && !fit.running(); }, 600000);
+        disconnect(watch);
+        if (!done || refused.count() != 0) return {QStringLiteral("not run"), {}};
+        const auto arrow = std::find_if(shown.begin(), shown.end(), [](const QString& text) { return text.contains(QStringLiteral(" → ")); });
+        if (arrow == shown.end()) return {QStringLiteral("no arrow: ") + shown.join(" | "), {}};
+        return {arrow->section(QStringLiteral(" → "), 0, 0), shown.last().section(QStringLiteral(" → "), 0, 0)};
+    }
+
+    // A standard fit that hands back reads "Handed back" and names its stage; a single fit that did not converge
+    // still reads "Not converged". The fixture's profile stage hands back for want of a covariance.
+    void handBackReadsHandedBack() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent words(&engine);
+        words.setData("import QtQml\nimport edi.app\nQtObject {\n"
+                      "  property string handed: FitOutcomes.word('handedBack')\n"
+                      "  property string handedMeaning: FitOutcomes.meaning('handedBack')\n"
+                      "  property string handedIcon: FitOutcomes.icon('handedBack')\n"
+                      "  property string handedColor: '' + FitOutcomes.color('handedBack')\n"
+                      "  property string single: FitOutcomes.word('notConverged')\n"
+                      "  property string singleIcon: FitOutcomes.icon('notConverged')\n"
+                      "  property string singleColor: '' + FitOutcomes.color('notConverged')\n}",
+                      QUrl());
+        QScopedPointer<QObject> table(words.create());
+        QVERIFY2(table, qPrintable(words.errorString()));
+        QCOMPARE(table->property("handed").toString(), QStringLiteral("Handed back"));
+        QVERIFY(table->property("handedMeaning").toString().contains(QStringLiteral("stages before it are kept")));
+        QCOMPARE(table->property("single").toString(), QStringLiteral("Not converged"));
+        QCOMPARE(table->property("handedIcon").toString(), table->property("singleIcon").toString());
+        QCOMPARE(table->property("handedColor").toString(), table->property("singleColor").toString());
+
+        // The results window's overall status of a scan dataset that did not converge keeps its word.
+        FitResultListModel results(nullptr);
+        ScanSummary summary;
+        summary.outcome = QStringLiteral("notConverged");
+        summary.fitted = 1;
+        results.setScan(summary);
+        QCOMPARE(results.text(0, QStringLiteral("value")), QStringLiteral("Not converged"));
+        summary.outcome = QStringLiteral("handedBack");
+        results.setScan(summary);
+        QCOMPARE(results.text(0, QStringLiteral("value")), QStringLiteral("Handed back"));
+
+        auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/fit_quality/uncertainty");
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        project.path = dir.path().toStdString();
+        project.metadata.path = project.path;
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 20000);
+        QVERIFY(model.fit()->autoFitOffered());
+        QSignalSpy running(model.fit(), &FitViewModel::runningChanged);
+        model.fit()->startAuto();
+        QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !model.fit()->running(); }, 600000));
+        QCOMPARE(model.fit()->outcome(), QStringLiteral("handedBack"));
+        QCOMPARE(model.fit()->status(), QStringLiteral("Handed back at the profile stage"));
+        // The results window's Overall status row is the sequence's, not the kept stage's own ending.
+        FitResultListModel* shown = model.fit()->results();
+        QVERIFY(shown->count() > 0);
+        QCOMPARE(shown->text(0, QStringLiteral("metric")), QStringLiteral("Overall status"));
+        QCOMPARE(shown->text(0, QStringLiteral("outcome")), QStringLiteral("handedBack"));
+        QCOMPARE(shown->text(0, QStringLiteral("value")), QStringLiteral("Handed back at the profile stage"));
+
+        // A plain fit of the same project that stops short is not a hand-back, in the status bar or the window.
+        auto single = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/fit_quality/uncertainty");
+        QTemporaryDir single_dir;
+        QVERIFY(single_dir.isValid());
+        single.path = single_dir.path().toStdString();
+        single.metadata.path = single.path;
+        single.minimizer_max_iterations = 1;
+        ProjectViewModel plain(std::move(single), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!plain.calculating(), 20000);
+        QVERIFY(plain.fit()->available());
+        QSignalSpy plain_running(plain.fit(), &FitViewModel::runningChanged);
+        plain.fit()->start();
+        QVERIFY(QTest::qWaitFor([&] { return plain_running.count() >= 2 && !plain.fit()->running(); }, 120000));
+        QCOMPARE(plain.fit()->outcome(), QStringLiteral("maxIterations"));
+        QCOMPARE(plain.fit()->status(), QStringLiteral("Max iterations"));
+        QCOMPARE(plain.fit()->results()->text(0, QStringLiteral("outcome")), QStringLiteral("maxIterations"));
+        QCOMPARE(plain.fit()->results()->text(0, QStringLiteral("value")), QStringLiteral("Max iterations"));
+    }
+
+    void autoFitWithNothingFree() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode.clear();
+        for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        const auto values = [](edi::Project from) {
+            std::map<std::string, std::pair<double, bool>> found;
+            for (const edi::NamedSlot& slot : edi::named_slots(from))
+                found[slot.unique_name] = {slot.parameter->value.get(), slot.parameter->free};
+            return found;
+        };
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
+        QVERIFY(!model.fit()->available());
+        QVERIFY(model.fit()->nothingSelected());
+        QVERIFY(model.fit()->autoFitOffered());
+        const auto before = values(model.project());
+        const double starting = sequence_start(model.project());
+        QVERIFY(starting > 0.0);
+
+        // Cancel in the popup calls nothing: no fit runs and no parameter is freed.
+        QTest::qWait(50);
+        QVERIFY(!model.fit()->running());
+        QCOMPARE(values(model.project()), before);
+        QVERIFY(model.fit()->autoFitOffered());
+
+        // While it ran and once it finished, the status bar's before is the project's reduced chi-square.
+        const QString start_text = QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", starting));
+        QCOMPARE(shown_start(*model.fit()), std::make_pair(start_text, start_text));
+        const auto after = values(model.project());
+        QCOMPARE(after.size(), before.size());
+        int moved = 0;
+        for (const auto& [name, value] : after)
+            if (value.first != before.at(name).first) ++moved;
+        QVERIFY2(moved > 0, "the standard fit sequence moved no value");
+
+        // A parameter free: no offer, and Fit fits only the free parameters, leaving the free set as it is.
+        auto freed = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir freed_dir;
+        QVERIFY(freed_dir.isValid());
+        freed.path = freed_dir.path().toStdString();
+        freed.metadata.path = freed.path;
+        freed.fitting_mode.clear();
+        freed.minimizer_max_iterations = 1;
+        ProjectViewModel plain(std::move(freed), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!plain.calculating(), 10000);
+        QVERIFY(plain.fit()->available());
+        QVERIFY(!plain.fit()->autoFitOffered());
+        const auto plain_before = values(plain.project());
+        QSignalSpy plain_running(plain.fit(), &FitViewModel::runningChanged);
+        plain.fit()->start();
+        QTRY_VERIFY_WITH_TIMEOUT(plain_running.count() >= 2 && !plain.fit()->running(), 60000);
+        for (const auto& [name, value] : values(plain.project()))
+            QCOMPARE(value.second, plain_before.at(name).second);
+
+        // A joint project whose first stage seeds the cell on one bank (the shipped PbSO4 D1A and laboratory X-ray
+        // example): the start shown is the joint one, over both banks, not the seed bank's.
+        auto pbso4 = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        QTemporaryDir pbso4_dir;
+        QVERIFY(pbso4_dir.isValid());
+        pbso4.path = pbso4_dir.path().toStdString();
+        pbso4.metadata.path = pbso4.path;
+        QCOMPARE(QString::fromStdString(edi::fit_kind(pbso4)), QStringLiteral("joint"));
+        for (edi::NamedSlot& slot : edi::named_slots(pbso4)) slot.parameter->free = false;
+        ProjectViewModel joint(std::move(pbso4), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!joint.calculating(), 20000);
+        QVERIFY(joint.fit()->autoFitOffered());
+        const double joint_starting = sequence_start(joint.project());
+        QVERIFY(joint_starting > 0.0);
+        const QString joint_text = QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", joint_starting));
+        QCOMPARE(shown_start(*joint.fit()), std::make_pair(joint_text, joint_text));
+        // Every iteration the sequence reports is over both banks: each moves a parameter of the laboratory bank, which
+        // the one-bank cell seed on D1A does not see.
+        {
+            edi::Project copy = joint.project();
+            for (edi::NamedSlot& slot : edi::named_slots(copy)) slot.parameter->free = false;
+            std::set<std::string> lab;
+            for (const auto& entry : edi::parameter_entries(copy))
+                if (entry.block_kind == "experiment" && entry.block_name == "lab") lab.insert(entry.path);
+            QVERIFY(!lab.empty());
+            int reported = 0, one_bank = 0;
+            edi::FitSequenceCallbacks callbacks;
+            callbacks.on_iteration = [&](const edi::IterationRecord& record) {
+                ++reported;
+                if (std::none_of(record.values.begin(), record.values.end(), [&](const auto& value) { return lab.contains(value.first); }))
+                    ++one_bank;
+            };
+            edi::run_fit_sequence(copy, edi::FitSequenceOptions{}, callbacks);
+            QVERIFY(reported > 0);
+            QCOMPARE(one_bank, 0);
+        }
+
+        // Independent fitting without a scan (the shipped HEiDi example): the sequence cannot fit it, so the popup
+        // says nothing is selected without offering the auto fit, and asking for one anyway starts nothing.
+        auto heidi = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project");
+        QTemporaryDir heidi_dir;
+        QVERIFY(heidi_dir.isValid());
+        heidi.path = heidi_dir.path().toStdString();
+        heidi.metadata.path = heidi.path;
+        QCOMPARE(QString::fromStdString(edi::fit_kind(heidi)), QStringLiteral("independent"));
+        for (edi::NamedSlot& slot : edi::named_slots(heidi)) slot.parameter->free = false;
+        ProjectViewModel independent(std::move(heidi), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!independent.calculating(), 20000);
+        QVERIFY(!independent.fit()->available());
+        QVERIFY(independent.fit()->nothingSelected());
+        QVERIFY(!independent.fit()->autoFitOffered());
+        QSignalSpy independent_running(independent.fit(), &FitViewModel::runningChanged);
+        independent.fit()->startAuto();
+        QTest::qWait(100);
+        QCOMPARE(independent_running.count(), 0);
+    }
+
+    // A staged fit's givens take a parameter's unique name, as list_parameters shows it, as well as its path; and a
+    // refused staged fit answers the assistant only: the user sees no "The fit did not run" dialog.
+    void stagedFitGivensAndRefusals() {
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
+        std::string wavelength;
+        for (edi::NamedSlot& slot : edi::named_slots(project)) {
+            slot.parameter->free = false;
+            if (slot.unique_name.ends_with(".instrument.setup_wavelength")) wavelength = slot.unique_name;
+        }
+        QVERIFY(!wavelength.empty());
+        const double before = project.experiment().instrument.setup_wavelength->value.get();
+        ProjectViewModel model(std::move(project), nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 10000);
+        QSignalSpy refused(model.fit(), &FitViewModel::refused);
+
+        edi::FitSequenceOptions unknown;
+        unknown.fixed = {"no.such.parameter"};
+        int completions = 0;
+        std::string refusal;
+        model.fit()->startNativeSequence(unknown, [&](const edi::FitReport& report, bool) {
+            ++completions;
+            refusal = report.refusal;
+        }, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 1, 60000);
+        QVERIFY2(refusal.starts_with("invalid_given"), refusal.c_str());
+        QCOMPARE(refused.count(), 0);
+
+        edi::FitSequenceOptions named;
+        named.fixed = {wavelength};
+        model.fit()->startNativeSequence(named, [&](const edi::FitReport& report, bool) {
+            ++completions;
+            QVERIFY2(report.adopted(), report.refusal.c_str());
+        }, 0);
+        QTRY_COMPARE_WITH_TIMEOUT(completions, 2, 180000);
+        QCOMPARE(model.assistantProject()->experiment().instrument.setup_wavelength->value.get(), before);
+        QCOMPARE(refused.count(), 0);
     }
 
     void boundedLinkedScanSaveAs_data() {
@@ -1036,7 +1343,12 @@ private slots:
         // The link that came back is saved and read again, beside the copies.
         session.setNextSaveData(QStringLiteral("linked"));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
-        QCOMPARE(links(edi::load_project(saved.toStdString())), linked);
+        // A reopened project lists its experiments by file name, so the links compare as a set.
+        QStringList reopened = links(edi::load_project(saved.toStdString()));
+        QStringList expected = linked;
+        reopened.sort();
+        expected.sort();
+        QCOMPARE(reopened, expected);
     }
 
     void undoStaysWhereTheProjectWasSavedLast_data() {
@@ -1166,7 +1478,12 @@ private slots:
         const edi::Project read = edi::load_project(reopened.toStdString());
         QCOMPARE(QString::fromStdString(read.metadata.title), QStringLiteral("Named after the change"));
         if (!zip) {
-            QCOMPARE(links(read), linked);
+            // Read back, the experiments come in file name order: the links compare as a set.
+            QStringList reopenedLinks = links(read);
+            QStringList expected = linked;
+            reopenedLinks.sort();
+            expected.sort();
+            QCOMPARE(reopenedLinks, expected);
             return;
         }
         const edi::ScanDatasets datasets = edi::scan_datasets(read);
@@ -1224,7 +1541,8 @@ private slots:
             QList<QUrl> files;
             for (int i = 1; i <= count; ++i) {
                 const QString path = root.filePath(QStringLiteral("%1_%2.gss").arg(name).arg(i));
-                if (write(path, "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+                // DIFC 1000 puts the bins near 1 Å, a pattern the calculation takes.
+                if (write(path, "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 1000.0\n"
                                 "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"))
                     files.append(QUrl::fromLocalFile(path));
             }
@@ -1265,7 +1583,8 @@ private slots:
         QVERIFY(inside(project->project()));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         QVERIFY(!QFileInfo::exists(first));
-        const edi::Project reopened = edi::load_project(moved.toStdString());
+        // Read as Open reads it: the project has no structure yet, which only a complete model needs.
+        const edi::Project reopened = edi::load_project(moved.toStdString(), edi::ProjectLoadMode::Construction);
         QVERIFY(inside(reopened));
         const edi::ScanDatasets datasets = edi::scan_datasets(reopened);
         QCOMPARE(datasets.files.size(), std::size_t{2});
@@ -1311,7 +1630,8 @@ private slots:
         QCOMPARE(project->project().experiments.size(), std::size_t{1});
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         QVERIFY(!QFileInfo::exists(first));
-        QCOMPARE(edi::load_project(moved.toStdString()).experiments.size(), std::size_t{1});
+        // Read as Open reads it: the project has no structure yet, which only a complete model needs.
+        QCOMPARE(edi::load_project(moved.toStdString(), edi::ProjectLoadMode::Construction).experiments.size(), std::size_t{1});
     }
 
     // An instrument file loaded into a series changes the scan's template too. Undo after a save elsewhere gives the shown run
@@ -1403,7 +1723,8 @@ private slots:
         // A save writes the template.
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         QVERIFY(!QFileInfo::exists(first));
-        const edi::Project reopened = edi::load_project(moved.toStdString());
+        // Read as Open reads it: the project has no structure yet, which only a complete model needs.
+        const edi::Project reopened = edi::load_project(moved.toStdString(), edi::ProjectLoadMode::Construction);
         QCOMPARE(calibration(reopened), old);
         QVERIFY(inside(reopened));
     }
@@ -1436,11 +1757,12 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY(project->series());
         for (const auto& experiment : project->project().experiments) {
-            QVERIFY(experiment->data);
+            if (!experiment->data) QFAIL("Every experiment must keep its data");
             QCOMPARE(static_cast<const std::vector<double>&>(experiment->data->intensity_meas), (std::vector<double>{5, 10, 15}));
         }
         QVERIFY2(session.save(), qPrintable(session.lastError()));
-        const edi::Project reopened = edi::load_project(folder.toStdString());
+        // Read as Open reads it: the project has no structure, which only a complete model needs.
+        const edi::Project reopened = edi::load_project(folder.toStdString(), edi::ProjectLoadMode::Construction);
         const QDir copies(QString::fromStdString(edi::scan_datasets(reopened).directory));
         for (const char* bank : {"north", "south"}) {
             QCOMPARE(copiedRows(copies.filePath(QStringLiteral("%1_1.xye").arg(QLatin1String(bank)))).size(), 3);
@@ -1483,10 +1805,14 @@ private slots:
         QVERIFY(project->series());
         const auto& experiments = project->project().experiments;
         QCOMPARE(experiments.size(), std::size_t{2});
-        QCOMPARE(static_cast<const std::vector<double>&>(experiments[0]->data->intensity_meas), (std::vector<double>{5, 10, 15}));
-        QCOMPARE(static_cast<const std::vector<double>&>(experiments[1]->data->intensity_meas), (std::vector<double>{20, 40, 60}));
+        const auto& first = experiments[0]->data;
+        const auto& second = experiments[1]->data;
+        if (!first || !second) QFAIL("Both experiments must keep their data");
+        QCOMPARE(static_cast<const std::vector<double>&>(first->intensity_meas), (std::vector<double>{5, 10, 15}));
+        QCOMPARE(static_cast<const std::vector<double>&>(second->intensity_meas), (std::vector<double>{20, 40, 60}));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
-        const edi::Project reopened = edi::load_project(folder.toStdString());
+        // Read as Open reads it: the project has no structure, which only a complete model needs.
+        const edi::Project reopened = edi::load_project(folder.toStdString(), edi::ProjectLoadMode::Construction);
         const edi::ScanDatasets listed = edi::scan_datasets(reopened);
         const QDir copies(QString::fromStdString(listed.directory));
         for (const char* name : {"run_1.gss.xye", "run_2.gss.xye", "run_1.fxye.xye", "run_2.fxye.xye"})
@@ -1513,11 +1839,14 @@ private slots:
             ProjectViewModel* project = nullptr;
             if (banks) {
                 project = twoBankProject(session, root.filePath(QStringLiteral("project")));
-            } else if ((project = freshProject(session))) {
-                QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
-                QVERIFY(project->createExperiment());
+            } else {
+                project = freshProject(session);
+                if (project) {
+                    QVERIFY(project->setNewExperimentType(QStringLiteral("beamMode"), QStringLiteral("time-of-flight")));
+                    QVERIFY(project->createExperiment());
+                }
             }
-            QVERIFY2(project, qPrintable(session.lastError()));
+            if (!project) QFAIL(qPrintable(session.lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
             QSignalSpy information(project, &ProjectViewModel::information);
             QVERIFY2(wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), files, false)),
@@ -1674,7 +2003,8 @@ private slots:
         QList<QUrl> files;
         for (const char* name : {"run_1.gss", "run_2.gss"}) {
             const QString path = root.filePath(QString::fromLatin1(name));
-            QVERIFY(write(path, "sample T=5K\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+            // DIFC 1000 puts the bins near 1 Å, a pattern the calculation takes.
+            QVERIFY(write(path, "sample T=5K\n# Total flight path 42.0m, tth 90.0deg, DIFC 1000.0\n"
                                 "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
             files.append(QUrl::fromLocalFile(path));
         }
@@ -1690,7 +2020,7 @@ private slots:
         const edi::Project& held = project->project();
         QCOMPARE(edi::scan_datasets(held).files, (std::vector<std::string>{"run_1.xye", "run_2.xye"}));
         const edi::BraggPdExperiment& experiment = *held.experiments.front();
-        QCOMPARE(experiment.instrument.calib_d_to_tof_linear.value, 15000.0);
+        QCOMPARE(experiment.instrument.calib_d_to_tof_linear.value, 1000.0);
         QCOMPARE(experiment.instrument.setup_twotheta_bank.value, 90.0);
         const edi::ScanDatasets datasets = edi::scan_datasets(held);
         const edi::PdDataBase data = edi::read_scan_dataset(datasets.directory, "run_2.xye", edi::BeamModeEnum::TIME_OF_FLIGHT);
@@ -2072,15 +2402,22 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         const QString saved = root.filePath(QStringLiteral("saved"));
         QVERIFY2(window.session->saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(window.session->lastError()));
-        const edi::Project reopened = edi::load_project(saved.toStdString());
+        // Read as Open reads it: the project has no structure yet, which only a complete model needs.
+        const edi::Project reopened = edi::load_project(saved.toStdString(), edi::ProjectLoadMode::Construction);
         for (const edi::Project* held : {&project->project(), &reopened}) {
             const auto& members = held->sequential_fit.experiments;
             QCOMPARE(members.size(), std::size_t{2});
             QCOMPARE(held->experiments.size(), std::size_t{2});
             QCOMPARE(members[0]->file_pattern, std::string("a_*.xye"));
             QCOMPARE(members[1]->file_pattern, std::string("b_*.xye"));
-            QCOMPARE(held->experiments[0]->instrument.calib_d_to_tof_linear.value.get(), 1500.0);
-            QCOMPARE(held->experiments[1]->instrument.calib_d_to_tof_linear.value.get(), 2500.0);
+            // Each series member's own experiment, by name: a reopened project lists them by file name.
+            const auto difc = [held](const edi::SequentialFitExperiment& member) {
+                for (const auto& experiment : held->experiments)
+                    if (experiment->name.value() == member.experiment_id.value()) return experiment->instrument.calib_d_to_tof_linear.value.get();
+                return -1.0;
+            };
+            QCOMPARE(difc(*members[0]), 1500.0);
+            QCOMPARE(difc(*members[1]), 2500.0);
         }
     }
 
@@ -2201,7 +2538,8 @@ private slots:
         QList<QUrl> files;
         for (int i = 1; i <= 6; ++i) {
             files.append(QUrl::fromLocalFile(root.filePath(QStringLiteral("run_%1.gss").arg(i))));
-            QVERIFY(write(files.last().toLocalFile(), "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+            // DIFC 1000 puts the bins near 1 Å, a pattern the calculation takes.
+            QVERIFY(write(files.last().toLocalFile(), "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 1000.0\n"
                                                       "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
         }
         const auto said = [](const QSignalSpy& information) {
@@ -2310,7 +2648,8 @@ private slots:
         QList<QUrl> files;
         for (const char* name : {"run_1.gss", "run_2.GSS", "run_1.gsa", "run_2.gsa"}) {
             const QString path = root.filePath(QString::fromLatin1(name));
-            QVERIFY(write(path, "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 15000.0\n"
+            // DIFC 1000 puts the bins near 1 Å, a pattern the calculation takes.
+            QVERIFY(write(path, "title\n# Total flight path 42.0m, tth 90.0deg, DIFC 1000.0\n"
                                 "BANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
             files.append(QUrl::fromLocalFile(path));
         }
@@ -2378,7 +2717,8 @@ private slots:
             QCOMPARE(other.sequential_fit.template_file, std::string("run02.XYE"));
             session.setNextSaveData(copy ? QStringLiteral("copy") : QStringLiteral("linked"));
             QVERIFY2(session.save(), qPrintable(session.lastError()));
-            QCOMPARE(edi::scan_datasets(edi::load_project(saved.toStdString())).files, all);
+            // Read as Open reads it: the project has no structure yet, which only a complete model needs.
+            QCOMPARE(edi::scan_datasets(edi::load_project(saved.toStdString(), edi::ProjectLoadMode::Construction)).files, all);
         }
     }
 
@@ -2535,6 +2875,7 @@ private slots:
             {"https://example.org/bank.dat", "title\nBANK 1 4 4 RALF 1 1 1 1 FXYE\n10 10 1\n20 20 2\n30 30 3\n"},
             {"https://example.org/good.dat", "10 10 1\n20 20 2\n30 30 3\n"}};
         edi::Project project;
+        project.experiments.clear();  // only the two links: a default project holds a nameless placeholder
         for (const auto& [url, text] : served) {
             edi::BraggPdExperiment experiment =
                 edi::simulation_experiment(url.find("bank") != std::string::npos ? "bank" : "good", {}, std::vector<std::string>{});
@@ -2829,7 +3170,11 @@ private slots:
             QVERIFY(write(path, text.replace(digest(QStringLiteral("a_2.xye")), digest(QStringLiteral("a_2.dat")))));
             host.files.insert(QStringLiteral("/run/a_2.dat"), host.files.take(QStringLiteral("/run/a_2.xye")));
         }
-        QVERIFY(QDir(cache.path()).removeRecursively());
+        // A cold machine: an empty cache of its own. Deleting the open cache under this process would take the views it
+        // holds too.
+        QTemporaryDir cold;
+        QVERIFY(cold.isValid());
+        edi::online::set_cache_root(cold.path().toStdString());
         host.requests.clear();
         QVERIFY2(session.openProject(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
         project = session.project();
@@ -2841,7 +3186,7 @@ private slots:
         if (!unreadable) return;
         // With a pattern changed no files match, and the refusal names the file that could not be read.
         session.closeProject();
-        QVERIFY(QDir(cache.path()).removeRecursively());
+        QVERIFY(QDir(cold.path()).removeRecursively());
         host.files[QStringLiteral("/run/a_1.xye")].replace("10 10 1", "10 12 1");
         edi::Project linked = edi::load_project(saved.toStdString());
         const edi::online::Transport transport = [&host](const std::string& url, std::uint64_t) {
@@ -3266,7 +3611,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
 
         const QByteArray file = bytes(series);
-        const qsizetype block = 4 * 1024 * 1024;
+        const qsizetype block = qsizetype{4} * 1024 * 1024;
         QByteArray expected = "edi-blocks/1\n" + QByteArray::number(file.size()) + ' ' +
                               QCryptographicHash::hash(file, QCryptographicHash::Sha256).toHex() + ' ' +
                               QByteArray::number(block) + '\n';
@@ -3445,9 +3790,11 @@ private slots:
                  qPrintable(project->lastError()));
         QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
         const auto& experiment = *project->project().experiments[static_cast<std::size_t>(index)];
-        QVERIFY(experiment.data.has_value() && experiment.pending_axis.empty());
+        if (!experiment.data) QFAIL("The experiment has no data");
+        QVERIFY(experiment.pending_axis.empty());
         const std::optional<std::vector<double>>& two_theta = experiment.data->two_theta;
-        QVERIFY(two_theta && two_theta->size() == 31);
+        if (!two_theta) QFAIL("The data has no two-theta axis");
+        QVERIFY(two_theta->size() == 31);
         QVERIFY(std::abs((*two_theta)[10] - 28.386610072324036) < 1e-9);
         QVERIFY(std::abs(two_theta->front() - 14.084019367344904) < 1e-9);
     }
@@ -3484,10 +3831,13 @@ private slots:
         QCOMPARE(model.experiments.size(), std::size_t(3));
         QCOMPARE(model.experiments[0]->name.value(), std::string("wish_bank1"));
         QCOMPARE(model.experiments[1]->name.value(), std::string("wish_bank2"));
-        QVERIFY(model.experiments[0]->data && model.experiments[1]->data && model.experiments[2]->data);
-        QCOMPARE(model.experiments[0]->data->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
-        QCOMPARE(model.experiments[1]->data->intensity_meas.get(), (std::vector<double>{25.0, 81.0}));
-        QCOMPARE(model.experiments[2]->data->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
+        const auto& bank1 = model.experiments[0]->data;
+        const auto& bank2 = model.experiments[1]->data;
+        const auto& bank3 = model.experiments[2]->data;
+        if (!bank1 || !bank2 || !bank3) QFAIL("Every experiment must keep its data");
+        QCOMPARE(bank1->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
+        QCOMPARE(bank2->intensity_meas.get(), (std::vector<double>{25.0, 81.0}));
+        QCOMPARE(bank3->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
 
         QVERIFY2(wait_for_load_answered(*project, project->loadData(1, single), false, 15000), qPrintable(project->lastError()));
         QCOMPARE(model.experiments.size(), std::size_t(2));
@@ -3495,8 +3845,9 @@ private slots:
         QCOMPARE(edi::experiment_groups(model)[0].datasets[0].name, std::string("wish"));
         project->undo();
         QCOMPARE(model.experiments.size(), std::size_t(3));
-        QVERIFY(model.experiments[1]->data);
-        QCOMPARE(model.experiments[1]->data->intensity_meas.get(), (std::vector<double>{25.0, 81.0}));
+        const auto& restored = model.experiments[1]->data;
+        if (!restored) QFAIL("The second experiment has no data");
+        QCOMPARE(restored->intensity_meas.get(), (std::vector<double>{25.0, 81.0}));
         project->undo();
         QCOMPARE(model.experiments.size(), std::size_t(3));
         QCOMPARE(model.experiments[0]->name.value(), std::string("wish_4_7"));
@@ -3523,8 +3874,9 @@ private slots:
         QVERIFY2(wait_for_load_answered(*project, project->loadDataInto(bank, single), false, 15000),
                  qPrintable(project->lastError()));
         QCOMPARE(model.experiments.size(), std::size_t(1));
-        QVERIFY(model.experiments[0]->data);
-        QCOMPARE(model.experiments[0]->data->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
+        const auto& loaded = model.experiments[0]->data;
+        if (!loaded) QFAIL("The experiment has no data");
+        QCOMPARE(loaded->intensity_meas.get(), (std::vector<double>{64.0, 144.0}));
         QVERIFY(project->currentExperiment() != nullptr);
     }
 

@@ -1302,7 +1302,15 @@ Popup {
                 textFormat: Text.PlainText
                 text: qsTr("This conversation belongs to %1 (%2).").arg(sessionAccountSwitch.email || qsTr("another account")).arg(sessionAccountSwitch.providerName)
             }
+            // One role keeps the buttons in the order written, the switch last; an accept role would also take the focus.
             footer: EaElements.DialogButtonBox {
+                EaElements.Button {
+                    objectName: "assistant.sessionAccountSwitch.cancel"
+                    fontIcon: "ed:close"
+                    text: qsTr("Cancel")
+                    DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                    onClicked: sessionAccountSwitch.reject()
+                }
                 EaElements.Button {
                     objectName: "assistant.sessionAccountSwitch.switch"
                     fontIcon: "ed:account"
@@ -1319,12 +1327,6 @@ Popup {
                         sessionAccountSwitch.pendingThread = thread;
                         ApplicationInfo.panelConnect();
                     }
-                }
-                EaElements.Button {
-                    objectName: "assistant.sessionAccountSwitch.cancel"
-                    fontIcon: "ed:close"
-                    text: qsTr("Cancel")
-                    DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
                 }
             }
             Connections {

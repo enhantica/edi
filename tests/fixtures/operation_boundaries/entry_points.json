@@ -1164,6 +1164,11 @@
           "proof": "tests/system/py/test_fetch_operation_ownership.py",
           "overloads": 1
         },
+        "startAuto": {
+          "domain": "fit-operation",
+          "proof": "tests/system/py/test_assistant_fit_sequence.py",
+          "overloads": 1
+        },
         "cancel": {
           "domain": "fit-operation",
           "proof": "tests/system/py/test_fetch_operation_ownership.py",

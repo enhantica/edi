@@ -441,7 +441,7 @@ jobs:
           pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore \
             --folder build/earlier-app --run "$APP_RUN" --attempt "$APP_ATTEMPT" ${OBSERVER:+--observer}
       - name: Build the app host, the test runner and the image comparator
-        timeout-minutes: 43
+        timeout-minutes: 75
         id: apphost
         if: ${{ !cancelled() && steps.inputs.outputs.run == 'true' && steps.build.outcome == 'success' }}
         env:
@@ -1786,7 +1786,7 @@ jobs:
 
   # The Windows app and its static compile commands use the same MSVC installer configuration.
   build-windows:
-    timeout-minutes: 99
+    timeout-minutes: 150
     name: build · Windows
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.sdk-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -1826,7 +1826,7 @@ jobs:
           platform: win-64
       - *crysta-source
       - name: Build the native code once (core-build, then edi_tests in the same tree)
-        timeout-minutes: 45
+        timeout-minutes: 75
         id: build
         run: pixi run core-build
         env:
@@ -2231,7 +2231,7 @@ jobs:
   # kit, Eigen, Chrome) installs into the runner's ~/.cache/edi-wasm on each run. crysta is compiled for
   # wasm from the pinned SDK's source.
   build-webassembly:
-    timeout-minutes: 79
+    timeout-minutes: 150
     name: build · WebAssembly
     # Browser input changes qualify the multithread kit and both isolation routes on pull requests too.
     if: &wasm-qualified ${{ !cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
@@ -2277,11 +2277,28 @@ jobs:
       - name: Reset browser compiler-cache statistics
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: pixi run --skip-deps ccache --zero-stats
+      # The last app compiles and the link need more than the runner's 16 GB, which shut it down mid-build.
+      - name: Add 16 GB of swap
+        timeout-minutes: 5
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: |
+          dir=/mnt
+          if [ "$(df --output=avail -k /mnt 2>/dev/null | tail -1)" -lt 18000000 ] 2>/dev/null; then dir=/; fi
+          sudo fallocate -l 16G "$dir/edi-swap"
+          sudo chmod 600 "$dir/edi-swap"
+          sudo mkswap "$dir/edi-swap"
+          sudo swapon "$dir/edi-swap"
+          free -m
       - name: Build the multithread kit and pack the site
-        timeout-minutes: 57
+        timeout-minutes: 80
         id: site
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        run: pixi run -e app --skip-deps wasm-build
+        # Memory and disk every 30 s: the hosted runner has shut down mid-build without saying why.
+        run: |
+          (while sleep 30 >/dev/null 2>&1; do echo "wasm-build resources: $(free -m | awk '/^Mem:/ {print $3 " MB used, " $7 " MB available"}'), $(df -h --output=avail / | tail -1 | tr -d ' ') disk free"; done) &
+          sampler=$!
+          trap 'kill "$sampler" 2>/dev/null' EXIT
+          pixi run -e app --skip-deps wasm-build
       - name: Browser compiler-cache statistics
         if: ${{ !cancelled() }}
         run: pixi run --skip-deps ccache --show-stats --verbose

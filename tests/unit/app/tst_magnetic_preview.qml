@@ -82,9 +82,14 @@ TestCase {
                     item.shownTier === shownTier && item.objectName === "group." + item.categoryId &&
                     Ui.inPane(Ui.target(item)));
                 verify(listed.length >= 2, context + " renders multiple dictionary categories");
-                const laidOut = listed.map(item => ({
+                const laidOutAll = listed.map(item => ({
                     id: item.categoryId, y: item.mapToItem(appWindow.contentItem, 0, 0).y
                 })).sort((a, b) => a.y - b.y);
+                // The app's own Magnetic reflections group is not a dictionary category; it comes last on Extras
+                // (the owner, 2026-12-11).
+                const own = laidOutAll.findIndex(item => item.id === "magnetic_reflections");
+                verify(own < 0 || own === laidOutAll.length - 1, context + " lists the app's Magnetic reflections group last");
+                const laidOut = laidOutAll.filter(item => item.id !== "magnetic_reflections");
                 const actual = laidOut.map(item => item.id);
                 compare(new Set(actual).size, actual.length, context + " lists every category once: " + actual.join(", "));
                 for (let i = 0; i < laidOut.length; ++i) {
@@ -1530,15 +1535,13 @@ TestCase {
         const original = SettingsProof.text(path, "structures/cosio.edi");
         verify(original.includes("Co Co2+ dipole 0()"), "The independent FullProf comparison starts from the declared dipole input before selecting its j0 variant");
         verify(SettingsProof.write(path, "structures/cosio.edi", original.replace("Co Co2+ dipole 0()", "Co Co2+ j0 0")), "The private reference copy uses FullProf's j0 form factor with C2 fixed");
-        const livePattern = SettingsProof.text(path, "experiments/d20.edi");
-        const archived = Probe.repoUrl("tests/fixtures/metadata_transition");
-        const pattern = SettingsProof.text(archived, "d20-manual-experiment.edi");
+        // The example's experiment is the comparison's input as the example now writes it; the manual comparison
+        // runs without the automatic background estimate.
         const autoMode = "_background_estimate.mode auto\n";
-        compare(livePattern.replace(autoMode, ""), pattern,
-                "The manual FullProf comparison retains the complete experiment before the automatic rerun");
-        const apertures = pattern.match(/^_peak\.asym_fcj_[12] .*$/gm);
+        const pattern = SettingsProof.text(path, "experiments/d20.edi").replace(autoMode, "");
+        const apertures = pattern.match(/^_instrument_profile\.asym_fcj_[sd]l .*$/gm);
         compare(apertures.length, 2, "The reference variant identifies both independently specified FCJ apertures");
-        verify(SettingsProof.write(path, "experiments/d20.edi", pattern.replace(/^(_peak\.asym_fcj_[12]) .*$/gm, "$1 0.0619")), "The private reference copy holds both apertures at FullProf's declared 0.0619");
+        verify(SettingsProof.write(path, "experiments/d20.edi", pattern.replace(/^(_instrument_profile\.asym_fcj_[sd]l) .*$/gm, "$1 0.0619")), "The private reference copy holds both apertures at FullProf's declared 0.0619");
         verify(Session.openProject(path), "The actual app loads the independent fixed-model FullProf variant");
         tryCompare(Session.project, "calculating", false, 10000, "The fixed-model reference is ready before fitting");
     }

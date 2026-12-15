@@ -49,7 +49,8 @@ Column {
             reselect: true
             onSelected: token => group.experiment.peakType = token
             writable: group.experiment === null || (group.experiment.instrumentFile === "" && !group.table)
-            disabledReason: qsTr("The calibrated instrument fixes the peak profile")
+            // The reason names the file; the Experiments table shows it too (ADR-0129).
+            disabledReason: group.experiment && group.experiment.instrumentFile !== "" ? qsTr("The instrument file %1 fixes the peak profile").arg(group.experiment.instrumentFile) : qsTr("The calibrated instrument fixes the peak profile")
         }
         SelectorField {
             objectName: "peak_profile.width_model"
@@ -60,15 +61,6 @@ Column {
             token: group.experiment ? group.experiment.widthModel : ""
             onSelected: token => group.experiment.widthModel = token
         }
-    }
-    // The instrument file the resolution came from, half the row as the Instrument group's paired selectors (ADR-0129).
-    ValueField {
-        width: (EaStyle.Sizes.sideBarContentWidth - AppSizes.inputSpacing) / 2
-        objectName: "peak.instrumentFile"
-        visible: group.experiment !== null && group.experiment.instrumentFile !== ""
-        uid: "instrument_file.name"
-        editable: false
-        fieldValue: group.experiment ? group.experiment.instrumentFile : ""
     }
     ParameterGrid {
         visible: fieldCount > 0

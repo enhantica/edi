@@ -673,12 +673,19 @@ TestCase {
         dialog.open();
         tryCompare(dialog, "opened", true, 3000, "The actual saved fit result dialog must open");
         verify(waitForPolish(dialog.contentItem), "Long-name result headers must finish layout before measuring truncation");
-        const names = Render.texts(dialog.contentItem).filter(label => label.objectName.startsWith("fit.results.agreement.structure."));
-        verify(names.length >= 2, "The saved fit must render both structure-specific agreement factor names");
-        for (const label of names) {
-            compare(label.text, longName, "Every structure header must retain the complete authored name");
-            verify(label.truncated !== true && label.contentWidth <= label.width + 1, "The complete structure name must fit in its rendered result header without truncation");
-            verify(Ui.rendered(label), "The untruncated structure name must remain inside the actual dialog viewport");
+        // A phase factor's header marks its structure by icon and keeps the name in the header's tooltip (the owner,
+        // 2026-12-11).
+        const icons = [];
+        for (let index = 0; index < dialog.factorColumns.length; ++index) {
+            const icon = findChild(dialog.contentItem, "fit.results.agreement.structure." + index);
+            if (icon !== null && icon.visible)
+                icons.push(icon);
+        }
+        verify(icons.length >= 2, "The saved fit must mark both structure-specific agreement factors");
+        for (const icon of icons) {
+            const header = icon.parent.parent;
+            compare(header.toolTip.split("\n")[0], longName, "Every structure header must retain the complete authored name");
+            verify(Ui.rendered(icon), "The structure icon must remain inside the actual dialog viewport");
         }
     }
     function toolbarControl(chart, name) {
@@ -1190,10 +1197,11 @@ TestCase {
         report.writesHtml = true;
         report.writesPdf = true;
         report.setIncluded("charts", true);
-        Ui.click(test, Probe, appWindow, "sideBar.tab.tools");
+        // Export is in Main since the owner's 2026-12-08 change.
+        Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, appWindow, "group.reportExport");
         const action = Ui.find(Ui.page(appWindow), "report.save", true);
-        verify(action !== null && action.enabled, "Report Tools must expose its actual Save report action");
+        verify(action !== null && action.enabled, "Report Main must expose its actual Save report action");
         Ui.scrollIntoView(action);
         Ui.click(test, Probe, appWindow, "report.save");
         tryVerify(() => report.savedReports.some(row => row.format === "html" && row.state === "current") && report.savedReports.some(row => row.format === "pdf" && row.state === "current"), 30000, "The actual export action must publish both HTML and PDF for the fitted single crystal");

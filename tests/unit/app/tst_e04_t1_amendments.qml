@@ -158,7 +158,7 @@ TestCase {
             {page: "experiment", tier: "basic", group: "excluded_region", fields: ["excludedRegion.start.0", "excludedRegion.end.0"]},
             {page: "experiment", tier: "extras", group: "preferred_orientation", fields: ["preferredOrientation.indexH.0", "preferredOrientation.indexK.0", "preferredOrientation.indexL.0"]},
             {page: "analysis", tier: "extras", group: "minimizer", fields: ["minimizer.maxIterations", "minimizer.chiSquareTolerance"]},
-            {page: "experiment", tier: "extras", group: "peak", fields: ["peak_profile.cutoff_widths"]}
+            {page: "experiment", tier: "extras", group: "peak_profile", fields: ["peak_profile.cutoff_widths"]}
         ];
         pages.forEach(step => {
             click("appBar.tab." + step.page);
@@ -237,16 +237,16 @@ TestCase {
         // Category order comes from crysta's dictionary. ADR-0118 puts measured data on Info.
         same(Probe.rows(e.categories).map(row => [row.categoryId, row.tier]),
              [["instrument", "Basic"], ["excluded_region", "Basic"], ["background", "Basic"],
-              ["background_estimate", "Extras"], ["linked_structure", "Basic"], ["peak", "Basic"],
+              ["background_estimate", "Extras"], ["linked_structure", "Basic"], ["peak_profile", "Basic"],
               ["absorption", "Extras"], ["preferred_orientation", "Extras"],
               ["scattering_source", "Extras"], ["data", "Info"], ["refln", "Info"]],
              "The measured experiment admits exactly its scientific categories in dictionary order and the required tiers");
         e.peakType = "cwl_tch_pseudo_voigt_fcj";
-        reveal("peak", "instrument_profile.asym_fcj_sl");
-        const peak = visibleControl("group.peak");
+        reveal("peak_profile", "instrument_profile.asym_fcj_sl");
+        const peak = visibleControl("group.peak_profile");
         ["asym_fcj_sl", "asym_fcj_dl"].forEach(field =>
-            tryVerify(() => Ui.find(peak, "peak." + field) !== null, 2000,
-                      "owner category record: asymmetry stays inside Basic Peak"));
+            tryVerify(() => Ui.find(peak, "instrument_profile." + field) !== null, 2000,
+                      "owner category record: asymmetry stays inside the Basic Peak profile"));
         click("appBar.tab.structure");
         click("sideBar.tab.basic");
         same(Probe.rows(p.currentStructure.categories).map(r => r.categoryId),
@@ -260,8 +260,8 @@ TestCase {
         renderedCategories(["space_group", "cell", "atom_site", "atom_site_aniso"],
                            ["scattering_length", "geom"], ["space_group_symop", "expanded_atom_site", "geom_bond"]);
         click("appBar.tab.experiment");
-        renderedCategories(["background", "instrument", "peak", "excluded_region", "linked_structure"],
-                           ["absorption", "preferred_orientation", "scattering_source", "peak"], ["data", "refln"]);
+        renderedCategories(["background", "instrument", "peak_profile", "excluded_region", "linked_structure"],
+                           ["absorption", "preferred_orientation", "scattering_source", "peak_profile"], ["data", "refln"]);
         click("sideBar.tab.tools");
         reveal("background_estimate", "background_estimate.n_points");
     }

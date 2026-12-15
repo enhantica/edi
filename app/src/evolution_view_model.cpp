@@ -903,6 +903,7 @@ void EvolutionViewModel::rebuild() {
                         EDI_UI_TRACE("request-refused", evolution_work(request));
                     }
 #endif
+                    // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
                     emit self->refused(error);
                     if (!self || request != self->rebuild_request_) return;  // deleted or superseded by an observer
                 }

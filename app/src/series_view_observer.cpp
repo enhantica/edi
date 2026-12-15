@@ -106,7 +106,7 @@ QQuickItem* modelHolder(QQuickItem& item, const QString& type) {
 }
 
 QVariant boundValue(const QObject& object, const char* property) {
-    const QVariant value = object.property(property);
+    QVariant value = object.property(property);
     if (value.metaType() == QMetaType::fromType<QJSValue>()) return value.value<QJSValue>().toVariant();
     return value;
 }

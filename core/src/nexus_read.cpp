@@ -266,7 +266,7 @@ std::string entry_of(const HighFive::Group& root) {
             if (group.getObjectType(sub) != HighFive::ObjectType::Group) continue;
             const HighFive::Group subentry = group.getGroup(sub);
             if (group_attribute(subentry, "NX_class") == "NXsubentry" && definition_of(subentry) == "nxazint1d")
-                return name + "/" + sub;
+                return std::string(name).append("/").append(sub);
         }
     }
     if (!any && root.exist("entry") && root.getObjectType("entry") == HighFive::ObjectType::Group) {

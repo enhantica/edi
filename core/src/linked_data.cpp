@@ -257,15 +257,18 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
 // The files of the link's entry in a folder that serves an edi index, which lists entries and no plain files: the entry
 // whose file list has the saved digest.
 std::vector<LocatedFile> indexed_files(const Location& located, const DataLink& link) {
+    const std::string unlisted = "the collection at " + located.index_base + " no longer lists the files the project links";
+    if (!located.index) throw std::invalid_argument(unlisted);
     for (const Entry& entry : located.index->entries) {
         if (static_cast<long long>(entry.files.size()) != link.file_count || !link.several()) continue;
         if (file_list_digest(entry_members(entry)) != lower_ascii(link.digest)) continue;
         std::vector<LocatedFile> files;
+        files.reserve(entry.files.size());
         for (const File& file : entry.files)
             files.push_back({file_name(file), location_url(located.index_base, file.path), file.sha256, file.bytes});
         return files;
     }
-    throw std::invalid_argument("the collection at " + located.index_base + " no longer lists the files the project links");
+    throw std::invalid_argument(unlisted);
 }
 
 // A scan linked by a folder's web address (P4, P5: a GitHub folder at its commit, or a folder an HTTP server lists):
@@ -378,6 +381,7 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
                 if (unread) std::rethrow_exception(unread);
                 if (other) return *other;  // its checksum is refused by the caller
                 std::vector<ListedFile> members;  // and here the number of files
+                members.reserve(files.size());
                 for (const LocatedFile& file : files) members.push_back({file.name, file.sha256, file.bytes});
                 return members;
             },

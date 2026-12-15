@@ -665,6 +665,7 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
             }
             // The fit varies what GSAS-II's did: each GSAS-II term and each native coefficient as a quartic form.
             std::vector<std::vector<double>> source;
+            source.reserve(names.size());
             for (const auto& entry : names) source.push_back(detail::monomial_vector(4, entry.second));
             std::vector<std::vector<double>> native;
             for (std::size_t i = 0; i < form.labels.size(); ++i) {

@@ -26,7 +26,7 @@ bool is_web(const std::string& url) { return url.rfind("http://", 0) == 0 || url
 using Sink = std::function<bool(const char* data, std::size_t size)>;
 
 // An error page is kept only this far: its status decides the answer.
-constexpr std::size_t kErrorBytes = 64 * 1024;
+constexpr std::size_t kErrorBytes = std::size_t{64} * 1024;
 
 // How much of a body is kept in memory, by status: an error page's start, a range answer's asked bytes and one more
 // (a host that ignores the range costs one block), or a whole body's caller limit.

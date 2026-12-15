@@ -812,6 +812,7 @@ InstrumentFile read_irf(const std::string& path, int res) {
         }
         if (starts.empty() || starts.front() != 0) starts.insert(starts.begin(), 0);
         std::vector<std::pair<std::size_t, std::size_t>> parts;
+        parts.reserve(starts.size());
         for (std::size_t k = 0; k < starts.size(); ++k) {
             parts.emplace_back(starts[k], k + 1 < starts.size() ? starts[k + 1] : records.size());
         }

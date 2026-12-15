@@ -740,7 +740,7 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
         }
         for (const auto& label : labels) {
             if (std::find(native.begin(), native.end(), label) == native.end()) {
-                unsupported("FullProf's quadratic size has no term " + label + " (" + where + ")");
+                unsupported(std::string("FullProf's quadratic size has no term ").append(label).append(" (").append(where).append(")"));
             }
         }
         std::ostringstream sz;
@@ -789,8 +789,11 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
         Field& minus = values[name.substr(0, name.size() - 1) + "-"];
         const auto ordinal = [](double code) { return std::floor(std::abs(code) / 10.); };
         if ((plus.code == 0.) != (minus.code == 0.) || (plus.code != 0. && ordinal(plus.code) == ordinal(minus.code))) {
-            unsupported("FullProf turns " + name + " and its minus term together; free both independently or neither (" +
-                        where + ")");
+            unsupported(std::string("FullProf turns ")
+                            .append(name)
+                            .append(" and its minus term together; free both independently or neither (")
+                            .append(where)
+                            .append(")"));
         }
         const double angle = (name[2] - '0') * turn;
         const double c = std::cos(angle), s = std::sin(angle);
@@ -1083,7 +1086,7 @@ void require_structure(const Structure& structure, bool atoms_needed = true) {
 struct MagneticAtomLabel {
     std::string pcr;
     std::string element;
-    detail::FullProfIonDeclaration ion_declaration;
+    detail::FullProfIonDeclaration ion_declaration{};
 };
 
 MagneticAtomLabel magnetic_label(const Structure& structure, const AtomSite& site) {

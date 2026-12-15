@@ -26,11 +26,11 @@ struct HklTerm {
 struct NativeForm {
     std::vector<std::string> labels;
     std::vector<double> coefficients;
-    bool invariant;
+    bool invariant = false;
     std::string laue_class;
     std::string outside;
-    std::array<int, 3> reflection;
-    std::array<int, 3> equivalent;
+    std::array<int, 3> reflection{};
+    std::array<int, 3> equivalent{};
 };
 std::array<double, 2> isotropic_size_terms(double size, double mixing, bool tof, double difc, double wavelength);
 std::array<double, 2> isotropic_strain_terms(double strain, double mixing, bool tof, double difc);

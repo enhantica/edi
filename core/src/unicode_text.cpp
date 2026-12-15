@@ -29,9 +29,9 @@ constexpr char32_t kVCount = 21, kTCount = 28, kSCount = 11172;
 void decompose(char32_t c, std::u32string& out) {
     if (c >= kSBase && c < kSBase + kSCount) {
         const char32_t s = c - kSBase;
-        out += kLBase + s / (kVCount * kTCount);
-        out += kVBase + (s % (kVCount * kTCount)) / kTCount;
-        if (s % kTCount != 0) out += kTBase + s % kTCount;
+        out += static_cast<char32_t>(kLBase + s / (kVCount * kTCount));
+        out += static_cast<char32_t>(kVBase + (s % (kVCount * kTCount)) / kTCount);
+        if (s % kTCount != 0) out += static_cast<char32_t>(kTBase + s % kTCount);
         return;
     }
     const std::size_t at = find(decomposition_keys, decomposition_count, c);

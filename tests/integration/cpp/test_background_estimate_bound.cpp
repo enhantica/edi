@@ -1,0 +1,61 @@
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "edi/background_estimate.hpp"
+#include "edi/fit_sequence.hpp"
+#include "edi/io.hpp"
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// LiF with Cu K-alpha: FullProf's calculated profile, zero between the peaks, with no background of its own.
+edi::Project calculated_profile(double background) {
+    auto project = edi::load_project(
+        (fs::path(__FILE__).parent_path() / "../../../docs/user/cli/pd-xray-cwl_lif_single/project").string());
+    auto& data = *project.experiments.front()->data;
+    std::vector<double> intensity = data.intensity_meas.get();
+    for (double& value : intensity) value += background;
+    data.intensity_meas = intensity;
+    return project;
+}
+
+}  // namespace
+
+TEST_CASE("A calculated profile's background estimate places a bounded number of points") {
+    // Zero between the peaks, and nearly zero (a third of the uncertainty of 1).
+    for (const double background : {0.0, 0.3}) {
+        CAPTURE(background);
+        const auto project = calculated_profile(background);
+        const auto& experiment = *project.experiments.front();
+        const auto estimate = edi::estimate_background(experiment, edi::background_estimate_options(experiment));
+        CHECK_MESSAGE(estimate.points.size() >= 2, "an estimate still spans the pattern");
+        CHECK_MESSAGE(estimate.points.size() <= edi::kMostEstimatedBackgroundPoints,
+                      "a background with nothing to follow gets tens of points, not one per data point");
+    }
+}
+
+TEST_CASE("A number of points the experiment asks for is placed as asked") {
+    const auto project = calculated_profile(0.0);
+    const auto& experiment = *project.experiments.front();
+    auto options = edi::background_estimate_options(experiment);
+    options.n_points = 150;
+    CHECK_MESSAGE(edi::estimate_background(experiment, options).points.size() == 150,
+                  "the bound applies only when the number is left blank");
+}
+
+TEST_CASE("The standard fit of a calculated profile frees a bounded background") {
+    auto project = calculated_profile(0.0);
+    const edi::FitSequenceRun run(project, {});
+    const auto& stages = run.plan().stages;
+    const auto background = std::find_if(stages.begin(), stages.end(),
+                                         [](const auto& stage) { return stage.name == "background"; });
+    REQUIRE_MESSAGE(background != stages.end(), "the plan has a background stage");
+    CHECK_MESSAGE(background->paths.size() >= 2, "the background stage frees the estimated points");
+    CHECK_MESSAGE(background->paths.size() <= edi::kMostEstimatedBackgroundPoints,
+                  "the background stage frees tens of points, not thousands");
+}

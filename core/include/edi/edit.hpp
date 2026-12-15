@@ -1324,8 +1324,8 @@ class Edit {
     }
     // A link added, retargeted or removed with its phase's size and strain rows, shared groups and aliases
     // (append_phase, retarget_phase, remove_phase).
-    static Edit append_phase(Project& project, ExperimentBase& experiment, LinkedStructure link) {
-        return Edit([&project, &experiment, link = std::make_shared<LinkedStructure>(std::move(link))] {
+    static Edit append_phase(Project& project, ExperimentBase& experiment, const LinkedStructure& link) {
+        return Edit([&project, &experiment, link = std::make_shared<LinkedStructure>(link)] {
             edi::append_phase(project, experiment, *link);
         });
     }
@@ -2454,7 +2454,7 @@ class Edit {
                     if(before->broadening) {
                         const auto copied=[](const auto& held,auto& into) {
                             using Row=typename std::decay_t<decltype(held)>::value_type;
-                            std::vector<std::shared_ptr<Row>> copies;for(const auto& row:held)copies.push_back(std::make_shared<Row>(row));
+                            std::vector<std::shared_ptr<Row>> copies;copies.reserve(held.size());for(const auto& row:held)copies.push_back(std::make_shared<Row>(row));
                             into.emplace(std::move(copies));
                         };
                         copied(*before->broadening,broadening);copied(*before->shape,shape);copied(*before->size,size);copied(*before->strain,strain);

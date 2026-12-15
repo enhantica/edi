@@ -197,7 +197,7 @@ namespace {
 
 // One open file: the public part libhdf5 fills, then the sparse copy and the addresses libhdf5 tracks.
 struct BlockFile {
-    H5FD_t pub;  // first, as every driver's file must begin
+    H5FD_t pub{};  // first, as every driver's file must begin
     std::string path;
     std::shared_ptr<Served> served;
     haddr_t eoa = 0;

@@ -133,7 +133,14 @@ def test_each_eligible_group_reaches_a_measured_native_trial(tmp_path, case, sta
     assert [(row['name'], row['scope'], row['tried']) for row in tried] == [
         (stage, scope, [path])
     ], 'Only the independently selected direction may reach the documented family stage and bank'
-    assert visits and tried[0]['status'] in {'accepted', 'handed_back'}, (
+    # An asymmetry stage the fit cannot settle (no covariance, or a worse fit) is undone
+    # and the sequence goes on.
+    undone = (
+        stage == 'asymmetry'
+        and tried[0]['status'] == 'rejected'
+        and tried[0]['reason'] in {'missing_covariance', 'objective_rose'}
+    )
+    assert visits and (tried[0]['status'] in {'accepted', 'handed_back'} or undone), (
         'The eligible direction must reach a real engine iteration before a stage can settle'
     )
     assert all(
