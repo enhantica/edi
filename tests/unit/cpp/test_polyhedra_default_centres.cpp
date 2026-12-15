@@ -152,12 +152,14 @@ TEST_CASE("A Ni-O pair row switched off leaves Ho2BaNiO5 to the lowest-coordinat
     }
 }
 
-TEST_CASE("A Ni-O pair row from 1.9 to 2.3 Angstrom turns the NiO6 octahedron into a square") {
-    const auto drawn = centres(ho2banio5_with_row("Ni O 1.9 2.3 true"), {});
-    CHECK_MESSAGE(elements(drawn) == std::set<std::string>{"Ni"},
-                  "Ni keeps four neighbours and stays the only centre");
-    if (drawn.count("Ni")) {
-        CHECK_MESSAGE(drawn.at("Ni") == std::set<std::size_t>{4},
-                      "Only the four 2.190 Angstrom O are corners");
-    }
+TEST_CASE("A Ni-O pair range draws a polyhedron only when its corners enclose volume") {
+    const auto full_shell = centres(ho2banio5_with_row("Ni O 1.8 2.3 true"), {});
+    REQUIRE_MESSAGE(elements(full_shell) == std::set<std::string>{"Ni"},
+                    "The wider range keeps Ni as the only polyhedron centre");
+    CHECK_MESSAGE(full_shell.at("Ni") == std::set<std::size_t>{6},
+                  "The wider range keeps both axial O and all four equatorial O");
+
+    const auto equatorial_shell = centres(ho2banio5_with_row("Ni O 1.9 2.3 true"), {});
+    CHECK_MESSAGE(equatorial_shell.empty(),
+                  "The four remaining coplanar O enclose no volume");
 }
