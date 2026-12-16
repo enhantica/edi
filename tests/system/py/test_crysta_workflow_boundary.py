@@ -382,69 +382,7 @@ def assert_crysta_macos_cadence(jobs):
         == ("full · macOS · ${{ matrix.check || format('{0} {1}', matrix.group, matrix.shard) }}")
         and jobs['asan']['name'] == '${{ matrix.name }}'
     ), 'The narrower cadence preserves the published macOS job names'
-    counts = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())['crysta_python_full'][
-        'macOS'
-    ]
-    all_groups = ('nightly', 'others')
-    for event, ref, settings, groups, seeded, asan, perf in (
-        ('push', 'refs/heads/dev', {}, (), False, False, True),
-        ('push', 'refs/heads/main', {}, (), False, False, True),
-        ('schedule', 'refs/heads/main', {}, all_groups, True, True, True),
-        (
-            'workflow_dispatch',
-            'refs/heads/dev',
-            {'${{ inputs.set }}': 'release'},
-            all_groups,
-            True,
-            True,
-            True,
-        ),
-        (
-            'pull_request',
-            'refs/pull/42/merge',
-            {'${{ github.base_ref }}': 'main'},
-            ('others',),
-            False,
-            True,
-            False,
-        ),
-        (
-            'workflow_dispatch',
-            'refs/heads/dev',
-            {'${{ inputs.set }}': 'probe'},
-            all_groups,
-            True,
-            True,
-            False,
-        ),
-    ):
-        plan = crysta_plan(planner, ROOT, event=event, ref=ref, inputs=settings)
-        bindings = {f'needs.plan.outputs.{key}': raw for key, raw in plan.items()}
-        for key in ('checks', *matrices):
-            assert active(jobs[key], event, ref, bindings=bindings), (
-                'The planner keeps each prescribed Crysta matrix reachable on its run'
-            )
-        assert json.loads(plan['macos_full']) == [
-            {
-                'group': group,
-                'select': 'nightly' if group == 'nightly' else '!nightly',
-                'shard': f'{part}/{counts[group]}',
-            }
-            for group in groups
-            for part in range(1, counts[group] + 1)
-        ] + [{'check': check} for check in ('cpp', 'lto', *(['seeded'] if seeded else []))], (
-            'Crysta macOS always keeps C++ and LTO, with the exact full Python slices when due'
-        )
-        assert [(row['name'], row['runner'], row['task']) for row in json.loads(plan['asan'])] == [
-            ('asan · Linux', 'ubuntu-24.04', 'cpp-asan'),
-            ('asan pool · Linux', 'ubuntu-24.04', 'cpp-asan-pool'),
-        ] + ([('asan · macOS', 'macos-15', 'cpp-asan')] if asan else []), (
-            'ASan keeps both Linux checks and adds the named macOS check for full runs'
-        )
-        assert [row for row in json.loads(plan['performance']) if row['platform'] == 'macOS'] == (
-            [{'platform': 'macOS', 'runner': 'macos-15', 'part': ''}] if perf else []
-        ), 'Dev, night and release pushes keep the hosted Crysta macOS performance check'
-        assert_crysta_macos_steps(jobs['full-macos'], event, ref, bindings)
+    assert_crysta_run_cadence(jobs)
 
     unchanged = crysta_plan(
         planner,
@@ -482,6 +420,116 @@ def assert_crysta_macos_cadence(jobs):
             )
             for step in steps[1:]
         ), 'An unchanged Crysta group executes only its marker'
+
+
+def crysta_cadence_cases():
+    dev = 'refs/heads/dev'
+    main = 'refs/heads/main'
+    merge = 'refs/pull/42/merge'
+    final = 'checks tidy python-full edi-verification cpp-full cppcheck asan release performance'
+    main_push = 'checks tidy python-full cpp-full cppcheck asan release performance coverage'
+    release = f'{final} coverage seeded'
+    nightly = f'{release} full-macos'
+    probe = f'{nightly} python wheels'
+    all_groups = ('nightly', 'others')
+    return (
+        ('pull_request', merge, '', final, ('others',), False),
+        ('push', dev, '', main_push, (), True),
+        ('push', main, '', main_push, (), True),
+        ('pull_request', merge, 'release', release, all_groups, True),
+        ('push', main, 'release', release, all_groups, True),
+        ('workflow_dispatch', dev, 'release', nightly, all_groups, True),
+        ('schedule', main, '', nightly, all_groups, True),
+        ('workflow_dispatch', dev, 'probe', probe, all_groups, False),
+    )
+
+
+def assert_crysta_run_cadence(jobs):
+    for event, ref, requested, rows, macos_groups, macos_performance in crysta_cadence_cases():
+        scenario = f'{event} on {ref} (set={requested or "default"})'
+        if requested == 'release':
+            full_call = _workflow('ci.yml')['jobs']['crysta']
+            caller = {
+                'needs.changes.outputs.mode': 'full',
+                'needs.changes.outputs.fast_crysta': 'false',
+                'inputs.scheduled': ref == 'refs/heads/dev',
+            }
+            actual_set = expression_value(
+                full_call['with']['set'], event, ref=ref, bindings=caller
+            )
+            assert active(full_call, event, ref, bindings=caller) and actual_set == requested, (
+                f'{scenario} must call the Crysta release planner from edi full CI'
+            )
+        settings = {'${{ inputs.set }}': requested}
+        if event == 'pull_request':
+            settings['${{ github.base_ref }}'] = 'main'
+        plan = crysta_plan(jobs['plan'], ROOT, event=event, ref=ref, inputs=settings)
+        expected_rows = set(rows.split())
+        assert_crysta_selected_jobs(jobs, event, ref, plan, expected_rows, scenario)
+        assert_crysta_cadence_matrices(
+            plan,
+            'seeded' in expected_rows,
+            macos_groups,
+            macos_performance,
+            requested == 'probe',
+            scenario,
+        )
+
+
+def assert_crysta_selected_jobs(jobs, event, ref, plan, expected_rows, scenario):
+    bindings = {f'needs.plan.outputs.{key}': raw for key, raw in plan.items()}
+    assert sorted(json.loads(plan['rows'])) == sorted(expected_rows), (
+        f'{scenario} must select exactly the prescribed Crysta rows, once each'
+    )
+    expected_jobs = (expected_rows - {'seeded'}) | {'plan', 'python-full-cache'}
+    assert {
+        key for key, job in jobs.items() if active(job, event, ref, bindings=bindings)
+    } == expected_jobs, f'{scenario} must reach every selected Crysta job and its cache producer'
+    checks = resolve_runner_matrix(
+        jobs['checks'], jobs['plan'], event=event, bindings={'inputs.linux-only': False}
+    )
+    assert [
+        (row['platform'], row['runner']) for row in checks['strategy']['matrix']['include']
+    ] == [('Linux', 'ubuntu-24.04'), ('macOS', 'macos-15')], (
+        f'{scenario} must keep the Linux and macOS platform checks'
+    )
+    if 'full-macos' in expected_jobs:
+        assert_crysta_macos_steps(jobs['full-macos'], event, ref, bindings)
+
+
+def assert_crysta_cadence_matrices(plan, seeded, macos_groups, macos_performance, probe, scenario):
+    counts = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())['crysta_python_full']
+    seeded_checks = ['seeded'] if seeded else []
+    assert json.loads(plan['linux_native']) == ['cpp', 'scalar', 'lto', *seeded_checks], (
+        f'{scenario} must keep every Linux native check'
+    )
+    for platform, output, groups, native in (
+        ('Linux', 'python_full', ('nightly', 'others') if seeded else ('others',), []),
+        ('macOS', 'macos_full', macos_groups, ['cpp', 'lto', *seeded_checks]),
+    ):
+        assert json.loads(plan[output]) == [
+            {
+                'group': group,
+                'select': 'nightly' if group == 'nightly' else '!nightly',
+                'shard': f'{part}/{counts[platform][group]}',
+            }
+            for group in groups
+            for part in range(1, counts[platform][group] + 1)
+        ] + [{'check': check} for check in native], (
+            f'{scenario} must preserve the exact {platform} matrix for {output}'
+        )
+    assert [(row['name'], row['runner'], row['task']) for row in json.loads(plan['asan'])] == [
+        ('asan · Linux', 'ubuntu-24.04', 'cpp-asan'),
+        ('asan pool · Linux', 'ubuntu-24.04', 'cpp-asan-pool'),
+    ] + ([('asan · macOS', 'macos-15', 'cpp-asan')] if macos_groups else []), (
+        f'{scenario} must keep both Linux ASan checks and the macOS check in the full sets'
+    )
+    parts = [str(part) for part in range(1, 11)] if probe else ['']
+    assert json.loads(plan['performance']) == [
+        {'platform': 'Linux', 'runner': 'ubuntu-24.04', 'part': part} for part in parts
+    ] + ([{'platform': 'macOS', 'runner': 'macos-15', 'part': ''}] if macos_performance else []), (
+        f'{scenario} must keep the exact Linux and macOS performance rows'
+    )
 
 
 def assert_crysta_macos_steps(job, event, ref, bindings):
