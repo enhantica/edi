@@ -4,7 +4,7 @@ import math
 import re
 
 SYMBOLS = re.compile(
-    r'^(?:2θ|\u03c7²|\u03bb|TOF|s\.u\.|h k l|μR|\u03c3[₀₁₂]²|x[123]{2}|[abcdfhklqrxyz]|'
+    r'^(?:2θ|\u03c7²|\u03bb[₁₂]?|TOF|s\.u\.|h k l|μR|\u03c3[₀₁₂]²|x[123]{2}|[abcdfhklqrxyz]|'
     r'[\u03b1-\u03b3\u03c6\u03b8][₀-₉0-9⁰¹²³⁴⁵⁶⁷⁸⁹]*)(?=$|[\s(:/\u2032])'
 )
 
