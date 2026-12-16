@@ -815,30 +815,6 @@
       ]
     },
     {
-      "id": "lesson-5.10",
-      "title": "5.10. Refine four patterns for a W-type hexaferrite",
-      "description": "Refine shared neutron-bank moments and separate neutron and X-ray cells",
-      "project": "temporary",
-      "start": "aside",
-      "completion": [
-        "keep",
-        "discard"
-      ],
-      "stop": "restore-user-project",
-      "tour": "lessons/5.10.json",
-      "tags": [
-        "tutorial:Lesson",
-        "structure:magnetic",
-        "sampleForm:powder",
-        "probe:neutron",
-        "probe:xray",
-        "beamMode:constant wavelength",
-        "beamMode:time-of-flight",
-        "purpose:refinement",
-        "fittingMode:joint"
-      ]
-    },
-    {
       "id": "lesson-6.1",
       "title": "6.1. Two phases in one pattern",
       "description": "Fit two phases in one pattern and compare a cylinder absorption correction",

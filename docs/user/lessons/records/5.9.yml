@@ -235,7 +235,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Compare the fits
-    text: 'Rwp is again about 5.49%, so these data do not need the second arm. Close the results with **OK**. Next: lesson **5.10. Refine four patterns for a W-type hexaferrite**, in **Home › Tutorials**.'
+    text: 'Rwp is again about 5.49%, so these data do not need the second arm. Close the results with **OK**. Next: lesson **6.1. Two phases in one pattern**, in **Home › Tutorials**.'
     page: analysis
     target: fit.results.list
     check: results-closed
@@ -246,4 +246,4 @@ results:
 - Setting Ho mode 1 and Ni mode 4 to zero leaves the other arm and gives Rwp about 5.49% again.
 data:
 - '[Measured D1B data, amplitudes and FullProf comparison](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-cwl_ho2banio5-d1b/PROVENANCE.md)'
-next: '5.10'
+next: '6.1'

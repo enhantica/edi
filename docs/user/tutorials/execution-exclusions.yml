@@ -26,8 +26,6 @@ excluded:
     unblocked_by: tutorial-runner
   - notebook: pd-neut-cwl_ho2banio5-d1b.ipynb
     unblocked_by: tutorial-runner
-  - notebook: pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd.ipynb
-    unblocked_by: tutorial-runner
   - notebook: pd-neut-cwl_lamn-3t2.ipynb
     unblocked_by: tutorial-runner
   - notebook: pd-neut-cwl_lmo-echidna.ipynb

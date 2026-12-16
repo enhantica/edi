@@ -83,7 +83,8 @@ lesson records name, and a lesson start that names a case and its edits.
 
 A lesson may also start from a prepared archive that readers extract themselves. The lesson record
 names its case and the folder to open. The Python source and notebook must each open that folder
-once. This case has no bundled example entry. The W-type hexaferrite uses this route.
+once. This case has no bundled example entry. No lesson uses this route now: the W-type hexaferrite, which did, is a
+[verification page](../verification/index.md) since 2026-12-16.
 
 
 ## Consequences
