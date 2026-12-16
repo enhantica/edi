@@ -24,7 +24,6 @@ lists each one with what it waits for.
 | [Rietveld fit: Co₂SiO₄, D20](pd-neut-cwl_cosio-d20.ipynb) | Co₂SiO₄ [Pnma] · D20 @ ILL |
 | [Magnetic structure fit: Co₂SiO₄ at 2.3 K, D20](pd-neut-cwl_cosio-d20_2k.ipynb) | Co₂SiO₄ [Pnma.1] · D20 @ ILL |
 | [Type IV magnetic structure fit: NiO, simulated D20 pattern](pd-neut-cwl_nio-d20_synthetic.ipynb) | NiO [C_c2/c] · D20 @ ILL, simulated |
-| [Magnetic structure with two propagation vectors: CeB₆, D20](pd-neut-cwl_ceb6-d20.ipynb) | CeB₆ [P_abam] · D20 @ ILL |
 | [Magnetic symmetry-mode fit: Ho₂BaNiO₅, D1B](pd-neut-cwl_ho2banio5-d1b.ipynb) | Ho₂BaNiO₅ [P_a2_1/c] · D1B @ ILL |
 | [Size and strain fit: LaMnO₃, 3T2](pd-neut-cwl_lamn-3t2.ipynb) | LaMnO₃ [Pbnm] · 3T2 @ LLB |
 | [Rietveld fit: LiNiO₂, ECHIDNA](pd-neut-cwl_lmo-echidna.ipynb) | LiNiO₂ [R-3m] · ECHIDNA @ ANSTO |
@@ -40,7 +39,6 @@ lists each one with what it waits for.
 | [Calibration fit: CeO₂, PEARL](pd-neut-tof_ceo2-pearl.ipynb) | CeO₂ [Fm-3m] · PEARL @ ISIS |
 | [Two-phase fit: La₀.₅Ba₀.₅CoO₃ and Si, McStas](pd-neut-tof_lbco-si-mcstas.ipynb) | La₀.₅Ba₀.₅CoO₃ [Pm-3m] / Silicon [Fd-3m] · McStas simulation |
 | [Joint fit: Na₂Ca₃Al₂F₁₄, WISH](pd-neut-tof_ncaf-wish.ipynb) | Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS |
-| [Symmetry-mode fit: Ho₂BaCuO₅, WISH](pd-neut-tof_ho2bacuo5-wish.ipynb) | Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS |
 | [Joint fit: ferrite and austenite, BEER](pd-neut-tof_ferrite-austenite-beer.ipynb) | Ferrite [Im-3m] / Austenite [Fm-3m] · BEER @ ESS |
 
 ## X-ray
