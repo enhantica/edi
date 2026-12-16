@@ -93,6 +93,4 @@ For a Le Bail or Pawley structure:
 - **cryspy:** the export writes Rietveld phases only, so it refuses a Le Bail or Pawley structure.
 
 Two example projects show the methods: `docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail` (Le Bail, with the atoms kept for
-the switch back) and `docs/user/cli/pd-xray-cwl_pbso4-lab_pawley` (Pawley, without atoms). In the app each
-opens from the entry of the Rietveld example on the same data, as **Same data: Le Bail fit** and
-**Same data: Pawley fit**.
+the switch back) and `docs/user/cli/pd-xray-cwl_pbso4-lab_pawley` (Pawley, without atoms).

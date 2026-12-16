@@ -169,7 +169,7 @@ def build_standard(data: edi.PdCwlData) -> edi.Project:
     """The first part's start: the standard alone, its cell fixed, the instrument's terms free."""
     standard = project(
         CASE_ID,
-        'CeO₂ [Fm-3m] · Standard, instrument broadening, laboratory X-ray',
+        'CeO₂ [Fm-3m] · Laboratory X-ray',
         'Size-strain round robin · the standard',
     )
     annealed = structure('annealed', REFERENCE_A)
@@ -215,7 +215,7 @@ def build_sample(irf: Path, data: edi.PdCwlData) -> edi.Project:
     """The second part's end: the sample with the instrument file, only its own terms free."""
     sample = project(
         SAMPLE_ID,
-        'CeO₂ [Fm-3m] · Nanocrystalline, size and strain, laboratory X-ray',
+        'CeO₂ [Fm-3m] · Laboratory X-ray',
         'Size-strain round robin · the sample',
     )
     sample.structures.add(structure('broadened', 5.41))

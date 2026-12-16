@@ -24,8 +24,7 @@ when:
   ``index.md`` page (a fixture's page is its ``README.md``);
 - the ``app-only`` rows, app examples without their catalogue form yet, are not exactly the
   declared list below with its reason, or a row is both a case and app-only;
-- a case's record lacks a field or an artefact (``case_records.py``, edi ADR-0080);
-- two listed examples share their measured data undeclared (``example_variants.py``).
+- a case's record lacks a field or an artefact (``case_records.py``, edi ADR-0080).
 
 Every problem is reported. With none, it prints each case's title, tutorial and data files.
 """

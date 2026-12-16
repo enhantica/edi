@@ -8,8 +8,7 @@ description: >-
 
 Fit PbSO₄ to the Rietveld round robin's laboratory X-ray pattern, with the Cu Kα doublet and Bérar-Baldinozzi asymmetry.
 
-The app lists it as **PbSO₄ [Pnma] · Laboratory X-ray**. Its entry also opens
-the same data as a Pawley fit, the project `pd-xray-cwl_pbso4-lab_pawley`.
+The app lists it as **PbSO₄ [Pnma] · Laboratory X-ray**.
 
 ## Three ways to run it
 

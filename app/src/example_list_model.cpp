@@ -8,7 +8,6 @@
 #include <QRegularExpression>
 #include <QVariantMap>
 #include <algorithm>
-#include <utility>
 
 #include "edi/display.hpp"
 
@@ -62,19 +61,7 @@ QString entryTitle(const QString& sample, const QString& origin) {
     return origin.isEmpty() ? sample : sample + QStringLiteral(" · ") + origin;
 }
 const QStringList roles{"exampleId", "name",     "description", "sample",    "origin",
-                        "detail",    "tagLabels", "tagIcons",   "tagColors", "tagDarkColors", "tagOutlined",
-                        "variantIds", "variantLabels"};
-// The bundled examples' entries in app/examples/metadata.json, by id.
-const QJsonObject& catalogue() {
-    static const auto examples = [] {
-        QFile file(QStringLiteral(":/edi/examples/metadata.json"));
-        if (!file.open(QIODevice::ReadOnly)) qFatal("Bundled example metadata is missing");
-        const auto document = QJsonDocument::fromJson(file.readAll()).object();
-        if (document.value("schema").toInt() != 1) qFatal("Invalid bundled example metadata schema");
-        return document.value("examples").toObject();
-    }();
-    return examples;
-}
+                        "detail",    "tagLabels", "tagIcons",   "tagColors", "tagDarkColors", "tagOutlined"};
 QStringList strings(const QJsonArray& array) {
     QStringList result;
     for (const auto& item : array) result.append(item.toString());
@@ -106,15 +93,6 @@ QStringList ExampleListModel::bundledIds() {
     QFile index(QStringLiteral(":/edi/examples/index.txt"));
     if (!index.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
     return QString::fromUtf8(index.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-}
-QString ExampleListModel::rowOf(const QString& id) {
-    const QString example = catalogue().value(id).toObject().value("variantOf").toString();
-    return example.isEmpty() ? id : example;
-}
-QStringList ExampleListModel::listedIds() {
-    QStringList ids = bundledIds();
-    ids.removeIf([](const QString& id) { return rowOf(id) != id; });
-    return ids;
 }
 void ExampleListModel::publishProperties() {
     QList<Row> properties;
@@ -168,8 +146,14 @@ ExampleListModel::ExampleListModel(QObject* parent)
       properties_({"value", "title"}, this),
       options_({"value", "title", "matchingCount"}, this) {
     publishProperties();
+    QFile file(QStringLiteral(":/edi/examples/metadata.json"));
+    if (!file.open(QIODevice::ReadOnly)) qFatal("Bundled example metadata is missing");
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    if (document.object().value("schema").toInt() != 1)
+        qFatal("Invalid bundled example metadata schema");
+    const auto catalog = document.object().value("examples").toObject();
     for (const auto& id : bundledIds()) {
-        const auto metadata = catalogue().value(id).toObject();
+        const auto metadata = catalog.value(id).toObject();
         if (metadata.isEmpty()) qFatal("Bundled example has no metadata: %s", qPrintable(id));
         Entry entry;
         entry.id = id;
@@ -198,19 +182,7 @@ ExampleListModel::ExampleListModel(QObject* parent)
             for (const auto& value : entry.values.value(key))
                 if (value != unknown) addTag(entry, key, value, label(value));
         entry.search = normalize(entry.search + " " + entry.tags.join(' '));
-        entry.variant_of = metadata.value("variantOf").toString();
-        entry.variant = metadata.value("variant").toString();
         entries_.append(entry);
-    }
-    // An example's row opens its variants, and the search finds the row by their words too.
-    for (const Entry& variant : std::as_const(entries_)) {
-        if (variant.variant_of.isEmpty()) continue;
-        const auto example = std::find_if(entries_.begin(), entries_.end(),
-                                          [&](const Entry& entry) { return entry.id == variant.variant_of; });
-        if (example == entries_.end()) qFatal("Example %s is a variant of no bundled example", qPrintable(variant.id));
-        example->variant_ids.append(variant.id);
-        example->variant_labels.append(tr("Same data: %1").arg(variant.variant));
-        example->search += " " + variant.search + " " + normalize(example->variant_labels.last());
     }
     refresh();
 }
@@ -249,8 +221,7 @@ void ExampleListModel::setFilterValue(const QString& value) {
 QString ExampleListModel::titleOf(const QString& id) const {
     for (const auto& entry : entries_) {
         if (entry.id == id) {
-            const QString title = entryTitle(entry.sample, entry.origin);
-            return entry.variant.isEmpty() ? title : title + QStringLiteral(", ") + entry.variant;
+            return entryTitle(entry.sample, entry.origin);
         }
     }
     return {};
@@ -264,7 +235,6 @@ void ExampleListModel::refresh() {
     QList<Row> rows;
     for (qsizetype i = 0; i < entries_.size(); ++i) {
         const auto& entry = entries_[i];
-        if (!entry.variant_of.isEmpty()) continue;
         const auto values = entry.values.value(filter_property_);
         for (const auto& value : values)
             if (!counts.contains(value)) counts.insert(value, 0);
@@ -276,8 +246,7 @@ void ExampleListModel::refresh() {
             {reinterpret_cast<const void*>(i + 1),
              {entry.id, entryTitle(entry.sample, entry.origin),
               entry.tags.join(QStringLiteral(" · ")) + QStringLiteral(" · ") + entry.detail,
-              entry.sample, entry.origin, entry.detail, entry.tags, entry.tag_icons, entry.tag_colors, entry.tag_dark_colors, entry.tag_outlined,
-              entry.variant_ids, entry.variant_labels}});
+              entry.sample, entry.origin, entry.detail, entry.tags, entry.tag_icons, entry.tag_colors, entry.tag_dark_colors, entry.tag_outlined}});
     }
     QStringList choices = counts.keys();
     std::sort(choices.begin(), choices.end(), [](const QString& a, const QString& b) {
@@ -322,7 +291,7 @@ QList<edi_app::FacetOption> ExampleListModel::facetOptions(const QString& key) c
     QHash<QString, int> counts;
     int total = 0;
     for (const auto& entry : entries_) {
-        if (!entry.variant_of.isEmpty() || !passes(entry, words, key)) continue;
+        if (!passes(entry, words, key)) continue;
         ++total;
         for (const auto& value : entry.values.value(key))
             if (value != unknown) ++counts[value];

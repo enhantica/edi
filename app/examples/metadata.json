@@ -211,9 +211,7 @@
         "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/analysis/analysis.edi",
         "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/experiments/hrpt.edi",
         "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/structures/lbco.edi"
-      ],
-      "variantOf": "pd-neut-cwl_lbco-hrpt",
-      "variant": "Le Bail fit"
+      ]
     },
     "pd-neut-cwl_hs-hrpt": {
       "samples": [
@@ -1234,15 +1232,13 @@
         "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/analysis/analysis.edi",
         "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/experiments/lab.edi",
         "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/structures/pbso4.edi"
-      ],
-      "variantOf": "pd-xray-cwl_pbso4-lab",
-      "variant": "Pawley fit"
+      ]
     },
     "pd-xray-cwl_ceo2-round-robin": {
       "samples": [
         "CeO₂ [Fm-3m]"
       ],
-      "origin": "Standard, instrument broadening, laboratory X-ray",
+      "origin": "Laboratory X-ray",
       "detail": "Size-strain round robin · the standard",
       "values": {
         "sampleForm": [
@@ -1281,7 +1277,7 @@
       },
       "searchAliases": [
         "pd-xray-cwl_ceo2-round-robin",
-        "CeO₂ [Fm-3m] · Standard, instrument broadening, laboratory X-ray",
+        "CeO₂ [Fm-3m] · Laboratory X-ray",
         "Size-strain round robin · the standard"
       ],
       "sources": [
@@ -1295,7 +1291,7 @@
       "samples": [
         "CeO₂ [Fm-3m]"
       ],
-      "origin": "Nanocrystalline, size and strain, laboratory X-ray",
+      "origin": "Laboratory X-ray",
       "detail": "Size-strain round robin · the sample",
       "values": {
         "sampleForm": [
@@ -1334,7 +1330,7 @@
       },
       "searchAliases": [
         "pd-xray-cwl_ceo2-round-robin_sample",
-        "CeO₂ [Fm-3m] · Nanocrystalline, size and strain, laboratory X-ray",
+        "CeO₂ [Fm-3m] · Laboratory X-ray",
         "Size-strain round robin · the sample"
       ],
       "sources": [

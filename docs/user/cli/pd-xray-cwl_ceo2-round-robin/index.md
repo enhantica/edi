@@ -21,7 +21,7 @@ D/L tied to it, and the background, its intensities extracted (Le Bail), and the
 `lemans.irf`. At a synchrotron or a constant-wavelength neutron source,
 fit the wavelength against the fixed cell instead. The second part, lesson 3.17, a user's sample with that file, is
 [`pd-xray-cwl_ceo2-round-robin_sample`](../pd-xray-cwl_ceo2-round-robin_sample/index.md).
-The app lists it as **CeO₂ [Fm-3m] · Standard, instrument broadening, laboratory X-ray**.
+The app lists it as **CeO₂ [Fm-3m] · Laboratory X-ray**, the standard.
 
 ## Run it
 

@@ -90,8 +90,6 @@ _NUMBER = re.compile(r'(?P<value>[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)(?P<e
 RECORD_NAMES = ('diffraction-lib', 'follows-diffraction-lib')
 RECORD_TEXT = ('title', 'short-name')
 RECORD_FLAGS = ('structure-by-hand', 'data-from-file')
-# An example fitting another example's data another way (ADR-0048): the example and what differs.
-VARIANT = ('variant-of', 'variant')
 
 
 def check_record_names(path: Path, pid: str, row: dict) -> None:
@@ -111,10 +109,6 @@ def check_record_names(path: Path, pid: str, row: dict) -> None:
         raise ValueError(
             f'{path}: {pid}: interfaces must list some of {", ".join(case_records.INTERFACES)}'
         )
-    if any(key in row for key in VARIANT) and not all(
-        isinstance(row.get(key), str) and row[key].strip() for key in VARIANT
-    ):
-        raise TypeError(f'{path}: {pid}: give variant-of and variant together, as text')
 
 
 def registry(root: Path) -> list[dict]:
@@ -127,7 +121,6 @@ def registry(root: Path) -> list[dict]:
     app example. A case's record keys (ADR-0080): ``diffraction-lib`` or
     ``follows-diffraction-lib``, the tutorial's name, the booleans ``structure-by-hand`` and
     ``data-from-file``, and the list ``interfaces`` for a case without a Python tutorial.
-    ``variant-of`` and ``variant`` mark an example on another example's data (ADR-0048).
     """
     path = root / REGISTRY
     data = yaml.safe_load(path.read_text(encoding='utf-8'))
@@ -147,12 +140,11 @@ def registry(root: Path) -> list[dict]:
             'verification',
             'interfaces',
         }
-        keys |= set(RECORD_FLAGS) | set(RECORD_NAMES) | set(RECORD_TEXT) | set(VARIANT)
+        keys |= set(RECORD_FLAGS) | set(RECORD_NAMES) | set(RECORD_TEXT)
         if not isinstance(row, dict) or set(row) - keys:
             raise ValueError(
                 f'{path}: each project is {{id, executing[, offline][, user-facing]'
-                f'[, app-only][, verification][, variant-of, variant][, the case record keys]}}, '
-                f'got {row!r}'
+                f'[, app-only][, verification][, the case record keys]}}, got {row!r}'
             )
         pid = row.get('id')
         if not isinstance(pid, str) or not PROJECT_ID.fullmatch(pid):

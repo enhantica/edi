@@ -132,9 +132,9 @@ constexpr qsizetype kLegendNameChars = 20;
 // D1: a dialog is at most its content's width plus 2 em.
 constexpr double kDialogSpareEm = 2.0;
 
-// Open a bundled example from the Project page: scroll its row, or the row it is a variant in, into view, click it.
+// Open a bundled example from the Project page: scroll its row into view, click it.
 QStringList open_example(const QString& id) {
-    const qsizetype row = ExampleListModel::listedIds().indexOf(ExampleListModel::rowOf(id));
+    const qsizetype row = ExampleListModel::bundledIds().indexOf(id);
     return {QStringLiteral("appBar.tab.project"), QStringLiteral("sideBar.tab.basic"),
             QStringLiteral("show:examples.list:%1").arg(row),
             QStringLiteral("examples.open.") + id};
@@ -1174,7 +1174,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     if (only.startsWith(QLatin1String("tags-"))) {
         const QString longest = QStringLiteral("pd-neut-cwl_cosio-d20_2k");
         const QString lesson = QStringLiteral("lesson-5.1");
-        const qsizetype row = ExampleListModel::listedIds().indexOf(longest);
+        const qsizetype row = ExampleListModel::bundledIds().indexOf(longest);
         // The Tutorials list is in the manifest's order, the Getting around tour first.
         qsizetype tutorial = -1;
         if (QFile manifest(tutorial_manifest_path()); manifest.open(QIODevice::ReadOnly)) {

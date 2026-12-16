@@ -8,8 +8,7 @@ description: >-
 
 The examples range from a calculation without data to sequential fits of whole scans. Fit a project from the command
 line, open it from Examples on the app Home page, or work through its tutorial using the same files. A dash marks an
-example without a tutorial. **Same data** names a second project that fits an example's data another way: the
-app opens it from that example's entry, and the command line and Python by its own id.
+example without a tutorial.
 
 ```bash
 python -m edi fit docs/user/cli/<case>/project --dry
@@ -29,7 +28,7 @@ differently and why.
 
 | example | app title | tutorial |
 | --- | --- | --- |
-| [Rietveld fit: La₀.₅Ba₀.₅CoO₃, HRPT](pd-neut-cwl_lbco-hrpt/index.md)<br>Same data: [Le Bail fit](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/README.md), `pd-neut-cwl_lbco-hrpt_le-bail` | La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI | [pd-neut-cwl_lbco-hrpt](../tutorials/pd-neut-cwl_lbco-hrpt.ipynb) |
+| [Rietveld fit: La₀.₅Ba₀.₅CoO₃, HRPT](pd-neut-cwl_lbco-hrpt/index.md) | La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI | [pd-neut-cwl_lbco-hrpt](../tutorials/pd-neut-cwl_lbco-hrpt.ipynb) |
 | [Rietveld fit: herbertsmithite, HRPT](pd-neut-cwl_hs-hrpt/index.md) | ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI | [pd-neut-cwl_hs-hrpt](../tutorials/pd-neut-cwl_hs-hrpt.ipynb) |
 | [Rietveld fit: Co₂SiO₄, D20](pd-neut-cwl_cosio-d20/index.md) | Co₂SiO₄ [Pnma] · D20 @ ILL | [pd-neut-cwl_cosio-d20](../tutorials/pd-neut-cwl_cosio-d20.ipynb) |
 | [Magnetic structure: Co₂SiO₄, D20, 2.3 K](pd-neut-cwl_cosio-d20_2k/index.md) | Co₂SiO₄ [Pnma.1] · D20 @ ILL | [pd-neut-cwl_cosio-d20_2k](../tutorials/pd-neut-cwl_cosio-d20_2k.ipynb) |
@@ -57,9 +56,9 @@ differently and why.
 
 | example | app title | tutorial |
 | --- | --- | --- |
-| [Rietveld fit: PbSO₄, laboratory X-ray](pd-xray-cwl_pbso4-lab/index.md)<br>Same data: [Pawley fit](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/README.md), `pd-xray-cwl_pbso4-lab_pawley` | PbSO₄ [Pnma] · Laboratory X-ray | [pd-xray-cwl_pbso4-lab](../tutorials/pd-xray-cwl_pbso4-lab.ipynb) |
-| [Instrument from a standard: CeO₂ size-strain round robin](pd-xray-cwl_ceo2-round-robin/index.md) | CeO₂ [Fm-3m] · Standard, instrument broadening, laboratory X-ray | [pd-xray-cwl_ceo2-round-robin](../tutorials/pd-xray-cwl_ceo2-round-robin.ipynb) |
-| [A sample with an instrument file: CeO₂ size-strain round robin](pd-xray-cwl_ceo2-round-robin_sample/index.md) | CeO₂ [Fm-3m] · Nanocrystalline, size and strain, laboratory X-ray | [pd-xray-cwl_ceo2-round-robin_sample](../tutorials/pd-xray-cwl_ceo2-round-robin_sample.ipynb) |
+| [Rietveld fit: PbSO₄, laboratory X-ray](pd-xray-cwl_pbso4-lab/index.md) | PbSO₄ [Pnma] · Laboratory X-ray | [pd-xray-cwl_pbso4-lab](../tutorials/pd-xray-cwl_pbso4-lab.ipynb) |
+| [Instrument from a standard: CeO₂ size-strain round robin](pd-xray-cwl_ceo2-round-robin/index.md) | CeO₂ [Fm-3m] · Laboratory X-ray | [pd-xray-cwl_ceo2-round-robin](../tutorials/pd-xray-cwl_ceo2-round-robin.ipynb) |
+| [A sample with an instrument file: CeO₂ size-strain round robin](pd-xray-cwl_ceo2-round-robin_sample/index.md) | CeO₂ [Fm-3m] · Laboratory X-ray | [pd-xray-cwl_ceo2-round-robin_sample](../tutorials/pd-xray-cwl_ceo2-round-robin_sample.ipynb) |
 | [Rietveld fit: high-entropy perovskite, P02.1](pd-xray-cwl_lam7o3-p021/index.md) | La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III | [pd-xray-cwl_lam7o3-p021](../tutorials/pd-xray-cwl_lam7o3-p021.ipynb) |
 
 ## Neutron and X-ray joint

@@ -404,17 +404,6 @@ def starting_model(source: Path, target: Path) -> None:
     target.write_text(FREE_MARK.sub('', source.read_text(encoding='utf-8')), encoding='utf-8')
 
 
-def variant_facts(meta: dict, sample: str) -> dict[str, str]:
-    """A variant's listing name and its parent, for an example on another one's data (ADR-0048).
-
-    The name carries the relation, so every list of the collection shows it.
-    """
-    if 'variantOf' not in meta:
-        return {}
-    parent, variant = meta['variantOf'], meta['variant']
-    return {'name': f'{sample} · {variant}, same data as {parent}', 'variant_of': parent}
-
-
 def populate(output: Path) -> int:
     metadata = json.loads(METADATA.read_text())['examples']
     metadata = {**metadata, **tutorial_cases(metadata)}
@@ -451,7 +440,7 @@ def populate(output: Path) -> int:
             for file in sorted(project.rglob('*')):
                 if file.is_file():
                     zipped.write(file, Path(example) / file.relative_to(project))
-        write_sidecar(archive, {'id': example, **common, **variant_facts(meta, common['name'])})
+        write_sidecar(archive, {'id': example, **common})
         count += 1
         for structure in sorted((project / 'structures').glob('*.edi')):
             target = output / 'structures' / f'{example}-{structure.stem}.edi'
@@ -588,7 +577,6 @@ def entries_of(output: Path) -> list[dict]:
                 'year',
                 'doi',
                 'structures',
-                'variant_of',
             ):
                 # What a file says of itself (the X-ray half of a neutron and X-ray case) wins
                 # over the case's description.

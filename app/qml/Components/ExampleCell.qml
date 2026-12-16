@@ -28,11 +28,6 @@ Item {
     // The description label's object name, for a caller whose tests find it (the Account dialog's credential line).
     property string detailName: ""
 
-    // The example's variants (ADR-0048), one line each under the description; a click opens that one.
-    property list<string> variantIds: []
-    property list<string> variantLabels: []
-    signal variantOpened(string variantId)
-
     // Its lines' height, tags wrapped included, for a row sized by its content.
     implicitHeight: content.implicitHeight
 
@@ -80,33 +75,6 @@ Item {
             textFormat: Text.PlainText
             color: EaStyle.Colors.themeForegroundMinor
             text: cell.detail
-        }
-        Repeater {
-            model: cell.variantLabels
-            delegate: EaElements.Label {
-                id: variantLabel
-                required property string modelData
-                required property int index
-                readonly property string variantId: cell.variantIds[index] ?? ""
-                objectName: `examples.open.${variantId}`
-                width: Math.min(implicitWidth, content.width)
-                horizontalAlignment: Text.AlignLeft
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                color: variantArea.containsMouse ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeAccent
-                font.underline: variantArea.containsMouse
-                text: modelData
-                Accessible.role: Accessible.Button
-                Accessible.name: `${variantId}: ${modelData}`
-                Accessible.onPressAction: cell.variantOpened(variantId)
-                MouseArea {
-                    id: variantArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: cell.variantOpened(variantLabel.variantId)
-                }
-            }
         }
     }
     HoverHandler {
