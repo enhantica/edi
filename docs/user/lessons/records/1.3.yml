@@ -104,12 +104,12 @@ steps:
     target: text.view
     tab: text
   - title: Find the structure file
-    text: 'The structure and the experiment are saved in block files of their own. **Structures** lists **lbco · lbco.edi**:
-      the structure lbco and its file.'
+    text: 'The structure and the experiment are saved in block files of their own. **Structures** lists **lbco**;
+      its file is **lbco.edi**.'
     page: project
     target: project.structures
   - title: Find the experiment file
-    text: '**Experiments** lists **hrpt · hrpt.edi** the same way: the experiment hrpt and its file.'
+    text: '**Experiments** lists **hrpt** the same way; its file is **hrpt.edi**.'
     page: project
     target: project.experiments
   explain: 'project.edi is the project''s own file: its name, title, description and authors. The structure and the experiment

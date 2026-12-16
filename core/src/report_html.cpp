@@ -1340,6 +1340,14 @@ std::string fnv1a64(std::string_view bytes) {
 
 std::string report_digest(ReportModel model, std::string_view format, const ReportLibraries& libraries) {
     model.generated.clear();
+    // An update of edi alone leaves a saved report current. The version is replaced, not dropped: every report saved
+    // before releases were named holds this text, and its digest must still match.
+    for (ReportCategory& category : model.analysis) {
+        if (category.id != "software") continue;
+        for (ReportRow& row : category.rows) {
+            if (row.label == "Framework") row.text = "edi 0.0.0-dev";
+        }
+    }
     if (format == "html") {
         return fnv1a64(report_html(model, libraries));
     }
