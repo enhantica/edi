@@ -76,7 +76,7 @@ async function go(page, path) {
 
 async function lessonTable(page) {
   const table = page.locator('article table').filter({
-    has: page.getByRole('columnheader', {name: 'Lesson', exact: true}),
+    has: page.locator('thead th').filter({hasText: /^\s*Lesson\s*$/}),
   });
   assert.equal(await table.count(), 1, 'Tutorials must have one lesson table');
   assert.deepEqual((await table.locator('thead th').allTextContents()).map(clean),
@@ -198,12 +198,14 @@ function checkChip(chip, theme, path) {
   const item = chip.family && chip.token
     ? registry.tags[chip.family]?.[chip.token]
     : definitions.find(entry => entry.label === chip.label);
-  const generic = chip.family === 'all' && chip.label === 'All types';
+  const allTypes = path === '/user-guide/features/' && chip.family === 'all' && chip.label === 'All types';
   const context = `${path}: ${chip.label} (${chip.classes}) in ${theme}`;
-  assert(item || generic, `Chip must resolve to an app tag or the All types fallback: ${context}`);
-  const ink = rgb(registry.tones[item?.tone ?? 'neutral'][theme]);
+  assert(item || allTypes, `Chip must resolve to an app tag or represent all experiment types: ${context}`);
+  // The Features wildcard takes the experiment-type tone used by the app's sample-form chips.
+  const tone = allTypes ? registry.tags.sampleForm.powder.tone : item.tone;
+  const ink = rgb(registry.tones[tone][theme]);
   const base = rgb(theme === 'light' ? '#ffffff' : '#262626');
-  const filled = !item || item.default;
+  const filled = allTypes || item.default;
   const background = filled ? base.map((value, i) => value * .87 + ink[i] * .13) : base;
   assert(nearRgb(chip.color, ink), `Chip ink must use the app tone: ${context}`);
   assert((chip.fill[3] ?? 1) === 1 && nearRgb(chip.fill.slice(0, 3), background), `Chip fill must use the app tint or plain base: ${context}`);
