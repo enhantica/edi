@@ -113,9 +113,11 @@ T.TextField {
     property bool toolTipSelfExplanatory: false
 
     // The field's one tooltip, asked for from the hover handler, which reports hover on a disabled field too: help
-    // (ToolTip.text) and the full text. While `warned`, the warning of the caller that set it shows instead.
+    // (ToolTip.text) and the full text. While `warned`, the warning of the caller that set it shows instead. Where the
+    // tooltip level hides help, the full text shows alone, as in ListViewTextInput.
     EaElements.ToolTip {
-        text: EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
+        text: data ? control.fullText : EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
+        data: control.shortened && !(control.ToolTip.text !== "" && EaGlobals.Vars.toolTipAllowed(control.toolTipSelfExplanatory, !control.enabled))
         requested: mouseHoverHandler.hovered && !control.warned
         selfExplanatory: control.toolTipSelfExplanatory
     }
