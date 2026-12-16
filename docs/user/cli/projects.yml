@@ -265,7 +265,7 @@ projects:
     executing: true
     app-only: "a Pawley fit to open in the app, without its tutorials yet"
   - id: pd-xray-cwl_ceo2-round-robin
-    title: "CeO₂ round robin standard on a laboratory diffractometer"
+    title: "CeO₂ standard, instrument broadening, on a laboratory diffractometer"
     short-name: "CeO₂ round robin standard"
     # Lesson 3.15's first part: the annealed standard alone, its cell fixed at the certified value, the instrument
     # fitted and exported as an instrument file.
@@ -273,7 +273,7 @@ projects:
     executing: true
     user-facing: true
   - id: pd-xray-cwl_ceo2-round-robin_sample
-    title: "CeO₂ round robin sample with the Le Mans instrument file"
+    title: "CeO₂ nanocrystalline, size and strain, on a laboratory diffractometer"
     short-name: "CeO₂ round robin sample"
     # Lesson 3.15's second part: the broadened sample with the instrument file loaded and fixed, only its size
     # terms, scale, zero, cell and background free.
