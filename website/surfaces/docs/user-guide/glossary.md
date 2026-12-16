@@ -117,6 +117,29 @@ An experiment combines one label from each family below. For example, the first 
 | Label | Meaning |
 | --- | --- |
 | <span id="ai-assistant"></span><a class="ed-tag ed-tag--neutral" data-ed-tag="interface" data-ed-token="assistant" href="../user-guide/glossary/#ai-assistant" title="Uses an AI assistant"><span class="ed-reference-icon" aria-hidden="true"></span>AI</a> | An assistant such as ChatGPT or Claude sets up and fits the project from your request. |
+| <span id="app-interface"></span><a class="ed-tag ed-tag--neutral" data-ed-tag="interface" data-ed-token="app" href="../user-guide/glossary/#app-interface" title="Runs in the app">App</a> | Runs in the app |
+| <span id="python-interface"></span><a class="ed-tag ed-tag--neutral" data-ed-tag="interface" data-ed-token="python" href="../user-guide/glossary/#python-interface" title="Runs in Python">Python</a> | Runs in Python |
+| <span id="command-line-interface"></span><a class="ed-tag ed-tag--neutral" data-ed-tag="interface" data-ed-token="cli" href="../user-guide/glossary/#command-line-interface" title="Runs on the command line">Command line</a> | Runs on the command line |
+
+### Lesson level
+
+| Label | Meaning |
+| --- | --- |
+| <span id="beginner"></span><a class="ed-tag ed-tag--neutral" data-ed-tag="level" data-ed-token="Beginner" href="../user-guide/glossary/#beginner" title="A first lesson, no experience needed">Beginner</a> | A first lesson, no experience needed |
+| <span id="intermediate"></span><a class="ed-tag ed-tag--neutral ed-tag--outlined" data-ed-tag="level" data-ed-token="Intermediate" href="../user-guide/glossary/#intermediate" title="Builds on the beginner lessons">Intermediate</a> | Builds on the beginner lessons |
+| <span id="advanced"></span><a class="ed-tag ed-tag--neutral ed-tag--outlined" data-ed-tag="level" data-ed-token="Advanced" href="../user-guide/glossary/#advanced" title="Builds on the intermediate lessons">Advanced</a> | Builds on the intermediate lessons |
+
+### Lesson topic
+
+| Label | Meaning |
+| --- | --- |
+| <span id="topic-getting-started"></span><a class="ed-tag ed-tag--neutral" data-ed-tag="topic" data-ed-token="Getting started" href="../user-guide/glossary/#topic-getting-started" title="Open, save and calculate a first project">Getting started</a> | Open, save and calculate a first project |
+| <span id="topic-structures"></span><a class="ed-tag ed-tag--structure" data-ed-tag="topic" data-ed-token="Structures" href="../user-guide/glossary/#topic-structures" title="Build and load crystal structures">Structures</a> | Build and load crystal structures |
+| <span id="topic-powder-diffraction"></span><a class="ed-tag ed-tag--type" data-ed-tag="topic" data-ed-token="Powder diffraction" href="../user-guide/glossary/#topic-powder-diffraction" title="Fit powder patterns">Powder diffraction</a> | Fit powder patterns |
+| <span id="topic-single-crystal-diffraction"></span><a class="ed-tag ed-tag--type" data-ed-tag="topic" data-ed-token="Single-crystal diffraction" href="../user-guide/glossary/#topic-single-crystal-diffraction" title="Fit single-crystal reflections">Single-crystal diffraction</a> | Fit single-crystal reflections |
+| <span id="topic-magnetic-structures"></span><a class="ed-tag ed-tag--structure" data-ed-tag="topic" data-ed-token="Magnetic structures" href="../user-guide/glossary/#topic-magnetic-structures" title="Find and fit magnetic structures">Magnetic structures</a> | Find and fit magnetic structures |
+| <span id="topic-several-phases-and-datasets"></span><a class="ed-tag ed-tag--workflow" data-ed-tag="topic" data-ed-token="Several phases and datasets" href="../user-guide/glossary/#topic-several-phases-and-datasets" title="Fit several phases, banks or measurements">Several phases and datasets</a> | Fit several phases, banks or measurements |
+| <span id="topic-ai-assistant"></span><a class="ed-tag ed-tag--neutral" data-ed-tag="topic" data-ed-token="AI assistant" href="../user-guide/glossary/#topic-ai-assistant" title="Fit with an AI assistant">AI assistant</a> | Fit with an AI assistant |
 <!-- /experiment-type-tables -->
 
 ## Analysis

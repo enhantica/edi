@@ -52,13 +52,13 @@ def chip(
     return f'<{name} class="{classes}"{attributes}>{symbol}{html.escape(label)}</{name}>'
 
 
-def badge(family: str, token: str, *, prefix: str = '../') -> str:
-    """A registered tag's chip, linked to its Glossary entry."""
+def badge(family: str, token: str, *, prefix: str = '../', link: str = '') -> str:
+    """A registered tag's chip, linked to `link`, or to its Glossary entry."""
     item = tag_registry()['tags'][family][token]
     return chip(
         item['label'],
         item,
-        link=f'{prefix}user-guide/glossary/#{item["anchor"]}',
+        link=link or f'{prefix}user-guide/glossary/#{item["anchor"]}',
         data=f' data-ed-tag="{family}" data-ed-token="{html.escape(token, quote=True)}"',
         title=item['meaning'],
     )
@@ -109,8 +109,12 @@ def _write_tag_css(registry: dict) -> None:
         (
             '.ed-tag {display:inline-flex;align-items:center;gap:.28em;white-space:nowrap;'
             'border:1px solid;border-radius:3px;padding:.08em .45em;margin:.12em .16em .12em '
-            '0;font-size:.82em;line-height:1.5;text-decoration:none!important}'
+            '0;font-size:.82em;line-height:1.5;text-decoration:none!important;'
+            # As in the app, the border lies on the page, not on the tint.
+            'background-clip:padding-box}'
         ),
+        # The theme fades a link's colour; a chip's text, tint and border change together.
+        '.md-typeset .ed-tag {transition:none}',
         '.ed-tag .ed-reference-icon {margin:0}',
         (
             '.ed-tag:hover,.ed-tag:focus-visible {text-decoration:underline!important;'
@@ -166,7 +170,9 @@ def _write_tag_css(registry: dict) -> None:
             color, base = colors[key], drawing[key]
             if not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
                 raise ValueError('Invalid tag colour')
-            tint, border = (_mixed(base, color, drawing[part]) for part in ('tint', 'border'))
+            tint = _mixed(base, color, drawing['tint'])
+            red, green, blue = bytes.fromhex(color[1:])
+            border = f'rgba({red},{green},{blue},{drawing["border"]})'
             rule = f'[data-md-color-scheme="{scheme}"] .ed-tag--{tone}'
             css.extend((
                 f'{rule} {{color:{color};background:{tint};border-color:{border}}}',
@@ -251,8 +257,10 @@ def _write_experiment_types(registry: dict) -> None:
         ),
         'interface': (
             'Interface',
-            'A tutorial that works with an AI assistant, built in or your own.',
+            'Where a lesson runs, and whether it works with an AI assistant.',
         ),
+        'level': ('Lesson level', 'How much experience a lesson expects.'),
+        'topic': ('Lesson topic', 'The section of the learning path a lesson belongs to.'),
     }
     meanings = {
         'fitting': (
