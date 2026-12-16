@@ -87,6 +87,7 @@ int main(int argc, char* argv[]) {
     if (const auto code = edi_app::refuse_test_observer(argc, argv)) {
         return *code;  // before the platform checks, so the refusal names the observer request
     }
+    edi_app::finish_each_garbage_collection();
     edi_app::select_freetype_engine(argc, argv);  // before the QGuiApplication reads the platform
     GuardedApplication app(argc, argv);
 #if !defined(__EMSCRIPTEN__) && !defined(Q_OS_MACOS)
