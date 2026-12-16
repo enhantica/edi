@@ -60,7 +60,8 @@ QJsonObject dataHashes(const QString& folder) {
     return hashes;
 }
 void captureSavePolicy(const QString& folder) {
-    if (!observeSavePolicy) return;
+    // Observe the staged project after the save has applied and read back its data choice.
+    if (!QThread::isMainThread() || !observeSavePolicy) return;
     const auto saved = edi::load_project(folder.toStdString());
     const QString declared = QString::fromStdString(saved.sequential_fit.data_dir);
     const QString source =
@@ -171,7 +172,11 @@ QJsonObject savePolicy(const QString& source, const QStringList& spec) {
     SavePolicyInput input(source, storage);
     Session& session = input.session;
     if (route.startsWith("web-")) openBrowserInput(session, input.input, "folder");
-    if (route == "unsaved-folder") session.project()->project_->path.clear();
+    if (route == "unsaved-folder") {
+        need(session.openProjectCopy(QUrl::fromLocalFile(input.input)) && session.needsSaveAs(),
+             "The first-destination route opens a real working copy with its scan directory intact");
+        settle(session);
+    }
     session.project()->setIncludeDataOnSave(mode);
     const auto before = state(session);
     const auto originalBytes = image(input.input);
@@ -187,6 +192,10 @@ QJsonObject savePolicy(const QString& source, const QStringList& spec) {
     }
     const auto destinationBefore = image(destination, true);
     PolicyQuestions questions(session);
+    QSignalSpy settlements(&session, &Session::saveSettled);
+    const auto id = session.reserveSave();
+    const auto restoreDownload = qScopeGuard([] { boundaryDownload = false; });
+    boundaryDownload = route == "web-download";
     jobs.clear();
     stageKinds.clear();
     savePolicySnapshots = {};
@@ -200,11 +209,19 @@ QJsonObject savePolicy(const QString& source, const QStringList& spec) {
         image(input.input) != originalBytes || image(destination, true) != destinationBefore ||
         std::any_of(jobs.begin(), jobs.end(),
                     [](const Job& job) { return job.action == "write" && !job.recovery; });
+    const auto endedBeforeAnswer = settlements.size();
     if (questions.count()) questions.answer(questions.request(), answer);
     if (answer != "cancel") finishPolicyIo();
     turn();
     observeSavePolicy = false;
+    QJsonArray ends;
+    for (const auto& args : settlements) {
+        ends.append(QJsonArray{args.at(0).toDouble(), args.at(1).toString(), args.at(2).toString()});
+    }
     return {{"questions", questions.count()},
+            {"id", static_cast<double>(id)},
+            {"endedBeforeAnswer", static_cast<int>(endedBeforeAnswer)},
+            {"ends", ends},
             {"askedBytes", static_cast<double>(questions.bytes())},
             {"large", questions.large()},
             {"expectedSource", QFileInfo(input.data).canonicalFilePath()},

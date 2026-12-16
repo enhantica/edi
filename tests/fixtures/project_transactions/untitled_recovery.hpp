@@ -41,7 +41,7 @@ QJsonObject untitledRecovery() {
         QThread::msleep(1);
     }
     need(pageReady(), "The real pages finish loading before observing untitled state");
-    QJsonObject result{{"untitled", session->hasProject()},
+    QJsonObject result{{"untitled", session->untitled()},
                        {"needsSaveAs", session->needsSaveAs()}};
     if (!session->hasProject()) return result;
     need(session->project()->createStructure(), "The real untitled project accepts a structure");
@@ -78,7 +78,8 @@ QJsonObject untitledRecovery() {
     result["after"] = untitledWorkState(session->project()->project());
     result["title"] = session->project()->title();
     result["modified"] = session->project()->modified();
-    result["stillUntitled"] = session->needsSaveAs();
+    result["stillUntitled"] = session->untitled();
+    result["stillNeedsSaveAs"] = session->needsSaveAs();
     window->setProperty("quitting", true);
     window->setProperty("visible", false);
     return result;

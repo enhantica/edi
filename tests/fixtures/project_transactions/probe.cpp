@@ -18,8 +18,10 @@
 #include <QQmlComponent>
 #include <QQmlExpression>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QThreadPool>
 #include <QTimer>
 #include <QtQml>
 #include <QtTest/QSignalSpy>
@@ -469,6 +471,7 @@ QJsonObject browserSave(const QString& source, const QString& kind, bool ok, boo
     } else
         returned = session.save();
     QJsonObject pending = state(session);
+    pending["settlements"] = static_cast<int>(finished.size());
     pending["success"] = success;
     pending["drops"] = drops.size();
     pending["returned"] = returned;
@@ -1920,7 +1923,9 @@ bool adopt_saved_project(Project& p, const std::string& path, std::vector<std::s
             throw;
         }
     }
-    return transaction_real_adopt_saved_project(p, path, rewritten);
+    const bool changed = transaction_real_adopt_saved_project(p, path, rewritten);
+    captureSavePolicy(QString::fromStdString(path));
+    return changed;
 }
 bool save_report_settings(const Project& p, const std::string& path) {
     fallibleBoundary("save_report_settings");
@@ -1957,7 +1962,6 @@ void observedNativeWrite(const std::string& path, Write write) {
             throw std::runtime_error("Independent second delegated write refusal");
     }
     write();
-    captureSavePolicy(QString::fromStdString(path));
     if (!lateFault.isEmpty() && nativeWrites == 1)
         firstPublished = image(QString::fromStdString(path));
 }
@@ -2047,6 +2051,8 @@ int main(int argc, char** argv) {
         qputenv("EDI_ONLINE_SOURCES", "cod=" + absent + ";easydiffraction=" + absent);
     }
     QGuiApplication app(argc, argv);
+    // The block-text workers can still call the native write observer after a Session is gone.
+    const auto finishBlockTexts = qScopeGuard([] { QThreadPool::globalInstance()->waitForDone(); });
     edi_app::use_fresh_settings();
     try {
         need(argc == 3, "Requires the independent project folder and the named observation group");
