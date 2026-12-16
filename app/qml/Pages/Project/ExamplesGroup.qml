@@ -81,6 +81,8 @@ SideBarGroup {
                 required property list<string> tagColors
                 required property list<string> tagDarkColors
                 required property list<string> tagOutlined
+                required property list<string> variantIds
+                required property list<string> variantLabels
                 objectName: `examples.open.${exampleId}`
                 // As tall as its own lines, at least the table's row: a row whose tags wrap to a second line overlapped
                 // the next one when every row took the first row's height (the owner, 2026-11-22).
@@ -114,6 +116,9 @@ SideBarGroup {
                     tagColors: row.tagColors
                     tagDarkColors: row.tagDarkColors
                     tagOutlined: row.tagOutlined
+                    variantIds: row.variantIds
+                    variantLabels: row.variantLabels
+                    onVariantOpened: variantId => AppState.afterChanges(() => Session.openExample(variantId))
                     detail: row.detail
                 }
             }

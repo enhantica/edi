@@ -72,7 +72,13 @@ class ExampleListModel : public RowTableModel {
     // Other items, filtered as the examples are.
     ExampleListModel(const QList<Item>& items, QObject* parent);
     static QStringList bundledIds();
-    // A bundled example's title, its sample and origin as the list shows them; empty for an unknown id.
+    // The bundled examples with a row of their own: a variant, an example on another one's data (ADR-0048), opens from
+    // that example's row.
+    static QStringList listedIds();
+    // The example whose row opens `id`: the one it is a variant of, else itself.
+    static QString rowOf(const QString& id);
+    // A bundled example's title, its sample and origin as the list shows them, with what differs for a variant; empty
+    // for an unknown id.
     Q_INVOKABLE QString titleOf(const QString& id) const;
     QString searchText() const { return search_text_; }
     QString filterProperty() const { return filter_property_; }
@@ -103,6 +109,9 @@ class ExampleListModel : public RowTableModel {
         // A chip's outline: "1" for a value that is not its family's default (tagChip).
         QStringList tags, tag_icons, tag_colors, tag_dark_colors, tag_outlined;
         QHash<QString, QStringList> values;
+        // Of a variant: the example it is listed under and what differs from it. Of an example: its variants.
+        QString variant_of, variant;
+        QStringList variant_ids, variant_labels;
     };
     void publishProperties();
     // Adds a chip for `family`'s `value`, once.
