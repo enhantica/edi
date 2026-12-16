@@ -48,7 +48,7 @@ original could. Three facts shape the decision:
    `EasyApplication.Logic.Maintenance`) over an explicit file list. Upstream files are built byte-identical except the
    declared replacement seams: ParamTextField for parameter menu terminology and units (ADR-0029), TextInput for its
    focused colour, ToolTip for text wrapped at one width (owner, 2026-10-25), ProjectDescriptionDialog, Fonts for edi's font inventory (§10), Sizes for a sidebar width the app
-   window sets (ADR-0017 §12), and Colors, ParamComboBox, TextField, TextArea and ListView for the text roles (ADR-0140); configuration refuses another commit or local changes under `src/`. The pinned
+   window sets (ADR-0017 §12), and Colors, ParamComboBox, TextField, TextArea and ListView for the text roles (ADR-0140), and SideBar and SideBarColumn for their layers; configuration refuses another commit or local changes under `src/`. The pinned
    commit is downloaded as GitHub's archive of it, checked against a committed SHA-256, with a message and a timeout (a
    git clone inside CMake could hang without a word). An offline copy (`EDI_GUI_COMPONENTS_SRC`) is a git clone at the
    pin with an unmodified `src/`, or any other copy whose `src/` files match a committed SHA-256 of the pinned tree.
@@ -523,6 +523,19 @@ and a change in one area no longer redraws the others. On a GPU the gain is smal
 texture's memory. Text drawn through a layer is not blurred at a scale of 1 or 1.25, and its glyphs are a little
 heavier. No automated test sees the Windows fault: only a look at the web app on a Windows machine with a GPU shows
 whether it is gone.
+
+### No sidebar layers with the software painter (2026-12-16)
+
+With Qt Quick's own software painter (`QT_QUICK_BACKEND=software`) these nested layers show old values. A value that
+changes while its sidebar tab is hidden keeps its old picture when the tab returns, until something in it is drawn
+again: after a fit run from the Extra tab, the Parameters table showed the values from before the fit. All four
+containers (the sidebar's tab view, its scroll area, the group box and the list) must be without a layer to cure it.
+They read `RenderingInfo.keepsLayers`, which is fixed at the start, and edi replaces the base's SideBar and
+SideBarColumn for it. Redrawing a tab when it returns was tried and is not enough, since its tables take their new
+values a little later.
+
+This painter draws faster without them: over two replays each of two lessons, the median frame took 2.9 to 4.7 ms
+instead of 4.5 to 6.9 ms. OpenGL, Mesa's software OpenGL and the web build keep the layers.
 
 ## Tooltip levels in the base (2026-11-07)
 
