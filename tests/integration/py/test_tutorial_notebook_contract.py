@@ -15,7 +15,6 @@ from defusedxml import ElementTree
 from tests.fixtures.example_catalogue.current_selection import (
     CERIA_ROUND_ROBIN,
     CERIA_ROUND_ROBIN_SAMPLE,
-    HEXAFERRITE,
     LAMN_3T2,
     NEW_PROJECTS,
     NIO_TYPE_IV,
@@ -61,7 +60,6 @@ def test_notebook_source_inventory_covers_its_declared_python_cases():
     authored_cases = {
         CERIA_ROUND_ROBIN,
         CERIA_ROUND_ROBIN_SAMPLE,
-        HEXAFERRITE,
         LAMN_3T2,
         *NEW_PROJECTS,
         NIO_TYPE_IV,

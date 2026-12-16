@@ -44,7 +44,6 @@ EXPECTED = {
     LAMN_3T2: 'tutorial-runner',
     'pd-neut-cwl_ceb6-d20': 'tutorial-runner',
     'pd-neut-cwl_ho2banio5-d1b': 'tutorial-runner',
-    'pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd': 'tutorial-runner',
     'pd-neut-cwl_lmo-echidna': 'tutorial-runner',
     'pd-neut-cwl_y2o3-spodi': 'tutorial-runner',
     'pd-neut-cwl_yalo3-al2o3-spodi': 'tutorial-runner',

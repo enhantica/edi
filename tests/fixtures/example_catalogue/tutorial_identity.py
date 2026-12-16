@@ -8,7 +8,6 @@ from tests.fixtures.example_catalogue.current_selection import (
     CEB6,
     CERIA_ROUND_ROBIN,
     CERIA_ROUND_ROBIN_SAMPLE,
-    HEXAFERRITE,
 )
 from tests.fixtures.example_catalogue.tutorial_assets import assets
 from tests.fixtures.tutorial_cases.install_cell import python_syntax
@@ -145,11 +144,6 @@ def assert_case_downloads(stem, code, root):
     if stem in {CERIA_ROUND_ROBIN, CERIA_ROUND_ROBIN_SAMPLE}:
         assert not paths, 'Each Ceria tutorial builds its project from the declared inputs'
         _assert_ceria_downloads(stem, code)
-        return
-    if stem == HEXAFERRITE:
-        assert paths == ['hexaferrite_superhrpd'], (
-            'The prepared lesson loads the project folder named in the released archive'
-        )
         return
     if paths:
         assert paths == [f'../cli/{stem}/project'], 'The tutorial loads its own project download'

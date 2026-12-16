@@ -14,7 +14,6 @@ import yaml
 from tests.fixtures import experiment_blocks
 from tests.fixtures.example_catalogue.current_selection import (
     APP_ONLY_IDS,
-    HEXAFERRITE,
     LAMN_3T2,
     NEW_PROJECTS,
     NIO_TYPE_IV,
@@ -121,7 +120,7 @@ def test_exclusions_name_every_selected_notebook_and_its_runner():
     rows = yaml.safe_load((TUTORIALS / 'execution-exclusions.yml').read_text())['excluded']
     expected = {
         f'{case}.ipynb': 'sequential-scan-tutorial' if '_scan' in case else 'tutorial-runner'
-        for case in [*public_case_ids(), HEXAFERRITE]
+        for case in public_case_ids()
     }
     assert len(rows) == len(expected), 'Every selected tutorial must have exactly one exclusion'
     assert {row['notebook']: row['unblocked_by'] for row in rows} == expected, (

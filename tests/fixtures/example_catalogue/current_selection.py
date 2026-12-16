@@ -22,7 +22,6 @@ CERIA_ROUND_ROBIN = 'pd-xray-cwl_ceo2-round-robin'
 CERIA_ROUND_ROBIN_SAMPLE = 'pd-xray-cwl_ceo2-round-robin_sample'
 CEB6 = 'pd-neut-cwl_ceb6-d20'
 HO_NI = 'pd-neut-cwl_ho2banio5-d1b'
-HEXAFERRITE = 'pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd'
 NEW_PROJECTS = (CEB6, HO_NI)
 
 
