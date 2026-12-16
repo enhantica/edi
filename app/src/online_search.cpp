@@ -962,7 +962,7 @@ void OnlineSearch::relist(CollectionOrigin& origin, const Relisted& now) {
 void OnlineSearch::checkOneListing(const QStringList& bases, const QList<QUrl>& files, const QList<CollectionOrigin>& origins,
                                    const std::function<void()>& done) {
     // The index the last changed file was accepted from, kept since.
-    withIndex(bases, [this, generation = generation_, files, origins, done](const edi::online::Index* index, const QString& error, bool unreachable) {
+    withIndex(bases, [this, bases, generation = generation_, files, origins, done](const edi::online::Index* index, const QString& error, bool unreachable) {
         if (generation != generation_) return;
         if (index == nullptr) {
             fail(error, unreachable);
@@ -977,7 +977,8 @@ void OnlineSearch::checkOneListing(const QStringList& bases, const QList<QUrl>& 
                 for (const edi::online::File& file : entry->files)
                     listed[QString::fromStdString(edi::online::file_name(file))] = QString::fromStdString(file.sha256);
             if (listed != members) {
-                fail(tr("%1 changed in the collection while it was downloaded: load it again").arg(id), false);
+                indexes_.remove(bases.join(u'\n'));  // the next search reads the listing afresh
+                fail(tr("%1 changed in the collection while it was downloaded: search again and select it again").arg(id), false);
                 return;
             }
         }

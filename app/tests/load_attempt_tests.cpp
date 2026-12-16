@@ -2757,7 +2757,7 @@ private slots:
 
     // A collection updated after its list was read: a file of a scan, not only the first, is checked against the new list.
     // Linked, alone or as the whole scan, it is saved with what that list records, so it is read again with an empty
-    // cache. A scan whose first file had come from the older list is refused, and loads whole the next time.
+    // cache. A scan whose first file had come from the older list is refused, and loads whole after a new search.
     void aChangedFileOfAScanIsCheckedAgain_data() {
         QTest::addColumn<bool>("scan");
         QTest::addColumn<bool>("between");
@@ -2798,8 +2798,11 @@ private slots:
             if (between) {
                 QVERIFY(answer.files.isEmpty());
                 const QString said = session.onlineSearch()->message();
-                QVERIFY2(said.contains(QStringLiteral("run")) && said.contains(QStringLiteral("load it again")), qPrintable(said));
+                QVERIFY2(said.contains(QStringLiteral("run")) && said.contains(QStringLiteral("search again and select it again")), qPrintable(said));
+                // The search the message asks for reads the collection's list afresh.
+                host.server.requests.clear();
                 answer = host.load(session, {QStringLiteral("run")}, experiment);
+                QVERIFY(host.server.requests.contains(QStringLiteral("/index.json")));
             }
             QVERIFY2(answer.files.size() == 3, qPrintable(session.onlineSearch()->message()));
             QCOMPARE(bytes(answer.files.at(1).toLocalFile()), host.server.files.value(second));

@@ -44,8 +44,9 @@ they are needed.
    The route decides where it is asked: for a web address, in the From web address… window, for every kind of data
    there, a NeXus series included, where the box starts ticked because the number of files and their size are not known
    before the download; for files of the computer or of a collection, in the load popup for one file, in Load N datasets
-   as for several and in Load N patterns as for a NeXus series. GSAS data, a file or a folder, and a file that gives
-   several datasets are always copied, so the popup has no box for them.
+   as for several and in Load N patterns as for a NeXus series. One GSAS file, a GSAS
+   folder and a file that gives several datasets are always copied, and the box is not shown for them; for several GSAS
+   files, Load N datasets as shows it ticked and disabled, with the reason.
    A scan links a collection entry whole. Loaded as separate experiments, a file of such an entry is linked by the
    entry's id, the file's name and its own digest, whether one entry or several were chosen. Several chosen rows of a
    collection load every file of each; an entry of several files chosen together with single files is refused before
