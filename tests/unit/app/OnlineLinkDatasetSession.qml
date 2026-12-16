@@ -184,6 +184,12 @@ DatasetLoadSession {
                    "The linked example opens through its published Examples entry: " + Session.lastError);
         else
             verify(Session.openProject(input.project), "The linked scan opens through the ordinary Project entry point");
+        if (input.archive) {
+            tryVerify(() => {
+                settle();
+                return Array.from(OnlineHttpFixture.exampleRequests()).some(url => url.endsWith("/projects/scan.zip"));
+            }, 5000, "Examples requests this fixture's archive from the collection");
+        }
         const requests = () => Array.from(OnlineHttpFixture.exampleRequests())
             .filter(url => url.includes("/data/")).map(url => decodeURIComponent(url.split("/").pop()));
         tryVerify(() => {
