@@ -139,7 +139,7 @@ lab6 {FULLPROF_SCALE}
 project = Project()
 project.structure = structure
 project.experiment = ExperimentFactory.from_cif_str(EXPERIMENT_EDI)
-verify.set_reference_as_measured(project.experiment, x, calc_fullprof)
+verify.use_reference_grid(project.experiment, x)
 project.experiment.absorption.type = 'cylinder-hewat'
 project.experiment.absorption.mu_r = Parameter(FULLPROF_MU_R)
 
@@ -180,7 +180,7 @@ verify.show_pattern_comparison(
 project_none = Project()
 project_none.structure = structure
 project_none.experiment = ExperimentFactory.from_cif_str(EXPERIMENT_EDI)
-verify.set_reference_as_measured(project_none.experiment, x, calc_fullprof)
+verify.use_reference_grid(project_none.experiment, x)
 project_none.analysis.calculate()
 calc_unabsorbed = np.asarray(project_none.experiment.data.intensity_calc, dtype=float)
 

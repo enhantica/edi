@@ -598,8 +598,32 @@ def set_reference_as_measured(experiment: object, x: np.ndarray, y: np.ndarray) 
         )
 
 
+def use_reference_grid(experiment: object, x: np.ndarray) -> None:
+    """Give an experiment the reference's grid and no measured pattern.
+
+    The engine then calculates on exactly the points FullProf calculated. The intensities are
+    zero and the uncertainties one: they only fill the data block, nothing reads them.
+    """
+    x = np.asarray(x, dtype=float)
+    zeros = [0.0] * x.size
+    ones = [1.0] * x.size
+    if experiment.experiment_type.beam_mode == edi.BeamModeEnum.CONSTANT_WAVELENGTH:
+        experiment.data = edi.PdCwlData(
+            two_theta=list(x), intensity_meas=zeros, intensity_meas_su=ones
+        )
+    else:
+        experiment.data = edi.PdTofData(
+            time_of_flight=list(x), intensity_meas=zeros, intensity_meas_su=ones
+        )
+
+
 def _included_mask(experiment: object, size: int) -> np.ndarray:
-    """Boolean mask of the experiment grid points outside every excluded region."""
+    """Boolean mask of the grid points FullProf calculated.
+
+    That is the grid less the excluded regions and less the last point left, the end of
+    FullProf's range: FullProf writes its background alone there, with no peak contribution
+    (seen in every constant-wavelength reference whose range ends on a peak).
+    """
     grid = np.asarray(experiment.data.axis(), dtype=float)
     if grid.size != size:
         msg = f'grid has {grid.size} points, expected {size}.'
@@ -607,25 +631,25 @@ def _included_mask(experiment: object, size: int) -> np.ndarray:
     mask = np.ones(size, dtype=bool)
     for start, end in experiment.excluded_regions:
         mask &= ~((grid >= start) & (grid <= end))
+    included = np.flatnonzero(mask)
+    if included.size:
+        mask[included[-1]] = False
     return mask
 
 
 def restrict_to_included(experiment: object, values: np.ndarray) -> np.ndarray:
-    """Restrict a full-grid array to the experiment's included points.
+    """Restrict a full-grid array to the points FullProf calculated (``_included_mask``).
 
-    An excluded region drops points from the fit, but an external reference loaded onto the full
-    grid still spans every point. This filters such a full-length array down to the included
-    points. Arrays that are not full-length (already restricted) and the no-exclusion case are
-    returned unchanged, so the call is safe to apply unconditionally.
+    A reference loaded onto the full grid spans every point, the excluded ones and the end of
+    the range included. This filters such a full-length array down to the compared points.
+    Arrays that are not full-length (already restricted) are returned unchanged, so the call is
+    safe to apply unconditionally.
     """
     array = np.asarray(values)
     grid = np.asarray(experiment.data.axis(), dtype=float)
-    if array.shape[:1] != grid.shape or not len(experiment.excluded_regions):
+    if array.shape[:1] != grid.shape:
         return array
-    mask = _included_mask(experiment, grid.size)
-    if bool(mask.all()):
-        return array
-    return array[mask]
+    return array[_included_mask(experiment, grid.size)]
 
 
 # ----------------------------------------------------------------------

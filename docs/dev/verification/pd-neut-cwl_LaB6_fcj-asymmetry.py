@@ -123,7 +123,7 @@ lab6 {FULLPROF_SCALE}
 project = Project()
 project.structure = structure
 project.experiment = experiment
-verify.set_reference_as_measured(project.experiment, x, calc_fullprof)
+verify.use_reference_grid(project.experiment, x)
 
 # %% [markdown]
 # ## Calculate the pattern

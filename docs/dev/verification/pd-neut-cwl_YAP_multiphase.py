@@ -75,7 +75,7 @@ for link in experiment.linked_structures:
     link.scale = Parameter(FULLPROF_SCALES[link.structure_id])
 project.structures['YAlO3'].cell.length_a = Parameter(FULLPROF_YALO3_A)
 experiment.background = []
-verify.set_reference_as_measured(experiment, x, calc_fullprof)
+verify.use_reference_grid(experiment, x)
 
 # %% [markdown]
 # ## edi-crysta VS FullProf

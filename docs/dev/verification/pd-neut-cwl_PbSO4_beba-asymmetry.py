@@ -156,6 +156,7 @@ pbso4 {FULLPROF_SCALE}
 project = Project()
 project.structure = structure
 project.experiment = experiment
+# The pseudo-Voigt is fitted to FullProf's calculated pattern, so it is the target here.
 verify.set_reference_as_measured(project.experiment, x, calc_fullprof)
 
 # %% [markdown]

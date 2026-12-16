@@ -88,7 +88,8 @@ def _repository_files(case: str) -> list[str]:
     listed = subprocess.check_output(
         ['git', '-C', str(ROOT), 'ls-files', '--', *folders], text=True
     )
-    return listed.split()
+    # The comparison is calculated against calculated: the measured data stays out.
+    return [name for name in listed.split() if not name.endswith('.dat')]
 
 
 def _fetch_cell(case: str, ref: str) -> str:
@@ -173,12 +174,28 @@ def _chart(notebook: dict, case: str) -> str:
         folder = ASSETS / 'views'
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f'{case}.html').write_text(document, encoding='utf-8')
-        return (
+        compared = re.search(r'data-comparison="([^"]*)"', document)
+        grid = json.loads(html.unescape(compared.group(1)))['x'] if compared else []
+        return _compared_range(grid, case) + (
             '<div class="ed-notebook-output ed-verification-chart" markdown="0">\n'
             f'<iframe {match.group(1)}loading="lazy" '
             f'src="../../../assets/verification/views/{case}.html"></iframe>\n</div>\n'
         )
     raise SystemExit(f'{case}: the run notebook shows no comparison view')
+
+
+def _compared_range(grid: list[float], case: str) -> str:
+    """The sentence naming the range the numbers and the chart cover."""
+    if not grid:
+        return ''
+    tof = '-tof_' in case
+    low, high = (f'{value:,.0f}' if tof else f'{value:.2f}' for value in (grid[0], grid[-1]))
+    span = f'TOF {low} to {high} \u00b5s' if tof else f'2θ {low}° to {high}°'
+    return (
+        f'<p class="ed-verification-range">Compared over {span}: the points FullProf calculated, '
+        "its range without its excluded regions and the range's last point, where FullProf "
+        'writes only the background.</p>\n'
+    )
 
 
 def _chips(types: list[str], prefix: str) -> str:
@@ -304,7 +321,8 @@ INTRO = (
     'program, using the same structure and instrument. Each page shows the two patterns, their '
     'difference, and three numbers: the profile difference (the root-mean-square difference as a '
     "share of the reference's), the largest difference at one point (as a share of the highest "
-    'peak) and the ratio of the two areas.\n'
+    'peak) and the ratio of the two areas. Both patterns are calculated; no measured data '
+    'is used, and only the points FullProf calculated are compared.\n'
 )
 
 

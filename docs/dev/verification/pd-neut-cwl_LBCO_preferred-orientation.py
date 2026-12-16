@@ -152,7 +152,7 @@ experiment.preferred_orientation.create(
 project = Project()
 project.structure = structure
 project.experiment = experiment
-verify.set_reference_as_measured(project.experiment, x, calc_fullprof)
+verify.use_reference_grid(project.experiment, x)
 
 # %% [markdown]
 # ## Calculate the pattern
@@ -190,7 +190,7 @@ verify.show_pattern_comparison(
 project_random = Project()
 project_random.structure = structure
 project_random.experiment = ExperimentFactory.from_cif_str(EXPERIMENT_EDI)
-verify.set_reference_as_measured(project_random.experiment, x, calc_fullprof)
+verify.use_reference_grid(project_random.experiment, x)
 project_random.analysis.calculate()
 calc_random = verify.restrict_to_included(
     project_random.experiment,

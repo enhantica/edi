@@ -127,7 +127,7 @@ experiment = ExperimentFactory.from_cif_str(EXPERIMENT_EDI)
 project = Project()
 project.structure = structure
 project.experiment = experiment
-verify.set_reference_as_measured(project.experiment, x, calc_fullprof)
+verify.use_reference_grid(project.experiment, x)
 project.experiment.absorption.type = 'cylinder-hewat'
 
 # %% [markdown]

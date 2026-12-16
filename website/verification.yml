@@ -130,15 +130,12 @@ groups:
       - case: pd-neut-cwl_cosio-d20_biso-tied
         title: Co₂SiO₄, tied Biso
         checks: FullProf's converged Co<sub>2</sub>SiO<sub>4</sub> model at 497 K
-        agreement: close
         lead: >-
-          Co<sub>2</sub>SiO<sub>4</sub> on D20 at the ILL, at FullProf's converged values with nothing fitted. The patterns
-          differ by about two percent, inside the wider bounds this case uses but more than the other neutron cases; the
-          cause has not been traced yet. The notebook then fits the measured pattern from FullProf's start, with the two Co
-          Biso tied by a constraint, and checks that they come out equal and agree with FullProf's.
+          Co<sub>2</sub>SiO<sub>4</sub> on D20 at the ILL, at FullProf's converged values with nothing fitted, Co1 and Co2
+          at the one Biso FullProf's shared codeword gives them.
         compared:
           - [Space group, P n m a, P n m a]
-          - [Co Biso, "One value, set by a constraint", Shared codeword]
+          - [Co Biso, One value for both sites, Shared codeword]
           - [Peak shape, "TCH pseudo-Voigt", Npr 7]
   - title: Neutron powder, TOF
     heading: Neutron powder, time of flight
