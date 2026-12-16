@@ -72,5 +72,5 @@ pixi run python website/prepare_notebooks.py
 ```
 
 `pixi run notebook-convert` and the public docs build use the same converter.
-Download a notebook from its tutorial page to run it in Jupyter or upload it to Colab.
+A lesson page opens its notebook in Google Colab, from the published site's files on GitHub, or downloads it for Jupyter.
 The release build pins the setup cell to the same EasyDiffraction version used for the notebook's results.
