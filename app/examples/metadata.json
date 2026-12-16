@@ -40,6 +40,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -93,6 +96,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -146,6 +152,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -199,6 +208,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "le bail"
         ]
       },
       "searchAliases": [
@@ -252,6 +264,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -305,6 +320,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -359,6 +377,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -413,6 +434,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -467,6 +491,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -522,6 +549,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -575,6 +605,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -628,6 +661,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -681,6 +717,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -735,6 +774,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -789,6 +831,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -842,6 +887,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -895,6 +943,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -949,6 +1000,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1003,6 +1057,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1058,6 +1115,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1113,6 +1173,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1167,6 +1230,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1220,6 +1286,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "pawley"
         ]
       },
       "searchAliases": [
@@ -1273,6 +1342,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "le bail"
         ]
       },
       "searchAliases": [
@@ -1326,6 +1398,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1379,6 +1454,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1436,6 +1514,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1491,6 +1572,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1545,6 +1629,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1600,6 +1687,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1655,6 +1745,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1708,6 +1801,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1761,6 +1857,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1815,6 +1914,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [

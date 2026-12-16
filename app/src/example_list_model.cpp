@@ -16,14 +16,14 @@ namespace {
 const QString unknown = QStringLiteral("__unknown__");
 const QStringList keys{"purpose",        "fittingMode",  "facilities", "instruments",
                        "sampleForm",     "beamMode",     "probe",      "scatteringType",
-                       "dimensionality", "polarisation", "structure"};
+                       "dimensionality", "polarisation", "structure",  "calculation"};
 const QStringList titles{"Purpose",        "Fitting mode", "Facilities", "Instruments",
                          "Sample form",    "Beam mode",    "Probe",      "Scattering type",
-                         "Dimensionality", "Polarisation", "Structure"};
+                         "Dimensionality", "Polarisation", "Structure",  "Fit method"};
 const QStringList allTitles{"All purposes",     "All fitting modes",    "All facilities",
                             "All instruments",  "All sample forms",     "All beam modes",
                             "All probes",       "All scattering types", "All dimensionalities",
-                            "All polarisations", "All structures"};
+                            "All polarisations", "All structures",       "All fit methods"};
 const QJsonObject& tagRegistry() {
     static const auto registry = [] {
         QFile file(QStringLiteral(":/edi/examples/tags.json"));
@@ -52,6 +52,9 @@ QString label(const QString& value) {
     if (value == QLatin1String("magnetic")) return ExampleListModel::tr("Magnetic structure");
     if (value == QLatin1String("1d"))
         return QString::fromStdString(edi::option_label("experiment_type.dimensionality", "1d"));
+    // "Le Bail" is a name, as the tag registry writes it.
+    const QString method = tagDefinition(QStringLiteral("calculation"), value).value("label").toString();
+    if (!method.isEmpty()) return method;
     QString result = value;
     if (!result.isEmpty()) result[0] = result[0].toUpper();
     return result;
@@ -176,8 +179,8 @@ ExampleListModel::ExampleListModel(QObject* parent)
         }
         // The tags in page order: the Structure page's, the Experiment page's, then the Analysis page's (the owner,
         // 2026-12-07), as app/examples/tags.json lists its families.
-        for (const QString& key : {QStringLiteral("structure"), QStringLiteral("sampleForm"), QStringLiteral("probe"),
-                                   QStringLiteral("beamMode"), QStringLiteral("scatteringType"),
+        for (const QString& key : {QStringLiteral("structure"), QStringLiteral("calculation"), QStringLiteral("sampleForm"),
+                                   QStringLiteral("probe"), QStringLiteral("beamMode"), QStringLiteral("scatteringType"),
                                    QStringLiteral("purpose"), QStringLiteral("fittingMode")})
             for (const auto& value : entry.values.value(key))
                 if (value != unknown) addTag(entry, key, value, label(value));
