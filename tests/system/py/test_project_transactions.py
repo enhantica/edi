@@ -171,6 +171,9 @@ def test_browser_save_waits_for_durable_success_and_preserves_refused_state(obse
             'A held browser write must leave the live project unsaved until durable success: '
             + str(row)
         )
+        assert row['pending']['settlements'] == 0, (
+            'A held browser write cannot settle its save before the storage answer'
+        )
         assert row['pending']['success'] == 0, 'A pending write must not announce Save success'
         assert row['pending']['drops'] == 0, 'A pending write must not delete recovery'
         if row['moving']:

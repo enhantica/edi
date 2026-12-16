@@ -71,6 +71,10 @@ def test_every_project_save_route_asks_before_writing_and_honours_cancel(
     assert row['questions'] == 1, (
         'Ask reaches the same decision boundary on every original save route'
     )
+    assert row['endedBeforeAnswer'] == 0, 'An unanswered Ask has no terminal save notification'
+    assert row['id'] > 0 and row['ends'] == [[row['id'], 'rejected', '']], (
+        'Cancel settles exactly once under the original save identity'
+    )
     assert not row['wroteBeforeAnswer'], (
         'No user destination is published before the owner save decision'
     )
@@ -92,6 +96,9 @@ def test_each_save_route_applies_the_chosen_include_or_link_policy(
     row = observe(tutorial_observer, tmp_path, f'save-policy/{route}/linked/{mode}/copy')
     assert row['questions'] == 0, (
         'An explicit small-data include/link choice needs no extra question'
+    )
+    assert row['id'] > 0 and row['ends'] == [[row['id'], 'saved', '']], (
+        'The explicit policy completes exactly one save under the reserved identity'
     )
     assert row['snapshots'], 'Every accepted save route reaches its real core writer'
     snapshot = row['snapshots'][-1]
@@ -217,6 +224,10 @@ def test_each_ask_answer_controls_the_save_route_it_belongs_to(
     row = observe(tutorial_observer, tmp_path, f'save-policy/{route}/linked/ask/{answer}')
     assert row['questions'] == 1, (
         'A matching response belongs to the one actual question on its save route'
+    )
+    assert row['endedBeforeAnswer'] == 0, 'An unanswered Ask remains unsettled on every save route'
+    assert row['id'] > 0 and row['ends'] == [[row['id'], 'saved', '']], (
+        'Copy and Keep linked settle once under the original save identity'
     )
     assert not row['wroteBeforeAnswer'], 'The chosen route waits for its own answer before writing'
     assert row['snapshots'], (

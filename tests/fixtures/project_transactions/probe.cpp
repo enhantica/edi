@@ -471,6 +471,7 @@ QJsonObject browserSave(const QString& source, const QString& kind, bool ok, boo
     } else
         returned = session.save();
     QJsonObject pending = state(session);
+    pending["settlements"] = static_cast<int>(finished.size());
     pending["success"] = success;
     pending["drops"] = drops.size();
     pending["returned"] = returned;
@@ -1922,7 +1923,9 @@ bool adopt_saved_project(Project& p, const std::string& path, std::vector<std::s
             throw;
         }
     }
-    return transaction_real_adopt_saved_project(p, path, rewritten);
+    const bool changed = transaction_real_adopt_saved_project(p, path, rewritten);
+    captureSavePolicy(QString::fromStdString(path));
+    return changed;
 }
 bool save_report_settings(const Project& p, const std::string& path) {
     fallibleBoundary("save_report_settings");
@@ -1959,7 +1962,6 @@ void observedNativeWrite(const std::string& path, Write write) {
             throw std::runtime_error("Independent second delegated write refusal");
     }
     write();
-    captureSavePolicy(QString::fromStdString(path));
     if (!lateFault.isEmpty() && nativeWrites == 1)
         firstPublished = image(QString::fromStdString(path));
 }
