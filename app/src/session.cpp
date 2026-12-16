@@ -2856,7 +2856,7 @@ bool Session::projectDirectoryExists(const QString& path) const {
 QList<SavedInstrumentTerm> Session::savedInstrumentTerms(const QString& folder) const {
     QList<SavedInstrumentTerm> out;
     try {
-        edi::Project saved = edi::load_project(folder.toStdString(), [](const std::string&) {});
+        edi::Project saved = edi::load_project(folder.toStdString(), edi::ProjectLoadMode::Construction, [](const std::string&) {});
         for (const auto& experiment : saved.experiments) {
             const QString name = QString::fromStdString(experiment->name);
             for (const edi::InstrumentTerm& term : edi::instrument_terms(*experiment)) {

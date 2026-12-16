@@ -7310,7 +7310,10 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // A linked scan's declaration, then a declared template dataset checked by the scan's source (ADR-0130).
     check_linked_scan_declaration(project);
     if (!project.sequential_fit.template_file.empty()) {
-        check_scan_template_file(project, project.sequential_fit.template_file);
+        // The app's open, a save's check of what it wrote and an edit of a project open without its folder take a
+        // folder that is not there; every other reader refuses it.
+        const bool open_without = prepared != nullptr && !missing_scan_folder(prepared->live).empty();
+        check_scan_template_file(project, project.sequential_fit.template_file, !whole || open_without);
     }
     // Each value outside its admissible range — a fit may leave one there — is loaded and named in one
     // warning; the app marks it red. Its source is the file of the datablock that holds it.

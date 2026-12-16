@@ -8391,7 +8391,21 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     return view.path;
 }
 
-void check_scan_template_file(const Project& project, const std::string& file) {
+std::string missing_scan_folder(const Project& project) {
+    if (!project.sequential_fit.declared() || linked_scan_experiment(project) != nullptr) return {};
+    std::error_code error;
+    if (const BraggPdExperiment* series = hdf5_series_experiment(project); series != nullptr) {
+        // Its points are in one file, its declared folder only a name. From a collection or the web it is downloaded.
+        if (series->data_path.empty()) return {};
+        const std::string file = linked_data_file(project.path.empty() ? project.scan_data_root : project.path, series->data_path);
+        return std::filesystem::is_regular_file(file, error) ? std::string() : file;
+    }
+    const std::string folder = crysta::resolve_sequential_scan_dir(
+        project.scan_data_root.empty() ? project.path : project.scan_data_root, project.sequential_fit.data_dir);
+    return std::filesystem::exists(folder, error) ? std::string() : std::filesystem::path(folder).lexically_normal().string();
+}
+
+void check_scan_template_file(const Project& project, const std::string& file, bool folder_may_be_missing) {
     for (const auto& experiment : project.experiments) {
         if (experiment->data_member.empty()) continue;
         // An HDF5 series: the template is a point key, checked against the points when they are listed. A DanMAX
@@ -8419,8 +8433,14 @@ void check_scan_template_file(const Project& project, const std::string& file) {
     crysta::SequentialFitConfig config;
     fill_crysta_sequential(scan_runtime_config(project), config);
     if (scan_glob_match(config.file_pattern, file)) config.file_pattern = std::string("*");  // whatever the extension's case
-    crysta::check_sequential_template_file(config, project.scan_data_root.empty() ? project.path : project.scan_data_root,
-                                           file);
+    const std::string missing = missing_scan_folder(project);
+    try {
+        crysta::check_sequential_template_file(config, project.scan_data_root.empty() ? project.path : project.scan_data_root,
+                                               file, !folder_may_be_missing || missing.empty());
+    } catch (const std::exception& refusal) {
+        if (missing.empty() || folder_may_be_missing) throw;
+        throw std::invalid_argument(std::string(refusal.what()) + " (data not found: " + missing + ")");
+    }
 }
 
 void set_scan_template_file(Project& project, const std::string& file) {
