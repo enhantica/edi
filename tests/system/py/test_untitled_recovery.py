@@ -42,6 +42,6 @@ def test_untitled_recovery_restores_science_and_save_state(recovery):
         'Recovery preserves the authored cell values and structure/experiment inventory'
     )
     assert recovery['title'] == 'Unsaved neutron work', 'Recovery keeps the unsaved project title'
-    assert recovery['modified'] and recovery['stillUntitled'], (
+    assert recovery['modified'] and recovery['stillUntitled'] and recovery['stillNeedsSaveAs'], (
         'Recovering untitled work keeps dirty state and still asks for its first named Save'
     )
