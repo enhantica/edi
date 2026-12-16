@@ -17,6 +17,7 @@
 #include "crysta/project_output.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
+#include "edi/version.hpp"
 
 namespace edi {
 
@@ -99,6 +100,16 @@ void write_report_file(const std::string& project_path, const std::string& name,
     }
 }
 
+std::string cif_report_file(const std::string& text) {
+    std::size_t at = 0;
+    while (at < text.size() && text[at] == '#') {
+        const std::size_t end = text.find('\n', at);
+        if (end == std::string::npos) break;
+        at = end + 1;
+    }
+    return text.substr(0, at) + "# Exported by edi " + core_version() + ".\n" + text.substr(at);
+}
+
 ReportSaveResult save_report(Project& project, const ReportOverrides& overrides, const ReportLibraries& libraries) {
     if (project.path.empty()) {
         throw std::invalid_argument("save the project before its report: it has no folder");
@@ -133,7 +144,7 @@ ReportSaveResult save_report(Project& project, const ReportOverrides& overrides,
     if (project.report_cif.value_or(false)) {
         const std::string name = (model.name.empty() ? std::string("report") : model.name) + ".cif";
         const std::string text = cif_report_text(project);
-        write_report_file(project.path, name, text);
+        write_report_file(project.path, name, cif_report_file(text));
         result.written.push_back((reports / name).string());
         ReportFile row;
         row.name = name;
