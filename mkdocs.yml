@@ -207,6 +207,7 @@ nav:
           - dev/verification/pd-neut-cwl_Y2O3_isotropic-adp.ipynb
           - dev/verification/pd-neut-cwl_Y2O3_beta-adp.ipynb
           - dev/verification/pd-neut-cwl_cosio-d20_biso-tied.ipynb
+          - dev/verification/pd-neut-tof-xray-cwl_SrCo2Fe16O27_topas.ipynb
           - dev/verification/pd-neut-tof_Fe_pseudo-voigt.ipynb
           - dev/verification/pd-neut-tof_ferrite-austenite_beer_joint.ipynb
           - dev/verification/pd-neut-tof_NCAF_jorgensen-von-dreele.ipynb
