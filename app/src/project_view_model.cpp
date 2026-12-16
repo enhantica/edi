@@ -3912,7 +3912,8 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
                 if (self && !self->retired_) self->announceRefused(self->last_error_);
                 return;
             }
-            self->loadDatasets(target, files, true, copied);
+            self->startDatasets(target, files, true, copied, {}, false, false,
+                                copied ? FolderStorage::Chosen : FolderStorage::Ask);
         }, Qt::QueuedConnection);
     });
 }
@@ -6001,7 +6002,8 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
 }
 
 bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                                     const QList<CollectionOrigin>& origins, bool joining, bool firstPattern) {
+                                     const QList<CollectionOrigin>& origins, bool joining, bool firstPattern,
+                                     FolderStorage folder) {
     started_load_ = 0;
     const int index = static_cast<int>(experiment_models_.indexOf(experiment));
     const auto now = [&] { return loadDatasetsNow(experiment, files, asScan, copy, origins, joining, firstPattern); };
@@ -6093,8 +6095,13 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
         order.scan = scan;
     }
     const QPointer<ExperimentViewModel> target(experiment);
-    if (asScan && !copy && files.size() > 1 && origins.isEmpty())
-        order.copied = [this, target, files] { return startDatasets(target, files, true, true, {}, false, false); };
+    if (folder == FolderStorage::Chosen) order.storage_chosen = true;
+    if (folder == FolderStorage::Ask) {
+        order.copied = [this, target, files] {
+            return startDatasets(target, files, true, true, {}, false, false, FolderStorage::Chosen);
+        };
+        order.copy_preset = files.size() <= kCopyFiles && filesBytes(files) <= kCopyBytes;
+    }
     order.second = [this, target, files, asScan, copy, origins, joining, firstPattern] {
         if (!target || !experiment_models_.contains(target)) {
             const QString refusal = tr("The experiment the data was chosen for is no longer in the project");
@@ -6124,8 +6131,8 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     pending.job_copies = order.scan.has_value();
     pending.second = std::move(order.second);
     pending.storage_chosen = order.storage_chosen;
-    pending.files = order.files;
     pending.copied = std::move(order.copied);
+    pending.copy_preset = order.copy_preset;
     pending.stored_copy = stored_copy_;
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     // A file from a collection or a web address may be linked; a load of several files decides in Load N datasets as.
@@ -6156,6 +6163,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                        scan = order.scan]() mutable {
         std::map<std::string, ReadOutcome> outcomes;
         QString copy_error;
+        const bool gsas = scan && edi::is_gsas_data_file(reads.front().reader);
         for (const QString& file : copies) {
             if (cancelled->load()) break;
             try {
@@ -6168,10 +6176,10 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                 break;
             }
         }
-        // The template is read from the user's own file, which also gives the detector's angle and calibration where it
-        // has them, and is known by its copy.
+        // The template is read from its copy, so it holds what the project keeps. A GSAS file's copy is converted, so the
+        // user's own file is read, which gives the detector's angle and calibration, and is known by its copy.
         if (scan && copy_error.isEmpty() && !scan->names.isEmpty()) {
-            reads.front().from = reads.front().reader;
+            if (gsas) reads.front().from = reads.front().reader;
             reads.front().reader = reads.front().source = QDir(into).filePath(scan->names.front()).toStdString();
         }
         for (const DataReadOrder& wanted : reads) {
@@ -6714,17 +6722,16 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
         question.timeOfFlight = question.timeOfFlight && !constant_wavelength;
         question.hasRegions = question.hasRegions || !preview.regions.empty();
     }
-    // ADR-0130 and I9: measured data, a folder or one file, local or from a collection or a web address, always shows its
-    // storage choice, preset by ADR-0069's rule over every file. An HDF5 series keeps its own Keep linked choice.
+    // ADR-0130 and I9: one measured-data file, local or from a collection or a web address, always shows its storage
+    // choice, preset by ADR-0069's rule, and so does a folder. An HDF5 series keeps its own Keep linked choice.
     if (!pending.storage_chosen && !pending.stored_copy && previews.size() == 1 && previews.front().experiment->data_member.empty() &&
         !previews.front().copy_only) {
         const bool online = !pending.origin.id.isEmpty() || !pending.origin.url.isEmpty();
-        qint64 bytes = online ? pending.origin_bytes : 0;
-        if (!online)
-            for (const QString& file : pending.files) bytes += QFileInfo(file).size();
+        const qint64 bytes =
+            online ? pending.origin_bytes : QFileInfo(QString::fromStdString(previews.front().pattern.file)).size();
         question.linkable = true;
         question.online = online;
-        question.copy = bytes >= 0 && pending.files.size() <= kCopyFiles && bytes <= kCopyBytes;
+        question.copy = pending.copied ? pending.copy_preset : bytes >= 0 && bytes <= kCopyBytes;
     }
     if (!ask_data_load_options_ && question.essentials.isEmpty() && !question.linkable) return {};
     question.active = true;

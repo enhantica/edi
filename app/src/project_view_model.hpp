@@ -2202,8 +2202,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<DataReadOrder> reads;
         std::optional<PreparedScan> scan;
         std::function<bool()> second;
-        // The same load with its files copied, for a linked folder whose popup is answered with Copy.
+        // A folder whose storage is not chosen yet: the same load with its files copied, for a popup answered with Copy,
+        // and whether the popup offers that (ADR-0069's preset over every file).
         std::function<bool()> copied;
+        bool copy_preset = false;
         // Load datasets asked copy or link already (an HDF5 series): the popup does not ask it again.
         bool storage_chosen = false;
         // A downloaded series linked to where it came from: the job hashes the file and keeps it in the data cache.
@@ -2273,8 +2275,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         CollectionOrigin origin;
         qint64 origin_bytes = -1;
         bool storage_chosen = false;  // DataLoadOrder::storage_chosen
-        QStringList files;
         std::function<bool()> copied;        // DataLoadOrder::copied
+        bool copy_preset = false;            // DataLoadOrder::copy_preset
         std::optional<LoadAnswer> answered;  // the popup was answered before this read: it is not asked again
         std::optional<bool> stored_copy;  // copy or link, chosen before the read (loadFirstPattern)
     };
@@ -2344,10 +2346,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QHash<QUrl, CollectionOrigin> downloaded_;  // noteDownloaded
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
+    // Whether a folder's files are copied or linked: asked in the popup, or settled before the load (a forced copy).
+    enum class FolderStorage { NotAFolder, Ask, Chosen };
     // `joining`: the files are added to `experiment` as datasets of it (ADR-0134), decided when the request arrived;
     // `firstPattern` takes a series file's first pattern as one dataset instead of the series.
     bool startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                       const QList<CollectionOrigin>& origins, bool joining, bool firstPattern);
+                       const QList<CollectionOrigin>& origins, bool joining, bool firstPattern,
+                       FolderStorage folder = FolderStorage::NotAFolder);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                          const QList<CollectionOrigin>& origins, bool joining, bool firstPattern = false);
     // The layout of the series `path` holds, from the read being published or, outside one, the file; none when it
