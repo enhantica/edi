@@ -10,13 +10,17 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-16T22:43:50Z
+# measured_utc = 2026-12-16T23:06:16Z
 #
+# Recorded from: measured test run (11 node(s) measured once, 222486 banked, 0 stale row(s) dropped)
+# Collected tests: 316044; with a reported duration: 117154
+# Module-scoped fixture costs recorded: 260
+#
+# Previous measurement receipts
 # Recorded from: measured test run (13 node(s) measured once, 222483 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117153
 # Module-scoped fixture costs recorded: 260
 #
-# Previous measurement receipts
 # Recorded from: measured test run (9 node(s) measured once, 222482 banked, 11 stale row(s) dropped)
 # Collected tests: 316040; with a reported duration: 117150
 # Module-scoped fixture costs recorded: 259
@@ -137,8 +141,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 316044
 # inventory_cpp = 78
-# inventory_measured = 222496
-# inventory_unmeasured = 93626
+# inventory_measured = 222497
+# inventory_unmeasured = 93625
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 119973
 
@@ -214854,8 +214858,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_case_examples.py::test_exampl
 0.000	tests/system/py/test_case_examples.py::test_provenance_observer_refuses_metadata_chips_but_allows_origin_text[painted-Fixture Beamline]
 0.000	tests/system/py/test_case_examples.py::test_provenance_observer_refuses_metadata_chips_but_allows_origin_text[painted-Fixture Observatory]
 0.000	tests/system/py/test_case_examples.py::test_provenance_observer_refuses_metadata_chips_but_allows_origin_text[painted-Fixture Provenance]
-0.000	tests/system/py/test_case_examples.py::test_source_facility_and_instrument_never_appear_as_actual_tag_pills[case-only]
-UNMEASURED:failed-in-this-run	tests/system/py/test_case_examples.py::test_source_facility_and_instrument_never_appear_as_actual_tag_pills[collection-extras]
+0.004	tests/system/py/test_case_examples.py::test_source_facility_and_instrument_never_appear_as_actual_tag_pills[case-only]
+0.000	tests/system/py/test_case_examples.py::test_source_facility_and_instrument_never_appear_as_actual_tag_pills[collection-extras]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app-pd-neut-cwl_lbco_simulation]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app-sc-neut-cwl_cosio-heidi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app_docs-pd-neut-cwl_lbco_simulation]
@@ -316382,7 +316386,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.011	tests/system/py/test_c34_t28_census_escapes.py
 # module-cost: 77.232	tests/system/py/test_c34_t28_native_retyping.py
 # module-cost: 1.059	tests/system/py/test_c34_t28_native_surface.py
-# module-cost: 4.782	tests/system/py/test_case_examples.py
+# module-cost: 4.556	tests/system/py/test_case_examples.py
 # module-cost: 0.075	tests/system/py/test_case_record_escapes.py
 # module-cost: 3.771	tests/system/py/test_chart_control_colours.py
 # module-cost: 20.346	tests/system/py/test_chart_fonts.py

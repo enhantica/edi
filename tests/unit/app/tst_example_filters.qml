@@ -139,8 +139,11 @@ Item {
                 verify(!sourceIds.includes(id), "A FullProf verification project is not relabelled as an app fitting or simulation example: " + id);
         }
         function test_properties_and_known_fitting_modes() {
-            sameIds(properties().map(p => p.value).filter(value => value !== "structure"), ["purpose", "fittingMode", "facilities", "instruments", "sampleForm", "beamMode", "probe", "scatteringType", "dimensionality", "polarisation"]);
-            for (const property of properties()) {
+            const options = properties();
+            sameIds(options.map(p => p.value), ["purpose", "fittingMode", "facilities", "instruments", "sampleForm", "beamMode", "probe", "scatteringType", "dimensionality", "polarisation", "structure", "calculation"]);
+            compare(options.find(p => p.value === "calculation").title, "Fit method",
+                "The calculation facet has its own Fit method filter");
+            for (const property of options) {
                 verify(property.title.length > 0);
                 verify(!/\(\d+\)/.test(property.title), "Property picker does not display counts");
             }

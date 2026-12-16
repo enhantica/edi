@@ -87,9 +87,12 @@ def run_examples(folder, case, *, stdout=subprocess.PIPE):
 def observations(tmp_path_factory):
     records = read_records()
     registry = json.loads((ROOT / 'app/examples/tags.json').read_text())
+    calculation = registry['tags']['calculation']
+    calculation_labels = {calculation[method]['label'] for method in example_methods().values()}
     base = tmp_path_factory.mktemp('case-examples')
     return {
         'expected': expected_rows(records, registry),
+        'calculation_labels': calculation_labels,
         'modes': {
             mode: observe_examples(base / mode, records, mode)
             for mode in ('case-only', 'collection-extras', 'painted-provenance')
@@ -119,7 +122,12 @@ def test_every_case_row_has_only_its_curated_registry_labels_icons_and_tones(mod
 @pytest.mark.parametrize('mode', ['case-only', 'collection-extras'])
 def test_source_facility_and_instrument_never_appear_as_actual_tag_pills(mode, observations):
     observed = observations['modes'][mode]
-    assert_provenance_is_not_a_tag(observed['rows'], observed['painted'], observations['expected'])
+    assert_provenance_is_not_a_tag(
+        observed['rows'],
+        observed['painted'],
+        observations['expected'],
+        calculation_labels=observations['calculation_labels'],
+    )
 
 
 @pytest.mark.parametrize('mode', ['case-only', 'collection-extras'])
@@ -204,13 +212,18 @@ def test_curated_tag_observer_refuses_any_missing_extra_or_changed_chip(field, d
 def test_provenance_observer_refuses_metadata_chips_but_allows_origin_text(value, surface):
     expected, rows, painted = control_rows()
     rows[0]['origin'] = value
-    assert_provenance_is_not_a_tag(rows, painted, expected)
+    calculation_labels = [LABELS['pawley']]
+    rows[0]['tagLabels'].extend(calculation_labels)
+    painted[0]['labels'].extend(calculation_labels)
+    assert_provenance_is_not_a_tag(rows, painted, expected, calculation_labels=calculation_labels)
     if surface == 'model':
         rows[0]['tagLabels'].append(value)
     else:
         painted[0]['labels'].append(value)
     with pytest.raises(AssertionError, match='Examples contract:'):
-        assert_provenance_is_not_a_tag(rows, painted, expected)
+        assert_provenance_is_not_a_tag(
+            rows, painted, expected, calculation_labels=calculation_labels
+        )
 
 
 @pytest.mark.parametrize(
@@ -249,13 +262,21 @@ def test_painted_observer_refuses_rows_or_chips_that_disagree_with_the_model(dam
 def test_observer_detects_an_opaque_provenance_chip_outside_the_model(observations):
     observed = observations['modes']['painted-provenance']
     assert_inventory(observed['rows'], observations['expected'] | dict.fromkeys(APP_ONLY_IDS))
-    assert_case_tags(observed['rows'], observations['expected'])
+    assert_provenance_is_not_a_tag(
+        observed['rows'],
+        [],
+        observations['expected'],
+        calculation_labels=observations['calculation_labels'],
+    )
     assert any('Fixture Observatory' in row['labels'] for row in observed['painted']), (
         'Examples contract: the actual opaque escape pill is observed without a modelData property'
     )
-    with pytest.raises(AssertionError, match='Examples contract:'):
+    with pytest.raises(AssertionError, match='Fixture Observatory'):
         assert_provenance_is_not_a_tag(
-            observed['rows'], observed['painted'], observations['expected']
+            observed['rows'],
+            observed['painted'],
+            observations['expected'],
+            calculation_labels=observations['calculation_labels'],
         )
     with pytest.raises(AssertionError, match='Examples contract:'):
         assert_painted_tags(observed['rows'], observed['painted'])
