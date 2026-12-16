@@ -95,6 +95,8 @@ EaElements.Label {
 
     HoverHandler {
         id: mouseHoverHandler
+        // A cell concealed under kept columns (DataTable) is not hovered.
+        enabled: control.opacity > 0
         acceptedDevices: PointerDevice.AllDevices
         blocking: false
     }

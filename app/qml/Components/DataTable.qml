@@ -280,7 +280,7 @@ EaComponents.ListView {
                 if (followed.has(cell))
                     continue;
                 followed.add(cell);
-                const clear = () => cell.x + 0.5 >= last.x + last.width + table.contentX - table.originX;
+                const clear = () => cell.x + 0.01 >= last.x + last.width + table.contentX - table.originX;
                 cell.opacity = Qt.binding(() => clear() ? 1 : 0);
                 cell.enabled = Qt.binding(clear);
             }
