@@ -3706,6 +3706,7 @@ private slots:
     }
 };
 int main(int argc, char** argv) {
+    edi_app::finish_each_garbage_collection();
     edi_app::select_freetype_engine(argc, argv);
     QGuiApplication app(argc, argv);
     edi_app::use_fresh_settings();
