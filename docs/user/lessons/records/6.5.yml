@@ -238,7 +238,7 @@ steps:
     check: fit-done
   - title: Read the template fit
     text: 'The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.42×10⁸, the same as before:
-      the template comes fitted, so one iteration ends the fit.'
+      the template comes fitted, so the fit ends after a few iterations.'
     page: analysis
     target: fit.results.list
   - title: Judge the template fit
