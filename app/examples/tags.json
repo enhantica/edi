@@ -246,6 +246,15 @@
       }
     },
     "purpose": {
+      "fitting": {
+        "label": "fitting",
+        "meaning": "Fitting measured data",
+        "tone": "workflow",
+        "anchor": "fitting",
+        "icon": "ed:minimizer",
+        "glyph": "",
+        "default": true
+      },
       "refinement": {
         "label": "fitting",
         "meaning": "Fitting measured data",

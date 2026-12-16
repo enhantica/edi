@@ -4,7 +4,7 @@ title: Fit two arms of the Ho₂BaNiO₅ star
 summary: Fit magnetic modes and compare the same pattern with one arm held at zero
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

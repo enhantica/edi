@@ -4,7 +4,7 @@ title: Load reflections and set the experiment
 summary: Load single-crystal reflections and choose the ones the fit uses
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

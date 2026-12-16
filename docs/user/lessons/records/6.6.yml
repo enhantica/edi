@@ -4,7 +4,7 @@ title: Series of joint fits
 summary: Run a joint fit of several banks at each point of a scan
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - sequential

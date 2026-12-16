@@ -4,7 +4,7 @@ title: Fit a scan linked from the data collection
 summary: Open a project whose scan stays in the data collection, download it once and fit it
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - sequential

@@ -4,7 +4,7 @@ title: Shared parameters
 summary: Share parameters across banks and compare them with ties by hand
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - joint

@@ -4,7 +4,7 @@ title: Two phases in one pattern
 summary: Fit two phases in one pattern and compare a cylinder absorption correction
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

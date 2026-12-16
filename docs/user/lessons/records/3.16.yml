@@ -4,7 +4,7 @@ title: Crystallite size and strain
 summary: Fit isotropic and anisotropic size and strain, and read the sizes each reflection sees
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

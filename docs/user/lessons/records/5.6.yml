@@ -4,7 +4,7 @@ title: Fit a magnetic single crystal
 summary: Fit three temperatures separately and compare cobalt moments
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - independent

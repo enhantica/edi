@@ -4,7 +4,7 @@ title: Le Bail and Pawley fitting
 summary: Extract intensities with Le Bail and Pawley fits
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single
