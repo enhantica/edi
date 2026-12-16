@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | 0.0% | — | 0 |
 | `unit/cpp` | 45 | 0.1 s | **0** | 0.0% | 0.096 s | 0 |
 | `integration` | 103 | 1.0 s | **1** | 1.0% | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **5** | — | 110.450 s | 0 |
-| **total** | **342** | | **6** | | | **0** |
+| `system` | 77 | 5.0 s | **6** | — | 110.450 s | 0 |
+| **total** | **342** | | **7** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -63,7 +63,7 @@ the exact-archive exception below.
   - Focused Linux Qt replay with pytest `--durations=0`. The case opens the production
     app and fits two verified members over the held transport.
 
-### `system` — bound 5.0 s, 5 breach(es)
+### `system` — bound 5.0 s, 6 breach(es)
 
 - 72.180 s — `tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_ncaf-wish-5bank_start-5-0]`
   - cause:, crysta about 4x slower inside edi (fix: edi `b5f8352`, crysta
@@ -91,3 +91,9 @@ the exact-archive exception below.
     Type IV NiO fit and verifies its result. Two serial measurements took 41.470 s
     and 42.880 s with the pinned SDK. Remove this exception when the complete fit
     meets the unchanged 5 s system bound or the test moves to the slow tier.
+
+- 17.430 s — `tests/system/py/test_assistant_fit_sequence.py::test_joint_powder_matches_fullprof_for_the_shared_factors`
+  - The standard sequence fits both complete powder patterns with the shared FullProf free
+    population. The runtime was measured serially with four OpenMP threads.
+    Remove this entry after the full fit, with the same independent FullProf
+    agreement and both banks, is re-measured below the 5 s system bound.
