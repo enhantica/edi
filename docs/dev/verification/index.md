@@ -10,8 +10,8 @@ asymmetry, with **cryspy**, whose coefficient convention crysta adopts,
 and, for SrCo2Fe16O27, with the **TOPAS** profiles released with its paper.
 Each page focuses on one experiment type or one additional model term.
 Every expected value the pages assert against is loaded at run time from
-the committed references under `fullprof/`, `cryspy/` and `topas/` or
-beside the example they belong to; none is produced by edi or crysta.
+the committed references of these programs under `knowledge/` or beside
+the example they belong to; none is produced by edi or crysta.
 
 ## Powder, Neutron, Constant Wavelength
 

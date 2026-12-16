@@ -35,7 +35,7 @@ from edi import verification as verify
 # %%
 ROOT = Path(verify.bundled_reference_dir()).parents[2]
 ARCHIVE = ROOT / 'website/surfaces/docs/assets/lessons/hexaferrite_superhrpd.zip'
-TOPAS_DIR = ROOT / 'knowledge/verification/topas/pd-neut-tof-xray-cwl_srco2fe16o27'
+TOPAS_DIR = ROOT / 'knowledge/comparison/pd-neut-tof-xray-cwl_srco2fe16o27/topas'
 
 # Rwp in % of the released TOPAS curves.
 TOPAS_RWP = {'high_angle': 7.037, 'ninety_degree': 3.854, 'low_angle': 4.226, 'sxrd': 12.162}
