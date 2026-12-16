@@ -49,7 +49,7 @@ QString direct3d_adapter_details() {
     const D3D_FEATURE_LEVEL levels[]{D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1,
                                      D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_9_3,  D3D_FEATURE_LEVEL_9_2,
                                      D3D_FEATURE_LEVEL_9_1};
-    D3D_FEATURE_LEVEL level{};
+    D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_9_1;
     const auto ask = [&](UINT first) {
         return SUCCEEDED(D3D11CreateDevice(chosen, D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0, levels + first,
                                            UINT(std::size(levels)) - first, D3D11_SDK_VERSION, nullptr, &level, nullptr));
