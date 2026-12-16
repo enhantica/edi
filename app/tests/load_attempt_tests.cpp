@@ -2494,8 +2494,8 @@ private slots:
         QCOMPARE(refusals(web), QStringList{});
     }
 
-    // Beside a single crystal the missing data of a powder do not hide a wavelength the crystal's reflections cannot
-    // reach: it is taken back.
+    // Beside a single crystal the missing data of a powder are no excuse: a wavelength the crystal's reflections cannot
+    // reach would be hidden, so the calculation is said to be refused, not to wait.
     void missingDataHideNoRefusalOfACrystal() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -2519,7 +2519,9 @@ private slots:
         wavelength->setValue(5.0);
         QTest::qWait(500);
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        QCOMPARE(project->project().experiments[0]->instrument.setup_wavelength->value.get(), 0.793);
+        const QString refusal = project->experimentModels().at(0)->pattern()->calculationError();
+        QVERIFY(!refusal.isEmpty());
+        QVERIFY2(!refusal.startsWith(QStringLiteral("Not calculated until ")), qPrintable(refusal));
     }
 
     // The part of a project that has data is fitted: its result stays, and the rest is said to wait for its data.
