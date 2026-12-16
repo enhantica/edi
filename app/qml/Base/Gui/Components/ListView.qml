@@ -9,6 +9,8 @@ import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 
+import edi.app
+
 ListView {
     id: listView
 
@@ -278,7 +280,7 @@ ListView {
     // Drawn through a layer: in the web build on Windows a clipped item crossing the edge of an enclosing
     // clip loses its own clip, and inside a layer it does not. The clip stays for input and visibility.
     clip: true
-    layer.enabled: true
+    layer.enabled: RenderingInfo.keepsLayers
     headerPositioning: ListView.OverlayHeader
     boundsBehavior: Flickable.StopAtBounds
     enabled: count > 0

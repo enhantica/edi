@@ -8,6 +8,8 @@ import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 
+import edi.app
+
 T.GroupBox {
     id: control
 
@@ -46,7 +48,7 @@ T.GroupBox {
     // Drawn through a layer, for the reason in SideBarColumn, at rest as well as while it folds or an
     // enclosing view scrolls. The clip stays for input and visibility.
     clip: true
-    layer.enabled: true
+    layer.enabled: RenderingInfo.keepsLayers
 
     font.pixelSize: EaStyle.Sizes.fontPixelSize
 
