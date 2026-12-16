@@ -13,7 +13,6 @@
 .md-typeset .ed-verification-number strong {display:block;font-size:1.6em;font-weight:600;line-height:1.3}
 .md-typeset .ed-verification-number span {color:var(--md-default-fg-color--light)}
 .md-typeset .ed-verification-buttons > p {grid-template-columns:repeat(2,max-content)}
-.md-typeset .ed-verification-caption {margin-top:.2rem;color:var(--md-default-fg-color--light);font-size:.9em}
 .md-typeset .ed-verification-chart iframe {display:block;width:100%}
 @media screen and (max-width:44.9375em) {
   .md-typeset .ed-verification-numbers {grid-template-columns:minmax(0,1fr)}

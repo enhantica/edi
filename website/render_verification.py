@@ -5,7 +5,8 @@ Each case is a notebook under docs/dev/verification. ``pixi run verification-run
 build/verification with two hidden cells, the install cell and one that fetches the reference
 files when the notebook runs outside this repository, and runs it there (run_notebooks.py). This
 step reads the run notebooks: the numbers come from the agreement table each case prints, the
-chart is the pattern view its ``project.display.pattern()`` call showed (edi ADR-0079), and the
+chart is the comparison view its first ``project.display.pattern_comparison()`` call
+showed (edi ADR-0079), and the
 text around them from website/verification.yml. A case not run shows a note instead.
 """
 
@@ -45,18 +46,6 @@ METRIC = re.compile(
     r'(Profile diff \(%\)|Max deviation \(%\)|Area ratio|Shape correlation)\s+.*?'
     r'(-?[0-9.]+|nan)\s+(✅|❌)\s*$',
     re.MULTILINE,
-)
-# The pattern view's series as the report names them, and as this comparison means them: the
-# reference stands in for the measured pattern. The short names stay, so the residual's label
-# (meas minus calc) still reads.
-SERIES = {
-    'Measured (meas)': 'FullProf (meas)',
-    'Total calculated (calc)': 'EasyDiffraction (calc)',
-}
-CAPTION = (
-    '<p class="ed-verification-caption">FullProf\'s pattern is drawn as the measured one (meas, '
-    'points), EasyDiffraction\'s as the calculated one (calc, line), and their difference '
-    'below (meas minus calc).</p>\n'
 )
 NOT_RUN = (
     '!!! note "Not run"\n\n'
@@ -172,7 +161,7 @@ def results(notebook: dict) -> dict:
 
 
 def _chart(notebook: dict, case: str) -> str:
-    """The case's first pattern view, written to a file of its own and loaded when in view."""
+    """The case's first comparison view, written to a file of its own and loaded when in view."""
     for output in _outputs(notebook):
         page = _text(output.get('data', {}).get('text/html', ''))
         match = FRAME.search(page)
@@ -180,10 +169,6 @@ def _chart(notebook: dict, case: str) -> str:
             continue
         source = match.group(2) if match.group(2) is not None else match.group(3)
         document = html.unescape(source)
-        for old, new in SERIES.items():
-            if old not in document:
-                raise SystemExit(f'{case}: the pattern view names no series {old!r}')
-            document = document.replace(old, new)
         document = document.replace('</head>', view_fonts() + '</head>', 1)
         folder = ASSETS / 'views'
         folder.mkdir(parents=True, exist_ok=True)
@@ -191,10 +176,9 @@ def _chart(notebook: dict, case: str) -> str:
         return (
             '<div class="ed-notebook-output ed-verification-chart" markdown="0">\n'
             f'<iframe {match.group(1)}loading="lazy" '
-            f'src="../../../assets/verification/views/{case}.html"></iframe>\n</div>\n\n'
-            + CAPTION
+            f'src="../../../assets/verification/views/{case}.html"></iframe>\n</div>\n'
         )
-    raise SystemExit(f'{case}: the run notebook shows no pattern view')
+    raise SystemExit(f'{case}: the run notebook shows no comparison view')
 
 
 def _chips(types: list[str], prefix: str) -> str:

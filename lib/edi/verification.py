@@ -1074,3 +1074,29 @@ def plot_pattern_comparison(
             col=1,
         )
     fig.show(renderer=_PLOTLY_RENDERER)
+
+
+def show_pattern_comparison(
+    project: object,
+    experiment: object,
+    *,
+    reference: np.ndarray,
+    candidate: np.ndarray,
+    reference_label: str,
+    candidate_label: str = 'EasyDiffraction',
+) -> object:
+    """Show a reference and a candidate calculated pattern with edi's comparison chart.
+
+    The reference is drawn as a solid line named ``'<reference_label> (reference)'``, the
+    candidate as a dashed line, and their difference (candidate minus reference) below, on the
+    experiment's included points (``project.display.pattern_comparison``, edi ADR-0079).
+    """
+    x = restrict_to_included(experiment, np.asarray(experiment.data.axis(), dtype=float))
+    return project.display.pattern_comparison(
+        experiment.name,
+        reference=restrict_to_included(experiment, np.asarray(reference, dtype=float)),
+        candidate=restrict_to_included(experiment, np.asarray(candidate, dtype=float)),
+        reference_label=f'{reference_label} (reference)',
+        candidate_label=candidate_label,
+        x=x,
+    )

@@ -188,12 +188,13 @@ project.analysis.calculate()
 calc_ed_crysta_fitted = np.array(project.experiment.data.intensity_calc)
 LABEL_ED_CRYSTA_FITTED = verify.engine_label('crysta', note='pseudo-Voigt, fitted')
 
-verify.plot_pattern_comparison(
+verify.show_pattern_comparison(
+    project,
     project.experiment,
     reference=calc_fullprof,
     candidate=calc_ed_crysta_fitted,
     reference_label=FULLPROF_LABEL,
-    candidate_label=LABEL_ED_CRYSTA_FITTED,
+    candidate_label='EasyDiffraction, fitted pseudo-Voigt',
 )
 
 # %%

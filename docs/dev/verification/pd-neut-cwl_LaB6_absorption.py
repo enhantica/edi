@@ -159,12 +159,13 @@ calc_ed_crysta = verify.restrict_to_included(
 )
 LABEL_ED_CRYSTA = verify.engine_label('crysta')
 
-verify.plot_pattern_comparison(
+verify.show_pattern_comparison(
+    project,
     project.experiment,
     reference=calc_fullprof,
     candidate=calc_ed_crysta,
     reference_label=FULLPROF_LABEL,
-    candidate_label=LABEL_ED_CRYSTA,
+    candidate_label='EasyDiffraction',
 )
 
 # %% [markdown]
@@ -194,7 +195,8 @@ calc_pointwise = verify.restrict_to_included(
 )
 LABEL_POINTWISE = 'pointwise Hewat (diffraction-lib convention)'
 
-verify.plot_pattern_comparison(
+verify.show_pattern_comparison(
+    project,
     project.experiment,
     reference=calc_fullprof,
     candidate=calc_pointwise,
