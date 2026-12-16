@@ -765,6 +765,29 @@ def test_contract_bases_declare_inputs_and_yield_to_the_warning_owner():
     )
 
 
+def check_list_label_loader_contract(clean):
+    label_path = 'base/Gui/Components/ListViewLabel.qml'
+    label = clean[label_path].split('ToolTip {', 1)[0] + (
+        'Loader { property bool showsHelp: control.ToolTip.text !== ""; '
+        'active: control.hovered; sourceComponent: showsHelp ? helpTip : dataTip } '
+        'component CellToolTip: ToolTip { parent: control; requested: true } '
+        'Component { id: helpTip; CellToolTip { text: control.ToolTip.text } } '
+        'Component { id: dataTip; CellToolTip { text: control.fullText; data: true } } }'
+    )
+    assert not contract_owner_issues({**clean, label_path: label}), (
+        'ADR-0076 one loader may choose between the label help and data popups'
+    )
+    for replacement in (
+        label.replace('data: true', 'data: false'),
+        label[:-1] + 'Loader { active: control.hovered; sourceComponent: dataTip } }',
+        label[:-1] + 'ToolTip { text: control.fullText; requested: true } }',
+    ):
+        assert any(
+            'exactly one ordinary popup' in issue
+            for issue in contract_owner_issues({**clean, label_path: replacement})
+        ), 'ADR-0076 label branches must stay distinct and share their only popup loader'
+
+
 def test_contract_input_and_warning_boundary_controls():
     clean = {}
     for name, inputs in CONTRACT_OWNERS.items():
@@ -799,26 +822,7 @@ def test_contract_input_and_warning_boundary_controls():
     assert not contract_owner_issues(clean), (
         'ADR-0076 complete base inputs and a request guarded by the same control are admitted'
     )
-    label_path = 'base/Gui/Components/ListViewLabel.qml'
-    label = clean[label_path].split('ToolTip {', 1)[0] + (
-        'Loader { property bool showsHelp: control.ToolTip.text !== ""; '
-        'active: control.hovered; sourceComponent: showsHelp ? helpTip : dataTip } '
-        'component CellToolTip: ToolTip { parent: control; requested: true } '
-        'Component { id: helpTip; CellToolTip { text: control.ToolTip.text } } '
-        'Component { id: dataTip; CellToolTip { text: control.fullText; data: true } } }'
-    )
-    assert not contract_owner_issues({**clean, label_path: label}), (
-        'ADR-0076 one loader may choose between the label help and data popups'
-    )
-    for replacement in (
-        label.replace('data: true', 'data: false'),
-        label[:-1] + 'Loader { active: control.hovered; sourceComponent: dataTip } }',
-        label[:-1] + 'ToolTip { text: control.fullText; requested: true } }',
-    ):
-        assert any(
-            'exactly one ordinary popup' in issue
-            for issue in contract_owner_issues({**clean, label_path: replacement})
-        ), 'ADR-0076 label branches must stay distinct and share their only popup loader'
+    check_list_label_loader_contract(clean)
     for name, inputs in CONTRACT_OWNERS.items():
         path = 'base/' + name.removeprefix('EasyApplication.').replace('.', '/') + '.qml'
         for prop in inputs:
