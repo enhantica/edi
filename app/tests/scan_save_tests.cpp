@@ -1225,8 +1225,9 @@ private slots:
         QCOMPARE(at_stop, QStringLiteral("refused"));
         QCOMPARE(at_scan_end, QStringLiteral("refused"));
         QCOMPARE(fit->outcome(), QStringLiteral("refused"));
-        QVERIFY2(project->lastError().contains(follow ? QStringLiteral("02.xy") : QStringLiteral("results.csv")),
-                 qPrintable(project->lastError()));
+        const auto refusal = refused.at(0).at(0).toString();
+        QVERIFY2(refusal.contains(follow ? QStringLiteral("02.xy") : QStringLiteral("results.csv")),
+                 qPrintable(refusal));
         QVERIFY(project->scanSession()->run().outcome.isEmpty());
     }
     // Opened on Analysis, at once or from another project's Analysis page, the structure view draws its atoms and the
