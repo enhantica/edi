@@ -44,6 +44,8 @@ Item {
     }
     HoverHandler {
         id: hover
+        // A cell concealed under kept columns (DataTable) is not hovered.
+        enabled: cell.opacity > 0
         cursorShape: cell.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
     }
     TapHandler {
@@ -52,6 +54,6 @@ Item {
     }
     EaElements.ToolTip {
         text: cell.toolTip
-        requested: hover.hovered
+        requested: hover.hovered && cell.opacity > 0
     }
 }
