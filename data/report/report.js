@@ -266,15 +266,21 @@ function drawComparison(figure, pattern, data) {
     x.push(data.x[i]);
     pieces.forEach((piece, k) => piece.push(columns[k][i]));
   }
-  // The difference's own scale: plus and minus a round number just above its largest value, and zero.
+  // The difference at the main pane's counts per pixel, the pane widened only when the difference would not fit; its
+  // ticks are minus and plus a round number that fits, and zero.
   const largest = Math.max(0, ...data.difference.y.filter(Number.isFinite).map(Math.abs));
-  const round = value => {
-    if (!(value > 0)) return 1;
-    const power = 10 ** Math.floor(Math.log10(value));
-    return [1, 2, 5, 10].map(f => f * power).find(m => m >= value);
+  const differenceAxis = (main, size) => {
+    const perPixel = (main[1] - main[0]) / (size.h * (1 - above));
+    const half = Math.max((perPixel * size.h * below) / 2, largest * 1.1) || 1;
+    const power = 10 ** Math.floor(Math.log10(half * 0.9));
+    const limit = [5, 2, 1].map(f => f * power).find(m => m <= half * 0.9);
+    const label = value => Number(value.toPrecision(3)).toLocaleString('en-US');
+    return {
+      'yaxis3.range': [-half, half],
+      'yaxis3.tickvals': [-limit, 0, limit],
+      'yaxis3.ticktext': [label(-limit), '0', label(limit)],
+    };
   };
-  const limit = round(largest * 1.05);
-  const label = value => Number(value.toPrecision(3)).toLocaleString('en-US');
   const finite = data.x.filter(Number.isFinite);
   const low = Math.min(...finite);
   const high = Math.max(...finite);
@@ -298,9 +304,6 @@ function drawComparison(figure, pattern, data) {
       ...axis,
       title: { text: 'Difference' },
       domain: [0, below],
-      range: [-limit * 1.15, limit * 1.15],
-      tickvals: [-limit, 0, limit],
-      ticktext: [label(-limit), '0', label(limit)],
     },
     xaxis: { ...axis, anchor: 'y', showticklabels: false },
     xaxis3: { ...axis, anchor: 'y3', matches: 'x', title: { text: xTitle } },
@@ -334,10 +337,12 @@ function drawComparison(figure, pattern, data) {
     const leftTop = top(under(low, low + across));
     const rightTop = top(under(high - across, high));
     const leftSide = Math.abs(leftTop - rightTop) <= 0.01 * (peakTop - bottom) ? tof : leftTop < rightTop;
+    const main = [bottom - pad, Math.min(leftTop, rightTop)];
     window.Plotly.relayout(figure, {
       'legend.x': leftSide ? 0 : 1,
       'legend.xanchor': leftSide ? 'left' : 'right',
-      'yaxis.range': [bottom - pad, Math.min(leftTop, rightTop)],
+      'yaxis.range': main,
+      ...differenceAxis(main, size),
     });
   };
   window.Plotly.newPlot(figure, traces, sizedChart(layout), { responsive: true, displaylogo: false, displayModeBar: false });
