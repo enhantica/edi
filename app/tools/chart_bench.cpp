@@ -229,6 +229,7 @@ int bench(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     try {
+        edi_app::finish_each_garbage_collection();
         return bench(argc, argv);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "edi_app_chart_bench: %s\n", error.what());

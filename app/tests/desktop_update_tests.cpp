@@ -575,6 +575,7 @@ private slots:
 };
 
 int main(int argc, char** argv) {
+    edi_app::finish_each_garbage_collection();
     if (argc == 4 && qstrcmp(argv[1], "--launch-tool-fixture") == 0) {
         QCoreApplication app(argc, argv);
         edi_app::DesktopUpdates updates("26.18", app.arguments().at(2), {}, false);

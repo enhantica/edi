@@ -435,6 +435,7 @@ class MatrixRun : public QObject {
 };
 
 int run(int argc, char** argv) {
+    finish_each_garbage_collection();
     select_freetype_engine(argc, argv);
     QGuiApplication app(argc, argv);
     QGuiApplication::setOrganizationName(settings_organisation());

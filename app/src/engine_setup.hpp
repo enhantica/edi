@@ -58,6 +58,9 @@ QString app_local_data_location();
 // only public settings; the UI test's glyph comparison is the proof that FreeType renders.
 void select_freetype_engine(int argc, char** argv);
 void require_freetype_engine();
+// Qt 6.11.2 can crash when its QML garbage collector frees memory in small steps between events. Each collection
+// runs to its end instead, unless QV4_GC_TIMELIMIT is set. Call it before the first QML engine, which reads it.
+void finish_each_garbage_collection();
 
 }  // namespace edi_app
 
