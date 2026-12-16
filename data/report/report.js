@@ -234,7 +234,7 @@ function drawPattern(figure, pattern) {
 
 // Two calculated patterns of one experiment and their difference (a notebook's comparison view, edi ADR-0079): the
 // reference as a thin solid line, the candidate dashed, both named in the legend, the difference below on the same x
-// axis and at the same counts per pixel. The colours are the experiment chart's measured, calculated and residual ones.
+// axis with a scale of its own. The colours are the experiment chart's measured, calculated and residual ones.
 function drawComparison(figure, pattern, data) {
   if (!window.Plotly) {
     notice(figure, 'The chart needs plotly.js, which could not be loaded.');
@@ -251,35 +251,107 @@ function drawComparison(figure, pattern, data) {
   const share = 0.22;
   const below = Math.max(0, share - gap / plotHeight / 2);
   const above = Math.min(1, share + gap / plotHeight / 2);
-  const finite = data.reference.y.filter(Number.isFinite);
-  const span = Math.max(...finite) - Math.min(0, ...finite);
-  // The difference pane at the main pane's counts per pixel, wider only when the difference would not fit.
-  const largest = Math.max(0, ...data.difference.y.filter(Number.isFinite).map(Math.abs));
-  const half = Math.max(span > 0 ? (span * below) / (1 - above) / 2 : 1, largest * 1.1);
   const xTitle = pattern.x?.title ?? '';
+  // Where an excluded region removed points, the lines break instead of joining across it: a step more than three
+  // times both neighbouring steps starts a new piece.
+  const x = [];
+  const pieces = [[], [], []];
+  const columns = [data.reference.y, data.candidate.y, data.difference.y];
+  const step = i => data.x[i] - data.x[i - 1];
+  for (let i = 0; i < data.x.length; ++i) {
+    if (i > 1 && step(i) > 3 * step(i - 1) && (i + 1 >= data.x.length || step(i) > 3 * step(i + 1))) {
+      x.push(null);
+      pieces.forEach(piece => piece.push(null));
+    }
+    x.push(data.x[i]);
+    pieces.forEach((piece, k) => piece.push(columns[k][i]));
+  }
+  // The difference's own scale: plus and minus a round number just above its largest value, and zero.
+  const largest = Math.max(0, ...data.difference.y.filter(Number.isFinite).map(Math.abs));
+  const round = value => {
+    if (!(value > 0)) return 1;
+    const power = 10 ** Math.floor(Math.log10(value));
+    return [1, 2, 5, 10].map(f => f * power).find(m => m >= value);
+  };
+  const limit = round(largest * 1.05);
+  const label = value => Number(value.toPrecision(3)).toLocaleString('en-US');
+  const finite = data.x.filter(Number.isFinite);
+  const low = Math.min(...finite);
+  const high = Math.max(...finite);
+  const tof = /tof/i.test(xTitle);
   const layout = {
     height: figure.clientHeight,
     margin,
     font: { family: font, color: pageStyle('--chart-ink') || undefined },
     showlegend: true,
-    legend: { x: 1, xanchor: 'right', y: 1, yanchor: 'top', bgcolor: 'rgba(255,255,255,0.8)' },
+    legend: {
+      x: tof ? 0 : 1,
+      xanchor: tof ? 'left' : 'right',
+      y: 1,
+      yanchor: 'top',
+      bgcolor: 'rgba(255,255,255,0.8)',
+    },
     hovermode: 'x unified',
     dragmode: 'zoom',
     yaxis: { ...axis, title: { text: 'Intensity' }, domain: [above, 1] },
-    yaxis2: { ...axis, title: { text: 'Difference' }, domain: [0, below], range: [-half, half] },
+    yaxis3: {
+      ...axis,
+      title: { text: 'Difference' },
+      domain: [0, below],
+      range: [-limit * 1.15, limit * 1.15],
+      tickvals: [-limit, 0, limit],
+      ticktext: [label(-limit), '0', label(limit)],
+    },
     xaxis: { ...axis, anchor: 'y', showticklabels: false },
-    xaxis2: { ...axis, anchor: 'y2', matches: 'x', title: { text: xTitle } },
+    xaxis3: { ...axis, anchor: 'y3', matches: 'x', title: { text: xTitle } },
   };
   const line = (values, name, style, yaxis) => ({
-    type: 'scatter', mode: 'lines', x: data.x, y: values, name, xaxis: yaxis.replace('y', 'x'), yaxis, line: style,
+    type: 'scatter', mode: 'lines', x, y: values, name, xaxis: yaxis.replace('y', 'x'), yaxis, line: style,
   });
   const traces = [
-    line(data.reference.y, data.reference.name, { color: colour('measured'), width: 1.2 }, 'y'),
-    line(data.candidate.y, data.candidate.name, { color: colour('calculated'), width: 1.8, dash: 'dash' }, 'y'),
-    line(data.difference.y, data.difference.name, { color: colour('residual'), width: 1.2 }, 'y2'),
+    line(pieces[0], data.reference.name, { color: colour('measured'), width: 1.2 }, 'y'),
+    line(pieces[1], data.candidate.name, { color: colour('calculated'), width: 1.8, dash: 'dash' }, 'y'),
+    { ...line(pieces[2], data.difference.name, { color: colour('residual'), width: 1.2 }, 'y3'), showlegend: false },
   ];
+  // The legend goes in the top corner where it covers no pattern: of the two, the one that needs less headroom above
+  // the highest peak under it, top left for time of flight and top right otherwise when they need the same. Its size
+  // is known once drawn, so this runs after the plot and moves the legend and the intensity range.
+  const placeLegend = () => {
+    const legend = figure.querySelector('.legend');
+    const size = figure._fullLayout?._size;
+    if (!legend?.getBBox || !size) return;
+    const box = legend.getBBox();
+    const paneHeight = size.h * (1 - above);
+    const covered = Math.min(0.9, (box.height + 6) / paneHeight);
+    const across = Math.min(1, (box.width + 6) / size.w) * (high - low);
+    const values = [...data.reference.y, ...data.candidate.y].filter(Number.isFinite);
+    const bottom = Math.min(0, ...values);
+    const peakTop = Math.max(...values);
+    const pad = 0.05 * (peakTop - bottom || 1);
+    const under = (from, to) => Math.max(bottom, ...data.x.flatMap((value, i) =>
+      (value >= from && value <= to ? [data.reference.y[i], data.candidate.y[i]].filter(Number.isFinite) : [])));
+    const top = peak => Math.max(peakTop + pad, bottom - pad + (peak + pad - (bottom - pad)) / (1 - covered));
+    const leftTop = top(under(low, low + across));
+    const rightTop = top(under(high - across, high));
+    const leftSide = Math.abs(leftTop - rightTop) <= 0.01 * (peakTop - bottom) ? tof : leftTop < rightTop;
+    window.Plotly.relayout(figure, {
+      'legend.x': leftSide ? 0 : 1,
+      'legend.xanchor': leftSide ? 'left' : 'right',
+      'yaxis.range': [bottom - pad, Math.min(leftTop, rightTop)],
+    });
+  };
   window.Plotly.newPlot(figure, traces, sizedChart(layout), { responsive: true, displaylogo: false, displayModeBar: false });
-  plotToolbar(figure, 'comparison', { 'xaxis.autorange': true, 'yaxis.autorange': true });
+  placeLegend();
+  // The experiment chart's toolbar, placed as it places it, without the buttons a comparison has no use for.
+  const shown = {
+    series: [{ kind: 'measured' }, { kind: 'calculated' }, { kind: 'residual' }],
+    legend: true,
+    x: { min: low, max: high },
+    browser: { shapes: [] },
+  };
+  const toolbar = patternToolbar(figure, shown, traces, layout, { ranges: false, background: false, reset: placeLegend });
+  figure.on?.('plotly_afterplot', () => alignPattern(figure, toolbar));
+  alignPattern(figure, toolbar);
 }
 
 // The tick rows' labels as the app writes them: the structure's icon and name in its colour, right of each row's
@@ -342,7 +414,9 @@ function interpolate(xs, ys, x) {
 // The pattern chart's toolbar, as the app's (app/qml/Components/ChartToolbar.qml): the legend, the coordinates on
 // hover, each structure's curve, only the included range, the background subtracted, a gap, pan, box zoom and reset.
 // Every button works on the data in the page.
-function patternToolbar(figure, pattern, traces, layout) {
+// `options.ranges` and `options.background` false leave out the included-range and background buttons, for a chart
+// (the comparison view) whose patterns have no excluded points and no background.
+function patternToolbar(figure, pattern, traces, layout, options = {}) {
   const kinds = pattern.series.map(series => series.kind);
   const original = traces.map(trace => trace.y.slice());
   const background = kinds.indexOf('background');
@@ -384,7 +458,9 @@ function patternToolbar(figure, pattern, traces, layout) {
   };
   const reset = () => {
     const [low, high] = state.included ? includedRange() : fullRange;
-    window.Plotly.relayout(figure, { 'xaxis.range': [low, high], 'yaxis.autorange': true, 'yaxis3.autorange': true });
+    const update = { 'xaxis.range': [low, high], 'yaxis.autorange': true };
+    if (layout.yaxis3 && !layout.yaxis3.range) update['yaxis3.autorange'] = true;
+    window.Plotly.relayout(figure, update);
   };
 
   const toolbar = document.createElement('div');
@@ -411,28 +487,30 @@ function patternToolbar(figure, pattern, traces, layout) {
   }
   add(() => (state.hover ? 'ed:hover-details-shown' : 'ed:hover-details-hidden'), 'Show coordinates tooltip on hover', () => {
     state.hover = !state.hover;
-    window.Plotly.relayout(figure, { hovermode: state.hover ? 'closest' : false });
+    window.Plotly.relayout(figure, { hovermode: state.hover ? layout.hovermode ?? 'closest' : false });
   }, () => state.hover);
   if (curvesAvailable) {
     add(() => (state.curves ? 'ed:structure' : 'ed:structure-curves-hidden'), "Show each structure's curve", () => { state.curves = !state.curves; redraw(); }, () => state.curves);
   }
-  add(() => (state.included ? 'ed:included-range' : 'ed:full-range'), 'Show only the included range', () => {
-    state.included = !state.included;
-    redraw();
-    reset();
-  }, () => state.included);
-  const subtract = add(() => (state.subtract ? 'ed:background-subtracted' : 'ed:background'),
+  if (options.ranges !== false) {
+    add(() => (state.included ? 'ed:included-range' : 'ed:full-range'), 'Show only the included range', () => {
+      state.included = !state.included;
+      redraw();
+      reset();
+    }, () => state.included);
+  }
+  const subtract = options.background === false ? null : add(() => (state.subtract ? 'ed:background-subtracted' : 'ed:background'),
     () => (backgroundAvailable ? 'Subtract the background' : 'Subtract the background: this pattern has no background set'),
     () => { if (backgroundAvailable) { state.subtract = !state.subtract; redraw(); } },
     () => state.subtract && backgroundAvailable);
-  subtract.disabled = !backgroundAvailable;
+  if (subtract) subtract.disabled = !backgroundAvailable;
   const gap = document.createElement('span');
   gap.className = 'gap';
   toolbar.appendChild(gap);
   const mode = name => () => { state.mode = name; window.Plotly.relayout(figure, { dragmode: name }); };
   add('ed:pan-chart', 'Enable pan', mode('pan'), () => state.mode === 'pan');
   add('ed:expand-or-zoom', 'Enable box zoom', mode('zoom'), () => state.mode === 'zoom');
-  add('ed:home', 'Reset axes', reset);
+  add('ed:home', 'Reset axes', () => { reset(); options.reset?.(); });
   const last = document.createElement('span');
   last.className = 'gap';
   toolbar.appendChild(last);
@@ -923,7 +1001,10 @@ for (const figure of document.querySelectorAll('.pattern-figure')) {
 }
 for (const figure of document.querySelectorAll('.comparison-figure')) {
   const experiment = model.experiments?.[Number(figure.dataset.index)];
-  if (experiment) drawComparison(figure, experiment.pattern, JSON.parse(figure.dataset.comparison));
+  // Drawn once the page's font has loaded, so the legend is measured in the font it shows.
+  const font = pageStyle('--head-font');
+  const loaded = document.fonts?.load ? document.fonts.load(`12px ${font}`).catch(() => null) : Promise.resolve();
+  if (experiment) loaded.then(() => drawComparison(figure, experiment.pattern, JSON.parse(figure.dataset.comparison)));
 }
 for (const figure of document.querySelectorAll('.structure-figure')) {
   const structure = model.structures?.[Number(figure.dataset.index)];
