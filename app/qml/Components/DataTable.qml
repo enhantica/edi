@@ -251,23 +251,26 @@ EaComponents.ListView {
                 item.anchors.horizontalCenter = undefined;
                 item.anchors.left = headerItem.left;
                 if (scrollsInSidebar)
-                    pinIndex(item.children[0] ?? null, () => headerItem.color);
+                    pinColumns(item, () => headerItem.color);
             }
     }
     // A sidebar table that scrolls sideways rather than cut a title (Measured data, where every linked structure adds a
     // column): its row numbers stay at the left edge, over their row's own background, while it scrolls (the owner,
     // 2026-11-30, item (i)).
     property bool scrollsInSidebar: false
-    function pinIndex(cell, colour): void {
-        if (cell === null)
-            return;
-        cell.z = 1;
-        const shift = pinShift.createObject(cell);
-        shift.x = Qt.binding(() => table.contentX - table.originX);
-        cell.transform = [shift];
-        pinBackground.createObject(cell, {
-            "color": Qt.binding(colour)
-        });
+    // How many columns stay so, the row number first: a reflections table keeps its Miller indices beside it.
+    property int pinnedColumns: 1
+    function pinColumns(cells, colour): void {
+        for (const [column, cell] of Array.from(cells.children).slice(0, pinnedColumns).entries()) {
+            cell.z = 1;
+            const shift = pinShift.createObject(cell);
+            shift.x = Qt.binding(() => table.contentX - table.originX);
+            cell.transform = [shift];
+            pinBackground.createObject(cell, {
+                "gap": Qt.binding(() => column === 0 ? table.rowPadding : cells.spacing),
+                "color": Qt.binding(colour)
+            });
+        }
     }
     Component {
         id: pinShift
@@ -276,7 +279,10 @@ EaComponents.ListView {
     Component {
         id: pinBackground
         Rectangle {
+            // The space before its cell, which the columns scrolling under it would show through.
+            property real gap: 0
             anchors.fill: parent
+            anchors.leftMargin: -gap
             z: -1
         }
     }
