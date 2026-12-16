@@ -8393,9 +8393,15 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
 
 std::string missing_scan_folder(const Project& project) {
     if (!project.sequential_fit.declared() || linked_scan_experiment(project) != nullptr) return {};
+    std::error_code error;
+    if (const BraggPdExperiment* series = hdf5_series_experiment(project); series != nullptr) {
+        // Its points are in one file, its declared folder only a name. From a collection or the web it is downloaded.
+        if (series->data_path.empty()) return {};
+        const std::string file = linked_data_file(project.path.empty() ? project.scan_data_root : project.path, series->data_path);
+        return std::filesystem::is_regular_file(file, error) ? std::string() : file;
+    }
     const std::string folder = crysta::resolve_sequential_scan_dir(
         project.scan_data_root.empty() ? project.path : project.scan_data_root, project.sequential_fit.data_dir);
-    std::error_code error;
     return std::filesystem::exists(folder, error) ? std::string() : std::filesystem::path(folder).lexically_normal().string();
 }
 

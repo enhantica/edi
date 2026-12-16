@@ -442,7 +442,8 @@ void evolution_experiment_point(const Project& project, const ScanPlaces& places
 /// (`_data_source.member`): a point key of decimal digits. Throws, naming the file, for anything else; reads no file.
 void check_scan_template_file(const Project& project, const std::string& file, bool folder_may_be_missing = false);
 
-/// The folder of the project's scan when it is not there, else empty; empty too for a linked scan, downloaded when needed.
+/// The folder of the project's scan, or the file of its HDF5 series, when it is not there, else empty; empty too for
+/// data from a collection or the web, downloaded when needed.
 std::string missing_scan_folder(const Project& project);
 
 /// The experiment whose `_data_source` links a scan of several files (`file_count` above 1), or null for a scan read

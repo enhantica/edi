@@ -1262,6 +1262,8 @@ private slots:
             const int load = project->loadDatasets(project->experimentModels().constFirst(), {QUrl::fromLocalFile(series)}, true, false);
             QVERIFY2(wait_for_load_answered(*project, load), qPrintable(project->lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QCOMPARE(project->missingDataFolder(), QString());
+            QCOMPARE(edi::missing_scan_folder(project->project()), std::string());
             session.setNextSaveData(QStringLiteral("linked"));
             QVERIFY2(session.save(), qPrintable(session.lastError()));
         }
@@ -1275,6 +1277,15 @@ private slots:
         const std::size_t points = edi::scan_datasets(project->project()).files.size();
         QVERIFY2(points <= 19, qPrintable(QString::number(points)));
         QCOMPARE(project->includeDataOnSave(), QStringLiteral("all"));
+        QCOMPARE(project->missingDataFolder(), QString());
+        QCOMPARE(edi::missing_scan_folder(project->project()), std::string());
+
+        // Gone, it is the file that is missing, not the folder the declaration names.
+        QVERIFY(QFile::remove(series));
+        Session without(nullptr);
+        QVERIFY2(without.openProject(QUrl::fromLocalFile(saved)), qPrintable(without.lastError()));
+        QCOMPARE(without.project()->missingDataFolder(), series);
+        QCOMPARE(without.project()->missingDataFile(), series);
     }
 
     void undoOfACopyingSaveRestoresTheLink_data() {
