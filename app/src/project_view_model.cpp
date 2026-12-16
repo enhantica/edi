@@ -4506,7 +4506,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     }
     const edi::BraggPdExperiment& source = *base.experiments[static_cast<std::size_t>(index)];
     const auto fileName = [](const QUrl& url) { return QFileInfo(url.toLocalFile()).fileName(); };
-    // Every file from one collection entry of several files (a folder's row): linked, they are one scan.
+    // Every file from one collection entry of several files (a folder's row): a linked scan of them keeps the whole entry.
     const QString entry = origins.isEmpty() ? QString() : origins.front().id;
     const bool oneEntry = files.size() > 1 && origins.size() == files.size() && !entry.isEmpty() &&
                           std::all_of(origins.begin(), origins.end(), [&entry](const CollectionOrigin& origin) {
@@ -4594,9 +4594,6 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         if (!read.more.empty())
             return tr("%1 holds several datasets: choose Copy data into the project to load them")
                 .arg(QFileInfo(file.toLocalFile()).fileName());
-        if (oneEntry)
-            return tr("%1 is one of the files of %2, which links only as a whole scan: choose Copy data into the project")
-                .arg(QFileInfo(file.toLocalFile()).fileName(), entry);
         if (const std::string refusal = edi::linked_data_refusal(read.experiment, file.toLocalFile().toStdString()); !refusal.empty())
             return QString::fromStdString(refusal);
         const qsizetype at = files.indexOf(file);

@@ -1252,8 +1252,8 @@ SideBarGroup {
             // Separate experiments may keep their files linked, a powder pattern and a single crystal's reflections
             // alike; a file of several datasets is refused for linking when it is loaded.
             // Files from a web address link their address, digest and size like a collection's files (ADR-0130).
-            // A collection entry of several files (a folder's row) links only whole, as one scan (ADR-0130); so does a
-            // web folder's row, by the folder's address (P4, P5).
+            // A collection entry of several files (a folder's row) links whole as one scan (ADR-0130), as a web folder's
+            // row does by the folder's address (P4, P5). As separate experiments each file is linked by its own name.
             readonly property bool oneEntry: datasetsChoice.origins.length > 1 && (datasetsChoice.origins.every(origin => origin.id !== "" && origin.id === datasetsChoice.origins[0].id && origin.url === "") || datasetsChoice.origins.every(origin => (origin.folder ?? "") !== "" && origin.folder === datasetsChoice.origins[0].folder))
             // GSAS files are converted when they are loaded, so they are always copied (ADR-0136).
             property bool gsas: false

@@ -1064,13 +1064,14 @@ EaComponents.ApplicationWindow {
             const request = WebFiles.available ? tutorialPanel.browserSaveRequest() : null;
             ApplicationInfo.acceptProjectSaveChoice(request?.ownsSave, request?.downloadName ?? "");
         }
-        // The format and copy chosen from the Project group's Save menu: the same save as this dialog's OK, without its
-        // window. Nobody answered for linked measured data, so the save follows Data on save and asks where that says so.
+        // The format and copy chosen from the Project group's Save menu: the same save as this dialog's OK, without asking
+        // again. Linked measured data follows Data on save's preset.
         function saveWith(asZip, asCopy, asH5 = false) {
             if (Session.project === null)
                 return;
             window.assistantSaveIntent = "";
-            linkedData = false;
+            linkedData = Session.project.hasLinkedData();
+            dataChoice = Session.project.presetSaveData();
             zip = asZip || !diskWritable;
             h5 = asH5;
             copy = asCopy || !diskWritable;
@@ -1443,15 +1444,7 @@ EaComponents.ApplicationWindow {
         title: saveData.linked ? qsTr("Linked data") : qsTr("Large save")
         contentWidth: AppSizes.messagesDialogContentWidth
         contentHeight: saveDataText.implicitHeight
-        // A Save as waiting for this answer has ended with it, saved or not.
-        function answer(choice) {
-            const named = !Session.untitled;
-            Session.answerSaveData(saveData.request, choice);
-            if (named && Session.lastError !== "")
-                saveError.open();
-            AppState.saveAsFinished(choice !== "cancel" && Session.lastError === "");
-        }
-        onRejected: saveData.answer("cancel")
+        onRejected: Session.answerSaveData(saveData.request, "cancel")
 
         EaElements.Label {
             id: saveDataText
@@ -1469,7 +1462,7 @@ EaComponents.ApplicationWindow {
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: {
                     saveData.close();
-                    saveData.answer("linked");
+                    Session.answerSaveData(saveData.request, "linked");
                 }
             }
             EaElements.Button {
@@ -1486,7 +1479,7 @@ EaComponents.ApplicationWindow {
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: {
                     saveData.close();
-                    saveData.answer("copy");
+                    Session.answerSaveData(saveData.request, "copy");
                 }
             }
         }

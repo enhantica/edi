@@ -14,7 +14,6 @@
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
-#include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -2651,6 +2650,72 @@ private slots:
         }
     }
 
+    // The files of a scan's entry loaded as separate experiments are linked one by one, from one entry or from several:
+    // each experiment saves the entry, its file's name and checksum, and reads that file again with an empty cache.
+    void filesOfAnEntryAreLinkedOneByOne_data() {
+        QTest::addColumn<QStringList>("rows");
+        QTest::newRow("one entry") << QStringList{QStringLiteral("east")};
+        QTest::newRow("two entries") << QStringList{QStringLiteral("east"), QStringLiteral("west")};
+    }
+    void filesOfAnEntryAreLinkedOneByOne() {
+        QFETCH(const QStringList, rows);
+        QTemporaryDir caches, root;
+        QVERIFY(caches.isValid() && root.isValid());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        edi::online::set_cache_root(caches.filePath(QStringLiteral("warm")).toStdString());
+        Collection host;
+        host.add(QStringLiteral("east"), 2, 100);
+        host.add(QStringLiteral("west"), 2, 300);
+        std::map<std::string, std::pair<std::string, double>> expected;  // file: entry and second intensity
+        for (const QString& row : rows)
+            for (int i = 1; i <= 2; ++i)
+                expected[QStringLiteral("%1_%2.xye").arg(row).arg(i).toStdString()] = {row.toStdString(), (row == QStringLiteral("east") ? 100.0 : 300.0) + i};
+        const QString saved = root.filePath(QStringLiteral("project"));
+        {
+            Session session(nullptr);
+            ProjectViewModel* project = savedExample(session, saved);
+            QVERIFY2(project, qPrintable(session.lastError()));
+            ExperimentViewModel* experiment = project->experimentModels().constFirst();
+            const WebAnswer answer = host.load(session, rows, experiment);
+            QCOMPARE(answer.files.size(), 2 * rows.size());
+            QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, answer.files, false, false, answer.origins)),
+                     qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+        }
+        edi::online::set_cache_root(caches.filePath(QStringLiteral("cold")).toStdString());
+        host.server.requests.clear();
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        // The project's own experiment holds its data and stays; each linked file is an experiment beside it.
+        const auto linked = [project] {
+            std::vector<const edi::BraggPdExperiment*> found;
+            for (const auto& each : project->project().experiments)
+                if (!each->collection_id.empty()) found.push_back(&*each);
+            return found;
+        };
+        QCOMPARE(linked().size(), expected.size());
+        for (const auto* experiment : linked()) QVERIFY(!edi::holds_measured_data(*experiment));
+        project->downloadCollectionData();
+        QTRY_VERIFY_WITH_TIMEOUT(std::ranges::all_of(linked(), [](const auto* each) { return edi::holds_measured_data(*each); }), 15000);
+        std::set<std::string> seen;
+        for (const auto* experiment : linked()) {
+            const auto found = expected.find(experiment->data_file);
+            QVERIFY2(found != expected.end(), experiment->data_file.c_str());
+            seen.insert(found->first);
+            QCOMPARE(experiment->collection_id, found->second.first);
+            const QString path = QStringLiteral("/data/%1/%2").arg(QString::fromStdString(found->second.first), QString::fromStdString(found->first));
+            QCOMPARE(QString::fromStdString(experiment->data_digest),
+                     QString::fromLatin1(QCryptographicHash::hash(host.server.files.value(path), QCryptographicHash::Sha256).toHex()));
+            QVERIFY(host.server.requests.contains(path));
+            const auto& data = experiment->data;
+            QVERIFY(data.has_value());
+            QCOMPARE(static_cast<const std::vector<double>&>(data->intensity_meas).at(1), found->second.second);
+        }
+        QCOMPARE(seen.size(), expected.size());
+    }
+
     // Several chosen rows load every file of each; one scan's row beside a single file is refused before any download.
     void chosenRowsLoadEveryFile_data() {
         QTest::addColumn<QStringList>("rows");
@@ -2769,79 +2834,6 @@ private slots:
         QVERIFY(QFileInfo(QString::fromStdString(datasets.directory)).canonicalFilePath().startsWith(within));
         const edi::PdDataBase data = edi::read_scan_dataset(datasets.directory, "b_2.xye", edi::BeamModeEnum::CONSTANT_WAVELENGTH);
         QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas)[1], 105.0);
-    }
-
-    // Save as by its shortcut or with a format of the Save menu opens no window for the storage, so with Data on save at
-    // Ask it asks, as Save does, and writes what is answered.
-    void aDirectSaveAsAsksAboutLinkedData_data() {
-        QTest::addColumn<bool>("shortcut");
-        QTest::addColumn<QString>("answer");
-        for (const char* answer : {"copy", "linked", "cancel"}) QTest::addRow("shortcut, %s", answer) << true << QString::fromLatin1(answer);
-        QTest::newRow("menu, copy") << false << QStringLiteral("copy");
-    }
-    void aDirectSaveAsAsksAboutLinkedData() {
-        QFETCH(const bool, shortcut);
-        QFETCH(const QString, answer);
-        QTemporaryDir root;
-        QVERIFY(root.isValid());
-        const QString folder = root.filePath(QStringLiteral("source"));
-        const StorageSource source = storageSource(folder, QStringLiteral("scan"));
-        QCOMPARE(source.files.size(), 2);
-        QQmlApplicationEngine engine;
-        configure_engine(engine);
-        engine.loadFromModule("edi.app", "Main");
-        QVERIFY(!engine.rootObjects().isEmpty());
-        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
-        QVERIFY(window);
-        window->resize(1480, 900);
-        window->show();
-        QVERIFY(QTest::qWaitForWindowExposed(window));
-        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
-        QVERIFY(session);
-        ProjectViewModel* project = savedExample(*session, root.filePath(QStringLiteral("project")));
-        QVERIFY2(project, qPrintable(session->lastError()));
-        project->setAskDataLoadOptions(false);  // an open load window would keep the shortcut to itself
-        QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(project->experimentModels().constFirst(), source.files, true, false)),
-                 qPrintable(project->lastError()));
-        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        project->setIncludeDataOnSave(QStringLiteral("ask"));
-        const auto run = [window](const QString& script) {
-            QQmlExpression expression(qmlContext(window), window, script);
-            const QVariant value = expression.evaluate();
-            return expression.hasError() ? QVariant(expression.error().toString()) : value;
-        };
-        QSignalSpy asked(session, &Session::saveDataChoiceNeeded);
-        const QString saved = root.filePath(QStringLiteral("two/levels/saved"));
-        QVERIFY(QDir().mkpath(QFileInfo(saved).path()));
-        window->requestActivate();
-        QTRY_VERIFY_WITH_TIMEOUT(window->isActive(), 5000);
-        if (shortcut) QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier);
-        else (void)run(QStringLiteral("AppState.saveAsFormatRequested(false, false)"));
-        // The window that names the place was asked for; its answer is given here.
-        QTRY_VERIFY2_WITH_TIMEOUT(run(QStringLiteral("saveFolder.ownerGeneration")).toInt() >= 0,
-                                  qPrintable(session->lastError()), 15000);
-        QCOMPARE(run(QStringLiteral("saveFolder.selectedFile = '%1'; saveFolder.accepted(); true").arg(QUrl::fromLocalFile(saved).toString())), QVariant(true));
-        QCOMPARE(asked.size(), 1);
-        QVERIFY(asked.constFirst().at(4).toBool());
-        QVERIFY(!QFileInfo::exists(saved));
-        QCOMPARE(run(QStringLiteral("saveError.visible")), QVariant(false));
-        QQuickItem* button = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((button = item_named(window, QStringLiteral("save.dataChoice.") + answer)) && button->isVisible(), 5000);
-        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
-        QCOMPARE(asked.size(), 1);
-        QCOMPARE(run(QStringLiteral("saveError.visible")), QVariant(false));
-        if (answer == QStringLiteral("cancel")) {
-            QVERIFY(!QFileInfo::exists(saved));
-            return;
-        }
-        QVERIFY2(QFileInfo::exists(saved), qPrintable(session->lastError()));
-        const bool copied = answer == QStringLiteral("copy");
-        const edi::ScanDatasets datasets = edi::scan_datasets(edi::load_project(saved.toStdString()));
-        QCOMPARE(datasets.files, (std::vector<std::string>{"a_1.xye", "a_2.xye"}));
-        const QString directory = QFileInfo(QString::fromStdString(datasets.directory)).canonicalFilePath();
-        if (copied) QVERIFY2(directory.startsWith(QFileInfo(saved).canonicalFilePath() + QStringLiteral("/scans/")), qPrintable(directory));
-        else QCOMPARE(directory, QFileInfo(folder).canonicalFilePath());
-        for (const QUrl& file : source.files) QCOMPARE(bytes(QDir(directory).filePath(file.fileName())), bytes(file.toLocalFile()));
     }
 
     // From files keeps what Load N datasets as was answered: Link stays a linked scan when the next window, whose box is

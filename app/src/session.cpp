@@ -947,7 +947,6 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
         // answer given at once, inside the signal, can.
         save_question_->operation.hold.reset();
         operation.hold.reset();
-        setLastError({});  // an earlier refusal is not this save's
         const qint64 bytes = plan.value(QStringLiteral("bytes")).toLongLong();
         qCInfo(lcApp, "save asks first: %lld bytes in %d files, linked data %s", static_cast<long long>(bytes),
                plan.value(QStringLiteral("files")).toInt(), linked ? "yes" : "no");
