@@ -479,9 +479,6 @@ std::string prepared_identity(const edi::Project& target, const edi::ExperimentB
     return out.str();
 }
 
-// ADR-0069's preset: data up to 50 MiB is copied into the project, larger data linked.
-constexpr qint64 kCopyPresetBytes = 50LL * 1024 * 1024;
-
 // Link an experiment's data, downloaded to `local`, to where it came from (ADR-0130): a collection entry keeps its id
 // and digest; a web address its URL with the digest and size of the bytes received, the file kept in the shared cache
 // so a fit reads it without downloading it again. Empty when linked, else why not, to show with Copy as the remedy.
@@ -3926,7 +3923,8 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
                 if (self && !self->retired_) self->announceRefused(self->last_error_);
                 return;
             }
-            self->loadDatasets(target, files, true, copied);
+            self->startDatasets(target, files, true, copied, {}, false, false,
+                                copied ? FolderStorage::Chosen : FolderStorage::Ask);
         }, Qt::QueuedConnection);
     });
 }
@@ -6015,7 +6013,8 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
 }
 
 bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                                     const QList<CollectionOrigin>& origins, bool joining, bool firstPattern) {
+                                     const QList<CollectionOrigin>& origins, bool joining, bool firstPattern,
+                                     FolderStorage folder) {
     started_load_ = 0;
     const int index = static_cast<int>(experiment_models_.indexOf(experiment));
     const auto now = [&] { return loadDatasetsNow(experiment, files, asScan, copy, origins, joining, firstPattern); };
@@ -6107,6 +6106,13 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
         order.scan = scan;
     }
     const QPointer<ExperimentViewModel> target(experiment);
+    if (folder == FolderStorage::Chosen) order.storage_chosen = true;
+    if (folder == FolderStorage::Ask) {
+        order.copied = [this, target, files] {
+            return startDatasets(target, files, true, true, {}, false, false, FolderStorage::Chosen);
+        };
+        order.copy_preset = files.size() <= kCopyFiles && filesBytes(files) <= kCopyBytes;
+    }
     order.second = [this, target, files, asScan, copy, origins, joining, firstPattern] {
         if (!target || !experiment_models_.contains(target)) {
             const QString refusal = tr("The experiment the data was chosen for is no longer in the project");
@@ -6124,13 +6130,20 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     const QPointer<ProjectViewModel> alive(this);
     if (!alive || retired_) return false;
     PendingLoad pending;
-    load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
-    pending.id = load_serial_;
+    if (const auto again = std::exchange(restarted_, std::nullopt)) {
+        pending.id = again->first;
+        pending.answered = again->second;
+    } else {
+        load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
+        pending.id = load_serial_;
+    }
     pending.text = reading_text(order.files);
     pending.copy.scan = order.scan;  // the job writes it: owned once the job is done (finishDataLoad)
     pending.job_copies = order.scan.has_value();
     pending.second = std::move(order.second);
     pending.storage_chosen = order.storage_chosen;
+    pending.copied = std::move(order.copied);
+    pending.copy_preset = order.copy_preset;
     pending.stored_copy = stored_copy_;
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     // A file from a collection or a web address may be linked; a load of several files decides in Load N datasets as.
@@ -6161,6 +6174,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                        scan = order.scan]() mutable {
         std::map<std::string, ReadOutcome> outcomes;
         QString copy_error;
+        const bool gsas = scan && edi::is_gsas_data_file(reads.front().reader);
         for (const QString& file : copies) {
             if (cancelled->load()) break;
             try {
@@ -6173,10 +6187,10 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                 break;
             }
         }
-        // The template is read from the user's own file, which also gives the detector's angle and calibration where it
-        // has them, and is known by its copy.
+        // The template is read from its copy, so it holds what the project keeps. A GSAS file's copy is converted, so the
+        // user's own file is read, which gives the detector's angle and calibration, and is known by its copy.
         if (scan && copy_error.isEmpty() && !scan->names.isEmpty()) {
-            reads.front().from = reads.front().reader;
+            if (gsas) reads.front().from = reads.front().reader;
             reads.front().reader = reads.front().source = QDir(into).filePath(scan->names.front()).toStdString();
         }
         for (const DataReadOrder& wanted : reads) {
@@ -6298,6 +6312,11 @@ void ProjectViewModel::askOrProceed(PendingLoad pending, std::map<std::string, R
     });
     for (ReadPreview& preview : pending.previews)
         if (several && preview.own_detector) preview.bank_file = QString::fromStdString(preview.pattern.file);
+    if (pending.answered) {
+        LoadChoices choices = choicesFrom(pending, *pending.answered);
+        proceedDataLoad(std::move(pending), std::move(outcomes), std::move(choices));
+        return;
+    }
     DataLoadQuestion question = dataLoadQuestionFor(pending);
     if (question.active) {
         pending.asking = true;
@@ -6577,24 +6596,48 @@ bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bo
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
     const QPointer<ProjectViewModel> self(this);
-    if (!copy && data_load_question_.linkable) keepLinkedOnSave();
+    const bool linkable = data_load_question_.linkable;
+    if (!copy && linkable) keepLinkedOnSave();
     if (!self || retired_) return false;
     data_load_question_ = {};
     emit dataLoadQuestionChanged();
     if (!self || retired_) return false;
-    LoadChoices parsed;
-    QHash<QString, double> answers;
-    for (const DataLoadAnswer& answer : essentials) answers.insert(answer.item, answer.value);
-    for (const ReadPreview& preview : pending.previews)
-        parsed.patterns[preview.pattern] = {answersFor(preview, answers), preview.regions};
-    parsed.excluded_regions = excludedRegions;
-    parsed.background = background;
-    parsed.scale = scale;
-    // A series' route already made what Load datasets chose: the popup's default never re-links it.
-    parsed.copy = copy || pending.storage_chosen;
+    const LoadAnswer answer{essentials, excludedRegions, background, scale, copy};
+    if (copy && linkable && pending.copied) {
+        restartCopied(pending, answer);
+        return true;
+    }
+    LoadChoices parsed = choicesFrom(pending, answer);
     std::map<std::string, ReadOutcome> outcomes = std::move(pending.outcomes);
     proceedDataLoad(std::move(pending), std::move(outcomes), std::move(parsed));
     return true;
+}
+
+ProjectViewModel::LoadChoices ProjectViewModel::choicesFrom(const PendingLoad& pending, const LoadAnswer& answer) {
+    LoadChoices parsed;
+    QHash<QString, double> answers;
+    for (const DataLoadAnswer& value : answer.essentials) answers.insert(value.item, value.value);
+    for (const ReadPreview& preview : pending.previews)
+        parsed.patterns[preview.pattern] = {answersFor(preview, answers), preview.regions};
+    parsed.excluded_regions = answer.excluded_regions;
+    parsed.background = answer.background;
+    parsed.scale = answer.scale;
+    // A series' route already made what Load datasets chose: the popup's default never re-links it.
+    parsed.copy = answer.copy || pending.storage_chosen;
+    return parsed;
+}
+
+void ProjectViewModel::restartCopied(const PendingLoad& pending, const LoadAnswer& answer) {
+    disconnect(pending.watch);
+    restarted_ = {pending.id, answer};
+    const QPointer<ProjectViewModel> self(this);
+    const bool loaded = pending.copied();
+    if (!self || !restarted_) return;  // on its way: it settles as any load
+    // The route ended in this call, as when the project takes no edit now, and said why.
+    restarted_.reset();
+    emit loadingDataChanged();
+    endLoadWork();
+    if (self && !retired_) emit dataLoadSettled(pending.id, loaded);
 }
 
 bool ProjectViewModel::applyDataLoadDefaults(bool background) {
@@ -6691,7 +6734,7 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
         question.hasRegions = question.hasRegions || !preview.regions.empty();
     }
     // ADR-0130 and I9: one measured-data file, local or from a collection or a web address, always shows its storage
-    // choice, preset by ADR-0069's rule. An HDF5 series keeps its own Keep linked choice.
+    // choice, preset by ADR-0069's rule, and so does a folder. An HDF5 series keeps its own Keep linked choice.
     if (!pending.storage_chosen && !pending.stored_copy && previews.size() == 1 && previews.front().experiment->data_member.empty() &&
         !previews.front().copy_only) {
         const bool online = !pending.origin.id.isEmpty() || !pending.origin.url.isEmpty();
@@ -6699,7 +6742,7 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
             online ? pending.origin_bytes : QFileInfo(QString::fromStdString(previews.front().pattern.file)).size();
         question.linkable = true;
         question.online = online;
-        question.copy = bytes >= 0 && bytes <= kCopyPresetBytes;
+        question.copy = pending.copied ? pending.copy_preset : bytes >= 0 && bytes <= kCopyBytes;
     }
     if (!ask_data_load_options_ && question.essentials.isEmpty() && !question.linkable) return {};
     question.active = true;

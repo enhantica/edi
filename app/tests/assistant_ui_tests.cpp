@@ -4958,6 +4958,7 @@ private slots:
 };
 int main(int argc, char** argv) {
     try {
+        edi_app::finish_each_garbage_collection();
 #ifndef __EMSCRIPTEN__
         if (argc > 1 && QByteArray(argv[1]) == "--listen") return assistantToolPeer();
 #endif

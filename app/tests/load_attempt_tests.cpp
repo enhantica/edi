@@ -308,6 +308,7 @@ class LoadAttemptTests : public QObject {
 
 private slots:
     void initTestCase() {
+        finish_each_garbage_collection();
         use_fresh_settings();
         // A private collection: one bundled example whose download is not there, one whose project cannot be read.
         const QStringList bundled = ExampleListModel::bundledIds();
@@ -1988,11 +1989,181 @@ private slots:
         const auto loaded = [project] { return project->project().sequential_fit.declared(); };
         QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active || loaded() || refused.size() > 0, 15000);
         QVERIFY2(refused.isEmpty(), qPrintable(project->lastError()));
-        if (project->dataLoadQuestion().active) QVERIFY(project->applyDataLoadDefaults(true));
+        if (project->dataLoadQuestion().active) {  // answered with Link and the values it shows
+            QList<DataLoadAnswer> values;
+            for (const DataLoadEssential& value : project->dataLoadQuestion().essentials)
+                if (value.present || !value.optional) values.append({value.item, value.value});
+            QVERIFY(project->applyDataLoad(values, true, true, true, false));
+        }
         QTRY_VERIFY_WITH_TIMEOUT(loaded(), 15000);
         QCOMPARE(refused.size(), 0);
         QCOMPARE(project->project().sequential_fit.file_pattern, std::string("*.dat"));
         QCOMPARE(project->project().sequential_fit.template_file, std::string("a.dat"));
+    }
+
+    // From folder answered with Copy holds every file in the project, however many there are: saved, it opens without the
+    // folder the files came from. Answered with Link it reads them there. A copy that cannot be made changes nothing.
+    void aFolderAnsweredWithCopyIsCopied_data() {
+        QTest::addColumn<bool>("copy");
+        QTest::addColumn<bool>("fileGone");
+        QTest::newRow("copy") << true << false;
+        QTest::newRow("copy, one file gone") << true << true;
+        QTest::newRow("link") << false << false;
+    }
+    void aFolderAnsweredWithCopyIsCopied() {
+        QFETCH(const bool, copy);
+        QFETCH(const bool, fileGone);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("source"));
+        QVERIFY(QDir().mkpath(source));
+        const auto file = [&source](int i) { return source + QStringLiteral("/t%1.xye").arg(i, 2, 10, QLatin1Char('0')); };
+        for (int i = 1; i <= 25; ++i)
+            QVERIFY(write(file(i), "20 10 1\n30 " + QByteArray::number(i) + " 1\n40 11 1\n50 10 1\n"));
+        const QString folder = root.filePath(QStringLiteral("project"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const std::size_t background = project->project().experiments.front()->background.size();
+        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(source));
+        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+        const int load = project->startedDataLoad();
+        QVERIFY(project->dataLoadQuestion().linkable);
+        QVERIFY(!project->dataLoadQuestion().copy);  // more files than the preset copies
+        if (fileGone) QVERIFY(QFile::remove(file(9)));
+        // The background step off shows that the answer reaches the copied load.
+        QSignalSpy settled(project, &ProjectViewModel::dataLoadSettled);
+        QVERIFY(project->applyDataLoad({}, false, false, false, copy));
+        QTRY_COMPARE_WITH_TIMEOUT(settled.size(), 1, 60000);
+        QCOMPARE(settled.constFirst().at(0).toInt(), load);
+        const bool loaded = settled.constFirst().at(1).toBool();
+        QVERIFY(!project->loadingData());
+        QCOMPARE(project->startedDataLoad(), load);
+        if (fileGone) {
+            QVERIFY(!loaded);
+            QVERIFY2(project->lastError().contains(QStringLiteral("t09.xye")), qPrintable(project->lastError()));
+            QVERIFY(!project->project().sequential_fit.declared());
+            QVERIFY(QDir(folder + QStringLiteral("/scans")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty());
+            return;
+        }
+        QVERIFY2(loaded, qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().experiments.front()->background.size(), background);
+        QCOMPARE(project->hasLinkedData(), !copy);
+        if (!copy) return;
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QVERIFY(QDir().rename(source, root.filePath(QStringLiteral("renamed"))));
+
+        Session later(nullptr);
+        QVERIFY2(later.openProject(QUrl::fromLocalFile(folder)), qPrintable(later.lastError()));
+        const edi::ScanDatasets datasets = edi::scan_datasets(later.project()->project());
+        QCOMPARE(datasets.files.size(), std::size_t{25});
+        for (int i = 1; i <= 25; ++i) {
+            const edi::PdDataBase data = edi::read_scan_dataset(
+                datasets.directory, datasets.files[static_cast<std::size_t>(i - 1)], edi::BeamModeEnum::CONSTANT_WAVELENGTH);
+            QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas)[1], static_cast<double>(i));
+        }
+    }
+
+    // From files keeps what Load N datasets as was answered: Link stays a linked scan when the next window, whose box is
+    // ticked for a small file, is accepted as it is.
+    void filesChosenAsLinkedStayLinked() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (int i = 1; i <= 21; ++i) {
+            const QString path = root.filePath(QStringLiteral("t%1.xye").arg(i, 2, 10, QLatin1Char('0')));
+            QVERIFY(write(path, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(project->loadDatasets(project->experimentModels().constFirst(), files, true, false),
+                 qPrintable(project->lastError()));
+        const int load = project->startedDataLoad();
+        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+        QVERIFY(project->dataLoadQuestion().copy);
+        QVERIFY(project->applyDataLoadDefaults(true));
+        QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+        QVERIFY(project->hasLinkedData());
+        QCOMPARE(project->project().sequential_fit.file_pattern, std::string("*.xye"));
+    }
+
+    // A folder copied without asking, as a browser's upload is, stays a copy whatever its size: no link is kept.
+    void aFolderCopiedWithoutAskingIsNotLinked() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        for (int i = 1; i <= 21; ++i)
+            QVERIFY(write(root.filePath(QStringLiteral("t%1.xye").arg(i, 2, 10, QLatin1Char('0'))),
+                          "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(root.path()), true);
+        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active || project->project().sequential_fit.declared(), 15000);
+        if (project->dataLoadQuestion().active) {
+            QVERIFY(!project->dataLoadQuestion().linkable);
+            QVERIFY(project->applyDataLoadDefaults(true));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(project->project().sequential_fit.declared(), 15000);
+        QVERIFY(!project->hasLinkedData());
+        QVERIFY(project->project().experiments.front()->data_path.empty());
+    }
+
+    // The template file changes while the rest of its folder is still copied: the template holds the copy's rows.
+    void aCopiedTemplateHoldsItsCopysRows() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("source"));
+        QVERIFY(QDir().mkpath(source));
+        const QByteArray rows = "20 10 1\n30 12 1\n40 11 1\n50 10 1\n";
+        const QString first = source + QStringLiteral("/t01.xye");
+        QVERIFY(write(first, rows));
+        const QByteArray large = rows + QByteArray("# ") + QByteArray(4 * 1024 * 1024, 'x') + "\n";
+        for (int i = 2; i <= 12; ++i)
+            QVERIFY(write(source + QStringLiteral("/t%1.xye").arg(i, 2, 10, QLatin1Char('0')), large));
+        const QString folder = root.filePath(QStringLiteral("project"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(source));
+        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+        QSignalSpy settled(project, &ProjectViewModel::dataLoadSettled);
+        QVERIFY(project->applyDataLoad({}, false, false, false, true));
+        // Its copy is whole once the next file's is begun.
+        bool changed = false;
+        QElapsedTimer waited;
+        waited.start();
+        while (!changed && settled.isEmpty() && waited.elapsed() < 60000) {
+            QCoreApplication::processEvents();
+            const QDir scans(folder + QStringLiteral("/scans"));
+            const QStringList copies = scans.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+            if (copies.isEmpty() || !scans.exists(copies.constFirst() + QStringLiteral("/t02.xye"))) continue;
+            QVERIFY(write(first, "20 10 1\n30 99 1\n40 11 1\n50 10 1\n"));
+            changed = true;
+        }
+        QVERIFY(changed);
+        QTRY_COMPARE_WITH_TIMEOUT(settled.size(), 1, 60000);
+        QVERIFY2(settled.constFirst().at(1).toBool(), qPrintable(project->lastError()));
+        const edi::ScanDatasets datasets = edi::scan_datasets(project->project());
+        QCOMPARE(bytes(QString::fromStdString(datasets.directory) + QStringLiteral("/t01.xye")), rows);
+        const edi::PdDataBase& data = *project->project().experiments.front()->data;
+        QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas)[1], 12.0);
     }
 
     // A project opened without its measured data says once which experiments lack it, and Fit says the same; loaded data
@@ -2054,8 +2225,8 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(messages(session), QStringList{}, 15000);
     }
 
-    // An experiment whose data is missing is named where its absence shows: beside one with data, whose chart names it
-    // instead of a fault of its own; and linked, where a file that is gone is named and one not downloaded is no fault.
+    // An experiment whose data is missing is named where its absence shows: beside one with data, which is
+    // calculated as before; and linked, where a file that is gone is named and one not downloaded is no fault.
     void missingDataIsNoFaultOfTheOthers() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -2095,9 +2266,21 @@ private slots:
         const int empty = experiments[0]->data ? 1 : 0;
         const QString named = QString::fromStdString(experiments[static_cast<std::size_t>(empty)]->name.value()) +
                               QStringLiteral(" has no measured data: load data to calculate or fit it");
-        QTRY_COMPARE_WITH_TIMEOUT(chart(joint, 1 - empty), named, 15000);
+        const edi::ExperimentBase& good = *experiments[static_cast<std::size_t>(1 - empty)];
+        const edi::ExperimentBase& bare = *experiments[static_cast<std::size_t>(empty)];
+        QTRY_VERIFY_WITH_TIMEOUT(good.computed_current(), 15000);
+        QVERIFY(!bare.computed_current());
+        QCOMPARE(bare.refln.size(), std::size_t{0});
+        QCOMPARE(chart(joint, 1 - empty), QString());
         QCOMPARE(chart(joint, empty), QStringLiteral("no measured data is loaded"));
         QCOMPARE(refusals(joint), QStringList{named});
+        // The same curve as beside the other experiment's data.
+        Session both(nullptr);
+        QVERIFY(both.openProject(QUrl::fromLocalFile(
+            QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"))));
+        const edi::ExperimentBase& whole = *both.project()->project().experiments[static_cast<std::size_t>(1 - empty)];
+        QTRY_VERIFY_WITH_TIMEOUT(whole.computed_current(), 15000);
+        QCOMPARE(good.data->intensity_calc.values(), whole.data->intensity_calc.values());
 
         const QString gone = without_rows(QStringLiteral("pd-neut-cwl_y2o3-spodi/project"), QStringLiteral("gone"),
                                           "\n_data_source.file_name gone.xye\n_data_source.path ../away/gone.xye\n");

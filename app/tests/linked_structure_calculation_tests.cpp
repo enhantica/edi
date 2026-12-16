@@ -305,6 +305,7 @@ private slots:
     }
 };
 int main(int argc, char** argv) {
+    edi_app::finish_each_garbage_collection();
     QGuiApplication app(argc, argv);
     LinkedStructureCalculationTests tests;
     return QTest::qExec(&tests, argc, argv);
