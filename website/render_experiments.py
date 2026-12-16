@@ -175,8 +175,8 @@ def _write_tag_css(registry: dict) -> None:
             border = f'rgba({red},{green},{blue},{drawing["border"]})'
             rule = f'[data-md-color-scheme="{scheme}"] .ed-tag--{tone}'
             css.extend((
-                f'{rule} {{color:{color};background:{tint};border-color:{border}}}',
-                f'{rule}.ed-tag--outlined {{background:{base}}}',
+                f'{rule} {{color:{color};background-color:{tint};border-color:{border}}}',
+                f'{rule}.ed-tag--outlined {{background-color:{base}}}',
             ))
     (DOCS / 'assets/experiment-tags.css').write_text('\n'.join(css) + '\n')
 
