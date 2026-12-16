@@ -38,8 +38,9 @@ they are needed.
 
 1. **One storage choice.** Linking stays ADR-0069's "Copy data into the project" check box, with its wording, its
    preset (on for at most 20 files and 50 MiB, off above) and its tool tips. A load of one measured data file shows it
-   as the last row of ADR-0126's popup; a load of several keeps it in Load N datasets as. Structures, experiments and
-   projects from the web are always copied.
+   as the last row of ADR-0126's popup; a load of several keeps it in Load N datasets as. **From folder…** on the
+   computer asks in the popup too: ticked, every file is copied into the project, whatever the number and size.
+   Structures, experiments and projects from the web are always copied.
 
    A NeXus file whose x is Q or d is linked only when it has its own wavelength or d-to-TOF calibration
    (2026-12-10). Otherwise x would come from the experiment's, which a fit changes, and the data would move when the
