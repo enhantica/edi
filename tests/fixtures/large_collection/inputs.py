@@ -22,11 +22,7 @@ def generate(folder):
     for name in ('small', 'large'):
         path = online / 'projects' / (name + '.zip')
         entries.append({
-            'id': (
-                'pd-neut-cwl_lbco-hrpt'
-                if name == 'small'
-                else 'pd-neut-tof_ncaf-wish-5bank_synthetic-100p'
-            ),
+            'id': ('pd-neut-cwl_lbco-hrpt' if name == 'small' else 'pd-neut-tof_ncaf-wish'),
             'kind': 'project',
             'name': name.title() + ' collection example',
             'files': [
