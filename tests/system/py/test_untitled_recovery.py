@@ -18,13 +18,18 @@ def recovery(source_qualified_observer, tmp_path_factory):
 
 def test_untitled_edits_reach_autosave(recovery):
     assert recovery['untitled'] and recovery['needsSaveAs'], (
-        'Opening Project begins with genuine untitled work before autosave'
+        'Opening Structure begins with genuine untitled work before autosave'
     )
-    assert recovery['before']['structures'] == 1 and recovery['before']['cells'][0][0] == 7.125, (
-        'Autosave starts from the actual nontrivial cell edit in the untitled structure'
-    )
+    assert recovery['before'] == {
+        'structures': 1,
+        'experiments': 0,
+        'cells': [[7.125, 6, 5, 90, 90, 90]],
+    }, 'Autosave starts from the ADR-0017 default structure with its authored length-a edit'
     assert recovery.get('writesRecovery') and recovery.get('snapshotExists'), (
         'The normal edit timer writes a complete snapshot before the first named Save'
+    )
+    assert recovery['kind'] == 'untitled', (
+        'Autosave records the untitled storage kind that recovery must restore'
     )
     assert recovery.get('key'), 'Untitled recovery has a nonempty independently addressable key'
 
