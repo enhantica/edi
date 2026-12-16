@@ -1355,6 +1355,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<edi::MagneticCandidateGraph> magnetic_graph_;
     int magnetic_graph_structure_ = -1;
     unsigned magnetic_search_ = 0;
+    struct MagneticGraphJob;
+    std::shared_ptr<MagneticGraphJob> magnetic_graph_job_;  // the last group or irrep search
+    void leaveMagneticGraph();  // before a new search, which the one before must not hold back
     // Emscripten's libc++ has no std::stop_source. A job's worker holds the job, so its token can point at the flag.
     class StopSource {
        public:

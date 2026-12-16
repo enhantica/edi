@@ -905,6 +905,7 @@ void ProjectViewModel::holdPublicationFailure(const QString& warning) noexcept {
 
 ProjectViewModel::~ProjectViewModel() {
     stopPropagationSearch();
+    leaveMagneticGraph();
     if (magnetic_add_job_) magnetic_add_job_->stop.request_stop();
     if (selection_store_timer_.isActive()) {
         selection_store_timer_.stop();
@@ -7089,6 +7090,46 @@ QThreadPool* magneticPool() {
 }
 }  // namespace
 
+// crysta finds the groups and their irreps in one call that cannot be stopped. One nobody waits for any more is passed
+// over if it has not started; one that runs lends its place in the pool until it ends, so the next search starts at
+// once. One place is lent at a time, so searches left one after another never pile up.
+struct ProjectViewModel::MagneticGraphJob {
+    bool begin() {
+        const std::scoped_lock lock(mutex);
+        running = !left;
+        return running;
+    }
+    void end() {
+        const std::scoped_lock lock(mutex);
+        running = false;
+        if (!std::exchange(lent, false)) return;
+        magneticPool()->reserveThread();
+        place_lent = false;
+    }
+    void leave() {
+        {
+            const std::scoped_lock lock(mutex);
+            left = true;
+        }
+        lend();
+    }
+    void lend() {
+        const std::scoped_lock lock(mutex);
+        if (!running || lent || place_lent.exchange(true)) return;
+        lent = true;
+        magneticPool()->releaseThread();
+    }
+    std::mutex mutex;
+    bool running = false;
+    bool left = false;
+    bool lent = false;
+    static inline std::atomic<bool> place_lent = false;
+};
+
+void ProjectViewModel::leaveMagneticGraph() {
+    if (const auto job = std::exchange(magnetic_graph_job_, nullptr)) job->leave();
+}
+
 bool ProjectViewModel::magneticSearchRunning() const { return magneticPool()->activeThreadCount() > 0; }
 
 QList<MagneticPreset> ProjectViewModel::magneticPresets(int index) const {
@@ -7257,6 +7298,7 @@ static MagneticGraph magneticGraphValue(const edi::MagneticCandidateGraph& found
 
 int ProjectViewModel::findMagneticGroups(int index, const QStringList& members, const QStringList& sites,
                                           bool withZeroMomentGroups, qint64 snapshot, int row, bool withIrreps) {
+    leaveMagneticGraph();
     const unsigned search = ++magnetic_search_;
     magnetic_graph_.reset();
     magnetic_graph_id_ = 0;
@@ -7313,7 +7355,11 @@ int ProjectViewModel::findMagneticGroups(int index, const QStringList& members, 
     });
     std::vector<std::string> ks;
     for (const QString& member : searched) ks.push_back(member.toStdString());
-    watcher->setFuture(QtConcurrent::run(magneticPool(), [parent, ks, ticked, withZeroMomentGroups, withIrreps]() -> Result {
+    auto job = std::make_shared<MagneticGraphJob>();
+    magnetic_graph_job_ = job;
+    watcher->setFuture(QtConcurrent::run(magneticPool(), [parent, ks, ticked, withZeroMomentGroups, withIrreps, job]() -> Result {
+        if (!job->begin()) return tr("the search was stopped");
+        const auto done = qScopeGuard([&job] { job->end(); });
         try {
             return edi::magnetic_candidate_graph(*parent, ks, ticked, withZeroMomentGroups, withIrreps);
         } catch (const std::exception& refusal) {
@@ -7332,7 +7378,13 @@ bool ProjectViewModel::findMagneticIrreps(int graph) {
         magnetic_graph_ = watcher->result();
         emit magneticIrrepsFound(magneticGraphValue(*magnetic_graph_, graph, magnetic_graph_snapshot_, magnetic_graph_row_));
     });
-    watcher->setFuture(QtConcurrent::run(magneticPool(), [found = *magnetic_graph_]() mutable {
+    // Any search still going is for this same graph, whose answer is wanted.
+    if (magnetic_graph_job_) magnetic_graph_job_->lend();
+    auto job = std::make_shared<MagneticGraphJob>();
+    magnetic_graph_job_ = job;
+    watcher->setFuture(QtConcurrent::run(magneticPool(), [found = *magnetic_graph_, job]() mutable {
+        if (!job->begin()) return found;
+        const auto done = qScopeGuard([&job] { job->end(); });
         edi::find_magnetic_irreps(found);
         return found;
     }));
@@ -8072,6 +8124,8 @@ QString ProjectViewModel::propagationSearchProgress(qint64 id) const {
 
 void ProjectViewModel::findPropagationVectors(qint64 id, bool multi) {
     stopPropagationSearch();
+    // A dialog may still want the groups being found, so that search goes on beside this one.
+    if (magnetic_graph_job_) magnetic_graph_job_->lend();
     const unsigned search = ++k_search_;
     const QString stale =
         tr("The data, the structures or the marked peaks changed; mark the peaks again.");
