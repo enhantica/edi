@@ -1191,12 +1191,12 @@
         "docs/user/cli/pd-xray-cwl_pbso4-lab/project/structures/pbso4.edi"
       ]
     },
-    "pd-xray-cwl_pbso4-lab_pawley": {
+    "pd-xray-cwl_sucrose-11bm": {
       "samples": [
-        "PbSO₄ [Pnma]"
+        "Sucrose [P2₁]"
       ],
-      "origin": "Laboratory X-ray",
-      "detail": "Rietveld round-robin data · Pawley fit · Cell and space group, no atoms",
+      "origin": "11-BM @ APS",
+      "detail": "Synchrotron X-rays · Pawley fit · Cell and space group, no atoms",
       "values": {
         "sampleForm": [
           "powder"
@@ -1217,10 +1217,10 @@
           "single"
         ],
         "facilities": [
-          ""
+          "APS"
         ],
         "instruments": [
-          ""
+          "11-BM"
         ],
         "dimensionality": [
           "1d"
@@ -1236,15 +1236,15 @@
         ]
       },
       "searchAliases": [
-        "pd-xray-cwl_pbso4-lab_pawley",
-        "PbSO₄ [Pnma] · Laboratory X-ray",
-        "Rietveld round-robin data · Pawley fit · Cell and space group, no atoms"
+        "pd-xray-cwl_sucrose-11bm",
+        "Sucrose [P2₁] · 11-BM @ APS",
+        "Synchrotron X-rays · Pawley fit · Cell and space group, no atoms"
       ],
       "sources": [
-        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/project.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/analysis/analysis.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/experiments/lab.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/structures/pbso4.edi"
+        "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/project.edi",
+        "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/analysis/analysis.edi",
+        "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/experiments/bm11.edi",
+        "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/structures/sucrose.edi"
       ]
     },
     "pd-xray-cwl_ceo2-round-robin": {

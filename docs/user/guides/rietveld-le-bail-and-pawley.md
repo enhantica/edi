@@ -93,4 +93,4 @@ For a Le Bail or Pawley structure:
 - **cryspy:** the export writes Rietveld phases only, so it refuses a Le Bail or Pawley structure.
 
 Two example projects show the methods: `docs/user/cli/pd-xray-cwl_ceo2-round-robin` (Le Bail, an instrument fitted on a
-standard) and `docs/user/cli/pd-xray-cwl_pbso4-lab_pawley` (Pawley, without atoms).
+standard) and `docs/user/cli/pd-xray-cwl_sucrose-11bm` (Pawley, without atoms).

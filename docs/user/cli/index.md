@@ -60,7 +60,7 @@ differently and why.
 | example | app title | fit method | tutorial |
 | --- | --- | --- | --- |
 | [Rietveld fit: PbSO₄, laboratory X-ray](pd-xray-cwl_pbso4-lab/index.md) | PbSO₄ [Pnma] · Laboratory X-ray | Rietveld | [pd-xray-cwl_pbso4-lab](../tutorials/pd-xray-cwl_pbso4-lab.ipynb) |
-| [Pawley fit: PbSO₄, laboratory X-ray](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/README.md) | PbSO₄ [Pnma] · Laboratory X-ray | Pawley | – |
+| [Pawley fit: sucrose, 11-BM](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-xray-cwl_sucrose-11bm/README.md) | Sucrose [P2₁] · 11-BM @ APS | Pawley | – |
 | [Instrument from a standard: CeO₂ size-strain round robin](pd-xray-cwl_ceo2-round-robin/index.md) | CeO₂ [Fm-3m] · Standard, instrument broadening, laboratory X-ray | Le Bail | [pd-xray-cwl_ceo2-round-robin](../tutorials/pd-xray-cwl_ceo2-round-robin.ipynb) |
 | [A sample with an instrument file: CeO₂ size-strain round robin](pd-xray-cwl_ceo2-round-robin_sample/index.md) | CeO₂ [Fm-3m] · Nanocrystalline, size and strain, laboratory X-ray | Rietveld | [pd-xray-cwl_ceo2-round-robin_sample](../tutorials/pd-xray-cwl_ceo2-round-robin_sample.ipynb) |
 | [Rietveld fit: high-entropy perovskite, P02.1](pd-xray-cwl_lam7o3-p021/index.md) | La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III | Rietveld | [pd-xray-cwl_lam7o3-p021](../tutorials/pd-xray-cwl_lam7o3-p021.ipynb) |

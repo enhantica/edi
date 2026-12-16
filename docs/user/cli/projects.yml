@@ -262,6 +262,9 @@ projects:
     # PbSO4 laboratory X-ray as a Pawley fit of a structure without atoms: its cell against FullProf's Rietveld fit of
     # the same pattern, its R_wp against FullProf's Le Bail fit.
     executing: true
+  - id: pd-xray-cwl_sucrose-11bm
+    # Sucrose on 11-BM as a Pawley fit of a structure without atoms, against FullProf's Le Bail fit of the same pattern.
+    executing: true
     app-only: "a Pawley fit to open in the app, without its tutorials yet"
   - id: pd-xray-cwl_ceo2-round-robin
     title: "CeO₂ standard, instrument broadening, on a laboratory diffractometer"

@@ -61,7 +61,7 @@ APP_ONLY: dict[str, str] = {
     'pd-neut-tof_y2cugamn4o12-wish_scan-32p': (
         'a measured series of joint fits on detector banks, without its tutorials yet'
     ),
-    'pd-xray-cwl_pbso4-lab_pawley': 'a Pawley fit to open in the app, without its tutorials yet',
+    'pd-xray-cwl_sucrose-11bm': 'a Pawley fit to open in the app, without its tutorials yet',
 }
 SOURCES = re.compile(r'^## Sources\s*$(?P<body>.*?)(?=^## |\Z)', re.MULTILINE | re.DOTALL)
 # Files in the tutorials folder that are not tutorials.
