@@ -117,7 +117,8 @@ The reply gives the published file counts. Scope and givens belong to staged sin
   once, from the same start. When that fit converges, passes the checks and ends with a lower objective, it replaces
   the stages' result and the sequence completes with `one_fit_lower`; the report's `one_fit` row records it either
   way. (Amended 2026-12-14, owner: the ncaf WISH Auto fit stopped at χ²ᵣ 31.2 while one fit of the example's free
-  parameters reaches 9.50.)
+  parameters reaches 9.50. It ties atoms sharing a site as the ADP stage does, so the relation is
+  kept whichever result is published.)
 - **Mixed sites.** Before the ADP stage, atoms sharing a site in one phase get one shared isotropic displacement
   relation, reusing a matching one. Only the selected independent direction is freed. The peer follows as a dependent
   parameter unless explicitly fixed. Occupancies stay fixed and a request to keep distinct ADPs wins.

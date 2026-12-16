@@ -7,7 +7,7 @@
     ],
     "id": "guide-structure-appearance",
     "image": "guide-structure-appearance.webp",
-    "image_sha256": "a297b052bcff8bebb8eaff2aa82c1a8187aa1cb1b512188b87f3a21970805542",
+    "image_sha256": "c34f8754913f5744f3a759084a218368f2d95ec7b6def3e24423c6c53e9f6850",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1292,7 +1292,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

@@ -2326,7 +2326,8 @@ private slots:
         QList<QUrl> files;
         for (int i = 1; i <= count; ++i) {
             const QString path = root.filePath(QStringLiteral("run_%1.gsa").arg(i, 3, 10, QLatin1Char('0')));
-            QVERIFY(write(path, "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
+            // The bins are near 1 Å at the starting DIFC, so the 160 patterns calculate quickly.
+            QVERIFY(write(path, "title\nBANK 1 3 1 CONST 7000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n"));
             files.append(QUrl::fromLocalFile(path));
         }
         LoadWindow window;

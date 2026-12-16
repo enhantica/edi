@@ -346,8 +346,10 @@ ALL_TYPES = (
     '<span class="ed-tag ed-tag--neutral" data-ed-tag="all" '
     'title="Applies to every experiment type">All types</span>'
 )
+# A row links its feature, or names it in plain text, then its tags, while no interface has it.
 FEATURE_ROW = re.compile(
-    r'^\| \[([^\]\n]+)\]\(([^)\n]+)\)((?: *<(?:a|span) class="ed-tag[^>]*>.*?</(?:a|span)>)*)'
+    r'^\| (?:\[([^\]\n]+)\]\(([^)\n]+)\)|([^|<\[\n]+?)(?= *<(?:a|span) class="ed-tag))'
+    r'((?: *<(?:a|span) class="ed-tag[^>]*>.*?</(?:a|span)>)*)'
 )
 
 
@@ -379,21 +381,21 @@ def _tag_features(source: str, relative: str) -> str:
         match = FEATURE_ROW.match(line)
         if not match:
             continue
-        entries = declared.get(match[1])
+        text = match[1] or match[3]
+        entries = declared.get(text)
         if entries is None:
-            raise SystemExit(f'Features row has no declared experiment types: {match[1]}')
-        position = seen.get(match[1], 0)
-        seen[match[1]] = position + 1
+            raise SystemExit(f'Features row has no declared experiment types: {text}')
+        position = seen.get(text, 0)
+        seen[text] = position + 1
         if position >= len(entries):
-            raise SystemExit(
-                f'Features row {match[1]!r} occurs more often than its declared types'
-            )
+            raise SystemExit(f'Features row {text!r} occurs more often than its declared types')
         types = entries[position]
         if types == 'all':
             tags = ALL_TYPES
         else:
             tags = ' '.join(badge(*TYPE_TOKENS[token], prefix=relative) for token in types)
-        lines[index] = f'| [{match[1]}]({match[2]}) {tags}' + line[match.end() :]
+        name = f'[{text}]({match[2]})' if match[1] else text
+        lines[index] = f'| {name} {tags}' + line[match.end() :]
     for text, entries in declared.items():
         if seen.get(text, 0) != len(entries):
             raise SystemExit(f'Features mapping row {text!r} matches {seen.get(text, 0)} rows')

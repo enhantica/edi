@@ -16,6 +16,7 @@ from tests.system.py.test_assistant_fit_sequence import (
     archived_path,
     check_reference_objective,
     compare_reference_parameter,
+    current_archive_name,
 )
 from tools.checks.cli_projects import fix_asymmetry_off
 
@@ -34,12 +35,21 @@ def staged_asymmetry_off_fit(tmp_path_factory):
         givens={'subset': [archived_path(project, name) for name in reference['parameter_codes']]}
     )
     profiles = pbso4_asymmetry_off_banks(home / 'analysis/analysis.edi')
-    return project, reference, report, reduced_reference(profiles, reference['n_free'])
+    assert report['status'] == 'completed', (
+        f'The mapped asymmetry-off subset must reach a completed fit: {report["reason"]}'
+    )
+    # Crysta ADR-0150 normalizes over the fitted points, including for equal bank weights.
+    point_count = sum(len(rows) for _, _, rows in profiles)
+    mean_weight = sum(weight * len(rows) for weight, _, rows in profiles) / point_count
+    normalized = [(weight / mean_weight, step, rows) for weight, step, rows in profiles]
+    return project, reference, report, reduced_reference(normalized, reference['n_free'])
 
 
 def test_joint_powder_asymmetry_off_matches_mapped_fullprof_values(staged_asymmetry_off_fit):
     project, reference, report, objective = staged_asymmetry_off_fit
-    mapping = reference['parameter_codes']
+    mapping = {
+        current_archive_name(name): code for name, code in reference['parameter_codes'].items()
+    }
     actual = {row['name']: row for row in report['parameters']}
     assert actual.keys() == mapping.keys() and report['n_free'] == reference['n_free'], (
         'The asymmetry-off fit must reproduce the archived independent directions'

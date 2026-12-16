@@ -58,13 +58,6 @@ TestCase {
                 test.postFaultChange = true;
             if (test.faultReported && test.project.fit.running && test.project.fit.scanFitted > 2)
                 test.publishedAfterFault = true;
-            // The completed second row proves the native notes stream is open. A preamble injection
-            // races its initial truncation; this signal is before the third row reaches the GUI index.
-            if (test.expectation.channel === "incremental" && !test.injected && test.project.fit.running && test.project.fit.scanFitted === 2) {
-                test.followingAtInjection = test.project.fit.following;
-                const bad = test.expectation.fault === "fraction" ? "experiments/scan/03.xy,1.5,True,\n" : "experiments/scan/foreign.xy,0,True,\n";
-                test.injected = Probe.appendNotes(Probe.referenceUrl("project/analysis/scan-notes.csv"), "experiments/scan/02.xy,0,False,\n" + bad);
-            }
         }
         function onScanTextChanged() {
             if (!test.project.fit.running || !test.project.fit.scanning)
@@ -76,6 +69,21 @@ TestCase {
                     total: Number(match[2]),
                     fitted: test.project.fit.scanFitted
                 });
+        }
+    }
+    Connections {
+        target: test.project ? test.project.datasets : null
+        // The app indexes each fitted row, then announces its dataset row, before it takes the next row: the second
+        // dataset's announcement is the point after the native notes stream opened (a preamble injection races its
+        // initial truncation) and before the third row is indexed. The counts the window shows can skip it, as they
+        // are published once for each batch of rows.
+        function onDataChanged(topLeft) {
+            const datasets = test.project.datasets;
+            if (test.expectation.channel !== "incremental" || test.injected || !test.project.fit.running || topLeft.row !== 1 || datasets.text(1, "fitOutcome") === "")
+                return;
+            test.followingAtInjection = test.project.fit.following;
+            const bad = test.expectation.fault === "fraction" ? "experiments/scan/03.xy,1.5,True,\n" : "experiments/scan/foreign.xy,0,True,\n";
+            test.injected = Probe.appendNotes(Probe.referenceUrl("project/analysis/scan-notes.csv"), "experiments/scan/02.xy,0,False,\n" + bad);
         }
     }
     Connections {

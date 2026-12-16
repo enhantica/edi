@@ -5,8 +5,8 @@
  "model": "gpt-6.2-sol",
  "effort": "medium",
  "show_actions": false,
- "edi_revision": "e0b101d51887553fd1db45bf7d6231ef5c320bf5",
- "crysta_revision": "8ef703aee6a1725348dcb98f30c6990a6987e994",
+ "edi_revision": "9c80a9ea9e426475f36e6287df4f4fa9efd54ec4",
+ "crysta_revision": "9a7dca458405601cb9a92d4e3da6b8527e2cfc61",
  "sdk_source_kind": "manifest",
  "runtime_pin": "codex 0.172.0",
  "runtime": {
@@ -14,14 +14,14 @@
   "version": "codex-app-server 0.172.0"
  },
  "instruction_digest": "4f78132313fb6a83a086bc1ab94456045a8c3e2a56dc76e7f716da33e5592a63",
- "instructions_sha256": "eafa1f203fc5f18727cd9e625296e835ed04e0c5be547ea2e66cc8ca6a9dbe12",
+ "instructions_sha256": "ad1270c9a86721663a35587018d462586e9317008c5b04734bf276efea2c0e2f",
  "fixture_digest": "dca4343a1536444ae1578dbdb8fd978937b269823c005f028efdf9578730c52c",
  "submitted_prompt": "Fit this project.",
  "assistant_terminal": {
   "status": "completed",
   "native_settlement": "settled",
   "message_status": "completed",
-  "text": "The Pr\u2082NiO\u2084 single-crystal neutron fit converged. Project saved.\n\nEdi fitted 23 parameters to 198 reflections: the scale, five fractional coordinates, and 17 atomic displacement parameters. The cell, wavelength, and occupancies stayed fixed, and extinction was not fitted.\n\nThe fit report gives **reduced \u03c7\u00b2 = 9.75** and **wR(F\u00b2) = 4.26%**. The elevated \u03c7\u00b2 indicates that the discrepancies are larger than expected from the reported measurement uncertainties. The reflection residuals changed little after saving; the quoted statistics are those of the fit report.\n\n| Key saved parameter | Value \u00b1 standard uncertainty |\n|---|---:|\n| `llb_5c2.linked_structure.pr2nio4.scale` | 4.022 \u00b1 0.029 |\n| `pr2nio4.atom_site.Pr.fract_z` | 0.359740 \u00b1 0.000076 |\n| `pr2nio4.atom_site.O2.fract_z` | 0.173833 \u00b1 0.000095 |\n| `pr2nio4.atom_site.Od.adp_iso` | 2.57 \u00b1 0.16 \u00c5\u00b2 |"
+  "text": "The Pr\u2082NiO\u2084 fit converged and stopped at a plateau. **Project saved.**\n\nEdi fitted 23 parameters across 198 neutron reflections: the phase scale, five fractional coordinates, and 17 atomic displacement parameters. The cell, wavelength, and occupancies stayed fixed.\n\nThe fit returned **reduced \u03c7\u00b2 = 9.75** and **Rwp = 4.26%** (reported as wR(F\u00b2) for these single-crystal data). The elevated \u03c7\u00b2 means the residuals are larger than expected from the measurement uncertainties.\n\n| Parameter | Saved value \u00b1 standard uncertainty |\n|---|---:|\n| Phase scale | 4.022 \u00b1 0.029 |\n| `pr2nio4.atom_site.Pr.fract_z` | 0.359740 \u00b1 0.000076 |\n| `pr2nio4.atom_site.O2.fract_z` | 0.173833 \u00b1 0.000095 |\n| `pr2nio4.atom_site.Od.adp_iso` | 2.57 \u00b1 0.16 \u00c5\u00b2 |"
  },
  "sequence_version": 1,
  "tool_calls": [
@@ -127,7 +127,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261214-004705",
+     "creation_timestamp_utc": "20261215-215435",
      "fit_result_current": false,
      "fit_undo_available": false,
      "fitting": false,
@@ -1213,7 +1213,7 @@
     ],
     "project": {
      "fitting_mode": "single",
-     "id": "2c96d492-3d80-4293-af79-4004a6784260",
+     "id": "4c92e205-7ddd-4714-bcca-f50a5fb07cc2",
      "revision": "0"
     },
     "relations": {
@@ -1314,8 +1314,44 @@
      "banks": [],
      "degrees_of_freedom": 175,
      "family": "single_crystal_cw",
+     "held": [],
+     "moments": [],
      "n_free": 23,
      "n_points": 198,
+     "one_fit": {
+      "accepted": [],
+      "chi_square": 9.74954015300721,
+      "chi_square_sequence": 9.749265327999346,
+      "reason": "not_lower",
+      "status": "rejected",
+      "stopping_rule": "chi_square_change",
+      "tried": [
+       "experiment.linked_structures[pr2nio4].scale",
+       "structure.atom_site_aniso[Ni].adp_11",
+       "structure.atom_site_aniso[Ni].adp_22",
+       "structure.atom_site_aniso[Ni].adp_33",
+       "structure.atom_site_aniso[O1].adp_11",
+       "structure.atom_site_aniso[O1].adp_12",
+       "structure.atom_site_aniso[O1].adp_22",
+       "structure.atom_site_aniso[O1].adp_33",
+       "structure.atom_site_aniso[O2].adp_11",
+       "structure.atom_site_aniso[O2].adp_22",
+       "structure.atom_site_aniso[O2].adp_33",
+       "structure.atom_site_aniso[Oi].adp_11",
+       "structure.atom_site_aniso[Oi].adp_22",
+       "structure.atom_site_aniso[Oi].adp_33",
+       "structure.atom_site_aniso[Pr].adp_11",
+       "structure.atom_site_aniso[Pr].adp_22",
+       "structure.atom_site_aniso[Pr].adp_33",
+       "structure.atom_sites[O2].fract_z",
+       "structure.atom_sites[Od].adp_iso",
+       "structure.atom_sites[Od].fract_x",
+       "structure.atom_sites[Od].fract_y",
+       "structure.atom_sites[Od].fract_z",
+       "structure.atom_sites[Pr].fract_z"
+      ],
+      "weighted_sum_of_squares": 1706.1695267762618
+     },
      "parameters": [
       {
        "label": "Pr.fract_z",
@@ -1752,1849 +1788,13 @@
    }
   },
   {
-   "tool": "inspect_data",
-   "arguments": {
-    "count": 198,
-    "dataset_id": "llb_5c2",
-    "partitions": 3,
-    "start": 0,
-    "view": "summary"
-   },
-   "reply": {
-    "data": {
-     "available": true,
-     "axis_kind": "miller_indices",
-     "axis_unit": "dimensionless",
-     "calculating": false,
-     "calculation_error": "",
-     "calculation_error_complete": true,
-     "calculation_error_present": false,
-     "captured_revision": "1",
-     "columns": [
-      {
-       "available": true,
-       "current": true,
-       "item": "refln.index_h",
-       "length": 198,
-       "name": "h",
-       "quantity": "",
-       "unit": ""
-      },
-      {
-       "available": true,
-       "current": true,
-       "item": "refln.index_k",
-       "length": 198,
-       "name": "k",
-       "quantity": "",
-       "unit": ""
-      },
-      {
-       "available": true,
-       "current": true,
-       "item": "refln.index_l",
-       "length": 198,
-       "name": "l",
-       "quantity": "",
-       "unit": ""
-      },
-      {
-       "available": true,
-       "current": true,
-       "item": "refln.intensity_meas",
-       "length": 198,
-       "name": "measured",
-       "quantity": "F_squared",
-       "unit": ""
-      },
-      {
-       "available": true,
-       "current": true,
-       "item": "refln.intensity_meas_su",
-       "length": 198,
-       "name": "sigma",
-       "quantity": "F_squared",
-       "unit": ""
-      },
-      {
-       "available": true,
-       "current": true,
-       "item": "refln.intensity_calc",
-       "length": 198,
-       "name": "calculated",
-       "quantity": "F_squared",
-       "unit": ""
-      },
-      {
-       "available": true,
-       "current": true,
-       "item": "",
-       "length": 198,
-       "name": "residual",
-       "quantity": "normalized_F_squared_residual",
-       "unit": ""
-      },
-      {
-       "available": true,
-       "current": true,
-       "item": "refln.d_spacing",
-       "length": 198,
-       "name": "d_spacing",
-       "quantity": "",
-       "unit": "\u00c5"
-      },
-      {
-       "available": true,
-       "current": true,
-       "item": "refln.sin_theta_over_lambda",
-       "length": 198,
-       "name": "sin_theta_over_lambda",
-       "quantity": "",
-       "unit": "1/\u00c5"
-      },
-      {
-       "available": false,
-       "current": true,
-       "item": "refln.wavelength",
-       "length": 0,
-       "name": "wavelength",
-       "quantity": "",
-       "unit": "\u00c5"
-      },
-      {
-       "available": true,
-       "current": true,
-       "item": "",
-       "length": 198,
-       "name": "used",
-       "quantity": "fit_inclusion",
-       "unit": ""
-      }
-     ],
-     "count": 198,
-     "current": true,
-     "dataset_id": "llb_5c2",
-     "end": 198,
-     "eof": true,
-     "fitting": false,
-     "native_row_count": 198,
-     "publication": "native",
-     "publication_generation": "3",
-     "row_space": "native_reflection",
-     "sample_form": "single crystal",
-     "shape_valid": true,
-     "source": "data",
-     "start": 0,
-     "summary": {
-      "bins": [
-       {
-        "axis_order": "not_applicable",
-        "columns": [
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 0,
-           "source_row": 0,
-           "value": 2
-          },
-          "included_finite": null,
-          "item": "refln.index_h",
-          "last": {
-           "row": 65,
-           "source_row": 65,
-           "value": 2
-          },
-          "length": 198,
-          "maximum": {
-           "row": 18,
-           "source_row": 18,
-           "value": 9
-          },
-          "minimum": {
-           "row": 3,
-           "source_row": 3,
-           "value": 0
-          },
-          "missing": 0,
-          "name": "h",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": ""
-         },
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 0,
-           "source_row": 0,
-           "value": 0
-          },
-          "included_finite": null,
-          "item": "refln.index_k",
-          "last": {
-           "row": 65,
-           "source_row": 65,
-           "value": 4
-          },
-          "length": 198,
-          "maximum": {
-           "row": 26,
-           "source_row": 26,
-           "value": 7
-          },
-          "minimum": {
-           "row": 0,
-           "source_row": 0,
-           "value": 0
-          },
-          "missing": 0,
-          "name": "k",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": ""
-         },
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 0,
-           "source_row": 0,
-           "value": 0
-          },
-          "included_finite": null,
-          "item": "refln.index_l",
-          "last": {
-           "row": 65,
-           "source_row": 65,
-           "value": 4
-          },
-          "length": 198,
-          "maximum": {
-           "row": 56,
-           "source_row": 56,
-           "value": 4
-          },
-          "minimum": {
-           "row": 0,
-           "source_row": 0,
-           "value": 0
-          },
-          "missing": 0,
-          "name": "l",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": ""
-         },
-         {
-          "all_finite": {
-           "count": 66,
-           "mean": 126.77456818181818,
-           "population": "all_finite",
-           "population_complete": true,
-           "rms": 239.3791002427027,
-           "state": "ok"
-          },
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 0,
-           "source_row": 0,
-           "value": 175.6782
-          },
-          "included_finite": {
-           "count": 66,
-           "mean": 126.77456818181818,
-           "population": "known_included_finite",
-           "population_complete": true,
-           "rms": 239.3791002427027,
-           "state": "ok"
-          },
-          "item": "refln.intensity_meas",
-          "last": {
-           "row": 65,
-           "source_row": 65,
-           "value": 64.6996
-          },
-          "length": 198,
-          "maximum": {
-           "row": 4,
-           "source_row": 4,
-           "value": 1035.9387
-          },
-          "minimum": {
-           "row": 39,
-           "source_row": 39,
-           "value": 4.8049
-          },
-          "missing": 0,
-          "name": "measured",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "F_squared",
-          "unit": ""
-         },
-         {
-          "all_finite": {
-           "count": 66,
-           "mean": 1.4697303030303028,
-           "population": "all_finite",
-           "population_complete": true,
-           "rms": 2.3794696535407236,
-           "state": "ok"
-          },
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 0,
-           "source_row": 0,
-           "value": 2.02
-          },
-          "included_finite": {
-           "count": 66,
-           "mean": 1.4697303030303028,
-           "population": "known_included_finite",
-           "population_complete": true,
-           "rms": 2.3794696535407236,
-           "state": "ok"
-          },
-          "item": "refln.intensity_meas_su",
-          "last": {
-           "row": 65,
-           "source_row": 65,
-           "value": 0.8182
-          },
-          "length": 198,
-          "maximum": {
-           "row": 4,
-           "source_row": 4,
-           "value": 11.1953
-          },
-          "minimum": {
-           "row": 39,
-           "source_row": 39,
-           "value": 0.2211
-          },
-          "missing": 0,
-          "name": "sigma",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "F_squared",
-          "sigma_quality": {
-           "negative": 0,
-           "positive": 66,
-           "zero": 0
-          },
-          "unit": ""
-         },
-         {
-          "all_finite": {
-           "count": 66,
-           "mean": 125.57742903262302,
-           "population": "all_finite",
-           "population_complete": true,
-           "rms": 233.76163466161452,
-           "state": "ok"
-          },
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 0,
-           "source_row": 0,
-           "value": 173.26144809342532
-          },
-          "included_finite": {
-           "count": 66,
-           "mean": 125.57742903262302,
-           "population": "known_included_finite",
-           "population_complete": true,
-           "rms": 233.76163466161452,
-           "state": "ok"
-          },
-          "item": "refln.intensity_calc",
-          "last": {
-           "row": 65,
-           "source_row": 65,
-           "value": 65.83538650814863
-          },
-          "length": 198,
-          "maximum": {
-           "row": 4,
-           "source_row": 4,
-           "value": 972.0461630576101
-          },
-          "minimum": {
-           "row": 31,
-           "source_row": 31,
-           "value": 4.567057353226888
-          },
-          "missing": 0,
-          "name": "calculated",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "F_squared",
-          "unit": ""
-         },
-         {
-          "all_finite": {
-           "count": 66,
-           "mean": 0.3096255881925135,
-           "population": "all_finite",
-           "population_complete": true,
-           "rms": 2.887455513784799,
-           "state": "ok"
-          },
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 0,
-           "source_row": 0,
-           "value": 1.1964118349379647
-          },
-          "included_finite": {
-           "count": 66,
-           "mean": 0.3096255881925135,
-           "population": "known_included_finite",
-           "population_complete": true,
-           "rms": 2.887455513784799,
-           "state": "ok"
-          },
-          "item": "",
-          "last": {
-           "row": 65,
-           "source_row": 65,
-           "value": -1.3881526621224964
-          },
-          "length": 198,
-          "maximum": {
-           "row": 40,
-           "source_row": 40,
-           "value": 5.966817449249245
-          },
-          "minimum": {
-           "row": 45,
-           "source_row": 45,
-           "value": -7.373034895332432
-          },
-          "missing": 0,
-          "name": "residual",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "normalized_F_squared_residual",
-          "unit": ""
-         },
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 0,
-           "source_row": 0,
-           "value": 2.7088995
-          },
-          "included_finite": null,
-          "item": "refln.d_spacing",
-          "last": {
-           "row": 65,
-           "source_row": 65,
-           "value": 1.1288891397537986
-          },
-          "length": 198,
-          "maximum": {
-           "row": 28,
-           "source_row": 28,
-           "value": 6.2416995
-          },
-          "minimum": {
-           "row": 18,
-           "source_row": 18,
-           "value": 0.5976055449365495
-          },
-          "missing": 0,
-          "name": "d_spacing",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": "\u00c5"
-         },
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 0,
-           "source_row": 0,
-           "value": 0.18457679954535045
-          },
-          "included_finite": null,
-          "item": "refln.sin_theta_over_lambda",
-          "last": {
-           "row": 65,
-           "source_row": 65,
-           "value": 0.44291328740131725
-          },
-          "length": 198,
-          "maximum": {
-           "row": 18,
-           "source_row": 18,
-           "value": 0.8366722903367426
-          },
-          "minimum": {
-           "row": 28,
-           "source_row": 28,
-           "value": 0.08010638769136515
-          },
-          "missing": 0,
-          "name": "sin_theta_over_lambda",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": "1/\u00c5"
-         },
-         {
-          "all_finite": null,
-          "available": false,
-          "current": true,
-          "finite": 0,
-          "first": null,
-          "included_finite": null,
-          "item": "refln.wavelength",
-          "last": null,
-          "length": 0,
-          "maximum": null,
-          "minimum": null,
-          "missing": 66,
-          "name": "wavelength",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": "\u00c5"
-         }
-        ],
-        "count": 66,
-        "end": 66,
-        "mask": {
-         "applicable": true,
-         "current": true,
-         "excluded": 0,
-         "included": 66,
-         "source": "single_crystal_file_fitUse",
-         "unknown": 0
-        },
-        "start": 0
-       },
-       {
-        "axis_order": "not_applicable",
-        "columns": [
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 66,
-           "source_row": 66,
-           "value": 4
-          },
-          "included_finite": null,
-          "item": "refln.index_h",
-          "last": {
-           "row": 131,
-           "source_row": 131,
-           "value": 0
-          },
-          "length": 198,
-          "maximum": {
-           "row": 74,
-           "source_row": 74,
-           "value": 7
-          },
-          "minimum": {
-           "row": 68,
-           "source_row": 68,
-           "value": 0
-          },
-          "missing": 0,
-          "name": "h",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": ""
-         },
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 66,
-           "source_row": 66,
-           "value": 4
-          },
-          "included_finite": null,
-          "item": "refln.index_k",
-          "last": {
-           "row": 131,
-           "source_row": 131,
-           "value": 0
-          },
-          "length": 198,
-          "maximum": {
-           "row": 82,
-           "source_row": 82,
-           "value": 7
-          },
-          "minimum": {
-           "row": 84,
-           "source_row": 84,
-           "value": 0
-          },
-          "missing": 0,
-          "name": "k",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": ""
-         },
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 66,
-           "source_row": 66,
-           "value": 4
-          },
-          "included_finite": null,
-          "item": "refln.index_l",
-          "last": {
-           "row": 131,
-           "source_row": 131,
-           "value": 10
-          },
-          "length": 198,
-          "maximum": {
-           "row": 131,
-           "source_row": 131,
-           "value": 10
-          },
-          "minimum": {
-           "row": 66,
-           "source_row": 66,
-           "value": 4
-          },
-          "missing": 0,
-          "name": "l",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": ""
-         },
-         {
-          "all_finite": {
-           "count": 66,
-           "mean": 117.31967272727272,
-           "population": "all_finite",
-           "population_complete": true,
-           "rms": 191.89492694623513,
-           "state": "ok"
-          },
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 66,
-           "source_row": 66,
-           "value": 76.9211
-          },
-          "included_finite": {
-           "count": 66,
-           "mean": 117.31967272727272,
-           "population": "known_included_finite",
-           "population_complete": true,
-           "rms": 191.89492694623513,
-           "state": "ok"
-          },
-          "item": "refln.intensity_meas",
-          "last": {
-           "row": 131,
-           "source_row": 131,
-           "value": 41.7013
-          },
-          "length": 198,
-          "maximum": {
-           "row": 84,
-           "source_row": 84,
-           "value": 709.6598
-          },
-          "minimum": {
-           "row": 123,
-           "source_row": 123,
-           "value": 1.1702
-          },
-          "missing": 0,
-          "name": "measured",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "F_squared",
-          "unit": ""
-         },
-         {
-          "all_finite": {
-           "count": 66,
-           "mean": 1.6617424242424244,
-           "population": "all_finite",
-           "population_complete": true,
-           "rms": 2.4117228856088957,
-           "state": "ok"
-          },
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 66,
-           "source_row": 66,
-           "value": 0.8476
-          },
-          "included_finite": {
-           "count": 66,
-           "mean": 1.6617424242424244,
-           "population": "known_included_finite",
-           "population_complete": true,
-           "rms": 2.4117228856088957,
-           "state": "ok"
-          },
-          "item": "refln.intensity_meas_su",
-          "last": {
-           "row": 131,
-           "source_row": 131,
-           "value": 0.8316
-          },
-          "length": 198,
-          "maximum": {
-           "row": 89,
-           "source_row": 89,
-           "value": 8.3224
-          },
-          "minimum": {
-           "row": 114,
-           "source_row": 114,
-           "value": 0.1155
-          },
-          "missing": 0,
-          "name": "sigma",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "F_squared",
-          "sigma_quality": {
-           "negative": 0,
-           "positive": 66,
-           "zero": 0
-          },
-          "unit": ""
-         },
-         {
-          "all_finite": {
-           "count": 66,
-           "mean": 117.630118946534,
-           "population": "all_finite",
-           "population_complete": true,
-           "rms": 194.98327880693677,
-           "state": "ok"
-          },
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 66,
-           "source_row": 66,
-           "value": 74.50406801492394
-          },
-          "included_finite": {
-           "count": 66,
-           "mean": 117.630118946534,
-           "population": "known_included_finite",
-           "population_complete": true,
-           "rms": 194.98327880693677,
-           "state": "ok"
-          },
-          "item": "refln.intensity_calc",
-          "last": {
-           "row": 131,
-           "source_row": 131,
-           "value": 41.83894415894034
-          },
-          "length": 198,
-          "maximum": {
-           "row": 84,
-           "source_row": 84,
-           "value": 770.3963711348023
-          },
-          "minimum": {
-           "row": 123,
-           "source_row": 123,
-           "value": 0.4351556209310283
-          },
-          "missing": 0,
-          "name": "calculated",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "F_squared",
-          "unit": ""
-         },
-         {
-          "all_finite": {
-           "count": 66,
-           "mean": 1.0751064854790897,
-           "population": "all_finite",
-           "population_complete": true,
-           "rms": 2.9715767437124665,
-           "state": "ok"
-          },
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 66,
-           "source_row": 66,
-           "value": 2.8516186704531035
-          },
-          "included_finite": {
-           "count": 66,
-           "mean": 1.0751064854790897,
-           "population": "known_included_finite",
-           "population_complete": true,
-           "rms": 2.9715767437124665,
-           "state": "ok"
-          },
-          "item": "",
-          "last": {
-           "row": 131,
-           "source_row": 131,
-           "value": -0.16551726664302535
-          },
-          "length": 198,
-          "maximum": {
-           "row": 127,
-           "source_row": 127,
-           "value": 8.364445585421908
-          },
-          "minimum": {
-           "row": 84,
-           "source_row": 84,
-           "value": -8.171645337405788
-          },
-          "missing": 0,
-          "name": "residual",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "normalized_F_squared_residual",
-          "unit": ""
-         },
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 66,
-           "source_row": 66,
-           "value": 0.9153488295600941
-          },
-          "included_finite": null,
-          "item": "refln.d_spacing",
-          "last": {
-           "row": 131,
-           "source_row": 131,
-           "value": 1.2483399000000002
-          },
-          "length": 198,
-          "maximum": {
-           "row": 71,
-           "source_row": 71,
-           "value": 2.091504292726892
-          },
-          "minimum": {
-           "row": 83,
-           "source_row": 83,
-           "value": 0.6838452185458896
-          },
-          "missing": 0,
-          "name": "d_spacing",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": "\u00c5"
-         },
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 66,
-           "source_row": 66,
-           "value": 0.5462398419630843
-          },
-          "included_finite": null,
-          "item": "refln.sin_theta_over_lambda",
-          "last": {
-           "row": 131,
-           "source_row": 131,
-           "value": 0.40053193845682566
-          },
-          "length": 198,
-          "maximum": {
-           "row": 83,
-           "source_row": 83,
-           "value": 0.7311596051854933
-          },
-          "minimum": {
-           "row": 71,
-           "source_row": 71,
-           "value": 0.23906238286898407
-          },
-          "missing": 0,
-          "name": "sin_theta_over_lambda",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": "1/\u00c5"
-         },
-         {
-          "all_finite": null,
-          "available": false,
-          "current": true,
-          "finite": 0,
-          "first": null,
-          "included_finite": null,
-          "item": "refln.wavelength",
-          "last": null,
-          "length": 0,
-          "maximum": null,
-          "minimum": null,
-          "missing": 66,
-          "name": "wavelength",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": "\u00c5"
-         }
-        ],
-        "count": 66,
-        "end": 132,
-        "mask": {
-         "applicable": true,
-         "current": true,
-         "excluded": 0,
-         "included": 66,
-         "source": "single_crystal_file_fitUse",
-         "unknown": 0
-        },
-        "start": 66
-       },
-       {
-        "axis_order": "not_applicable",
-        "columns": [
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 132,
-           "source_row": 132,
-           "value": 2
-          },
-          "included_finite": null,
-          "item": "refln.index_h",
-          "last": {
-           "row": 197,
-           "source_row": 197,
-           "value": 0
-          },
-          "length": 198,
-          "maximum": {
-           "row": 134,
-           "source_row": 134,
-           "value": 6
-          },
-          "minimum": {
-           "row": 135,
-           "source_row": 135,
-           "value": 0
-          },
-          "missing": 0,
-          "name": "h",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": ""
-         },
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 132,
-           "source_row": 132,
-           "value": 0
-          },
-          "included_finite": null,
-          "item": "refln.index_k",
-          "last": {
-           "row": 197,
-           "source_row": 197,
-           "value": 2
-          },
-          "length": 198,
-          "maximum": {
-           "row": 142,
-           "source_row": 142,
-           "value": 6
-          },
-          "minimum": {
-           "row": 132,
-           "source_row": 132,
-           "value": 0
-          },
-          "missing": 0,
-          "name": "k",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": ""
-         },
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 132,
-           "source_row": 132,
-           "value": 10
-          },
-          "included_finite": null,
-          "item": "refln.index_l",
-          "last": {
-           "row": 197,
-           "source_row": 197,
-           "value": 22
-          },
-          "length": 198,
-          "maximum": {
-           "row": 196,
-           "source_row": 196,
-           "value": 22
-          },
-          "minimum": {
-           "row": 132,
-           "source_row": 132,
-           "value": 10
-          },
-          "missing": 0,
-          "name": "l",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": ""
-         },
-         {
-          "all_finite": {
-           "count": 66,
-           "mean": 74.35440606060607,
-           "population": "all_finite",
-           "population_complete": true,
-           "rms": 118.4357537643485,
-           "state": "ok"
-          },
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 132,
-           "source_row": 132,
-           "value": 20.236
-          },
-          "included_finite": {
-           "count": 66,
-           "mean": 74.35440606060607,
-           "population": "known_included_finite",
-           "population_complete": true,
-           "rms": 118.4357537643485,
-           "state": "ok"
-          },
-          "item": "refln.intensity_meas",
-          "last": {
-           "row": 197,
-           "source_row": 197,
-           "value": 97.213
-          },
-          "length": 198,
-          "maximum": {
-           "row": 144,
-           "source_row": 144,
-           "value": 378.5934
-          },
-          "minimum": {
-           "row": 155,
-           "source_row": 155,
-           "value": 0.9301
-          },
-          "missing": 0,
-          "name": "measured",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "F_squared",
-          "unit": ""
-         },
-         {
-          "all_finite": {
-           "count": 66,
-           "mean": 1.0968015151515151,
-           "population": "all_finite",
-           "population_complete": true,
-           "rms": 1.3439835341816935,
-           "state": "ok"
-          },
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 132,
-           "source_row": 132,
-           "value": 0.6169
-          },
-          "included_finite": {
-           "count": 66,
-           "mean": 1.0968015151515151,
-           "population": "known_included_finite",
-           "population_complete": true,
-           "rms": 1.3439835341816935,
-           "state": "ok"
-          },
-          "item": "refln.intensity_meas_su",
-          "last": {
-           "row": 197,
-           "source_row": 197,
-           "value": 1.8317
-          },
-          "length": 198,
-          "maximum": {
-           "row": 146,
-           "source_row": 146,
-           "value": 3.2753
-          },
-          "minimum": {
-           "row": 160,
-           "source_row": 160,
-           "value": 0.2205
-          },
-          "missing": 0,
-          "name": "sigma",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "F_squared",
-          "sigma_quality": {
-           "negative": 0,
-           "positive": 66,
-           "zero": 0
-          },
-          "unit": ""
-         },
-         {
-          "all_finite": {
-           "count": 66,
-           "mean": 74.35322470887384,
-           "population": "all_finite",
-           "population_complete": true,
-           "rms": 119.2164522017651,
-           "state": "ok"
-          },
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 132,
-           "source_row": 132,
-           "value": 18.598924616201167
-          },
-          "included_finite": {
-           "count": 66,
-           "mean": 74.35322470887384,
-           "population": "known_included_finite",
-           "population_complete": true,
-           "rms": 119.2164522017651,
-           "state": "ok"
-          },
-          "item": "refln.intensity_calc",
-          "last": {
-           "row": 197,
-           "source_row": 197,
-           "value": 90.81379849774879
-          },
-          "length": 198,
-          "maximum": {
-           "row": 144,
-           "source_row": 144,
-           "value": 377.44712410663016
-          },
-          "minimum": {
-           "row": 192,
-           "source_row": 192,
-           "value": 0.14994614493309683
-          },
-          "missing": 0,
-          "name": "calculated",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "F_squared",
-          "unit": ""
-         },
-         {
-          "all_finite": {
-           "count": 66,
-           "mean": 0.2931451784538155,
-           "population": "all_finite",
-           "population_complete": true,
-           "rms": 2.9466348680270134,
-           "state": "ok"
-          },
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 132,
-           "source_row": 132,
-           "value": 2.6537127310728383
-          },
-          "included_finite": {
-           "count": 66,
-           "mean": 0.2931451784538155,
-           "population": "known_included_finite",
-           "population_complete": true,
-           "rms": 2.9466348680270134,
-           "state": "ok"
-          },
-          "item": "",
-          "last": {
-           "row": 197,
-           "source_row": 197,
-           "value": 3.493586014222417
-          },
-          "length": 198,
-          "maximum": {
-           "row": 176,
-           "source_row": 176,
-           "value": 6.16181615298999
-          },
-          "minimum": {
-           "row": 169,
-           "source_row": 169,
-           "value": -9.079796727100756
-          },
-          "missing": 0,
-          "name": "residual",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "normalized_F_squared_residual",
-          "unit": ""
-         },
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 132,
-           "source_row": 132,
-           "value": 1.1337477068625854
-          },
-          "included_finite": null,
-          "item": "refln.d_spacing",
-          "last": {
-           "row": 197,
-           "source_row": 197,
-           "value": 0.555360220290803
-          },
-          "length": 198,
-          "maximum": {
-           "row": 132,
-           "source_row": 132,
-           "value": 1.1337477068625854
-          },
-          "minimum": {
-           "row": 192,
-           "source_row": 192,
-           "value": 0.5498958166713137
-          },
-          "missing": 0,
-          "name": "d_spacing",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": "\u00c5"
-         },
-         {
-          "all_finite": null,
-          "available": true,
-          "current": true,
-          "finite": 66,
-          "first": {
-           "row": 132,
-           "source_row": 132,
-           "value": 0.44101522496891976
-          },
-          "included_finite": null,
-          "item": "refln.sin_theta_over_lambda",
-          "last": {
-           "row": 197,
-           "source_row": 197,
-           "value": 0.9003165544305374
-          },
-          "length": 198,
-          "maximum": {
-           "row": 192,
-           "source_row": 192,
-           "value": 0.9092631455657396
-          },
-          "minimum": {
-           "row": 132,
-           "source_row": 132,
-           "value": 0.44101522496891976
-          },
-          "missing": 0,
-          "name": "sin_theta_over_lambda",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": "1/\u00c5"
-         },
-         {
-          "all_finite": null,
-          "available": false,
-          "current": true,
-          "finite": 0,
-          "first": null,
-          "included_finite": null,
-          "item": "refln.wavelength",
-          "last": null,
-          "length": 0,
-          "maximum": null,
-          "minimum": null,
-          "missing": 66,
-          "name": "wavelength",
-          "nan": 0,
-          "negative_infinity": 0,
-          "positive_infinity": 0,
-          "quantity": "",
-          "unit": "\u00c5"
-         }
-        ],
-        "count": 66,
-        "end": 198,
-        "mask": {
-         "applicable": true,
-         "current": true,
-         "excluded": 0,
-         "included": 66,
-         "source": "single_crystal_file_fitUse",
-         "unknown": 0
-        },
-        "start": 132
-       }
-      ],
-      "overall": {
-       "axis_order": "not_applicable",
-       "columns": [
-        {
-         "all_finite": null,
-         "available": true,
-         "current": true,
-         "finite": 198,
-         "first": {
-          "row": 0,
-          "source_row": 0,
-          "value": 2
-         },
-         "included_finite": null,
-         "item": "refln.index_h",
-         "last": {
-          "row": 197,
-          "source_row": 197,
-          "value": 0
-         },
-         "length": 198,
-         "maximum": {
-          "row": 18,
-          "source_row": 18,
-          "value": 9
-         },
-         "minimum": {
-          "row": 3,
-          "source_row": 3,
-          "value": 0
-         },
-         "missing": 0,
-         "name": "h",
-         "nan": 0,
-         "negative_infinity": 0,
-         "positive_infinity": 0,
-         "quantity": "",
-         "unit": ""
-        },
-        {
-         "all_finite": null,
-         "available": true,
-         "current": true,
-         "finite": 198,
-         "first": {
-          "row": 0,
-          "source_row": 0,
-          "value": 0
-         },
-         "included_finite": null,
-         "item": "refln.index_k",
-         "last": {
-          "row": 197,
-          "source_row": 197,
-          "value": 2
-         },
-         "length": 198,
-         "maximum": {
-          "row": 26,
-          "source_row": 26,
-          "value": 7
-         },
-         "minimum": {
-          "row": 0,
-          "source_row": 0,
-          "value": 0
-         },
-         "missing": 0,
-         "name": "k",
-         "nan": 0,
-         "negative_infinity": 0,
-         "positive_infinity": 0,
-         "quantity": "",
-         "unit": ""
-        },
-        {
-         "all_finite": null,
-         "available": true,
-         "current": true,
-         "finite": 198,
-         "first": {
-          "row": 0,
-          "source_row": 0,
-          "value": 0
-         },
-         "included_finite": null,
-         "item": "refln.index_l",
-         "last": {
-          "row": 197,
-          "source_row": 197,
-          "value": 22
-         },
-         "length": 198,
-         "maximum": {
-          "row": 196,
-          "source_row": 196,
-          "value": 22
-         },
-         "minimum": {
-          "row": 0,
-          "source_row": 0,
-          "value": 0
-         },
-         "missing": 0,
-         "name": "l",
-         "nan": 0,
-         "negative_infinity": 0,
-         "positive_infinity": 0,
-         "quantity": "",
-         "unit": ""
-        },
-        {
-         "all_finite": {
-          "count": 198,
-          "mean": 106.149548989899,
-          "population": "all_finite",
-          "population_complete": true,
-          "rms": 189.8710478109079,
-          "state": "ok"
-         },
-         "available": true,
-         "current": true,
-         "finite": 198,
-         "first": {
-          "row": 0,
-          "source_row": 0,
-          "value": 175.6782
-         },
-         "included_finite": {
-          "count": 198,
-          "mean": 106.149548989899,
-          "population": "known_included_finite",
-          "population_complete": true,
-          "rms": 189.8710478109079,
-          "state": "ok"
-         },
-         "item": "refln.intensity_meas",
-         "last": {
-          "row": 197,
-          "source_row": 197,
-          "value": 97.213
-         },
-         "length": 198,
-         "maximum": {
-          "row": 4,
-          "source_row": 4,
-          "value": 1035.9387
-         },
-         "minimum": {
-          "row": 155,
-          "source_row": 155,
-          "value": 0.9301
-         },
-         "missing": 0,
-         "name": "measured",
-         "nan": 0,
-         "negative_infinity": 0,
-         "positive_infinity": 0,
-         "quantity": "F_squared",
-         "unit": ""
-        },
-        {
-         "all_finite": {
-          "count": 198,
-          "mean": 1.4094247474747477,
-          "population": "all_finite",
-          "population_complete": true,
-          "rms": 2.1043268796492005,
-          "state": "ok"
-         },
-         "available": true,
-         "current": true,
-         "finite": 198,
-         "first": {
-          "row": 0,
-          "source_row": 0,
-          "value": 2.02
-         },
-         "included_finite": {
-          "count": 198,
-          "mean": 1.4094247474747477,
-          "population": "known_included_finite",
-          "population_complete": true,
-          "rms": 2.1043268796492005,
-          "state": "ok"
-         },
-         "item": "refln.intensity_meas_su",
-         "last": {
-          "row": 197,
-          "source_row": 197,
-          "value": 1.8317
-         },
-         "length": 198,
-         "maximum": {
-          "row": 4,
-          "source_row": 4,
-          "value": 11.1953
-         },
-         "minimum": {
-          "row": 114,
-          "source_row": 114,
-          "value": 0.1155
-         },
-         "missing": 0,
-         "name": "sigma",
-         "nan": 0,
-         "negative_infinity": 0,
-         "positive_infinity": 0,
-         "quantity": "F_squared",
-         "sigma_quality": {
-          "negative": 0,
-          "positive": 198,
-          "zero": 0
-         },
-         "unit": ""
-        },
-        {
-         "all_finite": {
-          "count": 198,
-          "mean": 105.85359089601029,
-          "population": "all_finite",
-          "population_complete": true,
-          "rms": 188.74634065287157,
-          "state": "ok"
-         },
-         "available": true,
-         "current": true,
-         "finite": 198,
-         "first": {
-          "row": 0,
-          "source_row": 0,
-          "value": 173.26144809342532
-         },
-         "included_finite": {
-          "count": 198,
-          "mean": 105.85359089601029,
-          "population": "known_included_finite",
-          "population_complete": true,
-          "rms": 188.74634065287157,
-          "state": "ok"
-         },
-         "item": "refln.intensity_calc",
-         "last": {
-          "row": 197,
-          "source_row": 197,
-          "value": 90.81379849774879
-         },
-         "length": 198,
-         "maximum": {
-          "row": 4,
-          "source_row": 4,
-          "value": 972.0461630576101
-         },
-         "minimum": {
-          "row": 192,
-          "source_row": 192,
-          "value": 0.14994614493309683
-         },
-         "missing": 0,
-         "name": "calculated",
-         "nan": 0,
-         "negative_infinity": 0,
-         "positive_infinity": 0,
-         "quantity": "F_squared",
-         "unit": ""
-        },
-        {
-         "all_finite": {
-          "count": 198,
-          "mean": 0.5592924173751395,
-          "population": "all_finite",
-          "population_complete": true,
-          "rms": 2.935434364980851,
-          "state": "ok"
-         },
-         "available": true,
-         "current": true,
-         "finite": 198,
-         "first": {
-          "row": 0,
-          "source_row": 0,
-          "value": 1.1964118349379647
-         },
-         "included_finite": {
-          "count": 198,
-          "mean": 0.5592924173751395,
-          "population": "known_included_finite",
-          "population_complete": true,
-          "rms": 2.935434364980851,
-          "state": "ok"
-         },
-         "item": "",
-         "last": {
-          "row": 197,
-          "source_row": 197,
-          "value": 3.493586014222417
-         },
-         "length": 198,
-         "maximum": {
-          "row": 127,
-          "source_row": 127,
-          "value": 8.364445585421908
-         },
-         "minimum": {
-          "row": 169,
-          "source_row": 169,
-          "value": -9.079796727100756
-         },
-         "missing": 0,
-         "name": "residual",
-         "nan": 0,
-         "negative_infinity": 0,
-         "positive_infinity": 0,
-         "quantity": "normalized_F_squared_residual",
-         "unit": ""
-        },
-        {
-         "all_finite": null,
-         "available": true,
-         "current": true,
-         "finite": 198,
-         "first": {
-          "row": 0,
-          "source_row": 0,
-          "value": 2.7088995
-         },
-         "included_finite": null,
-         "item": "refln.d_spacing",
-         "last": {
-          "row": 197,
-          "source_row": 197,
-          "value": 0.555360220290803
-         },
-         "length": 198,
-         "maximum": {
-          "row": 28,
-          "source_row": 28,
-          "value": 6.2416995
-         },
-         "minimum": {
-          "row": 192,
-          "source_row": 192,
-          "value": 0.5498958166713137
-         },
-         "missing": 0,
-         "name": "d_spacing",
-         "nan": 0,
-         "negative_infinity": 0,
-         "positive_infinity": 0,
-         "quantity": "",
-         "unit": "\u00c5"
-        },
-        {
-         "all_finite": null,
-         "available": true,
-         "current": true,
-         "finite": 198,
-         "first": {
-          "row": 0,
-          "source_row": 0,
-          "value": 0.18457679954535045
-         },
-         "included_finite": null,
-         "item": "refln.sin_theta_over_lambda",
-         "last": {
-          "row": 197,
-          "source_row": 197,
-          "value": 0.9003165544305374
-         },
-         "length": 198,
-         "maximum": {
-          "row": 192,
-          "source_row": 192,
-          "value": 0.9092631455657396
-         },
-         "minimum": {
-          "row": 28,
-          "source_row": 28,
-          "value": 0.08010638769136515
-         },
-         "missing": 0,
-         "name": "sin_theta_over_lambda",
-         "nan": 0,
-         "negative_infinity": 0,
-         "positive_infinity": 0,
-         "quantity": "",
-         "unit": "1/\u00c5"
-        },
-        {
-         "all_finite": null,
-         "available": false,
-         "current": true,
-         "finite": 0,
-         "first": null,
-         "included_finite": null,
-         "item": "refln.wavelength",
-         "last": null,
-         "length": 0,
-         "maximum": null,
-         "minimum": null,
-         "missing": 198,
-         "name": "wavelength",
-         "nan": 0,
-         "negative_infinity": 0,
-         "positive_infinity": 0,
-         "quantity": "",
-         "unit": "\u00c5"
-        }
-       ],
-       "count": 198,
-       "end": 198,
-       "mask": {
-        "applicable": true,
-        "current": true,
-        "excluded": 0,
-        "included": 198,
-        "source": "single_crystal_file_fitUse",
-        "unknown": 0
-       },
-       "start": 0
-      },
-      "partitioning": "contiguous_native_rows",
-      "partitions": 3,
-      "physical_components": {
-       "available": false,
-       "reason": "not_exposed_by_this_inspection"
-      },
-      "requested_partitions": 3,
-      "schema": "edi.assistant.data-summary/1"
-     },
-     "total": 198,
-     "view": "summary"
-    },
-    "schema": "edi.assistant.outgoing/1"
-   }
-  },
-  {
    "tool": "save_project",
    "arguments": {},
    "reply": {
     "active": true,
     "committed": true,
     "message": "Project saved.",
-    "path": "/tmp/EasyDiffraction-kfrxar/sc-neut-cwl_pr2nio4-5c2/project",
+    "path": "/tmp/EasyDiffraction-pjCWQw/sc-neut-cwl_pr2nio4-5c2/project",
     "presentation_complete": true,
     "reopened": false,
     "saved": true,
@@ -3604,9 +1804,237 @@
    }
   },
   {
-   "tool": "list_parameters",
+   "tool": "inspect_project",
    "arguments": {},
    "reply": {
+    "datasets": [
+     {
+      "absorption_type": null,
+      "absorption_type_options": [],
+      "axis": {
+       "count": 198,
+       "kind": "miller_indices",
+       "max": null,
+       "min": null,
+       "unit": "dimensionless"
+      },
+      "background": null,
+      "beam_mode": "constant wavelength",
+      "calculation_only": false,
+      "cutoff_widths": null,
+      "data_status": "present",
+      "dataset_weight": 1,
+      "excluded_regions": [],
+      "extinction_type": "none",
+      "extinction_type_options": [
+       "none",
+       "becker-coppens-type-1",
+       "becker-coppens-type-2",
+       "becker-coppens-mixed",
+       "larson-isotropic",
+       "larson-anisotropic"
+      ],
+      "id": "llb_5c2",
+      "mosaic_distribution": null,
+      "mosaic_distribution_options": [],
+      "observations": {
+       "intensity_count": 198,
+       "sigma_count": 198,
+       "weighting": "measured_standard_uncertainty"
+      },
+      "peak_profile": null,
+      "peak_profile_options": [],
+      "phases": [
+       {
+        "enabled": true,
+        "structure_id": "pr2nio4"
+       }
+      ],
+      "probe": "neutron",
+      "sample_form": "single crystal"
+     }
+    ],
+    "diagnostics": [
+     {
+      "code": "edi.assistant.diagnostics_unavailable",
+      "message": "A general engine diagnostic/action catalog is not available",
+      "path": "",
+      "severity": "info"
+     }
+    ],
+    "native_actions": [
+     "create_project",
+     "show_report",
+     "inspect_project",
+     "inspect_data",
+     "list_parameters",
+     "diagnostics",
+     "set_parameters",
+     "set_free",
+     "run_fit",
+     "undo_fit",
+     "load_structure",
+     "create_experiment",
+     "set_experiment_type",
+     "load_data",
+     "read_selected_file",
+     "create_structure",
+     "edit_structure",
+     "edit_atom",
+     "edit_experiment",
+     "acquire_inputs",
+     "save_project",
+     "add_relations",
+     "edit_relation",
+     "edit_background",
+     "estimate_background",
+     "research",
+     "run_fit_sequence"
+    ],
+    "native_state": {
+     "calculating": false,
+     "calculations": [
+      {
+       "calculated_available": true,
+       "calculated_points": 198,
+       "calculation_error": "",
+       "calculation_error_complete": true,
+       "calculation_error_present": false,
+       "dataset_id": "llb_5c2",
+       "pattern_available": true,
+       "stale": false
+      }
+     ],
+     "creation_timestamp_utc": "20261215-215445",
+     "fit_result_current": true,
+     "fit_undo_available": false,
+     "fitting": false,
+     "interface_groups": [
+      {
+       "admitted": true,
+       "category_id": "space_group",
+       "member_id": "pr2nio4",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "cell",
+       "member_id": "pr2nio4",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site",
+       "member_id": "pr2nio4",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site_aniso",
+       "member_id": "pr2nio4",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_length",
+       "member_id": "pr2nio4",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom",
+       "member_id": "pr2nio4",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "space_group_symop",
+       "member_id": "pr2nio4",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "expanded_atom_site",
+       "member_id": "pr2nio4",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom_bond",
+       "member_id": "pr2nio4",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "instrument",
+       "member_id": "llb_5c2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "excluded_region",
+       "member_id": "llb_5c2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "linked_structure",
+       "member_id": "llb_5c2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "extinction",
+       "member_id": "llb_5c2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "reflns",
+       "member_id": "llb_5c2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_source",
+       "member_id": "llb_5c2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "refine_ls",
+       "member_id": "llb_5c2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "refln",
+       "member_id": "llb_5c2",
+       "page": "experiment",
+       "tier": "Extras"
+      }
+     ],
+     "project_modified": false,
+     "selected_experiment_id": "llb_5c2",
+     "selected_structure_id": "pr2nio4",
+     "show_actions": false
+    },
     "parameters": [
      {
       "dependence": "independent",
@@ -4561,7 +2989,94 @@
       "value": 4.022
      }
     ],
-    "schema": "edi.assistant.outgoing/1"
+    "project": {
+     "fitting_mode": "single",
+     "id": "4c92e205-7ddd-4714-bcca-f50a5fb07cc2",
+     "revision": "2"
+    },
+    "relations": {
+     "aliases": [],
+     "constraints": []
+    },
+    "schema": "edi.assistant.outgoing/1",
+    "selected_files": {
+     "collection_id": "",
+     "files": [],
+     "generation": "0"
+    },
+    "skills": [
+     {
+      "id": "fullprof-intake",
+      "sha256": "81f408c7b14c3d3fab4879d5b1321cc40f786df4b66d4a64cb1297071fd9cb8d"
+     },
+     {
+      "id": "gsas-intake",
+      "sha256": "8185988dcf5356bc796a405bafe8dc6424d56d54339554e2bc4824c89977da9d"
+     },
+     {
+      "id": "project-assistance",
+      "sha256": "84eecb68e60e86f0755f1e156a6617b858802f7dd8ed8a9480546e035c33e561"
+     },
+     {
+      "id": "refinement-strategy",
+      "sha256": "0d6b9b90dc83062ed4488e0b871ca824f9dbcf841d84ba8a222924544df5ee1c"
+     }
+    ],
+    "structures": [
+     {
+      "anisotropic_site_ids": [
+       "Pr",
+       "Ni",
+       "O1",
+       "O2",
+       "Oi"
+      ],
+      "id": "pr2nio4",
+      "sites": [
+       {
+        "adp_type": "Bani",
+        "id": "Pr",
+        "type_symbol": "Pr",
+        "wyckoff": "i"
+       },
+       {
+        "adp_type": "Bani",
+        "id": "Ni",
+        "type_symbol": "Ni",
+        "wyckoff": "a"
+       },
+       {
+        "adp_type": "Bani",
+        "id": "O1",
+        "type_symbol": "O",
+        "wyckoff": "e"
+       },
+       {
+        "adp_type": "Bani",
+        "id": "O2",
+        "type_symbol": "O",
+        "wyckoff": "i"
+       },
+       {
+        "adp_type": "Bani",
+        "id": "Oi",
+        "type_symbol": "O",
+        "wyckoff": "f"
+       },
+       {
+        "adp_type": "Biso",
+        "id": "Od",
+        "type_symbol": "O",
+        "wyckoff": "p"
+       }
+      ],
+      "space_group": {
+       "hm": "F m m m",
+       "it_number": null,
+       "setting": ""
+      }
+     }
+    ]
    }
   },
   {
@@ -6399,1290 +4914,50 @@
     },
     "schema": "edi.assistant.outgoing/1"
    }
-  },
-  {
-   "tool": "inspect_project",
-   "arguments": {},
-   "reply": {
-    "datasets": [
-     {
-      "absorption_type": null,
-      "absorption_type_options": [],
-      "axis": {
-       "count": 198,
-       "kind": "miller_indices",
-       "max": null,
-       "min": null,
-       "unit": "dimensionless"
-      },
-      "background": null,
-      "beam_mode": "constant wavelength",
-      "calculation_only": false,
-      "cutoff_widths": null,
-      "data_status": "present",
-      "dataset_weight": 1,
-      "excluded_regions": [],
-      "extinction_type": "none",
-      "extinction_type_options": [
-       "none",
-       "becker-coppens-type-1",
-       "becker-coppens-type-2",
-       "becker-coppens-mixed",
-       "larson-isotropic",
-       "larson-anisotropic"
-      ],
-      "id": "llb_5c2",
-      "mosaic_distribution": null,
-      "mosaic_distribution_options": [],
-      "observations": {
-       "intensity_count": 198,
-       "sigma_count": 198,
-       "weighting": "measured_standard_uncertainty"
-      },
-      "peak_profile": null,
-      "peak_profile_options": [],
-      "phases": [
-       {
-        "enabled": true,
-        "structure_id": "pr2nio4"
-       }
-      ],
-      "probe": "neutron",
-      "sample_form": "single crystal"
-     }
-    ],
-    "diagnostics": [
-     {
-      "code": "edi.assistant.diagnostics_unavailable",
-      "message": "A general engine diagnostic/action catalog is not available",
-      "path": "",
-      "severity": "info"
-     }
-    ],
-    "native_actions": [
-     "create_project",
-     "show_report",
-     "inspect_project",
-     "inspect_data",
-     "list_parameters",
-     "diagnostics",
-     "set_parameters",
-     "set_free",
-     "run_fit",
-     "undo_fit",
-     "load_structure",
-     "create_experiment",
-     "set_experiment_type",
-     "load_data",
-     "read_selected_file",
-     "create_structure",
-     "edit_structure",
-     "edit_atom",
-     "edit_experiment",
-     "acquire_inputs",
-     "save_project",
-     "add_relations",
-     "edit_relation",
-     "edit_background",
-     "estimate_background",
-     "research",
-     "run_fit_sequence"
-    ],
-    "native_state": {
-     "calculating": false,
-     "calculations": [
-      {
-       "calculated_available": true,
-       "calculated_points": 198,
-       "calculation_error": "",
-       "calculation_error_complete": true,
-       "calculation_error_present": false,
-       "dataset_id": "llb_5c2",
-       "pattern_available": true,
-       "stale": false
-      }
-     ],
-     "creation_timestamp_utc": "20261214-004721",
-     "fit_result_current": true,
-     "fit_undo_available": false,
-     "fitting": false,
-     "interface_groups": [
-      {
-       "admitted": true,
-       "category_id": "space_group",
-       "member_id": "pr2nio4",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "cell",
-       "member_id": "pr2nio4",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "atom_site",
-       "member_id": "pr2nio4",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "atom_site_aniso",
-       "member_id": "pr2nio4",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "scattering_length",
-       "member_id": "pr2nio4",
-       "page": "structure",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "geom",
-       "member_id": "pr2nio4",
-       "page": "structure",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "space_group_symop",
-       "member_id": "pr2nio4",
-       "page": "structure",
-       "tier": "Info"
-      },
-      {
-       "admitted": true,
-       "category_id": "expanded_atom_site",
-       "member_id": "pr2nio4",
-       "page": "structure",
-       "tier": "Info"
-      },
-      {
-       "admitted": true,
-       "category_id": "geom_bond",
-       "member_id": "pr2nio4",
-       "page": "structure",
-       "tier": "Info"
-      },
-      {
-       "admitted": true,
-       "category_id": "instrument",
-       "member_id": "llb_5c2",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "excluded_region",
-       "member_id": "llb_5c2",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "linked_structure",
-       "member_id": "llb_5c2",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "extinction",
-       "member_id": "llb_5c2",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "reflns",
-       "member_id": "llb_5c2",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "scattering_source",
-       "member_id": "llb_5c2",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "refine_ls",
-       "member_id": "llb_5c2",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "refln",
-       "member_id": "llb_5c2",
-       "page": "experiment",
-       "tier": "Extras"
-      }
-     ],
-     "project_modified": false,
-     "selected_experiment_id": "llb_5c2",
-     "selected_structure_id": "pr2nio4",
-     "show_actions": false
-    },
-    "parameters": [
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "5.4178",
-      "fit_reason": "this fit's data cannot determine it",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.length_a",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.cell.length_a",
-      "unit": "angstroms",
-      "value": 5.4178
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "5.4146",
-      "fit_reason": "this fit's data cannot determine it",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.length_b",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.cell.length_b",
-      "unit": "angstroms",
-      "value": 5.4146
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "12.4834",
-      "fit_reason": "this fit's data cannot determine it",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.length_c",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.cell.length_c",
-      "unit": "angstroms",
-      "value": 12.4834
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "90",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.angle_alpha",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.cell.angle_alpha",
-      "unit": "degrees",
-      "value": 90
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "90",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.angle_beta",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.cell.angle_beta",
-      "unit": "degrees",
-      "value": 90
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "90",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.cell.angle_gamma",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.cell.angle_gamma",
-      "unit": "degrees",
-      "value": 90
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Pr].fract_x",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.Pr.fract_x",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Pr].fract_y",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.Pr.fract_y",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.000076",
-      "file_value": "0.359740",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_sites[Pr].fract_z",
-      "refinable": true,
-      "uncertainty": 7.6e-05,
-      "unique_name": "pr2nio4.atom_site.Pr.fract_z",
-      "unit": "dimensionless",
-      "value": 0.35974
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "1",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[Pr].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.Pr.occupancy",
-      "unit": "dimensionless",
-      "value": 1
-     },
-     {
-      "dependence": "constrained",
-      "file_su": "0.016",
-      "file_value": "0.724",
-      "fit_reason": "set by a constraint",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Pr].adp_iso",
-      "refinable": false,
-      "uncertainty": 0.015321328634002703,
-      "unique_name": "pr2nio4.atom_site.Pr.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 0.7243333333333333
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.031",
-      "file_value": "0.821",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[Pr].adp_11",
-      "refinable": true,
-      "uncertainty": 0.031,
-      "unique_name": "pr2nio4.atom_site_aniso.Pr.adp_11",
-      "unit": "angstrom_squared",
-      "value": 0.821
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.030",
-      "file_value": "0.833",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[Pr].adp_22",
-      "refinable": true,
-      "uncertainty": 0.03,
-      "unique_name": "pr2nio4.atom_site_aniso.Pr.adp_22",
-      "unit": "angstrom_squared",
-      "value": 0.833
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.024",
-      "file_value": "0.519",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[Pr].adp_33",
-      "refinable": true,
-      "uncertainty": 0.024,
-      "unique_name": "pr2nio4.atom_site_aniso.Pr.adp_33",
-      "unit": "angstrom_squared",
-      "value": 0.519
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[Pr].adp_12",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.Pr.adp_12",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[Pr].adp_13",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.Pr.adp_13",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[Pr].adp_23",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.Pr.adp_23",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Ni].fract_x",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.Ni.fract_x",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Ni].fract_y",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.Ni.fract_y",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Ni].fract_z",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.Ni.fract_z",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "1",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[Ni].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.Ni.occupancy",
-      "unit": "dimensionless",
-      "value": 1
-     },
-     {
-      "dependence": "constrained",
-      "file_su": "0.013",
-      "file_value": "0.529",
-      "fit_reason": "set by a constraint",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Ni].adp_iso",
-      "refinable": false,
-      "uncertainty": 0.012326124019063467,
-      "unique_name": "pr2nio4.atom_site.Ni.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 0.5293333333333334
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.020",
-      "file_value": "0.316",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[Ni].adp_11",
-      "refinable": true,
-      "uncertainty": 0.02,
-      "unique_name": "pr2nio4.atom_site_aniso.Ni.adp_11",
-      "unit": "angstrom_squared",
-      "value": 0.316
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.019",
-      "file_value": "0.334",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[Ni].adp_22",
-      "refinable": true,
-      "uncertainty": 0.019,
-      "unique_name": "pr2nio4.atom_site_aniso.Ni.adp_22",
-      "unit": "angstrom_squared",
-      "value": 0.334
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.018",
-      "file_value": "0.938",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[Ni].adp_33",
-      "refinable": true,
-      "uncertainty": 0.018,
-      "unique_name": "pr2nio4.atom_site_aniso.Ni.adp_33",
-      "unit": "angstrom_squared",
-      "value": 0.938
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[Ni].adp_12",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.Ni.adp_12",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[Ni].adp_13",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.Ni.adp_13",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[Ni].adp_23",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.Ni.adp_23",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.25",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[O1].fract_x",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.O1.fract_x",
-      "unit": "dimensionless",
-      "value": 0.25
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.25",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[O1].fract_y",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.O1.fract_y",
-      "unit": "dimensionless",
-      "value": 0.25
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[O1].fract_z",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.O1.fract_z",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "1",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[O1].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.O1.occupancy",
-      "unit": "dimensionless",
-      "value": 1
-     },
-     {
-      "dependence": "constrained",
-      "file_su": "0.017",
-      "file_value": "1.245",
-      "fit_reason": "set by a constraint",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[O1].adp_iso",
-      "refinable": false,
-      "uncertainty": 0.016274560925976875,
-      "unique_name": "pr2nio4.atom_site.O1.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 1.2453333333333334
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.028",
-      "file_value": "0.581",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[O1].adp_11",
-      "refinable": true,
-      "uncertainty": 0.028,
-      "unique_name": "pr2nio4.atom_site_aniso.O1.adp_11",
-      "unit": "angstrom_squared",
-      "value": 0.581
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.027",
-      "file_value": "0.585",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[O1].adp_22",
-      "refinable": true,
-      "uncertainty": 0.027,
-      "unique_name": "pr2nio4.atom_site_aniso.O1.adp_22",
-      "unit": "angstrom_squared",
-      "value": 0.585
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.032",
-      "file_value": "2.570",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[O1].adp_33",
-      "refinable": true,
-      "uncertainty": 0.032,
-      "unique_name": "pr2nio4.atom_site_aniso.O1.adp_33",
-      "unit": "angstrom_squared",
-      "value": 2.57
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.017",
-      "file_value": "-0.164",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[O1].adp_12",
-      "refinable": true,
-      "uncertainty": 0.017,
-      "unique_name": "pr2nio4.atom_site_aniso.O1.adp_12",
-      "unit": "angstrom_squared",
-      "value": -0.164
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[O1].adp_13",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.O1.adp_13",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[O1].adp_23",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.O1.adp_23",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[O2].fract_x",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.O2.fract_x",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[O2].fract_y",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.O2.fract_y",
-      "unit": "dimensionless",
-      "value": 0
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.000095",
-      "file_value": "0.173833",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_sites[O2].fract_z",
-      "refinable": true,
-      "uncertainty": 9.5e-05,
-      "unique_name": "pr2nio4.atom_site.O2.fract_z",
-      "unit": "dimensionless",
-      "value": 0.173833
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "0.722965",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[O2].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.O2.occupancy",
-      "unit": "dimensionless",
-      "value": 0.722965
-     },
-     {
-      "dependence": "constrained",
-      "file_su": "0.023",
-      "file_value": "1.532",
-      "fit_reason": "set by a constraint",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[O2].adp_iso",
-      "refinable": false,
-      "uncertainty": 0.022406149949412455,
-      "unique_name": "pr2nio4.atom_site.O2.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 1.5316666666666665
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.068",
-      "file_value": "2.123",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[O2].adp_11",
-      "refinable": true,
-      "uncertainty": 0.068,
-      "unique_name": "pr2nio4.atom_site_aniso.O2.adp_11",
-      "unit": "angstrom_squared",
-      "value": 2.123
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.065",
-      "file_value": "2.175",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[O2].adp_22",
-      "refinable": true,
-      "uncertainty": 0.065,
-      "unique_name": "pr2nio4.atom_site_aniso.O2.adp_22",
-      "unit": "angstrom_squared",
-      "value": 2.175
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.033",
-      "file_value": "0.297",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[O2].adp_33",
-      "refinable": true,
-      "uncertainty": 0.033,
-      "unique_name": "pr2nio4.atom_site_aniso.O2.adp_33",
-      "unit": "angstrom_squared",
-      "value": 0.297
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[O2].adp_12",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.O2.adp_12",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[O2].adp_13",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.O2.adp_13",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[O2].adp_23",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.O2.adp_23",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.25",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Oi].fract_x",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.Oi.fract_x",
-      "unit": "dimensionless",
-      "value": 0.25
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.25",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Oi].fract_y",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.Oi.fract_y",
-      "unit": "dimensionless",
-      "value": 0.25
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0.25",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Oi].fract_z",
-      "refinable": false,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.Oi.fract_z",
-      "unit": "dimensionless",
-      "value": 0.25
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "0.074655",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[Oi].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.Oi.occupancy",
-      "unit": "dimensionless",
-      "value": 0.074655
-     },
-     {
-      "dependence": "constrained",
-      "file_su": "0.15",
-      "file_value": "1.09",
-      "fit_reason": "set by a constraint",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_sites[Oi].adp_iso",
-      "refinable": false,
-      "uncertainty": 0.14554571637652394,
-      "unique_name": "pr2nio4.atom_site.Oi.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 1.0866666666666667
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.38",
-      "file_value": "1.27",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[Oi].adp_11",
-      "refinable": true,
-      "uncertainty": 0.38,
-      "unique_name": "pr2nio4.atom_site_aniso.Oi.adp_11",
-      "unit": "angstrom_squared",
-      "value": 1.27
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.36",
-      "file_value": "1.37",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[Oi].adp_22",
-      "refinable": true,
-      "uncertainty": 0.36,
-      "unique_name": "pr2nio4.atom_site_aniso.Oi.adp_22",
-      "unit": "angstrom_squared",
-      "value": 1.37
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.23",
-      "file_value": "0.62",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_site_aniso[Oi].adp_33",
-      "refinable": true,
-      "uncertainty": 0.23,
-      "unique_name": "pr2nio4.atom_site_aniso.Oi.adp_33",
-      "unit": "angstrom_squared",
-      "value": 0.62
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[Oi].adp_12",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.Oi.adp_12",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[Oi].adp_13",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.Oi.adp_13",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "symmetry_fixed",
-      "file_su": null,
-      "file_value": "0",
-      "fit_reason": "set by symmetry",
-      "fittable": false,
-      "free": false,
-      "path": "structure.atom_site_aniso[Oi].adp_23",
-      "refinable": false,
-      "uncertainty": null,
-      "unique_name": "pr2nio4.atom_site_aniso.Oi.adp_23",
-      "unit": "angstrom_squared",
-      "value": 0
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.0022",
-      "file_value": "0.0796",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_sites[Od].fract_x",
-      "refinable": true,
-      "uncertainty": 0.0022,
-      "unique_name": "pr2nio4.atom_site.Od.fract_x",
-      "unit": "dimensionless",
-      "value": 0.0796
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.0019",
-      "file_value": "0.0740",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_sites[Od].fract_y",
-      "refinable": true,
-      "uncertainty": 0.0019,
-      "unique_name": "pr2nio4.atom_site.Od.fract_y",
-      "unit": "dimensionless",
-      "value": 0.074
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.00069",
-      "file_value": "0.17352",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_sites[Od].fract_z",
-      "refinable": true,
-      "uncertainty": 0.00069,
-      "unique_name": "pr2nio4.atom_site.Od.fract_z",
-      "unit": "dimensionless",
-      "value": 0.17352
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "0.074654",
-      "fit_reason": "",
-      "fittable": true,
-      "free": false,
-      "path": "structure.atom_sites[Od].occupancy",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "pr2nio4.atom_site.Od.occupancy",
-      "unit": "dimensionless",
-      "value": 0.074654
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.16",
-      "file_value": "2.57",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "structure.atom_sites[Od].adp_iso",
-      "refinable": true,
-      "uncertainty": 0.16,
-      "unique_name": "pr2nio4.atom_site.Od.adp_iso",
-      "unit": "angstrom_squared",
-      "value": 2.57
-     },
-     {
-      "dependence": "independent",
-      "file_su": null,
-      "file_value": "0.8302",
-      "fit_reason": "this fit's data cannot determine it",
-      "fittable": false,
-      "free": false,
-      "path": "experiment.instrument.setup_wavelength",
-      "refinable": true,
-      "uncertainty": 0,
-      "unique_name": "llb_5c2.instrument.setup_wavelength",
-      "unit": "angstroms",
-      "value": 0.8302
-     },
-     {
-      "dependence": "independent",
-      "file_su": "0.029",
-      "file_value": "4.022",
-      "fit_reason": "",
-      "fittable": true,
-      "free": true,
-      "path": "experiment.linked_structures[pr2nio4].scale",
-      "refinable": true,
-      "uncertainty": 0.029,
-      "unique_name": "llb_5c2.linked_structure.pr2nio4.scale",
-      "unit": "dimensionless",
-      "value": 4.022
-     }
-    ],
-    "project": {
-     "fitting_mode": "single",
-     "id": "2c96d492-3d80-4293-af79-4004a6784260",
-     "revision": "2"
-    },
-    "relations": {
-     "aliases": [],
-     "constraints": []
-    },
-    "schema": "edi.assistant.outgoing/1",
-    "selected_files": {
-     "collection_id": "",
-     "files": [],
-     "generation": "0"
-    },
-    "skills": [
-     {
-      "id": "fullprof-intake",
-      "sha256": "81f408c7b14c3d3fab4879d5b1321cc40f786df4b66d4a64cb1297071fd9cb8d"
-     },
-     {
-      "id": "gsas-intake",
-      "sha256": "8185988dcf5356bc796a405bafe8dc6424d56d54339554e2bc4824c89977da9d"
-     },
-     {
-      "id": "project-assistance",
-      "sha256": "84eecb68e60e86f0755f1e156a6617b858802f7dd8ed8a9480546e035c33e561"
-     },
-     {
-      "id": "refinement-strategy",
-      "sha256": "0d6b9b90dc83062ed4488e0b871ca824f9dbcf841d84ba8a222924544df5ee1c"
-     }
-    ],
-    "structures": [
-     {
-      "anisotropic_site_ids": [
-       "Pr",
-       "Ni",
-       "O1",
-       "O2",
-       "Oi"
-      ],
-      "id": "pr2nio4",
-      "sites": [
-       {
-        "adp_type": "Bani",
-        "id": "Pr",
-        "type_symbol": "Pr",
-        "wyckoff": "i"
-       },
-       {
-        "adp_type": "Bani",
-        "id": "Ni",
-        "type_symbol": "Ni",
-        "wyckoff": "a"
-       },
-       {
-        "adp_type": "Bani",
-        "id": "O1",
-        "type_symbol": "O",
-        "wyckoff": "e"
-       },
-       {
-        "adp_type": "Bani",
-        "id": "O2",
-        "type_symbol": "O",
-        "wyckoff": "i"
-       },
-       {
-        "adp_type": "Bani",
-        "id": "Oi",
-        "type_symbol": "O",
-        "wyckoff": "f"
-       },
-       {
-        "adp_type": "Biso",
-        "id": "Od",
-        "type_symbol": "O",
-        "wyckoff": "p"
-       }
-      ],
-      "space_group": {
-       "hm": "F m m m",
-       "it_number": null,
-       "setting": ""
-      }
-     }
-    ]
-   }
   }
  ],
  "report": {
   "banks": [],
   "degrees_of_freedom": 175,
   "family": "single_crystal_cw",
+  "held": [],
+  "moments": [],
   "n_free": 23,
   "n_points": 198,
+  "one_fit": {
+   "accepted": [],
+   "chi_square": 9.74954015300721,
+   "chi_square_sequence": 9.749265327999346,
+   "reason": "not_lower",
+   "status": "rejected",
+   "stopping_rule": "chi_square_change",
+   "tried": [
+    "experiment.linked_structures[pr2nio4].scale",
+    "structure.atom_site_aniso[Ni].adp_11",
+    "structure.atom_site_aniso[Ni].adp_22",
+    "structure.atom_site_aniso[Ni].adp_33",
+    "structure.atom_site_aniso[O1].adp_11",
+    "structure.atom_site_aniso[O1].adp_12",
+    "structure.atom_site_aniso[O1].adp_22",
+    "structure.atom_site_aniso[O1].adp_33",
+    "structure.atom_site_aniso[O2].adp_11",
+    "structure.atom_site_aniso[O2].adp_22",
+    "structure.atom_site_aniso[O2].adp_33",
+    "structure.atom_site_aniso[Oi].adp_11",
+    "structure.atom_site_aniso[Oi].adp_22",
+    "structure.atom_site_aniso[Oi].adp_33",
+    "structure.atom_site_aniso[Pr].adp_11",
+    "structure.atom_site_aniso[Pr].adp_22",
+    "structure.atom_site_aniso[Pr].adp_33",
+    "structure.atom_sites[O2].fract_z",
+    "structure.atom_sites[Od].adp_iso",
+    "structure.atom_sites[Od].fract_x",
+    "structure.atom_sites[Od].fract_y",
+    "structure.atom_sites[Od].fract_z",
+    "structure.atom_sites[Pr].fract_z"
+   ],
+   "weighted_sum_of_squares": 1706.1695267762618
+  },
   "parameters": [
    {
     "label": "Pr.fract_z",

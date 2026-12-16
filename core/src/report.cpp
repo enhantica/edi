@@ -50,7 +50,8 @@ constexpr int kChiWidth = 12;
 // Human-facing numbers are formatted for reading, not for comparison — the machine record is the
 // comparison channel. Still classic-locale, so the two views cannot disagree about a decimal point.
 // Rwp and χ² are the dictionary's (metric below); this is for the time and change columns, which have
-// no dictionary item.
+// no dictionary item, and for a table value cut to its s.u.'s decimals. The sign stays when it rounds
+// to zero ("-0.000").
 std::string fixed(double value, int precision, int width = 0) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
@@ -323,14 +324,6 @@ std::optional<int> decimals_of(const std::string& text) {
     return static_cast<int>(text.size() - dot - 1);
 }
 
-// `value` to `decimals` places, its sign kept when it rounds to zero ("-0.000").
-std::string fixed_decimals(double value, int decimals) {
-    std::ostringstream out;
-    out.imbue(std::locale::classic());
-    out << std::fixed << std::setprecision(decimals) << value;
-    return out.str();
-}
-
 }  // namespace
 
 std::string plain_form(const std::string& mantissa, int power) { return shifted(mantissa, -power); }
@@ -398,7 +391,7 @@ std::pair<std::string, std::string> table_value_su(double value, const std::stri
         // the display rounds as it rounds any other value.
         const std::optional<int> su_decimals = decimals_of(su), value_decimals = decimals_of(number);
         const std::string value_shown = su_decimals && value_decimals && *value_decimals > *su_decimals
-                                            ? fixed_decimals(value, *su_decimals)
+                                            ? fixed(value, *su_decimals)
                                             : number;
         return {shown_decimal(value_shown, place), shown_decimal(su, place)};
     }

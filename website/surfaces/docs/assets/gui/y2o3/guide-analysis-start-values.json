@@ -7,7 +7,7 @@
     ],
     "id": "guide-analysis-start-values",
     "image": "guide-analysis-start-values.webp",
-    "image_sha256": "52fee56fbd91e6956f9c5123901e2c7d87c1e73a938f64f59b7a84c7a7699f49",
+    "image_sha256": "e0ff1c8f6d8999bf009ebcbbfb64fb6ca9486ffc6c6921ea97d105ec4f164271",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1776,7 +1776,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

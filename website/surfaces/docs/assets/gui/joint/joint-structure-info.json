@@ -8,7 +8,7 @@
     ],
     "id": "joint-structure-info",
     "image": "joint-structure-info.webp",
-    "image_sha256": "7b7993f07e3b641351c8b5c1c7d7ef9a588616119cf1ad82eab82e281fe41ff1",
+    "image_sha256": "608a9e4233339340799b4e691ba9cfd4e243bed6327e3f48488950c09d13f388",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -845,7 +845,7 @@
                 19
             ],
             "enabled": true,
-            "label": "485.45→3.92 12 2.9s",
+            "label": "485.45→3.92 12 3.1s",
             "visible_bounds": [
                 1145,
                 769,
@@ -1311,7 +1311,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "421fa758d05d55b5026a9b4a6bc0faf95a341ed0a3b03e0d879da9be240759c6",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 2,
         "fit_outcome": "success",

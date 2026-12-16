@@ -10,7 +10,7 @@
     ],
     "id": "14-report-settings",
     "image": "14-report-settings.webp",
-    "image_sha256": "f841dccd1c42a67b7a85938f671aa5d8214e281324965ef3a60a2a5c32147477",
+    "image_sha256": "2de770cf5e54b9c64b9705aa767e1e6f1018b72cce36f97aa623cb1538933852",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -830,7 +830,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

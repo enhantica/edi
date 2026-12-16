@@ -9,7 +9,7 @@
     ],
     "id": "guide-structure-create",
     "image": "guide-structure-create.webp",
-    "image_sha256": "86df7a557c819e00300f4e4218a3abe4eb3d33ab3ab8b910de601b0eb4446441",
+    "image_sha256": "a3d737f7ca03bcc1d47259131b8835165332bb8217f426e24f927dd534f646d6",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1619,7 +1619,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

@@ -312,9 +312,18 @@ struct ViewOwner {
         remove_view(folder);
         drop_lock(probe);
     }
-    ~ViewOwner() { let_go(); }
+    // At exit nothing can report a failure, so whatever is left stays for the next sweep.
+    ~ViewOwner() {
+        try {
+            let_go();
+        } catch (...) {
+        }
+    }
 };
 ViewOwner& view_owner() {
+    // let_go() reads the cache root, so its statics are made first and so outlive the owner.
+    root_mutex();
+    chosen_root();
     static ViewOwner owner;
     return owner;
 }
@@ -1081,6 +1090,7 @@ VerifiedView verified_file_view(const std::string& digest, const std::string& pa
     // different names each read their own.
     const std::string name = fs::path(path).filename().string();
     if (!admitted_name(name)) throw std::invalid_argument("'" + name + "' is not a file name the cache keeps");
+    // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): MSVC's shared_ptr owns the lease's control block
     return make_view(wanted, name, [&](const fs::path&, const fs::path& part) {
         if (!checked_copy(path, part, wanted))
             throw std::invalid_argument(path + " does not match the SHA-256 checksum the project saved");
@@ -1207,6 +1217,7 @@ std::string demand_key(const DataLink& link) { return lower(link.digest); }
 
 VerifiedView demand_view(const DataLink& link) {
     if (!is_digest(link.digest)) throw std::invalid_argument("not a SHA-256 digest: " + shown_name(link.digest));
+    // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): MSVC's shared_ptr owns the lease's control block
     return make_view(demand_key(link), {}, [](const fs::path&, const fs::path& part) { make_cache_folder(part); });
 }
 

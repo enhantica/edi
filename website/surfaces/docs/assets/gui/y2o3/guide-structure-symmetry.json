@@ -8,7 +8,7 @@
     ],
     "id": "guide-structure-symmetry",
     "image": "guide-structure-symmetry.webp",
-    "image_sha256": "2ba41c9b1abc245c29a79123d01f15b28a3004377d2523ed497fbfdc373feb0b",
+    "image_sha256": "fa349e6cb8832d550b45f20aa90bb6f50c1fecd977f8f7fdc420954d9ec0e3b7",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1457,7 +1457,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

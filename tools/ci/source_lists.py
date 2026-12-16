@@ -15,7 +15,7 @@ import html
 import os
 import re
 import zlib
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from pathlib import Path, PurePosixPath
 
 BLOBS = 'CRYSTA_SOURCE_BLOB_LIST'
@@ -180,11 +180,17 @@ class Source:
 
     marks: dict[int, list[int]] | None = None
 
-    def __init__(self) -> None:
-        self.lines = _read(LINES, 64)
-        if MARKS in os.environ:
+    def __init__(self, listed: Collection[bytes] | None = None) -> None:
+        """The lists the environment names, or these lines when given."""
+        if listed is None:
+            self.lines = _read(LINES, 64)
+            entries = _read(MARKS, 12) if MARKS in os.environ else None
+        else:
+            self.lines = frozenset(filter(None, map(line_id, listed)))
+            entries = {mark_entry(line) for line in listed}
+        if entries is not None:
             self.marks = {}
-            for entry in _read(MARKS, 12):
+            for entry in entries:
                 if PART <= (length := int(entry[8:], 16)) <= LONGEST:
                     self.marks.setdefault(int(entry[:8], 16), []).append(length)
 

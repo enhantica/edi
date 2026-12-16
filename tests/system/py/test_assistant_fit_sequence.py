@@ -26,6 +26,7 @@ from tests.fixtures.assistant_sequence.oracles import (
     reduced_reference,
     reflection_rows,
 )
+from tests.fixtures.project_categories.profile_spelling import ARCHIVED_INSTRUMENT_FIELDS
 
 
 def load_case(tmp_path, case):
@@ -35,9 +36,20 @@ def load_case(tmp_path, case):
     return edi.Project.load(destination)
 
 
+def current_archive_name(name):
+    block, category, *parts = name.split('.')
+    if category != 'peak':
+        return name
+    (field,) = parts
+    if field.startswith('mixing_'):
+        return f'{block}.peak_profile.{field}'
+    current_fields = {old: new for new, old in ARCHIVED_INSTRUMENT_FIELDS.items()}
+    return f'{block}.instrument_profile.{current_fields.get(field, field)}'
+
+
 def archived_path(project, name):
     """Translate FullProf's mapped .edi name into the sequence argument grammar."""
-    block, category, *parts = name.split('.')
+    block, category, *parts = current_archive_name(name).split('.')
     experiment_names = {
         bank.name
         for experiment in project.experiments
@@ -170,6 +182,10 @@ def fit_reference_case(tmp_path, case):
     names = reference.get('parameter_codes')
     subset = [archived_path(project, name) for name in names] if names else None
     report = project.fit_sequence(givens={'subset': subset} if subset else None)
+    if names:
+        assert report['status'] == 'completed', (
+            f'The archived FullProf directions must be admitted and fitted: {report["reason"]}'
+        )
     assert report['n_free'] == n_free, (
         'The staged fit must use the FullProf independent free count'
     )
@@ -200,7 +216,8 @@ def check_reference_objective(report, objective):
 def check_reference_values(report, quantities, names, case, reference_objective):
     parameters = report['parameters']
     if names:
-        assert {row['name'] for row in parameters} == names.keys(), (
+        expected_names = {current_archive_name(name) for name in names}
+        assert {row['name'] for row in parameters} == expected_names, (
             'The staged fit must retain every independently matched direction'
         )
     for label, limit in quantities.items():
@@ -334,6 +351,9 @@ def test_joint_powder_matches_fullprof_for_the_shared_factors(tmp_path):
         givens={'subset': [archived_path(project, key) for key in reference['parameter_codes']]}
     )
     summary = report
+    assert summary['status'] == 'completed' and {row['name'] for row in summary['parameters']} == {
+        current_archive_name(name) for name in reference['parameter_codes']
+    }, 'The mixed neutron and X-ray fit must publish the exact mapped FullProf directions'
     assert summary['n_free'] == reference['n_free'], (
         'The mixed neutron and X-ray case must preserve its FullProf free population'
     )

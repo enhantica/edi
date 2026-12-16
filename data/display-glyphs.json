@@ -289,6 +289,7 @@
     "app/tutorials/lessons/3.9.json",
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
+    "core/src/data_load.cpp",
     "core/src/fullprof_irf.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -303,6 +304,7 @@
     "app/src/experiment_view_model.cpp",
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
+    "core/src/data_load.cpp",
     "core/src/fullprof_irf.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -573,6 +575,7 @@
     "app/tutorials/lessons/7.3.json",
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
+    "core/src/data_load.cpp",
     "core/src/io.cpp",
     "core/src/nexus_read.cpp",
     "core/src/presentation.cpp"
@@ -590,6 +593,7 @@
     "app/src/experiment_view_model.cpp",
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
+    "core/src/data_load.cpp",
     "core/src/io.cpp",
     "core/src/nexus_read.cpp",
     "core/src/presentation.cpp",
@@ -3696,6 +3700,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/StatusBar.qml",
+    "app/qml/Components/StatusBarFitButton.qml",
     "app/qml/Pages/Experiment/BackgroundGroup.qml",
     "app/qml/Pages/Experiment/ExcludedRegionsGroup.qml",
     "app/qml/Pages/Experiment/LinkedStructureGroup.qml",

@@ -268,6 +268,10 @@ std::string field(const std::string& text, std::size_t from, std::size_t to) {
     return part.substr(first, part.find_last_not_of(' ') - first + 1);
 }
 
+// A label starts with an ASCII letter. std::isalpha asks the locale, and Windows' code page 1252 takes the first byte of
+// another script's digit for a letter.
+bool ascii_letter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
 // The coefficients of the bank's first profile set (`PRCF  ` or `PRCF1 `, as GSAS-II reads it).
 std::pair<int, Row> profile(const Source& file, const Records& records, int bank, std::size_t at) {
     const auto* header = records.find(bank, "PRCF  ");
@@ -311,11 +315,11 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
         // Some files label each coefficient (`GU 1.163 GV -0.126`): then every value follows its label, and a word
         // that is neither is refused, never skipped.
         const auto line_words = python_split(line->first);
-        const bool labelled = !line_words.empty() && std::isalpha(static_cast<unsigned char>(line_words.front().front()));
+        const bool labelled = !line_words.empty() && ascii_letter(line_words.front().front());
         std::vector<std::string> fields;
         for (std::size_t w = 0; w < line_words.size(); ++w) {
             if (labelled && w % 2 == 0) {
-                if (!std::isalpha(static_cast<unsigned char>(line_words[w].front()))) {
+                if (!ascii_letter(line_words[w].front())) {
                     file.fail("'" + line_words[w] + "' stands where a PRCF label is", line->second);
                 }
                 continue;

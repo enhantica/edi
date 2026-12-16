@@ -111,7 +111,8 @@ constexpr int kNavigationStallMs = 60000;
 
 // The experiment selector's arrows, and the dataset selector's, which step a scan's runs (edi ADR-0134).
 bool is_selector_arrow(const QString& action) {
-    return action.startsWith(QLatin1String("mainArea.blocks.")) || action.startsWith(QLatin1String("mainArea.datasets."));
+    return action.startsWith(QLatin1String("mainArea.blocks.")) || action.startsWith(QLatin1String("mainArea.datasets.")) ||
+           action == QLatin1String("mainArea.series.bank.up") || action == QLatin1String("mainArea.series.bank.down");
 }
 
 // The layout contract's numbers (ADR-0103), stated in the 14 px app font; a run in another font logs them unjudged.
@@ -216,7 +217,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // shows; Project is open already.
         {"02-project-no-project", {"home.start"}},
         {"03-project-examples", {"group.examples"}},
-        {"04-project-loaded", {"examples.open.pd-neut-cwl_cosio-d20"}},
+        {"04-project-loaded", open_example("pd-neut-cwl_cosio-d20").mid(2)},
         {"05-model-models", {"appBar.tab.structure", "expand:group.structures"}},
         {"06-model-space-group", {"group.space_group"}},
         {"07-model-cell", {"group.cell"}},
@@ -236,8 +237,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                             + QStringList{experiment, basic, "group.peak_profile", "peak_profile.function"}});
     steps_.push_back({"18-experiment-tch", {"choose:Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)"}});
     steps_.push_back({"19-experiment-extras", {extras}});
+    // The profile chosen above is not saved: opening another example asks about it.
     steps_.push_back({"20-experiment-tof", open_example("pd-neut-tof_si-sepd")
-                                               + QStringList{experiment, basic, "group.peak_profile"}});
+                                               + QStringList{"unsavedChanges.discard", experiment, basic, "group.peak_profile"}});
     steps_.push_back({"21-structure-extras", {"appBar.tab.structure", extras, "group.scattering_length"}});
     steps_.push_back({"22-analysis-fitting-mode", {"appBar.tab.analysis", extras, "group.fitting_mode"}});
     steps_.push_back({"23-experiment-text", {experiment, text}});
@@ -248,7 +250,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"26-experiment-loaded",
                       open_example("pd-neut-cwl_cosio-d20")
                           + QStringList{experiment, basic,
-                                        "load-experiments:pd-neut-cwl_lbco-hrpt/project/experiments/hrpt.edi",
+                                        "load-experiments:pd-neut-cwl_lbco-hrpt/project/experiments/hrpt.edi|lbco 9()=cosio 9()",
                                         // The offscreen software renderer draws the new experiment's
                                         // background rows unclipped until the page is drawn anew;
                                         // leaving and returning redraws it.
@@ -281,7 +283,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t2-12-measured-data", {experiment, info, "group.data"}});
     // Measured data, open, fills the tab: it is folded again (a click on its title) to reach Reflections.
     steps_.push_back({"t2-13-reflections", {info, "group.data", "group.refln"}});
-    steps_.push_back({"t2-14-joint-fit", {analysis, extras, "group.joint_fit"}});
+    // The weights show in a joint fit only.
+    steps_.push_back({"t2-14-joint-fit", open_example("pd-neut-xray-cwl_pbso4-d1a-lab")
+                                             + QStringList{analysis, extras, "group.joint_fit"}});
     steps_.push_back({"t2-15-scan-extraction", open_cli_project("pd-neut-cwl_cosio-d20_scan-324f")
                                                    + QStringList{analysis, extras, "group.sequential_fit_extract"}});
     steps_.push_back({"t2-16-fit-start", {info, "group.fit_parameter"}});
@@ -8324,15 +8328,20 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
             session != nullptr && session->project() != nullptr && session->project()->calculating();
         // An example fetched from an online collection opens once its download lands (ADR-0068).
         const bool opening = session != nullptr && session->openingExample();
-        // A page still being made after a project opened keeps its tab disabled, which no frame shows.
+        // A page still being made after a project opened keeps its tab disabled, which no frame shows. The Project page
+        // is made in the background with no project open too, and its tab stays enabled.
         bool preparing = false;
         // The app bar's tabs live as long as the window: found once, not by a walk of every item at each poll.
-        static const QString kTabs[] = {QStringLiteral("appBar.tab.structure"), QStringLiteral("appBar.tab.experiment"),
-                                        QStringLiteral("appBar.tab.analysis"), QStringLiteral("appBar.tab.report")};
+        static const QString kTabs[] = {QStringLiteral("appBar.tab.project"), QStringLiteral("appBar.tab.structure"),
+                                        QStringLiteral("appBar.tab.experiment"), QStringLiteral("appBar.tab.analysis"),
+                                        QStringLiteral("appBar.tab.report")};
         for (const QString& tab : kTabs) {
             QPointer<QQuickItem>& item = app_bar_tabs_[tab];
             if (!item) item = find(tab, false);
-            preparing = preparing || (item && item->property("preparing").toBool());
+            const auto* page = item ? item->property("page").value<QQuickItem*>() : nullptr;
+            constexpr int kLoading = 2;  // Loader.Loading
+            preparing = preparing || (item && item->property("preparing").toBool()) ||
+                        (page != nullptr && page->property("status").toInt() == kLoading);
         }
         const QImage frame = grab();
 #if EDI_UI_INSTRUMENTATION

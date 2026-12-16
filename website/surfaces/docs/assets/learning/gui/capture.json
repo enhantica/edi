@@ -6,7 +6,7 @@
     "success": true,
     "exit_reason": "done"
   },
-  "edi_build_commit": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+  "edi_build_commit": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
   "axis_ranges": {
     "initial": {
       "xaxis": [
@@ -49,30 +49,30 @@
   "input_sha256": {
     "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9",
     "analysis/results.csv": "73e3efa29204b2952e19987cabaf0778d5fb6d4dc526e1b8f43203e96023465a",
-    "analysis/results_experiments.csv": "832be99493d8e7acaae31a111be5960f62502823a38eae6cb9d660847366449b",
+    "analysis/results_experiments.csv": "a3b71e43910b76eb06d320a157639e770ff8a0ac1eb207e2b82c1686cb1ae77a",
     "experiments/spodi.edi": "490e3feac7f5fa9a7093d2708e02107ed1ca079a5b86fa70b3d6f81e81aebefe",
-    "project.edi": "866a3afb9cbca79f88927b5dd038633d02510b3182aa4c0813c90e36baff610c",
+    "project.edi": "b4d4d7cd8eb6a059d81db218856ddd4524acd1d71e6188eacb0fbd6035c0bf03",
     "reports/report.edi": "ccf0a412ae4f61ed0be46e8e7b010680a5b9da02d43db3e3ae88aded07f44ffc",
     "structures/y2o3.edi": "e821a317eb47b8d070ff750cc86d0fce0bf26fa2df34d48a319fa16389e84682"
   },
   "refined_input_sha256": {
-    "analysis/analysis.edi": "31805f705ac64ac8b72376498ebd906a7b657849dab2cd0bffeb2c74ca378ace",
+    "analysis/analysis.edi": "272f8d200abdda3b125840f4b3f21893586bbe909f18ed13d281ffc06f87aadb",
     "analysis/results.csv": "73e3efa29204b2952e19987cabaf0778d5fb6d4dc526e1b8f43203e96023465a",
-    "analysis/results_experiments.csv": "832be99493d8e7acaae31a111be5960f62502823a38eae6cb9d660847366449b",
+    "analysis/results_experiments.csv": "a3b71e43910b76eb06d320a157639e770ff8a0ac1eb207e2b82c1686cb1ae77a",
     "experiments/spodi.edi": "d65668e1ce0debf1f7bdab9c4af9d5f80f315ede71e346416573ad2ecf3efa41",
-    "project.edi": "e29cd14d982db14c9ddfbc55208b5393ad1abe5bcf043292c724aa4521182553",
+    "project.edi": "239c28667aeca61ed51c916a436a51194a927a9d06bbc8001dd28b92fde59809",
     "reports/report.edi": "ccf0a412ae4f61ed0be46e8e7b010680a5b9da02d43db3e3ae88aded07f44ffc",
     "structures/y2o3.edi": "cf9c04b98d8c5c453ce0d3ce97fd96625225528f6ab40db78b0d2de6b05f2c4b"
   },
   "gui_capture": {
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
-    "binary_sha256": "a7827f0c152ab35d42e5de9bf2b054ca114f33a3bd71551d3c8fef338d652583",
-    "manifest_sha256": "ad60b8939c14b4dd97a2e0430b978da2b5309d56050487d272478877245e1de7"
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "binary_sha256": "3491d9cdf963d8af9404c2b1b9096fb454ee7743176fc58a0f5a6f08e296b199",
+    "manifest_sha256": "230e3b16e165b63402420ffba646caa5790df3ce6bdc8ade3bbfff55d64b8c18"
   },
   "assets_sha256": {
-    "dark/initial.svg": "cee940c295f857c04ce16298c55ce3bdcd87c6fa789286ec3b90e79235bf3ffd",
-    "dark/refined.svg": "4342fcbee344dbd8e081fc74fbb8b72c43c00cdecd50cbccfb381baa3e8eb9b0",
-    "initial.svg": "ce6fef96737527f86528f43cab0a62b12eae9d72c1f4edaaf9b59cdc429b2ff6",
-    "refined.svg": "d51e4071b4898413036c6e8bc0fa3872aba5df65baf8c6bf305bc7105feee032"
+    "dark/initial.svg": "73b6056566f79f1b4ee4f43df46271d7ba839c7fbcda53d71e52b59c4a20c28f",
+    "dark/refined.svg": "2be60a474495c71c7ddd48b3617b0345a6a4c24f531fa559f9c241e76a9a016a",
+    "initial.svg": "4ce720635316a3aa10ebe4f9f3a77033347c5477c7ce699ceebff3132886189f",
+    "refined.svg": "ab6883746600346f1aad83d83e52e3a11ce033cb0b625063f1c48195892194bb"
   }
 }

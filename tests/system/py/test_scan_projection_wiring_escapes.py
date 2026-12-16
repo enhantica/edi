@@ -8,14 +8,14 @@ from tests.integration.py.test_scan_app_contract import item, property_value, so
 
 @pytest.mark.parametrize('channel', ['model', 'labels', 'table', 'number-width', 'number-label'])
 def test_header_observer_rejects_disconnected_model_and_displayed_labels(monkeypatch, channel):
-    path = 'qml/Pages/Experiment/ExperimentsGroup.qml'
+    path = 'qml/Pages/Experiment/DatasetsGroup.qml'
     good = source(path)
     contract.test_scan_explorer_header_has_declared_columns_in_order()
     old, new = {
-        'model': ('model: group.scanColumns', 'model: []'),
+        'model': ('model: group.scanColumns\n', 'model: []\n'),
         'labels': ('number: column.modelData', 'number: "unused"'),
         'table': (
-            'sourceModel: group.project ? group.project.experiments : null',
+            'sourceModel: group.project ? group.project.datasets : null',
             'sourceModel: null',
         ),
         'number-width': ('columns: [numberColumnWidth,', 'columns: [0,'),
@@ -46,7 +46,8 @@ def test_scene_graph_observer_rejects_disconnected_layer_hit_and_uncertainty(mon
     if channel in {'low', 'high'}:
         path = 'src/evolution_view_model.cpp'
         native = source(path)
-        old = 'point.y - point.error' if channel == 'low' else 'point.y + point.error'
+        operator = '-' if channel == 'low' else '+'
+        old = f'point.y {operator} bar_of(point.error)'
         changed = native.replace(old, 'point.y')
         assert changed != native, (
             'Evolution wiring: the uncertainty escape reaches the actual drawing operation'
@@ -54,7 +55,7 @@ def test_scene_graph_observer_rejects_disconnected_layer_hit_and_uncertainty(mon
         monkeypatch.setattr(
             contract, 'source', lambda name: changed if name == path else source(name)
         )
-        with pytest.raises(AssertionError):
+        with pytest.raises(AssertionError, match='both uncertainty endpoints'):
             contract.assert_evolution_bindings(good)
         return
     old, new = {

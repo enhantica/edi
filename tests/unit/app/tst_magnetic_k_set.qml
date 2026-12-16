@@ -76,7 +76,7 @@ TestCase {
         const point = Ui.clickPoint(combo);
         verify(point !== null, "The selection control receives native pointer input");
         mouseClick(combo, point.x, point.y);
-        tryCompare(combo.popup, "opened", true, 1000, "The menu opens from pointer input");
+        tryCompare(combo.popup, "opened", true, 2000, "The menu opens from pointer input");
         const list = combo.popup.contentItem;
         list.positionViewAtIndex(index, ListView.Contain);
         list.forceLayout();

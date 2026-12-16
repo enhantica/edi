@@ -26,7 +26,7 @@ OnlineLoadSession {
         OnlineHttpFixture.clearExamples();
         OnlineHttpFixture.exampleText(offline ? 503 : 200, offline ? "" : document());
         OnlineHttpFixture.exampleLocations(Session, input("bundle/"));
-        tryVerify(() => OnlineHttpFixture.exampleKnown(Session, "pd-neut-cwl_lbco-hrpt") && OnlineHttpFixture.exampleKnown(Session, "pd-neut-tof_ncaf-wish-5bank_synthetic-100p"), 3000, "ADR-0068: both omitted and included examples remain discoverable");
+        tryVerify(() => OnlineHttpFixture.exampleKnown(Session, "pd-neut-cwl_lbco-hrpt") && OnlineHttpFixture.exampleKnown(Session, "pd-neut-tof_ncaf-wish"), 3000, "ADR-0068: both omitted and included examples remain discoverable");
         wait(50);
         compare(OnlineHttpFixture.exampleRequests(), ["https://collection.invalid/index.json"], "ADR-0068: discovering an omitted large example does not download its payload");
         finished.clear();
@@ -50,7 +50,7 @@ OnlineLoadSession {
         prepare(false);
         OnlineHttpFixture.exampleText(200, document());
         verify(OnlineHttpFixture.exampleFile(200, input("online/projects/large.zip")), "ADR-0068: the first-open download serves the independent large project bytes");
-        open("pd-neut-tof_ncaf-wish-5bank_synthetic-100p");
+        open("pd-neut-tof_ncaf-wish");
         compare(OnlineHttpFixture.exampleRequests(), ["https://collection.invalid/index.json", "https://collection.invalid/index.json", "https://collection.invalid/projects/large.zip"], "ADR-0068: an omitted large project is acquired only by the first Open");
         verify(Session.project !== null && Session.project.experiments.count > 0, "ADR-0068: the downloaded large archive opens through the ordinary project loader");
     }
@@ -58,7 +58,7 @@ OnlineLoadSession {
         prepare(true);
         const original = Session.project;
         OnlineHttpFixture.exampleText(503, "");
-        open("pd-neut-tof_ncaf-wish-5bank_synthetic-100p");
+        open("pd-neut-tof_ncaf-wish");
         compare(Session.project, original, "ADR-0068: an offline large open preserves the current project");
         const refusal = findChild(app, "refusal.dialog");
         verify(refusal !== null && refusal.visible, "ADR-0068: an offline omitted example has a visible error dialog");

@@ -343,6 +343,14 @@ Rectangle {
             ready(scan);
             exposeStack();
             const layer = named("layer"), axes = named("axes");
+            if (data.mode === "stacked") {
+                tryVerify(() => axes.axisY.min === -0.05 && axes.axisY.max === 1.05
+                          && layer.yMin === -0.05 && layer.yMax === 1.05
+                          && layer.drawnDatasetCount === scan.count,
+                          2000, "The padded Stacked range settles around all analytic patterns");
+                chart.Window.window.update();
+                verify(waitForRendering(chart), "The analytic Stacked lines render at the settled range before their pixels are sampled");
+            }
             const colours = data.mode === "stacked" ? stackedPaletteRows(false)[0].colours : ["#440154", "#21918c", "#fde725"];
             for (let index = 0; index < 3; ++index) {
                 if (data.mode === "map") {
@@ -2621,7 +2629,7 @@ Rectangle {
             const scope = findChild(chart, "evolution.toolbar.scope");
             const experiments = findChild(chart, "evolution.toolbar.bank");
             verify(scope && experiments, "Evolution retains the two experiment scope controls");
-            compare(scope.entries, ["Common", "Per experiment"], "The scope names common and per-experiment parameters");
+            compare(scope.entries, ["All experiments", "One experiment"], "Evolution names the two experiment parameter scopes");
             compare(experiments.plain[0], "All experiments", "The experiment filter names its all-experiments choice");
             for (const name of ["evolution.toolbar.compare", "evolution.rightTitle", "evolution.toolbar.map", "evolution.toolbar.banks"])
                 verify(findChild(chart, name) === null, "Evolution omits the retired control " + name);

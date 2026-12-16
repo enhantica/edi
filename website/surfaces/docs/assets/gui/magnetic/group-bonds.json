@@ -7,7 +7,7 @@
     ],
     "id": "group-bonds",
     "image": "group-bonds.webp",
-    "image_sha256": "ae44555014d8eefffa30a177781a0bc03e531dbf40b9d307d2c6fc453d6ff843",
+    "image_sha256": "8b989b0109b6e6d055633b33934c97d09a363dd45ac2b4240bb14bd353c52d6b",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1976,7 +1976,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "d4ba732b583adf3824747d14986b5bd01df6fa7b2ff27db64d9f7af84cb134af",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

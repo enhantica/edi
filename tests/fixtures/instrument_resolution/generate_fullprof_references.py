@@ -47,6 +47,7 @@ def write_observations(path, grid):
     path.write_text(
         'XYDATA\nINTER 1 1 0 0\n' + ''.join(f'{x:.3f} 100 10\n' for x in axis),
         encoding='ascii',
+        newline='\n',
     )
 
 

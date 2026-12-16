@@ -1029,7 +1029,18 @@ TestCase {
         tryCompare(Session.project.currentExperiment, "sampleFormToken", "single crystal", 2000, "The final pre-data choice must again be single crystal");
         type.close();
         tryCompare(type, "visible", false, 2000, "The Type popup closes before opening the measured-data menu");
-        Ui.click(test, Probe, appWindow, "experiments.loadData." + Session.project.currentExperimentIndex);
+        // The cell holds a Load button narrower than itself: a press beside the button selects the row.
+        const loadCell = Ui.control(Probe, appWindow, "experiments.loadData." + Session.project.currentExperimentIndex);
+        Ui.scrollIntoView(loadCell);
+        verify(waitForPolish(appWindow.contentItem), "The experiment row finishes layout before input");
+        const load = Render.descendants(loadCell).find(item => item !== loadCell && item.text === "Load" && typeof item.clicked === "function");
+        verify(load && load.enabled && Ui.exposed(load), "The created experiment's data cell shows an enabled Load button");
+        const loadPoint = Ui.clickPoint(load);
+        let pressDelay = 0;
+        for (let parent = load.parent; parent; parent = parent.parent)
+            if (typeof parent.pressDelay === "number")
+                pressDelay = Math.max(pressDelay, parent.pressDelay + 1);
+        mouseClick(load, loadPoint.x, loadPoint.y, undefined, undefined, pressDelay);
         let action;
         tryVerify(() => {
             action = Probe.objectsWithProperty(appWindow, "objectName")

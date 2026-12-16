@@ -7,7 +7,7 @@
     ],
     "id": "group-propagation",
     "image": "group-propagation.webp",
-    "image_sha256": "b012fed517f7675cfbbf13585fa8b748c4bc9ad6fa79484c2e0785006d1fde8d",
+    "image_sha256": "3da05ffae6bb90bcec94a036d22e4c705ebaf43430fdd1e6012890c2e08e1011",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -335,7 +335,7 @@
         "group.atom_site": {
             "bounds": [
                 832,
-                203,
+                203.00000000000486,
                 648,
                 42
             ],
@@ -344,7 +344,7 @@
             "label": "Atom sites (6)",
             "visible_bounds": [
                 832,
-                203,
+                203.00000000000486,
                 648,
                 42
             ]
@@ -352,7 +352,7 @@
         "group.atom_site.pin": {
             "bounds": [
                 1445,
-                203,
+                203.00000000000486,
                 21,
                 42
             ],
@@ -360,7 +360,7 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                203,
+                203.00000000000486,
                 21,
                 42
             ]
@@ -368,7 +368,7 @@
         "group.atom_site_aniso": {
             "bounds": [
                 832,
-                245,
+                245.00000000000486,
                 648,
                 42
             ],
@@ -377,15 +377,15 @@
             "label": "Atomic displacement (6)",
             "visible_bounds": [
                 832,
-                245,
+                245.00000000000486,
                 648,
-                42
+                42.00000000000003
             ]
         },
         "group.atom_site_aniso.pin": {
             "bounds": [
                 1445,
-                245,
+                245.00000000000486,
                 21,
                 42
             ],
@@ -393,9 +393,9 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                245,
+                245.00000000000486,
                 21,
-                42
+                42.00000000000003
             ]
         },
         "group.atom_site_moment": {
@@ -434,7 +434,7 @@
         "group.cell": {
             "bounds": [
                 832,
-                161,
+                161.00000000000486,
                 648,
                 42
             ],
@@ -443,7 +443,7 @@
             "label": "Cell",
             "visible_bounds": [
                 832,
-                161,
+                161.00000000000486,
                 648,
                 42
             ]
@@ -451,7 +451,7 @@
         "group.cell.pin": {
             "bounds": [
                 1445,
-                161,
+                161.00000000000486,
                 21,
                 42
             ],
@@ -459,7 +459,7 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                161,
+                161.00000000000486,
                 21,
                 42
             ]
@@ -500,7 +500,7 @@
         "group.space_group_magn": {
             "bounds": [
                 832,
-                287,
+                287.0000000000049,
                 648,
                 42
             ],
@@ -509,7 +509,7 @@
             "label": "Magnetic space group",
             "visible_bounds": [
                 832,
-                287,
+                287.0000000000049,
                 648,
                 42
             ]
@@ -517,7 +517,7 @@
         "group.space_group_magn.pin": {
             "bounds": [
                 1445,
-                287,
+                287.0000000000049,
                 21,
                 42
             ],
@@ -525,7 +525,7 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                287,
+                287.0000000000049,
                 21,
                 42
             ]
@@ -1521,7 +1521,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "d4ba732b583adf3824747d14986b5bd01df6fa7b2ff27db64d9f7af84cb134af",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

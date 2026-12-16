@@ -1,12 +1,15 @@
 """Verify the final magnetic stage against the measured Co₂SiO₄ case."""
 
 import json
+import math
 import shutil
+from decimal import Decimal
 
 import edi
+import gemmi
 import pytest
 
-from tests.fixtures.assistant_sequence.oracles import CASES
+from tests.fixtures.assistant_sequence.oracles import CASES, FULLPROF, experiment_exclusions
 from tests.system.py.test_assistant_fit_sequence import load_case
 from tools.checks.cli_projects import form_factor_j0
 
@@ -60,21 +63,116 @@ def cosio_catalogue():
     return json.loads((CASES / COSIO / 'expected.json').read_text(encoding='utf-8'))
 
 
-def test_cosio_dipole_sequence_reaches_the_published_objective_regression_pin(
-    cosio_dipole_report, cosio_catalogue
+def marked_directions(block, prefix, category, *, identifier=None, collection=None):
+    columns = block.get_mmcif_category(f'_{category}.')
+    if identifier is None:
+        return {
+            f'{prefix}.{category}.{field}'
+            for field, (value,) in columns.items()
+            if isinstance(value, str) and value.endswith('()')
+        }
+    identities = columns.pop(identifier)
+    return {
+        f'{prefix}.{collection or category}[{identity}].{field}'
+        for field, values in columns.items()
+        for identity, value in zip(identities, values, strict=True)
+        if isinstance(value, str) and value.endswith('()')
+    }
+
+
+def cosio_authored_directions(experiment, structure):
+    # Co2 Biso and FCJ D/L are tied dependents. Their input values carry no free mark.
+    return (
+        marked_directions(experiment, 'experiment', 'instrument')
+        | marked_directions(experiment, 'experiment', 'instrument_profile')
+        | marked_directions(
+            experiment,
+            'experiment',
+            'linked_structure',
+            identifier='structure_id',
+            collection='linked_structures',
+        )
+        | marked_directions(experiment, 'experiment', 'background', identifier='id')
+        | marked_directions(structure, 'structure', 'cell')
+        | marked_directions(
+            structure,
+            'structure',
+            'atom_site',
+            identifier='id',
+            collection='atom_sites',
+        )
+        | marked_directions(structure, 'structure', 'atom_site_moment', identifier='label')
+        | marked_directions(
+            structure, 'structure', 'magnetic_form_factor', identifier='type_symbol'
+        )
+    )
+
+
+def cosio_fullprof_residual_bound(experiment, mask):
+    path = FULLPROF / COSIO / 'cosio_1.prf'
+    lines = path.read_text(encoding='utf-8').splitlines()
+    points = int(lines[1].split()[1])
+    header = next(i for i, line in enumerate(lines) if 'Yobs' in line and 'Ycal' in line)
+    profile = {
+        Decimal(x): (Decimal(observed), Decimal(calculated))
+        for x, observed, calculated, *_ in (
+            line.split() for line in lines[header + 1 : header + 1 + points]
+        )
+    }
+    assert len(profile) == points, 'The FullProf profile must cover each archived coordinate once'
+    data = experiment.get_mmcif_category('_data.')
+    selected = {
+        Decimal(x): (Decimal(y), Decimal(sigma))
+        for x, y, sigma in zip(
+            data['two_theta'], data['intensity_meas'], data['intensity_meas_su'], strict=True
+        )
+        if Decimal(sigma) > 0 and not any(lo <= Decimal(x) <= hi for lo, hi in mask)
+    }
+    # The archive rounds observed and calculated counts to two decimal places.
+    half_step = Decimal('0.005')
+    assert all(
+        x in profile and abs(observed - profile[x][0]) <= half_step
+        for x, (observed, _) in selected.items()
+    ), 'Every fitted measurement must match a FullProf profile row at its print precision'
+    bound = math.fsum(
+        float((abs(observed - profile[x][1]) + half_step) / sigma) ** 2
+        for x, (observed, sigma) in selected.items()
+    )
+    return len(selected), bound
+
+
+def test_cosio_dipole_sequence_matches_the_free_background_and_fullprof_objective_bound(
+    cosio_dipole_report,
 ):
     report = cosio_dipole_report
-    quantities = cosio_catalogue['quantities']
-    objective = quantities['reduced_chi_square']
-    assert objective['kind'] == 'regression-pin', (
-        'The dipole objective comes from the published edi fit and is a regression pin'
+    project = CASES / COSIO / 'project'
+    (experiment_path,) = (project / 'experiments').glob('*.edi')
+    (structure_path,) = (project / 'structures').glob('*.edi')
+    experiment = gemmi.cif.read_file(str(experiment_path)).sole_block()
+    structure = gemmi.cif.read_file(str(structure_path)).sole_block()
+    paths = cosio_authored_directions(experiment, structure)
+    actual = [row['path'] for row in report['parameters']]
+    assert report['status'] == 'completed' and report['n_free'] == len(actual) == len(paths), (
+        'The dipole fit must publish one direction for every authored independent free mark'
+    )
+    assert set(actual) == paths, 'Every authored free path must appear in the final dipole result'
+    (stage,) = [row for row in report['stages'] if row['name'] == 'background']
+    background = marked_directions(experiment, 'experiment', 'background', identifier='id')
+    assert (
+        stage['status'] == 'accepted'
+        and set(stage['accepted']) == background
+        and len(stage['accepted']) == len(background)
+    ), 'The background stage must release each authored free intensity point once'
+
+    mask = experiment_exclusions(experiment_path.read_text(encoding='utf-8').splitlines())
+    points, bound = cosio_fullprof_residual_bound(experiment, mask)
+    assert report['n_points'] == points, 'The fit and FullProf residuals must use the same mask'
+    assert 0 < report['weighted_sum_of_squares'] <= bound, (
+        'The dipole and free background must reach the FullProf j0 residual bound on the same rows'
     )
     assert report['reduced_chi_square'] == pytest.approx(
-        objective['value'], rel=objective['tol_rel'] or 0, abs=objective['tol_abs'] or 0
-    ), 'The default CoSiO sequence must reach the published reduced chi-square pin'
-    assert report['n_free'] == quantities['n_free']['value'], (
-        'The default CoSiO sequence must retain the independent catalogue free count'
-    )
+        report['weighted_sum_of_squares'] / (points - len(paths)), rel=1e-10, abs=1e-12
+    ), 'The reported reduced objective must divide by the degrees of freedom of this fit'
 
 
 def magnetic_values(report):

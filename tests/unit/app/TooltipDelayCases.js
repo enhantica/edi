@@ -76,7 +76,7 @@ var cases = {
     {
       "tag": "NumberLabel",
       "kind": "NumberLabel",
-      "body": "number: \"123456789.123\"; narrow: \"1e8\"; full: \"123456789.123\";",
+      "body": "number: \"123456789.123\"; full: \"123456789.123\";",
       "transient": true,
       "width": 36
     },
