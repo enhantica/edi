@@ -4,11 +4,11 @@ import copy
 import json
 import os
 import subprocess
-import zipfile
 from pathlib import Path
 
 import pytest
 
+from tests.fixtures.example_catalogue.fit_methods import LABELS, example_methods
 from tests.fixtures.tutorial_cases.contract import ROOT, read_records
 from tests.fixtures.tutorial_cases.example_contract import (
     PROVENANCE,
@@ -49,13 +49,12 @@ def observe_examples(
     }
 
 
-def run_examples(folder, case, *, source=None, stdout=subprocess.PIPE):
+def run_examples(folder, case, *, stdout=subprocess.PIPE):
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert runner.is_file(), 'Examples contract prerequisite: the actual app test host is built'
-    if source is None:
-        source = folder / 'empty'
-        source.mkdir()
-        (source / 'index.json').write_text('{"schema":"edi-data-index/1","entries":[]}')
+    source = folder / 'empty'
+    source.mkdir()
+    (source / 'index.json').write_text('{"schema":"edi-data-index/1","entries":[]}')
     return subprocess.run(
         [
             str(runner),
@@ -258,37 +257,13 @@ def test_observer_detects_an_opaque_provenance_chip_outside_the_model(observatio
         assert_painted_tags(observed['rows'], observed['painted'])
 
 
-@pytest.mark.parametrize(
-    ('parent', 'variant'),
-    [
-        ('pd-neut-cwl_lbco-hrpt', 'pd-neut-cwl_lbco-hrpt_le-bail'),
-        ('pd-xray-cwl_pbso4-lab', 'pd-xray-cwl_pbso4-lab_pawley'),
-    ],
-)
-def test_variant_opens_from_parent_row(tmp_path, parent, variant):
-    project = ROOT / 'docs/user/cli' / variant / 'project'
-    source = tmp_path / 'collection'
-    (source / 'projects').mkdir(parents=True)
-    archive = source / 'projects' / f'{variant}.zip'
-    with zipfile.ZipFile(archive, 'w') as bundle:
-        for path in project.rglob('*'):
-            if path.is_file():
-                bundle.write(path, Path(variant) / path.relative_to(project))
-
-    records = read_records()
-    index = collection_index(records, noisy=False)
-    index['entries'].append({
-        'id': variant,
-        'kind': 'project',
-        'name': variant,
-        'files': [{'path': 'projects/' + variant + '.zip', 'format': 'zip'}],
-    })
-    (source / 'index.json').write_text(json.dumps(index))
+@pytest.mark.parametrize('case', ['test_fit_method_chips', 'test_fit_method_filter'])
+def test_app_example_calculation_chips_and_filter(tmp_path, case):
+    methods = example_methods()
     (tmp_path / 'case-examples.json').write_text(
-        json.dumps({'parent': parent, 'variant': variant})
+        json.dumps({'methods': methods, 'labels': LABELS})
     )
-    case = 'test_open_variant_from_parent'
-    run = run_examples(tmp_path, case, source=source)
+    run = run_examples(tmp_path, case)
     assert run.returncode == 0 and f'::{case}()' in run.stdout, (
-        f'The actual Examples row for {parent} opens {variant}: {run.stdout}'
+        f'The native Examples list displays and filters project calculation methods: {run.stdout}'
     )

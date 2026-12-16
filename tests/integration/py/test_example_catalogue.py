@@ -83,6 +83,7 @@ def test_selected_cases_and_order_match_the_independent_owner_selection(surface)
         actual = page_cases((CLI if surface == 'cli-page' else TUTORIALS) / 'index.md')
     expected = {
         'metadata': app_cases,
+        'cli-page': app_cases,
         'tutorial-page': tutorial_case_ids,
     }.get(surface, public_case_ids)()
     assert actual == expected, (

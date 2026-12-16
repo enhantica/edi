@@ -10,13 +10,17 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-16T20:01:29Z
+# measured_utc = 2026-12-16T21:13:36Z
 #
+# Recorded from: measured test run (9 node(s) measured once, 222482 banked, 11 stale row(s) dropped)
+# Collected tests: 316040; with a reported duration: 117150
+# Module-scoped fixture costs recorded: 259
+#
+# Previous measurement receipts
 # Recorded from: measured test run (48 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
 # Collected tests: 316043; with a reported duration: 117146
 # Module-scoped fixture costs recorded: 258
 #
-# Previous measurement receipts
 # Recorded from: seq5-final.log on edi 883aad2c0 (three scoped cases, four OpenMP threads)
 # Recorded from: seq4-verified.log on edi 9c80a9ea9 (11 scoped cases, four OpenMP threads)
 # Recorded from: BEER serial durations on edi 4b92adaee with the live-path repairs (one OpenMP thread)
@@ -127,12 +131,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316043
+# inventory_python = 316040
 # inventory_cpp = 78
-# inventory_measured = 222485
-# inventory_unmeasured = 93636
+# inventory_measured = 222489
+# inventory_unmeasured = 93629
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119972
+# inventory_pr_python = 119969
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -202623,22 +202627,17 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_example_catalogue.py::te
 0.030	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-tof_si-sepd_start-5]
 0.070	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-xray-cwl_lif_single]
 0.030	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-xray-cwl_pbso4-lab_round-robin]
-0.000	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[cli-page]
+0.060	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[cli-page]
 0.050	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[metadata]
 0.020	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[registry]
 0.000	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[tutorial-page]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_catalogue_checker_rejects_an_undeclared_copy
+0.000	tests/integration/py/test_example_variants.py::test_calculation_chip_definitions_reuse_the_structure_tone
 0.100	tests/integration/py/test_example_variants.py::test_catalogue_fits_remain_in_their_existing_ci_cadence
-UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_cli_project_list_identifies_the_parent[pd-neut-cwl_lbco-hrpt-pd-neut-cwl_lbco-hrpt_le-bail]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_cli_project_list_identifies_the_parent[pd-xray-cwl_pbso4-lab-pd-xray-cwl_pbso4-lab_pawley]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_docs_lists_variant_with_its_parent[pd-neut-cwl_lbco-hrpt-pd-neut-cwl_lbco-hrpt_le-bail]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_docs_lists_variant_with_its_parent[pd-xray-cwl_pbso4-lab-pd-xray-cwl_pbso4-lab_pawley]
-0.323	tests/integration/py/test_example_variants.py::test_python_and_cli_open_the_published_variant_by_id[pd-neut-cwl_lbco-hrpt_le-bail]
-0.330	tests/integration/py/test_example_variants.py::test_python_and_cli_open_the_published_variant_by_id[pd-xray-cwl_pbso4-lab_pawley]
+0.020	tests/integration/py/test_example_variants.py::test_example_calculation_metadata_matches_native_structure_records[bundled]
+0.140	tests/integration/py/test_example_variants.py::test_example_calculation_metadata_matches_native_structure_records[generator]
+0.020	tests/integration/py/test_example_variants.py::test_examples_have_no_variant_relation_or_same_data_line
 UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_round_robin_titles_describe_the_measurement[pd-xray-cwl_ceo2-round-robin-terms0]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_round_robin_titles_describe_the_measurement[pd-xray-cwl_ceo2-round-robin_sample-terms1]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_same_measurement_declares_its_parent[pd-neut-cwl_lbco-hrpt-pd-neut-cwl_lbco-hrpt_le-bail-hrpt]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_same_measurement_declares_its_parent[pd-xray-cwl_pbso4-lab-pd-xray-cwl_pbso4-lab_pawley-lab]
 0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_ceb6-d20]
 0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_cosio-d20]
 0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_cosio-d20_2k]
@@ -214810,6 +214809,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_calc_output_snapshot.py::test
 0.150	tests/system/py/test_calc_output_snapshot.py::test_two_concurrent_calcs_publish_exactly_one_complete_output
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[case-only]
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[collection-extras]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_case_examples.py::test_app_example_calculation_chips_and_filter[test_fit_method_chips]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_case_examples.py::test_app_example_calculation_chips_and_filter[test_fit_method_filter]
 0.000	tests/system/py/test_case_examples.py::test_case_record_cannot_relabel_provenance_as_a_curated_facet[facilities]
 0.000	tests/system/py/test_case_examples.py::test_case_record_cannot_relabel_provenance_as_a_curated_facet[facility]
 0.000	tests/system/py/test_case_examples.py::test_case_record_cannot_relabel_provenance_as_a_curated_facet[instrument]
@@ -214850,8 +214851,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_case_examples.py::test_live_e
 0.000	tests/system/py/test_case_examples.py::test_provenance_observer_refuses_metadata_chips_but_allows_origin_text[painted-Fixture Provenance]
 0.000	tests/system/py/test_case_examples.py::test_source_facility_and_instrument_never_appear_as_actual_tag_pills[case-only]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_examples.py::test_source_facility_and_instrument_never_appear_as_actual_tag_pills[collection-extras]
-UNMEASURED:failed-in-this-run	tests/system/py/test_case_examples.py::test_variant_opens_from_parent_row[pd-neut-cwl_lbco-hrpt-pd-neut-cwl_lbco-hrpt_le-bail]
-UNMEASURED:failed-in-this-run	tests/system/py/test_case_examples.py::test_variant_opens_from_parent_row[pd-xray-cwl_pbso4-lab-pd-xray-cwl_pbso4-lab_pawley]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app-pd-neut-cwl_lbco_simulation]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app-sc-neut-cwl_cosio-heidi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app_docs-pd-neut-cwl_lbco_simulation]
@@ -298256,6 +298255,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::tes
 UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::test_delivered_surface_lists_only_its_bundled_components[python-EDI_PYTHON_BUNDLE]
 UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::test_delivered_surface_lists_only_its_bundled_components[web-EDI_WEB_BUNDLE]
 0.000	tests/system/py/test_distribution_licences.py::test_licence_staging_replaces_old_serial_delivery
+1.570	tests/system/py/test_docs_example_fit_methods.py::test_docs_filter_selects_exactly_the_examples_with_each_method
+0.060	tests/system/py/test_docs_example_fit_methods.py::test_docs_rows_show_one_calculation_chip_per_example
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_capture_command_manifest_covers_every_theme_image
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_declared_capture_command_freshly_produces_the_required_app_images
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_content_image_resolves_distinct_scheme_variants
@@ -316391,6 +316392,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 24.143	tests/system/py/test_current_row_input.py
 # module-cost: 1.269	tests/system/py/test_cwl_live_parameter_count.py
 # module-cost: 3.357	tests/system/py/test_dataset_load_contract.py
+# module-cost: 0.370	tests/system/py/test_docs_example_fit_methods.py
 # module-cost: 22.953	tests/system/py/test_e04_t10_latency.py
 # module-cost: 0.109	tests/system/py/test_e04_t12_public_release.py
 # module-cost: 110.331	tests/system/py/test_e04_t9_latency.py
