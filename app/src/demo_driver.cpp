@@ -288,11 +288,14 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                              + QStringList{analysis, extras, "group.joint_fit"}});
     steps_.push_back({"t2-15-scan-extraction", open_cli_project("pd-neut-cwl_cosio-d20_scan-324f")
                                                    + QStringList{analysis, extras, "group.sequential_fit_extract"}});
-    steps_.push_back({"t2-16-fit-start", {"group.fit_parameter"}});
+    // The start values are there once a fit has run.
+    steps_.push_back({"t2-16-fit-start", open_example("pd-neut-cwl_cosio-d20")
+                                             + QStringList{analysis, basic, "statusBar.fit.button", "wait-fit", "choose:OK",
+                                                           extras, "expand:group.fit_parameter"}});
     // The four constant-wavelength fields, which no bundled project declares: the D20 experiment
     // loaded again with both shifts declared, as a user edits it.
     steps_.push_back({"t2-17-instrument-cw-four",
-                      open_example("pd-neut-cwl_cosio-d20") + QStringList{experiment, basic, "load-experiments:pd-neut-cwl_cosio-d20/project/experiments/d20.edi"
+                      open_example("pd-neut-cwl_cosio-d20") + QStringList{"unsavedChanges.discard", experiment, basic, "load-experiments:pd-neut-cwl_cosio-d20/project/experiments/d20.edi"
                        "|data_d20=data_d20_shifted"
                        "|_instrument.calib_twotheta_offset 0()=_instrument.calib_twotheta_offset 0()\\n"
                        "_instrument.calib_sample_displacement 0.05\\n_instrument.calib_sample_transparency -0.02",
