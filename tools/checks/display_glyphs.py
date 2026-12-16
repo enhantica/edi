@@ -729,6 +729,55 @@ def icon_metrics() -> list[dict]:
     return rows
 
 
+# The one icon size that is not a shared tier: the Fit button draws the Auto fit wand a little
+# larger (the owner, 2026-12-14). It holds only as this whole binding on that file's root object.
+WAND_SIZE = (
+    'app/qml/Components/StatusBarFitButton.qml',
+    'showsWand ? Math.round(EaStyle.Sizes.fontPixelSize * 1.1) : EaStyle.Sizes.smallIconPixelSize',
+)
+
+
+def qml_root(owners: dict[int, int]) -> int:
+    """The brace of the file's root object."""
+    return min(
+        (start for start, owner in owners.items() if owner == -1 and start != -1), default=-1
+    )
+
+
+def root_icon_size(text: str) -> str | None:
+    """The initializer of the root object's own iconPixelSize declaration, if it has one."""
+    owners, ends = qml_scopes(text)
+    root = qml_root(owners)
+    declaration = re.compile(r'\s*(?:readonly\s+)?property\s+int\s+iconPixelSize\b')
+    for name, offset, expression in qml_bindings(text):
+        if (
+            name == 'iconPixelSize'
+            and declaration.match(text, offset)
+            and qml_owner(offset, ends) == root
+        ):
+            return expression.strip()
+    return None
+
+
+def icon_size_property_findings(path: Path, text: str, shared_size: re.Pattern[str]) -> list[str]:
+    """Every iconPixelSize binding, inline or over several lines, must be a shared size."""
+    relative = path.relative_to(ROOT).as_posix()
+    owners, ends = qml_scopes(text)
+    root = qml_root(owners)
+    findings = []
+    for name, offset, expression in qml_bindings(text):
+        if name != 'iconPixelSize':
+            continue
+        value = expression.strip()
+        if shared_size.fullmatch(value):
+            continue
+        if (relative, value) == WAND_SIZE and qml_owner(offset, ends) == root:
+            continue
+        line = text.count('\n', 0, offset) + 1
+        findings.append(f'{relative}:{line}: use a shared icon pixel size')
+    return findings
+
+
 def icon_size_findings() -> list[str]:
     """Keep icon labels on the three shared sizes, including font overrides."""
     labels = re.compile(r'\b(?:Text|Label|IconLabel)\s*\{')
@@ -792,8 +841,19 @@ def icon_size_findings() -> list[str]:
                 and line_size[1] == 'EaStyle.Sizes.mediumIconPixelSize'
             ):
                 continue
+            # Its root's iconPixelSize, a shared size by default, which every binding below keeps
+            # to a shared size.
+            if (
+                path.relative_to(ROOT).as_posix() == 'app/qml/Components/FitStatusItem.qml'
+                and size
+                and size[1] == 'control.iconPixelSize'
+                and (default := root_icon_size(text)) is not None
+                and shared_size.fullmatch(default)
+            ):
+                continue
             line = text.count('\n', 0, match.start()) + 1
             findings.append(f'{path.relative_to(ROOT)}:{line}: use a shared icon pixel size')
+        findings += icon_size_property_findings(path, text, shared_size)
     return findings
 
 

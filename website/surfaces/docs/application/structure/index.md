@@ -50,7 +50,7 @@ Drag to rotate, use the wheel to zoom, and drag with the right mouse button to p
 
 These controls change the picture, not the crystallographic model. To show or hide the unit-cell outline, use **Cell** in **Structure → Settings → Appearance**.
 
-A polyhedron is drawn round each centre atom with at least four corner atoms near it, as the convex shape through those corners. By default the cations are the centres, the anions (N, O, F, S, Cl, Se, Br, Te, I) the corners, and a corner is near when the bond settings bond it to the centre; **Structure → Settings → Polyhedra** changes all three, and the colour, opacity and extent.
+A polyhedron is drawn round each centre atom with at least four corner atoms near it that do not all lie in one plane, as the convex shape through those corners. By default the cations are the centres, the anions (N, O, F, S, Cl, Se, Br, Te, I) the corners, and a corner is near when the bond settings bond it to the centre; **Structure → Settings → Polyhedra** changes all three, and the colour, opacity and extent.
 
 <span id="magnetic-moments"></span>
 

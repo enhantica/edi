@@ -26,8 +26,8 @@
 - **Background:** estimated automatically (`_background_estimate.mode auto`): the engine places its line-segment points
   from the pattern outside the excluded regions at the first calculation and keeps them fixed, so the fit has 31 free
   parameters where FullProf's hand-placed background gave 47; `n_free` is therefore edi's own pin, not FullProf's
-  reference. With it the fit ends at 10 iterations, reduced χ² 6.69, C₂ 0.695 (the hand background gave 6.25 and
-  0.617).
+  reference. The 2026-12-01 automatic-background rerun ended at 10 iterations, reduced χ² 6.69, C₂ 0.695 (the hand
+  background gave 6.25 and 0.617).
 - **Background:** sixteen points, none between 7.6° and 12.6°, so none sits under the first magnetic peak.
 - **Profile:** the Thompson-Cox-Hastings pseudo-Voigt with Finger-Cox-Jephcoat asymmetry, which describes the
   low-angle flank of the first magnetic peak. S/L and D/L share one free value (the analysis constrains D/L to S/L),
@@ -35,9 +35,9 @@
   and only their common value is determined. The fit gives 0.0627(9).
 - **Descent:** the default. The fast descent, which this project declared before, reaches the same minimum from this
   start (reduced χ² 6.71250 against 6.71243, every parameter within 0.05 s.u.) in 104 iterations instead of 57.
-- **Expected values:** `expected.json` pins this project's own fit as **regression pins**, which gate drift, not
-  correctness: reduced χ² 6.248741768 after 22 iterations and C₂ 0.6028460903, from `python -m edi fit --report
-  machine` linked against crysta `609586d9`, `OMP_NUM_THREADS=1`; the 42 free parameters are counted from the model.
+- **Expected values:** `expected.json` records the current **regression pins** and the rerun that produced them.
+  The original `python -m edi fit --report machine` run with crysta `609586d9` and `OMP_NUM_THREADS=1` gave reduced
+  χ² 6.248741768 after 22 iterations and C₂ 0.6028460903, with 42 free parameters counted from the model.
   FullProf's form factor here is ⟨j0⟩ alone (`MCO2`), so its fit is compared with edi's fit of a copy using ⟨j0⟩ (the
   `form-factor-j0` variant), on the same pattern, background, profile and magnetic model
   (`knowledge/fitting/fullprof/pd-neut-cwl_cosio-d20_2k/`, S/L and D/L both held at 0.0619): Rwp within 5 % of

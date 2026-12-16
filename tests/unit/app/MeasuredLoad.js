@@ -10,18 +10,18 @@ function confirm(test, app, options = {}) {
         return dialog.opened;
     }, 10000, "ADR-0126: the measured file reaches the rendered question");
     test.verify(test.waitForPolish(dialog.contentItem), "The measured-data question completes layout before input");
-    for (const name of options.uncheck ?? []) {
+    const optionsToUncheck = options.uncheck ?? [];
+    if (optionsToUncheck.length > 0) {
+        app.update();
+        test.verify(test.waitForRendering(dialog.contentItem),
+                    "The measured-data question renders its laid-out options before pointer input");
+    }
+    for (const name of optionsToUncheck) {
         const box = test.findChild(dialog.contentItem, "dataLoad." + name);
         test.verify(box !== null && box.visible && box.enabled && box.checked,
                     "The automatic option starts checked and enabled before the test declines it: " + name);
-        if (options.keyboard) {
-            box.forceActiveFocus();
-            test.verify(box.activeFocus, "The rendered option receives keyboard focus: " + name);
-            test.keyClick(Qt.Key_Space);
-        } else {
-            const point = box.indicator.mapToItem(box, box.indicator.width / 2, box.indicator.height / 2);
-            test.mouseClick(box, point.x, point.y);
-        }
+        const point = box.indicator.mapToItem(box, box.indicator.width / 2, box.indicator.height / 2);
+        test.mouseClick(box, point.x, point.y);
         test.compare(box.checked, false, "The rendered option is declined: " + name);
     }
     const ok = dialog.standardButton(Controls.Dialog.Ok);

@@ -1,11 +1,16 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "edi/io.hpp"
 #include "edi/structure_scene.hpp"
@@ -47,14 +52,18 @@ edi::Structure ho2banio5_with_row(const std::string& row) {
     return structure;
 }
 
-// Each drawn polyhedron's centre element, with every corner count seen for it.
-std::map<std::string, std::set<std::size_t>> centres(const edi::Structure& structure,
-                                                     edi::SceneOptions options) {
-    const auto source = edi::capture_scene(structure);
+edi::StructureScene complete_polyhedra_scene(const edi::SceneSource& source,
+                                             edi::SceneOptions options) {
     REQUIRE_MESSAGE(source.current, "The scene reads the structure's current geometry");
     options.polyhedra = true;
     options.polyhedra_complete = true;
-    const auto scene = edi::present_structure(source, options);
+    return edi::present_structure(source, options);
+}
+
+// Each drawn polyhedron's centre element, with every corner count seen for it.
+std::map<std::string, std::set<std::size_t>> centres(const edi::Structure& structure,
+                                                     edi::SceneOptions options) {
+    const auto scene = complete_polyhedra_scene(edi::capture_scene(structure), options);
     std::map<std::string, std::set<std::size_t>> out;
     for (const auto& polyhedron : scene.polyhedra) {
         const auto& atom = scene.atoms.at(polyhedron.atom);
@@ -152,12 +161,69 @@ TEST_CASE("A Ni-O pair row switched off leaves Ho2BaNiO5 to the lowest-coordinat
     }
 }
 
-TEST_CASE("A Ni-O pair row from 1.9 to 2.3 Angstrom turns the NiO6 octahedron into a square") {
-    const auto drawn = centres(ho2banio5_with_row("Ni O 1.9 2.3 true"), {});
-    CHECK_MESSAGE(elements(drawn) == std::set<std::string>{"Ni"},
-                  "Ni keeps four neighbours and stays the only centre");
-    if (drawn.count("Ni")) {
-        CHECK_MESSAGE(drawn.at("Ni") == std::set<std::size_t>{4},
-                      "Only the four 2.190 Angstrom O are corners");
+TEST_CASE("A Ni-O pair range draws a polyhedron only when its corners enclose volume") {
+    const auto full_shell = centres(ho2banio5_with_row("Ni O 1.8 2.3 true"), {});
+    REQUIRE_MESSAGE(elements(full_shell) == std::set<std::string>{"Ni"},
+                    "The wider range keeps Ni as the only polyhedron centre");
+    CHECK_MESSAGE(full_shell.at("Ni") == std::set<std::size_t>{6},
+                  "The wider range keeps both axial O and all four equatorial O");
+
+    auto narrow_source = edi::capture_scene(ho2banio5_with_row("Ni O 1.9 2.3 true"));
+    const auto equatorial_scene = complete_polyhedra_scene(narrow_source, {});
+    CHECK_MESSAGE(equatorial_scene.polyhedra_centres == std::vector<std::string>{"Ni"},
+                  "The narrower range keeps Ni as the only automatic centre");
+    CHECK_MESSAGE(equatorial_scene.polyhedra.empty(),
+                  "The coplanar Ni-O configuration produces no 3D mesh");
+
+    // The published O1_1 and O1_2 positions and their periodic images surround Ni at the origin.
+    constexpr double fractional_y = 0.2439;
+    constexpr double fractional_z = 0.0748;
+    constexpr double y = 5.72995 * fractional_y;
+    constexpr double z = 22.5386 * fractional_z;
+    constexpr double lift = 0.05;
+    constexpr double tolerance = 1e-5;
+    auto x = std::make_shared<std::vector<double>>(*narrow_source.cartn_x);
+    bool moved = false;
+    // Expanded rows can include the same oxygen on both sides of the cell boundary.
+    for (std::size_t row = 0; row < x->size(); ++row) {
+        const double dx = std::remainder(narrow_source.fract_x->at(row), 1.0);
+        const double dy = std::remainder(narrow_source.fract_y->at(row) - fractional_y, 1.0);
+        const double dz = std::remainder(narrow_source.fract_z->at(row) - fractional_z, 1.0);
+        if (std::hypot(dx, dy, dz) < tolerance) {
+            x->at(row) += lift;
+            moved = true;
+        }
+    }
+    REQUIRE_MESSAGE(moved, "The authored equatorial oxygen is present before the lift");
+    narrow_source.cartn_x = x;
+
+    const auto raised_scene = complete_polyhedra_scene(narrow_source, {});
+    CHECK_MESSAGE(raised_scene.polyhedra_centres == std::vector<std::string>{"Ni"},
+                  "Lifting the oxygen keeps Ni as the only automatic centre");
+    const auto mesh = std::ranges::find_if(raised_scene.polyhedra, [&](const auto& polyhedron) {
+        const auto& centre = raised_scene.atoms.at(polyhedron.atom).centre;
+        return std::hypot(centre.x, centre.y, centre.z) < tolerance;
+    });
+    REQUIRE_MESSAGE(mesh != raised_scene.polyhedra.end(),
+                    "The Ni at the origin draws a mesh after the lift");
+    const auto& atom = raised_scene.atoms.at(mesh->atom);
+    CHECK_MESSAGE(atom.parts.at(atom.major).element == "Ni",
+                  "The lifted shell is centred on nickel");
+    REQUIRE_MESSAGE(mesh->corners.size() == 4,
+                    "The narrow range retains exactly four equatorial oxygens");
+
+    const std::array<edi::Vec3, 4> expected{{{lift, y, z}, {0, -y, z}, {0, y, -z}, {0, -y, -z}}};
+    for (const auto& oxygen : expected) {
+        const auto corner = std::ranges::find_if(mesh->corners, [&](const auto& point) {
+            return std::hypot(point.x - oxygen.x, point.y - oxygen.y, point.z - oxygen.z) <
+                   tolerance;
+        });
+        REQUIRE_MESSAGE(corner != mesh->corners.end(),
+                        "The shell includes each authored equatorial oxygen position");
+        const double distance = std::hypot(corner->x - atom.centre.x, corner->y - atom.centre.y,
+                                           corner->z - atom.centre.z);
+        const double expected_distance = std::hypot(oxygen.x, oxygen.y, oxygen.z);
+        CHECK_MESSAGE(distance == doctest::Approx(expected_distance).epsilon(tolerance),
+                      "The retained oxygen is at its authored distance from nickel");
     }
 }

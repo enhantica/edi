@@ -39,6 +39,7 @@
 #include "edi/report.hpp"
 #include "pattern_chart_controller.hpp"
 #include "analysis_view_model.hpp"
+#include "parameter_item.hpp"
 #include "project_view_model.hpp"
 #include "scan_files.hpp"
 #include "load_wait.hpp"
@@ -565,19 +566,48 @@ private slots:
     }
     // After a fit a field row keeps its font, and the popup's editor shows the value as the .edi writes it, rounded by
     // its s.u.; opening and leaving it writes nothing, so the stored value keeps every digit (the owner, 2026-12-10).
+    // A structure imported from a Crystal report keeps its identity, and a save writes its cell with every digit, also
+    // after a fit (the Y2O3 tutorial's): its editor keeps that text, while the Analysis table and the field read the
+    // value rounded by its s.u., as every other fitted value does.
+    void fittedFieldsKeepTheirFontAndThePopupItsRounding_data() {
+        QTest::addColumn<QString>("example");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<bool>("exact");
+        QTest::newRow("rounded cell") << "pd-neut-cwl_lbco-hrpt" << "lbco.cell.length_a" << false;
+        QTest::newRow("exact cell") << "pd-neut-cwl_y2o3-spodi" << "y2o3.cell.length_a" << true;
+    }
     void fittedFieldsKeepTheirFontAndThePopupItsRounding() {
+        QFETCH(QString, example);
+        QFETCH(QString, name);
+        QFETCH(bool, exact);
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
-        QVERIFY2(session->openProject(QUrl::fromLocalFile(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")),
-                 qPrintable(session->lastError()));
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") + example + "/project");
+        QTemporaryDir copy;
+        QVERIFY(copy.isValid());
+        QDirIterator files(source.path(), QDir::Files, QDirIterator::Subdirectories);
+        while (files.hasNext()) {
+            const QString from = files.next();
+            const QString to = copy.filePath(source.relativeFilePath(from));
+            QVERIFY(QDir().mkpath(QFileInfo(to).path()) && QFile::copy(from, to));
+        }
+        if (exact) {
+            QFile structure(copy.filePath(QStringLiteral("structures/y2o3.edi")));
+            QVERIFY(structure.open(QIODevice::Append));
+            structure.write("\n_edi_crystal_identity.preserve yes\n");
+        }
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(copy.path())), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
         QQmlComponent component(&engine);
-        component.setData("import QtQuick; import edi.app; Item { width: 600; height: 100; property alias field: page; "
-                          "property alias editor: popup; property var item: Session.project.parameterNamed(\"lbco.cell.length_a\");"
-                          "ParameterField { id: page; width: 400; item: parent.item }"
-                          "ParameterField { id: popup; y: 40; width: 400; opensPopup: false; item: parent.item } }", QUrl());
+        component.setData(QStringLiteral("import QtQuick; import edi.app; Item { width: 600; height: 100; property alias field: page; "
+                                         "property alias editor: popup; property var item: Session.project.parameterNamed(\"%1\");"
+                                         "ParameterField { id: page; width: 400; item: parent.item }"
+                                         "ParameterField { id: popup; y: 40; width: 400; opensPopup: false; item: parent.item } }")
+                              .arg(name)
+                              .toUtf8(),
+                          QUrl());
         QScopedPointer<QObject> holder(component.create());
         QVERIFY2(holder, qPrintable(component.errorString()));
         auto* field = holder->property("field").value<QQuickItem*>();
@@ -612,7 +642,133 @@ private slots:
         field->forceActiveFocus();
         QCoreApplication::processEvents();
         QCOMPARE(item->property("value").toDouble(), stored);
-        QVERIFY(saved.toDouble() != stored);
+        // The table's value and s.u.: the value to the s.u.'s last decimal, the s.u. with one or two significant digits.
+        const auto decimals = [](const QString& text) {
+            const qsizetype dot = text.indexOf(u'.');
+            return dot < 0 ? 0 : static_cast<int>(text.size() - dot - 1);
+        };
+        const QString shown = item->property("fileValue").toString();
+        const QString su = item->property("fileSu").toString();
+        const double uncertainty = item->property("uncertainty").toDouble();
+        const QString message = QStringLiteral("%1 (%2) for %3 ± %4, saved %5")
+                                    .arg(shown, su)
+                                    .arg(stored, 0, 'g', 17)
+                                    .arg(uncertainty, 0, 'g', 17)
+                                    .arg(saved);
+        const QString digits = QString(su).remove(u'.').remove(QRegularExpression(QStringLiteral("^0+")));
+        QVERIFY2(digits.size() >= 1 && digits.size() <= 2, qPrintable(message));
+        QVERIFY2(decimals(shown) == decimals(su), qPrintable(message));
+        QVERIFY2(std::abs(shown.toDouble() - stored) <= uncertainty, qPrintable(message));
+        if (exact) {
+            // The save and the editor keep every digit: the text reads back as the stored number.
+            QVERIFY2(saved.toDouble() == stored, qPrintable(message));
+            QVERIFY2(decimals(saved) > decimals(shown), qPrintable(message));
+        } else {
+            QVERIFY(saved.toDouble() != stored);
+        }
+        auto* parameter = qobject_cast<edi_app::ParameterItem*>(item);
+        QVERIFY(parameter);
+        edi::Parameter* core = nullptr;
+        QString path;
+        for (const edi::ParameterEntry& entry : edi::parameter_entries(*session->project()->assistantProject()))
+            if (entry.parameter == parameter->parameter()) {
+                core = entry.parameter;
+                path = QString::fromStdString(entry.path);
+            }
+        QVERIFY(core && core->uncertainty.get().has_value());
+        // The assistant is given the pair as the file's text only where the field shows that text; the number and
+        // its s.u. go with every row. Another fitted value outside the cell, given in the same call, shows that the
+        // file's text is current.
+        const auto rowOf = [](const edi::Parameter& given, const QString& givenPath) {
+            return QJsonObject{{"path", givenPath},
+                               {"value", given.value.get()},
+                               {"uncertainty", *given.uncertainty.get()},
+                               {"free", given.free.get()},
+                               {"dependence", "independent"}};
+        };
+        const auto rowsFor = [&](const edi::Parameter& first, const QString& firstPath) {
+            QJsonArray rows{rowOf(first, firstPath)};
+            for (const edi::ParameterEntry& entry : edi::parameter_entries(*session->project()->assistantProject()))
+                if (rows.size() == 1 && entry.category != "cell" && entry.parameter->free.get() &&
+                    entry.parameter->uncertainty.get().has_value() &&
+                    entry.parameter->dependence == edi::Dependence::Independent)
+                    rows.append(rowOf(*entry.parameter, QString::fromStdString(entry.path)));
+            return rows;
+        };
+        QJsonArray given;
+        const auto current = [&](const QJsonArray& rows) {
+            given = session->project()->assistantParameterText(rows);
+            return given.size() == 2 && given.at(1).toObject().contains("file_value");
+        };
+        const QJsonArray rows = rowsFor(*core, path);
+        QCOMPARE(rows.size(), qsizetype(2));
+        QCOMPARE(core->dependence, edi::Dependence::Independent);
+        QTRY_VERIFY_WITH_TIMEOUT(current(rows), 20000);
+        const QJsonObject row = given.at(0).toObject();
+        const QString text = QString::fromUtf8(QJsonDocument(row).toJson(QJsonDocument::Compact));
+        if (exact) {
+            QVERIFY2(!row.contains("file_value") && !row.contains("file_su"), qPrintable(text));
+        } else {
+            QVERIFY2(row.value("file_value").toString() == shown && row.value("file_su").toString() == su,
+                     qPrintable(text));
+        }
+        QCOMPARE(row.value("value").toDouble(), stored);
+        // A new s.u. that leaves the value's text as it is still tells the table its s.u. changed.
+        // One step of the s.u.'s last digit, as the rule rounds it up, never across a power of ten.
+        const double unit = std::pow(10.0, -decimals(su));
+        core->uncertainty = su.toDouble() + (su.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit);
+        QSignalSpy valueSpy(item, SIGNAL(fileValueChanged()));
+        QSignalSpy suSpy(item, SIGNAL(fileSuChanged()));
+        parameter->publish(true);
+        const QString moved = item->property("fileSu").toString();
+        QVERIFY2(item->property("fileValue").toString() == shown && moved != su,
+                 qPrintable(message + QStringLiteral(" -> ") + item->property("fileValue").toString() + " (" + moved + ")"));
+        QCOMPARE(valueSpy.count(), 0);
+        QCOMPARE(suSpy.count(), 1);
+        if (!exact) return;
+        // Saved and opened again, the exact cell keeps its stored number.
+        holder.reset();
+        QTRY_VERIFY_WITH_TIMEOUT(!fit->finishing(), 30000);
+        const QString again = copy.filePath(QStringLiteral("saved"));
+        QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(again), false, false), qPrintable(session->lastError()));
+        session->closeProject();
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(again)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        const auto* reopened = session->project()->parameterNamed(name);
+        QVERIFY(reopened);
+        QCOMPARE(reopened->value(), stored);
+        QVERIFY2(reopened->fileSavedValue() != reopened->fileValue(), qPrintable(reopened->fileSavedValue()));
+        // An exact-written value whose text reads the same rounded by its s.u. gives the assistant the file's text.
+        session->closeProject();
+        QFile cell(QDir(again).filePath(QStringLiteral("structures/y2o3.edi")));
+        QVERIFY(cell.open(QIODevice::ReadOnly));
+        QString cellText = QString::fromUtf8(cell.readAll());
+        cell.close();
+        const QRegularExpression lengthA(QStringLiteral("_cell\\.length_a [^\\n]*"));
+        QVERIFY(cellText.contains(lengthA));
+        cellText.replace(lengthA, QStringLiteral("_cell.length_a 10.612(12)"));
+        QVERIFY(cell.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        cell.write(cellText.toUtf8());
+        cell.close();
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(again)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        const auto* matching = session->project()->parameterNamed(name);
+        QVERIFY(matching);
+        QCOMPARE(matching->fileSavedValue(), QStringLiteral("10.612"));
+        QCOMPARE(matching->fileValue(), QStringLiteral("10.612"));
+        QCOMPARE(matching->fileSu(), QStringLiteral("0.012"));
+        const edi::Parameter* written = matching->parameter();
+        QString writtenPath;
+        for (const edi::ParameterEntry& entry : edi::parameter_entries(*session->project()->assistantProject()))
+            if (entry.parameter == written) writtenPath = QString::fromStdString(entry.path);
+        QVERIFY(!writtenPath.isEmpty());
+        const QJsonArray same = rowsFor(*written, writtenPath);
+        QCOMPARE(same.size(), qsizetype(2));
+        QTRY_VERIFY_WITH_TIMEOUT(current(same), 20000);
+        const QJsonObject sameRow = given.at(0).toObject();
+        QVERIFY2(sameRow.value("file_value").toString() == QStringLiteral("10.612") &&
+                     sameRow.value("file_su").toString() == QStringLiteral("0.012"),
+                 qPrintable(QString::fromUtf8(QJsonDocument(sameRow).toJson(QJsonDocument::Compact))));
     }
     // A cell too narrow for its number keeps the text and draws it smaller; at its own width it has the full size.
     void narrowCellsKeepTheirNumber_data() {
@@ -831,6 +987,9 @@ private slots:
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project");
+        // The example starts from its tutorial values, far from the fit, and its short iteration limit stops the
+        // scale stage before it converges: the stage gets the default limit.
+        project.minimizer_max_iterations = edi::default_max_iterations();
         project.path = project_dir.path().toStdString();
         project.metadata.path = project.path;
         bool scale_accepted = false;
@@ -1151,12 +1310,16 @@ private slots:
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/app/examples/pd-xray-cwl_lif/project"))), qPrintable(session->lastError()));
         openAnalysis();
         QVERIFY2(session->openProject(QUrl::fromLocalFile(ncaf)), qPrintable(session->lastError()));
-        // Its Analysis page built beside the Project page, before it is shown.
+        // Its Analysis page built beside the Project page, before it is shown, its table given the project's
+        // parameters; the table takes the rows when it is shown (ADR-0102 rule 1).
         const auto builtHidden = [window]() {
             bool found = false;
             std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
                 for (QQuickItem* child : parent->childItems()) {
-                    if (child->objectName() == "parameters.list" && child->property("count").toInt() > 200 && child->mapToScene(QPointF()).x() >= window->width())
+                    const auto* rows =
+                        qobject_cast<QAbstractItemModel*>(child->property("sourceModel").value<QObject*>());
+                    if (child->objectName() == "parameters.list" && rows && rows->rowCount() > 200 &&
+                        child->mapToScene(QPointF()).x() >= window->width())
                         found = true;
                     walk(child);
                 }
@@ -1262,10 +1425,11 @@ private slots:
         QQuickItem* symmetry = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(symmetry, shown("geom.bonds.symmetry2.0")), 20000);
         QVERIFY2(QRegularExpression("^\\d+_\\d{3,}$").match(symmetry->property("text").toString()).hasMatch(), qPrintable(symmetry->property("text").toString()));
-        // The delegate takes its contrast from the active Info pane after the pane has arrived.
+        // The delegate takes its contrast from the active Info pane after the pane has arrived: on Info every row
+        // reads in the read-only role (the owner, 2026-12-12).
         QTRY_VERIFY2_WITH_TIMEOUT(shown("geom.bonds.site1.0") &&
-                                  !shown("geom.bonds.site1.0")->property("readOnlyRow").toBool(),
-                                  "The read-only bonds table has full text contrast on Info", 20000);
+                                  shown("geom.bonds.site1.0")->property("readOnlyRow").toBool(),
+                                  "The read-only bonds table reads in the read-only role on Info", 20000);
 
         // Magnetic space group pairs Number BNS with Name BNS. The derived UNI symbol is read on Info.
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"))), qPrintable(session->lastError()));
@@ -2801,6 +2965,11 @@ private slots:
             // Every free mark dropped: the cell, profile and background are fixed.
             text.replace(QRegularExpression(QStringLiteral("(?<=[0-9.])\\([0-9]*\\)")), QString());
             if (QString::fromUtf8(relative) == QStringLiteral("experiments/lab.edi")) {
+                // The example ships fitted, with intensities of its own: these three take their place.
+                const QRegularExpression shipped(
+                    QStringLiteral("loop_\n(?:_extracted_intensity\\.\\w+\n)+(?:pbso4 [^\n]*\n?)*"));
+                QVERIFY(text.contains(shipped));
+                text.remove(shipped);
                 text += QStringLiteral("\nloop_\n_extracted_intensity.structure_id\n_extracted_intensity.index_h\n"
                                        "_extracted_intensity.index_k\n_extracted_intensity.index_l\n"
                                        "_extracted_intensity.f_squared\npbso4 1 0 1 100\npbso4 0 1 1 100\n"

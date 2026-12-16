@@ -13,6 +13,7 @@
 TEST_CASE("The core metadata bridge retains every dictionary label unit and file tooltip") {
 #ifdef HAS_EDI_DICTIONARY_DISPLAY
     for (const auto& row : kMetadataCases) {
+        CAPTURE(row.uid);
         REQUIRE_MESSAGE(edi::has_item(row.uid),
                         "Every source item is available through the product bridge");
         CHECK_MESSAGE(
