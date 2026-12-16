@@ -40,5 +40,7 @@ project's structures and never written by hand. It is the tag registry's `calcul
 choice does on the Structure page: the default Rietveld tinted, the other two outlined. The app's Examples list has a
 **Fit method** filter beside the others; the Tutorials list, whose lessons name no fit method, keeps its five. The docs'
 Examples page names each example's fit method in a column, which the docs build draws as the same chips with a filter.
+The public site's Examples page lists the app's examples with their chips, a search field and the app's six filters,
+generated from the metadata the app ships (`website/render_experiments.py`).
 `tools/checks/example_catalogue.py` refuses an app example missing from that page, or listed there with another method
 than its project's.
