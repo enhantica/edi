@@ -24,43 +24,26 @@ def tag_registry() -> dict:
     return json.loads(REGISTRY.read_text(encoding='utf-8'))
 
 
-def chip(
-    label: str, item: dict | None = None, *, data: str = '', link: str = '', title: str = ''
-) -> str:
-    """One tag as the app draws it (TagChip.qml), linked to `link` if given.
+def badge(family: str, token: str, *, prefix: str = '../', link: str = '') -> str:
+    """A registered tag as the app draws it (TagChip.qml), linked to `link` or its Glossary entry.
 
-    `item` is the tag's registry entry. As in the app's lists, a label the registry does not have
-    is a neutral, tinted chip, and a registered tag that is not its family's default a plain one.
+    As in the app, a tag that is not its family's default is plain, without the tint.
     """
-    definition = item or {}
-    icon = definition.get('icon', '')
-    glyph = (
-        chr(edi_icon_glyphs()[icon[3:]]) if icon.startswith('ed:') else definition.get('glyph', '')
-    )
+    item = tag_registry()['tags'][family][token]
+    icon = item.get('icon', '')
+    glyph = chr(edi_icon_glyphs()[icon[3:]]) if icon.startswith('ed:') else item.get('glyph', '')
     symbol = (
         f'<span class="ed-reference-icon" aria-hidden="true">{html.escape(glyph)}</span>'
         if glyph
         else ''
     )
-    classes = f'ed-tag ed-tag--{definition.get("tone", "neutral")}'
-    if definition and not definition.get('default'):
-        classes += ' ed-tag--outlined'
-    name = 'a' if link else 'span'
-    attributes = data + (f' href="{link}"' if link else '')
-    if title:
-        attributes += f' title="{html.escape(title, quote=True)}"'
-    return f'<{name} class="{classes}"{attributes}>{symbol}{html.escape(label)}</{name}>'
-
-
-def badge(family: str, token: str, *, prefix: str = '../', link: str = '') -> str:
-    """A registered tag's chip, linked to `link`, or to its Glossary entry."""
-    item = tag_registry()['tags'][family][token]
-    return chip(
-        item['label'],
-        item,
-        link=link or f'{prefix}user-guide/glossary/#{item["anchor"]}',
-        data=f' data-ed-tag="{family}" data-ed-token="{html.escape(token, quote=True)}"',
-        title=item['meaning'],
+    outlined = '' if item.get('default') else ' ed-tag--outlined'
+    target = link or f'{prefix}user-guide/glossary/#{item["anchor"]}'
+    return (
+        f'<a class="ed-tag ed-tag--{item["tone"]}{outlined}" data-ed-tag="{family}" '
+        f'data-ed-token="{html.escape(token, quote=True)}" href="{target}" '
+        f'title="{html.escape(item["meaning"], quote=True)}">'
+        f'{symbol}{html.escape(item["label"])}</a>'
     )
 
 
@@ -261,6 +244,7 @@ def _write_experiment_types(registry: dict) -> None:
         ),
         'level': ('Lesson level', 'How much experience a lesson expects.'),
         'topic': ('Lesson topic', 'The section of the learning path a lesson belongs to.'),
+        'all': ('Every experiment type', 'A feature that works for every kind of experiment.'),
     }
     meanings = {
         'fitting': (
@@ -410,16 +394,9 @@ def feature_code(text: str) -> dict:
     return value.get('code', {}) if isinstance(value, dict) else {}
 
 
-def _tag_features(source: str, relative: str, registry: dict) -> str:
+def _tag_features(source: str, relative: str) -> str:
     """Give every Features row its declared experiment-type tags, replacing any earlier ones."""
     declared = feature_types()
-    # Every experiment type at once: a chip in the type tags' own tone.
-    all_types = chip(
-        'All types',
-        {'tone': registry['tags']['sampleForm']['powder']['tone'], 'default': True},
-        data=' data-ed-tag="all"',
-        title='Applies to every experiment type',
-    )
     seen: dict[str, int] = {}
     lines = source.splitlines()
     for index, line in enumerate(lines):
@@ -436,7 +413,7 @@ def _tag_features(source: str, relative: str, registry: dict) -> str:
             raise SystemExit(f'Features row {text!r} occurs more often than its declared types')
         types = entries[position]
         if types == 'all':
-            tags = all_types
+            tags = badge('all', 'types', prefix=relative)
         else:
             tags = ' '.join(badge(*TYPE_TOKENS[token], prefix=relative) for token in types)
         name = f'[{text}]({match[2]})' if match[1] else text
@@ -484,7 +461,7 @@ def _write_page_labels(registry: dict) -> None:
         if path.relative_to(DOCS).as_posix() == 'physics/models.md':
             source = _badge_models_table(source, relative)
         if path.relative_to(DOCS).as_posix() == 'user-guide/features.md':
-            source = _tag_features(source, relative, registry)
+            source = _tag_features(source, relative)
         blocks = re.split(r'(^```[^\n]*\n.*?^```[^\n]*$)', source, flags=re.MULTILINE | re.DOTALL)
         for index in range(0, len(blocks), 2):
             for label, (family, token) in tokens.items():

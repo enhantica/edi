@@ -140,6 +140,12 @@ An experiment combines one label from each family below. For example, the first 
 | <span id="topic-magnetic-structures"></span><a class="ed-tag ed-tag--structure" data-ed-tag="topic" data-ed-token="Magnetic structures" href="../user-guide/glossary/#topic-magnetic-structures" title="Find and fit magnetic structures">Magnetic structures</a> | Find and fit magnetic structures |
 | <span id="topic-several-phases-and-datasets"></span><a class="ed-tag ed-tag--workflow" data-ed-tag="topic" data-ed-token="Several phases and datasets" href="../user-guide/glossary/#topic-several-phases-and-datasets" title="Fit several phases, banks or measurements">Several phases and datasets</a> | Fit several phases, banks or measurements |
 | <span id="topic-ai-assistant"></span><a class="ed-tag ed-tag--neutral" data-ed-tag="topic" data-ed-token="AI assistant" href="../user-guide/glossary/#topic-ai-assistant" title="Fit with an AI assistant">AI assistant</a> | Fit with an AI assistant |
+
+### Every experiment type
+
+| Label | Meaning |
+| --- | --- |
+| <span id="all-experiment-types"></span><a class="ed-tag ed-tag--type" data-ed-tag="all" data-ed-token="types" href="../user-guide/glossary/#all-experiment-types" title="Applies to every experiment type">All types</a> | Applies to every experiment type |
 <!-- /experiment-type-tables -->
 
 ## Analysis

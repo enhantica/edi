@@ -24,7 +24,8 @@ vocabulary for its parameter reference, and its experiment tags should look like
 - Experiment tag labels, glyphs and colours live in `app/examples/tags.json`, read by the Examples table and by the
   docs. Colour supplements the label and never replaces it. The docs draw every chip as the app's `TagChip.qml`
   does: `website/render_experiments.py` reads the registry and that file's tint, border and base colours at each site
-  build, so there is no second set of colours. A label outside the registry is a neutral chip in both.
+  build, so there is no second set of colours. Every docs chip has its entry in the registry, the Features
+  page's "All types" included.
 - **The parameter popup follows the sidebar** (owner, 2026-11-30). The popup a field or a table cell opens has no
   Full name column. Its top line names the parameter: the short name in colour with its icons, as the Analysis table
   draws it, then the full name, then an external-link icon with the text "docs" that opens the reference above. Under

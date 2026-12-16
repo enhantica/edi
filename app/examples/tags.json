@@ -437,6 +437,17 @@
         "glyph": "",
         "default": true
       }
+    },
+    "all": {
+      "types": {
+        "label": "All types",
+        "meaning": "Applies to every experiment type",
+        "tone": "type",
+        "anchor": "all-experiment-types",
+        "icon": "",
+        "glyph": "",
+        "default": true
+      }
     }
   }
 }
