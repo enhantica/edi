@@ -2967,6 +2967,7 @@ private slots:
         const edi::BraggPdExperiment& other = *measured.experiments.front();
         const std::vector<edi::DetectedRegion> beam = edi::detect_excluded_regions(other);
         QCOMPARE(beam.size(), std::size_t{1});
+        if (!other.data.has_value()) QFAIL("the measured pattern has no rows");
         QByteArray changed_rows;
         const std::vector<double>& angle = other.data->axis();
         const std::vector<double>& intensity = other.data->intensity_meas;
@@ -2979,7 +2980,7 @@ private slots:
         const QByteArray rows = "20 10 1\n30 12 1\n40 11 1\n50 10 1\n";
         const QString first = source + QStringLiteral("/t01.xye");
         QVERIFY(write(first, rows));
-        const QByteArray large = rows + QByteArray("# ") + QByteArray(8 * 1024 * 1024, 'x') + "\n";
+        const QByteArray large = rows + QByteArray("# ") + QByteArray(qsizetype{8} * 1024 * 1024, 'x') + "\n";
         for (int i = 2; i <= 12; ++i)
             QVERIFY(write(source + QStringLiteral("/t%1.xye").arg(i, 2, 10, QLatin1Char('0')), large));
         const QString folder = root.filePath(QStringLiteral("project"));
@@ -3013,6 +3014,7 @@ private slots:
         const edi::ScanDatasets datasets = edi::scan_datasets(project->project());
         QCOMPARE(bytes(QString::fromStdString(datasets.directory) + QStringLiteral("/t01.xye")), rows);
         const edi::BraggPdExperiment& loaded = *project->project().experiments.front();
+        if (!loaded.data.has_value()) QFAIL("the template has no rows");
         QCOMPARE(static_cast<const std::vector<double>&>(loaded.data->intensity_meas)[1], 12.0);
         for (const auto& region : loaded.excluded_regions) QVERIFY(std::abs(region->second.get() - beam.front().end) > 0.01);
     }
@@ -3182,7 +3184,7 @@ private slots:
         // `example`, saved in `name` with its last experiment's rows removed, or with `every` all of them, and `link`
         // after that experiment's name.
         const auto without_rows = [&](const QString& example, const QString& name, const QByteArray& link, bool every = false) {
-            const QString folder = root.filePath(name);
+            QString folder = root.filePath(name);
             Session session(nullptr);
             if (!session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") + example)) ||
                 !session.saveProjectAs(QUrl::fromLocalFile(folder), false, false))
@@ -3302,7 +3304,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QCOMPARE(project->experimentModels().size(), 2);
         ParameterItem* wavelength = project->parameterNamed(QStringLiteral("heidi.instrument.setup_wavelength"));
-        QVERIFY(project->project().experiments[0]->reflections && wavelength != nullptr);
+        QVERIFY(project->project().experiments[0]->reflections);
+        if (wavelength == nullptr) QFAIL("the crystal has no wavelength");
         wavelength->setValue(5.0);
         QTest::qWait(500);
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
