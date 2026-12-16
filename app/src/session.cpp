@@ -782,7 +782,9 @@ bool Session::startUntitledProject(const QString& suRule, bool reportLibraries) 
 }
 
 bool Session::save() {
-    if (project_ == nullptr) return false;
+    const QPointer<Session> self(this);
+    const auto request = openSave();
+    if (project_ == nullptr) return endSave(self, request, false);
     const bool web = WebFiles::available();
     if (web) {
         // Where the browser keeps nothing, nothing is saved: the project stays unsaved and the window says why
@@ -790,21 +792,23 @@ bool Session::save() {
         if (webPlaceInBrowser() && !WebStorage::instance()->usable()) {
             setLastError({});
             emit webStorageUnavailable();
-            return false;
+            return endSave(self, request, false);
         }
         if (web_writing_) {
             setLastError(tr("The project is still being saved: save again once it is written."));
-            return false;
+            return endSave(self, request, false);
         }
     } else if (needsSaveAs()) {
         setLastError(QStringLiteral("this project has no directory of its own yet: save it as"));
-        return false;
+        return endSave(self, request, false);
     }
     // A Save into the project's folder writes its texts; a .zip or a browser place is written whole (edi ADR-0069).
     const auto operation = beginSave(web || !archive_location_.isEmpty(), web || !archive_location_.isEmpty(),
-                                     [this](const SaveOperation& answered) { saveWith(answered); },
-                                     [this] { return save(); });
-    return operation && saveWith(*operation);
+                                     [this, self, request](const SaveOperation& answered) {
+                                         endSave(self, request, saveWith(answered));
+                                     },
+                                     [this] { return save(); }, request);
+    return endSave(self, request, operation && saveWith(*operation));
 }
 
 bool Session::saveWith(const SaveOperation& operation) {
@@ -821,7 +825,7 @@ bool Session::saveWith(const SaveOperation& operation) {
             return false;
         }
         // What the Save writes is staged on a copy and written to the place; the open project takes that snapshot only
-        // once the place holds it (webSaveFinished says when).
+        // once the place holds it (saveSettled says when).
         const QString name = project_->path().isEmpty() ? folderNameFor(project_->name())
                                                         : QFileInfo(project_->path()).fileName();
         Staged staged;
@@ -832,19 +836,28 @@ bool Session::saveWith(const SaveOperation& operation) {
         const QPointer<ProjectViewModel> saving = project_;
         const quint64 revision = project_->revision();
         web_writing_ = true;
-        writeWebPlace(place, staged.folder, [this, saving, revision, staged, place, held = operation.hold](bool written) {
+        operation.request->deferred = true;
+        writeWebPlace(place, staged.folder, [this, saving, revision, staged, place, request = operation.request,
+                                             held = operation.hold](bool written) {
             web_writing_ = false;
+            // The write, and the taking of what it wrote, say themselves why they failed.
+            request->told = true;
             if (saving.isNull() || saving != project_) {
                 QDir(staged.root).removeRecursively();
+                settleUntitled(request, written ? UntitledOperation::State::Saved : UntitledOperation::State::Refused);
                 return;
             }
             if (!written) {
                 QDir(staged.root).removeRecursively();
-                emit webSaveFinished(false);
+                settleUntitled(request, UntitledOperation::State::Refused);
                 return;
             }
+            const QPointer<Session> receiver(this);
             const auto take = takeWebSave(staged, revision);
-            if (take == WebTake::Lost) return;
+            if (take == WebTake::Lost) {
+                if (receiver) settleUntitled(request, UntitledOperation::State::Saved);
+                return;
+            }
             const bool saved = take == WebTake::Taken;
             if (!saved) {
                 QDir(staged.root).removeRecursively();
@@ -853,7 +866,8 @@ bool Session::saveWith(const SaveOperation& operation) {
                 WebStorage::instance()->dropRecovery(place.key);
                 emit webSaved(place.kind);
             }
-            emit webSaveFinished(saved);
+            if (receiver)
+                settleUntitled(request, saved ? UntitledOperation::State::Saved : UntitledOperation::State::Refused);
         });
         return logged("project saved");
     }
@@ -866,7 +880,7 @@ bool Session::saveWith(const SaveOperation& operation) {
         // folder: a refused archive leaves the project as it was.
         Staged staged;
         if (!stageCopy(operation, "saved", {}, staged) || !readyToWrite(operation, staged) ||
-            !publishArchive(staged, archive_location_)) {
+            !publishArchive(operation, staged, archive_location_)) {
             return false;
         }
         emit projectDirectoryUsed(archive_location_);
@@ -880,7 +894,8 @@ bool Session::saveWith(const SaveOperation& operation) {
 }
 
 std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool stores, SaveContinuation again,
-                                                        std::function<bool()> replan, quint64 untitled) {
+                                                        std::function<bool()> replan,
+                                                        const std::shared_ptr<UntitledOperation>& request) {
     if (project_ == nullptr) return std::nullopt;
     // A save starts only on a project nothing else is changing: no edit still publishing, no failed presentation and
     // no other save (edi ADR-0069). It then holds the project before reading anything from it.
@@ -892,6 +907,14 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
     if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
         setLastError(refusal);
         return std::nullopt;
+    }
+    // Admitted, a new save of a named project takes the place of one that still waits.
+    if (request->origin() == UntitledOperation::Origin::Named && request->state() == UntitledOperation::State::Asking) {
+        const QPointer<Session> receiver(this);
+        const auto previous = std::exchange(current_named_, request);
+        request->advance(UntitledOperation::State::Writing);
+        supersedeUntitled(previous);
+        if (!receiver || !untitledOwns(request, request->id())) return std::nullopt;
     }
     // Pending scan edits live in the running model only: the save says what it will not keep.
     if (!replanning_) project_->announceUnfittedEdits();
@@ -908,9 +931,9 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
         project_->settleHeld();
     }
     if (!owns(operation) || operation.project->retired_) return std::nullopt;
-    // What settleHeld announced may have ended the untitled operation this save plans for, or started another one.
-    if (untitled != 0 && !untitledOwns(current_untitled_, untitled)) return std::nullopt;
-    operation.untitled = untitled;
+    // What settleHeld announced may have ended the request this save plans for, or started another one.
+    if (!untitledOwns(request, request->id())) return std::nullopt;
+    operation.request = request;
     operation.snapshot = std::make_shared<const edi::Project>(project_->savedModel());
     operation.revision = project_->revision();
     operation.wholeTree = wholeTree;
@@ -942,7 +965,16 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
             setLastError(tr("This save asks first what to do with the project's data: save from the window to answer."));
             return std::nullopt;
         }
-        save_question_ = SaveQuestion{++save_questions_, operation, std::move(again), operation.untitled};
+        // One question at a time: a save that still waits for its answer gives way.
+        const QPointer<Session> receiver(this);
+        if (save_question_ && save_question_->operation.request != request)
+            supersedeUntitled(std::shared_ptr<UntitledOperation>(save_question_->operation.request));
+        if (!receiver || !untitledOwns(request, request->id())) return std::nullopt;
+        request->waited = true;
+        request->advance(UntitledOperation::State::Replanning);
+        setLastError({});  // an earlier refusal is not this save's
+        if (!receiver || !untitledOwns(request, request->id())) return std::nullopt;
+        save_question_ = SaveQuestion{++save_questions_, operation, std::move(again)};
         // The user may take their time: the answer holds it again. Nothing here holds it while asking either, so an
         // answer given at once, inside the signal, can.
         save_question_->operation.hold.reset();
@@ -973,20 +1005,27 @@ void Session::queueReplan(const SaveOperation& operation) {
     // Planned again once the current call has unwound, and only for the project and replacement it was planned for: a
     // project opened or created meanwhile is never saved under the earlier request.
     if (!operation.replan) return;
-    // The untitled operation it writes for waits for this replan, and only that operation is marked.
-    if (operation.untitled != 0 && untitledOwns(current_untitled_, operation.untitled))
-        current_untitled_->advance(UntitledOperation::State::Replanning);
+    // The request it writes for waits for this replan; one that gave way is not saved again.
+    const auto& request = operation.request;
+    if (!untitledOwns(request, request->id())) return;
+    request->waited = true;
+    request->advance(UntitledOperation::State::Replanning);
+    const bool named = request->origin() == UntitledOperation::Origin::Named;
     const auto queued = std::make_shared<std::function<bool()>>(
         [receiver = QPointer<Session>(this), project = operation.project, replacement = operation.replacement,
-         replan = operation.replan] {
+         replan = operation.replan, request, named] {
             if (!receiver || project.isNull() || receiver->project_ != project || receiver->replacement_generation_ != replacement) return false;
+            if (request->settled()) return false;
             receiver->replanning_ = true;  // the same save: it waits for the report no longer in all
+            if (named) receiver->replan_request_ = request;
             const auto replanned = qScopeGuard([receiver] {
-                if (receiver) receiver->replanning_ = false;
+                if (!receiver) return;
+                receiver->replanning_ = false;
+                receiver->replan_request_.reset();
             });
             return replan();
         });
-    if (operation.untitled == 0) queued_replan_ = queued;
+    if (named) queued_replan_ = queued;
     QMetaObject::invokeMethod(
         this,
         [queued] {
@@ -1000,8 +1039,51 @@ std::function<bool()> Session::takeReplan() {
     return queued ? std::exchange(*queued, nullptr) : nullptr;
 }
 
+bool Session::dropReplan() {
+    if (!takeReplan()) return false;
+    settleUntitled(std::shared_ptr<UntitledOperation>(current_named_), UntitledOperation::State::Refused);
+    return true;
+}
+
+std::shared_ptr<UntitledOperation> Session::openSave() {
+    auto request = std::exchange(replan_request_, nullptr);
+    if (request) request->advance(UntitledOperation::State::Writing);
+    else request = std::make_shared<UntitledOperation>(nextSaveId(), project_, replacement_generation_,
+                                                       UntitledOperation::Origin::Named);
+    requested_save_ = request;
+    return request;
+}
+
+bool Session::endSave(const QPointer<Session>& session, const std::shared_ptr<UntitledOperation>& request, bool saved) {
+    using State = UntitledOperation::State;
+    if (!session || (saved ? request->deferred : request->state() == State::Replanning)) return saved;
+    session->settleUntitled(request, saved || request->written ? State::Saved : State::Refused);
+    return saved;
+}
+
+void Session::failWebSave(const std::shared_ptr<UntitledOperation>& request, const QString& why) {
+    const QPointer<Session> receiver(this);
+    request->told = true;
+    emit webSaveFailed(why);
+    if (receiver) settleUntitled(request, UntitledOperation::State::Refused);
+}
+
+quint64 Session::reserveSave() { return reserved_save_ = ++untitled_ids_; }
+
+quint64 Session::nextSaveId() {
+    const quint64 reserved = std::exchange(reserved_save_, 0);
+    return reserved != 0 ? reserved : ++untitled_ids_;
+}
+
+bool Session::saveOpen(quint64 id) const {
+    const auto request = requested_save_.lock();
+    return request && request->id() == id && !request->settled();
+}
+
 bool Session::owns(const SaveOperation& operation) const {
-    return !operation.project.isNull() && operation.project == project_ && operation.replacement == replacement_generation_;
+    // A request that gave way meanwhile writes nothing more.
+    return !operation.project.isNull() && operation.project == project_ && operation.replacement == replacement_generation_ &&
+           (!operation.request || untitledOwns(operation.request, operation.request->id()));
 }
 
 std::shared_ptr<ProjectViewModel::OperationHold> Session::holdProject() {
@@ -1040,32 +1122,26 @@ bool Session::planned(const SaveOperation& operation) const {
     return sameInputs(operation) && project_->revision() == operation.revision;
 }
 
-void Session::answerSaveData(int request, const QString& choice) {
+void Session::answerSaveData(int asked, const QString& choice) {
     // Only the question asked last is answered, and only for the project it was asked for: the answer completes that
     // question's own save operation, and no other save sees it.
-    if (!save_question_ || save_question_->request != request) return;
+    if (!save_question_ || save_question_->request != asked) return;
     SaveQuestion question = std::move(*save_question_);
     save_question_.reset();
-    // A question of an untitled operation (ADR-0100) answers that operation only: Cancel rejects it, and an answer for
-    // an operation that gave way changes nothing, not even the session's message.
-    std::shared_ptr<UntitledOperation> untitled;
-    if (question.untitled != 0) {
-        const auto op = current_untitled_;
-        const bool own = op && op->id() == question.untitled && !op->settled();
-        if (!own) return;
-        if (choice != QLatin1String("copy") && choice != QLatin1String("linked")) {
-            settleUntitled(op, UntitledOperation::State::Rejected);
-            return;
-        }
-        if (!resumeUntitled(op, question.untitled)) return;
-        untitled = op;
+    // It answers the request that asked only (ADR-0100): Cancel rejects that request, and an answer for one that gave
+    // way changes nothing, not even the session's message.
+    const std::shared_ptr<UntitledOperation> request = question.operation.request;
+    if (request->settled()) return;
+    if (choice != QLatin1String("copy") && choice != QLatin1String("linked")) {  // cancelled: nothing is saved
+        settleUntitled(request, UntitledOperation::State::Rejected);
+        return;
     }
-    if (choice != QLatin1String("copy") && choice != QLatin1String("linked")) return;  // cancelled: nothing is saved
-    // A refusal here ends the untitled operation too, refused, so what waits for it is abandoned.
+    if (!resumeUntitled(request, request->id())) return;
+    // A refusal here ends the request too, refused, so what waits for it is abandoned.
     const QPointer<Session> receiver(this);
     const auto refuse = [&](const QString& why) {
         if (!why.isEmpty()) setLastError(why);
-        if (receiver && untitled) settleUntitled(untitled, UntitledOperation::State::Refused);
+        if (receiver) settleUntitled(request, UntitledOperation::State::Refused);
     };
     if (!owns(question.operation))
         return refuse(tr("The project changed before the save could go on: nothing was saved."));
@@ -1076,7 +1152,8 @@ void Session::answerSaveData(int request, const QString& choice) {
     if (question.operation.include) {
         if (const QString why = project_->linkedDataUnavailable(); !why.isEmpty()) return refuse(why);
     }
-    if (untitled && !resumeUntitled(untitled, question.untitled)) return;
+    if (!resumeUntitled(request, request->id())) return;
+    request->advance(UntitledOperation::State::Writing);
     if (question.again) question.again(question.operation);
 }
 
@@ -1188,10 +1265,15 @@ bool Session::exportProjectCopy(const QString& program, const QUrl& parentDirect
 
 bool Session::saveAs(const QUrl& directory) {
     if (untitled_) return saveUntitledAs(directory, false);
+    const QPointer<Session> self(this);
+    const auto request = openSave();
     const auto operation =
-        beginSave(true, false, [this, directory](const SaveOperation& answered) { saveAsWith(answered, directory); },
-                  [this, directory] { return saveAs(directory); });
-    return operation && saveAsWith(*operation, directory);
+        beginSave(true, false,
+                  [this, self, request, directory](const SaveOperation& answered) {
+                      endSave(self, request, saveAsWith(answered, directory));
+                  },
+                  [this, directory] { return saveAs(directory); }, request);
+    return endSave(self, request, operation && saveAsWith(*operation, directory));
 }
 
 bool Session::settleDestination(const QString& path) {
@@ -1245,6 +1327,7 @@ bool Session::saveAsWith(const SaveOperation& operation, const QUrl& directory) 
     if (!stageCopy(operation, "saved", {}, staged, QFileInfo(folder).absolutePath())) return false;
     const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
     if (!readyToWrite(operation, staged) || !publishStaged(staged.folder, folder, true)) return false;
+    operation.request->written = true;
     edi::Project published = *staged.project;
     edi::adopt_save_location(published, folder.toStdString());
     if (staged.scan.listing)
@@ -1290,10 +1373,12 @@ void Session::leaveTemporaryOrigin() {
 // Same original staged native save/adopt owner; only fresh publication differs.
 bool Session::saveProjectAsFresh(const QUrl& destination,bool zip,bool copy,bool notify,bool replace) {
     if (untitled_ && !copy) return saveUntitledAs(destination, zip);
-    const auto operation=beginSave(true,zip,[this,destination,zip,copy,notify,replace](const SaveOperation& answered) {
-        saveProjectAsFreshWith(answered,destination,zip,copy,notify,nullptr,replace);},
-        [this,destination,zip,copy,notify,replace]{return saveProjectAsFresh(destination,zip,copy,notify,replace);});
-    return operation && saveProjectAsFreshWith(*operation,destination,zip,copy,notify,nullptr,replace);
+    const QPointer<Session> self(this);
+    const auto request=openSave();
+    const auto operation=beginSave(true,zip,[this,self,request,destination,zip,copy,notify,replace](const SaveOperation& answered) {
+        endSave(self,request,saveProjectAsFreshWith(answered,destination,zip,copy,notify,nullptr,replace));},
+        [this,destination,zip,copy,notify,replace]{return saveProjectAsFresh(destination,zip,copy,notify,replace);},request);
+    return endSave(self,request,operation && saveProjectAsFreshWith(*operation,destination,zip,copy,notify,nullptr,replace));
 }
 
 bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& destination,bool zip,bool copy,
@@ -1384,6 +1469,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
             if(staged.scan.listing)staged.scan.listing->relocate(staged.project,staged.folder,where);
         }
     }catch(const std::exception& refusal) {if(current())setLastError(QString::fromUtf8(refusal.what()));return false;}
+    operation.request->written=true;
     if(!current())return false; // The file commit is real; never decorate a successor.
     if(copy){setLastError({});return current();}
     target->takeStaged(zip?staged.folder:where,*staged.project,staged.scan);
@@ -1411,10 +1497,15 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
 
 bool Session::saveProjectAs(const QUrl& target, bool zip, bool copy) {
     if (untitled_ && !copy) return saveUntitledAs(target, zip);
+    const QPointer<Session> self(this);
+    const auto request = openSave();
     const auto operation = beginSave(
-        true, zip, [this, target, zip, copy](const SaveOperation& answered) { saveProjectAsWith(answered, target, zip, copy); },
-        [this, target, zip, copy] { return saveProjectAs(target, zip, copy); });
-    return operation && saveProjectAsWith(*operation, target, zip, copy);
+        true, zip,
+        [this, self, request, target, zip, copy](const SaveOperation& answered) {
+            endSave(self, request, saveProjectAsWith(answered, target, zip, copy));
+        },
+        [this, target, zip, copy] { return saveProjectAs(target, zip, copy); }, request);
+    return endSave(self, request, operation && saveProjectAsWith(*operation, target, zip, copy));
 }
 
 bool Session::saveProjectAsWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy) {
@@ -1453,7 +1544,7 @@ bool Session::saveProjectAsWith(const SaveOperation& operation, const QUrl& targ
     const auto current = [&] {
         return receiver && saved && project_ == saved && replacement_generation_ == replacement;
     };
-    if (!stageCopy(operation, "saved", {}, staged) || !readyToWrite(operation, staged) || !publishArchive(staged, where)) {
+    if (!stageCopy(operation, "saved", {}, staged) || !readyToWrite(operation, staged) || !publishArchive(operation, staged, where)) {
         return false;
     }
     // Each publication can reenter: the rest goes on only for the project this save wrote (ADR-0100).
@@ -1480,7 +1571,7 @@ void Session::noteLocalProjectSaved(const QString& path) {
         emit localProjectSaved(canonical);
 }
 
-bool Session::publishArchive(const Staged& staged, const QString& archive) {
+bool Session::publishArchive(const SaveOperation& operation, const Staged& staged, const QString& archive) {
     try {
         edi::write_project_archive(staged.folder.toStdString(), archive.toStdString());
     } catch (const std::exception& refusal) {
@@ -1488,6 +1579,7 @@ bool Session::publishArchive(const Staged& staged, const QString& archive) {
         setLastError(QString::fromUtf8(refusal.what()));
         return false;
     }
+    operation.request->written = true;
     // The archive holds the staged snapshot: the open project takes it and works in its folder from now on.
     project_->takeStaged(staged.folder, *staged.project, staged.scan);
     releaseTemporaryFolder();
@@ -2179,12 +2271,13 @@ quint64 Session::beginUntitledWith(UntitledOperation::Origin origin, std::functi
     const QPointer<Session> receiver(this);
     const auto previous = std::exchange(
         current_untitled_,
-        std::make_shared<UntitledOperation>(++untitled_ids_, project_, replacement_generation_, origin,
+        std::make_shared<UntitledOperation>(nextSaveId(), project_, replacement_generation_, origin,
                                             std::move(continuation)));
     const auto op = current_untitled_;
     op->action = action;
     qCInfo(lcApp, "untitled operation %llu: %s", static_cast<unsigned long long>(op->id()),
            qPrintable(UntitledOperation::name(origin)));
+    requested_save_ = op;
     supersedeUntitled(previous);
     if (!receiver || op != current_untitled_ || op->settled()) return 0;
     emit untitledOperationChanged();
@@ -2192,7 +2285,7 @@ quint64 Session::beginUntitledWith(UntitledOperation::Origin origin, std::functi
 }
 
 bool Session::untitledOwns(const std::shared_ptr<UntitledOperation>& op, quint64 id) const {
-    return op && op->id() == id && !op->settled() && op == current_untitled_ && !op->superseding() &&
+    return op && op->id() == id && !op->settled() && (op == current_untitled_ || op == current_named_) && !op->superseding() &&
            op->owner() != nullptr && op->owner() == project_ && op->replacement() == replacement_generation_;
 }
 
@@ -2208,17 +2301,27 @@ bool Session::resumeUntitled(const std::shared_ptr<UntitledOperation>& op, quint
 void Session::settleUntitled(const std::shared_ptr<UntitledOperation>& op, UntitledOperation::State state) {
     if (!op || !op->settle(state)) return;
     const QPointer<Session> receiver(this);
-    qCInfo(lcApp, "untitled operation %llu %s", static_cast<unsigned long long>(op->id()),
-           qPrintable(UntitledOperation::name(state)));
-    emit untitledSettled(op->id(), UntitledOperation::name(state));
+    qCInfo(lcApp, "%s %llu %s", op->origin() == UntitledOperation::Origin::Named ? "save" : "untitled operation",
+           static_cast<unsigned long long>(op->id()), qPrintable(UntitledOperation::name(state)));
+    // The assistant answers for its own saves.
+    const bool late = state == UntitledOperation::State::Refused && op->waited && !op->told && assistant_save_origin_ == 0;
+    emit saveSettled(op->id(), UntitledOperation::name(state), late ? last_error_ : QString());
     if (receiver && op == current_untitled_) emit untitledOperationChanged();
 }
 
-void Session::supersedeUntitled() { supersedeUntitled(current_untitled_); }
+void Session::supersedeUntitled() {
+    const QPointer<Session> receiver(this);
+    supersedeUntitled(std::shared_ptr<UntitledOperation>(current_named_));
+    if (receiver) supersedeUntitled(std::shared_ptr<UntitledOperation>(current_untitled_));
+}
 
 void Session::supersedeUntitled(const std::shared_ptr<UntitledOperation>& op) {
     if (!op || op->settled()) return;
     op->markSuperseding();
+    // A named project's write that is under way or done keeps its own outcome: its writer settles it.
+    if (op->origin() == UntitledOperation::Origin::Named && (op->deferred || op->written)) return;
+    // Its question is no longer asked.
+    if (save_question_ && save_question_->operation.request == op) save_question_.reset();
     // A browser write in flight loses to the revoke if the revoke commits first; else its named place stays.
     if (op->state() == UntitledOperation::State::Writing && !op->destination.stage.isEmpty())
         WebStorage::instance()->revoke(op->untitledKey, op->id(), op->destination.stage);
@@ -2361,7 +2464,7 @@ void Session::untitledSave(const std::shared_ptr<UntitledOperation>& op) {
             receiver->untitledSave(again);
             return true;
         },
-        id);
+        op);
     if (!receiver) return;
     if (operation) {
         untitledWrite(weak, id, *operation);
@@ -2370,10 +2473,7 @@ void Session::untitledSave(const std::shared_ptr<UntitledOperation>& op) {
     // An answer given inside the question already took the operation on, or it gave way.
     if (op->settled() || op->state() == UntitledOperation::State::Writing) return;
     if (!resumeUntitled(op, id)) return;
-    if (save_question_ && save_question_->untitled == id) {
-        op->advance(UntitledOperation::State::Replanning);
-        return;
-    }
+    if (save_question_ && save_question_->operation.request == op) return;
     settleUntitled(op, UntitledOperation::State::Refused);  // beginSave said why
 }
 
@@ -2453,9 +2553,7 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
                 const QString why = answer.message;
                 receiver->setLastError(why);
                 if (!holds()) return;
-                emit receiver->webSaveFailed(why);
-                if (holds())
-                    receiver->settleUntitled(live, UntitledOperation::State::Refused);
+                receiver->failWebSave(live, why);
                 return;
             }
             // Published: the named place is durable now. An operation that gave way since keeps it as a saved project.
@@ -3509,24 +3607,21 @@ void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& t
     }
     // One browser write to a place at a time, a copy's too: a picked place may be the one the project works for, and
     // its new key proves nothing else. A second waits until the first is written.
+    const auto request = openSave();
     const QString busy = tr("The project is still being saved: save again once it is written.");
-    if (web_writing_) {
-        emit webSaveFailed(busy);
-        return;
-    }
+    if (web_writing_) return failWebSave(request, busy);
     // Untitled work is named by Create (ADR-0100): a moving Save as would name it without its operation.
     if (untitled_ && !copy) {
         const QString why = tr("Create names the untitled project and saves it: nothing was saved.");
         setLastError(why);
-        emit webSaveFailed(why);
-        return;
+        return failWebSave(request, why);
     }
     // A running fit owns where the project works, which the picked place may name: refused before any picker.
     if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
         setLastError(refusal);
-        emit webSaveFailed(refusal);
-        return;
+        return failWebSave(request, refusal);
     }
+    const QPointer<Session> receiver(this);
     const auto operation = beginSave(
         true, true, [this, kind, copy, tutorialOwnsSave](const SaveOperation& answered) {
             saveWebProjectAsWith(answered, kind, copy, tutorialOwnsSave);
@@ -3534,9 +3629,10 @@ void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& t
         [this, kind, copy, tutorialOwnsSave] {
             saveWebProjectAs(kind, copy, tutorialOwnsSave);
             return true;
-        });
+        }, request);
     if (!operation) {
-        if (!last_error_.isEmpty()) emit webSaveFailed(last_error_);
+        if (receiver && !request->settled() && request->state() != UntitledOperation::State::Replanning)
+            failWebSave(request, last_error_);
         return;
     }
     saveWebProjectAsWith(*operation, kind, copy, tutorialOwnsSave);
@@ -3557,24 +3653,19 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
     WebStorage::instance()->pickSave(placeKind, downloadName(h5), web_place_.key, [this, before, kind = placeKind, copy, busy, waiting, tutorialOwnsSave](
                                                                                const WebStorageAnswer& answer) mutable {
         SaveOperation resumed = std::move(waiting);
-        if (answer.ok && owns(resumed) && !hold(resumed)) {
-            emit webSaveFailed(last_error_);
-            return;
-        }
+        const auto& request = resumed.request;
+        // The answer is this request's only while it is still the open one.
+        if (!resumeUntitled(request, request->id())) return;
+        if (answer.ok && owns(resumed) && !hold(resumed)) return failWebSave(request, last_error_);
         if (!copy && answer.ok && owns(resumed) && !planned(resumed)) {
             queueReplan(resumed);  // the project changed while the place was picked
             return;
         }
         if (before != project_ || project_ == nullptr || !answer.ok || !owns(resumed)) {
-            if (before == project_ && !answer.cancelled) {
-                emit webSaveFailed(answer.message);
-            }
-            return;
+            if (answer.cancelled) return settleUntitled(request, UntitledOperation::State::Rejected);
+            return failWebSave(request, answer.message);
         }
-        if (web_writing_) {
-            emit webSaveFailed(busy);
-            return;
-        }
+        if (web_writing_) return failWebSave(request, busy);
         const WebPlace place{answer.key, kind,
                              answer.name};
         // What a Save writes, staged on a copy of the project in a memory folder of its own.
@@ -3582,8 +3673,7 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
         if (!stageCopy(resumed, copy ? "copy" : "web",
                        folderNameFor(kind == QStringLiteral("zip") ? project_->name() : place.name), staged) ||
             !readyToWrite(resumed, staged)) {
-            emit webSaveFailed(last_error_);
-            return;
+            return failWebSave(request, last_error_);
         }
         const QPointer<ProjectViewModel> saving = project_;
         const quint64 revision = project_->revision();
@@ -3592,22 +3682,29 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
             ? webProjectFingerprint(staged.folder) : QString{};
         const QPointer<Session> receiver(this);
         web_writing_ = true;
+        request->deferred = true;
         writeWebPlace(place, staged.folder, [this, receiver, saving, revision, generation, fingerprint, staged,
-                                              place, copy, tutorialOwnsSave, held = resumed.hold](bool written) {
+                                              place, copy, tutorialOwnsSave, request, held = resumed.hold](bool written) {
             if (!receiver) return;
+            request->told = true;  // the write, and the taking of what it wrote, say themselves why they failed
             const auto current = [&] {
                 return receiver && saving && saving == project_ && project_generation_ == generation;
             };
             web_writing_ = false;
+            const auto settle = [&](bool saved) {
+                if (receiver)
+                    settleUntitled(request, saved ? UntitledOperation::State::Saved : UntitledOperation::State::Refused);
+            };
             if (!current()) {
                 QDir(staged.root).removeRecursively();
-                return;
+                return settle(written);
             }
             // A copy leaves the project where it is; a moving Save as moves it only if it takes the written snapshot.
             const auto take = copy || !written ? WebTake::Refused : takeWebSave(staged, revision);
-            if (take == WebTake::Lost) return;
+            if (take == WebTake::Lost) return settle(true);
             if (take == WebTake::Refused) {
                 QDir(staged.root).removeRecursively();
+                bool saved = false;
                 if (copy && written) {
                     // The copy holds the snapshot taken before a fit that started meanwhile; the project stays
                     // unsaved here either way, and says so while the fit runs.
@@ -3615,22 +3712,20 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
                         emit webSaveFailed(
                             tr("The project was written to its place, but it stays unsaved here: %1").arg(refusal));
                     } else {
+                        saved = true;
                         emit webSaved(place.kind);
                         if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
                     }
                 }
-                if (!copy) {
-                    emit webSaveFinished(false);
-                }
-                return;
+                return settle(saved);
             }
             leaveTemporaryOrigin();
-            if (!current()) return;
+            if (!current()) return settle(true);
             setWebPlace(place);
-            if (!current()) return;
+            if (!current()) return settle(true);
             emit webSaved(place.kind);
             if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
-            if (current()) emit webSaveFinished(true);
+            settle(true);
         });
     });
 }
@@ -3650,15 +3745,18 @@ void Session::downloadWebProject(const QJSValue& tutorialOwnsSave, const QString
     }
     // A copy, as a Save writes it, handed to the browser as a .zip: the project and the browser's storage are left as
     // they are (owner, 2026-10-25).
+    const QPointer<Session> receiver(this);
+    const auto request = openSave();
     const auto operation =
         beginSave(true, true, [this, tutorialOwnsSave, tutorialDownloadName, h5](const SaveOperation& answered) {
             downloadWebProjectWith(answered, tutorialOwnsSave, tutorialDownloadName, h5);
         }, [this, tutorialOwnsSave, tutorialDownloadName, h5] {
             downloadWebProject(tutorialOwnsSave, tutorialDownloadName, h5);
             return true;
-        });
+        }, request);
     if (!operation) {
-        if (!last_error_.isEmpty()) emit webSaveFailed(last_error_);
+        if (receiver && !request->settled() && request->state() != UntitledOperation::State::Replanning)
+            failWebSave(request, last_error_);
         return;
     }
     downloadWebProjectWith(*operation, tutorialOwnsSave, tutorialDownloadName, h5);
@@ -3667,12 +3765,11 @@ void Session::downloadWebProject(const QJSValue& tutorialOwnsSave, const QString
 void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
                                       const QString& tutorialDownloadName, bool h5) {
     if (!owns(operation)) return;
+    const auto& request = operation.request;
     // The copy a Save writes, staged and checked as a Save's stage is, checked once more as the archive is made.
     Staged staged;
-    if (!stageCopy(operation, "download", {}, staged) || !readyToWrite(operation, staged)) {
-        emit webSaveFailed(last_error_);
-        return;
-    }
+    if (!stageCopy(operation, "download", {}, staged) || !readyToWrite(operation, staged))
+        return failWebSave(request, last_error_);
     const std::string folder = staged.root.toStdString();
     const QString fingerprint = tutorialOwnsSave.isCallable() && hasProjectSetAside()
         ? webProjectFingerprint(staged.folder) : QString{};
@@ -3684,19 +3781,18 @@ void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSVa
         archive = WebFiles::packAs(staged.folder, name);
     } catch (const std::exception& refusal) {
         edi::remove_archive_directory(folder);
-        emit webSaveFailed(QString::fromUtf8(refusal.what()));
-        return;
+        return failWebSave(request, QString::fromUtf8(refusal.what()));
     }
     edi::remove_archive_directory(folder);
-    if (!WebFiles::download(archive, name)) {
-        emit webSaveFailed(tr("The browser could not download %1").arg(name));
-        return;
-    }
+    if (!WebFiles::download(archive, name))
+        return failWebSave(request, tr("The browser could not download %1").arg(name));
     const QPointer<Session> receiver(this);
     const auto generation = project_generation_;
+    request->written = true;  // handed to the browser
     emit webDownloaded(name, web_from_file_);
     if (receiver && project_generation_ == generation)
         noteWebProjectSaved(name, fingerprint, generation, tutorialOwnsSave);
+    if (receiver) settleUntitled(request, UntitledOperation::State::Saved);
 }
 
 void Session::discardKeptChanges() {

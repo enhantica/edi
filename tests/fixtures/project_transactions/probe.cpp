@@ -451,7 +451,7 @@ QJsonObject browserSave(const QString& source, const QString& kind, bool ok, boo
     settle(session);
     jobs.clear();
     drops.clear();
-    QSignalSpy finished(&session, SIGNAL(webSaveFinished(bool)));
+    QSignalSpy finished(&session, &Session::saveSettled);
     int success = 0, errors = 0;
     QObject::connect(&session, &Session::webSaved, &session, [&](const QString&) { ++success; });
     QObject::connect(&session, &Session::webSaveFailed, &session,
@@ -488,7 +488,7 @@ QJsonObject browserSave(const QString& source, const QString& kind, bool ok, boo
     }
     const auto after = state(session);
     QJsonArray finishedValues;
-    for (const auto& arguments : finished) finishedValues.append(arguments[0].toBool());
+    for (const auto& arguments : finished) finishedValues.append(arguments[1].toString() == QLatin1String("saved"));
     browser = false;
     WebStorage::instance()->usable_ = true;
     return {{"kind", kind},
@@ -2036,6 +2036,7 @@ bool boundary_download(const QByteArray& bytes, const QString&) {
 #include "cod_owner_contract.hpp"
 #include "public_save_contract.hpp"
 #include "untitled_recovery.hpp"
+#include "named_save_contract.hpp"
 // clang-format on
 
 int main(int argc, char** argv) {
@@ -2093,6 +2094,10 @@ int main(int argc, char** argv) {
             rows.append(codOwner(group.split('/')));
         else if (group.startsWith("query-owner/"))
             rows.append(queryOwner(source, group.split('/')));
+        else if (group == "named-save")
+            for (const auto& mode : {"written", "write-refused", "question-cancelled", "picker-cancelled", "picker-late",
+                                     "picker-opened", "held-written", "held-refused", "download"})
+                rows.append(namedSave(source, mode));
         else if (group.startsWith("save-policy/"))
             rows.append(savePolicy(source, group.split('/')));
         else if (group.startsWith("save-continuation/"))

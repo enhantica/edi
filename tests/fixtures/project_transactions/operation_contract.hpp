@@ -322,7 +322,7 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
     const auto innerBefore = image(inner, true);
     bool armed = false, entered = false, replacementAdmitted = true;
     bool prepared = false, innerRefused = false;
-    QSignalSpy webReplies(&session, &Session::webSaveFinished);
+    QSignalSpy webReplies(&session, &Session::saveSettled);
     // Listen at every public model notification, independent of which save site emits it.
     QSignalMapper mapper;
     const auto slot = mapper.metaObject()->method(mapper.metaObject()->indexOfSlot("map()"));
@@ -364,7 +364,7 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
             const bool accepted = requestPolicySave(session, route, inner);
             innerRefused = !accepted && !session.lastError().isEmpty();
             for (auto index = repliesBefore; index < webReplies.size(); ++index)
-                innerRefused = innerRefused || !webReplies[index][0].toBool();
+                innerRefused = innerRefused || webReplies[index][1].toString() != QLatin1String("saved");
             for (std::size_t index = 0; questions.count() == 1 && index < jobs.size(); ++index)
                 if (jobs[index].answer && jobs[index].action == "pickSave") finish(index, true);
             const bool inputChanged = !livePath.isEmpty() && image(livePath, true) != liveBefore;

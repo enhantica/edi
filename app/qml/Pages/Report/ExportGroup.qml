@@ -196,8 +196,8 @@ SideBarGroup {
     }
     Connections {
         target: AppState
-        function onSaveAsFinished(saved: bool) {
-            ApplicationInfo.reportSaveAsFinished(saved);
+        function onSaveAsFinished(saved: bool, replaced: bool) {
+            ApplicationInfo.reportSaveAsFinished(saved, replaced);
         }
     }
     Connections {

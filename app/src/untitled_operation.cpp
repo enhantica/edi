@@ -76,6 +76,7 @@ QString UntitledOperation::name(Origin origin) {
         case Origin::Save: return QStringLiteral("save");
         case Origin::GuardSave: return QStringLiteral("guard-save");
         case Origin::AssistantCreate: return QStringLiteral("assistant-create");
+        case Origin::Named: return QStringLiteral("named");
     }
     return {};
 }

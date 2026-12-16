@@ -19,7 +19,8 @@ class ProjectViewModel;
 // its `id`, never a flag of the session, so an answer for an older request changes nothing.
 class UntitledOperation {
    public:
-    enum class Origin { ManualCreate, Save, GuardSave, AssistantCreate };
+    // Named: a save of a project that has its name already, or of a copy. It starts with the save, not with a dialog.
+    enum class Origin { ManualCreate, Save, GuardSave, AssistantCreate, Named };
     enum class State { Asking, Replanning, Writing, Saved, Refused, Rejected, Superseded };
 
     struct Form {
@@ -53,6 +54,15 @@ class UntitledOperation {
     // From `superseding` on the operation runs no continuation and writes no session state.
     bool superseding() const { return superseding_; }
     void markSuperseding() { superseding_ = true; }
+
+    // The save stopped for the user or for a new plan, so the call that started it has returned.
+    bool waited = false;
+    // A browser write is under way: it reports the end, also when the project was replaced meanwhile.
+    bool deferred = false;
+    // The project is at its destination on the disk, whatever happens after.
+    bool written = false;
+    // The user was already told why it was refused (Session::webSaveFailed).
+    bool told = false;
 
     Form form;
     Destination destination;

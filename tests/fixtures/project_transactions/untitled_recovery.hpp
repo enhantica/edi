@@ -25,10 +25,11 @@ QJsonObject untitledRecovery() {
     need(bool(window), qPrintable(component.errorString()));
     window->setProperty("visible", true);
     auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+    // Opening Structure starts the untitled project; the Project page alone starts none.
     QQmlExpression open(qmlContext(window.get()), window.get(),
-                        "AppState.open(AppState.Page.Project)");
+                        "AppState.open(AppState.Page.Project); AppState.open(AppState.Page.Structure)");
     open.evaluate();
-    need(!open.hasError(), "The ordinary Project page entrance executes");
+    need(!open.hasError(), "The ordinary Structure page entrance executes");
     const auto pageReady = [&] {
         const int wanted = window->property("pagesWanted").toInt();
         return wanted > 0 && window->property("pagesBuilt").toInt() == wanted;
@@ -39,7 +40,7 @@ QJsonObject untitledRecovery() {
         turn();
         QThread::msleep(1);
     }
-    need(pageReady(), "The real Project page finishes loading before observing untitled state");
+    need(pageReady(), "The real pages finish loading before observing untitled state");
     QJsonObject result{{"untitled", session->hasProject()},
                        {"needsSaveAs", session->needsSaveAs()}};
     if (!session->hasProject()) return result;
@@ -59,6 +60,7 @@ QJsonObject untitledRecovery() {
     if (write < 0) return result;
     const auto job = jobs[size_t(write)];
     result["key"] = job.key;
+    result["kind"] = job.kind;
     const auto kept = copy(job.root, temp.filePath("recovery"));
     result["snapshotExists"] = QFileInfo::exists(kept + "/project.edi");
     finish(size_t(write), true);
@@ -69,6 +71,7 @@ QJsonObject untitledRecovery() {
         if (jobs[i].action == "load" && jobs[i].recovery) read = int(i);
     result["readsRecovery"] = read >= 0;
     if (read < 0) return result;
+    jobs[size_t(read)].kind = job.kind;  // as written: it is what marks the place untitled
     finish(size_t(read), true, kept);
     settle(*session);
     result["after"] = untitledWorkState(session->project()->project());
@@ -107,7 +110,7 @@ QJsonObject untitledPublication(const QString& mode) {
     turn();
     const auto id = session->untitledOperationId();
     need(id > 0, "Quit's Save creates an identified naming request");
-    QSignalSpy settled(session, &Session::untitledSettled);
+    QSignalSpy settled(session, &Session::saveSettled);
     QSignalSpy reopened(dialog, SIGNAL(aboutToShow()));
     need(reopened.isValid(), "The original Quit prompt exposes whether the action ran again");
     const bool admitted = session->acceptUntitled(id, "browser-publication", "", "", "Snapshot at the time of Save", "", false);

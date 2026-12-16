@@ -12096,7 +12096,7 @@ struct AssistantViewModel::State {
             if(const auto again=!saved && session?session->takeReplan():nullptr) {
                 if(task->project)task->project->assistant_save_origin_=own;
                 saved=again();
-                if(!saved && session && session->takeReplan())
+                if(!saved && session && session->dropReplan())
                     retain_failure(QObject::tr("The project kept changing while it was being saved: nothing was saved."));
             }
         }

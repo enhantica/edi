@@ -423,9 +423,8 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void unsavedProjectOpened() const;
     Q_INVOKABLE void abandonUnsavedProjectAction() const;
     Q_INVOKABLE void acceptUnsavedProject() const;
-    Q_INVOKABLE void projectWebSaveFinished(const QJSValue& saved) const;
     // The untitled operation `id` ended as `state` (ADR-0100): a guard Save's waiting action runs if it was saved.
-    Q_INVOKABLE void projectUntitledSettled(const QJSValue& id, const QJSValue& state) const;
+    Q_INVOKABLE void projectSaveSettled(const QJSValue& id, const QJSValue& state, const QString& why) const;
     Q_INVOKABLE void discardUnsavedProject() const;
     Q_INVOKABLE void prepareProjectSaveChoice() const;
     Q_INVOKABLE void acceptProjectSaveChoice(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName) const;
@@ -722,7 +721,7 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE QJSValue savedReportRow(const QJSValue& format) const;
     Q_INVOKABLE void reportExportFailure(const QJSValue& message) const;
     Q_INVOKABLE void reportExportChanged(int event) const;
-    Q_INVOKABLE void reportSaveAsFinished(bool saved) const;
+    Q_INVOKABLE void reportSaveAsFinished(bool saved, bool replaced) const;
     Q_INVOKABLE QJSValue reportChartsIncluded() const;
     Q_INVOKABLE QJSValue reportSection(const QJSValue& name, bool numbered) const;
     Q_INVOKABLE QJSValue reportKeyValues(const QJSValue& rows) const;

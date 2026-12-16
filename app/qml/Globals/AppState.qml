@@ -97,8 +97,8 @@ QtObject {
     // answers them: dealing with unsaved changes can close the project and rebuild that page, so the page cannot.
     signal openProjectRequested(bool zip)
     signal importProjectRequested(var importer)
-    // That Save as ended: saved at the place chosen, or cancelled or refused.
-    signal saveAsFinished(bool saved)
+    // That Save as ended: saved at the place chosen, or cancelled or refused, or `replaced` by another save.
+    signal saveAsFinished(bool saved, bool replaced)
     // Run `action` (opening, creating or closing a project, quitting) once the open project's unsaved changes are
     // dealt with: at once when there are none, else after the window asks to save or discard them.
     signal changesQuestion(var action, var abandoned)

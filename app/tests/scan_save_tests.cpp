@@ -1919,7 +1919,7 @@ private slots:
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
         QVERIFY(session->startUntitledProject());
-        QSignalSpy settled(session, &edi_app::Session::untitledSettled);
+        QSignalSpy settled(session, &edi_app::Session::saveSettled);
         const auto settledAs = [&settled](quint64 id) {
             QStringList states;
             for (const auto& arguments : settled)
@@ -1936,7 +1936,7 @@ private slots:
 
         // A listener of the settlement asks again: its request supersedes the one being opened, which reports no id.
         quint64 inner = 0;
-        const auto connection = connect(session, &edi_app::Session::untitledSettled, session,
+        const auto connection = connect(session, &edi_app::Session::saveSettled, session,
                                         [&](quint64 id, const QString&) {
                                             if (id == second && inner == 0)
                                                 inner = session->beginUntitled(QStringLiteral("save"));

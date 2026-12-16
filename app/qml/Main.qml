@@ -778,6 +778,8 @@ EaComponents.ApplicationWindow {
     // Save project as asks first, on every surface (edi ADR-0052 §6, §9). A browser that cannot write the disk offers
     // only a copy as a .zip download (owner, 2026-10-25).
     property string assistantSaveIntent: ""
+    // The Save as under way (Session.reserveSave), whose end AppState.saveAsFinished tells once, whichever way it ends.
+    property var saveAsRequest: 0
     function saveProjectAs(intent = "") {
         ApplicationInfo.saveCurrentProjectAs(intent);
     }
@@ -975,14 +977,12 @@ EaComponents.ApplicationWindow {
         contentWidth: unsavedRow.implicitWidth
         contentHeight: unsavedRow.implicitHeight
         // Save writes in place; a project with nowhere to write yet opens Save as, and the action waits for the user to
-        // ask again. In the web app the place is written after Save returns: the action waits until it is, and is
-        // dropped if it is not (the window says why).
-        property var afterSave: null
+        // ask again.
         // The question is about the user's own project, which a tutorial holds aside: Save and Discard first bring it
         // back and end the tutorial, on the next turn; Cancel leaves the tutorial running.
         property bool setAside: false
-        property var afterSaveAbandoned: null
-        // A guard Save on untitled work (ADR-0100): the waiting action runs only when that operation is saved.
+        // The guard Save under way (ADR-0100), of untitled work or of a named project: the waiting action runs only when
+        // that save is saved, at once or after its question, its replan or the browser's write.
         property var untitledId: 0
         property var untitledAction: null
         property var untitledAbandoned: null
@@ -992,11 +992,8 @@ EaComponents.ApplicationWindow {
 
         Connections {
             target: Session
-            function onWebSaveFinished(saved) {
-                ApplicationInfo.projectWebSaveFinished(saved);
-            }
-            function onUntitledSettled(id, state) {
-                ApplicationInfo.projectUntitledSettled(id, state);
+            function onSaveSettled(id, state, why) {
+                ApplicationInfo.projectSaveSettled(id, state, why);
             }
         }
         onDiscarded: ApplicationInfo.discardUnsavedProject()
@@ -1064,14 +1061,13 @@ EaComponents.ApplicationWindow {
             const request = WebFiles.available ? tutorialPanel.browserSaveRequest() : null;
             ApplicationInfo.acceptProjectSaveChoice(request?.ownsSave, request?.downloadName ?? "");
         }
-        // The format and copy chosen from the Project group's Save menu: the same save as this dialog's OK, without asking
-        // again. Linked measured data follows Data on save's preset.
+        // The format and copy chosen from the Project group's Save menu: the same save as this dialog's OK, without its
+        // window. Nobody answered for linked measured data, so the save follows Data on save and asks where that says so.
         function saveWith(asZip, asCopy, asH5 = false) {
             if (Session.project === null)
                 return;
             window.assistantSaveIntent = "";
-            linkedData = Session.project.hasLinkedData();
-            dataChoice = Session.project.presetSaveData();
+            linkedData = false;
             zip = asZip || !diskWritable;
             h5 = asH5;
             copy = asCopy || !diskWritable;
