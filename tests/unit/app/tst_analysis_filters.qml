@@ -247,7 +247,7 @@ TestCase {
         compare(clear.width, clear.height, "Clear all filters must be a square button");
         verify(name.width > 3 * clear.width && pos(name).x < pos(clear).x, "Filter by name must occupy most of the second line, before the eraser");
         compare(name.placeholderText, "Filter by name", "The name field must carry the stated prompt");
-        compare(clear.fontIcon, "eraser", "The reset button must use the eraser icon");
+        compare(clear.fontIcon, "ed:eraser", "The reset button must use the eraser icon");
         compare(clear.ToolTip.text, "Clear all filters", "The reset button must explain that it clears every filter");
         compare(options(block).map(caption), ["All datablocks", "amber", "violet", "east", "west"], "Datablocks must list every structure then every experiment");
         const palette = [];
