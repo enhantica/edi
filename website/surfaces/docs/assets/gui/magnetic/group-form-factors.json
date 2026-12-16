@@ -7,7 +7,7 @@
     ],
     "id": "group-form-factors",
     "image": "group-form-factors.webp",
-    "image_sha256": "ad665d96f3a9161b50a69a54712953ba92b45e3e92f9a2064857348eb5d004dc",
+    "image_sha256": "88be5c560dfe5846f28f49945dcfb8a8aea5677d06af8c7edca90d562227e71c",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1452,7 +1452,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "d4ba732b583adf3824747d14986b5bd01df6fa7b2ff27db64d9f7af84cb134af",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

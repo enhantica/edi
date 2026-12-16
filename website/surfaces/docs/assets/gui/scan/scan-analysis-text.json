@@ -8,7 +8,7 @@
     ],
     "id": "scan-analysis-text",
     "image": "scan-analysis-text.webp",
-    "image_sha256": "cdca6cfe24d2d7bf4dc5b9156d73f38970ba49cf54da5879a2cfaca772817b17",
+    "image_sha256": "7b75526cb12b3e2647939883f1d2d1fe9936f7b56e509ab97c5c95f106cb7a88",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1403,7 +1403,7 @@
                 19
             ],
             "enabled": true,
-            "label": "4.30–6.30 213/213 213 0 36s",
+            "label": "4.30–6.30 213/213 213 0 35s",
             "visible_bounds": [
                 936,
                 769,
@@ -1640,7 +1640,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "aafcab47cdbae3d354c535ccd24a07dc035693feaeac8140bf3854dd1017fb84",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",
