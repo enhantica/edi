@@ -374,8 +374,8 @@ def release_plan(  # noqa: PLR0913 - the notes file joins the existing inputs
     """Choose a retry-stable identity and group only PRs included in this release.
 
     ``identity`` is a version and date already reserved for this commit; it is used as given.
-    A merged pull request from ``dev`` contributes ``next_notes`` (the text of ``NEXT_NOTES`` at
-    the release commit) instead of its title.
+    The last merged pull request from ``dev`` contributes ``next_notes`` (the text of
+    ``NEXT_NOTES`` at the release commit) instead of its title; earlier ones contribute nothing.
     """
     if not re.fullmatch(r'[0-9a-f]{40}', commit):
         raise ValueError('A release requires the complete source commit')
@@ -393,13 +393,20 @@ def release_plan(  # noqa: PLR0913 - the notes file joins the existing inputs
     version, today = _new_identity(known, reserved_versions, today, identity)
     notes = {group: [] for group in SECTION_HEADINGS}
     seen = set()
-    for request in sorted(pull_requests, key=itemgetter('number')):
-        if not request.get('merged_at') or request.get('merge_commit_sha') not in included_commits:
-            continue
+    included = [
+        request
+        for request in sorted(pull_requests, key=itemgetter('number'))
+        if request.get('merged_at') and request.get('merge_commit_sha') in included_commits
+    ]
+    # dev can be merged more than once in a release; the notes file counts once, for the last.
+    from_dev = [r['number'] for r in included if (r.get('head') or {}).get('ref') == 'dev']
+    for request in included:
         number = request['number']
         if type(number) is not int or number <= 0 or number in seen:
             raise ValueError('Merged pull request numbers must be positive and unique')
         seen.add(number)
+        if number in from_dev[:-1]:
+            continue
         for group, entries in request_notes(request, next_notes).items():
             notes[group].extend(entries)
     if not any(notes.values()):
