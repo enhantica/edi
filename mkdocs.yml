@@ -207,9 +207,11 @@ nav:
           - dev/verification/pd-neut-cwl_Y2O3_isotropic-adp.ipynb
           - dev/verification/pd-neut-cwl_Y2O3_beta-adp.ipynb
           - dev/verification/pd-neut-cwl_cosio-d20_biso-tied.ipynb
+          - dev/verification/pd-neut-cwl_CeB6_two-k.ipynb
           - dev/verification/pd-neut-tof-xray-cwl_SrCo2Fe16O27_topas.ipynb
           - dev/verification/pd-neut-tof_Fe_pseudo-voigt.ipynb
           - dev/verification/pd-neut-tof_ferrite-austenite_beer_joint.ipynb
+          - dev/verification/pd-neut-tof_Ho2BaCuO5_symmetry-modes.ipynb
           - dev/verification/pd-neut-tof_NCAF_jorgensen-von-dreele.ipynb
           - dev/verification/pd-neut-tof_Si_jorgensen-von-dreele-size-strain.ipynb
           - dev/verification/pd-neut-tof_Si_jorgensen-von-dreele.ipynb
