@@ -15,6 +15,8 @@ from test_c09_t16_verification_notebooks import (
     _assert_fullprof_reference_flow,  # noqa: PLC2701
 )
 
+from tests.fixtures.verification_pages import PROJECT_PAGES
+
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/c15_t1_xray'
 MANIFEST = json.loads((FIXTURE / 'manifest.json').read_text())
@@ -134,7 +136,7 @@ def test_c33_lif_counter_is_derived_from_filename_difference():
     before = set(MANIFEST['before_pages'])
     # The independently gated two-bank verification page is now retained prior art.
     before.add('pd-neut-tof_ferrite-austenite_beer_joint')
-    after = {p.stem for p in (ROOT / 'docs/dev/verification').glob('*.py')}
+    after = {p.stem for p in (ROOT / 'docs/dev/verification').glob('*.py')} - PROJECT_PAGES
     # The separately gated X-ray page inventory owns these additions.
     after.difference_update({
         'pd-xray-cwl_LiF_doublet',
@@ -166,7 +168,8 @@ def test_shared_candidate_flow_rejects_oracle_and_wrong_calculation(escape, vehi
     for path in pages.glob('*.py'):
         # BEER now fits measured data; its owner FullProf value gates cover that
         # model. YAP replaces its retired Bragg-pattern substitution vehicle.
-        if path.stem not in {
+        # The project pages compare whole fits, with no FullProf curve to stand in for edi's.
+        if path.stem not in PROJECT_PAGES | {
             'pd-neut-cwl_PbSO4_beba-asymmetry',
             'pd-neut-tof_ferrite-austenite_beer_joint',
         }:

@@ -4,7 +4,7 @@ title: Time-of-flight single crystal
 summary: Read the wavelength of each reflection in time-of-flight data
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single
@@ -234,8 +234,7 @@ steps:
       far from it are the reflections to look at on **Pattern**.
     page: analysis
     target: singleCrystal.points
-  explain: 'The fit uses every bank, not only bank 1: 947 of the 1540 reflections have F² above 3 times its s.u. (`_refine_ls.threshold_sigma
-    3`), with 135 free parameters. The reduced χ² drops from 6566.11 to 30.27 in 4 iterations, with wR(F²) 12.19 %. The CLI
+  explain: 'The fit uses every bank, not only bank 1: 947 of the 1540 reflections have F² above 3 times its s.u., with 135 free parameters. The reduced χ² drops from 6566.11 to 30.27 in 4 iterations, with wR(F²) 12.19 %. The CLI
     keeps the fit-time statistics in `taurine-fit.txt`.'
 - id: step-07
   action: Save the project and inspect the bank 1 extinction result.
@@ -260,7 +259,7 @@ steps:
     '
   callouts:
   - title: Show the parameters of senju_1
-    text: Choose **senju_1** in the block filter, the first box above the **Parameters** table. The fit refined all six
+    text: Choose **senju_1** in the block filter, the first box above the **Parameters** table. The fit adjusted all six
       banks together; the filter only changes which bank's parameters the table shows.
     page: analysis
     target: parameters.datablock

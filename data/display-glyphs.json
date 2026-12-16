@@ -191,8 +191,6 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
     "app/tutorials/lessons/6.3.json",
@@ -395,8 +393,6 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
@@ -480,8 +476,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/examples/metadata.json",
-    "app/src/structure_view_model.cpp",
-    "app/tutorials/lessons/5.8.json"
+    "app/src/structure_view_model.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -503,7 +498,6 @@
    "sites": [
     "app/examples/metadata.json",
     "app/src/structure_view_model.cpp",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json"
    ],
    "drawn_by": "Edi Sans",
@@ -618,7 +612,6 @@
     "app/src/structure_view_controller.cpp",
     "app/tutorials/lessons/2.4.json",
     "app/tutorials/lessons/3.12.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.5.json",
     "core/src/report_html.cpp"
    ],
@@ -725,8 +718,7 @@
     "app/src/irrep_label.hpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/5.2.json",
-    "app/tutorials/lessons/5.3.json",
-    "app/tutorials/lessons/5.7.json"
+    "app/tutorials/lessons/5.3.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1082,8 +1074,6 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
@@ -1264,8 +1254,6 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
     "app/tutorials/lessons/5.6.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.2.json",
     "app/tutorials/lessons/6.3.json",
@@ -1583,7 +1571,6 @@
     "app/tutorials/lessons/3.5.json",
     "app/tutorials/lessons/3.9.json",
     "app/tutorials/lessons/4.1.json",
-    "app/tutorials/lessons/5.10.json",
     "app/tutorials/lessons/5.2.json",
     "app/tutorials/lessons/5.3.json",
     "app/tutorials/lessons/5.4.json",
@@ -1681,8 +1668,6 @@
     "app/tutorials/lessons/3.7.json",
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/3.9.json",
-    "app/tutorials/lessons/5.10.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.7.json",
     "app/tutorials/lessons/6.8.json",
@@ -1916,7 +1901,6 @@
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/5.6.json",
-    "app/tutorials/lessons/5.7.json",
     "core/src/report_html.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -2000,7 +1984,6 @@
     "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/4.3.json",
-    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.4.json",
     "app/tutorials/lessons/6.5.json",
@@ -2049,8 +2032,6 @@
     "app/tutorials/lessons/5.3.json",
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.6.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
@@ -2099,7 +2080,6 @@
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/3.7.json",
     "app/tutorials/lessons/4.3.json",
-    "app/tutorials/lessons/5.7.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
     "app/tutorials/lessons/6.4.json",
@@ -2178,8 +2158,7 @@
     "app/tutorials/lessons/3.13.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
+    "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/7.1.json",
     "app/tutorials/lessons/7.2.json",
@@ -2210,10 +2189,7 @@
     "app/examples/metadata.json",
     "app/src/experiment_view_model.cpp",
     "app/tutorials/lessons/3.6.json",
-    "app/tutorials/lessons/3.7.json",
-    "app/tutorials/lessons/5.7.json",
-    "app/tutorials/lessons/5.8.json",
-    "app/tutorials/manifest.json"
+    "app/tutorials/lessons/3.7.json"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -2572,7 +2548,6 @@
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/5.5.json",
-    "app/tutorials/lessons/5.8.json",
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/tour-texts.json",

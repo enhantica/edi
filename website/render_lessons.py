@@ -21,8 +21,7 @@ from pathlib import Path
 # The case notebooks' own page writer and its report views, so a lesson reads as a case does.
 from edi_highlight import looks_like_cif
 from render_experiments import replace
-from render_notebook_pages import NOT_RUN, SKIPPED, page
-from render_notebook_pages import _docs_ref as docs_ref  # noqa: PLC2701 - same site, same rules
+from render_notebook_pages import NOT_RUN, SKIPPED, colab_url, page
 from render_notebook_pages import _Views as Views  # noqa: PLC2701 - same site, same rules
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -173,7 +172,14 @@ def _published_wheel(source: Path, notebook: dict) -> None:
         raise SystemExit(f'{source}: no matching released-wheel result')
 
 
-def _python_page(record: dict, records: dict, notebooks: Path, *, require_outputs: bool) -> str:
+def _python_page(
+    record: dict,
+    records: dict,
+    notebooks: Path,
+    *,
+    require_outputs: bool,
+    base_url: str | None = None,
+) -> str:
     source = notebooks / f'lesson-{record["id"]}.ipynb'
     title = lp.lesson_title(record)
     if not source.is_file():
@@ -200,8 +206,7 @@ def _python_page(record: dict, records: dict, notebooks: Path, *, require_output
             DOCS / 'assets/tutorials/views' / case['id'],
             f'../../../assets/tutorials/views/{case["id"]}/',
         ),
-        docs_ref(),
-        offer_colab_upload=True,
+        colab=colab_url(f'assets/tutorials/lessons/{source.name}', base_url),
     )
     if not run:
         heading = f'# {title}\n'
@@ -252,12 +257,18 @@ def _write_app_tours(target: Path) -> list[tuple[str, str, str]]:
 
 
 def _lesson_text(
-    record: dict, records: dict, interface: str, notebooks: Path, **options: bool
+    record: dict, records: dict, interface: str, notebooks: Path, **options: bool | str | None
 ) -> str:
     if interface == 'python' and options['skip']:
         return f'# {lp.lesson_title(record)}\n\n{SKIPPED}'
     if interface == 'python':
-        return _python_page(record, records, notebooks, require_outputs=options['require_outputs'])
+        return _python_page(
+            record,
+            records,
+            notebooks,
+            require_outputs=options['require_outputs'],
+            base_url=options['base_url'],
+        )
     text = _relinked(lp.page(record, interface, records))
     return _heredocs_as_files(text) if interface == 'cli' else text
 
@@ -281,7 +292,11 @@ def check_lesson_steps(built: Path, *, skip_notebooks: bool = False) -> None:
 
 
 def render_lessons(
-    notebooks: Path, *, require_outputs: bool = False, skip: bool = False
+    notebooks: Path,
+    *,
+    require_outputs: bool = False,
+    skip: bool = False,
+    base_url: str | None = None,
 ) -> dict[str, list[tuple[str, str, str]]]:
     """Write every lesson's pages; per site folder, its (section, title, page), index first."""
     sections, records = lp.load()
@@ -308,6 +323,7 @@ def render_lessons(
                     notebooks,
                     require_outputs=require_outputs,
                     skip=skip,
+                    base_url=base_url,
                 )
                 (target / f'{lesson}.md').write_text(text, encoding='utf-8')
                 page_path = f'{folder}/tutorials/lessons/{lesson}.md'

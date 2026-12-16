@@ -249,6 +249,8 @@ SideBarGroup {
                 required property int firstDataset
                 required property int fittedCount
                 readonly property bool loadsData: !group.scan && row.experiment !== null && row.experiment.calculationOnly
+                // Without the scan's folder its saved fit cannot be read: the Fitted cell says what the data's status says.
+                readonly property string missingFolder: row.fitOutcome === "" && group.project !== null ? group.project.missingDataFolder : ""
 
                 objectName: `experiments.row.${index}`
                 EaComponents.ListViewLabel {
@@ -279,8 +281,8 @@ SideBarGroup {
                         text: `${row.fittedCount}/${row.datasetCount}`
                     }
                     readonly property bool partial: row.fittedCount > 0 && row.fittedCount < row.datasetCount
-                    copyText: partial ? `${row.fittedCount}/${row.datasetCount}` : FitOutcomes.word(row.fitOutcome)
-                    toolTip: row.loadsData ? qsTr("Load data to include this experiment in the fit") : partial ? qsTr("%1 of %2 datasets fitted").arg(row.fittedCount).arg(row.datasetCount) : FitOutcomes.word(row.fitOutcome)
+                    copyText: partial ? `${row.fittedCount}/${row.datasetCount}` : row.missingFolder ? qsTr("Data not found: %1").arg(row.missingFolder) : FitOutcomes.word(row.fitOutcome)
+                    toolTip: row.loadsData ? qsTr("Load data to include this experiment in the fit") : partial ? qsTr("%1 of %2 datasets fitted").arg(row.fittedCount).arg(row.datasetCount) : row.missingFolder ? qsTr("Data not found: %1").arg(row.missingFolder) : FitOutcomes.word(row.fitOutcome)
                 }
                 // The experiment's name; one dataset's is its block's, and renaming it renames the block. A banked
                 // dataset's name is its file group's, which no bank rename changes, so it is locked as in Datasets.

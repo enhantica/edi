@@ -27,7 +27,7 @@
         },
         {
           "title": "Open the LaMnO₃ example",
-          "text": "Click **LaMnO₃ [Pbnm] · 3T2 @ LLB** to open it: LaMnO₃ measured on 3T2 at LLB, FullProf's `lamn_str` example, started at FullProf's refined values.",
+          "text": "Click **LaMnO₃ [Pbnm] · 3T2 @ LLB** to open it: LaMnO₃ measured on 3T2 at LLB, FullProf's `lamn_str` example, started at the values of FullProf's fit.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lamn-3t2",
           "check": "example:pd-neut-cwl_lamn-3t2"

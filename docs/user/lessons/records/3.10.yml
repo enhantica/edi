@@ -4,7 +4,7 @@ title: X-ray data
 summary: Read an X-ray source, its Kα doublet and its polarization
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

@@ -4,7 +4,7 @@ title: Shared parameters
 summary: Share parameters across banks and compare them with ties by hand
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - joint
@@ -43,9 +43,6 @@ steps:
 - id: step-01
   action: Open the SENJU example.
   python: |-
-    if not hasattr(edi.Parameter, "shared"):
-        raise RuntimeError('Use an EasyDiffraction build with the public Parameter.shared property. See the setup instructions above.')
-
     path = edi.download_data('sc-neut-tof_taurine-senju', destination='data')
     project = edi.Project.load(path)
     print(project.experiments.names)
@@ -103,9 +100,7 @@ steps:
     page: project
     target: examples.open.sc-neut-tof_taurine-senju
     check: example:sc-neut-tof_taurine-senju
-  explain: Use a source build for the Python notebook. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
-    that includes the public Parameter.shared property, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter
-    lab` from that checkout and use its Python kernel.
+  explain: For Python and the command line, [install EasyDiffraction](https://easydiffraction.org/python/setup/) as usual.
 - id: step-02
   action: Select a shared extinction coefficient.
   python: |-
@@ -243,9 +238,8 @@ steps:
     tab: extras
 - id: step-06
   action: Run the joint fit.
-  explain: 'The fit uses 947 of the 1540 reflections above the 3σ threshold, and its reduced χ² is about 30.27. Read it from
-    the fit summary: the `_fit_result` rows saved in `analysis.edi` count all 1540 reflections and show a reduced χ² of about
-    14704.8. The CLI keeps the fit-time statistics in `shared-fit.txt`.'
+  explain: 'The fit uses 947 of the 1540 reflections above the 3σ threshold, and its reduced χ² is about 30.27. The
+    `_fit_result` rows saved in `analysis.edi` hold the same values. The CLI also keeps the fit summary in `shared-fit.txt`.'
   python: 'result = project.analysis.fit()
 
     # The results view is HTML that loads a library from the internet. Open the notebook
@@ -523,7 +517,7 @@ results:
 - All three extinction coefficients match between the shared and manual fits in all six banks within 0.0001.
 - The scale comparison gives reduced χ² about 44.46348 in both copies and a common scale of about 3.126.
 - On the CLI, compare the fit-time statistics in `shared-fit.txt` and `manual-fit.txt`.
-- Read the reduced χ² from the fit summary. The saved `_fit_result` rows count all 1540 reflections and show about 14704.8.
+- The `_fit_result` rows saved in `analysis.edi` hold the values of the fit summary, reduced χ² 30.27 over 947 reflections.
 data:
 - Catalogue project `sc-neut-tof_taurine-senju` → `projects/sc-neut-tof_taurine-senju.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '6.5'

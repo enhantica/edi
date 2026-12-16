@@ -4,7 +4,7 @@ title: Instrument from a standard
 summary: Calibrate the instrument on a standard and export it as an instrument file
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

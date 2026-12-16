@@ -4,7 +4,7 @@ title: Fit a project by asking
 summary: Ask the assistant to fit a project and check what it did
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single
@@ -142,6 +142,7 @@ steps:
       still reads **Connect**. You can compare the saved fit in lesson 3.4.'
     page: analysis
     target: assistant.connection
+  explain: 'The assistant changes the project that is open, as you would. A saved copy keeps the example as it was, and lets you compare the two later. Keep the pattern in view: the fitted curve changes there.'
 - id: step-02
   action: Attach the supplied structure.
   interfaces:
@@ -158,6 +159,7 @@ steps:
       [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif).
     page: analysis
     target: assistant.files.add
+  explain: 'The open project already holds this structure. The file gives the assistant the same model to check against: the space group, the cell and the atom sites, with starting values and no fit results.'
 - id: step-03
   action: Attach the supplied data.
   interfaces:
@@ -169,6 +171,7 @@ steps:
       [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye).
     page: analysis
     target: assistant.files.add
+  explain: 'The pattern file has three columns: 2θ, the measured intensity and its standard uncertainty. It does not say which radiation or wavelength was used. The open project does, so the assistant can read them there.'
 - id: step-04
   action: Send the fit request.
   interfaces:
@@ -181,6 +184,7 @@ steps:
       If **Approve project information** opens, read what the app will share, then click **Share project information**.'
     page: analysis
     target: assistant.send
+  explain: 'A good request says what to do and what to leave alone. This one asks for a single fit with the free parameters and constraints already set, so you can compare the result with your own fit. Without the limits, the assistant may change more than you want to compare.'
 - id: step-05
   action: Answer the question card.
   interfaces:
@@ -192,6 +196,7 @@ steps:
       that keeps the model of lessons 3.3 and 3.4: the same free parameters, and B iso of Ba tied to that of La. If no option
       matches, choose the one that changes the model least, then check the result at the next step.'
     page: analysis
+  explain: 'The assistant asks when the files and the project leave a choice open. Your answer becomes part of the model, so answer as you would set it yourself. A request as complete as this one may bring no question at all.'
 - id: step-06
   action: Inspect the fit result.
   interfaces:
@@ -202,6 +207,7 @@ steps:
     text: Read the result the assistant reports. In **Analysis** on **Pattern**, compare the fit to the manual result from
       lessons 3.3 and 3.4.
     page: analysis
+  explain: 'Check the fit yourself, not only the report in the chat. In lesson 3.4 the same model ends with reduced χ² about 1.30 and Rwp about 7.23 %. Values close to these mean that the assistant fitted the same model. A clearly different value means that something else changed, such as a free parameter or an excluded region.'
 - id: step-07
   action: Save the result.
   interfaces:
@@ -213,6 +219,7 @@ steps:
       folder keeps this state: an **Undo** afterwards changes only the open project, until you save again.'
     page: analysis
     target: appBar.button.save
+  explain: 'Until you save, the assistant has changed only the open project, not the folder. Saving now keeps the fitted state on disk, so you can open it again after you undo the fit in the next step.'
 - id: step-08
   action: Undo the assistant's last change.
   interfaces:
@@ -223,6 +230,7 @@ steps:
     text: '**Undo** takes back the assistant’s last change to the project, as it does your own: here its fit.'
     page: analysis
     target: appBar.button.undo
+  explain: 'Each change the assistant makes to the project is one step that you can undo, like your own changes. If it made several changes, undo them one by one and check the project after each.'
 - id: step-09
   action: Check the restored state.
   interfaces:
@@ -246,7 +254,7 @@ steps:
     target: constraint.expression.0
     tab: extras
   - title: Check the parameter counts
-    text: 'The status bar should read 25 parameters, with 15 free and 10 fixed. Check the cell value and the constraint as
+    text: 'The status bar should read 23 parameters in this fit, 15 free and 8 fixed. Check the cell value and the constraint as
       well. If the fit is still present, go back to **Undo**. Next: lesson 7.3, Use your own assistant.'
     page: analysis
     target: statusBar.parameters

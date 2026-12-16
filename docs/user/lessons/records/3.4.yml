@@ -4,7 +4,7 @@ title: Fit quality and the report
 summary: Read the fit statistics and save the report as HTML, CIF and PDF
 level: Beginner
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

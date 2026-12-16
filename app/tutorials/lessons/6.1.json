@@ -207,7 +207,7 @@
         },
         {
           "title": "Compare the phase scales",
-          "text": "Both **Scale** values fall by about 3.7 %. For YAlO3 the scale goes from about 27.92 to 26.88. For Al2O3 it goes from 0.187 to 0.180.",
+          "text": "Both **Scale** values fall by nearly 4 %. For YAlO3 the scale goes from about 27.92 to 26.88. For Al2O3 it goes from 0.187 to 0.179.",
           "page": "experiment",
           "target": "linkedStructure.list",
           "tab": "basic"

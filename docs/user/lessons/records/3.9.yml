@@ -4,7 +4,7 @@ title: Calibrate with a standard
 summary: Calibrate the instrument against a known standard
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single
