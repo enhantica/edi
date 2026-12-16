@@ -12,7 +12,7 @@
 # that program's own calculation (ADR-0031); it stays a CLI project and is never one of the app's examples.
 # `variant-of: <id>` with `variant: <what differs>`: an example fitting the same measured data as the example `<id>`
 # another way. The app and the docs list it under that example as "Same data: <what differs>" (ADR-0048). Two
-# examples on the same data without this relation are refused (tools/checks/example_catalogue.py).
+# examples on the same data without this relation are refused (tools/checks/example_variants.py).
 # A case's record (ADR-0080): `title: "<sample> on <instrument>"` (the page title) and `short-name:` (its navigation
 # title is `<short-name> <code>`, unique in its section); `diffraction-lib: <tutorial>` when diffraction-lib has the same case, else
 # `follows-diffraction-lib: <tutorial>` for the tutorial whose outline it takes; `structure-by-hand: true` when its
@@ -272,7 +272,7 @@ projects:
     variant-of: pd-xray-cwl_pbso4-lab
     variant: "Pawley fit"
   - id: pd-xray-cwl_ceo2-round-robin
-    title: "CeO₂ round robin standard on a laboratory diffractometer"
+    title: "CeO₂ standard, instrument broadening, on a laboratory diffractometer"
     short-name: "CeO₂ round robin standard"
     # Lesson 3.15's first part: the annealed standard alone, its cell fixed at the certified value, the instrument
     # fitted and exported as an instrument file.
@@ -280,7 +280,7 @@ projects:
     executing: true
     user-facing: true
   - id: pd-xray-cwl_ceo2-round-robin_sample
-    title: "CeO₂ round robin sample with the Le Mans instrument file"
+    title: "CeO₂ nanocrystalline, size and strain, on a laboratory diffractometer"
     short-name: "CeO₂ round robin sample"
     # Lesson 3.15's second part: the broadened sample with the instrument file loaded and fixed, only its size
     # terms, scale, zero, cell and background free.

@@ -100,10 +100,10 @@ Pawley fit, the La₀.₅Ba₀.₅CoO₃ HRPT pattern as a Rietveld and as a Le 
   example it names is listed, stands before it, is not itself a variant, and holds the same measured data.
 - **Where it shows.** The variant has no row of its own in the app's Examples list. Its example's row has a line
   "Same data: Pawley fit" that opens it, and the search finds that row by the variant's words. The docs' examples page
-  lists it under its example. The collection's project entry names the parent in `variant_of` and in its name, so
+  shows it in its example's entry. The collection's project entry names the parent in `variant_of` and in its name, so
   `edi list-data` and `edi.list_data()` show the relation. The variant keeps its id, project and checks, and opens by
   that id from Python and the command line.
-- **The check.** `tools/checks/example_catalogue.py` refuses two listed examples with the same measured data when
+- **The check.** `tools/checks/example_variants.py`, run with the case records, refuses two listed examples with the same measured data when
   neither is declared a variant of the other. It compares the measured positions and intensities, so the same data
   mean the same sample and instrument, and a saved fit does not hide them. An example that adds another pattern (the
   joint PbSO₄ fit) or fits a whole series (the Co₂SiO₄ scan) holds different data.

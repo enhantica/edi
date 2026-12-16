@@ -24,6 +24,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/dev'))
 from example_metadata import experiment_blocks  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import example_variants  # noqa: E402 - beside this script
+
 REGISTRY = Path('docs/user/cli/projects.yml')
 CLI_DIR = Path('docs/user/cli')
 SCHEMA = 'edi-case/1'
@@ -270,6 +273,7 @@ def problems(root: Path = ROOT) -> list[str]:
         for facet in ('source', 'facilities', 'instruments')
         if facet in facets
     )
+    out.extend(example_variants.problems(root))
     return out
 
 

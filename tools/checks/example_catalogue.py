@@ -25,9 +25,7 @@ when:
 - the ``app-only`` rows, app examples without their catalogue form yet, are not exactly the
   declared list below with its reason, or a row is both a case and app-only;
 - a case's record lacks a field or an artefact (``case_records.py``, edi ADR-0080);
-- two listed examples hold the same measured data and neither is declared a variant of the other,
-  or a declared variant names no listed example, names another variant, stands before its example
-  or holds other data, or the docs' examples page does not list it under its example.
+- two listed examples share their measured data undeclared (``example_variants.py``).
 
 Every problem is reported. With none, it prints each case's title, tutorial and data files.
 """
@@ -46,9 +44,6 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import case_records  # beside this script
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'dev'))
-from example_metadata import example_rows, experiment_blocks, scalars
 
 ROOT = Path(__file__).resolve().parents[2]
 CLI_DIR = Path('docs') / 'user' / 'cli'
@@ -69,18 +64,6 @@ APP_ONLY: dict[str, str] = {
     'pd-xray-cwl_pbso4-lab_pawley': 'a Pawley fit to open in the app, without its tutorials yet',
 }
 SOURCES = re.compile(r'^## Sources\s*$(?P<body>.*?)(?=^## |\Z)', re.MULTILINE | re.DOTALL)
-# What a measured pattern or reflection list is: where each point lies and what was counted there.
-DATA_COLUMNS = {
-    '_data.two_theta',
-    '_data.time_of_flight',
-    '_data.intensity_meas',
-    '_refln.index_h',
-    '_refln.index_k',
-    '_refln.index_l',
-    '_refln.intensity_meas',
-}
-# What identifies a linked data file (ADR-0130), the first one given.
-DATA_LINKS = tuple(f'_data_source.{key}' for key in ('digest', 'url', 'collection_id', 'path'))
 # Files in the tutorials folder that are not tutorials.
 NOT_TUTORIALS = {'index.md', 'execution-exclusions.yml'}
 
@@ -393,95 +376,6 @@ def prepared_cases(root: Path, registered: set[str], problems: list[str]) -> dic
     return prepared_cases
 
 
-def measured_patterns(text: str) -> list[str]:
-    """A digest of each measured pattern or reflection list in an experiment's text.
-
-    The positions and the intensities count, as numbers; calculated columns and uncertainties do
-    not, so a saved fit of the same data has the same digest.
-    """
-    found = []
-    lines = iter(text.splitlines())
-    for line in lines:
-        if line.strip() != 'loop_':
-            continue
-        names: list[str] = []
-        rows: list[list[str]] = []
-        for item in lines:
-            if item.startswith('_') and not rows:
-                names.append(item.strip())
-            elif item.strip() and not item.startswith(('_', 'loop_', 'data_', '#')):
-                rows.append(item.split())
-            else:
-                break
-        columns = [index for index, name in enumerate(names) if name in DATA_COLUMNS]
-        if rows and any(names[index].endswith('.intensity_meas') for index in columns):
-            values = [[float(row[index].split('(')[0]) for index in columns] for row in rows]
-            found.append(hashlib.sha256(json.dumps(values).encode()).hexdigest())
-    return found
-
-
-def measured_data(project: Path) -> tuple[str, ...]:
-    """What identifies the measured data a project fits; empty for a calculation without data.
-
-    A pattern kept in the project counts by its values, a linked one by its digest or address. A
-    sequential fit's data are its whole series, never the one pattern its template holds.
-    """
-    found: set[str] = set()
-    for path in sorted((project / 'experiments').glob('*.edi')):
-        for _, text in experiment_blocks(path):
-            patterns = measured_patterns(text)
-            source = scalars(path, text)
-            linked = [source[key] for key in DATA_LINKS if source.get(key)][:1]
-            found.update(patterns or linked)
-    if found and scalars(project / 'analysis/analysis.edi').get('_fitting_mode.type') == (
-        'sequential'
-    ):
-        found.add('sequential')
-    return tuple(sorted(found))
-
-
-def variant_problems(root: Path) -> list[str]:
-    """Every listed example that shares its data with another without saying so (ADR-0048).
-
-    The same data are the same sample on the same instrument, so the data alone decide.
-    """
-    problems = []
-    rows = example_rows(root)
-    data = {row['id']: measured_data(root / CLI_DIR / row['id'] / 'project') for row in rows}
-    parents = {row['id']: row['variant-of'] for row in rows if 'variant-of' in row}
-    order = list(data)
-    for variant, parent in parents.items():
-        if parent not in data:
-            problems.append(f'{variant}: is a variant of {parent}, which is not a listed example')
-        elif parent in parents:
-            problems.append(f'{variant}: is a variant of {parent}, itself a variant')
-        elif order.index(variant) < order.index(parent):
-            problems.append(f'{variant}: is listed before {parent}, its declared example')
-        elif data[variant] != data[parent]:
-            problems.append(f'{variant}: does not hold the data of {parent}, its declared example')
-    page = read(root / CLI_DIR / 'index.md').splitlines()
-    for parent in dict.fromkeys(parents.values()):
-        below = [line for line in page if f']({parent}/index.md)' in line]
-        at = page.index(below[0]) + 1 if below else len(page)
-        variants = [variant for variant, example in parents.items() if example == parent]
-        problems.extend(
-            f'{variant}: {CLI_DIR}/index.md does not list it under {parent}'
-            for variant in variants
-            if not any(f'`{variant}`' in line for line in page[at : at + len(variants)])
-        )
-    first: dict[tuple[str, ...], str] = {}
-    for example, held in data.items():
-        if not held:
-            continue
-        other = first.setdefault(held, example)
-        if parents.get(example, example) != parents.get(other, other):
-            problems.append(
-                f'{example}: has the sample, instrument and data of {other}; declare it with '
-                f'variant-of in {REGISTRY}'
-            )
-    return problems
-
-
 def exclusion_entries(root: Path, problems: list[str]) -> list[str]:
     try:
         declaration = yaml.safe_load(read(root / EXCLUSIONS)) or {}
@@ -554,7 +448,6 @@ def survey(root: Path) -> tuple[list[str], list[tuple[str, str | None, str | Non
     )
     if cases:
         problems.extend(case_records.problems(root))
-        problems.extend(variant_problems(root))
     return problems, facts
 
 
