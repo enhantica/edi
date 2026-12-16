@@ -48,6 +48,8 @@ ExperimentWorkflowSession {
         verify(app !== null, "The load controls and dialogs render together in a real window");
         app.requestActivate();
         settle();
+        tryCompare(app, "visible", true, 5000, "The load window opens before the first case");
+        app.update();
         verify(waitForRendering(app.contentItem), "The load window renders before the first case");
     }
 
