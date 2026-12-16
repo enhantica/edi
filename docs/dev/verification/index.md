@@ -6,11 +6,12 @@ title: Verification
 
 These pages compare edi calculations with reference calculations from
 **FullProf**, an independent program — and, for the Bérar-Baldinozzi
-asymmetry, with **cryspy**, whose coefficient convention crysta adopts.
+asymmetry, with **cryspy**, whose coefficient convention crysta adopts,
+and, for SrCo2Fe16O27, with the **TOPAS** profiles released with its paper.
 Each page focuses on one experiment type or one additional model term.
 Every expected value the pages assert against is loaded at run time from
-the committed reference projects under `fullprof/` and `cryspy/`; none is
-produced by edi or crysta.
+the committed references of these programs under `knowledge/` or beside
+the example they belong to; none is produced by edi or crysta.
 
 ## Powder, Neutron, Constant Wavelength
 
@@ -22,6 +23,13 @@ produced by edi or crysta.
   start with the **constraint** `biso_Co2 = biso_Co1` (FullProf ties the two
   with a shared codeword): both Biso come out equal and within five combined
   standard uncertainties of FullProf's.
+
+### CeB6, two propagation vectors
+
+- [pd-neut-cwl CeB6 two k](pd-neut-cwl_CeB6_two-k.ipynb) – a **magnetic
+  structure with two propagation vectors** fitted to a D20 difference
+  pattern. The two cerium moments and the peak mixing come out within
+  FullProf's standard uncertainties, and Rwp within 5 % of FullProf's.
 
 ### LaB6 structure
 
@@ -121,6 +129,13 @@ produced by edi or crysta.
   **two phases summed** in each of two banks, calculated and fitted jointly, one B iso shared by
   both Fe sites as in the owner's FullProf project.
 
+### Ho2BaCuO5 and Ho2O3, symmetry modes
+
+- [pd-neut-tof Ho2BaCuO5 symmetry modes](pd-neut-tof_Ho2BaCuO5_symmetry-modes.ipynb)
+  – four WISH bank pairs fitted together, with **displacive and magnetic
+  symmetry modes** and FullProf's 248 free parameters. Every magnetic mode
+  amplitude comes out within FullProf's standard uncertainty.
+
 ### NCAF structure
 
 - [pd-neut-tof NCAF Jorgensen-Von Dreele (Gaussian)](pd-neut-tof_NCAF_jorgensen-von-dreele.ipynb)
@@ -140,3 +155,12 @@ produced by edi or crysta.
   – **isotropic microstructural size/strain broadening** on the
   Jorgensen-Von Dreele profile (`size_g`/`strain_g`,
   `size_l`/`strain_l`).
+
+## Powder, Neutron And X-ray, Joint
+
+### SrCo2Fe16O27 and CoFe2O4, two magnetic phases
+
+- [SrCo2Fe16O27 TOPAS](pd-neut-tof-xray-cwl_SrCo2Fe16O27_topas.ipynb) –
+  three SuperHRPD **time-of-flight banks** and one **synchrotron** pattern
+  from a joint refinement, each compared with the released TOPAS profile on
+  the same points and weights.

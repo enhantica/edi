@@ -4,7 +4,7 @@ title: Joint fit of neutron and X-ray data
 summary: Fit neutron and X-ray data jointly and read each one's statistics
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - joint
@@ -142,7 +142,7 @@ steps:
   callouts:
   - title: Read the fitting mode
     text: 'For this project, **Mode** in **Fitting mode** reads **Joint: all patterns as one fit**. The fit uses both experiments
-      to refine the same structure.'
+      to fit the same structure.'
     page: analysis
     target: fittingMode.type
     tab: extras

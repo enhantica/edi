@@ -4,7 +4,7 @@ title: Your first single-crystal fit
 summary: Fit a single crystal and read its intensity statistics
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

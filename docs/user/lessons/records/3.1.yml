@@ -4,7 +4,7 @@ title: Load powder data and set the experiment
 summary: Check the experiment type, load powder data and set the instrument
 level: Beginner
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

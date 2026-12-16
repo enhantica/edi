@@ -64,6 +64,9 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/checks'))
+import case_records  # noqa: E402
+
 CLI_DIR = Path('docs') / 'user' / 'cli'
 REGISTRY = CLI_DIR / 'projects.yml'
 # <technique>_<sample>[-<instrument>][_<variant>], two or three kebab-case parts: a variant only
@@ -101,6 +104,11 @@ def check_record_names(path: Path, pid: str, row: dict) -> None:
     for key in RECORD_TEXT:
         if key in row and not (isinstance(row[key], str) and row[key].strip()):
             raise TypeError(f'{path}: {pid}: {key} must be text')
+    offered = row.get('interfaces', ['cli'])
+    if not isinstance(offered, list) or not offered or set(offered) - set(case_records.INTERFACES):
+        raise ValueError(
+            f'{path}: {pid}: interfaces must list some of {", ".join(case_records.INTERFACES)}'
+        )
 
 
 def registry(root: Path) -> list[dict]:
@@ -111,8 +119,8 @@ def registry(root: Path) -> list[dict]:
     lists it there before it has its catalogue form (ADR-0048; example_catalogue.py holds the set).
     An optional boolean ``verification`` marks a verification project (ADR-0031), which is never an
     app example. A case's record keys (ADR-0080): ``diffraction-lib`` or
-    ``follows-diffraction-lib``, the tutorial's name, and the booleans ``structure-by-hand`` and
-    ``data-from-file``.
+    ``follows-diffraction-lib``, the tutorial's name, the booleans ``structure-by-hand`` and
+    ``data-from-file``, and the list ``interfaces`` for a case without a Python tutorial.
     """
     path = root / REGISTRY
     data = yaml.safe_load(path.read_text(encoding='utf-8'))
@@ -123,7 +131,15 @@ def registry(root: Path) -> list[dict]:
         raise ValueError(f'{path}: projects must be a non-empty list')
     seen: set[str] = set()
     for row in projects:
-        keys = {'id', 'executing', 'offline', 'user-facing', 'app-only', 'verification'}
+        keys = {
+            'id',
+            'executing',
+            'offline',
+            'user-facing',
+            'app-only',
+            'verification',
+            'interfaces',
+        }
         keys |= set(RECORD_FLAGS) | set(RECORD_NAMES) | set(RECORD_TEXT)
         if not isinstance(row, dict) or set(row) - keys:
             raise ValueError(

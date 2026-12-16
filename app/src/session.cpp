@@ -2772,6 +2772,7 @@ void Session::syncCalculationMessages() {
     QStringList refusals;
     if (project_ != nullptr) {
         for (ExperimentViewModel* experiment : project_->experimentModels()) {
+            if (lacks_measured_data(project_->project(), *experiment->experiment())) continue;  // named once, below
             const QString error = experiment->pattern()->calculationError();
             if (!error.isEmpty() && !refusals.contains(error)) {
                 refusals.append(error);
@@ -2784,9 +2785,18 @@ void Session::syncCalculationMessages() {
             warnings_->withdraw(key);
         }
     }
+    const QString waiting = project_ != nullptr ? uncalculated_notice(project_->project()) : QString();
     for (const QString& refusal : refusals) {
-        warnings_->post(prefix + refusal, tr("Calculation refused: %1").arg(refusal), QStringLiteral("error"));
+        if (refusal == waiting)
+            warnings_->post(prefix + refusal, refusal, QStringLiteral("warning"));
+        else
+            warnings_->post(prefix + refusal, tr("Calculation refused: %1").arg(refusal), QStringLiteral("error"));
     }
+    const QString unmeasured = QStringLiteral("unmeasured:");
+    const QString notice = project_ != nullptr ? measured_data_notice(project_->project()) : QString();
+    for (const QString& key : warnings_->keys(unmeasured))
+        if (key != unmeasured + notice) warnings_->withdraw(key);
+    if (!notice.isEmpty()) warnings_->post(unmeasured + notice, notice, QStringLiteral("warning"));
     // A point the 2θ offset moves below 0° or above 180° takes no part in the calculation or the fit (the owner,
     // 2026-11-19): said once per experiment and count, in plain words, and withdrawn when none is left out.
     const QString domain = QStringLiteral("domain:");

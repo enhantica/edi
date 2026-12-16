@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Start from the Project page",
-          "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 5.7 and 5.8.",
+          "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 5.2 and 5.3.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -142,7 +142,7 @@
         },
         {
           "title": "Compare the fits",
-          "text": "Rwp is again about 5.49%, so these data do not need the second arm. Close the results with **OK**. Next: lesson **5.10. Refine four patterns for a W-type hexaferrite**, in **Home › Tutorials**.",
+          "text": "Rwp is again about 5.49%, so these data do not need the second arm. Close the results with **OK**. Next: lesson **6.1. Two phases in one pattern**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed",
