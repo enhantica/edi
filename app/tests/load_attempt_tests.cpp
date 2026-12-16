@@ -35,7 +35,11 @@
 #include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
 #include "edi/project_archive.hpp"
+#include "edi/report_html.hpp"
+#include "edi/report_model.hpp"
+#include "edi/report_save.hpp"
 #include "edi/scan.hpp"
+#include "edi/version.hpp"
 #include "collection_examples.hpp"
 #include "collection_origin.hpp"
 #include "engine_setup.hpp"
@@ -3994,6 +3998,56 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY(!project->needsCollectionData());
         QVERIFY(!QDir(cache.path()).exists() || QDir(cache.path()).isEmpty());
+    }
+
+    // A report names the edi that wrote it, and stays current when edi alone is updated (ADR-0036 §7). The expected
+    // digests are of the development name, as every report saved before 26.20 holds it.
+    void anUpdateOfEdiLeavesSavedReportsCurrent() {
+        const QTemporaryDir root;
+        QVERIFY(root.isValid());
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project");
+        project.calculate();
+        const edi::ReportModel written =
+            edi::build_report(project, edi::report_file_options(edi::effective_report_options(project)));
+        const auto named = [&written](const std::string& version) {
+            edi::ReportModel model = written;
+            for (auto& category : model.analysis) {
+                for (auto& row : category.rows) {
+                    if (category.id == "software" && row.label == "Framework") row.text = "edi " + version;
+                }
+            }
+            return model;
+        };
+        edi::ReportModel earlier = named("0.0.0-dev");
+        earlier.generated.clear();
+        const std::string html = edi::fnv1a64(edi::report_html(earlier));
+        const std::string pdf = edi::fnv1a64(edi::report_to_json(earlier) + edi::report_static_html(earlier, 0.0));
+        for (const std::string version : {"26.20", "26.21"}) {
+            const edi::ReportModel model = named(version);
+            QVERIFY(edi::report_html(model).find("edi " + version) != std::string::npos);
+            QCOMPARE(edi::report_digest(model, "html"), html);
+            QCOMPARE(edi::report_digest(model, "pdf"), pdf);
+        }
+        edi::ReportModel changed = named("26.20");
+        changed.title += " changed";
+        QVERIFY(edi::report_digest(changed, "html") != html);
+        QVERIFY(edi::report_digest(changed, "pdf") != pdf);
+
+        const std::string folder = root.filePath(QStringLiteral("project")).toStdString();
+        edi::save_project(project, folder);
+        project = edi::load_project(folder);
+        project.calculate();
+        project.report_html = true;
+        project.report_cif = true;
+        edi::save_report(project, {}, {});
+        QCOMPARE(project.report_files.size(), std::size_t{2});
+        const std::string cif = edi::cif_report_text(project);
+        for (const auto& file : project.report_files) {
+            const QByteArray saved = bytes(root.filePath(QStringLiteral("project/reports/") + QString::fromStdString(file->name.value())));
+            QVERIFY(saved.contains(QByteArray::fromStdString("edi " + edi::core_version())));
+            if (file->format.value() == "cif") QCOMPARE(file->digest.value(), edi::fnv1a64(cif));
+        }
+        for (const auto& state : edi::report_file_states(project, {})) QCOMPARE(state.state, std::string("current"));
     }
 };
 

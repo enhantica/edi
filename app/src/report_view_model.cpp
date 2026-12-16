@@ -786,7 +786,7 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
         }
         if (!failed && writes("cif")) {
             const std::string text = edi::cif_report_text(reportInput());
-            failed = !write("cif", QByteArray::fromStdString(text), edi::fnv1a64(text));
+            failed = !write("cif", QByteArray::fromStdString(edi::cif_report_file(text)), edi::fnv1a64(text));
         }
     } catch (const std::exception& error) {
         emit saveFailed(QString::fromUtf8(error.what()));
