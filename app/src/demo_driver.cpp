@@ -216,7 +216,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // shows; Project is open already.
         {"02-project-no-project", {"home.start"}},
         {"03-project-examples", {"group.examples"}},
-        {"04-project-loaded", {"examples.open.pd-neut-cwl_cosio-d20"}},
+        {"04-project-loaded", open_example("pd-neut-cwl_cosio-d20").mid(2)},
         {"05-model-models", {"appBar.tab.structure", "expand:group.structures"}},
         {"06-model-space-group", {"group.space_group"}},
         {"07-model-cell", {"group.cell"}},
@@ -236,8 +236,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                             + QStringList{experiment, basic, "group.peak_profile", "peak_profile.function"}});
     steps_.push_back({"18-experiment-tch", {"choose:Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)"}});
     steps_.push_back({"19-experiment-extras", {extras}});
+    // The profile chosen above is not saved: opening another example asks about it.
     steps_.push_back({"20-experiment-tof", open_example("pd-neut-tof_si-sepd")
-                                               + QStringList{experiment, basic, "group.peak_profile"}});
+                                               + QStringList{"unsavedChanges.discard", experiment, basic, "group.peak_profile"}});
     steps_.push_back({"21-structure-extras", {"appBar.tab.structure", extras, "group.scattering_length"}});
     steps_.push_back({"22-analysis-fitting-mode", {"appBar.tab.analysis", extras, "group.fitting_mode"}});
     steps_.push_back({"23-experiment-text", {experiment, text}});
@@ -248,7 +249,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"26-experiment-loaded",
                       open_example("pd-neut-cwl_cosio-d20")
                           + QStringList{experiment, basic,
-                                        "load-experiments:pd-neut-cwl_lbco-hrpt/project/experiments/hrpt.edi",
+                                        "load-experiments:pd-neut-cwl_lbco-hrpt/project/experiments/hrpt.edi|lbco 9()=cosio 9()",
                                         // The offscreen software renderer draws the new experiment's
                                         // background rows unclipped until the page is drawn anew;
                                         // leaving and returning redraws it.
@@ -281,7 +282,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t2-12-measured-data", {experiment, info, "group.data"}});
     // Measured data, open, fills the tab: it is folded again (a click on its title) to reach Reflections.
     steps_.push_back({"t2-13-reflections", {info, "group.data", "group.refln"}});
-    steps_.push_back({"t2-14-joint-fit", {analysis, extras, "group.joint_fit"}});
+    // The weights show in a joint fit only.
+    steps_.push_back({"t2-14-joint-fit", open_example("pd-neut-xray-cwl_pbso4-d1a-lab")
+                                             + QStringList{analysis, extras, "group.joint_fit"}});
     steps_.push_back({"t2-15-scan-extraction", open_cli_project("pd-neut-cwl_cosio-d20_scan-324f")
                                                    + QStringList{analysis, extras, "group.sequential_fit_extract"}});
     steps_.push_back({"t2-16-fit-start", {info, "group.fit_parameter"}});
