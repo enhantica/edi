@@ -186,7 +186,13 @@ calc_ed_crysta = verify.restrict_to_included(
 )
 LABEL_ED_CRYSTA = verify.engine_label('crysta')
 
-project.display.pattern()
+verify.plot_pattern_comparison(
+    project.experiment,
+    reference=calc_fullprof,
+    candidate=calc_ed_crysta,
+    reference_label=FULLPROF_LABEL,
+    candidate_label=LABEL_ED_CRYSTA,
+)
 
 # %%
 verify.assert_patterns_agree(

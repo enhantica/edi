@@ -16,6 +16,8 @@ from edi import _experiments_blocks
 from edi._edi import _report_view_html
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from edi._edi import Project
 
 # edi's data folder, beside the package in a source checkout, as the report facade finds it.
@@ -23,7 +25,13 @@ _DATA_DIR = _Path(__file__).resolve().parent.parent.parent / 'data'
 
 # The frame's height for each kind of view, in pixels: a pattern as the report's figure, a
 # structure as its view, a table by its rows.
-_HEIGHTS = {'pattern': 480, 'structure': 660, 'correlations': 560, 'evolution': 640}
+_HEIGHTS = {
+    'pattern': 480,
+    'comparison': 480,
+    'structure': 660,
+    'correlations': 560,
+    'evolution': 640,
+}
 _ROW_HEIGHT = 28
 # The frame's onload handler: its height is its content's (the body, as the document is never
 # shorter than the frame), now and whenever the content resizes.
@@ -191,6 +199,40 @@ class Display:
             blocks = _experiments_blocks.__get__(project)
             index = _index(list(blocks.names), expt_name, 'experiment or bank')
         return _view(self._project, 'pattern', index=index, x_min=x_min, x_max=x_max)
+
+    def pattern_comparison(
+        self,
+        expt_name: str | None = None,
+        *,
+        reference: Sequence[float],
+        candidate: Sequence[float],
+        reference_label: str = 'Reference',
+        candidate_label: str = 'EasyDiffraction',
+        x: Sequence[float] | None = None,
+    ) -> View | None:
+        """Two calculated patterns of an experiment and their difference (diffraction-lib).
+
+        The reference is a solid line and the candidate a dashed one, each named in the legend,
+        with the difference, candidate minus reference, below on the same x axis. ``x`` is the
+        experiment's grid, or its included points when the patterns leave the excluded regions
+        out; without it, the experiment's whole grid.
+        """
+        project = self._project
+        groups = project._experiment_groups()
+        names = [name for name, _, _ in groups]
+        name, _, index = groups[_index(names, expt_name, 'experiment')]
+        if x is None:
+            x = project.experiments[name].data.axis()
+        return _view(
+            project,
+            'comparison',
+            index=index,
+            x=[float(value) for value in x],
+            reference=[float(value) for value in reference],
+            candidate=[float(value) for value in candidate],
+            reference_label=reference_label,
+            candidate_label=candidate_label,
+        )
 
     def structure(self, struct_name: str | None = None) -> View | None:
         """The structure view. Without ``struct_name``, the only structure."""

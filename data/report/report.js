@@ -232,6 +232,56 @@ function drawPattern(figure, pattern) {
   alignPattern(figure, toolbar);
 }
 
+// Two calculated patterns of one experiment and their difference (a notebook's comparison view, edi ADR-0079): the
+// reference as a thin solid line, the candidate dashed, both named in the legend, the difference below on the same x
+// axis and at the same counts per pixel. The colours are the experiment chart's measured, calculated and residual ones.
+function drawComparison(figure, pattern, data) {
+  if (!window.Plotly) {
+    notice(figure, 'The chart needs plotly.js, which could not be loaded.');
+    return;
+  }
+  const font = pageStyle('--head-font');
+  const grid = pageStyle('--chartgrid');
+  const frame = pageStyle('--chartframe');
+  const axis = { automargin: true, showline: true, mirror: true, linecolor: frame, gridcolor: grid, zeroline: false };
+  const colour = kind => pattern.browser?.traces?.[pattern.series.findIndex(series => series.kind === kind)]?.line?.color;
+  const margin = { l: 16, r: 16, t: 48, b: 16 };
+  const gap = parseFloat(getComputedStyle(figure).fontSize) || 16;
+  const plotHeight = figure.clientHeight - margin.t - margin.b;
+  const share = 0.22;
+  const below = Math.max(0, share - gap / plotHeight / 2);
+  const above = Math.min(1, share + gap / plotHeight / 2);
+  const finite = data.reference.y.filter(Number.isFinite);
+  const span = Math.max(...finite) - Math.min(0, ...finite);
+  // The difference pane at the main pane's counts per pixel, wider only when the difference would not fit.
+  const largest = Math.max(0, ...data.difference.y.filter(Number.isFinite).map(Math.abs));
+  const half = Math.max(span > 0 ? (span * below) / (1 - above) / 2 : 1, largest * 1.1);
+  const xTitle = pattern.x?.title ?? '';
+  const layout = {
+    height: figure.clientHeight,
+    margin,
+    font: { family: font, color: pageStyle('--chart-ink') || undefined },
+    showlegend: true,
+    legend: { x: 1, xanchor: 'right', y: 1, yanchor: 'top', bgcolor: 'rgba(255,255,255,0.8)' },
+    hovermode: 'x unified',
+    dragmode: 'zoom',
+    yaxis: { ...axis, title: { text: 'Intensity' }, domain: [above, 1] },
+    yaxis2: { ...axis, title: { text: 'Difference' }, domain: [0, below], range: [-half, half] },
+    xaxis: { ...axis, anchor: 'y', showticklabels: false },
+    xaxis2: { ...axis, anchor: 'y2', matches: 'x', title: { text: xTitle } },
+  };
+  const line = (values, name, style, yaxis) => ({
+    type: 'scatter', mode: 'lines', x: data.x, y: values, name, xaxis: yaxis.replace('y', 'x'), yaxis, line: style,
+  });
+  const traces = [
+    line(data.reference.y, data.reference.name, { color: colour('measured'), width: 1.2 }, 'y'),
+    line(data.candidate.y, data.candidate.name, { color: colour('calculated'), width: 1.8, dash: 'dash' }, 'y'),
+    line(data.difference.y, data.difference.name, { color: colour('residual'), width: 1.2 }, 'y2'),
+  ];
+  window.Plotly.newPlot(figure, traces, sizedChart(layout), { responsive: true, displaylogo: false, displayModeBar: false });
+  plotToolbar(figure, 'comparison', { 'xaxis.autorange': true, 'yaxis.autorange': true });
+}
+
 // The tick rows' labels as the app writes them: the structure's icon and name in its colour, right of each row's
 // label column, centred on the row.
 function patternLabels(figure, labels) {
@@ -870,6 +920,10 @@ for (const figure of document.querySelectorAll('.pattern-figure')) {
   } else if (experiment) {
     drawPattern(figure, experiment.pattern);
   }
+}
+for (const figure of document.querySelectorAll('.comparison-figure')) {
+  const experiment = model.experiments?.[Number(figure.dataset.index)];
+  if (experiment) drawComparison(figure, experiment.pattern, JSON.parse(figure.dataset.comparison));
 }
 for (const figure of document.querySelectorAll('.structure-figure')) {
   const structure = model.structures?.[Number(figure.dataset.index)];

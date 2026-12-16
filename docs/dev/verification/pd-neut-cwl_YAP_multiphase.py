@@ -79,9 +79,6 @@ verify.set_reference_as_measured(experiment, x, calc_fullprof)
 
 # %% [markdown]
 # ## edi-crysta VS FullProf
-#
-# The chart draws FullProf's pattern as the measured one and edi's as the calculated one,
-# with their difference below.
 
 # %%
 project.analysis.calculate()
@@ -89,7 +86,13 @@ calc_ed_crysta = verify.restrict_to_included(experiment, experiment.data.intensi
 reference = verify.restrict_to_included(experiment, calc_fullprof)
 LABEL_ED_CRYSTA = verify.engine_label('crysta')
 
-project.display.pattern()
+verify.plot_pattern_comparison(
+    experiment,
+    reference=reference,
+    candidate=calc_ed_crysta,
+    reference_label=FULLPROF_LABEL,
+    candidate_label=LABEL_ED_CRYSTA,
+)
 
 # %%
 print(verify.pattern_closeness(reference, calc_ed_crysta))
