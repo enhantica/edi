@@ -79,6 +79,33 @@ def test_maintenance_stays_out_of_notes_alongside_user_changes():
         make_plan(requests=[maintenance])
 
 
+def test_notes_file_counts_once_when_dev_was_merged_twice():
+    notes = (
+        '## 🐞 Fixed\n\n'
+        '- A field shows one help pop-up. `desktop` <!-- interfaces: desktop -->\n'
+        '- Stop keeps its icon ([#7](https://github.com/enhantica/edi/pull/7)) `desktop` '
+        '<!-- interfaces: desktop -->\n'
+    )
+    first, last = (
+        request(number=number, title='Release from dev', merge_commit_sha=sha, head={'ref': 'dev'})
+        for number, sha in ((4, 'c' * 40), (9, HEAD))
+    )
+    plan = PLAN.release_plan(
+        [last, request(), first],
+        [],
+        HEAD,
+        {HEAD, 'c' * 40},
+        datetime.date(2026, 11, 5),
+        next_notes=notes,
+    )
+    entries = [entry for group in plan['notes'].values() for entry in group]
+    assert [(entry['title'], entry['pull_request']) for entry in entries] == [
+        (request()['title'], 3),
+        ('A field shows one help pop-up.', 9),
+        ('Stop keeps its icon', 7),
+    ], 'Two merges of dev must not repeat the notes file.'
+
+
 @pytest.mark.parametrize(
     'changes',
     [{'merged_at': None}, {'merge_commit_sha': 'c' * 40}, {'labels': ['🚀 release']}],
