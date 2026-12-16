@@ -2050,6 +2050,62 @@ private slots:
                  qPrintable(errors.front()));
     }
 
+    // Data on save at Ask: nobody is there to answer for the assistant, so its Save as is refused and names the way out,
+    // as its plain Save is, and the format window's first choice never answers it.
+    void aSaveAsThatAsksIsRefused_data() {
+        QTest::addColumn<QString>("destination");
+        QTest::newRow("save") << QStringLiteral("current");
+        QTest::newRow("save as") << QStringLiteral("fresh");
+    }
+
+    void aSaveAsThatAsksIsRefused() {
+        QFETCH(const QString, destination);
+        const auto restore = offlinePeer({QJsonObject{{"tool", "save_project"}, {"arguments", QJsonObject{{"destination", destination}}}}});
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const QDir copy(storage.filePath("editable-project"));
+        QVERIFY(copyEditableProject(copy));
+        QList<QUrl> files;
+        for (const QString& name : {QStringLiteral("a_1.xye"), QStringLiteral("a_2.xye")}) {
+            QFile file(storage.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write("20 10 1\n30 12 1\n40 11 1\n50 10 1\n") > 0);
+            files.append(QUrl::fromLocalFile(file.fileName()));
+        }
+
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && session->openProject(QUrl::fromLocalFile(copy.absolutePath())));
+        const QPointer<edi_app::ProjectViewModel> project(session->project());
+        QTRY_VERIFY(project && project->readyForEdit());
+        project->setAskDataLoadOptions(false);
+        QVERIFY2(project->loadDatasets(project->experimentModels().constFirst(), files, true, false), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && project->modified(), 15000);
+        project->setIncludeDataOnSave(QStringLiteral("ask"));
+
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(false);
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        QStringList errors;
+        connect(session, &edi_app::Session::lastErrorChanged, session, [&] { errors.append(session->lastError()); });
+        assistant->send("Save the project.");
+        QTRY_VERIFY_WITH_TIMEOUT(errors.contains(QStringLiteral("This save asks first what to do with the project's data: save from the window to answer.")), 45000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 45000);
+        QVERIFY(project && session->project() == project && project->modified());
+        QCOMPARE(QDir(project->path()).canonicalPath(), copy.canonicalPath());
+        const auto* question = namedItem(window->contentItem(), "save.dataChoice.copy");
+        QVERIFY2(!question || !question->isVisible(), "The assistant's save opens no question");
+    }
+
     void questionsRequireCards() {
         const QString question = QStringLiteral("Which probe did the measurement use?");
         const QJsonArray choices{QJsonObject{{"label", "Neutrons"}, {"description", "Use the neutron probe."}},

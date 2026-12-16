@@ -778,16 +778,15 @@ EaComponents.ApplicationWindow {
     // Save project as asks first, on every surface (edi ADR-0052 §6, §9). A browser that cannot write the disk offers
     // only a copy as a .zip download (owner, 2026-10-25).
     property string assistantSaveIntent: ""
-    // The Save as under way (Session.reserveSave), whose end AppState.saveAsFinished tells once, whichever way it ends.
-    property var saveAsRequest: 0
-    function saveProjectAs(intent = "") {
-        ApplicationInfo.saveCurrentProjectAs(intent);
+    // `request`: the save the user asked for (Session.requestSave); without one, saveProjectAs opens it.
+    function saveProjectAs(intent = "", request = 0) {
+        ApplicationInfo.saveCurrentProjectAs(intent, request);
     }
-    function finishAssistantSaveAs(target, zip, copy) {
-        return ApplicationInfo.finishProjectSaveAs(target, zip, copy);
+    function finishAssistantSaveAs(target, zip, copy, request = 0) {
+        return ApplicationInfo.finishProjectSaveAs(target, zip, copy, request);
     }
-    function cancelAssistantSaveAs() {
-        ApplicationInfo.cancelProjectSaveAs();
+    function cancelAssistantSaveAs(request = 0) {
+        ApplicationInfo.cancelProjectSaveAs(request);
     }
     Connections {
         target: Session
@@ -862,6 +861,9 @@ EaComponents.ApplicationWindow {
         function onSaveAsRequested() {
             saveAsChoice.saveWith(false, false);
         }
+        function onSaveAsRequestedFor(request) {
+            saveAsChoice.saveWith(false, false, false, request);
+        }
         function onSaveAsFormatRequested(zip, copy) {
             saveAsChoice.saveWith(zip, copy);
         }
@@ -889,13 +891,13 @@ EaComponents.ApplicationWindow {
             if (tutorialRun >= 0)
                 choose();
             else
-                AppState.afterChanges(choose);
+                AppState.afterChanges(choose, null, false, "", "open");
         }
         function onImportProjectRequested(importer) {
             AppState.afterChanges(() => {
                 importDialog.importer = importer;
                 Qt.callLater(() => importDialog.open());
-            });
+            }, null, false, "", "open");
         }
     }
 
@@ -905,15 +907,15 @@ EaComponents.ApplicationWindow {
     onClosing: close => ApplicationInfo.projectWindowClosing(close)
     Connections {
         target: AppState
-        function onChangesQuestion(action, abandoned) {
-            ApplicationInfo.projectChangesQuestion(action, abandoned);
+        function onChangesQuestion(action, abandoned, what) {
+            ApplicationInfo.projectChangesQuestion(action, abandoned, false, "", what ?? "");
         }
         function onCloseQuestion(action, abandoned, closing) {
             ApplicationInfo.projectChangesQuestion(action, abandoned, false, closing);
         }
         // The same question about the user's own project while a tutorial holds it aside (edi ADR-0064).
-        function onSetAsideChangesQuestion(action) {
-            ApplicationInfo.projectChangesQuestion(action, null, true);
+        function onSetAsideChangesQuestion(action, what) {
+            ApplicationInfo.projectChangesQuestion(action, null, true, "", what ?? "");
         }
     }
     AppDialog {
@@ -921,6 +923,8 @@ EaComponents.ApplicationWindow {
         objectName: "unsavedChanges"
         property var action: null
         property var abandoned: null
+        // What the user chose: "quit", "close", "open" or "create", empty for anything else.
+        property string what: ""
         property var nativeCreation: null
         onOpened: ApplicationInfo.unsavedProjectOpened()
         function abandonAction() {
@@ -976,24 +980,17 @@ EaComponents.ApplicationWindow {
         // As wide as its line (owner, 2026-10-25).
         contentWidth: unsavedRow.implicitWidth
         contentHeight: unsavedRow.implicitHeight
-        // Save writes in place; a project with nowhere to write yet opens Save as, and the action waits for the user to
-        // ask again.
+        // Save writes in place; a project with nowhere to write yet opens Save as. The action waits for that save, kept
+        // with its request in the session (ADR-0100).
         // The question is about the user's own project, which a tutorial holds aside: Save and Discard first bring it
         // back and end the tutorial, on the next turn; Cancel leaves the tutorial running.
         property bool setAside: false
-        // The guard Save under way (ADR-0100), of untitled work or of a named project: the waiting action runs only when
-        // that save is saved, at once or after its question, its replan or the browser's write.
-        property var untitledId: 0
-        property var untitledAction: null
-        property var untitledAbandoned: null
-        // The project the guard asked about: the action runs only while it is still the open one.
-        property var untitledProject: null
         onAccepted: ApplicationInfo.acceptUnsavedProject()
 
         Connections {
             target: Session
             function onSaveSettled(id, state, why) {
-                ApplicationInfo.projectSaveSettled(id, state, why);
+                ApplicationInfo.projectSaveSettled(state, why);
             }
         }
         onDiscarded: ApplicationInfo.discardUnsavedProject()
@@ -1022,14 +1019,17 @@ EaComponents.ApplicationWindow {
     }
 
     // Save as (edi ADR-0052): the format and whether to keep working where the project is (a copy) come from Get
-    // started's Save menu (saveWith), then the system's dialog for the folder or the .zip. The dialog itself opens only
-    // for the assistant's delegated save, which presses its OK.
+    // started's Save menu (saveWith), then the system's dialog for the folder or the .zip. The dialog itself opens for
+    // Save on a project without a writable place, for the browser's storage warning and for the assistant's delegated
+    // save, which presses its OK.
     AppDialog {
         id: saveAsChoice
         objectName: "saveAs.choice"
+        // The save it is open for (Session.requestSave); 0 for the assistant's.
+        property var request: 0
         onRejected: {
             Session.setNextSaveData("");
-            window.cancelAssistantSaveAs();
+            window.cancelAssistantSaveAs(request);
         }
         enterAccepts: true
         property bool zip: false
@@ -1037,9 +1037,11 @@ EaComponents.ApplicationWindow {
         property bool h5: false
         property bool copy: false
         // Measured data (edi ADR-0088 point 5): for a project that reads data from outside its folder, copied into the
-        // project or kept linked, preset from Data on save.
+        // project or kept linked, preset from Data on save: nothing where it says Ask. Only a choice made here is the
+        // save's answer; without one the save follows Data on save, and asks where that says so.
         property bool linkedData: false
-        property string dataChoice: "copy"
+        property string dataChoice: ""
+        property bool dataChosen: false
         readonly property Item nativeAcceptButton: opened ? standardButton(Dialog.Ok) : null
         onOpened: ApplicationInfo.windowSaveChoiceOpened()
         // A browser without the File System Access API writes no folder and moves no project onto the disk: a copy
@@ -1053,17 +1055,18 @@ EaComponents.ApplicationWindow {
         onAboutToShow: {
             h5 = false;
             linkedData = Session.project !== null && Session.project.hasLinkedData();
-            dataChoice = Session.project !== null ? Session.project.presetSaveData() : "copy";
+            dataChoice = Session.project !== null ? Session.project.presetSaveData() : "";
+            dataChosen = false;
             ApplicationInfo.prepareProjectSaveChoice();
         }
         onAccepted: {
-            Session.setNextSaveData(linkedData ? dataChoice : "");
-            const request = WebFiles.available ? tutorialPanel.browserSaveRequest() : null;
-            ApplicationInfo.acceptProjectSaveChoice(request?.ownsSave, request?.downloadName ?? "");
+            Session.setNextSaveData(linkedData && dataChosen ? dataChoice : "", request);
+            const tutorial = WebFiles.available ? tutorialPanel.browserSaveRequest() : null;
+            ApplicationInfo.acceptProjectSaveChoice(tutorial?.ownsSave, tutorial?.downloadName ?? "");
         }
         // The format and copy chosen from the Project group's Save menu: the same save as this dialog's OK, without its
         // window. Nobody answered for linked measured data, so the save follows Data on save and asks where that says so.
-        function saveWith(asZip, asCopy, asH5 = false) {
+        function saveWith(asZip, asCopy, asH5 = false, asked = 0) {
             if (Session.project === null)
                 return;
             window.assistantSaveIntent = "";
@@ -1071,7 +1074,11 @@ EaComponents.ApplicationWindow {
             zip = asZip || !diskWritable;
             h5 = asH5;
             copy = asCopy || !diskWritable;
-            accept();
+            request = asked > 0 ? asked : Session.requestSave("", null, copy);
+            if (request > 0)
+                accept();
+            else
+                saveError.open();
         }
 
         Column {
@@ -1150,14 +1157,20 @@ EaComponents.ApplicationWindow {
                 visible: saveAsChoice.linkedData
                 text: qsTr("Copy into the project")
                 checked: saveAsChoice.dataChoice === "copy"
-                onClicked: saveAsChoice.dataChoice = "copy"
+                onClicked: {
+                    saveAsChoice.dataChoice = "copy";
+                    saveAsChoice.dataChosen = true;
+                }
             }
             ChoiceRadioButton {
                 objectName: "saveAs.dataLinked"
                 visible: saveAsChoice.linkedData
                 text: qsTr("Keep linked")
                 checked: saveAsChoice.dataChoice === "linked"
-                onClicked: saveAsChoice.dataChoice = "linked"
+                onClicked: {
+                    saveAsChoice.dataChoice = "linked";
+                    saveAsChoice.dataChosen = true;
+                }
             }
         }
     }
@@ -1214,11 +1227,13 @@ EaComponents.ApplicationWindow {
         // The project it was opened over (ApplicationInfo.openProjectSavePicker): an answer after another one replaced it
         // is ignored, that Save As having ended at the handoff.
         property real ownerGeneration: -1
+        // The save it was opened for, 0 for the assistant's.
+        property var request: 0
         onRejected: {
             if (!ApplicationInfo.takeProjectSavePicker())
                 return;
             Session.setNextSaveData("");
-            window.cancelAssistantSaveAs();
+            window.cancelAssistantSaveAs(request);
         }
         // In the folder a project was last saved to, unless the assistant chose the place (the owner, 2026-11-17).
         function openAt(target) {
@@ -1240,11 +1255,13 @@ EaComponents.ApplicationWindow {
         // The project it was opened over (ApplicationInfo.openProjectSavePicker): an answer after another one replaced it
         // is ignored, that Save As having ended at the handoff.
         property real ownerGeneration: -1
+        // The save it was opened for, 0 for the assistant's.
+        property var request: 0
         onRejected: {
             if (!ApplicationInfo.takeProjectSavePicker())
                 return;
             Session.setNextSaveData("");
-            window.cancelAssistantSaveAs();
+            window.cancelAssistantSaveAs(request);
         }
         // In the folder a project was last saved to, unless the assistant chose the place (the owner, 2026-11-17).
         function openAt(target) {

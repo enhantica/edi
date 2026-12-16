@@ -76,19 +76,24 @@ could reach a later request or another project.
    `takeStaged` and each location signal; Save As to a .zip after `publishArchive` and each location signal; and the
    untitled operation's own write, `saved` steps, error messages and place changes, which also need the operation to
    be still open and current.
-9. **Every other save ends the same way.** Save, Save as, a saved copy and a browser download of a named project use the
-   same class, ids and signal, with the origin `named`; such an operation starts with the save, not with a dialog. Its
-   writer reports the end, once: not the call that started it, whose result says nothing about a save that asks about
-   its data, plans again or waits for the browser. A replan keeps the id. The window takes the id before the save
-   starts (`reserveSave`), since a desktop save may end before its call returns, and keeps with it what waits: Close,
-   Quit or Open after the unsaved-changes question, and Save report after a Save as. `saved` runs it, any other end
-   drops it. When another save took the place of the one waited for, the window says that it was dropped.
+9. **Every other save is an operation too.** Save, Save as, a saved copy and a browser download of a named project use
+   the same class, ids and signal, with the origin `named`.
+   - It opens with the request, before any window asks: `Session.requestSave` returns its id. The id goes through the
+     window for the format, the file dialog and the question about linked data to the call that saves. A call with an id
+     that has ended saves nothing. A save nothing was asked for before opens its own.
+   - What waits for it is kept in the operation and nowhere else: Close, Quit, Open or Create after the unsaved-changes
+     question, also on a project that Save as first has to give a place, and Save report. It is told the end once,
+     whatever the end is. It goes on after `saved` and is dropped after any other.
+   - Its writer reports the end, once: not the call that started it, whose result says nothing about a save that asks
+     about its data, plans again or waits for the browser. A replan keeps the id.
+   - A second request ends the first one, superseded, while the first can still be taken back, and the window says that
+     what waited for it was dropped. A named project's browser write cannot be taken back: while it runs, a second
+     request is refused with that reason, and the first keeps what waits for it.
    - The session holds the named operation apart from the untitled one, so a copy saved while the Create dialog is open
-     leaves that request alone. A newer named save supersedes the open one, whose question or browser picker then writes
-     nothing.
-   - A write that was made, or that the browser has begun, keeps its own outcome: no other project opens until the
-     browser has reported it (ADR-0069). A browser place is saved when its write reports it, a download once it is
-     handed to the browser.
+     leaves that request alone.
+   - A write that was made keeps its own outcome. A browser place is saved when its write reports it, also in the log,
+     a download once it is handed to the browser. A file the browser took only in part is a failed write.
+   - A session that ends ends its open operations. Browser answers that come later change nothing.
    - `why` is the reason of a refusal that came after the starting call had returned and that nothing else has shown;
      the window opens its error for it.
 

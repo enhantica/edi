@@ -17,7 +17,7 @@
 namespace edi_app {
 
 UntitledOperation::UntitledOperation(std::uint64_t id, ProjectViewModel* owner, std::uint64_t replacement,
-                                     Origin origin, std::function<void()> continuation)
+                                     Origin origin, std::function<void(State)> continuation)
     : id_(id), owner_(owner), replacement_(replacement), origin_(origin), continuation_(std::move(continuation)) {}
 
 bool UntitledOperation::advance(State next) {
@@ -29,8 +29,6 @@ bool UntitledOperation::advance(State next) {
 bool UntitledOperation::settle(State terminal) {
     if (settled() || terminal < State::Saved) return false;
     state_ = terminal;
-    // Only a saved operation runs what waited for it.
-    if (terminal != State::Saved) continuation_ = nullptr;
     return true;
 }
 
@@ -55,7 +53,7 @@ std::optional<UntitledOperation::FileIdentity> UntitledOperation::identity(const
 #endif
 }
 
-std::function<void()> UntitledOperation::takeContinuation() { return std::exchange(continuation_, nullptr); }
+std::function<void(UntitledOperation::State)> UntitledOperation::takeContinuation() { return std::exchange(continuation_, nullptr); }
 
 QString UntitledOperation::name(State state) {
     switch (state) {

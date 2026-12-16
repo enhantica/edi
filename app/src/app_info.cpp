@@ -3452,13 +3452,14 @@ bool tutorialHoldsProject(const PanelUsageFrame& frame) {
            panelUsageTruth(assistantContextField(frame, "Session", "hasProjectSetAside"));
 }
 }  // namespace
-void ApplicationInfo::afterProjectChanges(const QJSValue& action, const QJSValue& abandoned, bool creating, const QString& closing) const {
+void ApplicationInfo::afterProjectChanges(const QJSValue& action, const QJSValue& abandoned, bool creating, const QString& closing,
+                                          const QString& what) const {
     const auto frame = panelUsageEngine(this);
     // A Text tab's unapplied edit is settled first; settled, the changes are dealt with again.
     const auto edit = panelUsageContextRead(frame, "textEdit");
     if (!panelUsageReady(frame)) return;
     if (!edit.isNull() && !edit.isUndefined()) {
-        panelUsageMemberCall(frame, edit, "settleEdit", {panelUsageClosure(frame, 390, {action, abandoned, QJSValue(creating), QJSValue(closing), ownerGeneration(frame)}, 0), abandoned});
+        panelUsageMemberCall(frame, edit, "settleEdit", {panelUsageClosure(frame, 390, {action, abandoned, QJSValue(creating), QJSValue(closing), ownerGeneration(frame), QJSValue(what)}, 0), abandoned});
         return;
     }
     // A tutorial's project is never what an open, a new project, a close or a quit leaves behind (edi ADR-0064).
@@ -3472,7 +3473,7 @@ void ApplicationInfo::afterProjectChanges(const QJSValue& action, const QJSValue
     }
     // The user's own project waits aside with unsaved changes: the window asks about them first.
     if (setAside && panelUsageTruth(assistantContextField(frame, "Session", "projectSetAsideModified"))) {
-        panelUsageGlobalCall(frame, "setAsideChangesQuestion", {action});
+        panelUsageGlobalCall(frame, "setAsideChangesQuestion", {action, QJSValue(what)});
         return;
     }
     if (making) {  // the tutorial is making its project: the action makes it
@@ -3480,7 +3481,7 @@ void ApplicationInfo::afterProjectChanges(const QJSValue& action, const QJSValue
         return;
     }
     if (setAside) {  // the user's project comes back first, on the next turn, and the action then runs as always
-        panelUsageMemberCall(frame, panelUsageContextRead(frame, "Qt"), "callLater", {panelUsageClosure(frame, 396, {action, abandoned}, 0)});
+        panelUsageMemberCall(frame, panelUsageContextRead(frame, "Qt"), "callLater", {panelUsageClosure(frame, 396, {action, abandoned, QJSValue(what)}, 0)});
         return;
     }
     const auto project = assistantContextField(frame, "Session", "project");
@@ -3494,7 +3495,7 @@ void ApplicationInfo::afterProjectChanges(const QJSValue& action, const QJSValue
             return;
         }
         if (modified) {
-            panelUsageGlobalCall(frame, "changesQuestion", {action, abandoned});
+            panelUsageGlobalCall(frame, "changesQuestion", {action, abandoned, QJSValue(what)});
             return;
         }
     }
@@ -3536,7 +3537,7 @@ void ApplicationInfo::saveCurrentProject() const {
     const auto saved = projectInvoke(frame, "Session", "save");
     if (!panelUsageTruth(saved) && !projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "open");
 }
-void ApplicationInfo::saveCurrentProjectAs(const QJSValue& intent) const {
+void ApplicationInfo::saveCurrentProjectAs(const QJSValue& intent, const QJSValue& request) const {
     const auto frame = panelUsageEngine(this);
     if (assistantContextField(frame, "Session", "project").isNull() || !panelUsageReady(frame)) return;
     const auto previous = panelUsageContextRead(frame, "assistantSaveIntent");
@@ -3545,22 +3546,27 @@ void ApplicationInfo::saveCurrentProjectAs(const QJSValue& intent) const {
         if (!actual.strictlyEquals(intent)) projectInvoke(frame, "Session", "cancelAssistantSaveAs", {panelUsageContextRead(frame, "assistantSaveIntent")});
     }
     panelUsageContextWrite(frame, "assistantSaveIntent", intent);
+    // The window answers one request, the assistant's choice none: that save opens its own.
+    const bool asked = intent.strictlyEquals(QJSValue(QString{}));
+    const auto id = !asked ? QJSValue(0) : panelUsageTruth(request) ? request : projectInvoke(frame, "Session", "requestSave");
+    if (asked && !panelUsageTruth(id)) { projectInvoke(frame, "saveError", "open"); return; }
+    projectWrite(frame, "saveAsChoice", "request", id);
     projectInvoke(frame, "saveAsChoice", "open");
 }
-QJSValue ApplicationInfo::finishProjectSaveAs(const QJSValue& target, const QJSValue& zip, const QJSValue& copy) const {
+QJSValue ApplicationInfo::finishProjectSaveAs(const QJSValue& target, const QJSValue& zip, const QJSValue& copy,
+                                              const QJSValue& request) const {
     const auto frame = panelUsageEngine(this);
     const auto intent = panelUsageContextRead(frame, "assistantSaveIntent");
     panelUsageContextWrite(frame, "assistantSaveIntent", QJSValue(QString{}));
-    return intent.strictlyEquals(QJSValue(QString{})) ? projectInvoke(frame, "Session", "saveProjectAs", {target, zip, copy})
+    return intent.strictlyEquals(QJSValue(QString{})) ? projectInvoke(frame, "Session", "saveProjectAs", {target, zip, copy, request})
         : projectInvoke(frame, "Session", "completeAssistantSaveAs", {intent, target, zip, copy});
 }
-void ApplicationInfo::cancelProjectSaveAs() const {
+void ApplicationInfo::cancelProjectSaveAs(const QJSValue& request) const {
     const auto frame = panelUsageEngine(this);
     const auto intent = panelUsageContextRead(frame, "assistantSaveIntent");
     panelUsageContextWrite(frame, "assistantSaveIntent", QJSValue(QString{}));
     if (!intent.strictlyEquals(QJSValue(QString{}))) projectInvoke(frame, "Session", "cancelAssistantSaveAs", {intent});
-    // That Save as ended without a save.
-    projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(false), QJSValue(false)});
+    if (panelUsageTruth(request)) projectInvoke(frame, "Session", "rejectUntitled", {request});
 }
 void ApplicationInfo::projectWindowClosing(const QJSValue& close) const {
     const auto frame = panelUsageEngine(this);
@@ -3574,14 +3580,16 @@ void ApplicationInfo::projectWindowClosing(const QJSValue& close) const {
     }
     if (!panelUsageReady(frame)) return;
     assistantMemberWrite(frame, close, "accepted", QJSValue(false));
-    projectInvoke(frame, "AppState", "afterChanges", {projectGuardedClosure(frame, 23)});
+    projectInvoke(frame, "AppState", "afterChanges", {projectGuardedClosure(frame, 23), consentNull(), QJSValue(false), QJSValue(QString{}), QJSValue(QStringLiteral("quit"))});
 }
-void ApplicationInfo::projectChangesQuestion(const QJSValue& action, const QJSValue& abandoned, bool setAside, const QString& closing) const {
+void ApplicationInfo::projectChangesQuestion(const QJSValue& action, const QJSValue& abandoned, bool setAside, const QString& closing,
+                                             const QString& what) const {
     const auto frame = panelUsageEngine(this);
     const auto asked = assistantContextField(frame, "Session", "project");
     const bool saved = !closing.isEmpty() && !asked.isNull() && !panelUsageTruth(panelUsageRead(frame, asked, "modified"));
     projectWrite(frame, "unsavedChanges", "setAside", QJSValue(setAside));
     projectWrite(frame, "unsavedChanges", "closing", QJSValue(closing));
+    projectWrite(frame, "unsavedChanges", "what", QJSValue(what));
     projectWrite(frame, "unsavedChanges", "saved", QJSValue(saved));
     const auto previous = assistantContextField(frame, "unsavedChanges", "abandoned");
     projectWrite(frame, "unsavedChanges", "abandoned", consentNull());
@@ -3615,6 +3623,7 @@ void ApplicationInfo::abandonUnsavedProjectAction() const {
 }
 namespace {
 QJSValue mainText(const PanelUsageFrame& f, const char* text);
+void windowFailureShown(const PanelUsageFrame& f, int kind, const QJSValue& message);
 }
 void ApplicationInfo::acceptUnsavedProject() const {
     const auto frame = panelUsageEngine(this);
@@ -3636,72 +3645,48 @@ void ApplicationInfo::acceptUnsavedProject() const {
         const auto abandoned = panelUsageContextRead(frame, "abandoned");
         panelUsageContextWrite(frame, "action", consentNull());
         panelUsageContextWrite(frame, "abandoned", consentNull());
-        projectInvoke(frame, "AppState", "afterChanges", {waiting, abandoned});
+        projectInvoke(frame, "AppState", "afterChanges", {waiting, abandoned, QJSValue(false), QJSValue(QString{}), panelUsageContextRead(frame, "what")});
         return;
     }
-    // Untitled work is named and saved by an untitled operation (ADR-0100): the waiting action is kept with its id and
-    // runs only once that operation is saved; any other end abandons it.
-    if (panelUsageTruth(assistantContextField(frame, "Session", "untitled"))) {
-        const auto abandoned = panelUsageContextRead(frame, "abandoned");
-        const auto origin = QJSValue(original.isNull() ? QStringLiteral("guard-save") : QStringLiteral("assistant-create"));
-        // The operation is bound to this question's action: a Save for another question is another request.
-        const auto question = QJSValue(QStringLiteral("question-%1").arg(unsaved_question_));
+    // What waits belongs to the save's own request (ADR-0100), opened before any window asks: it goes on once that save
+    // is saved and is abandoned at any other end (closure 400). Untitled work is named by its Create dialog, a project
+    // without a writable place of its own gets one from Save as, and any other is saved where it is. Only there the
+    // assistant's Create saves by itself, below.
+    const bool untitled = panelUsageTruth(assistantContextField(frame, "Session", "untitled"));
+    const bool needsPlace = !untitled && panelUsageTruth(assistantContextField(frame, "Session", "needsSaveAs"));
+    if (untitled || needsPlace || original.isNull()) {
         const auto asked = assistantContextField(frame, "Session", "project");
-        const auto id = projectInvoke(frame, "Session", "beginUntitled", {origin, question});
-        if (id.toNumber() <= 0) {
+        // The request is bound to this question's action: a Save for another question is another request.
+        const auto question = QJSValue(QStringLiteral("question-%1").arg(unsaved_question_));
+        const auto ended = panelUsageClosure(frame, 400, {waiting, panelUsageContextRead(frame, "abandoned"), asked, panelUsageContextRead(frame, "what")}, 1);
+        const auto id = untitled
+            ? projectInvoke(frame, "Session", "beginUntitled", {QJSValue(original.isNull() ? QStringLiteral("guard-save") : QStringLiteral("assistant-create")), question, ended})
+            : projectInvoke(frame, "Session", "requestSave", {question, ended});
+        if (id.toNumber() <= 0) {  // the browser still writes the project: what waits for that save keeps waiting
             panelUsageGlobalCall(frame, "abandonAction", {});
+            if (!untitled && !projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "open");
             return;
         }
-        const auto previous = panelUsageContextRead(frame, "untitledAbandoned");
-        const bool same = panelUsageContextRead(frame, "untitledId").strictlyEquals(id);
-        panelUsageContextWrite(frame, "untitledProject", asked);
-        panelUsageContextWrite(frame, "untitledId", id);
-        panelUsageContextWrite(frame, "untitledAction", waiting);
-        panelUsageContextWrite(frame, "untitledAbandoned", abandoned);
         panelUsageContextWrite(frame, "action", consentNull());
         panelUsageContextWrite(frame, "abandoned", consentNull());
-        // The same question answered again carries the same action; an earlier one it replaced is abandoned.
-        if (same && previous.isCallable() && !previous.strictlyEquals(abandoned)) projectCall(frame, previous);
-        // Each write above can reenter: the request goes on only while it is still the one asking. If it ended
-        // meanwhile, its settlement may have come before its id was kept, so its action is abandoned here.
-        if (!projectInvoke(frame, "Session", "askingUntitledId").strictlyEquals(id) ||
-            !assistantContextField(frame, "Session", "project").strictlyEquals(asked)) {
-            if (!panelUsageContextRead(frame, "untitledId").strictlyEquals(id)) return;
-            const auto lost = panelUsageContextRead(frame, "untitledAbandoned");
-            panelUsageContextWrite(frame, "untitledProject", consentNull());
-            panelUsageContextWrite(frame, "untitledId", QJSValue(0));
-            panelUsageContextWrite(frame, "untitledAction", consentNull());
-            panelUsageContextWrite(frame, "untitledAbandoned", consentNull());
-            if (lost.isCallable()) projectCall(frame, lost);
+        // Each write above can reenter: the request may have ended, and told what waited.
+        if (!panelUsageTruth(projectInvoke(frame, "Session", "saveOpen", {id}))) return;
+        if (untitled) {
+            // The Create dialog answers this request by its id, never whichever request asks when it opens.
+            projectInvoke(frame, "AppState", "requestUntitledSave", {id});
             return;
         }
-        // The Create dialog answers this request by its id, never whichever request asks when it opens.
-        projectInvoke(frame, "AppState", "requestUntitledSave", {id});
-        return;
-    }
-    if (panelUsageTruth(assistantContextField(frame, "Session", "needsSaveAs"))) {
-        panelUsageGlobalCall(frame, "abandonAction", {});
-        const auto window = panelUsageContextRead(frame, "window");
-        if (consentQtObject(frame, window)) projectInvoke(frame, "window", "saveProjectAs");
-        return;
-    }
-    if (original.isNull()) {
-        // The action is kept with the save's id before the save starts: its end runs or abandons it (projectSaveSettled).
-        const auto id = projectInvoke(frame, "Session", "reserveSave");
-        panelUsageContextWrite(frame, "untitledProject", assistantContextField(frame, "Session", "project"));
-        panelUsageContextWrite(frame, "untitledId", id);
-        panelUsageContextWrite(frame, "untitledAction", waiting);
-        panelUsageContextWrite(frame, "untitledAbandoned", panelUsageContextRead(frame, "abandoned"));
-        panelUsageContextWrite(frame, "action", consentNull());
-        panelUsageContextWrite(frame, "abandoned", consentNull());
-        const auto saved = projectInvoke(frame, "Session", "save");
+        if (needsPlace) {
+            projectInvoke(frame, "window", "saveProjectAs", {QJSValue(QString{}), id});
+            return;
+        }
+        const auto saved = projectInvoke(frame, "Session", "save", {id});
         if (!panelUsageTruth(saved) && !panelUsageTruth(projectInvoke(frame, "Session", "saveOpen", {id})) &&
             !projectFieldIs(frame, "Session", "lastError", QJSValue(QString{})))
             projectInvoke(frame, "saveError", "open");
         return;
     }
     QJSValue saved(false);
-    const auto id = projectInvoke(frame, "Session", "reserveSave");
     {
         const auto owner = panelUsageRead(frame, original, "assistant");
         bool current = consentQtObject(frame, owner);
@@ -3730,59 +3715,20 @@ void ApplicationInfo::acceptUnsavedProject() const {
         if (!consentFieldEquals(frame, original, "project", project)) return;
     }
     if (panelUsageTruth(saved)) {
-        if (panelUsageTruth(projectInvoke(frame, "Session", "saveOpen", {id}))) {
-            // The browser still writes: the action waits for the end of that save.
-            panelUsageContextWrite(frame, "untitledProject", assistantContextField(frame, "Session", "project"));
-            panelUsageContextWrite(frame, "untitledId", id);
-            panelUsageContextWrite(frame, "untitledAction", panelUsageContextRead(frame, "action"));
-            panelUsageContextWrite(frame, "untitledAbandoned", panelUsageContextRead(frame, "abandoned"));
-            panelUsageContextWrite(frame, "action", consentNull());
-            panelUsageContextWrite(frame, "abandoned", consentNull());
-        } else {
-            const auto abandoned = panelUsageContextRead(frame, "abandoned");
-            panelUsageContextWrite(frame, "abandoned", consentNull());
-            panelUsageContextWrite(frame, "action", consentNull());
-            ownedCallLater(frame, waiting, abandoned);
-        }
+        const auto abandoned = panelUsageContextRead(frame, "abandoned");
+        panelUsageContextWrite(frame, "abandoned", consentNull());
+        panelUsageContextWrite(frame, "action", consentNull());
+        ownedCallLater(frame, waiting, abandoned);
     } else {
         panelUsageGlobalCall(frame, "abandonAction", {});
         if (!projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) projectInvoke(frame, "saveError", "open");
     }
 }
-void ApplicationInfo::projectSaveSettled(const QJSValue& id, const QJSValue& state, const QString& why) const {
-    const auto frame = panelUsageEngine(this);
-    const bool saved = state.strictlyEquals(QJSValue(QStringLiteral("saved")));
-    const bool replaced = state.strictlyEquals(QJSValue(QStringLiteral("superseded")));
-    // A refusal that came after the call that asked for the save had returned: nobody else says it.
-    if (!why.isEmpty()) projectInvoke(frame, "saveError", "open");
-    if (projectFieldIs(frame, "window", "saveAsRequest", id)) {
-        projectWrite(frame, "window", "saveAsRequest", QJSValue(0));
-        // On the next turn: the save that ended still holds the project.
-        const auto finished = panelUsageRead(frame, panelUsageContextRead(frame, "AppState"), "saveAsFinished");
-        const auto qt = panelUsageContextRead(frame, "Qt");
-        panelUsageMemberCall(frame, qt, "callLater", {finished, QJSValue(saved), QJSValue(replaced)});
-    }
-    if (!assistantContextField(frame, "unsavedChanges", "untitledId").strictlyEquals(id)) return;
-    const auto waiting = assistantContextField(frame, "unsavedChanges", "untitledAction");
-    const auto abandoned = assistantContextField(frame, "unsavedChanges", "untitledAbandoned");
-    const auto owner = assistantContextField(frame, "unsavedChanges", "untitledProject");
-    projectWrite(frame, "unsavedChanges", "untitledProject", consentNull());
-    projectWrite(frame, "unsavedChanges", "untitledId", QJSValue(0));
-    projectWrite(frame, "unsavedChanges", "untitledAction", consentNull());
-    projectWrite(frame, "unsavedChanges", "untitledAbandoned", consentNull());
-    // The id alone proves nothing: after those writes, and whatever listener ran before this one, the action runs only
-    // for the project the guard asked about, still open and named (the session says saved only once it took what was
-    // written).
-    const bool same = !owner.isNull() && assistantContextField(frame, "Session", "project").strictlyEquals(owner) &&
-                      !panelUsageTruth(assistantContextField(frame, "Session", "untitled"));
-    if (saved && !waiting.isNull() && same) {
-        projectInvoke(frame, "AppState", "afterChanges", {waiting, abandoned});
-        return;
-    }
-    if (abandoned.isCallable()) projectCall(frame, abandoned);
-    // The project stays open without a word otherwise: the save that took this one's place says nothing about it.
-    if (replaced && same && !waiting.isNull())
-        windowFailure(2, mainText(frame, QT_TRANSLATE_NOOP("Main", "The project was to be closed once it was saved, but another save took that save's place. Close it, or open the other project, again.")));
+void ApplicationInfo::projectSaveSettled(const QJSValue& state, const QString& why) const {
+    if (why.isEmpty()) return;
+    // An end that came after the call that asked for the save had returned, with nobody else to say it.
+    if (state.strictlyEquals(QJSValue(QStringLiteral("superseded")))) windowFailure(2, QJSValue(why));
+    else projectInvoke(panelUsageEngine(this), "saveError", "open");
 }
 void ApplicationInfo::discardUnsavedProject() const {
     const auto frame = panelUsageEngine(this);
@@ -3818,36 +3764,28 @@ void ApplicationInfo::prepareProjectSaveChoice() const {
     panelUsageContextWrite(frame, "copy", QJSValue(!panelUsageTruth(disk)));
 }
 namespace {
-// A Save as into a place now known, its id kept before it starts: projectSaveSettled tells its end. False when it has
-// ended without a save.
-bool runSaveAs(const PanelUsageFrame& frame, const QList<QJSValue>& arguments) {
-    const auto id = projectInvoke(frame, "Session", "reserveSave");
-    projectWrite(frame, "window", "saveAsRequest", id);
-    const bool saved = panelUsageTruth(projectInvoke(frame, "window", "finishAssistantSaveAs", arguments));
-    if (saved || panelUsageTruth(projectInvoke(frame, "Session", "saveOpen", {id}))) return true;
-    // No save took the id (the assistant's choice was over): it ends here.
-    if (projectFieldIs(frame, "window", "saveAsRequest", id)) {
-        projectWrite(frame, "window", "saveAsRequest", QJSValue(0));
-        projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(false), QJSValue(false)});
-    }
-    return false;
+// A Save as into a place now known. False when it has ended without a save.
+bool runSaveAs(const PanelUsageFrame& frame, const QJSValueList& arguments) {
+    return panelUsageTruth(projectInvoke(frame, "window", "finishAssistantSaveAs", arguments)) ||
+           panelUsageTruth(projectInvoke(frame, "Session", "saveOpen", {arguments.constLast()}));
 }
 }  // namespace
 void ApplicationInfo::acceptProjectSaveChoice(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName) const {
     const auto frame = panelUsageEngine(this);
     const auto intent = assistantContextField(frame, "window", "assistantSaveIntent");
+    const auto request = panelUsageContextRead(frame, "request");
     if (!intent.strictlyEquals(QJSValue(QString{})) && !panelUsageTruth(assistantContextField(frame, "WebFiles", "available"))) {
-        if (!panelUsageTruth(projectInvoke(frame, "Session", "assistantSaveAsCurrent", {intent}))) { projectInvoke(frame, "window", "cancelAssistantSaveAs"); return; }
+        if (!panelUsageTruth(projectInvoke(frame, "Session", "assistantSaveAsCurrent", {intent}))) { projectInvoke(frame, "window", "cancelAssistantSaveAs", {request}); return; }
         const auto zip = panelUsageContextRead(frame, "zip");
         const auto target = projectInvoke(frame, "Session", "assistantSaveAsTarget", {intent, zip});
         const auto actualZip = panelUsageContextRead(frame, "zip");
         const auto copy = panelUsageContextRead(frame, "copy");
-        runSaveAs(frame, {target, actualZip, copy});
+        runSaveAs(frame, {target, actualZip, copy, request});
         return;
     }
     if (!panelUsageTruth(panelUsageContextRead(frame, "diskWritable"))) {
         projectInvoke(frame, "Session", "downloadWebProject",
-                      {tutorialOwnsSave, QJSValue(tutorialDownloadName), QJSValue(panelUsageTruth(panelUsageContextRead(frame, "h5")))});
+                      {tutorialOwnsSave, QJSValue(tutorialDownloadName), QJSValue(panelUsageTruth(panelUsageContextRead(frame, "h5"))), request});
         return;
     }
     if (panelUsageTruth(assistantContextField(frame, "WebFiles", "available"))) {
@@ -3856,12 +3794,12 @@ void ApplicationInfo::acceptProjectSaveChoice(const QJSValue& tutorialOwnsSave, 
         const auto copy = panelUsageContextRead(frame, "copy");
         // Untitled work moves to a place of its own only by being named (ADR-0100): Create does it in the browser.
         if (!panelUsageTruth(copy) && panelUsageTruth(assistantContextField(frame, "Session", "untitled"))) {
-            projectInvoke(frame, "AppState", "requestUntitledSave");
+            projectInvoke(frame, "AppState", "requestUntitledSave", {request});
             return;
         }
         projectInvoke(frame, "Session", "saveWebProjectAs",
                       {QJSValue(h5 ? QStringLiteral("h5") : panelUsageTruth(zip) ? QStringLiteral("zip") : QStringLiteral("folder")),
-                       copy, tutorialOwnsSave});
+                       copy, tutorialOwnsSave, request});
         return;
     }
     const bool zip = panelUsageTruth(panelUsageContextRead(frame, "zip"));
@@ -3869,6 +3807,8 @@ void ApplicationInfo::acceptProjectSaveChoice(const QJSValue& tutorialOwnsSave, 
     const auto actualIntent = assistantContextField(frame, "window", "assistantSaveIntent");
     const auto target = actualIntent.strictlyEquals(QJSValue(QString{})) ? projectInvoke(frame, "Session", "suggestedSaveTarget", {QJSValue(zip)})
         : projectInvoke(frame, "Session", "assistantSaveAsTarget", {assistantContextField(frame, "window", "assistantSaveIntent"), QJSValue(zip)});
+    // The picker keeps the request it was opened for: its answer never serves a later one.
+    assistantMemberWrite(frame, picker, "request", request);
     panelUsageMemberCall(frame, picker, "openAt", {target});
 }
 void ApplicationInfo::openProjectSavePicker(const QJSValue& target) const {
@@ -3886,7 +3826,9 @@ bool ApplicationInfo::takeProjectSavePicker() const {
     const auto frame = panelUsageEngine(this);
     const auto owner = panelUsageContextRead(frame, "ownerGeneration");
     panelUsageContextWrite(frame, "ownerGeneration", QJSValue(-1));
-    return ownerCurrent(frame, owner);
+    const auto request = panelUsageContextRead(frame, "request");
+    return ownerCurrent(frame, owner) &&
+           (!panelUsageTruth(request) || panelUsageTruth(projectInvoke(frame, "Session", "saveOpen", {request})));
 }
 void ApplicationInfo::retireProjectAsks() const {
     const auto f = panelUsageEngine(this);
@@ -3907,7 +3849,7 @@ void ApplicationInfo::retireProjectAsks() const {
     if (saving) {
         projectInvoke(f, "AppState", "retirePopup", {panelUsageContextRead(f, "saveAsChoice")});
         projectInvoke(f, "Session", "setNextSaveData", {QJSValue(QString{})});
-        projectInvoke(f, "window", "cancelAssistantSaveAs");
+        projectInvoke(f, "window", "cancelAssistantSaveAs", {assistantContextField(f, "saveAsChoice", "request")});
     }
     // Where the replaced project's save went is no longer news, and its Save project as… would act on the next one.
     if (panelUsageTruth(assistantContextField(f, "browserSaved", "visible")))
@@ -3917,7 +3859,9 @@ void ApplicationInfo::acceptProjectSavePicker(bool zip) const {
     const auto frame = panelUsageEngine(this);
     const auto selected = panelUsageContextRead(frame, "selectedFile");
     const auto copy = assistantContextField(frame, "saveAsChoice", "copy");
-    if (!runSaveAs(frame, {selected, QJSValue(zip), copy})) projectInvoke(frame, "saveError", "open");
+    if (!runSaveAs(frame, {selected, QJSValue(zip), copy, panelUsageContextRead(frame, "request")}) &&
+        !projectFieldIs(frame, "Session", "lastError", QJSValue(QString{})))
+        projectInvoke(frame, "saveError", "open");
 }
 namespace {
 // A structure file, which a window drop loads into the open project as Load structure does: a CIF or magnetic CIF
@@ -3954,7 +3898,7 @@ void ApplicationInfo::dropProject(const QJSValue& drop) const {
         return;
     }
     const auto action = panelUsageClosure(frame, 20, {url});
-    projectInvoke(frame, "AppState", "afterChanges", {action});
+    projectInvoke(frame, "AppState", "afterChanges", {action, consentNull(), QJSValue(false), QJSValue(QString{}), QJSValue(QStringLiteral("open"))});
 }
 
 bool ApplicationInfo::prepareProjectCreation(const QJSValue& intent) const {
@@ -4037,7 +3981,7 @@ void ApplicationInfo::restoreSessionProject(const QJSValue& thread, const QJSVal
 }
 void ApplicationInfo::resetProjectAfterChanges() const {
     const auto frame = panelUsageEngine(this);
-    projectInvoke(frame, "AppState", "afterChanges", {projectGuardedClosure(frame, 24)});
+    projectInvoke(frame, "AppState", "afterChanges", {projectGuardedClosure(frame, 24), consentNull(), QJSValue(false), QJSValue(QString{}), QJSValue(QStringLiteral("close"))});
 }
 
 
@@ -9413,6 +9357,18 @@ QJSValue reportProcedureCallback(const PanelUsageFrame& f, uint operation,
         return assistantGeometryArray(f, {label, text});
     }
     if (operation == 206) return panelUsageAdd(f, arg(0), panelUsageRead(f, arg(1), "width"));
+    if (operation == 207) {
+        // Its Save as ended: the report is written once the project has a place, on the next turn, since the save that
+        // ended still holds the project.
+        if (!ownerCurrent(f, saved(0))) return {};
+        if (arg(0).strictlyEquals(QJSValue(QStringLiteral("saved"))) && !panelUsageTruth(assistantContextField(f, "Session", "needsSaveAs")))
+            ownedCallLater(f, assistantContextField(f, "group", "saveReport"), consentNull());
+        else if (arg(0).strictlyEquals(QJSValue(QStringLiteral("superseded")))) {
+            projectWrite(f, "saveError", "message", mainText(f, QT_TRANSLATE_NOOP("Main", "Another save started. The report wasn’t saved. Choose Save report again.")));
+            projectInvoke(f, "saveError", "open");
+        }
+        return {};
+    }
     return {};
 }
 QJSValue reportTemplateString(const PanelUsageFrame& f, const QJSValue& input) {
@@ -9442,7 +9398,11 @@ QJSValue reportColourChannel(const PanelUsageFrame& f, const QJSValue& backgroun
 void ApplicationInfo::saveReportPreview() const {
     const auto f = panelUsageEngine(this); const auto report = assistantContextField(f, "group", "report");
     if (!panelUsageTruth(assistantContextField(f, "group", "inBrowser")) && panelUsageTruth(assistantContextField(f, "Session", "needsSaveAs"))) {
-        projectWrite(f, "group", "afterSaveAs", QJSValue(true)); projectInvoke(f, "AppState", "saveAsRequested"); return;
+        // The report waits for this Save as alone, and for the project it was asked for (closure 207).
+        const auto request = projectInvoke(f, "Session", "requestSave", {QJSValue(QStringLiteral("report")), panelUsageClosure(f, 207, {ownerGeneration(f)}, 1)});
+        if (panelUsageTruth(request)) projectInvoke(f, "AppState", "saveAsRequestedFor", {request});
+        else reportExportFailure(assistantContextField(f, "Session", "lastError"));
+        return;
     }
     if (panelUsageTruth(panelUsageRead(f, report, "calculating"))) { projectWrite(f, "group", "savePending", QJSValue(true)); return; }
     projectWrite(f, "group", "saving", QJSValue(true)); projectWrite(f, "group", "savePending", QJSValue(false));
@@ -9471,18 +9431,8 @@ void ApplicationInfo::reportExportFailure(const QJSValue& message) const {
 }
 void ApplicationInfo::reportExportChanged(int event) const {
     const auto f = panelUsageEngine(this);
-    if (event == 1) { projectWrite(f, "group", "afterSaveAs", QJSValue(false)); return; }
     if (event == 2 && panelUsageTruth(assistantContextField(f, "group", "savePending")) && !panelUsageTruth(panelUsageRead(f, assistantContextField(f, "group", "report"), "calculating")))
         projectInvoke(f, "group", "saveReport");
-}
-// A save asked for before the project had a place of its own is made once that Save as gives it one, and dropped when
-// it is cancelled or refused.
-void ApplicationInfo::reportSaveAsFinished(bool saved, bool replaced) const {
-    const auto f = panelUsageEngine(this);
-    if (!panelUsageTruth(assistantContextField(f, "group", "afterSaveAs"))) return;
-    projectWrite(f, "group", "afterSaveAs", QJSValue(false));
-    if (saved && !panelUsageTruth(assistantContextField(f, "Session", "needsSaveAs"))) projectInvoke(f, "group", "saveReport");
-    if (replaced) reportExportFailure(mainText(f, QT_TRANSLATE_NOOP("Main", "Another save took the place of the Save as the report waited for. Save the report again.")));
 }
 QJSValue ApplicationInfo::reportChartsIncluded() const {
     const auto f = panelUsageEngine(this); const auto model = panelUsageContextRead(f, "model");
@@ -11796,7 +11746,7 @@ QJSValue ApplicationInfo::exampleChoiceIndex(const QJSValue& model, const QJSVal
 }
 void ApplicationInfo::openProjectRow(bool recent, bool activate) const {
     const auto f = panelUsageEngine(this); if (activate) projectInvoke(f, "row", "activated"); if (recent && !panelUsageTruth(assistantContextField(f, "row", "available"))) return;
-    const auto state = panelUsageContextRead(f, "AppState"), action = projectGuardedClosure(f, recent ? 342 : 341, 0); panelUsageMemberCall(f, state, "afterChanges", {action});
+    const auto state = panelUsageContextRead(f, "AppState"), action = projectGuardedClosure(f, recent ? 342 : 341, 0); panelUsageMemberCall(f, state, "afterChanges", {action, consentNull(), QJSValue(false), QJSValue(QString{}), QJSValue(QStringLiteral("open"))});
 }
 QJSValue ApplicationInfo::projectDescriptionAdmitted(const QJSValue& value, bool title) const {
     const auto f = panelUsageEngine(this); if (!tableTypeof(f, value).strictlyEquals(QJSValue(QStringLiteral("string")))) return QJSValue(false);
@@ -12073,11 +12023,29 @@ QJSValue lifecycleCallback(const PanelUsageFrame& f, uint op,
     if (op == 390) {
         // A Text tab's edit settled for a project since replaced: what waited on it goes.
         if (!ownerCurrent(f, saved(4))) { if (saved(1).isCallable()) projectCall(f, saved(1)); return {}; }
-        return panelUsageGlobalCall(f, "afterChanges", {saved(0), saved(1), saved(2), saved(3)});
+        return panelUsageGlobalCall(f, "afterChanges", {saved(0), saved(1), saved(2), saved(3), saved(5)});
     }
     if (op == 399) {
         if (ownerCurrent(f, saved(1))) return projectCall(f, saved(0));
         if (saved(2).isCallable()) projectCall(f, saved(2));
+        return {};
+    }
+    if (op == 400) {
+        // The save a Close, Quit, Open or Create waited for ended. The action runs only for the project it was asked
+        // about, still open and named; a save that gave way to another says that the action was dropped.
+        const auto state = a(0);
+        const bool same = !saved(2).isNull() && assistantContextField(f, "Session", "project").strictlyEquals(saved(2));
+        if (state.strictlyEquals(QJSValue(QStringLiteral("saved"))) && same && !panelUsageTruth(assistantContextField(f, "Session", "untitled")))
+            return projectInvoke(f, "AppState", "afterChanges", {saved(0), saved(1), QJSValue(false), QJSValue(QString{}), saved(3)});
+        if (saved(1).isCallable()) projectCall(f, saved(1));
+        if (!state.strictlyEquals(QJSValue(QStringLiteral("superseded"))) || !same) return {};
+        const QString what = saved(3).toString();
+        const char* line = QT_TRANSLATE_NOOP("Main", "Another save started. The project is still open. Try again.");
+        if (what == QLatin1String("quit")) line = QT_TRANSLATE_NOOP("Main", "Another save started. The project is still open. Choose Quit again.");
+        else if (what == QLatin1String("close")) line = QT_TRANSLATE_NOOP("Main", "Another save started. The project is still open. Choose Close again.");
+        else if (what == QLatin1String("open")) line = QT_TRANSLATE_NOOP("Main", "Another save started. The project is still open. Choose Open again.");
+        else if (what == QLatin1String("create")) line = QT_TRANSLATE_NOOP("Main", "Another save started. The project is still open. Choose Create again.");
+        windowFailureShown(f, 2, mainText(f, line));
         return {};
     }
     if (op == 397 || op == 398) {
@@ -12096,7 +12064,7 @@ QJSValue lifecycleCallback(const PanelUsageFrame& f, uint op,
     if (op == 396) {
         projectInvoke(f, "Session", "restoreProjectSetAside");
         panelUsageGlobalCall(f, "tutorialEnded");
-        return panelUsageGlobalCall(f, "afterChanges", {saved(0), saved(1)});
+        return panelUsageGlobalCall(f, "afterChanges", {saved(0), saved(1), QJSValue(false), QJSValue(QString{}), saved(2)});
     }
     if (op == 394) return panelUsageRead(f, a(0), "fittable");
     if (op == 395) {
@@ -12120,6 +12088,15 @@ QJSValue lifecycleCallback(const PanelUsageFrame& f, uint op,
     return {};
 }
 QJSValue mainText(const PanelUsageFrame& f, const char* text) { return panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(text))}); }
+// Says `message` in the popup for `kind`, from a page's call or from the callback of a save (closure 400), which has no
+// calling page of its own.
+void windowFailureShown(const PanelUsageFrame& f, int kind, const QJSValue& message) {
+    const char* popup = kind == 0 ? "webFilesError" : kind == 3 || kind == 4 ? "fitError" : "refusal";
+    // A fit refused before it ran, or one that ran and whose results could not be read back: the title names which.
+    if (kind == 3 || kind == 4) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 3 ? QT_TRANSLATE_NOOP("Main", "The fit did not run") : QT_TRANSLATE_NOOP("Main", "The fit ran, but its results could not be read"))); }
+    if (kind == 1 || kind == 2) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 1 ? QT_TRANSLATE_NOOP("Main", "The project was not opened") : QT_TRANSLATE_NOOP("Main", "The change was not made"))); }
+    projectWrite(f, popup, "message", message); projectInvoke(f, popup, "open");
+}
 } // namespace
 
 QJSValue ApplicationInfo::workflowPagesCount(bool built) const {
@@ -12179,13 +12156,7 @@ void ApplicationInfo::windowWebDownloaded(const QJSValue& name, const QJSValue& 
     if (panelUsageTruth(fromFile)) text = panelUsageAdd(f, text, panelUsageAdd(f, QJSValue(QStringLiteral(" ")), mainText(f, QT_TRANSLATE_NOOP("Main", "To replace the original file, have the browser ask where to save downloads and choose that file."))));
     projectInvoke(f, "webNotice", "show", {text});
 }
-void ApplicationInfo::windowFailure(int kind, const QJSValue& message) const {
-    const auto f = panelUsageEngine(this); const char* popup = kind == 0 ? "webFilesError" : kind == 3 || kind == 4 ? "fitError" : "refusal";
-    // A fit refused before it ran, or one that ran and whose results could not be read back: the title names which.
-    if (kind == 3 || kind == 4) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 3 ? QT_TRANSLATE_NOOP("Main", "The fit did not run") : QT_TRANSLATE_NOOP("Main", "The fit ran, but its results could not be read"))); }
-    if (kind == 1 || kind == 2) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 1 ? QT_TRANSLATE_NOOP("Main", "The project was not opened") : QT_TRANSLATE_NOOP("Main", "The change was not made"))); }
-    projectWrite(f, popup, "message", message); projectInvoke(f, popup, "open");
-}
+void ApplicationInfo::windowFailure(int kind, const QJSValue& message) const { windowFailureShown(panelUsageEngine(this), kind, message); }
 void ApplicationInfo::windowBrowserWarningReady() const {
     const auto f = panelUsageEngine(this); const auto button = panelUsageGlobalCall(f, "standardButton", {assistantContextField(f, "Dialog", "Apply")});
     assistantMemberWrite(f, button, "text", mainText(f, QT_TRANSLATE_NOOP("Main", "Save project as…")));
@@ -12263,7 +12234,7 @@ void ApplicationInfo::createProjectClicked() const {
         panelUsageCallLater(f, panelUsageClosure(f, 384, {original}));
         return;
     }
-    panelUsageMemberCall(f, state, "afterChanges", {panelUsageClosure(f, 384, {original}), panelUsageClosure(f, 385, {original}), QJSValue(true)});
+    panelUsageMemberCall(f, state, "afterChanges", {panelUsageClosure(f, 384, {original}), panelUsageClosure(f, 385, {original}), QJSValue(true), QJSValue(QString{}), QJSValue(QStringLiteral("create"))});
 }
 void ApplicationInfo::createProjectDialogEvent(int kind) const {
     const auto f = panelUsageEngine(this); QJSValue life; if (kind >= 2) life = createGroupField(f, "createLife"); const auto original = createGroupField(f, "createIntent");

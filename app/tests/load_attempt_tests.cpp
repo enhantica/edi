@@ -344,6 +344,22 @@ struct AskingWindow {
         return QTest::qWaitFor([this] { return run(QStringLiteral("saveFolder.ownerGeneration")).toInt() >= 0; }, 15000) &&
                run(QStringLiteral("saveFolder.selectedFile = '%1'; saveFolder.accepted(); true").arg(QUrl::fromLocalFile(where).toString())) == QVariant(true);
     }
+    // A save asked for as a page asks for it, with something waiting: each end it is told goes to `waited`. The id.
+    quint64 request(const QString& action = QString()) {
+        waited = engine.newArray();
+        const QJSValue tell = engine.evaluate(QStringLiteral("(function(ends) { return state => ends.push(state); })")).call({waited});
+        return session->requestSave(action, tell);
+    }
+    QStringList told() const { return waited.toVariant().toStringList(); }
+    QJSValue waited;
+    // The project without a place of its own: a new one nobody saved, its unsaved data linked.
+    QString withoutPlace() {
+        if (!session->createProject(QStringLiteral("unplaced"), {})) return session->lastError();
+        project = session->project();
+        if (!project->createStructure() || !project->createExperiment()) return project->lastError();
+        if (!session->needsSaveAs() || session->untitled()) return QStringLiteral("it has a place");
+        return link();
+    }
     // The question's button for "copy", "linked" or "cancel", pressed.
     bool answer(const QString& choice) const {
         QQuickItem* button = nullptr;
@@ -3009,16 +3025,19 @@ private slots:
     }
 
     // A Save as that asks ends once, when it is saved, cancelled, refused or replaced by another save, and what waits
-    // for it (Save report) hears nothing before that, not with the answer and not while it plans again.
+    // for it is told that end alone: nothing before it, not with the answer and not while it plans again.
     void aSaveAsTellsItsEndOnce_data() {
         QTest::addColumn<QString>("event");
         QTest::addColumn<QString>("state");
         QTest::newRow("copied") << QStringLiteral("copy") << QStringLiteral("saved");
         QTest::newRow("kept linked") << QStringLiteral("linked") << QStringLiteral("saved");
         QTest::newRow("cancelled") << QStringLiteral("cancel") << QStringLiteral("rejected");
+        QTest::newRow("no place chosen") << QStringLiteral("picker") << QStringLiteral("rejected");
         QTest::newRow("a linked file changed") << QStringLiteral("changed") << QStringLiteral("saved");
         QTest::newRow("another save") << QStringLiteral("second") << QStringLiteral("superseded");
+        QTest::newRow("another save asked for") << QStringLiteral("asked") << QStringLiteral("superseded");
         QTest::newRow("answered before") << QStringLiteral("at once") << QStringLiteral("saved");
+        QTest::newRow("the project closed") << QStringLiteral("closed") << QStringLiteral("rejected");  // its file dialog goes with it
 #if !defined(_WIN32)
         QTest::newRow("not written") << QStringLiteral("refused") << QStringLiteral("refused");
 #endif
@@ -3026,49 +3045,60 @@ private slots:
     void aSaveAsTellsItsEndOnce() {
         QFETCH(const QString, event);
         QFETCH(const QString, state);
+        QMap<quint64, QStringList> ends;  // by id: "<state> <whether the project is at its place>"; it outlives the session
         AskingWindow app;
         app.scan = event != QStringLiteral("changed");  // a scan's files are not compared, only its folder
         const QString refusal = app.open();
         QVERIFY2(refusal.isEmpty(), qPrintable(refusal));
-        auto* state_object = app.engine.singletonInstance<QObject*>("edi.app", "AppState");
-        QVERIFY(state_object);
-        QSignalSpy finished(state_object, SIGNAL(saveAsFinished(bool, bool)));
-        QVERIFY(finished.isValid());
         QSignalSpy asked(app.session, &Session::saveDataChoiceNeeded);
-        QStringList ends;  // "<id> <state> <whether the project is at its place>"
         connect(app.session, &Session::saveSettled, this, [&](quint64 id, const QString& ended, const QString&) {
-            ends << QStringLiteral("%1 %2 %3").arg(id).arg(ended).arg(QFileInfo::exists(app.saved + QStringLiteral("/project.edi")) ? 1 : 0);
+            ends[id] << QStringLiteral("%1 %2").arg(ended).arg(QFileInfo::exists(app.saved + QStringLiteral("/project.edi")) ? 1 : 0);
         });
-        (void)app.run(QStringLiteral("AppState.saveAsRequested()"));
         if (event == QStringLiteral("at once")) app.project->setIncludeDataOnSave(QStringLiteral("linked"));
-        QVERIFY2(app.pick(app.saved), qPrintable(app.session->lastError()));
-        if (event == QStringLiteral("at once")) {
-            QVERIFY(asked.isEmpty());
-        } else {
-            QCOMPARE(asked.size(), 1);
+        const quint64 id = app.request();
+        QVERIFY(id > 0);
+        (void)app.run(QStringLiteral("AppState.saveAsRequestedFor(%1)").arg(id));
+        if (event != QStringLiteral("picker")) {
+            if (event == QStringLiteral("asked") || event == QStringLiteral("closed"))
+                QTRY_VERIFY_WITH_TIMEOUT(app.run(QStringLiteral("saveFolder.ownerGeneration")).toInt() >= 0, 15000);
+            else
+                QVERIFY2(app.pick(app.saved), qPrintable(app.session->lastError()));
+        }
+        if (event != QStringLiteral("at once")) {
             QCoreApplication::processEvents();
             QVERIFY(ends.isEmpty());
-            QCOMPARE(finished.size(), 0);
+            QVERIFY(app.told().isEmpty());
+            QVERIFY(app.session->saveOpen(id));
         }
-        const quint64 id = app.run(QStringLiteral("window.saveAsRequest")).toULongLong();
-        if (event == QStringLiteral("changed")) {
+        if (event == QStringLiteral("picker")) {
+            QTRY_VERIFY_WITH_TIMEOUT(app.run(QStringLiteral("saveFolder.ownerGeneration")).toInt() >= 0, 15000);
+            (void)app.run(QStringLiteral("saveFolder.rejected()"));
+        } else if (event == QStringLiteral("changed")) {
+            QCOMPARE(asked.size(), 1);
             QVERIFY(write(app.source.files.constFirst().toLocalFile(), bytes(app.source.files.constFirst().toLocalFile()) + "60 10 1\n"));
             QVERIFY(app.answer(QStringLiteral("copy")));
             QTRY_COMPARE_WITH_TIMEOUT(asked.size(), 2, 15000);  // the same save asks again
-            QVERIFY2(ends.isEmpty(), qPrintable(ends.join(u'|')));
-            QCOMPARE(finished.size(), 0);
-            QCOMPARE(app.run(QStringLiteral("window.saveAsRequest")).toULongLong(), id);
+            QVERIFY(ends.isEmpty());
+            QVERIFY(app.told().isEmpty());
             QVERIFY(app.answer(QStringLiteral("copy")));
         } else if (event == QStringLiteral("second")) {
             app.session->setNextSaveData(QStringLiteral("linked"));
             const QString other = app.root.filePath(QStringLiteral("other"));
             QVERIFY2(app.session->saveProjectAs(QUrl::fromLocalFile(other), false, false), qPrintable(app.session->lastError()));
             QVERIFY(QFileInfo::exists(other));
-            QCOMPARE(ends.size(), 2);
-            QVERIFY(ends.takeLast().endsWith(QStringLiteral("saved 0")));
             // The first question may still be on the screen: its answer writes nothing.
             app.session->answerSaveData(asked.constFirst().at(0).toInt(), QStringLiteral("copy"));
             QVERIFY(!QFileInfo::exists(app.saved));
+        } else if (event == QStringLiteral("asked")) {
+            // The first still shows its picker: the folder chosen there is not the second's.
+            const quint64 other = app.session->requestSave();
+            QVERIFY(other > 0 && other != id);
+            QVERIFY(app.pick(app.saved));
+            QVERIFY(!QFileInfo::exists(app.saved));
+            QVERIFY(app.session->saveOpen(other));
+            QVERIFY(!ends.contains(other));
+        } else if (event == QStringLiteral("closed")) {
+            app.session->closeProject();
 #if !defined(_WIN32)
         } else if (event == QStringLiteral("refused")) {
             const QString parent = QFileInfo(app.saved).path();
@@ -3082,14 +3112,99 @@ private slots:
         } else if (event != QStringLiteral("at once")) {
             QVERIFY(app.answer(event));
         }
-        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!app.told().isEmpty(), 5000);
         QTest::qWait(50);
-        QCOMPARE(ends.size(), 1);
-        if (event != QStringLiteral("at once")) QVERIFY(id > 0 && ends.constFirst().startsWith(QString::number(id) + u' '));
-        QVERIFY2(ends.constFirst().endsWith(state + (state == QStringLiteral("saved") ? QStringLiteral(" 1") : QStringLiteral(" 0"))), qPrintable(ends.constFirst()));
-        QCOMPARE(finished.size(), 1);
-        QCOMPARE(finished.constFirst().at(0).toBool(), state == QStringLiteral("saved"));
-        QCOMPARE(finished.constFirst().at(1).toBool(), state == QStringLiteral("superseded"));
+        QCOMPARE(app.told(), QStringList{state});
+        QCOMPARE(ends.value(id), QStringList{state + (state == QStringLiteral("saved") ? QStringLiteral(" 1") : QStringLiteral(" 0"))});
+        QVERIFY(!app.session->saveOpen(id));
+        // An id that has ended saves nothing more.
+        const QString late = app.root.filePath(QStringLiteral("late"));
+        if (app.session->hasProject()) QVERIFY(!app.session->saveProjectAs(QUrl::fromLocalFile(late), false, false, id));
+        QVERIFY(!QFileInfo::exists(late));
+        QCOMPARE(ends.value(id).size(), 1);
+    }
+
+    // A Save as nothing waits for says itself that another save took its place.
+    void aReplacedSaveAsSaysSo() {
+        AskingWindow app;
+        const QString refusal = app.open();
+        QVERIFY2(refusal.isEmpty(), qPrintable(refusal));
+        (void)app.run(QStringLiteral("AppState.saveAsRequested()"));
+        QVERIFY2(app.pick(app.saved), qPrintable(app.session->lastError()));
+        QVERIFY(!app.shows("refusal"));
+        app.session->setNextSaveData(QStringLiteral("linked"));
+        QVERIFY(app.session->saveProjectAs(QUrl::fromLocalFile(app.root.filePath(QStringLiteral("other"))), false, false));
+        QVERIFY(app.shows("refusal"));
+        QVERIFY(app.run(QStringLiteral("refusal.message")).toString().startsWith(QStringLiteral("Another save started.")));
+    }
+
+    // A session that goes away ends the save still open, and what waits is told, once; also when the engine that held
+    // what waits is gone first.
+    void aSessionThatEndsEndsItsSave() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QJSEngine engine;
+        const QJSValue ends = engine.newArray();
+        const QJSValue tell = engine.evaluate(QStringLiteral("(function(ends) { return state => ends.push(state); })")).call({ends});
+        QStringList settled;
+        for (const bool untitled : {false, true}) {
+            auto session = std::make_unique<Session>(nullptr);
+            connect(session.get(), &Session::saveSettled, this, [&](quint64, const QString& state, const QString&) { settled << state; });
+            if (untitled) QVERIFY(session->startUntitledProject());
+            else QVERIFY(savedExample(*session, root.filePath(QStringLiteral("project"))));
+            if (!untitled) settled.clear();  // the example's own save
+            QVERIFY(session->requestSave(QString(), tell) > 0);
+            QVERIFY(ends.toVariant().toStringList().size() == (untitled ? 1 : 0));
+        }
+        const QStringList both{QStringLiteral("superseded"), QStringLiteral("superseded")};
+        QCOMPARE(settled, both);
+        QCOMPARE(ends.toVariant().toStringList(), both);
+        AskingWindow app;  // its engine owns the session, which ends after the engine's scripts
+        const QString refusal = app.open();
+        QVERIFY2(refusal.isEmpty(), qPrintable(refusal));
+        QVERIFY(app.request() > 0);
+    }
+
+    // Save report on a project without a place of its own writes the report once its own Save as has given it one, and
+    // not when that one is cancelled or another save takes its place.
+    void aReportWaitsForItsOwnSaveAs_data() {
+        QTest::addColumn<QString>("event");
+        for (const char* event : {"saved", "cancelled", "another save"}) QTest::newRow(event) << QString::fromLatin1(event);
+    }
+    void aReportWaitsForItsOwnSaveAs() {
+        QFETCH(const QString, event);
+        AskingWindow app;
+        QString refusal = app.open();
+        if (refusal.isEmpty()) refusal = app.withoutPlace();
+        QVERIFY2(refusal.isEmpty(), qPrintable(refusal));
+        app.project->setIncludeDataOnSave(QStringLiteral("linked"));
+        (void)app.run(QStringLiteral("AppState.open(AppState.Page.Report)"));
+        QQuickItem* button = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((button = item_named(app.window, QStringLiteral("report.save"))) && button->isVisible() && button->isEnabled(), 30000);
+        // The reports written, not the settings every save keeps beside them.
+        const auto reports = [](const QString& project) {
+            QStringList files = QDir(project + QStringLiteral("/reports")).entryList(QDir::Files);
+            files.removeAll(QStringLiteral("report.edi"));
+            return files;
+        };
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        const QString other = app.root.filePath(QStringLiteral("other"));
+        if (event == QStringLiteral("saved")) {
+            QVERIFY2(app.pick(app.saved), qPrintable(app.session->lastError()));
+            QTRY_VERIFY2_WITH_TIMEOUT(!reports(app.saved).isEmpty(), qPrintable(app.session->lastError()), 60000);
+            return;
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(app.run(QStringLiteral("saveFolder.ownerGeneration")).toInt() >= 0, 15000);
+        if (event == QStringLiteral("cancelled")) (void)app.run(QStringLiteral("saveFolder.rejected()"));
+        QVERIFY2(app.session->saveProjectAs(QUrl::fromLocalFile(other), false, false), qPrintable(app.session->lastError()));
+        QTest::qWait(500);
+        QVERIFY(QFileInfo::exists(other + QStringLiteral("/project.edi")));
+        QVERIFY(reports(other).isEmpty());
+        const QObject* told = app.window->findChild<QObject*>(QStringLiteral("report.saveError"));
+        QVERIFY(told);
+        QCOMPARE(told->property("visible").toBool(), event == QStringLiteral("another save"));
+        QCOMPARE(told->property("message").toString(),
+                 event == QStringLiteral("another save") ? QStringLiteral("Another save started. The report wasn’t saved. Choose Save report again.") : QString());
     }
 
     // Save in the question about unsaved changes, before the project is closed or another one opened: the action goes on
@@ -3102,6 +3217,11 @@ private slots:
         QTest::newRow("close, kept linked") << QStringLiteral("linked") << false << true;
         QTest::newRow("open, copied") << QStringLiteral("copy") << true << true;
         QTest::newRow("close, saved at once") << QStringLiteral("at once") << false << true;
+        QTest::newRow("close, no place yet, copied") << QStringLiteral("place, copy") << false << true;
+        QTest::newRow("open, no place yet, kept linked") << QStringLiteral("place, linked") << true << true;
+        QTest::newRow("close, no place yet, cancelled") << QStringLiteral("place, cancel") << false << false;
+        QTest::newRow("close, no place chosen") << QStringLiteral("place, none") << false << false;
+        QTest::newRow("open, another save") << QStringLiteral("second") << true << false;
         QTest::newRow("close, cancelled") << QStringLiteral("cancel") << false << false;
         QTest::newRow("close, another save") << QStringLiteral("second") << false << false;
 #if !defined(_WIN32)
@@ -3113,7 +3233,9 @@ private slots:
         QFETCH(const bool, open);
         QFETCH(const bool, goes_on);
         AskingWindow app;
-        const QString refusal = app.open();
+        QString refusal = app.open();
+        const bool place = event.startsWith(QStringLiteral("place"));
+        if (place && refusal.isEmpty()) refusal = app.withoutPlace();
         QVERIFY2(refusal.isEmpty(), qPrintable(refusal));
         const QString other = app.root.filePath(QStringLiteral("other"));
         if (open) {
@@ -3124,11 +3246,32 @@ private slots:
         QVERIFY(app.project->modified());
         const QPointer<ProjectViewModel> before = app.project;
         QSignalSpy asked(app.session, &Session::saveDataChoiceNeeded);
-        QCOMPARE(app.run(QStringLiteral("AppState.afterChanges(() => %1); true")
+        QCOMPARE(app.run(QStringLiteral("AppState.afterChanges(() => %1, null, false, '', '%2'); true")
                              .arg(open ? QStringLiteral("Session.openProject('%1')").arg(QUrl::fromLocalFile(other).toString())
-                                       : QStringLiteral("Session.closeProject()"))), QVariant(true));
+                                       : QStringLiteral("Session.closeProject()"), open ? QStringLiteral("open") : QStringLiteral("close"))), QVariant(true));
         QTRY_VERIFY_WITH_TIMEOUT(app.shows("unsavedChanges"), 5000);
         QCOMPARE(app.run(QStringLiteral("unsavedChanges.accept(); true")), QVariant(true));
+        if (place) {
+            // The window for the format presets no answer about the data under Ask, and its OK gives none.
+            QTRY_VERIFY_WITH_TIMEOUT(app.shows("saveAsChoice"), 5000);
+            QVERIFY(app.run(QStringLiteral("saveAsChoice.linkedData")).toBool());
+            QCOMPARE(app.run(QStringLiteral("saveAsChoice.dataChoice")).toString(), QString());
+            QCOMPARE(app.run(QStringLiteral("saveAsChoice.accept(); true")), QVariant(true));
+            if (event == QStringLiteral("place, none")) {
+                QTRY_VERIFY_WITH_TIMEOUT(app.run(QStringLiteral("saveFolder.ownerGeneration")).toInt() >= 0, 15000);
+                (void)app.run(QStringLiteral("saveFolder.rejected()"));
+                QTest::qWait(100);
+                QVERIFY(before && app.session->project() == before);
+                QVERIFY(asked.isEmpty());
+                // Given up: a later save closes nothing.
+                app.session->setNextSaveData(QStringLiteral("linked"));
+                QVERIFY2(app.session->saveProjectAs(QUrl::fromLocalFile(app.saved), false, false), qPrintable(app.session->lastError()));
+                QTest::qWait(100);
+                QVERIFY(before && app.session->project() == before);
+                return;
+            }
+            QVERIFY2(app.pick(app.saved), qPrintable(app.session->lastError()));
+        }
         if (event != QStringLiteral("at once")) {
             QCOMPARE(asked.size(), 1);
             QTest::qWait(50);
@@ -3139,7 +3282,8 @@ private slots:
             app.session->setNextSaveData(QStringLiteral("linked"));
             QVERIFY2(app.session->saveProjectAs(QUrl::fromLocalFile(app.saved), false, false), qPrintable(app.session->lastError()));
             QVERIFY(app.shows("refusal"));  // the project was to be closed: the window says that it was not
-            QVERIFY(app.run(QStringLiteral("refusal.message")).toString().contains(QStringLiteral("another save")));
+            QCOMPARE(app.run(QStringLiteral("refusal.message")).toString(),
+                     QStringLiteral("Another save started. The project is still open. Choose %1 again.").arg(open ? QStringLiteral("Open") : QStringLiteral("Close")));
 #if !defined(_WIN32)
         } else if (event == QStringLiteral("refused")) {
             QVERIFY(QFile::setPermissions(app.root.path(), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
@@ -3149,16 +3293,15 @@ private slots:
             QVERIFY(app.shows("saveError"));
 #endif
         } else if (event != QStringLiteral("at once")) {
-            QVERIFY(app.answer(event));
+            QVERIFY(app.answer(place ? event.sliced(7) : event));
         }
         if (goes_on) {
             QTRY_VERIFY_WITH_TIMEOUT(open ? app.session->project() && app.session->project() != before : !app.session->hasProject(), 15000);
-            const edi::ScanDatasets datasets = edi::scan_datasets(edi::load_project(app.root.filePath(QStringLiteral("project")).toStdString()));
+            const edi::ScanDatasets datasets = edi::scan_datasets(edi::load_project((place ? app.saved : app.root.filePath(QStringLiteral("project"))).toStdString()));
             QCOMPARE(datasets.files, (std::vector<std::string>{"a_1.xye", "a_2.xye"}));
         } else {
             QTest::qWait(100);
             QVERIFY(before && app.session->project() == before);
-            QCOMPARE(app.run(QStringLiteral("unsavedChanges.untitledAction === null")), QVariant(true));
         }
         QTRY_VERIFY_WITH_TIMEOUT(!app.shows("unsavedChanges"), 5000);  // it fades out
     }

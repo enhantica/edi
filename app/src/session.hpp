@@ -246,8 +246,9 @@ class Session : public QObject {
     // the open id counts: `acceptUntitled` names the project and saves it at `location` (empty: the browser),
     // `replace` only over the folder `approveUntitledReplace` recorded for that id when the user confirmed Replace;
     // `rejectUntitled` is the dialog's Cancel. The result is `saveSettled(id, state, why)`, once per id.
-    Q_INVOKABLE quint64 beginUntitled(const QString& origin, const QString& action = QString());
-    quint64 beginUntitledWith(UntitledOperation::Origin origin, std::function<void()> continuation,
+    // `ended` is what waits for it, called once with the state it ended in.
+    Q_INVOKABLE quint64 beginUntitled(const QString& origin, const QString& action = QString(), const QJSValue& ended = {});
+    quint64 beginUntitledWith(UntitledOperation::Origin origin, std::function<void(UntitledOperation::State)> continuation,
                               const QString& action = QString());
     Q_INVOKABLE bool acceptUntitled(quint64 id, const QString& name, const QString& description,
                                     const QString& location = QString(), const QString& title = QString(),
@@ -259,10 +260,14 @@ class Session : public QObject {
     quint64 untitledOperationId() const;
     // The open operation's id while its dialog asks, else 0: a Create dialog opening binds to it.
     Q_INVOKABLE quint64 askingUntitledId() const;
-    // The id the next save takes, known before it starts: what waits for that save keeps it and goes on at its
-    // `saveSettled`, which a save done at once emits before its call returns.
-    Q_INVOKABLE quint64 reserveSave();
-    // Whether save `id` is still under way: it asks, plans again or writes.
+    // Opens a save the user asked for, before any window asks about it, and returns its id: save, saveProjectAs,
+    // saveWebProjectAs or downloadWebProject then does it, rejectUntitled gives it up. `ended` is what waits for it,
+    // called once with the state it ended in (saveSettled). `action` names what it was asked for: the same one again
+    // while its window asks is the same request. It takes the place of one that still asks, which ends superseded. 0
+    // with `lastError` while the browser writes the project, whose save stays the open one. Untitled work, unless a
+    // `copy` is saved, opens its untitled operation.
+    Q_INVOKABLE quint64 requestSave(const QString& action = QString(), const QJSValue& ended = {}, bool copy = false);
+    // Whether save `id` is still under way: its window, its file dialog or the save asks, it plans again or it writes.
     Q_INVOKABLE bool saveOpen(quint64 id) const;
     // Counts the projects published, a close included. A page's queued work notes it when queued and does nothing
     // once it has moved: the project that work was for is gone.
@@ -323,13 +328,15 @@ class Session : public QObject {
     // Save the open project to its directory, or into `directory` (a `file:` URL), which then is its
     // directory. False, with `lastError` the core's message, when the write is refused; `save` refuses
     // when the project must be saved as.
-    Q_INVOKABLE bool save();
+    // `request`: the requestSave it does, here and below; 0 for a save nothing was asked for before. One that has ended
+    // saves nothing.
+    Q_INVOKABLE bool save(quint64 request = 0);
     /// The answer to saveDataChoiceNeeded `request`: "copy", "linked" or "cancel". The save that asked runs again with
     /// it, unless another question was asked since or the project was replaced: then nothing is saved.
     Q_INVOKABLE void answerSaveData(int request, const QString& choice);
     /// Save as's Measured data row (edi ADR-0088 point 5): the next save copies linked data into the project ("copy") or
     /// keeps it linked ("linked"), answering its question in advance; anything else clears it. Used by that save only.
-    Q_INVOKABLE void setNextSaveData(const QString& choice);
+    Q_INVOKABLE void setNextSaveData(const QString& choice, quint64 request = 0);
     /// Export a FullProf copy under the selected parent directory and keep the EDI project open.
     Q_INVOKABLE bool exportFullProf(const QUrl& parentDirectory, bool fixed);
     /// The core's project importers (edi ADR-0098), in the Load project menu's order; `hint` is the first suffix.
@@ -342,7 +349,7 @@ class Session : public QObject {
     // Save as (edi ADR-0052): into the folder or the .zip `target` (a `file:` URL), as `zip` says. A project saved as a
     // .zip keeps the archive as its location and every later Save rewrites it. With `copy` the project is written
     // there as it stands and stays where it is: a copy. False, with `lastError` saying why, when it cannot be written.
-    Q_INVOKABLE bool saveProjectAs(const QUrl& target, bool zip, bool copy);
+    Q_INVOKABLE bool saveProjectAs(const QUrl& target, bool zip, bool copy, quint64 request = 0);
     // A project opened from or saved as a .zip keeps its reports inside it: after Save report wrote them into the folder
     // the project works in, the archive is rewritten from that folder (the owner, 2026-10-27). Nothing to do for a
     // folder project. An empty string, else why the archive could not be written.
@@ -373,11 +380,12 @@ class Session : public QObject {
     Q_INVOKABLE void openStoredProject(const QString& key, bool recovery);
     // Save as onto the disk, where the browser can write it: a "folder" or a "zip" the user picks becomes the
     // project's place, or with `copy` only receives a copy.
-    Q_INVOKABLE void saveWebProjectAs(const QString& kind, bool copy, const QJSValue& tutorialOwnsSave = {});
+    Q_INVOKABLE void saveWebProjectAs(const QString& kind, bool copy, const QJSValue& tutorialOwnsSave = {},
+                                      quint64 request = 0);
     // Save as where the browser cannot write the disk: a copy of the project, as saved, handed to the browser as a
     // .zip; the project and the browser's storage are left as they are.
     Q_INVOKABLE void downloadWebProject(const QJSValue& tutorialOwnsSave = {}, const QString& tutorialDownloadName = {},
-                                        bool h5 = false);
+                                        bool h5 = false, quint64 request = 0);
     // The unsaved state kept for the open project is no longer wanted (its changes were discarded).
     Q_INVOKABLE void discardKeptChanges();
     /// Whether a saved project directory is present on disk.
@@ -464,7 +472,7 @@ class Session : public QObject {
     void untitledOperationChanged();
     // A save ended (ADR-0100), once per id, whichever way it took: `state` is "saved", "refused", "rejected" (the user
     // cancelled it) or "superseded". `why` is the reason of a refusal that came after the call that started the save
-    // had returned and that nothing else has shown.
+    // had returned and that nothing else has shown, or says that another save took its place when nothing waited for it.
     void saveSettled(quint64 id, const QString& state, const QString& why);
     // A save asks first (edi ADR-0069): it writes `bytes` in `files`, `large` says it passes 100 MB and `linked` that a
     // scan reads files outside the project. answerSaveData(`request`, ...) continues it.
@@ -612,15 +620,19 @@ class Session : public QObject {
     // The untitled operation (ADR-0100): at most one, its ids counted per session.
     std::shared_ptr<UntitledOperation> current_untitled_;
     quint64 untitled_ids_ = 0;
-    quint64 reserved_save_ = 0;  // reserveSave's id, until a save takes it
-    quint64 nextSaveId();
     // The open save of a named project or of a copy, an operation of the same kind and ids. Apart from the untitled one,
     // which a copy saved meanwhile leaves open.
     std::shared_ptr<UntitledOperation> current_named_;
-    std::weak_ptr<UntitledOperation> requested_save_;     // the last asked for, of either kind
     std::shared_ptr<UntitledOperation> replan_request_;   // the named save a replan starts again
-    // The request of a public save route starting now: a new one, or the one it plans again.
-    std::shared_ptr<UntitledOperation> openSave();
+    // The request of a public save route starting now: `id`'s, the one it plans again, or a new one for 0. None when
+    // `id` has ended.
+    std::shared_ptr<UntitledOperation> openSave(quint64 id = 0);
+    // Request `id` of either kind while it is open, else none.
+    std::shared_ptr<UntitledOperation> openOperation(quint64 id) const;
+    // Makes `request` the open named one; the one before it ends superseded. False, with `lastError`, while the browser
+    // writes.
+    bool admitSave(const std::shared_ptr<UntitledOperation>& request);
+    static std::function<void(UntitledOperation::State)> saveWaiter(const QJSValue& ended);
     // The end of a route's attempt: settles `request` unless it waits or a browser write reports the end. Returns
     // `saved`; `session` may be gone by then.
     static bool endSave(const QPointer<Session>& session, const std::shared_ptr<UntitledOperation>& request, bool saved);
@@ -631,14 +643,11 @@ class Session : public QObject {
     bool resumeUntitled(const std::shared_ptr<UntitledOperation>& op, quint64 id);
     // The same test without settling anything.
     bool untitledOwns(const std::shared_ptr<UntitledOperation>& op, quint64 id) const;
-    // Whether operation `id` saved the open project and nothing has moved on since: it is still the session's last
-    // operation, settled saved, for the same project and replacement. What waited for it runs only then.
-    bool untitledSaveCurrent(quint64 id) const;
     // Desktop: names and saves `id` at `location`, as a folder or a .zip (`zip`, never over an existing file).
     bool acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, bool replace, bool zip);
     // A Save as of untitled work: the project is named and saved by an untitled operation of its own, never by the
     // generic Save as handoff.
-    bool saveUntitledAs(const QUrl& target, bool zip);
+    bool saveUntitledAs(const QUrl& target, bool zip, quint64 request = 0);
     void settleUntitled(const std::shared_ptr<UntitledOperation>& op, UntitledOperation::State state);
     // The open operation gives way (a newer request, the project replaced or the session gone).
     void supersedeUntitled();
@@ -647,7 +656,7 @@ class Session : public QObject {
     void untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint64 id, const SaveOperation& operation);
     // `adopted` false: the project changed after its snapshot was published, so nothing that waited for it runs.
     void untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool adopted = true);
-    QString next_save_data_;  // setNextSaveData's answer for the next save, then cleared
+    QString next_save_data_;  // setNextSaveData's answer for the next save without a request, then cleared
     int save_questions_ = 0;
     quint64 save_operations_ = 0;
     // The operation for a save starting now, or none when it stops here: asked (no message) or refused (`lastError`).

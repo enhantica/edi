@@ -71,7 +71,8 @@ QJsonObject untitledRecovery() {
         if (jobs[i].action == "load" && jobs[i].recovery) read = int(i);
     result["readsRecovery"] = read >= 0;
     if (read < 0) return result;
-    jobs[size_t(read)].kind = job.kind;  // as written: it is what marks the place untitled
+    need(job.kind == "untitled", "The recovery copy of untitled work says that it is untitled");
+    jobs[size_t(read)].kind = "untitled";
     finish(size_t(read), true, kept);
     settle(*session);
     result["after"] = untitledWorkState(session->project()->project());

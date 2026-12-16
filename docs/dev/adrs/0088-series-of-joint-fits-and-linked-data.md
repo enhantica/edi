@@ -52,9 +52,10 @@ project: GSAS-II powder data, Z-Rietveld, SasView, cryspy. NeXus containers read
      such a point; Reset does. No file is read or hashed for this (point 2). A file changed before its point is fitted
      is fitted as it then is. A single experiment's linked file keeps the receipt ADR-0069 gives it.
 5. **The Save as dialog's Measured data row.** For a project with linked data the dialog shows "Measured data: Copy
-   into the project / Keep linked", preset from Data on save and the size defaults. It is the per-save decision
-   ADR-0069 point 5 already makes, shown in the dialog; built with this ADR, consumed as it is by later work that
-   links collection data.
+   into the project / Keep linked", preset from Data on save and the size defaults; nothing is preset where Data on
+   save says Ask. Only a choice made there answers the save, which otherwise asks as Save does. It is the per-save
+   decision ADR-0069 point 5 already makes, shown in the dialog; built with this ADR, consumed as it is by later work
+   that links collection data.
 6. **The open questions for linked data, answered.** How a project references outside data: ADR-0069 (relative when
    it can be, absolute otherwise, a collection entry with its digest), and for a series its folder and patterns. What
    Save, Save as, Export and a zip do: ADR-0069 and ADR-0052, plus point 5. Missing, moved or changed: point 4.

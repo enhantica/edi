@@ -28,9 +28,6 @@ SideBarGroup {
     // A save under way, from its start until its files are written or refused. The page keeps the report built and
     // the preview's figures drawn meanwhile, even when another page is shown: a PDF takes those figures.
     property bool saving: false
-    // A save asked for before the project had a place of its own, made once that Save as gives it one, and dropped
-    // when it is cancelled or refused.
-    property bool afterSaveAs: false
 
     // Writes the ticked formats; with the PDF ticked, once the preview's figures are grabbed. While the project
     // calculates, the report is not yet its outcome, so the save waits for it.
@@ -188,18 +185,6 @@ SideBarGroup {
     }
 
     // A report that could not be saved says why, as a project that could not.
-    Connections {
-        target: Session
-        function onProjectChanged() {
-            ApplicationInfo.reportExportChanged(1);
-        }
-    }
-    Connections {
-        target: AppState
-        function onSaveAsFinished(saved: bool, replaced: bool) {
-            ApplicationInfo.reportSaveAsFinished(saved, replaced);
-        }
-    }
     Connections {
         target: group.report
         function onCalculatingChanged() {

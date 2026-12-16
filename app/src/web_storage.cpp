@@ -311,10 +311,18 @@ EM_JS(int, edi_storage_install, (), {
                     }
                     const file = await at.getFileHandle(names[names.length - 1], {create : true});
                     const access = await file.createSyncAccessHandle();
-                    access.truncate(0);
-                    access.write(data, {at : 0});
-                    access.flush();
-                    access.close();
+                    // A write can stop short without an error: only its count says so. The handle locks the file until
+                    // it is closed.
+                    try {
+                        access.truncate(0);
+                        const written = access.write(data, {at : 0});
+                        if (written !== data.byteLength) {
+                            throw new Error(path + " was written only in part (" + written + " of " + data.byteLength + " bytes)");
+                        }
+                        access.flush();
+                    } finally {
+                        access.close();
+                    }
                 }
                 const entries = await walk(folder, "", []);
                 const plan = await new Promise(resolve => {

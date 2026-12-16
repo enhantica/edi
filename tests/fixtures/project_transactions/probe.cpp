@@ -2096,7 +2096,7 @@ int main(int argc, char** argv) {
             rows.append(queryOwner(source, group.split('/')));
         else if (group == "named-save")
             for (const auto& mode : {"written", "write-refused", "question-cancelled", "picker-cancelled", "picker-late",
-                                     "picker-opened", "held-written", "held-refused", "download"})
+                                     "picker-opened", "held-written", "held-refused", "held-again", "download"})
                 rows.append(namedSave(source, mode));
         else if (group.startsWith("save-policy/"))
             rows.append(savePolicy(source, group.split('/')));

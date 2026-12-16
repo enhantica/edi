@@ -2728,9 +2728,7 @@ QString ProjectViewModel::seriesDataNote() const {
 QString ProjectViewModel::presetSaveData() const {
     const QString mode = includeDataOnSave();
     if (mode == QLatin1String("all")) return QStringLiteral("copy");
-    if (mode == QLatin1String("linked")) return QStringLiteral("linked");
-    const LinkedInventory inventory = linkedInventory();
-    return copied_by_default(inventory.files, inventory.bytes) ? QStringLiteral("copy") : QStringLiteral("linked");
+    return mode == QLatin1String("linked") ? mode : QString();
 }
 
 QString ProjectViewModel::includeDataOnSave() const {

@@ -363,6 +363,16 @@
           "domain": "read-only query",
           "proof": null,
           "overloads": 1
+        },
+        "requestSave": {
+          "domain": "save-operation",
+          "proof": "tests/system/py/test_project_transactions.py",
+          "overloads": 1
+        },
+        "saveOpen": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
         }
       },
       "property_writers": {
