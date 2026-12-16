@@ -6436,10 +6436,12 @@ edi::DataLoadOptions ProjectViewModel::optionsFor(const std::optional<LoadChoice
 
 // The estimates of the background and the scale calculate the whole project: not while another experiment lacks its data.
 static edi::DataLoadOutcome apply_load(edi::Project& project, std::size_t at, edi::DataLoadOptions options) {
-    const bool waits = (options.background || options.scale) && !unmeasured_experiments(project).isEmpty();
+    const bool waits = (options.background || options.scale) && !uncalculated_notice(project).isEmpty();
+    const bool background = options.background;
     if (waits) options.background = options.scale = false;
     edi::DataLoadOutcome outcome = edi::apply_load_options(project, at, options);
-    if (waits) {
+    if (waits && !background) outcome.scaled.emplace();
+    if (waits && background) {
         outcome.background_kept = false;
         outcome.background_note = "other experiments have no measured data yet; its phase scales were left as they were too";
     }
@@ -13157,7 +13159,10 @@ void ProjectViewModel::publishFit() {
             edi::Project probe = *project_;
             probe.calculate();
         } catch (const std::exception& refusal) {
-            error = tr("The fitted model cannot be calculated: %1").arg(QString::fromUtf8(refusal.what()));
+            // The part that has data was fitted: the rest only waits for its data, as published() says.
+            error = QString::fromUtf8(refusal.what());
+            if (uncalculated_notice(*project_, refusal.what()).isEmpty())
+                error = tr("The fitted model cannot be calculated: %1").arg(error);
         }
     }
     published(edi::PreviewResult{preview_->newest_request(), error.toStdString()});
@@ -13421,9 +13426,7 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     if (view) refreshSpellingLater();
     // Refused only because other experiments have no measured data yet: their data are loaded one after another, so the
     // change stays.
-    const QString waiting = result.refusal.starts_with("edi calculate: experiment carries no data node")
-                                ? uncalculated_notice(*project_)
-                                : QString();
+    const QString waiting = uncalculated_notice(*project_, result.refusal);
     // The calculation of a change the user just made, refused: the change goes back once this is published.
     std::optional<EditCalculation> refused_edit;
     std::vector<int> calculated_loads;  // loads this calculation keeps

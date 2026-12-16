@@ -2494,6 +2494,66 @@ private slots:
         QCOMPARE(refusals(web), QStringList{});
     }
 
+    // Beside a single crystal the missing data of a powder do not hide a wavelength the crystal's reflections cannot
+    // reach: it is taken back.
+    void missingDataHideNoRefusalOfACrystal() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString folder = root.filePath(QStringLiteral("project"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_simulation/project"))),
+                 qPrintable(session.lastError()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+        const QDir example(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project/experiments"));
+        QByteArray text = bytes(example.filePath(example.entryList({QStringLiteral("*.edi")}).constFirst()));
+        text.truncate(text.indexOf("loop_\n_data."));
+        text.replace("\ny2o3 ", "\ntb2ti2o7 ");
+        QVERIFY(write(folder + QStringLiteral("/experiments/zpowder.edi"), text));
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(folder)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->experimentModels().size(), 2);
+        ParameterItem* wavelength = project->parameterNamed(QStringLiteral("heidi.instrument.setup_wavelength"));
+        QVERIFY(project->project().experiments[0]->reflections && wavelength != nullptr);
+        wavelength->setValue(5.0);
+        QTest::qWait(500);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().experiments[0]->instrument.setup_wavelength->value.get(), 0.793);
+    }
+
+    // The part of a project that has data is fitted: its result stays, and the rest is said to wait for its data.
+    void aFitOfTheMeasuredPartReportsNoFailure() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString folder = root.filePath(QStringLiteral("project"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project"))),
+                 qPrintable(session.lastError()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+        const QString lab = folder + QStringLiteral("/experiments/lab.edi");
+        const QByteArray text = bytes(lab);
+        QVERIFY(write(lab, text.left(text.indexOf("loop_\n_data."))));
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(folder)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        FitViewModel* fit = project->fit();
+        QSignalSpy running(fit, &FitViewModel::runningChanged);
+        fit->start();
+        QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !fit->running(); }, 120000));
+        QCOMPARE(fit->outcome(), QStringLiteral("success"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QString waits = QStringLiteral("Not calculated until lab has measured data");
+        QCOMPARE(project->experimentModels().at(0)->pattern()->calculationError(), waits);
+        WarningListModel& list = *session.loadWarnings();
+        QStringList found;
+        for (int row = 0; row < list.rowCount(); ++row)
+            found.append(list.data(list.index(row, 0), list.roleNames().key("message")).toString());
+        QVERIFY(found.contains(waits));
+        QVERIFY2(found.filter(QStringLiteral("cannot be calculated")).isEmpty(), qPrintable(found.join(u'\n')));
+    }
+
     // Two GSAS files copied as a scan: each becomes a text file of x, y and s.u. under its own name, the intensity divided
     // by the 2 µs step, and the template takes the angle and DIFC its file gives. Linked, they are refused.
     void gsasFilesAreCopiedAsAScan() {

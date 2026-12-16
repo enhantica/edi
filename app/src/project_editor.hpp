@@ -39,13 +39,21 @@ inline QStringList unmeasured_experiments(const edi::Project& project) {
     return names;
 }
 
-// Why the experiments with measured data are not calculated while others lack theirs. Empty when none does.
+// Why the experiments with measured data are not calculated while others lack theirs. Empty when none does, and beside
+// a single crystal, whose own refusal the missing data would hide.
 inline QString uncalculated_notice(const edi::Project& project) {
+    for (const auto& experiment : project.experiments)
+        if (experiment->reflections) return {};
     const QStringList names = unmeasured_experiments(project);
     if (names.isEmpty()) return {};
     return (names.size() == 1 ? QObject::tr("Not calculated until %1 has measured data")
                               : QObject::tr("Not calculated until %1 have measured data"))
         .arg(names.join(QStringLiteral(", ")));
+}
+
+// The same for a calculation refused with `refusal`: empty when it was refused for anything else.
+inline QString uncalculated_notice(const edi::Project& project, const std::string& refusal) {
+    return refusal.starts_with("edi calculate: experiment carries no data node") ? uncalculated_notice(project) : QString();
 }
 
 // Names the experiments lacking measured data, as Messages and Fit say it. Empty when none does.
