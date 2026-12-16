@@ -15,6 +15,7 @@ TestCase {
     when: windowShown
     property var app
     property string selected: ""
+    readonly property url linkedInput: Probe.repoUrl("tests/fixtures/report_evolution/project/scan/point1.dat")
     Component {
         id: application
         Main {}
@@ -61,15 +62,26 @@ TestCase {
     function work() {
         const p = draft();
         Ui.click(test, Probe, app, "appBar.tab.structure");
-        Ui.click(test, Probe, app, "structures.create");
-        compare(p.structures.count, 1, "Structure is usable before a project is named");
+        createItem("structures");
+        tryCompare(p.structures, "count", 1, 2000, "Structure is usable before a project is named");
         p.currentStructure.cell.lengthA.value = 7.125;
         verify(AppState.experimentPageEnabled, "Adding a structure enables Experiment before naming the project");
         Ui.click(test, Probe, app, "appBar.tab.experiment");
-        Ui.click(test, Probe, app, "experiments.create");
-        compare(p.experiments.count, 1, "Experiment is usable before a project is named");
+        createItem("experiments");
+        tryCompare(p.experiments, "count", 1, 2000, "Experiment is usable before a project is named");
         verify(p.modified, "Actual untitled edits enable ordinary Save and unsaved-work protection");
         return p;
+    }
+    function createItem(group) {
+        Ui.click(test, Probe, app, group + ".create");
+        let dialog;
+        tryVerify(() => {
+            dialog = Ui.itemsWithProperty(Ui.windowRoot(app), "owner").map(item => item.owner)
+                .find(owner => owner && owner.objectName === group + ".createDialog" && owner.opened);
+            return !!dialog;
+        }, 2000, "Create opens the real " + group + " form");
+        press(dialog.standardButton(Dialog.Ok));
+        tryCompare(dialog, "visible", false, 2000, "Confirming the " + group + " form closes it");
     }
     function creation() {
         let dialog;
@@ -107,21 +119,20 @@ TestCase {
         compare(p.currentStructure.cell.lengthA.value, 7.125, "Navigation retains the nontrivial scientific edit");
         const destination = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_evolution/project"));
         const naming = Session.beginUntitled("save");
-        let callbackCount = 0;
+        const settlements = [];
         let opened = false;
-        const settle = (operation, state) => {
-            if (operation === naming && state === "superseded") {
-                ++callbackCount;
+        const settle = (operation, state, why) => {
+            settlements.push([operation, state, why]);
+            if (operation === naming && state === "superseded")
                 opened = Session.openProject(destination);
-            }
         };
-        Session.untitledSettled.connect(settle);
+        Session.saveSettled.connect(settle);
         try {
             Session.closeProject();
         } finally {
-            Session.untitledSettled.disconnect(settle);
+            Session.saveSettled.disconnect(settle);
         }
-        compare(callbackCount, 1, "Replacing the original owner settles its naming operation once");
+        compare(settlements, [[naming, "superseded", ""]], "Replacing the original owner settles its naming operation once");
         verify(opened, "A newer replacement is accepted synchronously from the settlement notification");
         verify(Session.project !== null && Session.project !== p && !Session.untitled,
                "The older close cannot retire the project a newer replacement just opened");
@@ -134,10 +145,10 @@ TestCase {
         verify(id > 0, "The real Save starts a naming operation");
         compare(dialog.untitledId, id, "First Save opens Create with the same operation");
         const settlements = [];
-        const settled = (operation, state) => settlements.push({
-            operation, state, written: SettingsProof.fileObservation(folder, "project.edi").exists
+        const settled = (operation, state, why) => settlements.push({
+            operation, state, why, written: SettingsProof.fileObservation(folder, "project.edi").exists
         });
-        Session.untitledSettled.connect(settled);
+        Session.saveSettled.connect(settled);
         try {
             compare(Session.beginUntitled("save"), id, "A repeated Save while asking reuses the operation");
             compare(settlements.length, 0, "Repeated Save does not settle the form that is still asking");
@@ -147,10 +158,10 @@ TestCase {
             tryVerify(() => Session.project && !Session.needsSaveAs && !Session.project.modified, 5000,
                       "Create after first Save commits the existing untitled work");
             Session.rejectUntitled(id);
-            compare(settlements, [{operation: id, state: "saved", written: true}],
+            compare(settlements, [{operation: id, state: "saved", why: "", written: true}],
                     "First Save settles once and only after the project files exist");
         } finally {
-            Session.untitledSettled.disconnect(settled);
+            Session.saveSettled.disconnect(settled);
         }
         const owner = Session.project;
         const stale = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "stale-create");
@@ -176,13 +187,13 @@ TestCase {
         const dialog = creation();
         const first = dialog.untitledId;
         const settlements = [];
-        const settled = (operation, state) => settlements.push([operation, state]);
-        Session.untitledSettled.connect(settled);
+        const settled = (operation, state, why) => settlements.push([operation, state, why]);
+        Session.saveSettled.connect(settled);
         try {
             compare(first, Session.untitledOperationId, "The form carries the current Save operation");
             keyClick(Qt.Key_Escape);
             tryCompare(dialog, "visible", false, 2000, "Escape cancels first Save through the real dialog");
-            compare(settlements, [[first, "rejected"]], "Escape settles the original Save exactly once");
+            compare(settlements, [[first, "rejected", ""]], "Escape settles the original Save exactly once");
             Ui.click(test, Probe, app, "appBar.button.save");
             const second = creation().untitledId;
             verify(second > 0 && second !== first, "Retry opens a new operation");
@@ -194,17 +205,16 @@ TestCase {
             Session.rejectUntitled(second);
             compare(Session.untitledOperationId, successor, "A stale close cannot dismiss the successor");
             Session.rejectUntitled(successor);
-            compare(settlements, [[first, "rejected"], [second, "superseded"], [successor, "rejected"]],
+            compare(settlements, [[first, "rejected", ""], [second, "superseded", ""], [successor, "rejected", ""]],
                     "Rejection and supersession settle only their own operation once");
         } finally {
-            Session.untitledSettled.disconnect(settled);
+            Session.saveSettled.disconnect(settled);
         }
         verify(Session.project === p && p.modified && Session.needsSaveAs, "Cancelling first Save preserves dirty untitled work");
         compare(p.currentStructure.cell.lengthA.value, 7.125, "Cancelling naming loses no scientific edit");
         linkedPolicy(p);
     }
-    function linkedPolicy(p) {
-        const file = Probe.repoUrl("tests/fixtures/report_evolution/project/scan/point1.dat");
+    function loadLinked(p, file) {
         const loads = [];
         const loaded = (operation, success) => loads.push([operation, success]);
         const previousOptions = Preferences.askDataLoadOptions;
@@ -225,6 +235,10 @@ TestCase {
             Preferences.askDataLoadOptions = previousOptions;
         }
         tryCompare(p, "calculating", false, 5000, "Calculation settles after the linked data is loaded");
+        verify(p.hasLinkedData(), "The measured file remains external to the project");
+    }
+    function linkedPolicy(p) {
+        loadLinked(p, linkedInput);
         p.includeDataOnSave = "ask";
         const plan = p.saveDataPlan(true);
         verify(plan.linked && plan.ask, "The loaded external data and Ask policy require a First Save question");
@@ -233,7 +247,7 @@ TestCase {
         const path = SettingsProof.localPath(folder);
         const formerName = p.name;
         const settlements = [];
-        const settled = (operation, state) => settlements.push([operation, state]);
+        const settled = (operation, state, why) => settlements.push([operation, state, why]);
         const questions = [];
         let answerImmediately = false;
         const asked = (request, bytes, files, large, linked) => {
@@ -241,7 +255,7 @@ TestCase {
             if (answerImmediately)
                 Session.answerSaveData(request, "linked");
         };
-        Session.untitledSettled.connect(settled);
+        Session.saveSettled.connect(settled);
         Session.saveDataChoiceNeeded.connect(asked);
         try {
             const cancelled = Session.beginUntitled("save");
@@ -253,7 +267,7 @@ TestCase {
             verify(Session.project === p && p.name === formerName && Session.untitled,
                    "The question leaves the open project untitled");
             Session.answerSaveData(questions[0].request, "cancel");
-            compare(settlements, [[cancelled, "rejected"]], "Cancelling the question rejects its operation once");
+            compare(settlements, [[cancelled, "rejected", ""]], "Cancelling the question rejects its operation once");
             verify(!SettingsProof.fileObservation(folder, "project.edi").exists,
                    "Cancelling the question leaves the destination unwritten");
 
@@ -276,7 +290,9 @@ TestCase {
             verify(SettingsProof.write(parent, "late-occupant/sentinel.txt", occupant),
                    "A separate writer occupies the previously empty destination while the question is open");
             Session.answerSaveData(questions[2].request, "linked");
-            compare(settlements, [[cancelled, "rejected"], [stale, "superseded"], [current, "refused"]],
+            const refusal = Session.lastError;
+            verify(refusal.length > 0, "The late occupant refusal explains why the save failed");
+            compare(settlements, [[cancelled, "rejected", ""], [stale, "superseded", ""], [current, "refused", refusal]],
                     "The attempted write refuses the late occupant and settles its own operation once");
             compare(SettingsProof.text(occupied, "sentinel.txt"), occupant, "The refusal preserves the new occupant");
             verify(!SettingsProof.fileObservation(occupied, "project.edi").exists,
@@ -289,13 +305,13 @@ TestCase {
             verify(Session.acceptUntitled(retry, "linked-naming", "", path, "", "", false),
                    "A synchronous Link answer completes the owning naming request, error: " + Session.lastError);
             compare(questions.length, 4, "The succeeded naming has a single linked-data question of its own");
-            compare(settlements, [[cancelled, "rejected"], [stale, "superseded"], [current, "refused"], [retry, "saved"]],
+            compare(settlements, [[cancelled, "rejected", ""], [stale, "superseded", ""], [current, "refused", refusal], [retry, "saved", ""]],
                     "A reentrant Link answer leaves exactly one terminal result for each operation");
             verify(SettingsProof.fileObservation(folder, "project.edi").exists,
                    "The reentrant Link answer writes a complete named project");
         } finally {
             Session.saveDataChoiceNeeded.disconnect(asked);
-            Session.untitledSettled.disconnect(settled);
+            Session.saveSettled.disconnect(settled);
         }
     }
     function test_d_quit_cancel_and_discard() {
@@ -324,14 +340,16 @@ TestCase {
         verify(id > 0, "The Quit guard starts a naming operation");
         compare(dialog.untitledId, id, "Quit's Save names the work through the same Create form");
         const settlements = [];
-        const settled = (operation, state) => settlements.push([operation, state, app.visible]);
-        Session.untitledSettled.connect(settled);
+        const settled = (operation, state, why) => settlements.push([
+            operation, state, why, app.visible, SettingsProof.fileObservation(folder, "project.edi").exists
+        ]);
+        Session.saveSettled.connect(settled);
         try {
             press(dialog.standardButton(Dialog.Ok));
             tryCompare(app, "visible", false, 5000, "The original Quit resumes automatically after naming saves");
-            compare(settlements, [[id, "saved", true]], "The project settles once before its owning Quit closes");
+            compare(settlements, [[id, "saved", "", true, true]], "The project settles once before its owning Quit closes");
         } finally {
-            Session.untitledSettled.disconnect(settled);
+            Session.saveSettled.disconnect(settled);
         }
         verify(SettingsProof.fileObservation(folder, "project.edi").exists, "Quit's Save writes the chosen project folder");
         verify(Session.openProject(folder), "The project saved while quitting reopens normally");
