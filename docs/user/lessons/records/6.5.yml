@@ -211,15 +211,31 @@ steps:
 
     sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' latp/analysis/analysis.edi | grep ''^bm01 ''
 
-    # the tallest peak: 2θ, point, d in Å, measured, its s.u., calculated, ...: the s.u. is tiny
+    # the tallest peak and the largest misfit |measured - calculated|, from the fitted project:
 
-    awk ''/^_pd_calc.component/ {on=1; next} on && NF > 6 && $1 > 3.8 && $1 < 62.3'' latp/experiments/bm01.edi | sort -g -k4
-    | tail -1
+    # the s.u. is tiny, and the misfit, about 1.0e8, is near 11.07 degrees
 
-    # the largest misfit |measured - calculated| in the fitted range: about 1.0e8 near 11.07 degrees
+    python - <<''PY''
 
-    awk ''/^_pd_calc.component/ {on=1; next} on && NF > 6 && $1 > 3.8 && $1 < 62.3 {d = $4 - $6; if (d < 0) d = -d; if (d
-    > m) {m = d; x = $1}} END {print "largest misfit", m, "at", x}'' latp/experiments/bm01.edi'
+    import edi
+
+    project = edi.Project.load(''latp'')
+
+    project.calculate()
+
+    data = project.experiments[''bm01''].data
+
+    fitted = [i for i, x in enumerate(data.two_theta) if 3.8 < x < 62.3]
+
+    tallest = max(fitted, key=lambda i: data.intensity_meas[i])
+
+    print(''2θ'', data.two_theta[tallest], ''intensity'', data.intensity_meas[tallest], ''s.u.'', data.intensity_meas_su[tallest])
+
+    misfit = [abs(data.intensity_meas[i] - data.intensity_calc[i]) for i in fitted]
+
+    print(''largest misfit'', f''{max(misfit):.3g}'', ''at 2θ'', data.two_theta[fitted[misfit.index(max(misfit))]])
+
+    PY'
   interfaces:
   - app
   - python
@@ -466,8 +482,8 @@ steps:
     tab: basic
 results:
 - Check the scan's coverage and its fit quality separately.
-- 'Coverage: the saved `latp_scan/analysis/results.csv` has 73 result rows. Line 2 records `experiments/bm01_scan/latp_312.dat`
-  and line 74 `experiments/bm01_scan/latp_240.dat`, both with success True.'
+- 'Coverage: the saved `latp_scan/analysis/results.csv` has 73 result rows. Line 2 records `latp_312.dat`
+  and line 74 `latp_240.dat`, each with its full path in edi''s data cache, both with success True.'
 - 'Fit quality: Rwp from about 2.8 % to 4.7 % and Rp from about 2.5 % to 4.0 % over the scan, the `fit_result.r_wp` and `fit_result.r_p`
   columns, with the template''s largest misfit on the tallest peak near 11.07°. The reduced χ² is about 10⁷ to 10⁸ because
   the uncertainties in these files are tiny: it says that they are much smaller than the misfit, not how good the model is.'
