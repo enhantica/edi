@@ -50,8 +50,9 @@ they are needed.
    A scan links a collection entry whole. Loaded as separate experiments, a file of such an entry is linked by the
    entry's id, the file's name and its own digest, whether one entry or several were chosen. Several chosen rows of a
    collection load every file of each; an entry of several files chosen together with single files is refused before
-   the download. A file that changed in the collection since its listing was read is read again with the new listing,
-   whose digest is the one saved; the files of one load must all agree with that listing, else the load is refused.
+   the download. A downloaded file whose size or digest is not the one of the listing is read again with a
+   new listing, whose digest is the one saved; the files of one load must all agree with that listing, else the load is
+   refused. A download that fails, as for a file now larger than the listing says, is refused without reading again.
    It is asked once: what From web address… or Load N datasets as was answered is not asked again by a later window of
    the same load. Files picked in a browser are gone with its tab, so they are always copied and the box is not shown.
 
