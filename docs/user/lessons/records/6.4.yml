@@ -243,9 +243,8 @@ steps:
     tab: extras
 - id: step-06
   action: Run the joint fit.
-  explain: 'The fit uses 947 of the 1540 reflections above the 3σ threshold, and its reduced χ² is about 30.27. Read it from
-    the fit summary: the `_fit_result` rows saved in `analysis.edi` count all 1540 reflections and show a reduced χ² of about
-    14704.8. The CLI keeps the fit-time statistics in `shared-fit.txt`.'
+  explain: 'The fit uses 947 of the 1540 reflections above the 3σ threshold, and its reduced χ² is about 30.27. The
+    `_fit_result` rows saved in `analysis.edi` hold the same values. The CLI also keeps the fit summary in `shared-fit.txt`.'
   python: 'result = project.analysis.fit()
 
     # The results view is HTML that loads a library from the internet. Open the notebook
@@ -523,7 +522,7 @@ results:
 - All three extinction coefficients match between the shared and manual fits in all six banks within 0.0001.
 - The scale comparison gives reduced χ² about 44.46348 in both copies and a common scale of about 3.126.
 - On the CLI, compare the fit-time statistics in `shared-fit.txt` and `manual-fit.txt`.
-- Read the reduced χ² from the fit summary. The saved `_fit_result` rows count all 1540 reflections and show about 14704.8.
+- The `_fit_result` rows saved in `analysis.edi` hold the values of the fit summary, reduced χ² 30.27 over 947 reflections.
 data:
 - Catalogue project `sc-neut-tof_taurine-senju` → `projects/sc-neut-tof_taurine-senju.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '6.5'
