@@ -8324,15 +8324,20 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
             session != nullptr && session->project() != nullptr && session->project()->calculating();
         // An example fetched from an online collection opens once its download lands (ADR-0068).
         const bool opening = session != nullptr && session->openingExample();
-        // A page still being made after a project opened keeps its tab disabled, which no frame shows.
+        // A page still being made after a project opened keeps its tab disabled, which no frame shows. The Project page
+        // is made in the background with no project open too, and its tab stays enabled.
         bool preparing = false;
         // The app bar's tabs live as long as the window: found once, not by a walk of every item at each poll.
-        static const QString kTabs[] = {QStringLiteral("appBar.tab.structure"), QStringLiteral("appBar.tab.experiment"),
-                                        QStringLiteral("appBar.tab.analysis"), QStringLiteral("appBar.tab.report")};
+        static const QString kTabs[] = {QStringLiteral("appBar.tab.project"), QStringLiteral("appBar.tab.structure"),
+                                        QStringLiteral("appBar.tab.experiment"), QStringLiteral("appBar.tab.analysis"),
+                                        QStringLiteral("appBar.tab.report")};
         for (const QString& tab : kTabs) {
             QPointer<QQuickItem>& item = app_bar_tabs_[tab];
             if (!item) item = find(tab, false);
-            preparing = preparing || (item && item->property("preparing").toBool());
+            const auto* page = item ? item->property("page").value<QQuickItem*>() : nullptr;
+            constexpr int kLoading = 2;  // Loader.Loading
+            preparing = preparing || (item && item->property("preparing").toBool()) ||
+                        (page != nullptr && page->property("status").toInt() == kLoading);
         }
         const QImage frame = grab();
 #if EDI_UI_INSTRUMENTATION
