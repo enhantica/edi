@@ -19,8 +19,10 @@ from urllib.parse import quote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = Path(__file__).resolve().parent / 'surfaces/docs'
 HIDDEN = 'hide-in-docs'
-# The published site's files are in this GitHub branch, so Colab opens the notebook a page offers.
-COLAB = 'https://colab.research.google.com/github/enhantica/edi-sites/blob/deploy-docs/'
+# A case notebook is in this repository. A lesson's is written by the docs build, so Colab opens
+# the copy the site publishes, from the GitHub branch that holds the site's files.
+COLAB = 'https://colab.research.google.com/github/enhantica/edi/blob/{ref}/docs/user/tutorials/'
+PUBLISHED = 'https://colab.research.google.com/github/enhantica/edi-sites/blob/deploy-docs/'
 SITE_HOSTS = {'easydiffraction.org', 'www.easydiffraction.org'}
 
 
@@ -69,7 +71,7 @@ def colab_url(file: str, base_url: str | None = None) -> str:
     """
     site = urlsplit(base_url or '')
     folder = site.path.strip('/') if site.hostname in SITE_HOSTS else ''
-    return COLAB + quote(f'{folder}/{file}'.lstrip('/'))
+    return PUBLISHED + quote(f'{folder}/{file}'.lstrip('/'))
 
 
 def _text(value: str | list[str]) -> str:
@@ -165,7 +167,13 @@ def _buttons(download: str, colab: str) -> str:
 
 
 def page(
-    notebook: dict, record: dict, download: str, views: _Views, colab: str
+    notebook: dict,
+    record: dict,
+    download: str,
+    views: _Views,
+    ref: str = 'main',
+    *,
+    colab: str | None = None,
 ) -> tuple[str, str]:
     """The page text of one notebook, and its title.
 
@@ -173,7 +181,9 @@ def page(
     buttons above the title, then the title. The notebook's own tags cell follows it, the one the
     notebook shows in Jupyter and Colab; its title line and its hidden install cell are left out.
     """
+    name = Path(record['tutorials']['python']).name
     title = record['title'] or record['id']
+    colab = colab or COLAB.format(ref=quote(ref, safe='')) + quote(name)
     parts = [_buttons(download, colab), f'# {title}\n']
     headed = False
     for cell in notebook['cells']:

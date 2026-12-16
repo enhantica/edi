@@ -206,7 +206,7 @@ def _python_page(
             DOCS / 'assets/tutorials/views' / case['id'],
             f'../../../assets/tutorials/views/{case["id"]}/',
         ),
-        colab_url(f'assets/tutorials/lessons/{source.name}', base_url),
+        colab=colab_url(f'assets/tutorials/lessons/{source.name}', base_url),
     )
     if not run:
         heading = f'# {title}\n'

@@ -35,7 +35,7 @@ hide:
 
 </div>
 
-<!-- latest-release -->
+<p class="ed-landing__release" markdown="span">EasyDiffraction [26.19](changelog.md) · released 15 Dec 2026</p>
 
 
 </div>
