@@ -65,7 +65,7 @@ void PatternModel::readAxis() {
         return;  // a single crystal has reflections, not a pattern: nothing for this model to hold
     }
     if (!experiment_.data.has_value()) {
-        calculation_error_ = QStringLiteral("the experiment has no data node: nothing to calculate over");
+        calculation_error_ = QStringLiteral("no measured data is loaded");
         return;
     }
     try {

@@ -1995,6 +1995,65 @@ private slots:
         QCOMPARE(project->project().sequential_fit.template_file, std::string("a.dat"));
     }
 
+    // A project opened without its measured data says once which experiments lack it, and Fit says the same; loaded data
+    // takes the message away. A saved simulation has a range to calculate over, and gets none.
+    void experimentsWithoutMeasuredDataAreNamed() {
+        const auto messages = [](Session& session) {
+            QStringList found;
+            WarningListModel& list = *session.loadWarnings();
+            const int role = list.roleNames().key("message");
+            for (int row = 0; row < list.rowCount(); ++row) {
+                const QString text = list.data(list.index(row, 0), role).toString();
+                if (text.contains(QStringLiteral("data"))) found.append(text);
+            }
+            return found;
+        };
+        Session joint(nullptr);
+        QVERIFY2(joint.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/guides/srco2fe16o27-joint-refinement/seed"))),
+                 qPrintable(joint.lastError()));
+        const QString four = QStringLiteral("high_angle, low_angle, ninety_degree, sxrd have no measured data: load data to "
+                                            "calculate or fit them");
+        QTRY_COMPARE_WITH_TIMEOUT(messages(joint), QStringList{four}, 15000);
+        FitViewModel* fit = joint.project()->fit();
+        QVERIFY(!fit->available());
+        QCOMPARE(fit->unavailableReason(), four);
+
+        Session simulation(nullptr);
+        QVERIFY2(simulation.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco_simulation/project"))),
+                 qPrintable(simulation.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(simulation.project()->readyForEdit(), 15000);
+        QCOMPARE(messages(simulation), QStringList{});
+
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString folder = root.filePath(QStringLiteral("project"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+        const QDir experiments(folder + QStringLiteral("/experiments"));
+        const QString file = experiments.filePath(experiments.entryList({QStringLiteral("*.edi")}).constFirst());
+        const QByteArray text = bytes(file);
+        const qsizetype loop = text.indexOf("loop_\n_data.");
+        QVERIFY(loop > 0);
+        QVERIFY(write(file, text.left(loop)));
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(folder)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const QString one = QString::fromStdString(project->project().experiments.front()->name.value()) +
+                            QStringLiteral(" has no measured data: load data to calculate or fit it");
+        QTRY_COMPARE_WITH_TIMEOUT(messages(session), QStringList{one}, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QString data = root.filePath(QStringLiteral("a.xye"));
+        QVERIFY(write(data, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        QVERIFY2(project->loadData(0, QUrl::fromLocalFile(data)), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->loadingData() || project->dataLoadQuestion().active, 15000);
+        if (project->dataLoadQuestion().active) QVERIFY(project->applyDataLoadDefaults(false));
+        QTRY_COMPARE_WITH_TIMEOUT(messages(session), QStringList{}, 15000);
+    }
+
     // Two GSAS files copied as a scan: each becomes a text file of x, y and s.u. under its own name, the intensity divided
     // by the 2 µs step, and the template takes the angle and DIFC its file gives. Linked, they are refused.
     void gsasFilesAreCopiedAsAScan() {
