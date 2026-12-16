@@ -2121,8 +2121,19 @@ private slots:
         QVERIFY(project->project().experiments.front()->data_path.empty());
     }
 
-    // The template file changes while the rest of its folder is still copied: the template holds the copy's rows.
-    void aCopiedTemplateHoldsItsCopysRows() {
+    // The template file changes, to a pattern with a direct beam, while the rest of its folder is still copied: the
+    // template holds its copy's rows, and the regions its load excludes come from them too.
+    void aCopiedTemplateIsReadFromItsCopy() {
+        const edi::Project measured =
+            edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project", [](const std::string&) {});
+        const edi::BraggPdExperiment& other = *measured.experiments.front();
+        const std::vector<edi::DetectedRegion> beam = edi::detect_excluded_regions(other);
+        QCOMPARE(beam.size(), std::size_t{1});
+        QByteArray changed_rows;
+        const std::vector<double>& angle = other.data->axis();
+        const std::vector<double>& intensity = other.data->intensity_meas;
+        for (std::size_t i = 0; i < angle.size(); ++i)
+            changed_rows += QByteArray::number(angle[i], 'f', 4) + ' ' + QByteArray::number(intensity[i], 'f', 3) + " 1\n";
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString source = root.filePath(QStringLiteral("source"));
@@ -2130,7 +2141,7 @@ private slots:
         const QByteArray rows = "20 10 1\n30 12 1\n40 11 1\n50 10 1\n";
         const QString first = source + QStringLiteral("/t01.xye");
         QVERIFY(write(first, rows));
-        const QByteArray large = rows + QByteArray("# ") + QByteArray(4 * 1024 * 1024, 'x') + "\n";
+        const QByteArray large = rows + QByteArray("# ") + QByteArray(8 * 1024 * 1024, 'x') + "\n";
         for (int i = 2; i <= 12; ++i)
             QVERIFY(write(source + QStringLiteral("/t%1.xye").arg(i, 2, 10, QLatin1Char('0')), large));
         const QString folder = root.filePath(QStringLiteral("project"));
@@ -2144,17 +2155,18 @@ private slots:
         project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(source));
         QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
         QSignalSpy settled(project, &ProjectViewModel::dataLoadSettled);
-        QVERIFY(project->applyDataLoad({}, false, false, false, true));
-        // Its copy is whole once the next file's is begun.
+        QVERIFY(project->applyDataLoad({}, true, false, false, true));
+        // Its copy is whole once the next file's is begun. No events run meanwhile, so the change is in time.
+        const QDir scans(folder + QStringLiteral("/scans"));
+        const QStringList copies = scans.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        QCOMPARE(copies.size(), 1);
+        const std::string second = scans.filePath(copies.constFirst() + QStringLiteral("/t02.xye")).toStdString();
         bool changed = false;
         QElapsedTimer waited;
         waited.start();
-        while (!changed && settled.isEmpty() && waited.elapsed() < 60000) {
-            QCoreApplication::processEvents();
-            const QDir scans(folder + QStringLiteral("/scans"));
-            const QStringList copies = scans.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-            if (copies.isEmpty() || !scans.exists(copies.constFirst() + QStringLiteral("/t02.xye"))) continue;
-            QVERIFY(write(first, "20 10 1\n30 99 1\n40 11 1\n50 10 1\n"));
+        while (!changed && waited.elapsed() < 60000) {
+            if (!std::filesystem::exists(second)) continue;
+            QVERIFY(write(first, changed_rows));
             changed = true;
         }
         QVERIFY(changed);
@@ -2162,8 +2174,9 @@ private slots:
         QVERIFY2(settled.constFirst().at(1).toBool(), qPrintable(project->lastError()));
         const edi::ScanDatasets datasets = edi::scan_datasets(project->project());
         QCOMPARE(bytes(QString::fromStdString(datasets.directory) + QStringLiteral("/t01.xye")), rows);
-        const edi::PdDataBase& data = *project->project().experiments.front()->data;
-        QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas)[1], 12.0);
+        const edi::BraggPdExperiment& loaded = *project->project().experiments.front();
+        QCOMPARE(static_cast<const std::vector<double>&>(loaded.data->intensity_meas)[1], 12.0);
+        for (const auto& region : loaded.excluded_regions) QVERIFY(std::abs(region->second.get() - beam.front().end) > 0.01);
     }
 
     // Two GSAS files copied as a scan: each becomes a text file of x, y and s.u. under its own name, the intensity divided
