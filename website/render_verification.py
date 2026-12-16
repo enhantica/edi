@@ -23,7 +23,7 @@ from pathlib import Path
 import yaml
 from prepare_notebooks import notebook_from_source
 from render_experiments import TYPE_TOKENS, badge
-from render_notebook_pages import FRAME
+from render_notebook_pages import FRAME, colab_url
 from render_notebook_pages import _buttons as buttons  # noqa: PLC2701 - same site, same rules
 from render_notebook_pages import _docs_ref as docs_ref  # noqa: PLC2701 - same site, same rules
 from render_notebook_pages import (
@@ -251,8 +251,26 @@ def _case_page(case: dict, notebook: dict | None, ref: str, *, skip: bool) -> tu
     result = results(notebook) if notebook is not None else None
     state = _state(case, result)
     against = case.get('against', 'FullProf')
+    notebook_file, archive = _download_assets(case, ref)
+    row = buttons(f'{stem}.ipynb', f'../../assets/verification/{notebook_file}', ref)
+    colab = (
+        f'[:simple-googlecolab: Open in Google Colab]'
+        f'({colab_url(f"assets/verification/{notebook_file}")})'
+        '{ .md-button .ed-tutorial-button target="_blank" rel="noopener" }\n'
+    )
+    files = (
+        f'[:fa5-download: {against} files](../../assets/verification/{archive})'
+        '{ .md-button .ed-tutorial-button download }\n'
+    )
+    row = row.replace('ed-tutorial-buttons"', 'ed-tutorial-buttons ed-verification-buttons"', 1)
+    # Colab opens the notebook as the site serves it, not the helper's tutorials link.
+    row = re.sub(r'\[:simple-googlecolab:[^\n]*\n', '', row)
+    row = row.replace('markdown>\n', 'markdown>\n' + colab, 1)
+    row = row.replace('</div>\n', files + '</div>\n', 1)
     parts = [
         '---\ntemplate: physics.html\n---\n',
+        # The buttons first, then the title, as on the lesson pages.
+        row,
         f'# {case["title"]}\n',
         '<p class="ed-verification-tags">'
         + _chips(case['types'], '../../')
@@ -261,16 +279,6 @@ def _case_page(case: dict, notebook: dict | None, ref: str, *, skip: bool) -> tu
         + '</p>\n',
         case['lead'].strip() + '\n',
     ]
-    notebook_file, archive = _download_assets(case, ref)
-    row = buttons(
-        f'{stem}.ipynb', f'../../assets/verification/{notebook_file}', ref, offer_colab_upload=True
-    )
-    files = (
-        f'[:fa5-download: {against} files](../../assets/verification/{archive})'
-        '{ .md-button .ed-tutorial-button download }\n'
-    )
-    row = row.replace('ed-tutorial-buttons"', 'ed-tutorial-buttons ed-verification-buttons"', 1)
-    parts.append(row.replace('</div>\n', files + '</div>\n', 1))
     if skip:
         parts.append(SKIPPED)
     elif notebook is None:

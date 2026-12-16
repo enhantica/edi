@@ -22,6 +22,14 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = Path(__file__).resolve().parent / 'surfaces/docs'
 HIDDEN = 'hide-in-docs'
 COLAB = 'https://colab.research.google.com/github/enhantica/edi/blob/{ref}/docs/user/tutorials/'
+# The built site is published to the public enhantica/edi-sites repository, branch deploy-docs, so
+# Colab opens a notebook the site serves by its path there.
+SITE_COLAB = 'https://colab.research.google.com/github/enhantica/edi-sites/blob/deploy-docs/'
+
+
+def colab_url(site_path: str) -> str:
+    """Open in Google Colab for a notebook the published site serves at ``site_path``."""
+    return SITE_COLAB + quote(site_path.lstrip('/'))
 
 
 ANSI = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
