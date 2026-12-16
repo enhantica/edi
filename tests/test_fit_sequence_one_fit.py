@@ -52,3 +52,23 @@ def test_a_stage_whose_refit_fails_is_undone_and_the_sequence_goes_on(tmp_path):
     later = {stage['name']: stage['status'] for stage in report['stages']}
     assert later['adp'] in {'accepted', 'reduced'}
     assert later['coordinates'] in {'accepted', 'reduced'}
+
+
+def test_the_final_fit_keeps_one_displacement_for_a_shared_site(tmp_path):
+    # La and Ba share a site. Without the example's own relation, each fit must tie them.
+    case = 'pd-neut-cwl_lbco-hrpt'
+    target = tmp_path / case
+    shutil.copytree(EXAMPLES / case / 'project', target)
+    project = edi.Project.load(str(target))
+    project.analysis.constraints.remove('biso_Ba')
+    for parameter in project.free_parameters:
+        parameter.free = False
+    sites = {site.id: site for site in project.structures['lbco'].atom_sites}
+    sites['La'].adp_iso.free = True
+    report = project.fit_sequence()
+
+    assert report['status'] == 'completed'
+    assert len(report['relations_added']) == 1
+    values = {site.id: site.adp_iso.value for site in project.structures['lbco'].atom_sites}
+    assert values['La'] != 0.5
+    assert values['Ba'] == values['La']
