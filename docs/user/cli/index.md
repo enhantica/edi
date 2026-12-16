@@ -80,8 +80,8 @@ builds the project from the SuperHRPD and synchrotron patterns in the published 
 | example | app title | fit method | tutorial |
 | --- | --- | --- | --- |
 | [Sequential magnetic fit: Co₂SiO₄, D20 scan from 2.3 K](pd-neut-cwl_cosio-d20_scan-213f/index.md) | Co₂SiO₄ [Pnma.1] · D20 @ ILL | Rietveld | [pd-neut-cwl_cosio-d20_scan-213f](../tutorials/pd-neut-cwl_cosio-d20_scan-213f.ipynb) |
-| [Sequential fit: LATP, BM01](pd-xray-cwl_latp-bm01_scan/index.md) | LATP [R-3c] / AlPO₄ [C222₁] / AlPO₄ [P6₃mc] · BM01 @ ESRF | Rietveld | [pd-xray-cwl_latp-bm01_scan](../tutorials/pd-xray-cwl_latp-bm01_scan.ipynb) |
 | [Series of joint fits: Y₂CuGaMn₄O₁₂, WISH, 32 temperatures](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/README.md) | Y₂CuGaMn₄O₁₂ [P4₂/nm′c′] · WISH @ ISIS | Rietveld | – |
+| [Sequential fit: LATP, BM01](pd-xray-cwl_latp-bm01_scan/index.md) | LATP [R-3c] / AlPO₄ [C222₁] / AlPO₄ [P6₃mc] · BM01 @ ESRF | Rietveld | [pd-xray-cwl_latp-bm01_scan](../tutorials/pd-xray-cwl_latp-bm01_scan.ipynb) |
 
 ## Single crystal
 
