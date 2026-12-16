@@ -12,16 +12,16 @@ from __future__ import annotations
 
 import base64
 import html
-import os
 import re
-import subprocess
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = Path(__file__).resolve().parent / 'surfaces/docs'
 HIDDEN = 'hide-in-docs'
-COLAB = 'https://colab.research.google.com/github/enhantica/edi/blob/{ref}/docs/user/tutorials/'
+# The published site's files are in this GitHub branch, so Colab opens the notebook a page offers.
+COLAB = 'https://colab.research.google.com/github/enhantica/edi-sites/blob/deploy-docs/'
+SITE_HOSTS = {'easydiffraction.org', 'www.easydiffraction.org'}
 
 
 ANSI = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
@@ -61,17 +61,15 @@ def _view_fonts() -> str:
     )
 
 
-def _docs_ref() -> str:
-    """The version the docs are built from, which Open in Colab opens.
+def colab_url(file: str, base_url: str | None = None) -> str:
+    """Where Colab opens a file of the published site, given by its path in the built site.
 
-    EDI_DOCS_REF (a tag, say) when set, else the built commit: a main build opens main's notebook,
-    the dev site its branch head's, so Colab opens the notebook the page offers for download.
+    A site published under a folder of easydiffraction.org (``--base-url`` .../dev/, say) has its
+    files under that folder of the branch too. Any other build links the released site's files.
     """
-    ref = os.environ.get('EDI_DOCS_REF', '').strip()
-    if ref:
-        return ref
-    command = ['git', '-C', str(ROOT), 'rev-parse', 'HEAD']
-    return subprocess.check_output(command, text=True).strip()
+    site = urlsplit(base_url or '')
+    folder = site.path.strip('/') if site.hostname in SITE_HOSTS else ''
+    return COLAB + quote(f'{folder}/{file}'.lstrip('/'))
 
 
 def _text(value: str | list[str]) -> str:
@@ -154,42 +152,20 @@ def _output(output: dict, views: _Views) -> str:
     return _rich(output.get('data', {}), views)
 
 
-def _buttons(name: str, download: str, ref: str, *, offer_colab_upload: bool = False) -> str:
-    colab_link = ''
-    # Only the case notebooks have a file on GitHub that Colab can open.
-    if (
-        not name.startswith('lesson-')
-        and not offer_colab_upload
-        and not os.environ.get('EDI_DOCS_TAG')
-    ):
-        url = COLAB.format(ref=quote(ref, safe='')) + quote(name)
-        colab_link = (
-            f'[:simple-googlecolab: Open in Google Colab]({url})'
-            '{ .md-button .ed-tutorial-button target="_blank" rel="noopener" }\n'
-        )
-    buttons = (
+def _buttons(download: str, colab: str) -> str:
+    # One column, Colab on top, both as wide as the wider (site-components.css).
+    return (
         '<div class="ed-tutorial-buttons" markdown>\n'
-        f'{colab_link}'
+        f'[:simple-googlecolab: Open in Google Colab]({colab})'
+        '{ .md-button .ed-tutorial-button target="_blank" rel="noopener" }\n'
         f'[:fa5-download: Download Notebook]({download})'
         '{ .md-button .ed-tutorial-button download }\n'
         '</div>\n'
     )
-    if offer_colab_upload:
-        buttons += (
-            '\nTo work in [Google Colab](https://colab.research.google.com/), '
-            'download this notebook and upload it in Colab.\n'
-        )
-    return buttons
 
 
 def page(
-    notebook: dict,
-    record: dict,
-    download: str,
-    views: _Views,
-    ref: str = 'main',
-    *,
-    offer_colab_upload: bool = False,
+    notebook: dict, record: dict, download: str, views: _Views, colab: str
 ) -> tuple[str, str]:
     """The page text of one notebook, and its title.
 
@@ -197,9 +173,8 @@ def page(
     buttons above the title, then the title. The notebook's own tags cell follows it, the one the
     notebook shows in Jupyter and Colab; its title line and its hidden install cell are left out.
     """
-    name = Path(record['tutorials']['python']).name
     title = record['title'] or record['id']
-    parts = [_buttons(name, download, ref, offer_colab_upload=offer_colab_upload), f'# {title}\n']
+    parts = [_buttons(download, colab), f'# {title}\n']
     headed = False
     for cell in notebook['cells']:
         if HIDDEN in cell.get('metadata', {}).get('tags', []):

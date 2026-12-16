@@ -1444,6 +1444,7 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
                     ROOT.parent / 'build/lessons',
                     require_outputs=args.require_outputs,
                     skip=args.no_notebooks,
+                    base_url=args.base_url,
                 )
             )
         if args.github_releases:

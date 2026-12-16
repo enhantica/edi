@@ -25,8 +25,9 @@ from EasyDiffraction's collection (edi ADR-0075), in Colab and locally alike,
 so no notebook depends on a repository path or the website's ZIPs. Every generated notebook ends with the interactive
 report, so the notebook Colab opens and the one in the download ZIP match.
 The public docs build and `pixi run notebook-convert` use this converter.
-The Examples table links to each notebook at the documentation's source
-commit. Downloadable ZIPs carry the same tutorial with project-relative paths.
+A lesson's notebook is written by the docs build, so its page's Open in Google
+Colab button opens the copy the site publishes, in the `deploy-docs` branch of
+[edi-sites](https://github.com/enhantica/edi-sites). Downloadable ZIPs carry the same tutorial with project-relative paths.
 
 The setup cell (`website/notebook_install.py`, copied whole into each notebook)
 keeps this contract and claims nothing beyond it:
