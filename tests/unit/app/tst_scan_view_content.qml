@@ -2629,7 +2629,7 @@ Rectangle {
             const scope = findChild(chart, "evolution.toolbar.scope");
             const experiments = findChild(chart, "evolution.toolbar.bank");
             verify(scope && experiments, "Evolution retains the two experiment scope controls");
-            compare(scope.entries, ["Common", "Per experiment"], "The scope names common and per-experiment parameters");
+            compare(scope.entries, ["All experiments", "One experiment"], "Evolution names the two experiment parameter scopes");
             compare(experiments.plain[0], "All experiments", "The experiment filter names its all-experiments choice");
             for (const name of ["evolution.toolbar.compare", "evolution.rightTitle", "evolution.toolbar.map", "evolution.toolbar.banks"])
                 verify(findChild(chart, name) === null, "Evolution omits the retired control " + name);
