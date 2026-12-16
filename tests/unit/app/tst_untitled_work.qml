@@ -355,6 +355,220 @@ TestCase {
         verify(Session.openProject(folder), "The project saved while quitting reopens normally");
         compare(Session.project.currentStructure.cell.lengthA.value, 7.125, "Quit's Save preserves the nontrivial untitled scientific edit");
     }
+    function saveFixture(report = false) {
+        const source = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
+        if (report) {
+            const p = draft();
+            verify(p.createStructure() && p.createExperiment(), "First Save report has a real structure and experiment");
+        } else {
+            verify(Session.openProject(source), "The save starts with an existing on-disk project");
+            tryCompare(Session.project, "calculating", false, 5000, "The original project is ready for measured data");
+        }
+        const data = SettingsProof.emptyDirectory();
+        verify(SettingsProof.write(data, "measured.dat", Probe.readFile(SettingsProof.localPath(linkedInput))),
+               "The save fixture has its own external measured file");
+        loadLinked(Session.project, SettingsProof.childUrl(data, "measured.dat"));
+        return source;
+    }
+    function menuChoice(menu, entry, copy = false) {
+        Ui.expandGroup(test, Probe, app, "group.getStarted");
+        Ui.click(test, Probe, app, "project." + menu);
+        tryCompare(findChild(app, "project." + menu + ".menu"), "opened", true, 2000, "The actual Project menu opens");
+        if (copy)
+            press(Ui.find(Ui.windowRoot(app), "project.saveAs.copy"));
+        const item = Ui.find(Ui.windowRoot(app), "project." + menu + "." + entry);
+        verify(item, "The real Project menu exposes the requested entry: " + entry);
+        press(item);
+    }
+    function saveAsRoute(route) {
+        if (route === "shortcut") {
+            const shortcuts = Probe.objectsWithProperty(app, "sequences").filter(item =>
+                item.enabled && Array.from(item.sequences).some(sequence => String(sequence) === "Ctrl+Shift+S"));
+            compare(shortcuts.length, 1, "The project window declares one enabled Save as shortcut");
+            shortcuts[0].activated();
+        } else if (route === "report") {
+            Ui.click(test, Probe, app, "appBar.tab.report");
+            const pane = Ui.selectSidebarTab(test, Ui.page(app), "basic");
+            const group = findChild(pane, "group.reportExport");
+            verify(group, "Report Main exposes the actual Export group");
+            if (group.collapsed)
+                press(group.titleArea);
+            tryCompare(group, "collapsed", false, 2000, "The actual Export group opens before saving");
+            const report = Session.project.report;
+            report.writesHtml = true;
+            report.writesPdf = false;
+            report.writesCif = false;
+            const button = findChild(group, "report.save");
+            verify(button, "The expanded Export group owns Save report");
+            tryVerify(() => {
+                Ui.scrollIntoView(button);
+                return button.enabled && Ui.exposed(button);
+            }, 2000, "The HTML-only Save report button reaches the visible viewport");
+            press(button);
+        } else {
+            menuChoice("saveAs", route === "copy" ? "folder" : route, route === "copy");
+        }
+    }
+    function nextTurn() {
+        let processed = false;
+        Qt.callLater(() => processed = true);
+        tryVerify(() => processed, 2000, "The queued save continuation reaches the next event-loop turn");
+    }
+    function test_g_save_as_policy_data() {
+        const rows = [];
+        for (const route of ["folder", "zip", "h5", "copy", "shortcut", "report"])
+            for (const policy of ["ask", "all", "linked"])
+                rows.push({tag: route + "-" + policy, route, policy});
+        return rows;
+    }
+    function test_g_save_as_policy(data) {
+        saveFixture(data.route === "report");
+        const p = Session.project;
+        p.includeDataOnSave = data.policy;
+        const parent = SettingsProof.emptyDirectory();
+        const archive = data.route === "zip" || data.route === "h5";
+        const name = archive ? "saved." + data.route : "saved";
+        const target = SettingsProof.childUrl(parent, name);
+        const written = () => SettingsProof.fileObservation(parent, archive ? name : name + "/project.edi").exists === true;
+        const ends = [];
+        const questions = [];
+        const settled = (id, state, why) => ends.push([id, state, why, written()]);
+        const asked = (request, bytes, files, large, linked) => questions.push([linked, large]);
+        Session.saveSettled.connect(settled);
+        Session.saveDataChoiceNeeded.connect(asked);
+        try {
+            saveAsRoute(data.route);
+            let chooser;
+            tryVerify(() => {
+                const dialogs = SettingsProof.projectFileDialogs(app, false);
+                chooser = dialogs.length === 1 ? dialogs[0] : null;
+                return !!chooser;
+            }, 2000, "Direct Save as reaches its native destination picker");
+            chooser.selectedFile = target;
+            compare(String(chooser.selectedFile), String(target), "The native picker retains the chosen path");
+            chooser.done(Dialog.Accepted);
+            tryCompare(chooser, "visible", false, 2000, "Qt dismisses the picker when it delivers the chosen path");
+            const saved = data.policy !== "ask" || ["folder", "report"].includes(data.route);
+            if (data.policy === "ask") {
+                const choice = findChild(app, "save.dataChoice");
+                tryCompare(choice, "opened", true, 2000, "Ask presents the linked-data decision after the picker");
+                compare(questions, [[true, false]], "Small linked data cause one policy question");
+                compare(ends, [], "The picker or policy question cannot settle the save");
+                verify(!written(), "The requested destination stays unwritten while the question is open");
+                if (saved) {
+                    const request = choice.request;
+                    choice.close();
+                    Session.answerSaveData(request, "linked");
+                } else {
+                    choice.reject();
+                }
+                tryVerify(() => ends.length > 0, 5000, "Answering the linked-data question settles the save");
+            } else {
+                tryVerify(() => ends.length > 0, 5000, "An explicit policy completes the direct save");
+                compare(questions, [], "Include all and Keep linked need no question for small data");
+            }
+            nextTurn();
+            verify(ends[0][0] > 0, "The save has a positive operation identity");
+            compare(ends, [[ends[0][0], saved ? "saved" : "rejected", "", saved]],
+                    "The save settles once, with its terminal state and matching destination write");
+            if (data.route === "report") {
+                if (saved)
+                    tryVerify(() => p.report.savedReports.some(row => row.format === "html" && row.state === "current"),
+                              5000, "Save report resumes after its project has been saved");
+                else
+                    compare(p.report.savedReports.length, 0, "The cancelled save produces no report");
+            }
+        } finally {
+            Session.saveDataChoiceNeeded.disconnect(asked);
+            Session.saveSettled.disconnect(settled);
+        }
+    }
+    function test_h_guard_waits_for_save_data() {
+        const rows = [];
+        for (const action of ["close", "quit", "open"])
+            for (const outcome of ["saved", "rejected", "refused", "superseded"])
+                rows.push({tag: action + "-" + outcome, action, outcome});
+        return rows;
+    }
+    function test_h_guard_waits_for_save(data) {
+        const source = saveFixture();
+        const p = Session.project;
+        const title = "Guarded write of 7.125";
+        p.title = title;
+        p.includeDataOnSave = "ask";
+        const chooser = findChild(app, "project.openFolderChooser");
+        const actionPending = () => app.visible && Session.project === p && !chooser.visible;
+        const savedBytes = () => {
+            const record = SettingsProof.fileObservation(source, "project.edi");
+            return record.exists === true && record.text.includes(title);
+        };
+        const ends = [];
+        const settled = (id, state, why) => ends.push({id, state, why, pending: actionPending(), written: savedBytes()});
+        Session.saveSettled.connect(settled);
+        try {
+            if (data.action === "quit")
+                app.close();
+            else if (data.action === "open")
+                menuChoice("load", "folder");
+            else
+                Ui.click(test, Probe, app, "appBar.button.reset");
+            const guard = findChild(app, "unsavedChanges");
+            tryCompare(guard, "opened", true, 2000, "The actual replacement or Quit sees unsaved edits");
+            press(guard.standardButton(Dialog.Save));
+            const choice = findChild(app, "save.dataChoice");
+            tryCompare(choice, "opened", true, 2000, "The guard's Save reaches a linked-data decision");
+            verify(actionPending() && !savedBytes(), "The waiting action and publication are both held during the question");
+            compare(ends, [], "A guard Save remains unsettled until its decision is answered");
+
+            if (data.outcome === "saved") {
+                choice.close();
+                Session.answerSaveData(choice.request, "linked");
+                if (data.action === "quit")
+                    tryCompare(app, "visible", false, 5000, "Quit resumes after saving");
+                else if (data.action === "close")
+                    tryVerify(() => Session.project !== p, 5000, "Close retires the saved project");
+                else {
+                    tryCompare(chooser, "visible", true, 5000, "Open reaches its picker after saving");
+                    const successor = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_evolution/project"));
+                    verify(SettingsProof.chooseProjectLocation(chooser, successor, true), "The resumed Open accepts another project");
+                    tryVerify(() => Session.project && Session.project !== p, 5000, "Open publishes its selected replacement");
+                }
+            } else if (data.outcome === "rejected") {
+                choice.reject();
+            } else if (data.outcome === "refused") {
+                verify(SettingsProof.remove(source, "project.edi") &&
+                       SettingsProof.write(source, "project.edi/occupant", "directory owned by another writer"),
+                       "A directory occupies the project-record path while Save is waiting");
+                p.includeDataOnSave = "linked";
+                choice.close();
+                Session.answerSaveData(choice.request, "linked");
+            } else {
+                const oldQuestion = choice.request;
+                choice.close();
+                p.includeDataOnSave = "linked";
+                verify(Session.saveProjectAs(SettingsProof.emptyDirectory(), false, true), "A separate saved copy takes over from the waiting Save");
+                Session.answerSaveData(oldQuestion, "copy");
+            }
+            const distinctSaves = data.outcome === "superseded" ? 2 : 1;
+            tryVerify(() => ends.length >= distinctSaves, 5000, "The save reports its end even if publication must replan");
+            nextTurn();
+            compare(ends.length, distinctSaves, "Every started save has exactly one terminal notification");
+            const first = ends[0];
+            verify(first.id > 0, "The guard's save carries a positive operation identity");
+            compare(first.state, data.outcome, "The guard observes the terminal state of its own save");
+            compare(first.pending, true, "The guarded action has not run at the save notification");
+            compare(first.written, data.outcome === "saved", "Only saved observes the new bytes in the original project");
+            compare(first.why.length > 0, data.outcome === "refused", "Only the delayed refusal carries a reason");
+            if (data.outcome === "superseded")
+                verify(ends[1].id > 0 && ends[1].id !== first.id && ends[1].state === "saved",
+                       "The later successful copy settles under a different id");
+            if (data.outcome !== "saved")
+                verify(actionPending() && p.modified && !savedBytes(),
+                       "A rejected, refused or superseded save drops the waiting action and keeps its unsaved edit");
+        } finally {
+            Session.saveSettled.disconnect(settled);
+        }
+    }
     function test_e_dialog_labels() {
         Ui.expandGroup(test, Probe, app, "group.getStarted");
         Ui.click(test, Probe, app, "project.create");
