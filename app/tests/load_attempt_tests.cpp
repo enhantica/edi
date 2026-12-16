@@ -35,6 +35,7 @@
 #include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
 #include "edi/project_archive.hpp"
+#include "edi/report_model.hpp"
 #include "edi/scan.hpp"
 #include "collection_examples.hpp"
 #include "collection_origin.hpp"
@@ -1242,6 +1243,40 @@ private slots:
         QVERIFY(!QDir(cache.path()).exists() || QDir(cache.path()).isEmpty());
     }
 
+    // A linked HDF5 series is one file, not a folder: it is there, so until the user chooses, a save includes it, small
+    // as it is.
+    void aLinkedSeriesFileIsNotTakenForMissing() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString series = root.filePath(QStringLiteral("series.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5"), series));
+        const QString saved = root.filePath(QStringLiteral("project"));
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     qPrintable(session.lastError()));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            const int load = project->loadDatasets(project->experimentModels().constFirst(), {QUrl::fromLocalFile(series)}, true, false);
+            QVERIFY2(wait_for_load_answered(*project, load), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            session.setNextSaveData(QStringLiteral("linked"));
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+        }
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(project->scan(), qPrintable(project->scanRefusal()));
+        QVERIFY(project->hasLinkedData());
+        QVERIFY(edi::holds_measured_data(*project->project().experiments.front()));
+        const std::size_t points = edi::scan_datasets(project->project()).files.size();
+        QVERIFY2(points <= 19, qPrintable(QString::number(points)));
+        QCOMPARE(project->includeDataOnSave(), QStringLiteral("all"));
+    }
+
     void undoOfACopyingSaveRestoresTheLink_data() {
         QTest::addColumn<QString>("kind");
         for (const char* kind : {"web series", "web folder", "web file", "database series", "database folder", "database file", "local series",
@@ -2214,11 +2249,32 @@ private slots:
         QVERIFY(!linked.empty());
         QVERIFY(QDir().rename(source, renamed));
 
+        // Only the app opens it: every other reader refuses, naming the folder.
+        QString refusal;
+        try {
+            edi::load_project(folder.toStdString(), [](const std::string&) {});
+        } catch (const std::exception& error) {
+            refusal = QString::fromUtf8(error.what());
+        }
+        QVERIFY2(refusal.contains(source) && refusal.contains(QStringLiteral("a.xye")), qPrintable(refusal));
+
         Session later(nullptr);
         QVERIFY2(later.openProject(QUrl::fromLocalFile(folder)), qPrintable(later.lastError()));
         ProjectViewModel* project = later.project();
         QCOMPARE(project->missingDataFolder(), source);
         QCOMPARE(project->project().sequential_fit.data_dir, linked);
+        // Its report says so too once a fit of the scan is saved, and never that it was not fitted.
+        const auto status = [&] {
+            for (const edi::ReportCategory& category : edi::build_report(project->project(), {}).analysis)
+                for (const edi::ReportRow& row : category.rows)
+                    if (row.label == "Overall status") return QString::fromStdString(row.text);
+            return QString();
+        };
+        QCOMPARE(status(), QStringLiteral("Not fitted yet"));
+        QVERIFY(QDir(folder).mkpath(QStringLiteral("analysis")));
+        QVERIFY(write(folder + QStringLiteral("/analysis/results.csv"), "file_path\na.xye\n"));
+        QCOMPARE(status(), QStringLiteral("Data not found: ") + source);
+        QVERIFY(QFile::remove(folder + QStringLiteral("/analysis/results.csv")));
         edi::Project opened(project->project());
         QCOMPARE(edi::parameter_entries(opened).size(), parameters);
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
@@ -2232,6 +2288,13 @@ private slots:
         QCOMPARE(project->project().sequential_fit.data_dir, linked);
         QCOMPARE(project->project().sequential_fit.template_file, std::string("a.xye"));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        // A folder without the scan's template file is not it: the link and what is missing stay.
+        const QString other = root.filePath(QStringLiteral("other"));
+        QVERIFY(QDir().mkpath(other) && QFile::copy(renamed + QStringLiteral("/b.xye"), other + QStringLiteral("/b.xye")));
+        QVERIFY(!project->locateDataFolder(QUrl::fromLocalFile(other), source));
+        QVERIFY2(project->lastError().contains(QStringLiteral("a.xye")), qPrintable(project->lastError()));
+        QCOMPARE(project->missingDataFolder(), source);
+        QCOMPARE(project->project().sequential_fit.data_dir, linked);
         QVERIFY2(project->locateDataFolder(QUrl::fromLocalFile(renamed), source), qPrintable(project->lastError()));
         QVERIFY(project->missingDataFolder().isEmpty());
         QCOMPARE(edi::scan_datasets(project->project()).files.size(), std::size_t{3});

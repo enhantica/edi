@@ -1819,8 +1819,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // reference, and they are rebuilt only when the edit publishes (the owner's crash of 2026-11-19).
     void keepUntilModelGone(const edi::ExperimentBase* experiment, const std::shared_ptr<const edi::ExperimentBase>& held);
 
-    // Declares the scan's data folder, one undoable change; the refusal (also `lastError`), or empty.
-    QString declareDataFolder(const QString& folder);
+    // Declares the scan's data folder, one undoable change; the refusal (also `lastError`), or empty. `located`: the
+    // same scan at its new place, so one without the declared template file is refused.
+    QString declareDataFolder(const QString& folder, bool located = false);
     bool restoreScanRun(const ScanRun& run, bool restoring = false);
     // The results read again from disk (after a run, an undo or a load), with every view of them.
     void reloadScanResults();

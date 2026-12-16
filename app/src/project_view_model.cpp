@@ -2228,7 +2228,7 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
                                           : QDir(QString::fromStdString(base)).filePath(declared));
         if (outside_project(base, folder)) {
             inventory.linked = true;
-            inventory.missing = !QFileInfo(folder).isDir();
+            inventory.missing = !QFileInfo::exists(folder);  // an HDF5 series is a file
             if (scan_ && scan_session_ != nullptr) {
                 for (const std::string& file : scan_session_->datasets().files) {
                     inventory.bytes += QFileInfo(QDir(folder).filePath(QString::fromStdString(file))).size();
@@ -3107,7 +3107,7 @@ bool ProjectViewModel::locateDataFolder(const QUrl& folder, const QString& missi
     if (retired_ || !folder.isLocalFile() || !project_->sequential_fit.declared()) return false;
     // The chooser was opened for the folder then missing: a scan replaced or relinked since is not this answer's.
     if (!missing.isEmpty() && missingDataFolder() != missing) return false;
-    const QString error = declareDataFolder(folder.toLocalFile());
+    const QString error = declareDataFolder(folder.toLocalFile(), true);
     if (!self || retired_) return false;
     if (!error.isEmpty()) announceRefused(error);
     return error.isEmpty();
@@ -3131,7 +3131,7 @@ bool ProjectViewModel::setDataFolder(const QString& folder) {
     return declareDataFolder(absolute).isEmpty();
 }
 
-QString ProjectViewModel::declareDataFolder(const QString& folder) {
+QString ProjectViewModel::declareDataFolder(const QString& folder, bool located) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
     if (!QFileInfo(folder).isDir()) {
@@ -3142,6 +3142,9 @@ QString ProjectViewModel::declareDataFolder(const QString& folder) {
     edi::Project next(*project_);
     next.sequential_fit.data_dir = declared_folder(project_->path, folder).toStdString();
     try {
+        // The same scan at its new place holds its template.
+        if (located && !next.sequential_fit.template_file.empty())
+            edi::check_scan_template_file(next, next.sequential_fit.template_file);
         edi::check_new_scan_files(next);
     } catch (const std::exception& refusal) {
         const QString error = QString::fromUtf8(refusal.what());
