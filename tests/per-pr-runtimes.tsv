@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-16T01:16:01Z
+# measured_utc = 2026-12-16T23:14:13Z
 #
 # Recorded from: seq5-final.log on edi 883aad2c0 (three scoped cases, four OpenMP threads)
 # Recorded from: seq4-verified.log on edi 9c80a9ea9 (11 scoped cases, four OpenMP threads)
@@ -108,6 +108,7 @@
 # Recorded from: one serial doctest --duration=true run of the four fit sequence stepper cases
 # Recorded from: one serial doctest --duration=true run of the three background estimate bound cases
 # Recorded from: one serial pytest --durations=0 run of each renderer of the table values after a fit
+# Recorded from: cold linked NeXus Download release replay (expected red)
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -122,12 +123,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315995
+# inventory_python = 315996
 # inventory_cpp = 78
 # inventory_measured = 222448
-# inventory_unmeasured = 93625
+# inventory_unmeasured = 93626
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119924
+# inventory_pr_python = 119925
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1594,6 +1595,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_transformed_control_extent_is_independent_of_ink_and_clip[populated]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_transformed_control_extent_is_independent_of_ink_and_clip[unclipped]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_visual_children_remain_discoverable_without_qobject_parentage
+UNMEASURED:expected-red-release-qt-host	tests/integration/app/test_web_folder_reopen.py::test_cold_nexus_download_keeps_each_pattern
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_experiment_index_address_imports_its_listed_structure
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_import_experiment_keeps_and_discloses_the_existing_structure[different-address]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_import_experiment_keeps_and_discloses_the_existing_structure[different-database]

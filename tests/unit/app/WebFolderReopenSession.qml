@@ -16,6 +16,11 @@ OnlineLoadRefusalSession {
     property string scanSaveLocation
     property string scanWorkingFolder
     property var stagedDownload: null
+    readonly property var nexusPatterns: [
+        [[20, 9, 3], [30, 16, 4], [40, 25, 5], [50, 36, 6]],
+        [[20, 49, 7], [30, 64, 8], [40, 81, 9], [50, 100, 10]],
+        [[20, 121, 11], [30, 144, 12], [40, 169, 13], [50, 196, 14]]
+    ]
 
     function savedProject() {
         return SettingsProof.fileObservation(mailbox, "saved-project-url").text.trim();
@@ -253,23 +258,53 @@ OnlineLoadRefusalSession {
             settle();
             click(pageControl("experiments.downloadData"));
         }
-        const patterns = [
-            [[20, 9, 3], [30, 16, 4], [40, 25, 5], [50, 36, 6]],
-            [[20, 49, 7], [30, 64, 8], [40, 81, 9], [50, 100, 10]],
-            [[20, 121, 11], [30, 144, 12], [40, 169, 13], [50, 196, 14]]
-        ];
+        checkNexusPatterns(project, "After Undo and reopen");
+    }
+
+    function check_save_block_linked_nexus() {
+        loadScanForCopy("nexus");
+        const project = Session.project;
+        tryVerify(() => project.scan && project.hasLinkedData() && project.readyForEdit(), 8000,
+                  "The original web NeXus scan publishes a linked template");
+        checkNexusPatterns(project, "Before saving the web link");
+        project.currentExperimentIndex = 0;
+        tryVerify(() => project.currentDatasetIndex === 0 && project.readyForEdit(), 8000,
+                  "The linked project saves with its first pattern selected");
+        Session.setNextSaveData("linked");
+        verify(Session.saveProjectAs(savedProject(), false, false),
+               "The project saves the original block-verified link: " + Session.lastError);
+    }
+
+    function check_download_block_linked_nexus() {
+        Session.closeProject();
+        verify(Session.openProject(savedProject()), "The block-linked NeXus project opens with an empty cache");
+        const project = Session.project;
+        verify(project.hasLinkedData(), "The cold project still links to its web NeXus source");
+        const directory = SettingsProof.fileObservation(mailbox, "downloaded-file-directory").text.trim();
+        const leaf = "series_two_theta.h5";
+        verify(!SettingsProof.fileObservation(directory, leaf).exists,
+               "The cold cache has no whole-file copy before Download");
+        app.showStructures = false;
+        settle();
+        click(pageControl("experiments.downloadData"));
+        tryVerify(() => SettingsProof.fileObservation(directory, leaf).exists, 10000,
+                  "Download publishes the verified whole NeXus file");
+        checkNexusPatterns(project, "After Download");
+    }
+
+    function checkNexusPatterns(project, stage) {
         tryVerify(() => {
             settle();
-            return project.scan && project.experiments.count === patterns.length;
-        }, 12000, "The restored NeXus scan lists all three authored patterns");
-        for (let index = 0; index < patterns.length; ++index) {
+            return project.scan && project.experiments.count === nexusPatterns.length;
+        }, 12000, stage + ": the NeXus scan lists all three authored patterns");
+        for (let index = 0; index < nexusPatterns.length; ++index) {
             project.currentExperimentIndex = index;
-            const expected = JSON.stringify(patterns[index]);
+            const expected = JSON.stringify(nexusPatterns[index]);
             tryVerify(() => {
                 settle();
                 return project.currentDatasetIndex === index && Probe.datasetReady(project) &&
                        JSON.stringify(measured()) === expected;
-            }, 8000, "The selected NeXus pattern reads every authored row");
+            }, 8000, stage + ": NeXus pattern " + (index + 1) + " reads its own authored rows " + expected);
         }
     }
 
