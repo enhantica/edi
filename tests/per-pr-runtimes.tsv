@@ -10,8 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-14T02:52:37Z
+# measured_utc = 2026-12-16T01:16:01Z
 #
+# Recorded from: seq5-final.log on edi 883aad2c0 (three scoped cases, four OpenMP threads)
+# Recorded from: seq4-verified.log on edi 9c80a9ea9 (11 scoped cases, four OpenMP threads)
 # Recorded from: BEER serial durations on edi 4b92adaee with the live-path repairs (one OpenMP thread)
 # Recorded from: tests-seq28 BEER serial durations on edi 116525492 (3 BEER nodes)
 # Recorded from: tests-seq79-final-measure.log on edi 0b68397b3 with crysta 09e0b0dee (2 verified release gate measurements)
@@ -121,8 +123,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 316057
 # inventory_cpp = 78
-# inventory_measured = 222447
-# inventory_unmeasured = 93688
+# inventory_measured = 222449
+# inventory_unmeasured = 93686
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 119986
 
@@ -211752,8 +211754,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_app_collection_referen
 0.700	tests/system/py/test_assistant_fit_sequence.py::test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation
 0.270	tests/system/py/test_assistant_fit_sequence.py::test_invalid_scope_leaves_the_project_untouched
 4.940	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_joint_powder_matches_fullprof_for_the_shared_factors
-1.090	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[pd-neut-cwl_lbco-hrpt]
+17.430	tests/system/py/test_assistant_fit_sequence.py::test_joint_powder_matches_fullprof_for_the_shared_factors
+1.110	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[pd-neut-cwl_lbco-hrpt]
 0.920	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[sc-neut-cwl_pr2nio4-5c2]
 2.410	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[sc-neut-tof_taurine-senju]
 1.150	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reports_stages_and_the_accepted_fit[pd-neut-cwl_lbco-hrpt]
@@ -211791,7 +211793,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_reference.py::test_unusable_skill_steps_fail_the_same_running_app_replay[missing]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_reference.py::test_unusable_skill_steps_fail_the_same_running_app_replay[reordered]
 0.000	tests/system/py/test_assistant_sequence_asymmetry_off.py::test_joint_powder_asymmetry_off_matches_fullprof_objective
-0.000	tests/system/py/test_assistant_sequence_asymmetry_off.py::test_joint_powder_asymmetry_off_matches_mapped_fullprof_values
+0.003	tests/system/py/test_assistant_sequence_asymmetry_off.py::test_joint_powder_asymmetry_off_matches_mapped_fullprof_values
 1.210	tests/system/py/test_assistant_sequence_component.py::test_joint_stage_accepts_a_summed_gain_despite_a_reduced_chi_square_rise
 1.860	tests/system/py/test_assistant_sequence_component.py::test_pooled_gain_can_publish_bank_degradation_within_two_percent
 0.980	tests/system/py/test_assistant_sequence_component.py::test_pooled_gain_cannot_publish_bank_degradation_above_two_percent
@@ -211840,16 +211842,16 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_
 0.130	tests/system/py/test_assistant_sequence_family_trials.py::test_no_native_trial_for_unanchored_or_symmetry_fixed_terms[silicon-special-site]
 0.140	tests/system/py/test_assistant_sequence_family_trials.py::test_no_native_trial_for_unanchored_or_symmetry_fixed_terms[unanchored-ka-doublet]
 0.140	tests/system/py/test_assistant_sequence_family_trials.py::test_no_native_trial_for_unanchored_or_symmetry_fixed_terms[unanchored-sepd]
-0.740	tests/system/py/test_assistant_sequence_joint_report.py::test_pooled_report_retains_the_absolute_scale_of_joint_weights
+0.430	tests/system/py/test_assistant_sequence_joint_report.py::test_pooled_report_normalizes_joint_weights_over_fitted_points
 0.710	tests/system/py/test_assistant_sequence_joint_report.py::test_unobservable_profile_terms_hand_back_when_covariance_is_missing
 1.510	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_dipole_leaves_active_fixed_coefficient_and_other_moments_held
 0.000	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_dipole_sequence_fits_the_freed_moments_and_coefficient
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_dipole_sequence_reaches_the_published_objective_regression_pin
+0.009	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_dipole_sequence_matches_the_free_background_and_fullprof_objective_bound
 4.250	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_j0_sequence_matches_the_independent_fullprof_moments
 0.280	tests/system/py/test_assistant_sequence_magnetic.py::test_sequence_plans_a_final_magnetic_stage_only_for_magnetic_cases[magnetic]
 0.190	tests/system/py/test_assistant_sequence_magnetic.py::test_sequence_plans_a_final_magnetic_stage_only_for_magnetic_cases[nonmagnetic]
 0.000	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_objective
-0.005	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_parameters
+0.000	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_parameters
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[Claude]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[GitHub Copilot]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_binding_ignores_fit_output_but_binds_analysis_inputs
@@ -211893,13 +211895,13 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.p
 0.000	tests/system/py/test_assistant_sequence_references.py::test_parameter_miss_at_no_higher_objective_reports_a_reference_question[equal]
 0.000	tests/system/py/test_assistant_sequence_references.py::test_parameter_miss_at_no_higher_objective_reports_a_reference_question[lower]
 0.120	tests/system/py/test_assistant_sequence_references.py::test_replayed_asymmetry_off_profiles_retain_the_archived_fit
-0.000	tests/system/py/test_assistant_sequence_sepd.py::test_sepd_sequence_matches_the_independent_free_values
+0.003	tests/system/py/test_assistant_sequence_sepd.py::test_sepd_sequence_matches_the_independent_free_values
 0.000	tests/system/py/test_assistant_sequence_sepd.py::test_sepd_sequence_matches_the_independent_reduced_objective
 0.210	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[original]
 0.530	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[reduced-retry]
 0.430	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[whole-model-retry]
-1.490	tests/system/py/test_assistant_sequence_transactions.py::test_changed_off_diagonal_checks_the_whole_dependent_tensor
-0.340	tests/system/py/test_assistant_sequence_transactions.py::test_changed_relation_dependent_can_block_a_profile_trial
+1.170	tests/system/py/test_assistant_sequence_transactions.py::test_changed_off_diagonal_checks_the_whole_dependent_tensor
+0.500	tests/system/py/test_assistant_sequence_transactions.py::test_changed_relation_dependent_can_block_a_profile_trial
 0.400	tests/system/py/test_assistant_sequence_transactions.py::test_failed_reduced_retry_hands_back_without_publishing_either_attempt
 0.430	tests/system/py/test_assistant_sequence_transactions.py::test_mixed_site_creates_the_missing_tie_before_displacement_fit
 0.480	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[below-new-limit]
@@ -316360,11 +316362,11 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 1.849	tests/system/py/test_app_receipt_current_inputs.py
 # module-cost: 0.705	tests/system/py/test_app_version_rebuild.py
 # module-cost: 1.669	tests/system/py/test_approved_palettes.py
-# module-cost: 15.510	tests/system/py/test_assistant_sequence_asymmetry_off.py
-# module-cost: 3.165	tests/system/py/test_assistant_sequence_magnetic.py
-# module-cost: 16.575	tests/system/py/test_assistant_sequence_pbso4_lab.py
+# module-cost: 14.357	tests/system/py/test_assistant_sequence_asymmetry_off.py
+# module-cost: 2.311	tests/system/py/test_assistant_sequence_magnetic.py
+# module-cost: 13.812	tests/system/py/test_assistant_sequence_pbso4_lab.py
 # module-cost: 41.310	tests/system/py/test_assistant_sequence_recordings.py
-# module-cost: 2.570	tests/system/py/test_assistant_sequence_sepd.py
+# module-cost: 2.407	tests/system/py/test_assistant_sequence_sepd.py
 # module-cost: 2.937	tests/system/py/test_atom_position_contract.py
 # module-cost: 8.499	tests/system/py/test_atomic_displacement_count.py
 # module-cost: 64.108	tests/system/py/test_backlogged_frames.py

@@ -470,7 +470,7 @@ sites:
   - file: tests/system/py/test_assistant_sequence_magnetic.py
     tutorial_stages: true
     why: The CoSiO 2 K project and its j0 variant keep the same unmodified measured data.
-    assertion_feed: The published objective pin and the independent FullProf j0 moment table.
+    assertion_feed: The declared free background, measured data, and FullProf j0 residual and moments.
   - file: tests/system/py/test_assistant_sequence_asymmetry_off.py
     tutorial_stages: true
     why: The named asymmetry-off variant fixes the coefficients on a copy of the measured project.
@@ -485,8 +485,8 @@ sites:
     assertion_feed: Engine iterations, covariance and live-state observations.
   - file: tests/system/py/test_assistant_sequence_joint_report.py
     case: constraint-covariance
-    why: The published polynomial observations are copied to two banks with different backgrounds.
-    assertion_feed: Residual sums pooled with known weights and divided by N minus P.
+    why: The published polynomial observations supply two banks with unequal point counts.
+    assertion_feed: Analytic tied-background residuals and point-normalized weights by ratio.
   - file: tests/system/py/test_assistant_sequence_recordings.py
     catalogue: true
     executing_projects:
