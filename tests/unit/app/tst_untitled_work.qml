@@ -414,11 +414,31 @@ TestCase {
         Qt.callLater(() => processed = true);
         tryVerify(() => processed, 2000, "The queued save continuation reaches the next event-loop turn");
     }
+    function acceptSavePicker(target, allowFormat = false) {
+        const format = findChild(app, "saveAs.choice");
+        let dialogs;
+        tryVerify(() => {
+            dialogs = SettingsProof.projectFileDialogs(app, false);
+            return dialogs.length === 1 || (allowFormat && format.opened);
+        }, 2000, "Save as offers the destination through the real picker");
+        if (dialogs.length === 0)
+            press(format.standardButton(Dialog.Ok));
+        tryVerify(() => {
+            dialogs = SettingsProof.projectFileDialogs(app, false);
+            return dialogs.length === 1;
+        }, 2000, "The selected format reaches one native destination picker");
+        const chooser = dialogs[0];
+        chooser.selectedFile = target;
+        compare(String(chooser.selectedFile), String(target), "The native picker retains the chosen path");
+        chooser.done(Dialog.Accepted);
+        tryCompare(chooser, "visible", false, 2000, "Qt dismisses the picker when it delivers the chosen path");
+    }
     function test_g_save_as_policy_data() {
         const rows = [];
         for (const route of ["folder", "zip", "h5", "copy", "shortcut", "report"])
             for (const policy of ["ask", "all", "linked"])
-                rows.push({tag: route + "-" + policy, route, policy});
+                rows.push({tag: route + "-" + policy, route, policy, cancel: false});
+        rows.push({tag: "report-ask-cancelled", route: "report", policy: "ask", cancel: true});
         return rows;
     }
     function test_g_save_as_policy(data) {
@@ -438,17 +458,8 @@ TestCase {
         Session.saveDataChoiceNeeded.connect(asked);
         try {
             saveAsRoute(data.route);
-            let chooser;
-            tryVerify(() => {
-                const dialogs = SettingsProof.projectFileDialogs(app, false);
-                chooser = dialogs.length === 1 ? dialogs[0] : null;
-                return !!chooser;
-            }, 2000, "Direct Save as reaches its native destination picker");
-            chooser.selectedFile = target;
-            compare(String(chooser.selectedFile), String(target), "The native picker retains the chosen path");
-            chooser.done(Dialog.Accepted);
-            tryCompare(chooser, "visible", false, 2000, "Qt dismisses the picker when it delivers the chosen path");
-            const saved = data.policy !== "ask" || ["folder", "report"].includes(data.route);
+            acceptSavePicker(target);
+            const saved = data.policy !== "ask" || (!data.cancel && ["folder", "report"].includes(data.route));
             if (data.policy === "ask") {
                 const choice = findChild(app, "save.dataChoice");
                 tryCompare(choice, "opened", true, 2000, "Ask presents the linked-data decision after the picker");
@@ -483,6 +494,29 @@ TestCase {
             Session.saveSettled.disconnect(settled);
         }
     }
+    function guardSave(action) {
+        if (action === "quit")
+            app.close();
+        else if (action === "open")
+            menuChoice("load", "folder");
+        else
+            Ui.click(test, Probe, app, "appBar.button.reset");
+        const guard = findChild(app, "unsavedChanges");
+        tryCompare(guard, "opened", true, 2000, "The actual replacement or Quit sees unsaved edits");
+        press(guard.standardButton(Dialog.Save));
+    }
+    function finishGuardAction(action, project, chooser) {
+        if (action === "quit")
+            tryCompare(app, "visible", false, 5000, "Quit resumes after saving");
+        else if (action === "close")
+            tryVerify(() => Session.project !== project, 5000, "Close retires the saved project");
+        else {
+            tryCompare(chooser, "visible", true, 5000, "Open reaches its picker after saving");
+            const successor = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_evolution/project"));
+            verify(SettingsProof.chooseProjectLocation(chooser, successor, true), "The resumed Open accepts another project");
+            tryVerify(() => Session.project && Session.project !== project, 5000, "Open publishes its selected replacement");
+        }
+    }
     function test_h_guard_waits_for_save_data() {
         const rows = [];
         for (const action of ["close", "quit", "open"])
@@ -506,15 +540,7 @@ TestCase {
         const settled = (id, state, why) => ends.push({id, state, why, pending: actionPending(), written: savedBytes()});
         Session.saveSettled.connect(settled);
         try {
-            if (data.action === "quit")
-                app.close();
-            else if (data.action === "open")
-                menuChoice("load", "folder");
-            else
-                Ui.click(test, Probe, app, "appBar.button.reset");
-            const guard = findChild(app, "unsavedChanges");
-            tryCompare(guard, "opened", true, 2000, "The actual replacement or Quit sees unsaved edits");
-            press(guard.standardButton(Dialog.Save));
+            guardSave(data.action);
             const choice = findChild(app, "save.dataChoice");
             tryCompare(choice, "opened", true, 2000, "The guard's Save reaches a linked-data decision");
             verify(actionPending() && !savedBytes(), "The waiting action and publication are both held during the question");
@@ -523,16 +549,7 @@ TestCase {
             if (data.outcome === "saved") {
                 choice.close();
                 Session.answerSaveData(choice.request, "linked");
-                if (data.action === "quit")
-                    tryCompare(app, "visible", false, 5000, "Quit resumes after saving");
-                else if (data.action === "close")
-                    tryVerify(() => Session.project !== p, 5000, "Close retires the saved project");
-                else {
-                    tryCompare(chooser, "visible", true, 5000, "Open reaches its picker after saving");
-                    const successor = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_evolution/project"));
-                    verify(SettingsProof.chooseProjectLocation(chooser, successor, true), "The resumed Open accepts another project");
-                    tryVerify(() => Session.project && Session.project !== p, 5000, "Open publishes its selected replacement");
-                }
+                finishGuardAction(data.action, p, chooser);
             } else if (data.outcome === "rejected") {
                 choice.reject();
             } else if (data.outcome === "refused") {
@@ -565,6 +582,46 @@ TestCase {
             if (data.outcome !== "saved")
                 verify(actionPending() && p.modified && !savedBytes(),
                        "A rejected, refused or superseded save drops the waiting action and keeps its unsaved edit");
+        } finally {
+            Session.saveSettled.disconnect(settled);
+        }
+    }
+    function test_i_guard_waits_for_destination_data() {
+        return ["close", "quit", "open"].map(action => ({tag: action, action}));
+    }
+    function test_i_guard_waits_for_destination(data) {
+        const original = SettingsProof.copyProjectArchive(
+            Probe.repoUrl("tests/fixtures/project_archive/sc-neut-cwl_tb2ti2o7-heidi_basic.zip"), true);
+        verify(!SettingsProof.archiveLocationWritable(original), "The test archive requires a new writable destination");
+        const originalBytes = SettingsProof.projectArchiveBytes(original);
+        verify(originalBytes.length > 0 && Session.openProject(original), "A real named project opens from the read-only archive");
+        const p = Session.project;
+        verify(!Session.untitled && Session.needsSaveAs, "This guard must find a destination for an already named project");
+        tryCompare(p, "calculating", false, 5000, "The archived project is ready for an unsaved edit");
+        p.title = "Edits from the read-only original";
+
+        const chooser = findChild(app, "project.openFolderChooser");
+        const pending = () => app.visible && Session.project === p && !chooser.visible;
+        const target = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-copy");
+        const written = () => {
+            const record = SettingsProof.fileObservation(target, "project.edi");
+            return record.exists === true && record.text.includes("Edits from the read-only original");
+        };
+        const ends = [];
+        const settled = (id, state, why) => ends.push([id, state, why, pending(), written()]);
+        Session.saveSettled.connect(settled);
+        try {
+            guardSave(data.action);
+            verify(pending() && !written(), "The guarded action waits while choosing its first writable destination");
+            compare(ends, [], "Finding a writable destination does not settle the guard Save");
+            acceptSavePicker(target, true);
+            tryVerify(() => ends.length > 0, 5000, "The destination write reports a terminal save result");
+            verify(ends[0][0] > 0, "The guarded Save as has an operation identity");
+            compare(ends, [[ends[0][0], "saved", "", true, true]],
+                    "The first writable destination contains the edit before the guarded action runs");
+            compare(SettingsProof.projectArchiveBytes(original), originalBytes, "Guarded Save as retains every byte of the original archive");
+            finishGuardAction(data.action, p, chooser);
+            compare(ends.length, 1, "The resumed action does not settle the save again");
         } finally {
             Session.saveSettled.disconnect(settled);
         }
