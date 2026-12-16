@@ -10934,7 +10934,9 @@ void ApplicationInfo::scanReportShown() const {
         }
     }
     if (panelUsageTruth(panelUsageContextRead(f, "presenting")) && panelUsageContextRead(f, "presentedTo").isNull()) {
-        const auto project = panelUsageContextRead(f, "project"); panelUsageMemberCall(f, project, "setScanViewShown", {panelUsageContextRead(f, "chart"), QJSValue(true)});
+        // A closed project is null here before `presenting` follows it.
+        const auto project = panelUsageContextRead(f, "project"); if (project.isNull()) return;
+        panelUsageMemberCall(f, project, "setScanViewShown", {panelUsageContextRead(f, "chart"), QJSValue(true)});
         panelUsageContextWrite(f, "presentedTo", panelUsageContextRead(f, "project"));
     }
 }
