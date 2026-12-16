@@ -25,7 +25,8 @@ Column {
     // and Locate folder… points the scan at its new place.
     Row {
         objectName: "experiments.dataNotFound"
-        visible: group.project !== null && group.project.missingDataFolder !== ""
+        // The missing file of an HDF5 series has its own line below.
+        visible: group.project !== null && group.project.missingDataFolder !== "" && group.project.missingDataFolder !== group.project.missingDataFile
         spacing: EaStyle.Sizes.fontPixelSize
         EaElements.Label {
             anchors.verticalCenter: parent.verticalCenter

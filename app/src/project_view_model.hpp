@@ -1819,8 +1819,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // reference, and they are rebuilt only when the edit publishes (the owner's crash of 2026-11-19).
     void keepUntilModelGone(const edi::ExperimentBase* experiment, const std::shared_ptr<const edi::ExperimentBase>& held);
 
-    // Declares the scan's data folder, one undoable change; the refusal (also `lastError`), or empty.
-    QString declareDataFolder(const QString& folder);
+    // Declares the scan's data folder, one undoable change; the refusal (also `lastError`), or empty. `located`: the
+    // same scan at its new place, so one without the declared template file is refused.
+    QString declareDataFolder(const QString& folder, bool located = false);
     bool restoreScanRun(const ScanRun& run, bool restoring = false);
     // The results read again from disk (after a run, an undo or a load), with every view of them.
     void reloadScanResults();
@@ -2202,7 +2203,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<DataReadOrder> reads;
         std::optional<PreparedScan> scan;
         std::function<bool()> second;
-        // Load datasets asked copy or link already: the popup does not ask it again.
+        // A folder whose storage is not chosen yet: the same load with its files copied, for a popup answered with Copy,
+        // and whether the popup offers that (ADR-0069's preset over every file).
+        std::function<bool()> copied;
+        bool copy_preset = false;
+        // Load datasets asked copy or link already (an HDF5 series): the popup does not ask it again.
         bool storage_chosen = false;
         // The files are a new scan's: each is checked before the popup asks anything.
         bool new_scan = false;
@@ -2242,6 +2247,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         HeldCopy& operator=(const HeldCopy&) = delete;
         ~HeldCopy() { copy.transfer(); }  // a calculation that did not refuse leaves it to the project
     };
+    // The popup's answer as given, before it is matched with the patterns read.
+    struct LoadAnswer {
+        QList<DataLoadAnswer> essentials;
+        bool excluded_regions = true;
+        bool background = true;
+        bool scale = true;
+        bool copy = true;
+    };
     struct PendingLoad {
         int id = 0;
         QString text;
@@ -2265,6 +2278,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         CollectionOrigin origin;
         qint64 origin_bytes = -1;
         bool storage_chosen = false;  // DataLoadOrder::storage_chosen
+        std::function<bool()> copied;        // DataLoadOrder::copied
+        bool copy_preset = false;            // DataLoadOrder::copy_preset
+        std::optional<LoadAnswer> answered;  // the popup was answered before this read: it is not asked again
         std::optional<bool> stored_copy;  // copy or link, chosen before the read (loadFirstPattern)
     };
     // The popup's choices, parsed, for the options job.
@@ -2292,6 +2308,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The banks a series' files go to by detector angle; none unless every experiment is one, of two or more.
     std::vector<edi::SeriesBank> seriesBanks() const;
     bool startDataLoad(DataLoadOrder order);
+    // Starts the answered load again as a copy, under its own number and with its answer.
+    void restartCopied(const PendingLoad& pending, const LoadAnswer& answer);
+    static LoadChoices choicesFrom(const PendingLoad& pending, const LoadAnswer& answer);
+    std::optional<std::pair<int, LoadAnswer>> restarted_;  // restartCopied's, until startDataLoad takes it
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
     // After the reads (edi ADR-0126): the popup when the previews ask for it, else straight on.
     void askOrProceed(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes);
@@ -2329,11 +2349,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QHash<QUrl, CollectionOrigin> downloaded_;  // noteDownloaded
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
+    // Whether the files are copied or linked: asked in the popup, or settled before the load.
+    enum class FolderStorage { NotAFolder, Ask, Chosen };
     // `joining`: the files are added to `experiment` as datasets of it (ADR-0134), decided when the request arrived;
-    // `firstPattern` takes a series file's first pattern as one dataset instead of the series; `storageChosen`: `copy`
-    // is the user's own answer, not asked again and kept by the next save.
+    // `firstPattern` takes a series file's first pattern as one dataset instead of the series; chosen, `copy` is the
+    // user's own answer, not asked again and kept by the next save.
     bool startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                       const QList<CollectionOrigin>& origins, bool joining, bool firstPattern, bool storageChosen);
+                       const QList<CollectionOrigin>& origins, bool joining, bool firstPattern,
+                       FolderStorage folder = FolderStorage::NotAFolder);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                          const QList<CollectionOrigin>& origins, bool joining, bool firstPattern = false,
                          bool storageChosen = false);

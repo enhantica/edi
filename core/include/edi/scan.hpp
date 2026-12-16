@@ -439,10 +439,14 @@ void evolution_experiment_point(const Project& project, const ScanPlaces& places
 
 /// The template dataset (`_sequential_fit.template_file`), checked by the scan's source (ADR-0130). A folder scan, or
 /// a linked scan whose files are prepared: `file` must be one of the scan's files as its listing names them
-/// (crysta::check_sequential_template_file). A linked scan not yet prepared: `file` must be a plain name its pattern
-/// selects, with no network or cache read. An HDF5 series (`_data_source.member`): a point key of decimal digits.
-/// Throws, naming the file, for anything else; reads no file.
-void check_scan_template_file(const Project& project, const std::string& file);
+/// (crysta::check_sequential_template_file). A linked scan not yet prepared, and with `folder_may_be_missing` a folder
+/// that is not there (ADR-0069, as the app opens one): `file` must be a plain name its pattern selects, with no network or cache read. An HDF5 series
+/// (`_data_source.member`): a point key of decimal digits. Throws, naming the file, for anything else; reads no file.
+void check_scan_template_file(const Project& project, const std::string& file, bool folder_may_be_missing = false);
+
+/// The folder of the project's scan, or the file of its HDF5 series, when it is not there, else empty; empty too for
+/// data from a collection or the web, downloaded when needed.
+std::string missing_scan_folder(const Project& project);
 
 /// The experiment whose `_data_source` links a scan of several files (`file_count` above 1), or null for a scan read
 /// from a folder (ADR-0130).
