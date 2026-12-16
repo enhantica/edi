@@ -2177,6 +2177,63 @@ private slots:
         const edi::BraggPdExperiment& loaded = *project->project().experiments.front();
         QCOMPARE(static_cast<const std::vector<double>&>(loaded.data->intensity_meas)[1], 12.0);
         for (const auto& region : loaded.excluded_regions) QVERIFY(std::abs(region->second.get() - beam.front().end) > 0.01);
+
+    // A project whose linked scan folder is gone opens with everything else it holds and names the folder; saved like
+    // that it keeps its link, and the folder is found again at its new place.
+    void aProjectOpensWithoutItsLinkedFolder() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("source"));
+        const QString renamed = root.filePath(QStringLiteral("renamed"));
+        QVERIFY(QDir().mkpath(source));
+        for (const char* name : {"a.xye", "b.xye", "c.xye"})
+            QVERIFY(write(source + u'/' + QString::fromLatin1(name), "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::string linked;
+        std::size_t parameters = 0;
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     qPrintable(session.lastError()));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(source));
+            QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+            const int load = project->startedDataLoad();
+            QVERIFY(project->applyDataLoad({}, false, false, false, false));
+            QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            linked = project->project().sequential_fit.data_dir;
+            edi::Project copy(project->project());
+            parameters = edi::parameter_entries(copy).size();
+        }
+        QVERIFY(!linked.empty());
+        QVERIFY(QDir().rename(source, renamed));
+
+        Session later(nullptr);
+        QVERIFY2(later.openProject(QUrl::fromLocalFile(folder)), qPrintable(later.lastError()));
+        ProjectViewModel* project = later.project();
+        QCOMPARE(project->missingDataFolder(), source);
+        QCOMPARE(project->project().sequential_fit.data_dir, linked);
+        edi::Project opened(project->project());
+        QCOMPARE(edi::parameter_entries(opened).size(), parameters);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        project->setName(QStringLiteral("without its folder"));
+        QVERIFY2(later.save(), qPrintable(later.lastError()));
+
+        Session again(nullptr);
+        QVERIFY2(again.openProject(QUrl::fromLocalFile(folder)), qPrintable(again.lastError()));
+        project = again.project();
+        QCOMPARE(project->name(), QStringLiteral("without its folder"));
+        QCOMPARE(project->project().sequential_fit.data_dir, linked);
+        QCOMPARE(project->project().sequential_fit.template_file, std::string("a.xye"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(project->locateDataFolder(QUrl::fromLocalFile(renamed), source), qPrintable(project->lastError()));
+        QVERIFY(project->missingDataFolder().isEmpty());
+        QCOMPARE(edi::scan_datasets(project->project()).files.size(), std::size_t{3});
     }
 
     // Two GSAS files copied as a scan: each becomes a text file of x, y and s.u. under its own name, the intensity divided

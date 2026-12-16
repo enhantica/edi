@@ -8419,8 +8419,11 @@ void check_scan_template_file(const Project& project, const std::string& file) {
     crysta::SequentialFitConfig config;
     fill_crysta_sequential(scan_runtime_config(project), config);
     if (scan_glob_match(config.file_pattern, file)) config.file_pattern = std::string("*");  // whatever the extension's case
-    crysta::check_sequential_template_file(config, project.scan_data_root.empty() ? project.path : project.scan_data_root,
-                                           file);
+    // A project whose scan folder is gone still opens, to be shown where it is now (ADR-0069): only the name is checked.
+    const std::string& root = project.scan_data_root.empty() ? project.path : project.scan_data_root;
+    std::error_code error;
+    const bool there = std::filesystem::exists(crysta::resolve_sequential_scan_dir(root, config.data_dir), error);
+    crysta::check_sequential_template_file(config, root, file, there);
 }
 
 void set_scan_template_file(Project& project, const std::string& file) {

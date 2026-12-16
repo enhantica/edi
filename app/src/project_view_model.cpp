@@ -2228,6 +2228,7 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
                                           : QDir(QString::fromStdString(base)).filePath(declared));
         if (outside_project(base, folder)) {
             inventory.linked = true;
+            inventory.missing = !QFileInfo(folder).isDir();
             if (scan_ && scan_session_ != nullptr) {
                 for (const std::string& file : scan_session_->datasets().files) {
                     inventory.bytes += QFileInfo(QDir(folder).filePath(QString::fromStdString(file))).size();
