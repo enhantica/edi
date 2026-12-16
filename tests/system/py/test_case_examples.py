@@ -4,6 +4,7 @@ import copy
 import json
 import os
 import subprocess
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -24,8 +25,6 @@ from tests.fixtures.tutorial_cases.example_contract import (
 def observe_examples(
     folder, records, mode, *, case='test_observe_case_catalogue_and_painted_tags'
 ):
-    runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
-    assert runner.is_file(), 'Examples contract prerequisite: the actual app test host is built'
     folder.mkdir()
     document = {
         'records': records,
@@ -34,36 +33,9 @@ def observe_examples(
         'paintExtra': mode == 'painted-provenance',
     }
     (folder / 'case-examples.json').write_text(json.dumps(document))
-    empty = folder / 'empty'
-    empty.mkdir()
-    (empty / 'index.json').write_text('{"schema":"edi-data-index/1","entries":[]}')
     output = folder / 'native.log'
     with output.open('w') as log:
-        run = subprocess.run(
-            [
-                str(runner),
-                '-input',
-                str(ROOT / 'tests/system/app/tst_case_examples.qml'),
-                '-o',
-                '-,txt',
-                'CaseExamples::' + case,
-            ],
-            env={
-                **os.environ,
-                'EDI_ACCEPTANCE_REFERENCE': str(folder),
-                'EDI_ONLINE_SOURCES': 'easydiffraction=' + empty.as_uri(),
-                'XDG_CONFIG_HOME': str(folder / 'config'),
-                'QT_QPA_PLATFORM': 'offscreen',
-                'QT_QUICK_BACKEND': 'software',
-                'OMP_NUM_THREADS': '1',
-                'OPENBLAS_NUM_THREADS': '1',
-            },
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            text=True,
-            check=False,
-            timeout=120,
-        )
+        run = run_examples(folder, case, stdout=log)
     text = output.read_text()
     assert run.returncode == 0 and f'::{case}()' in text, (
         'Examples contract prerequisite: the real transport/model/paint observer finishes: ' + text
@@ -75,6 +47,40 @@ def observe_examples(
         'painted': marker(text, 'CASE_EXAMPLES_PAINTED '),
         'log': str(output),
     }
+
+
+def run_examples(folder, case, *, source=None, stdout=subprocess.PIPE):
+    runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
+    assert runner.is_file(), 'Examples contract prerequisite: the actual app test host is built'
+    if source is None:
+        source = folder / 'empty'
+        source.mkdir()
+        (source / 'index.json').write_text('{"schema":"edi-data-index/1","entries":[]}')
+    return subprocess.run(
+        [
+            str(runner),
+            '-input',
+            str(ROOT / 'tests/system/app/tst_case_examples.qml'),
+            '-o',
+            '-,txt',
+            'CaseExamples::' + case,
+        ],
+        env={
+            **os.environ,
+            'EDI_ACCEPTANCE_REFERENCE': str(folder),
+            'EDI_ONLINE_SOURCES': f'cod={source.as_uri()};easydiffraction={source.as_uri()}',
+            'XDG_CONFIG_HOME': str(folder / 'config'),
+            'QT_QPA_PLATFORM': 'offscreen',
+            'QT_QUICK_BACKEND': 'software',
+            'OMP_NUM_THREADS': '1',
+            'OPENBLAS_NUM_THREADS': '1',
+        },
+        stdout=stdout,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=False,
+        timeout=120,
+    )
 
 
 @pytest.fixture(scope='module')
@@ -250,3 +256,39 @@ def test_observer_detects_an_opaque_provenance_chip_outside_the_model(observatio
         )
     with pytest.raises(AssertionError, match='Examples contract:'):
         assert_painted_tags(observed['rows'], observed['painted'])
+
+
+@pytest.mark.parametrize(
+    ('parent', 'variant'),
+    [
+        ('pd-neut-cwl_lbco-hrpt', 'pd-neut-cwl_lbco-hrpt_le-bail'),
+        ('pd-xray-cwl_pbso4-lab', 'pd-xray-cwl_pbso4-lab_pawley'),
+    ],
+)
+def test_variant_opens_from_parent_row(tmp_path, parent, variant):
+    project = ROOT / 'docs/user/cli' / variant / 'project'
+    source = tmp_path / 'collection'
+    (source / 'projects').mkdir(parents=True)
+    archive = source / 'projects' / f'{variant}.zip'
+    with zipfile.ZipFile(archive, 'w') as bundle:
+        for path in project.rglob('*'):
+            if path.is_file():
+                bundle.write(path, Path(variant) / path.relative_to(project))
+
+    records = read_records()
+    index = collection_index(records, noisy=False)
+    index['entries'].append({
+        'id': variant,
+        'kind': 'project',
+        'name': variant,
+        'files': [{'path': 'projects/' + variant + '.zip', 'format': 'zip'}],
+    })
+    (source / 'index.json').write_text(json.dumps(index))
+    (tmp_path / 'case-examples.json').write_text(
+        json.dumps({'parent': parent, 'variant': variant})
+    )
+    case = 'test_open_variant_from_parent'
+    run = run_examples(tmp_path, case, source=source)
+    assert run.returncode == 0 and f'::{case}()' in run.stdout, (
+        f'The actual Examples row for {parent} opens {variant}: {run.stdout}'
+    )

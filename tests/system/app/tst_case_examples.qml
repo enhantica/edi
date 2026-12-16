@@ -26,6 +26,34 @@ Item {
         function test_observe_workflow_tags() {
             observe(false);
         }
+        function test_open_variant_from_parent() {
+            const input = JSON.parse(Probe.readReferenceFile("case-examples.json"));
+            tryVerify(() => OnlineHttpFixture.exampleKnown(Session, input.variant), 5000,
+                      "The collection knows the variant ID before the user opens a project");
+            Session.examples.searchText = input.parent;
+            const rows = Probe.rows(Session.examples);
+            const index = rows.findIndex(row => row.exampleId === input.parent);
+            verify(index >= 0, "The parent remains in the Examples list");
+            verify(!rows.some(row => row.exampleId === input.variant),
+                   "The variant never appears as a separate Examples row");
+            const table = Ui.find(examples, "examples.list");
+            verify(table !== null, "The actual Examples list is visible");
+            table.positionViewAtIndex(index, ListView.Contain);
+            let parentRow = null;
+            tryVerify(() => {
+                parentRow = table.itemAtIndex(index);
+                return parentRow !== null && parentRow.exampleId === input.parent;
+            }, 2000, "The parent's real row is visible");
+            let action = null;
+            tryVerify(() => {
+                action = Ui.find(parentRow, "examples.open." + input.variant);
+                return action !== null && action.enabled;
+            }, 2000, "The parent's entry offers a visible action for the variant");
+            mouseClick(action);
+            tryCompare(Session, "openedExample", input.variant, 5000,
+                       "Activating the parent entry's variant opens that variant by ID");
+            verify(Session.hasProject, "The variant action adopts the downloaded project");
+        }
         function observe(checkRequests) {
             const input = JSON.parse(Probe.readReferenceFile("case-examples.json"));
             verify(OnlineHttpFixture.attachExamples(Session), "The observer replaces only the collection transport");

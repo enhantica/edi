@@ -10,8 +10,13 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-16T01:16:01Z
+# measured_utc = 2026-12-16T20:01:29Z
 #
+# Recorded from: measured test run (48 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
+# Collected tests: 316043; with a reported duration: 117146
+# Module-scoped fixture costs recorded: 258
+#
+# Previous measurement receipts
 # Recorded from: seq5-final.log on edi 883aad2c0 (three scoped cases, four OpenMP threads)
 # Recorded from: seq4-verified.log on edi 9c80a9ea9 (11 scoped cases, four OpenMP threads)
 # Recorded from: BEER serial durations on edi 4b92adaee with the live-path repairs (one OpenMP thread)
@@ -122,12 +127,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 315995
+# inventory_python = 316043
 # inventory_cpp = 78
-# inventory_measured = 222448
-# inventory_unmeasured = 93625
+# inventory_measured = 222485
+# inventory_unmeasured = 93636
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119924
+# inventory_pr_python = 119972
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -202622,6 +202627,52 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_example_catalogue.py::te
 0.050	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[metadata]
 0.020	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[registry]
 0.000	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[tutorial-page]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_catalogue_checker_rejects_an_undeclared_copy
+0.100	tests/integration/py/test_example_variants.py::test_catalogue_fits_remain_in_their_existing_ci_cadence
+UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_cli_project_list_identifies_the_parent[pd-neut-cwl_lbco-hrpt-pd-neut-cwl_lbco-hrpt_le-bail]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_cli_project_list_identifies_the_parent[pd-xray-cwl_pbso4-lab-pd-xray-cwl_pbso4-lab_pawley]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_docs_lists_variant_with_its_parent[pd-neut-cwl_lbco-hrpt-pd-neut-cwl_lbco-hrpt_le-bail]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_docs_lists_variant_with_its_parent[pd-xray-cwl_pbso4-lab-pd-xray-cwl_pbso4-lab_pawley]
+0.323	tests/integration/py/test_example_variants.py::test_python_and_cli_open_the_published_variant_by_id[pd-neut-cwl_lbco-hrpt_le-bail]
+0.330	tests/integration/py/test_example_variants.py::test_python_and_cli_open_the_published_variant_by_id[pd-xray-cwl_pbso4-lab_pawley]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_round_robin_titles_describe_the_measurement[pd-xray-cwl_ceo2-round-robin-terms0]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_round_robin_titles_describe_the_measurement[pd-xray-cwl_ceo2-round-robin_sample-terms1]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_same_measurement_declares_its_parent[pd-neut-cwl_lbco-hrpt-pd-neut-cwl_lbco-hrpt_le-bail-hrpt]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_same_measurement_declares_its_parent[pd-xray-cwl_pbso4-lab-pd-xray-cwl_pbso4-lab_pawley-lab]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_ceb6-d20]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_cosio-d20]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_cosio-d20_2k]
+0.040	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_cosio-d20_scan-213f]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_ho2banio5-d1b]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_hs-hrpt]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_lamn-3t2]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_lbco-hrpt]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_lbco-hrpt_le-bail]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_lbco_simulation]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_lmo-echidna]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_nio-d20_synthetic]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_y2o3-spodi]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_yalo3-al2o3-spodi]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-tof_cecoal-polaris]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-tof_ceo2-pearl]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-tof_ferrite-austenite-beer]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-tof_ho2bacuo5-wish]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-tof_lbco-si-mcstas]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-tof_ncaf-wish]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-tof_si-sepd]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-tof_y2cugamn4o12-wish_scan-32p]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-xray-cwl_pbso4-d1a-lab]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-xray-cwl_ceo2-round-robin]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-xray-cwl_ceo2-round-robin_sample]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-xray-cwl_lam7o3-p021]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-xray-cwl_latp-bm01_scan]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-xray-cwl_pbso4-lab]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-xray-cwl_pbso4-lab_pawley]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[sc-neut-cwl_cosio-heidi]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[sc-neut-cwl_pr2nio4-5c2]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[sc-neut-cwl_tb2ti2o7-heidi]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[sc-neut-cwl_tb2ti2o7-heidi_simulation]
+0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[sc-neut-tof_taurine-senju]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_excluded_serialization.py::test_excluded_writer_keeps_real_d_and_absent_derived_values[cw]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_excluded_serialization.py::test_excluded_writer_keeps_real_d_and_absent_derived_values[tof]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_excluded_serialization.py::test_modern_excluded_rows_load_and_round_trip[cw]
@@ -214799,6 +214850,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_case_examples.py::test_live_e
 0.000	tests/system/py/test_case_examples.py::test_provenance_observer_refuses_metadata_chips_but_allows_origin_text[painted-Fixture Provenance]
 0.000	tests/system/py/test_case_examples.py::test_source_facility_and_instrument_never_appear_as_actual_tag_pills[case-only]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_examples.py::test_source_facility_and_instrument_never_appear_as_actual_tag_pills[collection-extras]
+UNMEASURED:failed-in-this-run	tests/system/py/test_case_examples.py::test_variant_opens_from_parent_row[pd-neut-cwl_lbco-hrpt-pd-neut-cwl_lbco-hrpt_le-bail]
+UNMEASURED:failed-in-this-run	tests/system/py/test_case_examples.py::test_variant_opens_from_parent_row[pd-xray-cwl_pbso4-lab-pd-xray-cwl_pbso4-lab_pawley]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app-pd-neut-cwl_lbco_simulation]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app-sc-neut-cwl_cosio-heidi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app_docs-pd-neut-cwl_lbco_simulation]
@@ -316260,6 +316313,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 1.522	tests/integration/py/test_cosio_heidi_collection.py
 # module-cost: 0.357	tests/integration/py/test_e04_t12_name_allowance.py
 # module-cost: 0.146	tests/integration/py/test_e09_t75_sdk_consumer.py
+# module-cost: 4.867	tests/integration/py/test_example_variants.py
 # module-cost: 0.574	tests/integration/py/test_independent_experiments.py
 # module-cost: 30.446	tests/integration/py/test_loaded_correlation_cache.py
 # module-cost: 0.191	tests/integration/py/test_native_serialized_source_admission.py
