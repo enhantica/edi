@@ -674,6 +674,8 @@ docs-build = "mkdocs build --strict"
 notebooks-run = { cmd = ["python", "website/run_notebooks.py"], depends-on = ["core-build"] }
 # The lessons' notebooks of sections 1-5, written from their records (edi ADR-0119) and run the same way.
 lessons-run = { cmd = ["python", "website/run_notebooks.py", "--lessons"], depends-on = ["core-build"] }
+# The Physics > Verification cases of docs/dev/verification, run into build/verification for their site pages.
+verification-run = { cmd = ["python", "website/run_notebooks.py", "--verification"], depends-on = ["core-build"] }
 # The same against a local crysta checkout, built as app-with-crysta builds it, for development only
 # (`pixi run notebooks-run-with-crysta ../crysta`; docs/dev/local-crysta.md).
 notebooks-run-with-crysta = { cmd = ["bash", "tools/dev/notebooks-with-crysta.sh"] }

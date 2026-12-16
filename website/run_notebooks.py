@@ -3,6 +3,7 @@
 
     python website/run_notebooks.py [CASE ...]        # pixi run notebooks-run
     python website/run_notebooks.py --lessons [ID ...]  # pixi run lessons-run
+    python website/run_notebooks.py --verification [CASE ...]  # pixi run verification-run
 
 Each tutorial source becomes its notebook (``prepare_notebooks``) and is run in a fresh folder,
 cell by cell; a cell that fails fails the run, naming the notebook. With ``EDI_SOURCE_BUILD`` set
@@ -11,6 +12,9 @@ stays in the written notebook. ``EDI_COLLECTION`` points the downloads at anothe
 
 ``--lessons`` runs the learning path's lesson notebooks instead (edi ADR-0119), each written from
 its record by ``tools/docs/lesson_pages.py`` into ``build/lessons`` and run there the same way.
+``--verification`` runs the Physics > Verification cases of docs/dev/verification, each written
+into ``build/verification`` by ``render_verification.py`` and run beside the repository's
+reference files.
 """
 
 from __future__ import annotations
@@ -174,6 +178,9 @@ def main() -> int:
     parser.add_argument('cases', nargs='*', help='case or lesson ids; all of them without any')
     parser.add_argument('--lessons', action='store_true', help="the lessons' notebooks")
     parser.add_argument(
+        '--verification', action='store_true', help='the Verification cases of the Physics pages'
+    )
+    parser.add_argument(
         '--wheel-receipt', type=Path, help='validated wheel selected by notebook_wheel'
     )
     args = parser.parse_args()
@@ -185,6 +192,10 @@ def main() -> int:
         verify_wheel(wheel)
     if args.lessons:
         sources = lesson_sources(args.cases)
+    elif args.verification:
+        from render_verification import seed, write_sources  # noqa: PLC0415 - only this mode
+
+        sources = [(path, seed) for path in write_sources(args.cases)]
     else:
         paths = [TUTORIALS / f'{case}.py' for case in args.cases]
         sources = case_sources(paths or sorted(TUTORIALS.glob('*.py')))
