@@ -72,6 +72,11 @@ extra:
     What's new: ed/whats-new
     Built-in assistant: ed/assistant
     AI assistant: ed/assistant
+  # Menu sections shown as the type chips their pages carry; the words stay as the tooltip.
+  title_chips:
+    Neutron powder, CW: [pd, neut, cwl]
+    Neutron powder, TOF: [pd, neut, tof]
+    X-ray powder, CW: [pd, xray, cwl]
   section_icons:
     Getting started: ed/start
     Learning path: ed/tutorials
