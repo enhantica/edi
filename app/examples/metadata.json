@@ -169,62 +169,6 @@
         "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"
       ]
     },
-    "pd-neut-cwl_lbco-hrpt_le-bail": {
-      "samples": [
-        "La₀.₅Ba₀.₅CoO₃ [Pm-3m]"
-      ],
-      "origin": "HRPT @ PSI",
-      "detail": "Cubic perovskite · Le Bail fit · Atoms kept for Rietveld",
-      "values": {
-        "sampleForm": [
-          "powder"
-        ],
-        "beamMode": [
-          "constant wavelength"
-        ],
-        "probe": [
-          "neutron"
-        ],
-        "scatteringType": [
-          "bragg"
-        ],
-        "purpose": [
-          "refinement"
-        ],
-        "fittingMode": [
-          "single"
-        ],
-        "facilities": [
-          "PSI"
-        ],
-        "instruments": [
-          "HRPT"
-        ],
-        "dimensionality": [
-          "1d"
-        ],
-        "polarisation": [
-          "unpolarised"
-        ],
-        "structure": [
-          "crystal"
-        ],
-        "calculation": [
-          "le bail"
-        ]
-      },
-      "searchAliases": [
-        "pd-neut-cwl_lbco-hrpt_le-bail",
-        "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
-        "Cubic perovskite · Le Bail fit · Atoms kept for Rietveld"
-      ],
-      "sources": [
-        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/project.edi",
-        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/analysis/analysis.edi",
-        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/experiments/hrpt.edi",
-        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/structures/lbco.edi"
-      ]
-    },
     "pd-neut-cwl_hs-hrpt": {
       "samples": [
         "ZnCu₃(OD)₆Cl₂ [R-3m]"

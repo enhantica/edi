@@ -32,7 +32,6 @@ differently and why.
 | example | app title | fit method | tutorial |
 | --- | --- | --- | --- |
 | [Rietveld fit: La₀.₅Ba₀.₅CoO₃, HRPT](pd-neut-cwl_lbco-hrpt/index.md) | La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI | Rietveld | [pd-neut-cwl_lbco-hrpt](../tutorials/pd-neut-cwl_lbco-hrpt.ipynb) |
-| [Le Bail fit: La₀.₅Ba₀.₅CoO₃, HRPT](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/README.md) | La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI | Le Bail | – |
 | [Rietveld fit: herbertsmithite, HRPT](pd-neut-cwl_hs-hrpt/index.md) | ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI | Rietveld | [pd-neut-cwl_hs-hrpt](../tutorials/pd-neut-cwl_hs-hrpt.ipynb) |
 | [Rietveld fit: Co₂SiO₄, D20](pd-neut-cwl_cosio-d20/index.md) | Co₂SiO₄ [Pnma] · D20 @ ILL | Rietveld | [pd-neut-cwl_cosio-d20](../tutorials/pd-neut-cwl_cosio-d20.ipynb) |
 | [Magnetic structure: Co₂SiO₄, D20, 2.3 K](pd-neut-cwl_cosio-d20_2k/index.md) | Co₂SiO₄ [Pnma.1] · D20 @ ILL | Rietveld | [pd-neut-cwl_cosio-d20_2k](../tutorials/pd-neut-cwl_cosio-d20_2k.ipynb) |

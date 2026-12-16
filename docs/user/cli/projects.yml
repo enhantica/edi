@@ -139,7 +139,6 @@ projects:
     # The LBCO HRPT project as a Le Bail fit, its atoms kept for the switch back to Rietveld, against FullProf's Le Bail
     # fit.
     executing: true
-    app-only: "a Le Bail fit to open in the app, without its tutorials yet"
   - id: pd-neut-cwl_hs-hrpt
     title: "ZnCu₃(OD)₆Cl₂ on HRPT"
     short-name: "HS"
