@@ -343,6 +343,14 @@ Rectangle {
             ready(scan);
             exposeStack();
             const layer = named("layer"), axes = named("axes");
+            if (data.mode === "stacked") {
+                tryVerify(() => axes.axisY.min === -0.05 && axes.axisY.max === 1.05
+                          && layer.yMin === -0.05 && layer.yMax === 1.05
+                          && layer.drawnDatasetCount === scan.count,
+                          2000, "The padded Stacked range settles around all analytic patterns");
+                chart.Window.window.update();
+                verify(waitForRendering(chart), "The analytic Stacked lines render at the settled range before their pixels are sampled");
+            }
             const colours = data.mode === "stacked" ? stackedPaletteRows(false)[0].colours : ["#440154", "#21918c", "#fde725"];
             for (let index = 0; index < 3; ++index) {
                 if (data.mode === "map") {
