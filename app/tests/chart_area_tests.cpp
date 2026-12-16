@@ -1058,6 +1058,7 @@ class ChartAreaTests : public QObject {
 };
 
 int main(int argc, char** argv) {
+    edi_app::finish_each_garbage_collection();
     std::printf("edi_chart_area_tests: built at %s\n", edi::build_commit());
     std::fflush(stdout);
     QGuiApplication app(argc, argv);
