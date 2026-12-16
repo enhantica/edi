@@ -2712,7 +2712,7 @@ private slots:
                      QString::fromLatin1(QCryptographicHash::hash(host.server.files.value(path), QCryptographicHash::Sha256).toHex()));
             QVERIFY(host.server.requests.contains(path));
             const auto& data = experiment->data;
-            QVERIFY(data.has_value());
+            if (!data.has_value()) QFAIL("the linked file has no rows");
             QCOMPARE(static_cast<const std::vector<double>&>(data->intensity_meas).at(1), found->second.second);
         }
         QCOMPARE(seen.size(), expected.size());
@@ -2835,7 +2835,10 @@ private slots:
                 read[file] = static_cast<const std::vector<double>&>(data.intensity_meas).at(1);
             }
         } else {
-            for (const auto* each : linked()) read[each->data_file] = static_cast<const std::vector<double>&>(each->data->intensity_meas).at(1);
+            for (const auto* each : linked()) {
+                if (!each->data.has_value()) QFAIL("the linked file has no rows");
+                read[each->data_file] = static_cast<const std::vector<double>&>(each->data->intensity_meas).at(1);
+            }
         }
         QCOMPARE(read, expected);
     }
@@ -2866,7 +2869,7 @@ private slots:
         {
             Session session(nullptr);
             ProjectViewModel* project = savedExample(session, first);
-            QVERIFY2(project, qPrintable(session.lastError()));
+            if (project == nullptr) QFAIL(qPrintable(session.lastError()));
             QVERIFY2(wait_for_load_answered(*project, project->loadSeriesOfJointFits(project->experimentModels().constFirst(), chosen, false)),
                      qPrintable(project->lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
