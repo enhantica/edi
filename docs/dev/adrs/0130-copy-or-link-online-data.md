@@ -41,6 +41,8 @@ they are needed.
    as the last row of ADR-0126's popup; a load of several keeps it in Load N datasets as. **From folder…** on the
    computer asks in the popup too: ticked, every file is copied into the project, whatever the number and size.
    Structures, experiments and projects from the web are always copied.
+   It is asked once: what From web address… or Load N datasets as was answered is not asked again by a later window of
+   the same load. Files picked in a browser are gone with its tab, so they are always copied and the box is not shown.
 
    A NeXus file whose x is Q or d is linked only when it has its own wavelength or d-to-TOF calibration
    (2026-12-10). Otherwise x would come from the experiment's, which a fit changes, and the data would move when the

@@ -28,7 +28,8 @@ measured data can be linked.
 
 ## Copy data into the project
 
-**From web address…** has **Copy data into the project** under the address, ticked at first. A file
+**From web address…** has **Copy data into the project** under the address, ticked at first, and
+the windows after it do not ask again. A file
 of several detector banks or datasets cannot be linked: the window comes back with the address and says so. For data from the
 collection, the popup that opens for one measured-data file ends with it. There it is ticked for data up
 to 50 MiB and not ticked above. It does not appear when the load gives several experiments, as a NeXus file of
@@ -52,9 +53,8 @@ experiment reads the file where it is: the saved project keeps the file's locati
 its data, with no checksum and no download. Opening the project reads the file from that location, with no data
 cache and no network; if the file is not there, the project still opens, without that experiment's data.
 
-In the web app a file chosen from your computer is kept only in the page while it is open, so keep **Copy data into
-the project** ticked for it: a link to it would not be found when the project is opened again. Link only data from
-the collection or a web address there. Choosing to link also keeps linked data linked when
+In the web app a file chosen from your computer is kept only in the page while it is open, so it is always
+copied into the project and the box is not shown. Link only data from the collection or a web address there. Choosing to link also keeps linked data linked when
 this project is saved in the current session, unless **Data on save** on the Project page already
 says otherwise.
 
