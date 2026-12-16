@@ -176,7 +176,13 @@ def _chart(notebook: dict, case: str) -> str:
         (folder / f'{case}.html').write_text(document, encoding='utf-8')
         compared = re.search(r'data-comparison="([^"]*)"', document)
         grid = json.loads(html.unescape(compared.group(1)))['x'] if compared else []
-        return _compared_range(grid, case) + (
+        printed = ''.join(
+            _text(o.get('text', ''))
+            for o in _outputs(notebook)
+            if o.get('output_type') == 'stream'
+        )
+        left_out = re.findall(r"FullProf's point at (\S+) holds its background alone", printed)
+        return _compared_range(grid, case, left_out) + (
             '<div class="ed-notebook-output ed-verification-chart" markdown="0">\n'
             f'<iframe {match.group(1)}loading="lazy" '
             f'src="../../../assets/verification/views/{case}.html"></iframe>\n</div>\n'
@@ -184,18 +190,25 @@ def _chart(notebook: dict, case: str) -> str:
     raise SystemExit(f'{case}: the run notebook shows no comparison view')
 
 
-def _compared_range(grid: list[float], case: str) -> str:
+def _compared_range(grid: list[float], case: str, left_out: list[str]) -> str:
     """The sentence naming the range the numbers and the chart cover."""
     if not grid:
         return ''
     tof = '-tof_' in case
-    low, high = (f'{value:,.0f}' if tof else f'{value:.2f}' for value in (grid[0], grid[-1]))
-    span = f'TOF {low} to {high} \u00b5s' if tof else f'2θ {low}° to {high}°'
-    return (
-        f'<p class="ed-verification-range">Compared over {span}: the points FullProf calculated, '
-        "its range without its excluded regions and the range's last point, where FullProf "
-        'writes only the background.</p>\n'
+    shown = (lambda v: f'{v:,.0f}') if tof else (lambda v: f'{v:.2f}')
+    unit = ' \u00b5s' if tof else '°'
+    axis = 'TOF' if tof else '2θ'
+    text = (
+        f'Compared over {axis} {shown(grid[0])}{unit} to {shown(grid[-1])}{unit}: the points '
+        'FullProf calculated, less its excluded regions.'
     )
+    if left_out:
+        points = ', '.join(f'{v}{unit}' for v in left_out)
+        text += (
+            f' FullProf writes only the background at the end of its range ({axis} {points}), '
+            'so that point is left out.'
+        )
+    return f'<p class="ed-verification-range">{text}</p>\n'
 
 
 def _chips(types: list[str], prefix: str) -> str:
