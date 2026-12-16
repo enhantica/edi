@@ -2202,6 +2202,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<DataReadOrder> reads;
         std::optional<PreparedScan> scan;
         std::function<bool()> second;
+        // The same load with its files copied, for a linked folder whose popup is answered with Copy.
+        std::function<bool()> copied;
         // Load datasets asked copy or link already (an HDF5 series): the popup does not ask it again.
         bool storage_chosen = false;
         // A downloaded series linked to where it came from: the job hashes the file and keeps it in the data cache.
@@ -2240,6 +2242,14 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         HeldCopy& operator=(const HeldCopy&) = delete;
         ~HeldCopy() { copy.transfer(); }  // a calculation that did not refuse leaves it to the project
     };
+    // The popup's answer as given, before it is matched with the patterns read.
+    struct LoadAnswer {
+        QList<DataLoadAnswer> essentials;
+        bool excluded_regions = true;
+        bool background = true;
+        bool scale = true;
+        bool copy = true;
+    };
     struct PendingLoad {
         int id = 0;
         QString text;
@@ -2263,6 +2273,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         CollectionOrigin origin;
         qint64 origin_bytes = -1;
         bool storage_chosen = false;  // DataLoadOrder::storage_chosen
+        QStringList files;
+        std::function<bool()> copied;        // DataLoadOrder::copied
+        std::optional<LoadAnswer> answered;  // the popup was answered before this read: it is not asked again
         std::optional<bool> stored_copy;  // copy or link, chosen before the read (loadFirstPattern)
     };
     // The popup's choices, parsed, for the options job.
@@ -2290,6 +2303,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The banks a series' files go to by detector angle; none unless every experiment is one, of two or more.
     std::vector<edi::SeriesBank> seriesBanks() const;
     bool startDataLoad(DataLoadOrder order);
+    // Starts the answered load again as a copy, under its own number and with its answer.
+    void restartCopied(const PendingLoad& pending, const LoadAnswer& answer);
+    static LoadChoices choicesFrom(const PendingLoad& pending, const LoadAnswer& answer);
+    std::optional<std::pair<int, LoadAnswer>> restarted_;  // restartCopied's, until startDataLoad takes it
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
     // After the reads (edi ADR-0126): the popup when the previews ask for it, else straight on.
     void askOrProceed(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes);

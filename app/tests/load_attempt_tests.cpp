@@ -1995,6 +1995,71 @@ private slots:
         QCOMPARE(project->project().sequential_fit.template_file, std::string("a.dat"));
     }
 
+    // From folder answered with Copy holds every file in the project, however many there are: saved, it opens without the
+    // folder the files came from. Answered with Link it reads them there. A copy that cannot be made changes nothing.
+    void aFolderAnsweredWithCopyIsCopied_data() {
+        QTest::addColumn<bool>("copy");
+        QTest::addColumn<bool>("fileGone");
+        QTest::newRow("copy") << true << false;
+        QTest::newRow("copy, one file gone") << true << true;
+        QTest::newRow("link") << false << false;
+    }
+    void aFolderAnsweredWithCopyIsCopied() {
+        QFETCH(const bool, copy);
+        QFETCH(const bool, fileGone);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("source"));
+        QVERIFY(QDir().mkpath(source));
+        const auto file = [&source](int i) { return source + QStringLiteral("/t%1.xye").arg(i, 2, 10, QLatin1Char('0')); };
+        for (int i = 1; i <= 25; ++i)
+            QVERIFY(write(file(i), "20 10 1\n30 " + QByteArray::number(i) + " 1\n40 11 1\n50 10 1\n"));
+        const QString folder = root.filePath(QStringLiteral("project"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const std::size_t background = project->project().experiments.front()->background.size();
+        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(source));
+        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+        const int load = project->startedDataLoad();
+        QVERIFY(project->dataLoadQuestion().linkable);
+        QVERIFY(!project->dataLoadQuestion().copy);  // more files than the preset copies
+        if (fileGone) QVERIFY(QFile::remove(file(9)));
+        // The background step off shows that the answer reaches the copied load.
+        QVERIFY(project->applyDataLoad({}, false, false, false, copy));
+        const bool loaded = wait_for_settled(*project, load);
+        QVERIFY(!project->loadingData());
+        QCOMPARE(project->startedDataLoad(), load);
+        if (fileGone) {
+            QVERIFY(!loaded);
+            QVERIFY2(project->lastError().contains(QStringLiteral("t09.xye")), qPrintable(project->lastError()));
+            QVERIFY(!project->project().sequential_fit.declared());
+            QVERIFY(QDir(folder + QStringLiteral("/scans")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty());
+            return;
+        }
+        QVERIFY2(loaded, qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->project().experiments.front()->background.size(), background);
+        QCOMPARE(project->hasLinkedData(), !copy);
+        if (!copy) return;
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QVERIFY(QDir().rename(source, root.filePath(QStringLiteral("renamed"))));
+
+        Session later(nullptr);
+        QVERIFY2(later.openProject(QUrl::fromLocalFile(folder)), qPrintable(later.lastError()));
+        const edi::ScanDatasets datasets = edi::scan_datasets(later.project()->project());
+        QCOMPARE(datasets.files.size(), std::size_t{25});
+        for (int i = 1; i <= 25; ++i) {
+            const edi::PdDataBase data = edi::read_scan_dataset(
+                datasets.directory, datasets.files[static_cast<std::size_t>(i - 1)], edi::BeamModeEnum::CONSTANT_WAVELENGTH);
+            QCOMPARE(static_cast<const std::vector<double>&>(data.intensity_meas)[1], static_cast<double>(i));
+        }
+    }
+
     // Two GSAS files copied as a scan: each becomes a text file of x, y and s.u. under its own name, the intensity divided
     // by the 2 µs step, and the template takes the angle and DIFC its file gives. Linked, they are refused.
     void gsasFilesAreCopiedAsAScan() {
