@@ -2241,7 +2241,9 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
             inventory.missing = !QFileInfo::exists(folder);  // an HDF5 series is a file
             if (scan_ && scan_session_ != nullptr) {
                 for (const std::string& file : edi::scan_data_files(scan_session_->datasets())) {
-                    inventory.bytes += QFileInfo(QDir(folder).filePath(QString::fromStdString(file))).size();
+                    const QFileInfo info(QDir(folder).filePath(QString::fromStdString(file)));
+                    inventory.bytes += info.size();
+                    inventory.scanModified = std::max(inventory.scanModified, info.lastModified().toMSecsSinceEpoch());
                     ++inventory.files;
                 }
                 inventory.scanBytes = inventory.bytes;
@@ -2351,10 +2353,30 @@ QString carried_record_sha256(const QString& path) {
 }
 }  // namespace
 
+QJsonObject ProjectViewModel::scanFolderState() const {
+    // A scan is referenced by its folder and file pattern (edi ADR-0026): its state names the folder, how many files it
+    // lists, their size in all and their latest change, as the plan counts them, and reads none of them. The files of
+    // a scan linked online arrive while it is used: its file list says what they are.
+    const edi::Project& project = scan_template_ ? *scan_template_ : *project_;
+    QJsonObject state{{QStringLiteral("scan_folder"),
+                       QFileInfo(QString::fromStdString(scan_session_->datasets().directory)).canonicalFilePath()},
+                      {QStringLiteral("pattern"), QString::fromStdString(project.sequential_fit.file_pattern)},
+                      {QStringLiteral("files"), static_cast<double>(scan_session_->datasets().files.size())}};
+    if (edi::linked_scan_experiment(project) == nullptr) {
+        const LinkedInventory inventory = linkedInventory();
+        state.insert(QStringLiteral("size"), static_cast<double>(inventory.scanBytes));
+        state.insert(QStringLiteral("latest"), static_cast<double>(inventory.scanModified));
+    }
+    return state;
+}
+
 QString ProjectViewModel::seriesFileChanged(const QString& receipt, bool copiedOnly) const {
     const QJsonObject linked = QJsonDocument::fromJson(receipt.toUtf8()).object().value(QStringLiteral("linked")).toObject();
     for (auto entry = linked.begin(); entry != linked.end(); ++entry) {
         const QJsonObject planned = entry.value().toObject();
+        if (!copiedOnly && planned.contains(QStringLiteral("scan_folder")) &&
+            (scan_session_ == nullptr || scanFolderState() != planned))
+            return tr("%1 changed while the project was being saved: save again").arg(QFileInfo(entry.key()).fileName());
         if (!planned.contains(QStringLiteral("modified"))) continue;
         if (copiedOnly && !planned.value(QStringLiteral("carried")).toBool()) continue;
         const QJsonObject now = series_file_state(entry.key());
@@ -2370,8 +2392,8 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree) const {
     // Every input the save reads from disk, as a receipt (JSON, so any path is spelled exactly): a linked file by its
     // absolute place with its physical place, size and SHA-256; with `wholeTree`, every carried file by its place in the
     // project with its size and SHA-256, or, for a link, what it points at. A scan's files are not read: its folder is
-    // named with its number of files, and the one HDF5 file of a series with its size and the time it last changed. A
-    // file that cannot be read has no hash, and a save that needs it refuses.
+    // named with their number, size and latest change, and the one HDF5 file of a series with its size and the time it
+    // last changed. A file that cannot be read has no hash, and a save that needs it refuses.
     QJsonObject linked;
     QJsonObject tree;
     const auto describe = [](const QString& file) {
@@ -2383,14 +2405,8 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree) const {
     };
     const edi::Project& project = scan_template_ ? *scan_template_ : *project_;
     const std::string& base = project.scan_data_root.empty() ? project.path : project.scan_data_root;
-    // A scan is referenced by its folder and file pattern (edi ADR-0026): the receipt names the folder and how many
-    // files it lists, and reads none of them, so a save costs the same for ten files or a million.
-    if (scan_session_ != nullptr && project.sequential_fit.declared()) {
-        const QString folder = QDir::cleanPath(QString::fromStdString(scan_session_->datasets().directory));
-        linked.insert(folder, QJsonObject{{QStringLiteral("scan_folder"), QFileInfo(folder).canonicalFilePath()},
-                                          {QStringLiteral("pattern"), QString::fromStdString(project.sequential_fit.file_pattern)},
-                                          {QStringLiteral("files"), static_cast<double>(scan_session_->datasets().files.size())}});
-    }
+    if (scan_session_ != nullptr && project.sequential_fit.declared())
+        linked.insert(QDir::cleanPath(QString::fromStdString(scan_session_->datasets().directory)), scanFolderState());
     QSet<QString> scanFiles;
     for (const auto& experiment : project.experiments) {
         QString path;

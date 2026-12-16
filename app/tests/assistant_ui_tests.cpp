@@ -2060,7 +2060,9 @@ private slots:
 
     void aSaveAsThatAsksIsRefused() {
         QFETCH(const QString, destination);
-        const auto restore = offlinePeer({QJsonObject{{"tool", "save_project"}, {"arguments", QJsonObject{{"destination", destination}}}}});
+        QJsonObject arguments{{"destination", destination}};
+        if (destination == QStringLiteral("fresh")) arguments.insert("name", "other-project");
+        const auto restore = offlinePeer({QJsonObject{{"tool", "save_project"}, {"arguments", arguments}}});
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         const QDir copy(storage.filePath("editable-project"));
@@ -2104,6 +2106,7 @@ private slots:
         QCOMPARE(QDir(project->path()).canonicalPath(), copy.canonicalPath());
         const auto* question = namedItem(window->contentItem(), "save.dataChoice.copy");
         QVERIFY2(!question || !question->isVisible(), "The assistant's save opens no question");
+        QVERIFY(!QFileInfo::exists(QFileInfo(session->suggestedSaveTarget(false).toLocalFile()).dir().filePath("other-project")));
     }
 
     void questionsRequireCards() {

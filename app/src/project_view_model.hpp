@@ -978,6 +978,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // own documents instead, from the data the project holds.
         int scanFiles = 0;
         qint64 scanBytes = 0;
+        qint64 scanModified = 0;  // the latest change of any of them, in ms since 1970
         // A linked input whose data is not here (not downloaded, or not found): the default save keeps the links.
         bool missing = false;
     };
@@ -1000,8 +1001,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // `copiedTree`: the stage is a plain copy of the project's folder (no writer ran), so nothing in it is exempt.
     QString carriedBytesDiffer(const QString& receipt, const QString& stagedFolder,
                                const QStringList& written = {}, bool copiedTree = false) const;
-    /// Why a series' HDF5 file is not the one the receipt planned (moved, resized or changed since), else empty; with
-    /// `copiedOnly`, only a file inside the project, which every save copies.
+    /// The declared scan's files as a receipt names them, unread.
+    QJsonObject scanFolderState() const;
+    /// Why a scan's files, or a series' HDF5 file, are not the ones the receipt planned (moved, resized or changed
+    /// since), else empty; with `copiedOnly`, only an HDF5 file inside the project, which every save copies.
     QString seriesFileChanged(const QString& receipt, bool copiedOnly) const;
     void setIncludeDataOnSave(const QString& mode);
     /// What a save of the project writes (edi ADR-0069): `linked` (a scan or an experiment reads files outside the

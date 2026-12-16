@@ -3124,6 +3124,48 @@ private slots:
         QCOMPARE(ends.value(id).size(), 1);
     }
 
+    // A linked scan's file changes while the question is open: the answer was given for other data. A Save as asks again
+    // and then copies the file as it is now; a Save a copy is refused. Neither writes anything on the first answer.
+    void aScanChangedAtTheQuestionIsDecidedAnew_data() {
+        QTest::addColumn<bool>("copy");
+        QTest::addColumn<bool>("grown");
+        QTest::newRow("save as, a longer file") << false << true;
+        QTest::newRow("save as, the same size") << false << false;
+        QTest::newRow("save a copy, a longer file") << true << true;
+        QTest::newRow("save a copy, the same size") << true << false;
+    }
+
+    void aScanChangedAtTheQuestionIsDecidedAnew() {
+        QFETCH(const bool, copy);
+        QFETCH(const bool, grown);
+        AskingWindow app;
+        QCOMPARE(app.open(), QString());
+        QSignalSpy asked(app.session, &Session::saveDataChoiceNeeded);
+        QVERIFY(!app.session->saveProjectAs(QUrl::fromLocalFile(app.saved), false, copy));
+        QCOMPARE(asked.size(), 1);
+        const QString changed = app.source.files.constFirst().toLocalFile();
+        const QByteArray now = QByteArray("20 99 1\n30 12 1\n40 11 1\n50 10 1\n# a_1.xye\n") + (grown ? "# one line more\n" : "");
+        QVERIFY((bytes(changed).size() == now.size()) != grown);
+        QFile file(changed);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(now) == now.size());
+        QVERIFY(file.setFileTime(QDateTime::currentDateTime().addSecs(5), QFileDevice::FileModificationTime));
+        file.close();
+        QVERIFY(app.answer(QStringLiteral("copy")));
+        if (copy) {
+            QTRY_COMPARE(app.session->lastError(), QStringLiteral("The project's linked data changed while the save waited: save again."));
+            QCOMPARE(asked.size(), 1);
+            QVERIFY(!QFileInfo::exists(app.saved));
+            return;
+        }
+        QTRY_COMPARE(asked.size(), 2);
+        QVERIFY(!QFileInfo::exists(app.saved));
+        QVERIFY(app.answer(QStringLiteral("copy")));
+        QTRY_VERIFY(!app.project->modified() && QFileInfo::exists(app.saved));
+        QDirIterator copies(app.saved + QStringLiteral("/scans"), {QStringLiteral("a_1.xye")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(copies.hasNext());
+        QCOMPARE(bytes(copies.next()), now);
+    }
+
     // A Save as nothing waits for says itself that another save took its place.
     void aReplacedSaveAsSaysSo() {
         AskingWindow app;
