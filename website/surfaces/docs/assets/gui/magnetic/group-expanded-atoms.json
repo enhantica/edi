@@ -7,7 +7,7 @@
     ],
     "id": "group-expanded-atoms",
     "image": "group-expanded-atoms.webp",
-    "image_sha256": "d4aaf1b2aec834ec429c39b15eb0c7011ba3f17617a6885b4ee07ccdf4dea531",
+    "image_sha256": "a16a2966379356cde67c4bc66e29a3335f121013ff7e54bd985aa2985094db4c",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -2830,7 +2830,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "d4ba732b583adf3824747d14986b5bd01df6fa7b2ff27db64d9f7af84cb134af",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

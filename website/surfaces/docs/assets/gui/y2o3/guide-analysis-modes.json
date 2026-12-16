@@ -7,7 +7,7 @@
     ],
     "id": "guide-analysis-modes",
     "image": "guide-analysis-modes.webp",
-    "image_sha256": "9437cbe03612e25320ed9bb5dc554191700e1ea1426b08cc602b47371d084ef7",
+    "image_sha256": "d94857745c1eac8a9c5fd14d14ea5a99e37dbc22148a1d0510edee0364b4264b",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1608,7 +1608,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

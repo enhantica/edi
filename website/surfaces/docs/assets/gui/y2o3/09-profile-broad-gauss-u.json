@@ -7,7 +7,7 @@
     ],
     "id": "09-profile-broad-gauss-u",
     "image": "09-profile-broad-gauss-u.webp",
-    "image_sha256": "2da815a30e09047f30867a66a537dcdb817275d5dff02d3dc1c2011395f82036",
+    "image_sha256": "5a4ba99cbd9cb11b23154b1ad7cdca2512aeb5c41edc45c213231601bd852ee1",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1522,50 +1522,50 @@
         },
         "statusBar.fit": {
             "bounds": [
-                1394,
+                1391,
                 769,
-                72,
+                75,
                 19
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                1394,
+                1391,
                 769,
-                72,
+                75,
                 19
             ]
         },
         "statusBar.fit.button": {
             "bounds": [
-                1412,
+                1409,
                 769,
-                54,
+                57,
                 19
             ],
             "enabled": true,
-            "icon": "ed:fit",
+            "icon": "ed:estimate-automatically",
             "label": "",
             "visible_bounds": [
-                1412,
+                1409,
                 769,
-                54,
+                57,
                 19
             ]
         },
         "statusBar.fit.buttons": {
             "bounds": [
-                1412,
+                1409,
                 769,
-                54,
+                57,
                 19
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                1412,
+                1409,
                 769,
-                54,
+                57,
                 19
             ]
         },
@@ -1749,7 +1749,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

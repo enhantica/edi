@@ -8,7 +8,7 @@
     ],
     "id": "joint-report-settings",
     "image": "joint-report-settings.webp",
-    "image_sha256": "943d2dc3d1652258ce5f6a657bd2f3c18b8b23a7c00c953ee95b93ec3d893a71",
+    "image_sha256": "0defe266b462eaa4b51177b7b7db00bb77f8b4841483bf8b91a7ac328743bcf3",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -640,7 +640,7 @@
                 19
             ],
             "enabled": true,
-            "label": "485.45→3.92 12 2.9s",
+            "label": "485.45→3.92 12 3.1s",
             "visible_bounds": [
                 1145,
                 769,
@@ -828,7 +828,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "421fa758d05d55b5026a9b4a6bc0faf95a341ed0a3b03e0d879da9be240759c6",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 2,
         "fit_outcome": "success",

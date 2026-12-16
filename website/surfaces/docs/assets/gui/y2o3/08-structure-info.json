@@ -10,7 +10,7 @@
     ],
     "id": "08-structure-info",
     "image": "08-structure-info.webp",
-    "image_sha256": "6b41a25406cd3a6eca5f38c6389703c9554ea99b782e199a38f41ed52e9e1138",
+    "image_sha256": "d7db9c0139ccac32959fc6a5268c951e3444be2182ddcbb395b7369d622379f5",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1228,7 +1228,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 0,
         "fit_outcome": "",

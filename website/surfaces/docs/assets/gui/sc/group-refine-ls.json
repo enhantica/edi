@@ -7,7 +7,7 @@
     ],
     "id": "group-refine-ls",
     "image": "group-refine-ls.webp",
-    "image_sha256": "72aa21356e74c907a52995b4fe2e7aef7299bec325088c69e6ef0ee62d7b39ca",
+    "image_sha256": "4c40733e30b5b8e5fc215882a430487d0e7a168c9887c3abc21d699ef3e91d4a",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1689,7 +1689,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "d5122f9a30b820ddb8e950bd218add712484af4ed386761370e29f6deabec864",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "",
