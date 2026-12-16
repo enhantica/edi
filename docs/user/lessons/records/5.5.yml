@@ -232,7 +232,7 @@ steps:
 
     echo ''Site Mx (μB) My (μB) Mz (μB) Symmetry''
 
-    awk ''/^_atom_site_moment.spherical_azimuthal/ {getline; print $1, $2, $3, $4, $5; exit}'' nio/structures/nio.edi
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {on = 1} on && $1 == "Ni" {print $1, $2, $3, $4, $5; exit}'' nio/structures/nio.edi
 
     '
   callouts:
@@ -276,7 +276,7 @@ steps:
 
     echo ''Site Mx (μB) My (μB) Mz (μB) Symmetry |M| (μB)''
 
-    awk ''/^_atom_site_moment.spherical_azimuthal/ {getline; print $1, $2, $3, $4, $5, $6; exit}'' nio/structures/nio.edi
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {on = 1} on && $1 == "Ni" {print $1, $2, $3, $4, $5, $6; exit}'' nio/structures/nio.edi
 
     '
   callouts:
@@ -441,7 +441,7 @@ steps:
     \ nio_type_iv/structures/nio.edi\nawk '/^_space_group_symop_magn_centering.xyz/ {on = 1; next} on && NF == 2 {n++; if\
     \ ($2 ~ /,-1$/) anti++}\n  END {print n, \"centring vectors,\", anti, \"with time reversal\"}' nio_type_iv/structures/nio.edi\n\
     # The saved Ni moment: Mx, My, Mz in μB and the symmetry form; Mx equals My\nawk '/^_atom_site_moment.spherical_azimuthal/\
-    \ {print \"site Mx My Mz symmetry\"; getline; print $1, $2, $3, $4, $5; exit}' nio_type_iv/structures/nio.edi\n"
+    \ {on = 1; print \"site Mx My Mz symmetry\"} on && $1 == \"Ni\" {print $1, $2, $3, $4, $5; exit}' nio_type_iv/structures/nio.edi\n"
   callouts:
   - title: Open the Structure page
     text: Open the **Structure** page.
