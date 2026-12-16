@@ -178,7 +178,8 @@ edi::online::FileReply download_watched(const std::string& url, const std::strin
         if (!too_long && !unwritten && !stopped) drain();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (!too_long && !unwritten && !stopped && (reply->error() != QNetworkReply::NoError || !success(status))) {
-            answer.error = cut ? url + " answered " + std::to_string(status) : url + ": " + reply->errorString().toStdString();
+            answer.error = status > 0 && !success(status) ? url + " answered " + std::to_string(status)
+                                                          : url + ": " + reply->errorString().toStdString();
             answer.outage = cut ? status >= 500 : unreachable_error(reply->error(), status);
             return answer;
         }
