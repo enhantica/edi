@@ -71,7 +71,7 @@ EaElements.Label {
     // The cell's one tooltip: help (ToolTip.text), fitting or not, and the full text while shortened.
     Loader {
         readonly property bool showsHelp: control.ToolTip.text !== "" && EaGlobals.Vars.toolTipAllowed(control.toolTipSelfExplanatory, !control.enabled)
-        active: mouseHoverHandler.hovered && (showsHelp || control.shortened)
+        active: mouseHoverHandler.hovered && control.opacity > 0 && (showsHelp || control.shortened)
         sourceComponent: showsHelp ? helpTip : dataTip
     }
     component CellToolTip: EaElements.ToolTip {

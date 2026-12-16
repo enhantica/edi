@@ -52,6 +52,6 @@ Item {
     }
     EaElements.ToolTip {
         text: cell.toolTip
-        requested: hover.hovered
+        requested: hover.hovered && cell.opacity > 0
     }
 }

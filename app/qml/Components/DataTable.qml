@@ -271,6 +271,22 @@ EaComponents.ListView {
                 "color": Qt.binding(colour)
             });
         }
+        // A column even partly under them is not shown and takes no input, and keeps its place: the rest of its title or
+        // number would read as another one. New cells (a structure's column) as well.
+        const last = cells.children[pinnedColumns - 1];
+        const followed = new Set();
+        const follow = () => {
+            for (const cell of Array.from(cells.children).slice(pinnedColumns)) {
+                if (followed.has(cell))
+                    continue;
+                followed.add(cell);
+                const clear = () => cell.x + 0.5 >= last.x + last.width + table.contentX - table.originX;
+                cell.opacity = Qt.binding(() => clear() ? 1 : 0);
+                cell.enabled = Qt.binding(clear);
+            }
+        };
+        follow();
+        cells.childrenChanged.connect(follow);
     }
     Component {
         id: pinShift
@@ -412,7 +428,7 @@ EaComponents.ListView {
     function openCopyMenu(row, point): void {
         const cell = rowCells(row).find(c => {
             const at = c.mapFromItem(row, point.x, point.y);
-            return at.x >= 0 && at.x < c.width;
+            return c.opacity > 0 && at.x >= 0 && at.x < c.width;
         });
         const menu = copyMenuComponent.createObject(row, {
             value: cell ? cellText(cell) : "",
