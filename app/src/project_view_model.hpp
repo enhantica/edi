@@ -1040,6 +1040,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The selected experiment's linked data file when it was not found, else empty: the Experiment
     /// page marks it "data not found" and offers Locate file….
     QString missingDataFile() const;
+    /// Why `experiment` has no measured data to calculate over, as its chart says it. Empty when it holds data, and when
+    /// its data is downloaded later, which is no fault.
+    QString missingDataReason(const edi::ExperimentBase& experiment) const;
     /// Reads a missing linked measurement from `file` and updates its name and location (one undoable change).
     Q_INVOKABLE bool locateDataFile(edi_app::ExperimentViewModel* experiment, const QUrl& file);
     /// The selected experiment's collection entry when its data is not here yet, else empty: the Experiment page says

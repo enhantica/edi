@@ -2316,6 +2316,246 @@ private slots:
         QCOMPARE(edi::scan_datasets(project->project()).files.size(), std::size_t{3});
     }
 
+    // A project opened without its measured data says once which experiments lack it, and Fit says the same; loaded data
+    // takes the message away. A saved simulation has a range to calculate over, and gets none.
+    void experimentsWithoutMeasuredDataAreNamed() {
+        const auto messages = [](Session& session) {
+            QStringList found;
+            WarningListModel& list = *session.loadWarnings();
+            const int role = list.roleNames().key("message");
+            for (int row = 0; row < list.rowCount(); ++row) {
+                const QString text = list.data(list.index(row, 0), role).toString();
+                if (text.contains(QStringLiteral("data"))) found.append(text);
+            }
+            return found;
+        };
+        Session joint(nullptr);
+        QVERIFY2(joint.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/guides/srco2fe16o27-joint-refinement/seed"))),
+                 qPrintable(joint.lastError()));
+        const QString four = QStringLiteral("high_angle, low_angle, ninety_degree, sxrd have no measured data: load data to "
+                                            "calculate or fit them");
+        QTRY_COMPARE_WITH_TIMEOUT(messages(joint), QStringList{four}, 15000);
+        FitViewModel* fit = joint.project()->fit();
+        QVERIFY(!fit->available());
+        QCOMPARE(fit->unavailableReason(), four);
+
+        Session simulation(nullptr);
+        QVERIFY2(simulation.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco_simulation/project"))),
+                 qPrintable(simulation.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(simulation.project()->readyForEdit(), 15000);
+        QCOMPARE(messages(simulation), QStringList{});
+
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString folder = root.filePath(QStringLiteral("project"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+        const QDir experiments(folder + QStringLiteral("/experiments"));
+        const QString file = experiments.filePath(experiments.entryList({QStringLiteral("*.edi")}).constFirst());
+        const QByteArray text = bytes(file);
+        const qsizetype loop = text.indexOf("loop_\n_data.");
+        QVERIFY(loop > 0);
+        QVERIFY(write(file, text.left(loop)));
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(folder)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const QString one = QString::fromStdString(project->project().experiments.front()->name.value()) +
+                            QStringLiteral(" has no measured data: load data to calculate or fit it");
+        QTRY_COMPARE_WITH_TIMEOUT(messages(session), QStringList{one}, 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QString data = root.filePath(QStringLiteral("a.xye"));
+        QVERIFY(write(data, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        QVERIFY2(project->loadData(0, QUrl::fromLocalFile(data)), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->loadingData() || project->dataLoadQuestion().active, 15000);
+        if (project->dataLoadQuestion().active) QVERIFY(project->applyDataLoadDefaults(false));
+        QTRY_COMPARE_WITH_TIMEOUT(messages(session), QStringList{}, 15000);
+    }
+
+    // An experiment whose data is missing is named where its absence shows: beside one with data, which waits for it
+    // and says so; and linked, where a file that is gone is named and one not downloaded is no fault.
+    void missingDataIsNoFaultOfTheOthers() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto refusals = [](Session& session) {
+            WarningListModel& list = *session.loadWarnings();
+            QStringList found;
+            for (int row = 0; row < list.rowCount(); ++row) {
+                const QString text = list.data(list.index(row, 0), list.roleNames().key("message")).toString();
+                if (text.contains(QStringLiteral("refused")) || text.contains(QStringLiteral("measured data"))) found.append(text);
+            }
+            return found;
+        };
+        const auto chart = [](Session& session, int at) {
+            return session.project()->experimentModels().at(at)->pattern()->calculationError();
+        };
+        // `example`, saved in `name` with its last experiment's rows removed, or with `every` all of them, and `link`
+        // after that experiment's name.
+        const auto without_rows = [&](const QString& example, const QString& name, const QByteArray& link, bool every = false) {
+            const QString folder = root.filePath(name);
+            Session session(nullptr);
+            if (!session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") + example)) ||
+                !session.saveProjectAs(QUrl::fromLocalFile(folder), false, false))
+                return QString();
+            const QDir experiments(folder + QStringLiteral("/experiments"));
+            const QStringList files = experiments.entryList({QStringLiteral("*.edi")});
+            for (const QString& file : every ? files : files.last(1)) {
+                QByteArray text = bytes(experiments.filePath(file));
+                text.truncate(text.lastIndexOf("loop_\n_data."));
+                const qsizetype block = text.startsWith("data_") ? 0 : text.lastIndexOf("\ndata_") + 1;
+                if (!link.isEmpty()) text.insert(text.indexOf('\n', block) + 1, link);
+                if (!write(experiments.filePath(file), text)) return QString();
+            }
+            return folder;
+        };
+        Session joint(nullptr);
+        QVERIFY(joint.openProject(QUrl::fromLocalFile(
+            without_rows(QStringLiteral("pd-neut-tof_ferrite-austenite-beer_joint/project"), QStringLiteral("joint"), {}))));
+        QTRY_VERIFY_WITH_TIMEOUT(joint.project()->readyForEdit(), 15000);
+        QCOMPARE(joint.project()->experimentModels().size(), 2);
+        const auto& experiments = joint.project()->project().experiments;
+        const int empty = experiments[0]->data ? 1 : 0;
+        const QString named = QString::fromStdString(experiments[static_cast<std::size_t>(empty)]->name.value()) +
+                              QStringLiteral(" has no measured data: load data to calculate or fit it");
+        const edi::ExperimentBase& good = *experiments[static_cast<std::size_t>(1 - empty)];
+        const edi::ExperimentBase& bare = *experiments[static_cast<std::size_t>(empty)];
+        const QString waits = QStringLiteral("Not calculated until ") + QString::fromStdString(bare.name.value()) +
+                              QStringLiteral(" has measured data");
+        QTRY_COMPARE_WITH_TIMEOUT(chart(joint, 1 - empty), waits, 15000);
+        QVERIFY(good.data.has_value());
+        QCOMPARE(chart(joint, empty), QStringLiteral("no measured data is loaded"));
+        QCOMPARE(refusals(joint), (QStringList{named, waits}));
+        Session both(nullptr);
+        QVERIFY(both.openProject(QUrl::fromLocalFile(
+            QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project"))));
+
+        // With no data at all, each file loaded stays while the next ones are still missing; with the last one all are
+        // calculated. A file without data in it is refused as ever.
+        Session bare_project(nullptr);
+        QVERIFY(bare_project.openProject(QUrl::fromLocalFile(
+            without_rows(QStringLiteral("pd-neut-xray-cwl_pbso4-d1a-lab/project"), QStringLiteral("bare"), {}, true))));
+        ProjectViewModel* project = bare_project.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QString bad = root.filePath(QStringLiteral("bad.xye"));
+        QVERIFY(write(bad, "no numbers here\n"));
+        QVERIFY(!project->loadDataStored(project->experimentModels().constFirst(), QUrl::fromLocalFile(bad), {}, true) ||
+                !wait_for_settled(*project, project->startedDataLoad()));
+        QVERIFY(!project->project().experiments[0]->data.has_value());
+        QCOMPARE(project->project().experiments.size(), std::size_t{2});
+        for (std::size_t at = 0; at < 2; ++at) {
+            const edi::PdDataBase& rows = *both.project()->project().experiments[at]->data;
+            QByteArray text;
+            for (std::size_t i = 0; i < rows.axis().size(); ++i)
+                text += QByteArray::number(rows.axis()[i], 'g', 12) + ' ' +
+                        QByteArray::number(rows.intensity_meas.get()[i], 'g', 12) + ' ' +
+                        QByteArray::number(rows.intensity_meas_su.get()[i], 'g', 12) + '\n';
+            const QString file = root.filePath(QStringLiteral("bank%1.xye").arg(at));
+            QVERIFY(write(file, text));
+            ExperimentViewModel* experiment_model = project->experimentModels().at(static_cast<int>(at));
+            QVERIFY2(project->loadDataStored(experiment_model, QUrl::fromLocalFile(file), {}, true),
+                     qPrintable(project->lastError()));
+            const int load = project->startedDataLoad();
+            QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+            QVERIFY(project->applyDataLoadDefaults(true));
+            QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QCOMPARE(project->project().experiments.size(), std::size_t{2});
+            for (std::size_t bank = 0; bank < 2; ++bank) {
+                const edi::ExperimentBase& experiment = *project->project().experiments[bank];
+                QCOMPARE(experiment.data.has_value(), bank <= at);
+                QTRY_COMPARE_WITH_TIMEOUT(experiment.computed_current(), at == 1, 15000);
+            }
+            if (at == 0) QVERIFY(chart(bare_project, 0).startsWith(QStringLiteral("Not calculated until ")));
+        }
+        // What is left says what the first load did not do.
+        const QStringList left = refusals(bare_project);
+        QCOMPARE(left.size(), 1);
+        QVERIFY2(left.constFirst().startsWith(QStringLiteral("Background of d1a was not estimated: ")), qPrintable(left.constFirst()));
+
+        const QString gone = without_rows(QStringLiteral("pd-neut-cwl_y2o3-spodi/project"), QStringLiteral("gone"),
+                                          "\n_data_source.file_name gone.xye\n_data_source.path ../away/gone.xye\n");
+        Session linked(nullptr);
+        QVERIFY2(linked.openProject(QUrl::fromLocalFile(gone)), qPrintable(linked.lastError()));
+        const QString located = QStringLiteral("Data not found: ") + linked.project()->missingDataFile();
+        QVERIFY(linked.project()->missingDataFile().endsWith(QStringLiteral("/away/gone.xye")));
+        QTRY_COMPARE_WITH_TIMEOUT(chart(linked, 0), located, 15000);
+        QCOMPARE(refusals(linked), QStringList{QStringLiteral("Calculation refused: ") + located});
+
+        Session web(nullptr);
+        QVERIFY2(web.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project"))),
+                 qPrintable(web.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(web.project()->readyForEdit(), 15000);
+        if (web.project()->pendingCollectionData().isEmpty()) QSKIP("the web file is in this machine's data cache");
+        QCOMPARE(chart(web, 0), QString());
+        QCOMPARE(refusals(web), QStringList{});
+    }
+
+    // Beside a single crystal the missing data of a powder are no excuse: a wavelength the crystal's reflections cannot
+    // reach would be hidden, so the calculation is said to be refused, not to wait.
+    void missingDataHideNoRefusalOfACrystal() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString folder = root.filePath(QStringLiteral("project"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_simulation/project"))),
+                 qPrintable(session.lastError()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+        const QDir example(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project/experiments"));
+        QByteArray text = bytes(example.filePath(example.entryList({QStringLiteral("*.edi")}).constFirst()));
+        text.truncate(text.indexOf("loop_\n_data."));
+        text.replace("\ny2o3 ", "\ntb2ti2o7 ");
+        QVERIFY(write(folder + QStringLiteral("/experiments/zpowder.edi"), text));
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(folder)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QCOMPARE(project->experimentModels().size(), 2);
+        ParameterItem* wavelength = project->parameterNamed(QStringLiteral("heidi.instrument.setup_wavelength"));
+        QVERIFY(project->project().experiments[0]->reflections && wavelength != nullptr);
+        wavelength->setValue(5.0);
+        QTest::qWait(500);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QString refusal = project->experimentModels().at(0)->pattern()->calculationError();
+        QVERIFY(!refusal.isEmpty());
+        QVERIFY2(!refusal.startsWith(QStringLiteral("Not calculated until ")), qPrintable(refusal));
+    }
+
+    // The part of a project that has data is fitted: its result stays, and the rest is said to wait for its data.
+    void aFitOfTheMeasuredPartReportsNoFailure() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString folder = root.filePath(QStringLiteral("project"));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project"))),
+                 qPrintable(session.lastError()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
+        const QString lab = folder + QStringLiteral("/experiments/lab.edi");
+        const QByteArray text = bytes(lab);
+        QVERIFY(write(lab, text.left(text.indexOf("loop_\n_data."))));
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(folder)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        FitViewModel* fit = project->fit();
+        QSignalSpy running(fit, &FitViewModel::runningChanged);
+        fit->start();
+        QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !fit->running(); }, 120000));
+        QCOMPARE(fit->outcome(), QStringLiteral("success"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QString waits = QStringLiteral("Not calculated until lab has measured data");
+        QCOMPARE(project->experimentModels().at(0)->pattern()->calculationError(), waits);
+        WarningListModel& list = *session.loadWarnings();
+        QStringList found;
+        for (int row = 0; row < list.rowCount(); ++row)
+            found.append(list.data(list.index(row, 0), list.roleNames().key("message")).toString());
+        QVERIFY(found.contains(waits));
+        QVERIFY2(found.filter(QStringLiteral("cannot be calculated")).isEmpty(), qPrintable(found.join(u'\n')));
+    }
+
     // Two GSAS files copied as a scan: each becomes a text file of x, y and s.u. under its own name, the intensity divided
     // by the 2 µs step, and the template takes the angle and DIFC its file gives. Linked, they are refused.
     void gsasFilesAreCopiedAsAScan() {

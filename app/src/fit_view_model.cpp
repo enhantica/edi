@@ -1172,7 +1172,13 @@ void FitViewModel::sync() {
     }
     // What else a fit needs once it has measured data and a free parameter.
     QString rest;
-    if (!measured || (scan && owner_.linkedScanPending())) {
+    const auto& experiments = project_.experiments;
+    const bool loaded = std::any_of(experiments.begin(), experiments.end(), [this](const auto& experiment) {
+        return !experiment->calculation_only && !lacks_measured_data(project_, *experiment);
+    });
+    if (measured && !loaded) {
+        rest = measured_data_notice(project_);
+    } else if (!measured || (scan && owner_.linkedScanPending())) {
         // Without measured data nothing else is asked. A linked scan not prepared yet: Fit prepares it first (on the desktop its list, joining a preparation already
         // under way; in the browser every file), and the scan is checked again before the fit starts.
     } else if (scan) {
@@ -1191,7 +1197,7 @@ void FitViewModel::sync() {
     QString reason = rest;
     if (!measured) {
         reason = tr("A fit needs measured data: no experiment in this project has any");
-    } else if (!project_.anything_to_fit()) {
+    } else if (loaded && !project_.anything_to_fit()) {
         reason = tr("Select at least one free parameter");
     }
     // A staged fit frees the parameters of each stage itself, so a new project with none free can run one. A scan is
@@ -1206,7 +1212,7 @@ void FitViewModel::sync() {
         unavailable_reason_ = reason;
         emit unavailableReasonChanged();
     }
-    const bool nothing = measured && !project_.anything_to_fit();
+    const bool nothing = measured && loaded && !project_.anything_to_fit();
     if (nothing != nothing_selected_) {
         nothing_selected_ = nothing;
         emit nothingSelectedChanged();
