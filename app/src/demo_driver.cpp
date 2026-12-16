@@ -111,7 +111,8 @@ constexpr int kNavigationStallMs = 60000;
 
 // The experiment selector's arrows, and the dataset selector's, which step a scan's runs (edi ADR-0134).
 bool is_selector_arrow(const QString& action) {
-    return action.startsWith(QLatin1String("mainArea.blocks.")) || action.startsWith(QLatin1String("mainArea.datasets."));
+    return action.startsWith(QLatin1String("mainArea.blocks.")) || action.startsWith(QLatin1String("mainArea.datasets.")) ||
+           action == QLatin1String("mainArea.series.bank.up") || action == QLatin1String("mainArea.series.bank.down");
 }
 
 // The layout contract's numbers (ADR-0103), stated in the 14 px app font; a run in another font logs them unjudged.
