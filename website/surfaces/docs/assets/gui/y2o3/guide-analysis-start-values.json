@@ -7,7 +7,7 @@
     ],
     "id": "guide-analysis-start-values",
     "image": "guide-analysis-start-values.webp",
-    "image_sha256": "e0ff1c8f6d8999bf009ebcbbfb64fb6ca9486ffc6c6921ea97d105ec4f164271",
+    "image_sha256": "a4ccda21f11c556420c570d9a8167b0157599a3abb636485fb64ed0dadcb9032",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1029,7 +1029,7 @@
         "group.fit_result": {
             "bounds": [
                 832,
-                630.5,
+                630.499999999985,
                 648,
                 42
             ],
@@ -1038,7 +1038,7 @@
             "label": "Fit result",
             "visible_bounds": [
                 832,
-                630.5,
+                630.499999999985,
                 648,
                 42
             ]
@@ -1046,7 +1046,7 @@
         "group.fit_result.pin": {
             "bounds": [
                 1445,
-                630.5,
+                630.499999999985,
                 21,
                 42
             ],
@@ -1054,7 +1054,7 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                630.5,
+                630.499999999985,
                 21,
                 42
             ]
@@ -1062,7 +1062,7 @@
         "group.fit_result_bank": {
             "bounds": [
                 832,
-                672.5,
+                672.499999999985,
                 648,
                 42
             ],
@@ -1071,7 +1071,7 @@
             "label": "Experiment fit result (1)",
             "visible_bounds": [
                 832,
-                672.5,
+                672.499999999985,
                 648,
                 42
             ]
@@ -1079,7 +1079,7 @@
         "group.fit_result_bank.pin": {
             "bounds": [
                 1445,
-                672.5,
+                672.499999999985,
                 21,
                 42
             ],
@@ -1087,7 +1087,7 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                672.5,
+                672.499999999985,
                 21,
                 42
             ]
@@ -1095,7 +1095,7 @@
         "group.fit_result_phase": {
             "bounds": [
                 832,
-                714.5,
+                714.499999999985,
                 648,
                 42
             ],
@@ -1104,7 +1104,7 @@
             "label": "Structure fit result (1)",
             "visible_bounds": [
                 832,
-                714.5,
+                714.499999999985,
                 648,
                 42
             ]
@@ -1112,7 +1112,7 @@
         "group.fit_result_phase.pin": {
             "bounds": [
                 1445,
-                714.5,
+                714.499999999985,
                 21,
                 42
             ],
@@ -1120,7 +1120,7 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                714.5,
+                714.499999999985,
                 21,
                 42
             ]
@@ -1776,7 +1776,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

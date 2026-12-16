@@ -10,7 +10,7 @@
     ],
     "id": "11-experiment-settings",
     "image": "11-experiment-settings.webp",
-    "image_sha256": "27d65633e84a4722d086f4af9f3347c342b1eef698b4df966b44311e6ee21305",
+    "image_sha256": "78089d5d9574fa63417827d92479f62ca85f3bd73404c41be8bb87fbac0c61ee",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1435,7 +1435,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

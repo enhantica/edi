@@ -7,7 +7,7 @@
     ],
     "id": "guide-structure-displacement",
     "image": "guide-structure-displacement.webp",
-    "image_sha256": "40b44ea1dff62eefe267f53700fb76431abd40edd4e0f20416e54bfdc9901d46",
+    "image_sha256": "0ff5f86b2960183ccd1ba4f81ffa729ca6279a4b06c27667710dca8dacc8e10d",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -783,7 +783,7 @@
         "group.atom_site": {
             "bounds": [
                 832,
-                245.00000000000244,
+                245,
                 648,
                 42
             ],
@@ -792,7 +792,7 @@
             "label": "Atom sites (3)",
             "visible_bounds": [
                 832,
-                245.00000000000244,
+                245,
                 648,
                 42
             ]
@@ -800,7 +800,7 @@
         "group.atom_site.pin": {
             "bounds": [
                 1445,
-                245.00000000000244,
+                245,
                 21,
                 42
             ],
@@ -808,7 +808,7 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                245.00000000000244,
+                245,
                 21,
                 42
             ]
@@ -1840,7 +1840,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

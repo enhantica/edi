@@ -8,7 +8,7 @@
     ],
     "id": "09-background-estimate",
     "image": "09-background-estimate.webp",
-    "image_sha256": "9727935508f2a00e8290de61bc3fc7a06e4466a0d768d8d7691d89be6ebd7385",
+    "image_sha256": "e891bdde10e0acbf543b5b6b8f0a2eea46c9388e52dd7548bfc8bf22426e60dc",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -2021,7 +2021,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

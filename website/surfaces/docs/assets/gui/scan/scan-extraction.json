@@ -7,7 +7,7 @@
     ],
     "id": "scan-extraction",
     "image": "scan-extraction.webp",
-    "image_sha256": "c7d8cd4a01036171c7eaeb633caa93c901ac562d4000b16ffbe40716cc0bab6e",
+    "image_sha256": "6d979ab4c4f00603fee8c1786fa6a7d7862f99b4893dc8cfdf1c8c0201c537fa",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1748,7 +1748,7 @@
                 19
             ],
             "enabled": true,
-            "label": "4.30–6.30 213/213 213 0 36s",
+            "label": "4.30–6.30 213/213 213 0 35s",
             "visible_bounds": [
                 936,
                 769,
@@ -1936,7 +1936,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "aafcab47cdbae3d354c535ccd24a07dc035693feaeac8140bf3854dd1017fb84",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

@@ -7,7 +7,7 @@
     ],
     "id": "joint-mode",
     "image": "joint-mode.webp",
-    "image_sha256": "8f993caab69831627de15e3dc6245d4c5d41fa86518e69c1e3d7cdd98e9ccfa0",
+    "image_sha256": "bb3e73b14ad1e195f07b4ca4fb572c0dc8a34c18d39e817b3f2aa2442c1c5671",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1488,7 +1488,7 @@
                 19
             ],
             "enabled": true,
-            "label": "485.45→3.92 12 3.1s",
+            "label": "485.45→3.92 12 3.4s",
             "visible_bounds": [
                 1145,
                 769,
@@ -1676,7 +1676,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "421fa758d05d55b5026a9b4a6bc0faf95a341ed0a3b03e0d879da9be240759c6",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 2,
         "fit_outcome": "success",
