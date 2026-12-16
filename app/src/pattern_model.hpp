@@ -90,6 +90,8 @@ class PatternModel : public QAbstractListModel {
     // A recalculation finished: the calculated intensities (or the refusal) are the core's now. Only
     // what changed signals: an experiment whose intensities are unchanged emits nothing.
     void calculated(const QString& error);
+    // Why a pattern without a data node is empty, empty when that is no fault (its file is downloaded later).
+    void setMissingData(const QString& reason);
 
    signals:
     void countChanged();
@@ -106,7 +108,7 @@ class PatternModel : public QAbstractListModel {
     int count_ = 0;
     double x_min_ = 0.0, x_max_ = 0.0;
     AxisKind axis_kind_ = TwoTheta;
-    QString calculation_error_;
+    QString calculation_error_, missing_data_;
     bool stale_ = true;
     std::vector<double> published_d_, published_bkg_, published_residual_;
     std::vector<std::string> published_status_;

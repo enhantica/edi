@@ -3171,6 +3171,17 @@ QString ProjectViewModel::missingDataFile() const {
     return QString::fromStdString(edi::linked_data_file(project_->path, experiment.data_path));
 }
 
+QString ProjectViewModel::missingDataReason(const edi::ExperimentBase& experiment) const {
+    if (experiment.data || experiment.reflections || !edi::online::data_link(experiment).empty() || linkedScanPending())
+        return {};
+    const QString folder = missingDataFolder();
+    if (!folder.isEmpty()) return tr("Data not found: %1").arg(folder);
+    if (!experiment.data_path.empty())
+        return tr("Data not found: %1")
+            .arg(QString::fromStdString(edi::linked_data_file(project_->path, experiment.data_path)));
+    return tr("no measured data is loaded");
+}
+
 bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUrl& file) {
     LoadAttempt attempt(this);
     const PublicationScope publication(*this);
@@ -13252,6 +13263,7 @@ void ProjectViewModel::syncBlocks() {
             }
             if (found == nullptr) {
                 found = new ExperimentViewModel(savedFileFunction(), *project_, project_->experiments[i], *this, *registry_, this);
+                found->pattern()->setMissingData(missingDataReason(block));
                 connect(found, &ExperimentViewModel::information, this, &ProjectViewModel::information);
                 // A followed scan waits for a shown pattern chart; one shown again asks for the next pattern.
                 connect(found, &ExperimentViewModel::patternShownChanged, this, [this, found] {
@@ -13362,6 +13374,7 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     // tables, the charts, the texts and the report follow, once.
     const QString error = QString::fromStdString(result.refusal);
     for (ExperimentViewModel* experiment : experiment_models_) {
+        experiment->pattern()->setMissingData(missingDataReason(*experiment->experiment()));
         experiment->pattern()->calculated(error);
         experiment->capturePattern();
         experiment->syncEstimate();

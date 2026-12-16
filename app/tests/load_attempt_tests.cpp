@@ -2054,6 +2054,70 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(messages(session), QStringList{}, 15000);
     }
 
+    // An experiment whose data is missing is named where its absence shows: beside one with data, whose chart names it
+    // instead of a fault of its own; and linked, where a file that is gone is named and one not downloaded is no fault.
+    void missingDataIsNoFaultOfTheOthers() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto refusals = [](Session& session) {
+            WarningListModel& list = *session.loadWarnings();
+            QStringList found;
+            for (int row = 0; row < list.rowCount(); ++row) {
+                const QString text = list.data(list.index(row, 0), list.roleNames().key("message")).toString();
+                if (text.contains(QStringLiteral("refused")) || text.contains(QStringLiteral("measured data"))) found.append(text);
+            }
+            return found;
+        };
+        const auto chart = [](Session& session, int at) {
+            return session.project()->experimentModels().at(at)->pattern()->calculationError();
+        };
+        // `example`, saved in `name` with its last experiment's rows removed and `link` after that experiment's name.
+        const auto without_rows = [&](const QString& example, const QString& name, const QByteArray& link) {
+            const QString folder = root.filePath(name);
+            Session session(nullptr);
+            if (!session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") + example)) ||
+                !session.saveProjectAs(QUrl::fromLocalFile(folder), false, false))
+                return QString();
+            const QDir experiments(folder + QStringLiteral("/experiments"));
+            const QString file = experiments.filePath(experiments.entryList({QStringLiteral("*.edi")}).constLast());
+            QByteArray text = bytes(file);
+            text.truncate(text.lastIndexOf("loop_\n_data."));
+            const qsizetype block = text.startsWith("data_") ? 0 : text.lastIndexOf("\ndata_") + 1;
+            if (!link.isEmpty()) text.insert(text.indexOf('\n', block) + 1, link);
+            return write(file, text) ? folder : QString();
+        };
+        Session joint(nullptr);
+        QVERIFY(joint.openProject(QUrl::fromLocalFile(
+            without_rows(QStringLiteral("pd-neut-tof_ferrite-austenite-beer_joint/project"), QStringLiteral("joint"), {}))));
+        QTRY_VERIFY_WITH_TIMEOUT(joint.project()->readyForEdit(), 15000);
+        QCOMPARE(joint.project()->experimentModels().size(), 2);
+        const auto& experiments = joint.project()->project().experiments;
+        const int empty = experiments[0]->data ? 1 : 0;
+        const QString named = QString::fromStdString(experiments[static_cast<std::size_t>(empty)]->name.value()) +
+                              QStringLiteral(" has no measured data: load data to calculate or fit it");
+        QTRY_COMPARE_WITH_TIMEOUT(chart(joint, 1 - empty), named, 15000);
+        QCOMPARE(chart(joint, empty), QStringLiteral("no measured data is loaded"));
+        QCOMPARE(refusals(joint), QStringList{named});
+
+        const QString gone = without_rows(QStringLiteral("pd-neut-cwl_y2o3-spodi/project"), QStringLiteral("gone"),
+                                          "\n_data_source.file_name gone.xye\n_data_source.path ../away/gone.xye\n");
+        Session linked(nullptr);
+        QVERIFY2(linked.openProject(QUrl::fromLocalFile(gone)), qPrintable(linked.lastError()));
+        const QString located = QStringLiteral("Data not found: ") + linked.project()->missingDataFile();
+        QVERIFY(linked.project()->missingDataFile().endsWith(QStringLiteral("/away/gone.xye")));
+        QTRY_COMPARE_WITH_TIMEOUT(chart(linked, 0), located, 15000);
+        QCOMPARE(refusals(linked), QStringList{QStringLiteral("Calculation refused: ") + located});
+
+        Session web(nullptr);
+        QVERIFY2(web.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project"))),
+                 qPrintable(web.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(web.project()->readyForEdit(), 15000);
+        if (web.project()->pendingCollectionData().isEmpty()) QSKIP("the web file is in this machine's data cache");
+        QCOMPARE(chart(web, 0), QString());
+        QCOMPARE(refusals(web), QStringList{});
+    }
+
     // Two GSAS files copied as a scan: each becomes a text file of x, y and s.u. under its own name, the intensity divided
     // by the 2 µs step, and the template takes the angle and DIFC its file gives. Linked, they are refused.
     void gsasFilesAreCopiedAsAScan() {
