@@ -2177,6 +2177,7 @@ private slots:
         const edi::BraggPdExperiment& loaded = *project->project().experiments.front();
         QCOMPARE(static_cast<const std::vector<double>&>(loaded.data->intensity_meas)[1], 12.0);
         for (const auto& region : loaded.excluded_regions) QVERIFY(std::abs(region->second.get() - beam.front().end) > 0.01);
+    }
 
     // A project whose linked scan folder is gone opens with everything else it holds and names the folder; saved like
     // that it keeps its link, and the folder is found again at its new place.
