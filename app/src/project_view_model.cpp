@@ -4495,16 +4495,18 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     // `after` runs once it is published; `on_refused` when it is not (a copied scan's folder goes).
     GsasNotes gsas;  // of the files read so far
     gsas.experiment = QString::fromStdString(source.name.value());
-    const auto stage = [this, self, refuse, &gsas](edi::Project next, std::vector<std::size_t> produced,
-                                            std::vector<std::string> sources, std::function<void()> after,
-                                            std::function<void()> on_refused) {
+    // The data kept at its online source by the user's choice: a save keeps it there too.
+    const bool chosen_linked = !copy && !origins.isEmpty();
+    const auto stage = [this, self, refuse, &gsas, chosen_linked](edi::Project next, std::vector<std::size_t> produced,
+                                                                  std::vector<std::string> sources, std::function<void()> after,
+                                                                  std::function<void()> on_refused) {
         LoadPlan plan;
         plan.revision = revision_;
         plan.next = std::make_shared<edi::Project>(std::move(next));
         plan.produced = std::move(produced);
         plan.files = std::move(sources);
         plan.gsas = gsas;
-        plan.publish = [this, self, refuse, after = std::move(after), on_refused = std::move(on_refused)](
+        plan.publish = [this, self, refuse, chosen_linked, after = std::move(after), on_refused = std::move(on_refused)](
                            const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
             auto before = std::make_shared<const edi::Project>(live);
@@ -4519,6 +4521,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             if (!self || retired_) return true;
             syncLoadState();
             noteLoaded(notes, done.gsas);
+            if (self && !retired_ && chosen_linked) keepLinkedOnSave();
             if (self && !retired_ && after) after();
             return true;
         };
