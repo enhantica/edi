@@ -208,6 +208,9 @@ project.analysis.calculate()
 
 # %% [markdown]
 # ## edi-crysta VS FullProf
+#
+# The chart draws FullProf's pattern as the measured one and edi's as the calculated one,
+# with their difference below.
 
 # %%
 calc_ed_crysta_fitted = verify.restrict_to_included(
@@ -216,13 +219,7 @@ calc_ed_crysta_fitted = verify.restrict_to_included(
 )
 LABEL_ED_CRYSTA_FITTED = verify.engine_label('crysta', note='pseudo-Voigt, fitted')
 
-verify.plot_pattern_comparison(
-    project.experiment,
-    reference=calc_fullprof,
-    candidate=calc_ed_crysta_fitted,
-    reference_label=FULLPROF_LABEL,
-    candidate_label=LABEL_ED_CRYSTA_FITTED,
-)
+project.display.pattern()
 
 # %%
 verify.assert_patterns_agree(
