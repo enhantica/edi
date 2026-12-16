@@ -2195,9 +2195,10 @@ QString declared_folder(const std::string& projectPath, const QString& folder) {
 namespace {
 // What a save above this writes is asked about first (the owner, 2026-11-04).
 constexpr qint64 kLargeSaveBytes = 100LL * 1024 * 1024;
-// Linked data copied by default up to these (the dataset dialog's Copy data rule).
-constexpr int kCopyFiles = 20;
-constexpr qint64 kCopyBytes = 50LL * 1024 * 1024;
+// Whether data of this many files and bytes is copied by default (ADR-0069); a size not known (negative) is not small.
+bool copied_by_default(qint64 files, qint64 bytes) {
+    return files <= 20 && bytes >= 0 && bytes <= 50LL * 1024 * 1024;
+}
 }  // namespace
 
 bool ProjectViewModel::filesMustCopy(const QList<QUrl>& files) const {
@@ -2205,7 +2206,7 @@ bool ProjectViewModel::filesMustCopy(const QList<QUrl>& files) const {
 }
 
 bool ProjectViewModel::copiesByDefault(const QList<QUrl>& files) const {
-    return filesMustCopy(files) || (files.size() <= kCopyFiles && filesBytes(files) <= kCopyBytes);
+    return filesMustCopy(files) || copied_by_default(files.size(), filesBytes(files));
 }
 
 namespace {
@@ -2239,7 +2240,7 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
             inventory.linked = true;
             inventory.missing = !QFileInfo::exists(folder);  // an HDF5 series is a file
             if (scan_ && scan_session_ != nullptr) {
-                for (const std::string& file : scan_session_->datasets().files) {
+                for (const std::string& file : edi::scan_data_files(scan_session_->datasets())) {
                     inventory.bytes += QFileInfo(QDir(folder).filePath(QString::fromStdString(file))).size();
                     ++inventory.files;
                 }
@@ -2729,8 +2730,7 @@ QString ProjectViewModel::presetSaveData() const {
     if (mode == QLatin1String("all")) return QStringLiteral("copy");
     if (mode == QLatin1String("linked")) return QStringLiteral("linked");
     const LinkedInventory inventory = linkedInventory();
-    return inventory.files <= 20 && inventory.bytes <= 50LL * 1024 * 1024 ? QStringLiteral("copy")
-                                                                          : QStringLiteral("linked");
+    return copied_by_default(inventory.files, inventory.bytes) ? QStringLiteral("copy") : QStringLiteral("linked");
 }
 
 QString ProjectViewModel::includeDataOnSave() const {
@@ -2747,8 +2747,7 @@ QString ProjectViewModel::includeDataOnSave() const {
     // here keeps its link, so a project opened offline saves back as it was (I4).
     const LinkedInventory inventory = linkedInventory();
     if (inventory.missing) return QStringLiteral("linked");
-    return inventory.files <= kCopyFiles && inventory.bytes <= kCopyBytes ? QStringLiteral("all")
-                                                                          : QStringLiteral("linked");
+    return copied_by_default(inventory.files, inventory.bytes) ? QStringLiteral("all") : QStringLiteral("linked");
 }
 
 void ProjectViewModel::setIncludeDataOnSave(const QString& mode) {
@@ -2896,7 +2895,8 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
         }
         target = QDir::cleanPath(root.filePath(folder));
         std::vector<edi::online::ListedFile> copied;
-        for (const std::string& file : scan_session_->datasets().files) {
+        // Every file of every point: a series of joint fits has one per experiment.
+        for (const std::string& file : edi::scan_data_files(scan_session_->datasets())) {
             const QString each = QString::fromStdString(file);
             const QString to = QDir(target).filePath(each);
             if (!QFile::copy(QDir(source).filePath(each), to)) {
@@ -6795,7 +6795,8 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
             online ? pending.origin_bytes : QFileInfo(QString::fromStdString(previews.front().pattern.file)).size();
         question.linkable = true;
         question.online = online;
-        question.copy = pending.copied ? pending.copy_preset : bytes >= 0 && bytes <= kCopyBytes;
+        question.copy = pending.copied ? pending.copy_preset : copied_by_default(1, bytes);
+        question.folder = pending.copied != nullptr;
     }
     if (!ask_data_load_options_ && question.essentials.isEmpty() && !question.linkable) return {};
     question.active = true;

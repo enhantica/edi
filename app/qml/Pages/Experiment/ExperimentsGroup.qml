@@ -1361,10 +1361,11 @@ SideBarGroup {
                 }
                 ChoiceNote {
                     objectName: "datasets.copy.note"
-                    visible: datasetsChoice.gsas && copyBox.visible
+                    // Why the box cannot be changed, shown only then.
+                    visible: datasetsChoice.mustCopy && copyBox.visible
                     box: copyBox
                     width: datasetsColumn.width - indent
-                    text: qsTr("GSAS data files are converted when they are loaded, so they are always copied.")
+                    text: datasetsChoice.gsas ? qsTr("GSAS data files are converted when they are loaded, so they are always copied.") : datasetsChoice.asScan ? qsTr("Files from several entries or addresses are always copied for a sequential fit.") : datasetsChoice.origins.length > 0 ? qsTr("Online files are always copied for a series of joint fits.") : qsTr("A series is always copied when the project has several experiments.")
                 }
             }
         }

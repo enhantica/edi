@@ -41,6 +41,10 @@ they are needed.
    as the last row of ADR-0126's popup; a load of several keeps it in Load N datasets as. **From folder…** on the
    computer asks in the popup too: ticked, every file is copied into the project, whatever the number and size.
    Structures, experiments and projects from the web are always copied.
+   The box under a web address starts ticked: the number of files and their size are not known before the download.
+   A NeXus series is linked or copied by the answer in Load N patterns as, from a computer, a collection or a web
+   address. Several chosen rows of a collection load every file of each; an entry of several files chosen together with
+   single files is refused before the download.
    It is asked once: what From web address… or Load N datasets as was answered is not asked again by a later window of
    the same load. Files picked in a browser are gone with its tab, so they are always copied and the box is not shown.
 

@@ -28,14 +28,18 @@ measured data can be linked.
 
 ## Copy data into the project
 
-**From web address…** has **Copy data into the project** under the address, ticked at first, and
-the windows after it do not ask again. A file
+**From web address…** has **Copy data into the project** under the address, and the windows after it do not ask again.
+The box is always ticked at first, because the number of files and their size are not known yet. A file
 of several detector banks or datasets cannot be linked: the window comes back with the address and says so. For data from the
 collection, the popup that opens for one measured-data file ends with it. There it is ticked for data up
 to 50 MiB and not ticked above. It does not appear when the load gives several experiments, as a NeXus file of
-several banks does, or for a NeXus series loaded into a scan, which is always copied; a load of several files offers
-it in **Load N datasets as**. Untick it to link the data: the experiment shows it as usual in this session, and the
-saved project keeps only the link, written in the experiment's `_data_source` category:
+several banks does. A load of several files offers it in **Load N datasets as**, and a NeXus file of many patterns (a
+series) in **Load N patterns as**, which can link the series from your computer, the collection or a web address: the
+project then reads the patterns from that one file. Where a load cannot be linked, the box in **Load N datasets as**
+stays ticked and the line under it says why.
+
+Untick the box to link the data: the experiment shows it as usual in this session, and the saved project keeps only the
+link, written in the experiment's `_data_source` category:
 
 ```text
 _data_source.file_name pattern.xye
@@ -98,6 +102,10 @@ into the data cache, and the template experiment saves the link. A folder's row 
 way, by the folder's address (`_data_source.url`): edi lists the folder again when it needs the files, and checks them
 against the saved file list. A single file of such an entry cannot be linked on its own, and files chosen one by one
 from several entries or web addresses are always copied for a scan.
+
+Select the row of such an entry on its own. Several selected rows load every file of each, so two entries of several
+files can make one series of joint fits; an entry of several files selected together with single files is refused
+before anything is downloaded.
 
 ## The data cache
 

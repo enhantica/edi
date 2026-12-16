@@ -23,6 +23,7 @@
 #include <functional>
 #include <memory>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
 
 #include "background.hpp"
@@ -836,11 +837,24 @@ void OnlineSearch::loadMany(const QList<int>& rows, QObject* project, QObject* t
     }
     std::vector<edi::online::File> files;
     QStringList ids;
+    const edi::online::Entry* scan = nullptr;  // an entry of several files
+    bool single = false;
     for (const int row : rows) {
         const edi::online::Entry* entry = results_->at(row);
         if (entry == nullptr || entry->files.empty()) continue;
-        files.push_back(entry->files.front());
-        ids.append(QString::fromStdString(entry->id));
+        if (entry->files.size() > 1) scan = entry;
+        else single = true;
+        // Every file of the entry, each naming it.
+        for (const edi::online::File& file : entry->files) {
+            files.push_back(file);
+            ids.append(QString::fromStdString(entry->id));
+        }
+    }
+    if (scan != nullptr && single) {
+        // One scan's files and unrelated ones make neither one scan nor a set of datasets.
+        fail(tr("%1 is one scan of %2 files: load it on its own, not together with single files")
+                 .arg(QString::fromStdString(scan->name.empty() ? scan->id : scan->name)).arg(scan->files.size()), false);
+        return;
     }
     downloadFiles(files, ids, {}, project, target);
 }
@@ -1241,15 +1255,16 @@ void OnlineSearch::fetchChecked(const QStringList& bases, const QString& path, l
         indexes_.remove(bases.join(u'\n'));
         withIndex(bases, [this, bases, path, name, problem, done](const edi::online::Index* index, const QString&, bool) {
             const std::string wanted = path.toStdString();
-            const auto found = index == nullptr ? std::vector<edi::online::Entry>::const_iterator{}
-                                                : std::find_if(index->entries.cbegin(), index->entries.cend(), [&wanted](const edi::online::Entry& e) {
-                                                      return !e.files.empty() && e.files.front().path == wanted;
-                                                  });
-            if (index == nullptr || found == index->entries.cend()) {
+            std::optional<edi::online::File> listed;
+            if (index != nullptr)
+                for (const edi::online::Entry& entry : index->entries)
+                    for (const edi::online::File& each : entry.files)
+                        if (!listed && each.path == wanted) listed = each;
+            if (!listed) {
                 done({}, problem, false);
                 return;
             }
-            const edi::online::File file = found->files.front();
+            const edi::online::File file = *listed;
             // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
             fetchFrom(bases, path, [file, name, done](const QByteArray& refetched, const QString& failure, bool offline) {
                 if (!failure.isEmpty()) {

@@ -3878,6 +3878,8 @@ void ApplicationInfo::acceptProjectSavePicker(bool zip) const {
     const auto selected = panelUsageContextRead(frame, "selectedFile");
     const auto copy = assistantContextField(frame, "saveAsChoice", "copy");
     const bool saved = panelUsageTruth(projectInvoke(frame, "window", "finishAssistantSaveAs", {selected, QJSValue(zip), copy}));
+    // Without a reason the save is not refused: it asks about its data first, and that answer ends it.
+    if (!saved && projectFieldIs(frame, "Session", "lastError", QJSValue(QString{}))) return;
     if (!saved) projectInvoke(frame, "saveError", "open");
     projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(saved)});
 }
