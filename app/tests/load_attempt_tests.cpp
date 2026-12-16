@@ -150,6 +150,7 @@ class FolderServer : public QObject {
                     socket->write((found ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found") + QByteArray("\r\nContent-Length: ") +
                                   QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
                     socket->disconnectFromHost();
+                    if (const auto told = served) told(path);
                 });
                 connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
             }
@@ -160,6 +161,7 @@ class FolderServer : public QObject {
     QMap<QString, QByteArray> files;
     QStringList unreadable;  // listed, but not found when asked for
     QStringList requests;
+    std::function<void(const QString&)> served;  // called once a file was sent
 
    private:
     QTcpServer server_;
@@ -2754,19 +2756,85 @@ private slots:
     }
 
     // A collection updated after its list was read: a file of a scan, not only the first, is checked against the new list.
+    // Linked, alone or as the whole scan, it is saved with what that list records, so it is read again with an empty
+    // cache. A scan whose first file had come from the older list is refused, and loads whole the next time.
+    void aChangedFileOfAScanIsCheckedAgain_data() {
+        QTest::addColumn<bool>("scan");
+        QTest::addColumn<bool>("between");
+        QTest::newRow("separate experiments") << false << false;
+        QTest::newRow("one scan") << true << false;
+        QTest::newRow("separate experiments, changed between two files") << false << true;
+        QTest::newRow("one scan, changed between two files") << true << true;
+    }
     void aChangedFileOfAScanIsCheckedAgain() {
+        QFETCH(const bool, scan);
+        QFETCH(const bool, between);
+        QTemporaryDir caches, root;
+        QVERIFY(caches.isValid() && root.isValid());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        edi::online::set_cache_root(caches.filePath(QStringLiteral("warm")).toStdString());
         Collection host;
         host.add(QStringLiteral("run"), 3, 200);
-        Session session(nullptr);
-        QVERIFY(freshProject(session));
-        const QString second = QStringLiteral("/data/run/run_2.xye");
-        const WebAnswer answer = host.load(session, {QStringLiteral("run")}, nullptr, [&host, &second] {
-            host.server.files[second].replace("202", "777");
+        const QString first = QStringLiteral("/data/run/run_1.xye"), second = QStringLiteral("/data/run/run_2.xye");
+        const auto change = [&host](const QString& path, const char* from, const char* to) {
+            host.server.files[path].replace(from, to);
             host.publish();
-        });
-        QVERIFY2(answer.files.size() == 3, qPrintable(session.onlineSearch()->message()));
-        QCOMPARE(bytes(answer.files.at(1).toLocalFile()), host.server.files.value(second));
-        QVERIFY(host.server.files.value(second).contains("777"));
+        };
+        const QString saved = root.filePath(QStringLiteral("project"));
+        {
+            Session session(nullptr);
+            ProjectViewModel* project = savedExample(session, saved);
+            QVERIFY2(project, qPrintable(session.lastError()));
+            ExperimentViewModel* experiment = project->experimentModels().constFirst();
+            WebAnswer answer = host.load(session, {QStringLiteral("run")}, experiment, [&] {
+                if (!between) return change(second, "202", "777");
+                host.server.served = [&](const QString& path) {
+                    if (path != first) return;
+                    host.server.served = {};
+                    change(first, "201", "666");
+                    change(second, "202", "777");
+                };
+            });
+            if (between) {
+                QVERIFY(answer.files.isEmpty());
+                const QString said = session.onlineSearch()->message();
+                QVERIFY2(said.contains(QStringLiteral("run")) && said.contains(QStringLiteral("load it again")), qPrintable(said));
+                answer = host.load(session, {QStringLiteral("run")}, experiment);
+            }
+            QVERIFY2(answer.files.size() == 3, qPrintable(session.onlineSearch()->message()));
+            QCOMPARE(bytes(answer.files.at(1).toLocalFile()), host.server.files.value(second));
+            QVERIFY(host.server.files.value(second).contains("777"));
+            QVERIFY2(wait_for_load_answered(*project, project->loadDatasets(experiment, answer.files, scan, false, answer.origins)),
+                     qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+        }
+        edi::online::set_cache_root(caches.filePath(QStringLiteral("cold")).toStdString());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        const auto linked = [project] {
+            std::vector<const edi::BraggPdExperiment*> found;
+            for (const auto& each : project->project().experiments)
+                if (!each->collection_id.empty()) found.push_back(&*each);
+            return found;
+        };
+        QCOMPARE(linked().size(), std::size_t{scan ? 1U : 3U});
+        project->downloadCollectionData();
+        QTRY_VERIFY2_WITH_TIMEOUT(std::ranges::all_of(linked(), [](const auto* each) { return edi::holds_measured_data(*each); }),
+                                  qPrintable(project->lastError()), 15000);
+        const std::map<std::string, double> expected{{"run_1.xye", between ? 666.0 : 201.0}, {"run_2.xye", 777.0}, {"run_3.xye", 203.0}};
+        std::map<std::string, double> read;
+        if (scan) {
+            const edi::ScanDatasets datasets = edi::scan_datasets(project->project());
+            for (const std::string& file : datasets.files) {
+                const edi::PdDataBase data = edi::read_scan_dataset(datasets.directory, file, edi::BeamModeEnum::CONSTANT_WAVELENGTH);
+                read[file] = static_cast<const std::vector<double>&>(data.intensity_meas).at(1);
+            }
+        } else {
+            for (const auto* each : linked()) read[each->data_file] = static_cast<const std::vector<double>&>(each->data->intensity_meas).at(1);
+        }
+        QCOMPARE(read, expected);
     }
 
     // A linked series of joint fits saved with Copy holds every experiment's file of every point, an incomplete point's

@@ -38,8 +38,11 @@ The choice is the box **Copy data into the project**. It is asked once, and wher
 | A NeXus file of many patterns (a series) from your computer or the collection | **Load N patterns as** | Up to 50 MiB |
 | **From folder…** on your computer | The last row of **Load measured data** | Up to 20 files and 50 MiB |
 
-A linked NeXus series stays one file, and the project reads its patterns from there. A file of several detector banks
-or datasets cannot be linked: after a web address, the window comes back with the address and says so. Where the files in
+GSAS data, one file or a folder, and a file that gives several datasets (several detector banks, for example) are
+always copied: on your computer and from the collection the box is not shown for them.
+
+A linked NeXus series stays one file, and the project reads its patterns from there. If a file from
+a web address turns out to give several datasets, the window comes back with the address and says so. Where the files in
 **Load N datasets as** cannot be linked, the box stays ticked and the line under it says why.
 
 Untick the box to link the data: the experiment shows it as usual in this session, and the saved project keeps only the
