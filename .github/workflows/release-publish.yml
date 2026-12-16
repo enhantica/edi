@@ -155,7 +155,7 @@ jobs:
           artifact: offsite-${{ github.run_attempt }}
           receipt: source-checks
           path: copies/offsite
-          retention-days: 90
+          retention-days: 14
       - name: Prepare the release draft and verify its assets
         run: python tools/release/publish_assets.py --repo "$GITHUB_REPOSITORY" --folder publication
         env:
@@ -223,7 +223,7 @@ jobs:
           receipt: source-checks
           path: smartscreen-submission
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 14
 
   # download.easydiffraction.org's update repositories come from enhantica/edi-download, which rebuilds them from a
   # published release (edi ADR-0071): every release asks it for its own, so users get the update as soon as the

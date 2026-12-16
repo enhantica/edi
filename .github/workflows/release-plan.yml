@@ -31,7 +31,7 @@ jobs:
           name: release-plan-${{ github.run_attempt }}
           path: release-plan
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 14
       # A preparation that fails after reserving its version deletes that empty draft again.
       - name: Delete the reservation of a failed preparation
         if: failure() || cancelled()
