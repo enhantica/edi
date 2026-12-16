@@ -10,7 +10,7 @@
     ],
     "id": "05-project-settings",
     "image": "05-project-settings.webp",
-    "image_sha256": "60184aa8e2f8227ffc0edfd11f45592bac0a904c71b432ecc62057db4e7fafee",
+    "image_sha256": "b3a315458d7414cadfe01b52a9e206a87bc015e1b432a9e5305daad33aca5626",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -810,7 +810,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 0,
         "fit_outcome": "",

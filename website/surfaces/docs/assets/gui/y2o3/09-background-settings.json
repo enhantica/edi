@@ -7,7 +7,7 @@
     ],
     "id": "09-background-settings",
     "image": "09-background-settings.webp",
-    "image_sha256": "17ca3fce6d2a844074cc51eefec22154c8959ef1cb8ed806993bb8493e6abad5",
+    "image_sha256": "30481bf5253cb2b5b4f4a873ab693772886d73085da85e7398df01614b166d07",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1608,7 +1608,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

@@ -7,7 +7,7 @@
     ],
     "id": "09-exclusion-1",
     "image": "09-exclusion-1.webp",
-    "image_sha256": "ccfc3a2e9afdbb35b9a9fa1232dab2a7a808499e5835c9ea69b280bb95c98291",
+    "image_sha256": "74008c0185c99afb351ac897df58a19444b047dfe78c8329d1fce16ac43bcb70",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1776,7 +1776,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "",
