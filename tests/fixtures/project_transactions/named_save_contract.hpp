@@ -3,6 +3,7 @@ QJsonObject namedSave(const QString& source, const QString& mode) {
     // These outlive the session, whose end can still emit.
     QStringList ends;
     quint64 first = 0;
+    quint64 second = 0;
     SavePolicyInput input(source, "linked");
     Session& session = input.session;
     openBrowserInput(session, input.input, "folder");
@@ -10,7 +11,10 @@ QJsonObject namedSave(const QString& source, const QString& mode) {
     PolicyQuestions questions(session);
     QObject::connect(&session, &Session::saveSettled, &session,
                      [&](quint64 id, const QString& state, const QString& why) {
-                         ends.append((id == first ? "first " : "second ") + state + (why.isEmpty() ? "" : " told"));
+                         const auto owner = id == first ? "first "
+                                           : id == second && second != 0 ? "second "
+                                                                         : "unexpected ";
+                         ends.append(owner + state + (why.isEmpty() ? "" : " told"));
                      });
     const auto waits = [&](const char* step) {
         turn();
@@ -21,11 +25,12 @@ QJsonObject namedSave(const QString& source, const QString& mode) {
             if (jobs[index].answer && jobs[index].action == action && !jobs[index].recovery) return int(index);
         return -1;
     };
-    first = session.reserveSave();
+    first = session.requestSave({}, {}, mode == "download");
+    need(first > 0 && session.saveOpen(first), "The first browser save owns its request before it opens a question");
     if (mode == "download")
-        session.downloadWebProject();
+        session.downloadWebProject({}, {}, false, first);
     else
-        session.saveWebProjectAs("folder", false);
+        session.saveWebProjectAs("folder", false, {}, first);
     waits("A save that asks about its data has not ended");
     need(questions.count() == 1, "The browser save asks about linked data");
     boundaryDownload = true;
@@ -55,7 +60,10 @@ QJsonObject namedSave(const QString& source, const QString& mode) {
                 need(pending("write") < 0, "A picker answered for a replaced project writes nothing");
             } else if (mode == "picker-late") {
                 // Another save takes its place; the old picker's answer then writes nothing.
-                session.downloadWebProject();
+                second = session.requestSave({}, {}, true);
+                need(second > 0 && second != first && session.saveOpen(second),
+                     "The replacement download owns its own open save request");
+                session.downloadWebProject({}, {}, false, second);
                 questions.answer(questions.request(), "copy");
                 finish(std::size_t(picker), true);
                 need(pending("write") < 0, "A picker answered for a save that gave way writes nothing");
@@ -79,6 +87,9 @@ QJsonObject namedSave(const QString& source, const QString& mode) {
     }
     for (int pass = 0; pass < 8; ++pass) turn();
     need(!session.saveOpen(first), "An ended save is no longer open");
+    need(second == 0 || !session.saveOpen(second), "The replacement request also ends under its own identity");
+    need(std::none_of(ends.cbegin(), ends.cend(), [](const QString& end) { return end.startsWith("unexpected "); }),
+         "Every reported save end belongs to one of the requests the test made");
     const bool unsaved = session.project()->modified();
     boundaryDownload = false;
     browser = false;

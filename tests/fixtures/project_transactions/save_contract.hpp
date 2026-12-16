@@ -129,26 +129,26 @@ struct SavePolicyInput {
         settle(session);
     }
 };
-bool requestPolicySave(Session& session, const QString& route, const QString& destination) {
+bool requestPolicySave(Session& session, const QString& route, const QString& destination, quint64 request = 0) {
     if (route == "save" || route == "web-save")
-        return session.save();
+        return session.save(request);
     else if (route == "save-as")
-        return session.saveAs(QUrl::fromLocalFile(destination));
+        return session.saveProjectAs(QUrl::fromLocalFile(destination), false, false, request);
     else if (route == "web-folder") {
-        session.saveWebProjectAs("folder", false);
+        session.saveWebProjectAs("folder", false, {}, request);
         return true;  // This public browser entry reports refusal asynchronously.
     } else if (route == "web-zip") {
-        session.saveWebProjectAs("zip", false);
+        session.saveWebProjectAs("zip", false, {}, request);
         return true;  // This public browser entry reports refusal asynchronously.
     } else if (route == "web-copy") {
-        session.saveWebProjectAs("folder", true);
+        session.saveWebProjectAs("folder", true, {}, request);
         return true;  // This public browser entry reports refusal asynchronously.
     } else if (route == "web-download") {
-        session.downloadWebProject();
+        session.downloadWebProject({}, {}, false, request);
         return true;  // This public browser entry reports refusal asynchronously.
     } else
         return session.saveProjectAs(QUrl::fromLocalFile(destination), route.contains("zip"),
-                                     route.contains("copy"));
+                                     route.contains("copy"), request);
 }
 void finishPolicyIo() {
     // Deliver actual picker/write callbacks, never reimplement the save decision.
@@ -193,14 +193,16 @@ QJsonObject savePolicy(const QString& source, const QStringList& spec) {
     const auto destinationBefore = image(destination, true);
     PolicyQuestions questions(session);
     QSignalSpy settlements(&session, &Session::saveSettled);
-    const auto id = session.reserveSave();
+    const bool copy = route.contains("copy") || route == "web-download";
+    const auto id = session.requestSave({}, {}, copy);
+    need(id > 0 && session.saveOpen(id), "The observer owns an open save before submitting its writer");
     const auto restoreDownload = qScopeGuard([] { boundaryDownload = false; });
     boundaryDownload = route == "web-download";
     jobs.clear();
     stageKinds.clear();
     savePolicySnapshots = {};
     observeSavePolicy = true;
-    requestPolicySave(session, route, destination);
+    requestPolicySave(session, route, destination, id);
     turn();
     // Asking after a real picker is valid too; no durable write may precede the decision.
     for (std::size_t index = 0; questions.count() == 0 && index < jobs.size(); ++index)
