@@ -1117,7 +1117,13 @@ std::vector<ReportCategory> analysis_of(const Project& project, const std::optio
             }
         }
     } else {
-        result.rows = {{"Overall status", "Not fitted yet", ""}};
+        // A scan's saved run cannot be shown without its files, but it was fitted.
+        const std::string missing = missing_scan_folder(project);
+        std::error_code error;
+        const bool saved = !missing.empty() && std::filesystem::exists(
+                               std::filesystem::path(project.scan_data_root.empty() ? project.path : project.scan_data_root) /
+                                   "analysis" / "results.csv", error);
+        result.rows = {{"Overall status", saved ? "Data not found: " + missing : std::string("Not fitted yet"), ""}};
     }
     // Every key starts with a capital, as every label does: the minimizer's type read "minimizer".
     for (ReportCategory* each : {&software, &minimizer, &mode, &result})
