@@ -15,10 +15,9 @@ from defusedxml import ElementTree
 from tests.fixtures.example_catalogue.current_selection import (
     CERIA_ROUND_ROBIN,
     CERIA_ROUND_ROBIN_SAMPLE,
+    HO_NI,
     LAMN_3T2,
-    NEW_PROJECTS,
     NIO_TYPE_IV,
-    WISH_MODE_FIT,
 )
 from tests.fixtures.tutorial_cases.contract import CASES as ALL_CASES
 from tests.fixtures.tutorial_cases.contract import ROOT, cases_for, read_records
@@ -61,9 +60,8 @@ def test_notebook_source_inventory_covers_its_declared_python_cases():
         CERIA_ROUND_ROBIN,
         CERIA_ROUND_ROBIN_SAMPLE,
         LAMN_3T2,
-        *NEW_PROJECTS,
+        HO_NI,
         NIO_TYPE_IV,
-        WISH_MODE_FIT,
     }
     for suffix in ['.py', '.ipynb']:
         actual = {path.stem for path in folder.glob('*' + suffix)}

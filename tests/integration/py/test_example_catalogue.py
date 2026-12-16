@@ -19,7 +19,9 @@ from tests.fixtures.example_catalogue.current_selection import (
     NIO_TYPE_IV,
     WISH_MODE_FIT,
     WISH_SERIES,
+    WITHOUT_TUTORIAL,
     public_case_ids,
+    tutorial_case_ids,
 )
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
 from tests.fixtures.example_catalogue.tutorial_identity import assert_case_downloads
@@ -79,7 +81,10 @@ def test_selected_cases_and_order_match_the_independent_owner_selection(surface)
         actual = list(json.loads((ROOT / 'app/examples/metadata.json').read_text())['examples'])
     else:
         actual = page_cases((CLI if surface == 'cli-page' else TUTORIALS) / 'index.md')
-    expected = app_cases() if surface == 'metadata' else public_case_ids()
+    expected = {
+        'metadata': app_cases,
+        'tutorial-page': tutorial_case_ids,
+    }.get(surface, public_case_ids)()
     assert actual == expected, (
         'Every catalogue and the app retain the same owner-selected cases in order'
     )
@@ -104,6 +109,11 @@ def test_each_case_has_one_project_and_matching_tutorial_sources(case):
     assert author == '.', 'Example authors retain the chosen explicit or implicit CIF null'
     source = TUTORIALS / f'{case}.py'
     notebook = TUTORIALS / f'{case}.ipynb'
+    if case in WITHOUT_TUTORIAL:
+        assert not source.exists() and not notebook.exists(), (
+            'An example compared on a verification page must not keep a tutorial'
+        )
+        return
     assert source.is_file() and notebook.is_file(), (
         'Every selected case must have both tutorial forms'
     )
@@ -120,7 +130,7 @@ def test_exclusions_name_every_selected_notebook_and_its_runner():
     rows = yaml.safe_load((TUTORIALS / 'execution-exclusions.yml').read_text())['excluded']
     expected = {
         f'{case}.ipynb': 'sequential-scan-tutorial' if '_scan' in case else 'tutorial-runner'
-        for case in public_case_ids()
+        for case in tutorial_case_ids()
     }
     assert len(rows) == len(expected), 'Every selected tutorial must have exactly one exclusion'
     assert {row['notebook']: row['unblocked_by'] for row in rows} == expected, (

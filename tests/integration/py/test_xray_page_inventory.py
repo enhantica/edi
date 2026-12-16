@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from tests.fixtures.verification_pages import PROJECT_PAGES
+
 ROOT = Path(__file__).resolve().parents[3]
 OWNED = {
     'pd-xray-cwl_LiF_doublet',
@@ -17,7 +19,7 @@ def test_xray_page_filename_delta_preserves_prior_pages_and_adds_exactly_three()
             'before_pages'
         ]
     )
-    after = {path.stem for path in (ROOT / 'docs/dev/verification').glob('*.py')}
+    after = {path.stem for path in (ROOT / 'docs/dev/verification').glob('*.py')} - PROJECT_PAGES
     assert before <= after, 'Adding the X-ray cases must preserve every existing verification page'
     assert after - before == OWNED, (
         'The filename counter must add exactly doublet, absorption and round-robin pages'

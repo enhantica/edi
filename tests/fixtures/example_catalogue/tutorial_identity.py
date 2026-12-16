@@ -5,7 +5,6 @@ import re
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.example_catalogue.current_selection import (
-    CEB6,
     CERIA_ROUND_ROBIN,
     CERIA_ROUND_ROBIN_SAMPLE,
 )
@@ -167,10 +166,7 @@ def assert_case_downloads(stem, code, root):
                 )
             )
         )
-    if stem == CEB6:
-        # The difference pattern fits the magnetic child. The CLI project also houses its parent.
-        required.add(CEB6 + '-ceb6_55_360')
-    elif stem != 'pd-neut-cwl_lbco-hrpt':
+    if stem != 'pd-neut-cwl_lbco-hrpt':
         required.update(stem + '-' + path.stem for path in (project / 'structures').glob('*.edi'))
     analysis = project / 'analysis/analysis.edi'
     if analysis.is_file() and re.search(

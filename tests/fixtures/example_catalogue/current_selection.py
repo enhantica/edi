@@ -23,6 +23,8 @@ CERIA_ROUND_ROBIN_SAMPLE = 'pd-xray-cwl_ceo2-round-robin_sample'
 CEB6 = 'pd-neut-cwl_ceb6-d20'
 HO_NI = 'pd-neut-cwl_ho2banio5-d1b'
 NEW_PROJECTS = (CEB6, HO_NI)
+# Examples whose fit is compared with FullProf on a verification page, with no tutorial.
+WITHOUT_TUTORIAL = (CEB6, WISH_MODE_FIT)
 
 
 def current_cases():
@@ -52,3 +54,7 @@ def public_case_ids():
     ceria_start = result.index('pd-xray-cwl_pbso4-lab') + 1
     result[ceria_start:ceria_start] = [CERIA_ROUND_ROBIN, CERIA_ROUND_ROBIN_SAMPLE]
     return result
+
+
+def tutorial_case_ids():
+    return [case for case in public_case_ids() if case not in WITHOUT_TUTORIAL]
