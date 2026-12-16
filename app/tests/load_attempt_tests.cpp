@@ -2470,7 +2470,10 @@ private slots:
             }
             if (at == 0) QVERIFY(chart(bare_project, 0).startsWith(QStringLiteral("Not calculated until ")));
         }
-        QCOMPARE(refusals(bare_project), QStringList{});
+        // What is left says what the first load did not do.
+        const QStringList left = refusals(bare_project);
+        QCOMPARE(left.size(), 1);
+        QVERIFY2(left.constFirst().startsWith(QStringLiteral("Background of d1a was not estimated: ")), qPrintable(left.constFirst()));
 
         const QString gone = without_rows(QStringLiteral("pd-neut-cwl_y2o3-spodi/project"), QStringLiteral("gone"),
                                           "\n_data_source.file_name gone.xye\n_data_source.path ../away/gone.xye\n");
