@@ -10,13 +10,17 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-16T23:06:16Z
+# measured_utc = 2026-12-16T23:55:44Z
 #
-# Recorded from: measured test run (11 node(s) measured once, 222486 banked, 0 stale row(s) dropped)
+# Recorded from: measured test run (5 node(s) measured once, 222492 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117154
 # Module-scoped fixture costs recorded: 260
 #
 # Previous measurement receipts
+# Recorded from: measured test run (11 node(s) measured once, 222486 banked, 0 stale row(s) dropped)
+# Collected tests: 316044; with a reported duration: 117154
+# Module-scoped fixture costs recorded: 260
+#
 # Recorded from: measured test run (13 node(s) measured once, 222483 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117153
 # Module-scoped fixture costs recorded: 260
@@ -298264,8 +298268,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::tes
 UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::test_delivered_surface_lists_only_its_bundled_components[python-EDI_PYTHON_BUNDLE]
 UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::test_delivered_surface_lists_only_its_bundled_components[web-EDI_WEB_BUNDLE]
 0.000	tests/system/py/test_distribution_licences.py::test_licence_staging_replaces_old_serial_delivery
-1.570	tests/system/py/test_docs_example_fit_methods.py::test_docs_filter_selects_exactly_the_examples_with_each_method
-0.060	tests/system/py/test_docs_example_fit_methods.py::test_docs_rows_show_one_calculation_chip_per_example
+1.230	tests/system/py/test_docs_example_fit_methods.py::test_docs_filter_selects_exactly_the_examples_with_each_method
+0.175	tests/system/py/test_docs_example_fit_methods.py::test_docs_rows_show_one_calculation_chip_per_example
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_capture_command_manifest_covers_every_theme_image
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_declared_capture_command_freshly_produces_the_required_app_images
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_content_image_resolves_distinct_scheme_variants
@@ -305071,7 +305075,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_positional_trial_domains.py::
 0.540	tests/system/py/test_powder_calculation_cli.py::test_example_fits_and_saves_extracted_rows[pd-neut-cwl_lbco-hrpt_le-bail-le_bail]
 4.430	tests/system/py/test_powder_calculation_cli.py::test_example_fits_and_saves_extracted_rows[pd-xray-cwl_pbso4-lab_pawley-pawley]
 0.000	tests/system/py/test_powder_calculation_cli.py::test_sucrose_pawley_cell_matches_fullprof
-0.077	tests/system/py/test_powder_calculation_cli.py::test_sucrose_pawley_fit_uses_all_fullprof_observations
+0.078	tests/system/py/test_powder_calculation_cli.py::test_sucrose_pawley_fit_uses_all_fullprof_observations
 0.000	tests/system/py/test_powder_calculation_cli.py::test_sucrose_pawley_residual_matches_fullprof
 UNMEASURED:failed-in-this-run	tests/system/py/test_powder_r_factors.py::test_every_fit_records_per_experiment_profile_factors_from_used_points[independent]
 0.260	tests/system/py/test_powder_r_factors.py::test_every_fit_records_per_experiment_profile_factors_from_used_points[joint]
@@ -316404,7 +316408,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 24.143	tests/system/py/test_current_row_input.py
 # module-cost: 1.269	tests/system/py/test_cwl_live_parameter_count.py
 # module-cost: 3.357	tests/system/py/test_dataset_load_contract.py
-# module-cost: 0.330	tests/system/py/test_docs_example_fit_methods.py
+# module-cost: 63.615	tests/system/py/test_docs_example_fit_methods.py
 # module-cost: 22.953	tests/system/py/test_e04_t10_latency.py
 # module-cost: 0.109	tests/system/py/test_e04_t12_public_release.py
 # module-cost: 110.331	tests/system/py/test_e04_t9_latency.py
@@ -316452,7 +316456,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 3.896	tests/system/py/test_pattern_owner_styles.py
 # module-cost: 27.704	tests/system/py/test_pattern_range.py
 # module-cost: 179.025	tests/system/py/test_plain_data_app.py
-# module-cost: 5.823	tests/system/py/test_powder_calculation_cli.py
+# module-cost: 5.892	tests/system/py/test_powder_calculation_cli.py
 # module-cost: 2.643	tests/system/py/test_preserved_project_record_publication.py
 # module-cost: 5.586	tests/system/py/test_project_archive_app.py
 # module-cost: 5.190	tests/system/py/test_project_creation_overwrite.py

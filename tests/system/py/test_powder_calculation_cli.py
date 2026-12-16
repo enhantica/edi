@@ -13,7 +13,11 @@ import gemmi
 import pytest
 
 from tests.fixtures.example_catalogue.current_selection import SUCROSE_PAWLEY
-from tests.fixtures.example_catalogue.sucrose_reference import REFERENCE, fullprof_data
+from tests.fixtures.example_catalogue.sucrose_reference import (
+    REFERENCE,
+    fullprof_data,
+    fullprof_quantities,
+)
 from tests.fixtures.powder_calculation import PAWLEY_EXAMPLE, use_pawley_test_stop
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -97,7 +101,8 @@ def test_example_fits_and_saves_extracted_rows(tmp_path, example, method):
 @pytest.fixture(scope='module')
 def sucrose_fit(tmp_path_factory):
     reference = json.loads(REFERENCE.read_text(encoding='utf-8'))
-    committed = json.loads((SUCROSE / 'expected.json').read_text(encoding='utf-8'))['quantities']
+    expected = json.loads((SUCROSE / 'expected.json').read_text(encoding='utf-8'))
+    committed = expected['quantities']
     independent = reference['quantities']
     quantities = {'n_points_fitted', 'rwp', *SUCROSE_CELL_BOUNDS}
     assert committed.keys() == independent.keys() == quantities, (
@@ -124,11 +129,12 @@ def sucrose_fit(tmp_path_factory):
     assert quantities <= report.keys(), (
         'The machine report exposes all reference quantities for the finished fit'
     )
-    return report, reference, {name: spec['value'] for name, spec in committed.items()}
+    artifact = SUCROSE / expected['source']['artifact']
+    return report, reference, fullprof_quantities(artifact), expected
 
 
 def test_sucrose_pawley_fit_uses_all_fullprof_observations(sucrose_fit):
-    report, reference, committed = sucrose_fit
+    report, reference, fullprof, expected = sucrose_fit
     data = fullprof_data(SUCROSE / 'project/experiments/bm11.edi')
     assert hashlib.sha256(data).hexdigest() == reference['sha256']['lebail.dat'], (
         'The Pawley fit uses all the same angles, intensities and uncertainties as FullProf'
@@ -140,31 +146,33 @@ def test_sucrose_pawley_fit_uses_all_fullprof_observations(sucrose_fit):
     assert (
         int(report['n_points_fitted'])
         == reference['quantities']['n_points_fitted']
-        == committed['n_points_fitted']
+        == fullprof['n_points_fitted']
     ), 'Both fits cover every observation in the committed sucrose range'
+    artifact = SUCROSE / expected['source']['artifact']
+    digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    assert digest == reference['sha256']['lebail.out'], (
+        'The canonical source is the corrected FullProf output pinned by the independent receipt'
+    )
+    assert (
+        fullprof
+        == reference['quantities']
+        == {name: spec['value'] for name, spec in expected['quantities'].items()}
+    ), 'The cited FullProf output agrees with the independent receipt and canonical expectations'
 
 
 def test_sucrose_pawley_cell_matches_fullprof(sucrose_fit):
-    report, reference, committed = sucrose_fit
+    report, _, fullprof, _ = sucrose_fit
     for name, bound in SUCROSE_CELL_BOUNDS.items():
-        measured = float(report[name])
-        for source, expected in (
-            ('FullProf on all observations', reference['quantities'][name]),
-            ('the committed comparison', committed[name]),
-        ):
-            assert measured == pytest.approx(expected, abs=bound, rel=0), (
-                f'{name} from the Pawley fit must agree with {source}'
-            )
+        assert float(report[name]) == pytest.approx(fullprof[name], abs=bound, rel=0), (
+            f'{name} from the Pawley fit must agree with the cited FullProf output'
+        )
 
 
 def test_sucrose_pawley_residual_matches_fullprof(sucrose_fit):
-    report, reference, committed = sucrose_fit
+    report, _, fullprof, _ = sucrose_fit
     measured = float(report['rwp'])
-    assert measured == pytest.approx(reference['quantities']['rwp'], abs=0, rel=0.10), (
-        'The weighted profile residual agrees with FullProf on all observations'
-    )
-    assert measured == pytest.approx(committed['rwp'], abs=0, rel=0.10), (
-        'The weighted profile residual also agrees with the committed comparison'
+    assert measured == pytest.approx(fullprof['rwp'], abs=0, rel=0.10), (
+        'The weighted profile residual agrees with the cited FullProf output'
     )
 
 

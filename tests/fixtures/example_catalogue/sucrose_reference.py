@@ -9,6 +9,7 @@ consuming observations as comments.
 import hashlib
 import json
 import re
+from decimal import Decimal
 from pathlib import Path
 
 import gemmi
@@ -29,8 +30,8 @@ def fullprof_data(experiment):
     return ('! sucrose 11-BM\n' + '!\n' * 5 + rows).encode('ascii')
 
 
-def freeze(run):
-    output = (run / 'lebail.out').read_text(encoding='ascii')
+def fullprof_quantities(path):
+    output = path.read_text(encoding='ascii')
     points = re.search(r'No\. of points:\s+(\d+)', output)
     profile = re.search(
         r'RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS[^\n]*\n\s*'
@@ -43,9 +44,19 @@ def freeze(run):
             output,
         )
     )
+    if not (points and profile and len(final) == len(CELLS)):
+        raise ValueError(f'The FullProf output needs final cell and observation results: {path}')
+    return {
+        'n_points_fitted': int(points[1]),
+        'rwp': float(Decimal(profile[1]) / 100),
+        **{name: float(final[letter.upper()]) for letter, name in CELLS.items()},
+    }
+
+
+def freeze(run):
     console = (run.parent / 'fullprof.log').read_text(encoding='ascii')
     cycle = re.search(r'Convergence reached.*?CYCLE No\.\s+(\d+)', console)
-    if not (points and profile and cycle and len(final) == len(CELLS)):
+    if not cycle:
         raise ValueError('The reference needs a converged FullProf run and its final report')
     record = {
         'engine': 'FullProf.2k 8.40, Le Bail',
@@ -54,10 +65,6 @@ def freeze(run):
             file: hashlib.sha256((run / file).read_bytes()).hexdigest()
             for file in ('lebail.pcr', 'lebail.dat', 'lebail.out')
         },
-        'quantities': {
-            'n_points_fitted': int(points[1]),
-            'rwp': float(profile[1]) / 100,
-            **{name: float(final[letter.upper()]) for letter, name in CELLS.items()},
-        },
+        'quantities': fullprof_quantities(run / 'lebail.out'),
     }
     REFERENCE.write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')

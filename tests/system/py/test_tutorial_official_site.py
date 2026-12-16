@@ -22,8 +22,13 @@ from tests.fixtures.tutorial_cases.pipeline import executed_inputs, stage
 @pytest.fixture(scope='module')
 def official_site(tmp_path_factory):
     root = stage(tmp_path_factory.mktemp('official-user-site') / 'source')
-    for folder in ['data', 'app/qml', 'app/src']:
-        shutil.copytree(ROOT / folder, root / folder)
+    for folder in ['data', 'app', 'tools', 'docs/user/lessons']:
+        shutil.copytree(
+            ROOT / folder,
+            root / folder,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns('.pixi', '__pycache__'),
+        )
     for source in (ROOT / 'docs/user/tutorials').glob('*.py'):
         shutil.copy2(source, root / 'docs/user/tutorials' / source.name)
     executed_inputs(root)  # Publication-only control outputs; no notebook execution claim.
@@ -34,7 +39,7 @@ def official_site(tmp_path_factory):
         text=True,
         check=False,
         timeout=240,
-        env={**os.environ, 'NO_COLOR': '1'},
+        env={**os.environ, 'CI': '1', 'NO_COLOR': '1'},
     )
     (root / 'official-site-build.log').write_text(result.stdout + result.stderr)
     assert result.returncode == 0, (
