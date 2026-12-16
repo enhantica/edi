@@ -91,6 +91,24 @@ the check asks for no tutorial, notebook or exclusion entry. CeB₆ (`pd-neut-cw
 (`pd-neut-tof_ho2bacuo5-wish`) are such cases since 2026-12-16: they stay examples in the app and on the command line,
 and a verification page compares each with FullProf's result.
 
+### Variants share an example's entry (amendment, 2026-12-16)
+
+Two examples can fit the same measurement in different ways: the PbSO₄ laboratory pattern as a Rietveld and as a
+Pawley fit, the La₀.₅Ba₀.₅CoO₃ HRPT pattern as a Rietveld and as a Le Bail fit. Listed side by side they look alike.
+
+- **The relation.** The second row declares `variant-of: <id>` and `variant: <what differs>` in the registry. The
+  example it names is listed, stands before it, is not itself a variant, and holds the same measured data.
+- **Where it shows.** The variant has no row of its own in the app's Examples list. Its example's row has a line
+  "Same data: Pawley fit" that opens it, and the search finds that row by the variant's words. The docs' examples page
+  lists it under its example. The collection's project entry names the parent in `variant_of` and in its name, so
+  `edi list-data` and `edi.list_data()` show the relation. The variant keeps its id, project and checks, and opens by
+  that id from Python and the command line.
+- **The check.** `tools/checks/example_catalogue.py` refuses two listed examples with the same measured data when
+  neither is declared a variant of the other. It compares the measured positions and intensities, so the same data
+  mean the same sample and instrument, and a saved fit does not hide them. An example that adds another pattern (the
+  joint PbSO₄ fit) or fits a whole series (the Co₂SiO₄ scan) holds different data.
+- **Different measurements** of one sample say what differs in their titles: the round robin's CeO₂ standard
+  (instrument broadening) and its nanocrystalline sample (size and strain).
 
 ## Consequences
 

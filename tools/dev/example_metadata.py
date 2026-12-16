@@ -61,12 +61,14 @@ def structure_values(structures: list[Path]) -> list[str]:
     return ['crystal', 'magnetic'] if magnetic else ['crystal']
 
 
-def example_ids() -> list[str]:
+def example_rows(root: Path = ROOT) -> list[dict]:
     """The catalogue cases and the declared app-only examples (ADR-0048), in registry order."""
-    registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text(encoding='utf-8'))
-    return [
-        row['id'] for row in registry['projects'] if row.get('user-facing') or row.get('app-only')
-    ]
+    registry = yaml.safe_load((root / 'docs/user/cli/projects.yml').read_text(encoding='utf-8'))
+    return [row for row in registry['projects'] if row.get('user-facing') or row.get('app-only')]
+
+
+def example_ids() -> list[str]:
+    return [row['id'] for row in example_rows()]
 
 
 def describe(example_id: str) -> dict[str, object]:
@@ -133,10 +135,13 @@ def describe(example_id: str) -> dict[str, object]:
 
 
 def generate() -> dict[str, object]:
-    return {
-        'schema': 1,
-        'examples': {example_id: describe(example_id) for example_id in example_ids()},
-    }
+    examples = {}
+    for row in example_rows():
+        entry = describe(row['id'])
+        if 'variant-of' in row:
+            entry.update(variantOf=row['variant-of'], variant=row['variant'])
+        examples[row['id']] = entry
+    return {'schema': 1, 'examples': examples}
 
 
 # The longest description that stays on one line of the Examples list.

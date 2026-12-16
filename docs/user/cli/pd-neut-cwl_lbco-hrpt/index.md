@@ -8,7 +8,8 @@ description: >-
 
 Fit the cubic perovskite La₀.₅Ba₀.₅CoO₃ to constant-wavelength neutron powder data from HRPT at PSI. La and Ba share one site, and Ba's displacement follows La's.
 
-The app lists it as **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI**.
+The app lists it as **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI**. Its entry also opens
+the same data as a Le Bail fit, the project `pd-neut-cwl_lbco-hrpt_le-bail`.
 
 ## Three ways to run it
 
