@@ -8,7 +8,7 @@
     ],
     "id": "12-fit-profile",
     "image": "12-fit-profile.webp",
-    "image_sha256": "428da9cba97b77f5f202444895546628b0ad9a496f1ad22aa456228cd95543eb",
+    "image_sha256": "bcd7531183f5fe148d0fbaa663838a003bfb4d65b94ba9f58c62edf4f6aa7f12",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -2914,7 +2914,7 @@
                 19
             ],
             "enabled": true,
-            "label": "6.21→2.46 4 0.12s",
+            "label": "6.21→2.46 4 0.14s",
             "visible_bounds": [
                 1169,
                 769,
@@ -3102,7 +3102,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

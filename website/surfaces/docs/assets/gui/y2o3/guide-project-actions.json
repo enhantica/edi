@@ -9,7 +9,7 @@
     ],
     "id": "guide-project-actions",
     "image": "guide-project-actions.webp",
-    "image_sha256": "a74f5080c2aeb71bd115116584060c96e2ff4ba1a8416fb3aa3a1cb08356c80e",
+    "image_sha256": "c6ed129e3bcfcfef5a47d594de52de5725542c7f4e9114bdb112c69022ce2dc2",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1091,7 +1091,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

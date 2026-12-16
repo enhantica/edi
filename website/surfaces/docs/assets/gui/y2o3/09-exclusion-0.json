@@ -7,7 +7,7 @@
     ],
     "id": "09-exclusion-0",
     "image": "09-exclusion-0.webp",
-    "image_sha256": "8903c2fb2ba38c22fd9cf924922733f94ec348a1bf8588e337ca8feca41f028b",
+    "image_sha256": "019073225553672d07f7db016593662294daba194de0f59f35defd9b1e324b10",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -935,7 +935,7 @@
         "group.background": {
             "bounds": [
                 832,
-                396.99999999984436,
+                397,
                 648,
                 42
             ],
@@ -944,7 +944,7 @@
             "label": "Background (18)",
             "visible_bounds": [
                 832,
-                396.99999999984436,
+                397,
                 648,
                 42
             ]
@@ -952,7 +952,7 @@
         "group.background.pin": {
             "bounds": [
                 1445,
-                396.99999999984436,
+                397,
                 21,
                 42
             ],
@@ -960,7 +960,7 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                396.99999999984436,
+                397,
                 21,
                 42
             ]
@@ -1067,7 +1067,7 @@
         "group.linked_structure": {
             "bounds": [
                 832,
-                438.99999999984436,
+                439,
                 648,
                 42
             ],
@@ -1076,7 +1076,7 @@
             "label": "Linked structures (1)",
             "visible_bounds": [
                 832,
-                438.99999999984436,
+                439,
                 648,
                 42
             ]
@@ -1084,7 +1084,7 @@
         "group.linked_structure.pin": {
             "bounds": [
                 1445,
-                438.99999999984436,
+                439,
                 21,
                 42
             ],
@@ -1092,7 +1092,7 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                438.99999999984436,
+                439,
                 21,
                 42
             ]
@@ -1100,7 +1100,7 @@
         "group.peak_profile": {
             "bounds": [
                 832,
-                480.99999999984436,
+                481,
                 648,
                 42
             ],
@@ -1109,7 +1109,7 @@
             "label": "Peak profile",
             "visible_bounds": [
                 832,
-                480.99999999984436,
+                481,
                 648,
                 42
             ]
@@ -1117,7 +1117,7 @@
         "group.peak_profile.pin": {
             "bounds": [
                 1445,
-                480.99999999984436,
+                481,
                 21,
                 42
             ],
@@ -1125,7 +1125,7 @@
             "label": "",
             "visible_bounds": [
                 1445,
-                480.99999999984436,
+                481,
                 21,
                 42
             ]
@@ -1711,7 +1711,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "",
