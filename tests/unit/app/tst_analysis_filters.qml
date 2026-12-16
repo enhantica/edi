@@ -232,8 +232,8 @@ TestCase {
         open("tests/fixtures/analysis_filters/project");
         appWindow.update();
         verify(waitForRendering(appWindow.contentItem), "The filter look witness must wait for a completed frame");
+        const api = appWindow.contentItem.GraphicsInfo.api;
         const capture = PatternProof.capture(appWindow, "analysis-filter-layout");
-        verify(capture.openGL && capture.saved, "The filter layout must retain an actual OpenGL capture");
         const block = control("parameters.datablock"), category = control("parameters.category");
         const variability = control("parameters.variability"), name = control("parameters.nameFilter");
         const clear = control("parameters.clearFilters");
@@ -265,6 +265,10 @@ TestCase {
             block.popup.close();
         }
         verify(palette[0] !== palette[1] && palette[2] !== palette[3], "Distinct datablocks of each kind must retain their distinct palette colours");
+        verify(capture.saved && capture.width > 0 && capture.height > 0,
+               "The filter layout must retain a fresh nonempty capture on every renderer");
+        compare(capture.openGL, api === GraphicsInfo.OpenGL,
+                "The filter layout capture must come from OpenGL when the window uses OpenGL");
     }
     function test_combinations_data() {
         return ["All datablocks", "amber", "violet", "east", "west"].map(block => ({
