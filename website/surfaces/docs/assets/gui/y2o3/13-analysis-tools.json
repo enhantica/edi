@@ -10,7 +10,7 @@
     ],
     "id": "13-analysis-tools",
     "image": "13-analysis-tools.webp",
-    "image_sha256": "48101970fa4a439169b103002fdfa98c1644a69336e009737829de5edcc494a2",
+    "image_sha256": "8130bdd593c0a9848a5c14491a3969b40077d222008745399b4189adb7008b78",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1455,7 +1455,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

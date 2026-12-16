@@ -7,7 +7,7 @@
     ],
     "id": "guide-project-uncertainties",
     "image": "guide-project-uncertainties.webp",
-    "image_sha256": "9cf0591bd4f1795e19652df8d34307440ffa53a6246fde7df6fc1b431ae173bd",
+    "image_sha256": "7cd0f7a76f473ea0e06e11413afec14fd7a6b375f3f4cf84c82821b45d83437a",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -988,7 +988,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

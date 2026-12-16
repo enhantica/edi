@@ -7,7 +7,7 @@
     ],
     "id": "12-correlations",
     "image": "12-correlations.webp",
-    "image_sha256": "5e232b70ec48e21626315108e699d8d7a6f6894d291036abf6e9632d4c9ef9ac",
+    "image_sha256": "3db0654fdb456ae66136a9f32ccaa2b755e6581cfd2952890c960879d1e654ed",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -2205,7 +2205,7 @@
                 39
             ],
             "enabled": true,
-            "label": "0.00007583600219925694",
+            "label": "0.000076",
             "visible_bounds": [
                 1221.3333333333335,
                 270,
@@ -2557,7 +2557,7 @@
                 39
             ],
             "enabled": true,
-            "label": "10.60444894086037",
+            "label": "10.604449",
             "visible_bounds": [
                 1111.3333333333335,
                 270,
@@ -3190,7 +3190,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

@@ -7,7 +7,7 @@
     ],
     "id": "group-magn-operators",
     "image": "group-magn-operators.webp",
-    "image_sha256": "59f6061506501ae4f98c629cb7e7acf0c0ebf016ad11c04f1588a90f9ca111c4",
+    "image_sha256": "da51a943539aed2c319bbb2673bceb27e92de978e40814bbc311aaec70eb39ee",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1678,7 +1678,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "d4ba732b583adf3824747d14986b5bd01df6fa7b2ff27db64d9f7af84cb134af",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

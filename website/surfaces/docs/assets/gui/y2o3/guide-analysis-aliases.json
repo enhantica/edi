@@ -7,7 +7,7 @@
     ],
     "id": "guide-analysis-aliases",
     "image": "guide-analysis-aliases.webp",
-    "image_sha256": "14828d1f51c7be0609651421973c3d9195a4592dc6aa7e8f88ddd61edd19fc08",
+    "image_sha256": "2400d20e04153d026d80cdb2ae7a29ce1059fa7ed6ac7852c55295e2a65afee8",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1650,7 +1650,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

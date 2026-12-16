@@ -8,7 +8,7 @@
     ],
     "id": "joint-report-text",
     "image": "joint-report-text.webp",
-    "image_sha256": "e38a2a64ce2fab2d37312ceeb902229c9e5c7684b40327af6a2d28b48f3126e9",
+    "image_sha256": "211e62ea5fcc91242aaf1d44bc6307eb767aed179dd6fe63702877f3541fa511",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -624,7 +624,7 @@
                 19
             ],
             "enabled": true,
-            "label": "485.45→3.92 12 2.9s",
+            "label": "485.45→3.92 12 3.1s",
             "visible_bounds": [
                 1145,
                 769,
@@ -861,7 +861,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "421fa758d05d55b5026a9b4a6bc0faf95a341ed0a3b03e0d879da9be240759c6",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 2,
         "fit_outcome": "success",

@@ -7,7 +7,7 @@
     ],
     "id": "guide-experiment-absorption",
     "image": "guide-experiment-absorption.webp",
-    "image_sha256": "b31c98659fc987385a3a544588ec0b566afa10e933d5a080bb4cb24bd3abbff5",
+    "image_sha256": "fd6f50db2d07d6267e0133d4709e3977170d7d029ea1961376406b153734b250",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1582,7 +1582,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

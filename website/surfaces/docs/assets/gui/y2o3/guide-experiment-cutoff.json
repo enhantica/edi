@@ -7,7 +7,7 @@
     ],
     "id": "guide-experiment-cutoff",
     "image": "guide-experiment-cutoff.webp",
-    "image_sha256": "8164f8831a771647ce63cd90644535d298352c935f0e5d75b6a077e8e76dda62",
+    "image_sha256": "5e266e0cb0763fcdd827bcf12ade938eb7f48dfae9e43f4ed1916fbeb009fd96",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1583,7 +1583,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

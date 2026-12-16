@@ -8,7 +8,7 @@
     ],
     "id": "joint-experiment-extras",
     "image": "joint-experiment-extras.webp",
-    "image_sha256": "5a5bdad0ea7f616a8d3d4c27702c477db88014056f3356160e3ab1bb4ad3c0b6",
+    "image_sha256": "bbe83288ddc77dd1e9e09ac30938c9b1ccade11a7a8aec084058e8f3a8dcba9e",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1378,7 +1378,7 @@
                 19
             ],
             "enabled": true,
-            "label": "485.45→3.92 12 2.9s",
+            "label": "485.45→3.92 12 3.1s",
             "visible_bounds": [
                 1145,
                 769,
@@ -1566,7 +1566,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "421fa758d05d55b5026a9b4a6bc0faf95a341ed0a3b03e0d879da9be240759c6",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 2,
         "fit_outcome": "success",

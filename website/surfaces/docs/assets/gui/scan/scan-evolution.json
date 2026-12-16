@@ -7,7 +7,7 @@
     ],
     "id": "scan-evolution",
     "image": "scan-evolution.webp",
-    "image_sha256": "3ea75066604690328b9e17e3f18885399886cde78e0e8586c6b4aaec7fa4c4b5",
+    "image_sha256": "0edbe8b13b3a95a4d7da56bdb5f0f1b5ddc83bca181cbefc2e214bc708a1290f",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -2868,7 +2868,7 @@
                 19
             ],
             "enabled": true,
-            "label": "4.30–6.30 213/213 213 0 35s",
+            "label": "4.30–6.30 213/213 213 0 36s",
             "visible_bounds": [
                 936,
                 769,
@@ -3056,7 +3056,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "aafcab47cdbae3d354c535ccd24a07dc035693feaeac8140bf3854dd1017fb84",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

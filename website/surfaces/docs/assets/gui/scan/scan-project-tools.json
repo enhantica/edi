@@ -8,7 +8,7 @@
     ],
     "id": "scan-project-tools",
     "image": "scan-project-tools.webp",
-    "image_sha256": "a49a6c7fd842a6a0cf631d77049588a33244cf3b3cf77c1e90087b98e72f7447",
+    "image_sha256": "82d1bd9ac4a8398b878e60a5f850ffeecc3cad398389b1b68431f75473b54ca6",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -786,7 +786,7 @@
                 19
             ],
             "enabled": true,
-            "label": "4.30–6.30 213/213 213 0 35s",
+            "label": "4.30–6.30 213/213 213 0 36s",
             "visible_bounds": [
                 936,
                 769,
@@ -974,7 +974,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "aafcab47cdbae3d354c535ccd24a07dc035693feaeac8140bf3854dd1017fb84",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

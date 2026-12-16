@@ -7,7 +7,7 @@
     ],
     "id": "group-refln",
     "image": "group-refln.webp",
-    "image_sha256": "222eb2138b43c734ed9b47e985cefc01e026879bb92e28ee0640e8bf0a522986",
+    "image_sha256": "5bea6abd940d2fbd23df9156d2a27f4af1c548973317ad9bc4efa5ac0b9934d3",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1902,7 +1902,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "d5122f9a30b820ddb8e950bd218add712484af4ed386761370e29f6deabec864",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

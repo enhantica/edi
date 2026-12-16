@@ -7,7 +7,7 @@
     ],
     "id": "09-wavelength",
     "image": "09-wavelength.webp",
-    "image_sha256": "af690c12f6a2765167f6931d15e27eb3328887a494f9f5b1cddb66a7a1919d11",
+    "image_sha256": "0dd2fa04ace2803c4998d80ba7409f14c044f3f726ba8ce242a089cf13ae6486",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1514,50 +1514,50 @@
         },
         "statusBar.fit": {
             "bounds": [
-                1394,
+                1391,
                 769,
-                72,
+                75,
                 19
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                1394,
+                1391,
                 769,
-                72,
+                75,
                 19
             ]
         },
         "statusBar.fit.button": {
             "bounds": [
-                1412,
+                1409,
                 769,
-                54,
+                57,
                 19
             ],
             "enabled": true,
-            "icon": "ed:fit",
+            "icon": "ed:estimate-automatically",
             "label": "",
             "visible_bounds": [
-                1412,
+                1409,
                 769,
-                54,
+                57,
                 19
             ]
         },
         "statusBar.fit.buttons": {
             "bounds": [
-                1412,
+                1409,
                 769,
-                54,
+                57,
                 19
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                1412,
+                1409,
                 769,
-                54,
+                57,
                 19
             ]
         },
@@ -1741,7 +1741,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "c485ae0c6e8ebe12c7efede1c78da70526c46085",
+    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
     "state": {
         "experiments": 1,
         "fit_outcome": "",
