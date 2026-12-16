@@ -2,7 +2,6 @@
 import QtQuick
 import QtQuick.Controls
 
-import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
@@ -109,15 +108,6 @@ EaElements.ParamTextField {
     ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? item.toolTip : ""
     fullText: item !== null ? NumberText.plainFull(item.value) : valueText
     shortened: !popupOpen && !activeFocus && (NumberText.hidesDigits(item, pageValue) || font.pixelSize < EaStyle.Sizes.fontPixelSize || contentWidth > room + badgeSpace)
-    // Where the tooltip level hides the base's popup, the value in full still shows, alone: it is data.
-    HoverHandler {
-        id: valueHover
-    }
-    EaElements.ToolTip {
-        text: field.fullText
-        data: true
-        requested: valueHover.hovered && field.shortened && !field.warned && !EaGlobals.Vars.toolTipAllowed(field.toolTipSelfExplanatory, !field.enabled)
-    }
     WarningToolTip {
         text: field.warningText
         requested: field.warned && !field.popupOpen && (field.hovered || field.activeFocus)

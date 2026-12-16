@@ -104,7 +104,8 @@ var callers = [
         "path": "app/qml/Pages/Experiment/PeakGroup.qml",
         "owner": "experiment",
         "names": [
-            "peak_profile.function"
+            "peak_profile.function",
+            "peak_profile.width_model"
         ]
     },
     {
