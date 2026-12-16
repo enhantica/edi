@@ -5670,6 +5670,15 @@ std::string scan_rows_refusal(const std::string& path) {
                   "spaces. Take the file out of the selection or the folder, and load the others.";
 }
 
+void check_paths_of_scan(const std::vector<std::string>& paths, const std::function<bool()>& stop, bool rows) {
+    for (const std::string& path : paths) {
+        if (stop && stop()) return;
+        std::string refusal = scan_file_refusal(path);
+        if (refusal.empty() && rows) refusal = scan_rows_refusal(path);
+        if (!refusal.empty()) throw std::invalid_argument(refusal);
+    }
+}
+
 void check_files_of_scan(const Project& project, const std::function<bool()>& stop, bool rows) {
     if (!project.sequential_fit.declared() || hdf5_series_experiment(project) != nullptr) return;
     // A project not saved yet has no folder, and can still link a scan by its whole path.
@@ -5682,19 +5691,20 @@ void check_files_of_scan(const Project& project, const std::function<bool()>& st
     } catch (const std::exception&) {
         return;  // nothing can be read from it, and the scan's list and its fit say why
     }
-    for (const std::string& file : scan_data_files(*datasets)) {
-        if (stop && stop()) return;
-        const std::string path = (std::filesystem::path(datasets->directory) / file).string();
-        std::string refusal = scan_file_refusal(path);
-        if (refusal.empty() && rows) refusal = scan_rows_refusal(path);
-        if (!refusal.empty()) throw std::invalid_argument(refusal);
-    }
+    std::vector<std::string> paths;
+    for (const std::string& file : scan_data_files(*datasets))
+        paths.push_back((std::filesystem::path(datasets->directory) / file).string());
+    check_paths_of_scan(paths, stop, rows);
 }
 }  // namespace
 
 void check_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, false); }
 
 void check_new_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, true); }
+
+void check_new_scan_files(const std::vector<std::string>& paths, const std::function<bool()>& stop) {
+    check_paths_of_scan(paths, stop, true);
+}
 
 ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand) {
     return listed_datasets(project, &demand);

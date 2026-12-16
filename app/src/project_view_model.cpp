@@ -3915,7 +3915,8 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
                 if (self && !self->retired_) self->announceRefused(self->last_error_);
                 return;
             }
-            self->loadDatasets(target, files, true, copied);
+            // Nobody was asked copy or link for a folder yet.
+            self->startDatasets(target, files, true, copied, {}, false, false, false);
         }, Qt::QueuedConnection);
     });
 }
@@ -4393,7 +4394,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     plan.produced = produced;
                     plan.files = firsts;
                     plan.gsas = gsas;
-                    plan.publish = [self, base, left_out](const LoadPlan& done, const LoadNotes& notes) {
+                    plan.publish = [self, base, left_out, copy](const LoadPlan& done, const LoadNotes& notes) {
                         if (!self || self->retired_) return false;
                         const PublicationScope publication(*self);
                         const QString failed = self->apply(edi::Edit::replace_project(*self->project_, edi::Project(*done.next)), true);
@@ -4409,6 +4410,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         if (!self || self->retired_) return true;
                         self->syncLoadState();
                         if (self && !self->retired_) self->noteLoaded(notes, done.gsas);
+                        if (self && !self->retired_ && !copy) self->keepLinkedOnSave();
                         if (self && !self->retired_ && !left_out.isEmpty()) emit self->information(left_out);
                         return true;
                     };
@@ -4420,6 +4422,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         self->proceedDataLoad(std::move(series), {}, std::move(choices));
                         return;
                     }
+                    series.storage_chosen = true;
                     series.previews = std::move(previews);
                     self->askOrProceed(std::move(series), {});
                     return;
@@ -4446,7 +4449,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
 
 bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan,
                                        bool copy, const QList<CollectionOrigin>& origins, bool joining,
-                                       bool firstPattern) {
+                                       bool firstPattern, bool storageChosen) {
     if (analysis_ != nullptr && !retired_) analysis_->settleFittingMode();  // not under this load's read
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
     const PublicationScope publication(*this);
@@ -4497,7 +4500,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     GsasNotes gsas;  // of the files read so far
     gsas.experiment = QString::fromStdString(source.name.value());
     // The data kept at its online source by the user's choice: a save keeps it there too.
-    const bool chosen_linked = !copy && !origins.isEmpty();
+    const bool chosen_linked = !copy && (storageChosen || !origins.isEmpty());
     const auto stage = [this, self, refuse, &gsas, chosen_linked](edi::Project next, std::vector<std::size_t> produced,
                                                                   std::vector<std::string> sources, std::function<void()> after,
                                                                   std::function<void()> on_refused) {
@@ -5820,7 +5823,7 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
         origin.id.isEmpty() && origin.url.isEmpty() ? QList<CollectionOrigin>{} : QList<CollectionOrigin>{origin};
     if (widget_file_input_) return scan || joining ? loadDatasetsNow(experiment, {file}, false, true, origins, joining) : loadDataNow(index, file);
     // One file added to the experiment, as a dataset of its own (ADR-0134).
-    if (scan || joining) return startDatasets(experiment, {file}, false, true, origins, joining, false);
+    if (scan || joining) return startDatasets(experiment, {file}, false, true, origins, joining, false, false);
     return loadData(index, file);
 }
 
@@ -5835,7 +5838,7 @@ bool ProjectViewModel::loadFirstPattern(ExperimentViewModel* experiment, const Q
     stored_copy_ = copy;
     rememberLoadOrigin(downloaded_.value(file), file);
     if (experiment_models_.contains(experiment) && project_->sequential_fit.declared())
-        return startDatasets(experiment, {file}, false, true, {}, false, true);
+        return startDatasets(experiment, {file}, false, true, {}, false, true, false);
     return loadDataInto(experiment, file, downloaded_.value(file));
 }
 
@@ -5999,15 +6002,18 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
     const bool joining = experiment != nullptr && data_join_ == experiment;
     data_join_.clear();
     if (origins.isEmpty() && files.size() == 1 && downloaded_.contains(files.front()))
-        return startDatasets(experiment, files, asScan, copy, {downloaded_.value(files.front())}, joining, false);
-    return startDatasets(experiment, files, asScan, copy, origins, joining, false);
+        return startDatasets(experiment, files, asScan, copy, {downloaded_.value(files.front())}, joining, false, true);
+    return startDatasets(experiment, files, asScan, copy, origins, joining, false, true);
 }
 
 bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                                     const QList<CollectionOrigin>& origins, bool joining, bool firstPattern) {
+                                     const QList<CollectionOrigin>& origins, bool joining, bool firstPattern,
+                                     bool storageChosen) {
     started_load_ = 0;
     const int index = static_cast<int>(experiment_models_.indexOf(experiment));
-    const auto now = [&] { return loadDatasetsNow(experiment, files, asScan, copy, origins, joining, firstPattern); };
+    const auto now = [&] {
+        return loadDatasetsNow(experiment, files, asScan, copy, origins, joining, firstPattern, storageChosen);
+    };
     // Refusals the route makes before reading stay in this call, and so does the assistant's pre-armed input.
     if (retired_ || widget_file_input_ || index < 0 || files.isEmpty()) return now();
     for (const QUrl& file : files)
@@ -6028,6 +6034,8 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
     const edi::DataKind kind = edi::data_kind(source);
     DataLoadOrder order;
     order.target = experiment;
+    order.storage_chosen = storageChosen;
+    order.new_scan = asScan && files.size() > 1;
     for (const QUrl& file : files) order.files.append(file.toLocalFile());
     const bool replacing = project.sequential_fit.declared();
     // The experiment each file lands on, as the route's first phase makes it: the selected one for a scan or a scan's
@@ -6053,7 +6061,6 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
         for (const QUrl& file : files) read(file.toLocalFile(), true);
     } else if (series && project.experiments.size() == 1) {
         read(files.front().toLocalFile(), false);
-        order.storage_chosen = true;
         if (!copy && !origins.isEmpty()) order.link = origins.front();
     } else if (project.experiments.size() != 1 || (!copy && !origins.isEmpty()) ||
                (copy && files.size() == 1 && edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))) {
@@ -6096,14 +6103,14 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
         order.scan = scan;
     }
     const QPointer<ExperimentViewModel> target(experiment);
-    order.second = [this, target, files, asScan, copy, origins, joining, firstPattern] {
+    order.second = [this, target, files, asScan, copy, origins, joining, firstPattern, storageChosen] {
         if (!target || !experiment_models_.contains(target)) {
             const QString refusal = tr("The experiment the data was chosen for is no longer in the project");
             setLastError(refusal);
             announceRefused(refusal);
             return false;
         }
-        return loadDatasetsNow(target, files, asScan, copy, origins, joining, firstPattern);
+        return loadDatasetsNow(target, files, asScan, copy, origins, joining, firstPattern, storageChosen);
     };
     return startDataLoad(std::move(order));
 }
@@ -6140,13 +6147,15 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     load_timer_.start();
     emit loadingDataChanged();
     QStringList copies;
+    QStringList linked;
     QString into;
+    if (order.new_scan && !order.scan) linked = order.files;
     if (order.scan) {
         copies = order.files;
         into = QDir(order.scan->directory).filePath(order.scan->folder);
     }
     const QPointer<ProjectViewModel> self(this);
-    run_in_background([self, id, cancelled, reads = std::move(order.reads), copies, into, link = order.link,
+    run_in_background([self, id, cancelled, reads = std::move(order.reads), copies, linked, into, link = order.link,
                        scan = order.scan]() mutable {
         std::map<std::string, ReadOutcome> outcomes;
         QString copy_error;
@@ -6160,6 +6169,19 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
             } catch (const std::exception& problem) {
                 copy_error = QString::fromUtf8(problem.what());
                 break;
+            }
+        }
+        // A file the scan cannot read is named before the popup asks anything.
+        if (copy_error.isEmpty()) {
+            try {
+                std::vector<std::string> scan_files;
+                for (const QString& file : linked) scan_files.push_back(file.toStdString());
+                if (scan)
+                    for (const QString& name : scan->names)
+                        scan_files.push_back(QDir(into).filePath(name).toStdString());
+                edi::check_new_scan_files(scan_files, [cancelled] { return cancelled->load(); });
+            } catch (const std::exception& problem) {
+                copy_error = QString::fromUtf8(problem.what());
             }
         }
         // The template is read from the user's own file, which also gives the detector's angle and calibration where it

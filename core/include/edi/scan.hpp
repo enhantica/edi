@@ -76,6 +76,8 @@ void check_scan_files(const Project& project, const std::function<bool()>& stop 
 /// only a header is named here, before the project takes any. A fit does not ask it, so a saved scan keeps fitting the
 /// files before such a one.
 void check_new_scan_files(const Project& project, const std::function<bool()>& stop = {});
+/// The same check of `paths`, the files a scan is about to take.
+void check_new_scan_files(const std::vector<std::string>& paths, const std::function<bool()>& stop = {});
 /// The datasets of `project`'s scan as `demand`'s file list names them, before the project reads from it.
 ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand);
 

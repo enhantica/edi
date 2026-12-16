@@ -2202,8 +2202,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<DataReadOrder> reads;
         std::optional<PreparedScan> scan;
         std::function<bool()> second;
-        // Load datasets asked copy or link already (an HDF5 series): the popup does not ask it again.
+        // Load datasets asked copy or link already: the popup does not ask it again.
         bool storage_chosen = false;
+        // The files are a new scan's: each is checked before the popup asks anything.
+        bool new_scan = false;
         // A downloaded series linked to where it came from: the job hashes the file and keeps it in the data cache.
         std::optional<CollectionOrigin> link;
     };
@@ -2328,11 +2330,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
     // `joining`: the files are added to `experiment` as datasets of it (ADR-0134), decided when the request arrived;
-    // `firstPattern` takes a series file's first pattern as one dataset instead of the series.
+    // `firstPattern` takes a series file's first pattern as one dataset instead of the series; `storageChosen`: `copy`
+    // is the user's own answer, not asked again and kept by the next save.
     bool startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                       const QList<CollectionOrigin>& origins, bool joining, bool firstPattern);
+                       const QList<CollectionOrigin>& origins, bool joining, bool firstPattern, bool storageChosen);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                         const QList<CollectionOrigin>& origins, bool joining, bool firstPattern = false);
+                         const QList<CollectionOrigin>& origins, bool joining, bool firstPattern = false,
+                         bool storageChosen = false);
     // The layout of the series `path` holds, from the read being published or, outside one, the file; none when it
     // holds one pattern or cannot be read.
     std::optional<edi::nexus::Layout> seriesLayout(const std::string& path) const;

@@ -1995,6 +1995,53 @@ private slots:
         QCOMPARE(project->project().sequential_fit.template_file, std::string("a.dat"));
     }
 
+    // Several files as one scan carry the answer of Load N datasets as: the load window does not ask copy or link again,
+    // and files chosen to be linked stay linked on Save. A file the scan cannot read is named before any question.
+    void scanStorageIsAskedOnce_data() {
+        QTest::addColumn<bool>("copy");
+        QTest::newRow("copied") << true;
+        QTest::newRow("linked") << false;
+    }
+    void scanStorageIsAskedOnce() {
+        QFETCH(bool, copy);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QList<QUrl> files;
+        for (const char* name : {"a.xye", "b.xye"}) {
+            const QString path = root.filePath(QString::fromLatin1(name));
+            QVERIFY(write(path, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        QCOMPARE(project->includeDataOnSave(), QStringLiteral("all"));
+
+        const QString bad = root.filePath(QStringLiteral("c.xye"));
+        QVERIFY(write(bad, "no pattern here\n"));
+        QList<QUrl> with_bad = files;
+        with_bad.append(QUrl::fromLocalFile(bad));
+        QCOMPARE(wait_for_load_question(*project, project->loadDatasets(experiment, with_bad, true, copy)), LoadWait::refused);
+        QVERIFY2(project->lastError().contains(QStringLiteral("c.xye")), qPrintable(project->lastError()));
+        QVERIFY(!project->project().sequential_fit.declared());
+        QVERIFY(QFile::remove(bad));  // a linked scan takes its folder whole
+
+        const LoadWait waited = wait_for_load_question(*project, project->loadDatasets(experiment, files, true, copy));
+        const int load = project->startedDataLoad();
+        QVERIFY2(waited == LoadWait::asking, qPrintable(project->lastError()));
+        QVERIFY(!project->dataLoadQuestion().linkable);
+        QVERIFY(project->applyDataLoadDefaults(true));
+        QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(project->project().sequential_fit.declared());
+        QCOMPARE(project->hasLinkedData(), !copy);
+        QCOMPARE(project->includeDataOnSave(), copy ? QStringLiteral("all") : QStringLiteral("linked"));
+    }
+
     // Two GSAS files copied as a scan: each becomes a text file of x, y and s.u. under its own name, the intensity divided
     // by the 2 µs step, and the template takes the angle and DIFC its file gives. Linked, they are refused.
     void gsasFilesAreCopiedAsAScan() {
