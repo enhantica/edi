@@ -3038,8 +3038,8 @@ QString ProjectViewModel::missingDataFolder() const {
     if (!project.sequential_fit.declared()) return {};
     // A linked scan's folder is the data cache's, downloaded when needed, never located (ADR-0130).
     if (edi::linked_scan_experiment(project) != nullptr) return {};
-    // An HDF5 series is one file: its declared folder is only a name.
-    if (edi::hdf5_series_experiment(project) != nullptr) return QString::fromStdString(edi::missing_scan_folder(project));
+    // An HDF5 series is one file, found again by Locate file: its declared folder is only a name.
+    if (edi::hdf5_series_experiment(project) != nullptr) return missingDataFile();
     const QString declared = QString::fromStdString(project.sequential_fit.data_dir);
     const std::string& base = project.scan_data_root.empty() ? project.path : project.scan_data_root;
     const QString folder = QFileInfo(declared).isAbsolute() || base.empty()

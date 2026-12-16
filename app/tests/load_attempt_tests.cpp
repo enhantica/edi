@@ -1282,6 +1282,8 @@ private slots:
 
         // Gone, it is the file that is missing, not the folder the declaration names.
         QVERIFY(QFile::remove(series));
+        // Open, the project still lists the series: no folder is asked for.
+        QCOMPARE(project->missingDataFolder(), QString());
         Session without(nullptr);
         QVERIFY2(without.openProject(QUrl::fromLocalFile(saved)), qPrintable(without.lastError()));
         QCOMPARE(without.project()->missingDataFolder(), series);
