@@ -8,6 +8,11 @@
         return {id: id, page: page, description: description, actions: actions,
             highlights: highlights || [], sidebar: "", capture: true};
     }
+    // The answer to one question card, with time for the next card to show.
+    function answer(number, text) {
+        return Object.assign(shot("assistant-answer-" + number, "auto", "Answer question " + number,
+            ["fill:assistant.question.answer=" + text, "key:Return", "capture-at:8000"]), {capture: false});
+    }
     return {schema: 2, workflow: "tutorial", example: "pd-neut-cwl_lbco-hrpt", build: function (capture) {
         return [
             shot("assistant-panel", "project", "Open the assistant from the toolbar",
@@ -21,11 +26,15 @@
                 ["assistant.composer"]),
             shot("assistant-approve", "project", "Approve sharing the project information and the files",
                 ["assistant.send"], []),
+            // Each question is a card inside the running turn, whose clock keeps the window changing, so these steps
+            // capture or go on after a set time.
             shot("assistant-question", "auto", "The assistant asks what the files do not say",
-                ["choose:Share project information", "wait-assistant"], ["assistant.messages"]),
+                ["choose:Share project information", "capture-at:75000"], ["assistant.messages"]),
+            answer(1, "Powder."),
+            answer(2, "Constant wavelength, 1.494 Å."),
+            answer(3, "Neutrons, measured on HRPT at PSI."),
             shot("assistant-fitted", "auto", "Answer, and the assistant fits the structure",
-                ["fill:assistant.composer=Neutrons, constant wavelength, measured on HRPT at PSI. The wavelength is 1.494 Å.",
-                 "assistant.send", "wait-assistant"], ["assistant.messages"]),
+                ["wait-assistant"], ["assistant.messages"]),
             shot("assistant-result", "analysis", "The fitted pattern on Analysis",
                 ["appBar.tab.analysis", "sideBar.tab.basic"], ["workflow.analysis.mainContent"]),
         ];
