@@ -97,6 +97,7 @@ Item {
             list.positionViewAtIndex(index, ListView.Contain);
             list.forceLayout();
             tap(list.itemAtIndex(index));
+            tryVerify(() => !combo.popup || !combo.popup.visible, 2000, "The chooser closes before the next pointer input");
         }
         function chooseMagneticStructure(index) {
             const table = Probe.visualObjectsNamed(structures, "structures.list")[0];
@@ -106,6 +107,8 @@ Item {
             const name = "structures.structure." + index;
             const chip = () => Probe.visualObjectsNamed(table, name)[0];
             tryVerify(() => !!chip(), 1200, "The Crystal row supplies its real Structure chip");
+            host.update();
+            verify(waitForRendering(host.contentItem), "The Structure row is rendered before input");
             tap(chip());
             const menu = findChild(chip(), name + ".menu");
             tryCompare(menu, "opened", true, 2000, "The Structure chip opens its dropdown");
