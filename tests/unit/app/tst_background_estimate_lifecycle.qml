@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import edi.app
+import edi.app.test
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 
@@ -132,7 +133,7 @@ TestCase {
     function test_infinite_smoothness_is_refused_before_defaults() { invalid("backgroundEstimateSmoothness", Infinity); }
     function scan(mode) {
         open("lifecycle-scan-" + mode, true);
-        const before = SettingsProof.savedBackground(Session.project);
+        const before = TestProject.savedBackground(Session.project);
         compare(before.mode, "auto", "The saved scan template must start in Auto mode");
         verify(before.points.length > 0, "The saved scan template must contain background points before fitting");
 
@@ -148,7 +149,7 @@ TestCase {
                Session.project.lastError + " / " + fit.status);
         compare(fit.scanFitted, 3, "The real app must fit all three distinct measured files");
 
-        const after = SettingsProof.savedBackground(Session.project);
+        const after = TestProject.savedBackground(Session.project);
         compare(after.mode, before.mode, "The saved scan template must stay in Auto mode after fitting");
         compare(after.points.length, before.points.length, "A scan fit must preserve the saved template's point count");
         for (let i = 0; i < before.points.length; ++i) {
