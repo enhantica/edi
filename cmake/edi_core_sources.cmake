@@ -230,5 +230,10 @@ function(edi_core_sources root out)
         ${CMAKE_CURRENT_BINARY_DIR}/palette_data.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/colour_map_data.cpp
     )
+    # A release build names its version in every report (ADR-0072); any other build keeps the development name.
+    if(EDI_RELEASE_VERSION)
+        set_property(SOURCE ${root}/core/src/version.cpp APPEND PROPERTY
+            COMPILE_DEFINITIONS "EDI_RELEASE_VERSION=\"${EDI_RELEASE_VERSION}\"")
+    endif()
     set(${out} ${sources} PARENT_SCOPE)
 endfunction()

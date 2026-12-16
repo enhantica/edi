@@ -461,6 +461,10 @@ void use_fresh_settings() {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
 }
 
+void finish_each_garbage_collection() {
+    if (qEnvironmentVariableIsEmpty("QV4_GC_TIMELIMIT")) qputenv("QV4_GC_TIMELIMIT", "0");
+}
+
 void select_freetype_engine(int argc, char** argv) {
     // A -platform argument outranks QT_QPA_PLATFORM, and Qt removes it from the arguments: it is kept as
     // given, for require_freetype_engine() to judge.

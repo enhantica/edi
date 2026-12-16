@@ -143,7 +143,9 @@ built from it was accepted on 2026-11-21.
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
    pixel window (rule 1 below outranks the fit); and the powder Reflections table on Info, whose size and strain
-   columns pass the panel at the default sidebar width (the owner, 2026-12-12).
+   columns pass the panel at the default sidebar width (the owner, 2026-12-12). Both Reflections
+   tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
+   not shown and takes no input.
    This replaces ADR-0029's content fitting: its shared header and cell widths and alignments stay.
 
    **When rules conflict** the higher wins: (1) nothing the app wrote is cut, numbers, headers and fixed labels;
