@@ -2405,8 +2405,6 @@ private slots:
             for (const QString& file : every ? files : files.last(1)) {
                 QByteArray text = bytes(experiments.filePath(file));
                 text.truncate(text.lastIndexOf("loop_\n_data."));
-                for (qsizetype rows = 0; every && (rows = text.indexOf("loop_\n_data.")) >= 0;)
-                    text.remove(rows, text.indexOf("\ndata_", rows) - rows);
                 const qsizetype block = text.startsWith("data_") ? 0 : text.lastIndexOf("\ndata_") + 1;
                 if (!link.isEmpty()) text.insert(text.indexOf('\n', block) + 1, link);
                 if (!write(experiments.filePath(file), text)) return QString();
@@ -2432,13 +2430,13 @@ private slots:
         QCOMPARE(refusals(joint), (QStringList{named, waits}));
         Session both(nullptr);
         QVERIFY(both.openProject(QUrl::fromLocalFile(
-            QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"))));
+            QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project"))));
 
         // With no data at all, each file loaded stays while the next ones are still missing; with the last one all are
         // calculated. A file without data in it is refused as ever.
         Session bare_project(nullptr);
         QVERIFY(bare_project.openProject(QUrl::fromLocalFile(
-            without_rows(QStringLiteral("pd-neut-tof_ferrite-austenite-beer_joint/project"), QStringLiteral("bare"), {}, true))));
+            without_rows(QStringLiteral("pd-neut-xray-cwl_pbso4-d1a-lab/project"), QStringLiteral("bare"), {}, true))));
         ProjectViewModel* project = bare_project.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         const QString bad = root.filePath(QStringLiteral("bad.xye"));
@@ -2446,6 +2444,7 @@ private slots:
         QVERIFY(!project->loadDataStored(project->experimentModels().constFirst(), QUrl::fromLocalFile(bad), {}, true) ||
                 !wait_for_settled(*project, project->startedDataLoad()));
         QVERIFY(!project->project().experiments[0]->data.has_value());
+        QCOMPARE(project->project().experiments.size(), std::size_t{2});
         for (std::size_t at = 0; at < 2; ++at) {
             const edi::PdDataBase& rows = *both.project()->project().experiments[at]->data;
             QByteArray text;
@@ -2463,6 +2462,7 @@ private slots:
             QVERIFY(project->applyDataLoadDefaults(true));
             QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QCOMPARE(project->project().experiments.size(), std::size_t{2});
             for (std::size_t bank = 0; bank < 2; ++bank) {
                 const edi::ExperimentBase& experiment = *project->project().experiments[bank];
                 QCOMPARE(experiment.data.has_value(), bank <= at);
