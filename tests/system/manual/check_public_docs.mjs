@@ -39,7 +39,6 @@ assert(records.length > 0, 'Lesson coverage requires the checked-in records');
 const readJson = async path => JSON.parse(await readFile(resolve(root, path), 'utf8'));
 const registry = await readJson('app/examples/tags.json');
 const icons = await readJson('website/icons.json');
-const definitions = Object.values(registry.tags).flatMap(family => Object.values(family));
 const media = {'.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript'};
 const sort = values => [...values].sort();
 const clean = value => value.replace(/\s+/g, ' ').trim();
@@ -195,18 +194,12 @@ const nearRgb = (actual, expected) => actual?.length === 3 &&
   actual.every((channel, index) => Math.abs(channel - expected[index]) <= 1);
 
 function checkChip(chip, theme, path) {
-  const item = chip.family && chip.token
-    ? registry.tags[chip.family]?.[chip.token]
-    : definitions.find(entry => entry.label === chip.label);
-  const allTypes = path === '/user-guide/features/' && chip.family === 'all' && chip.label === 'All types';
   const context = `${path}: ${chip.label} (${chip.classes}) in ${theme}`;
-  assert(item || allTypes, `Chip must resolve to an app tag or represent all experiment types: ${context}`);
-  // The Features wildcard takes the experiment-type tone used by the app's sample-form chips.
-  const tone = allTypes ? registry.tags.sampleForm.powder.tone : item.tone;
-  const ink = rgb(registry.tones[tone][theme]);
+  const item = registry.tags[chip.family]?.[chip.token];
+  assert(item && item.label === chip.label, `Chip must resolve to its app registry entry: ${context}`);
+  const ink = rgb(registry.tones[item.tone][theme]);
   const base = rgb(theme === 'light' ? '#ffffff' : '#262626');
-  const filled = allTypes || item.default;
-  const background = filled ? base.map((value, i) => value * .87 + ink[i] * .13) : base;
+  const background = item.default ? base.map((value, i) => value * .87 + ink[i] * .13) : base;
   assert(nearRgb(chip.color, ink), `Chip ink must use the app tone: ${context}`);
   assert((chip.fill[3] ?? 1) === 1 && nearRgb(chip.fill.slice(0, 3), background), `Chip fill must use the app tint or plain base: ${context}`);
   assert(chip.borderWidth === '1px' && chip.borderStyle !== 'none',
@@ -214,8 +207,8 @@ function checkChip(chip, theme, path) {
   assert(chip.border && nearRgb(chip.border.slice(0, 3), ink) &&
     Math.abs((chip.border[3] ?? 1) - .35) <= .01,
     `Chip border must use the app's tone at 35% opacity: ${context}`);
-  const icon = item?.icon?.startsWith('ed:')
-    ? String.fromCodePoint(icons[item.icon.slice(3)].codepoint) : item?.glyph || '';
+  const icon = item.icon?.startsWith('ed:')
+    ? String.fromCodePoint(icons[item.icon.slice(3)].codepoint) : item.glyph || '';
   assert.equal(chip.icon, icon, `Chip icon must match its registry glyph: ${context}`);
 }
 
@@ -305,6 +298,24 @@ test('the 2D powder row uses the requested wording', () => withPage(async page =
   assert.deepEqual(row.status, ['proposed', 'proposed', 'proposed'], '2D powder fitting is proposed');
   assert(!sections.flatMap(item => item.rows).some(item => item.name === '2D Rietveld fitting'),
     'Features must retire the previous 2D row wording');
+}));
+
+test('Features keeps All types rows when filtering for a specific experiment', () => withPage(async page => {
+  await go(page, '/user-guide/features/');
+  const article = page.locator('article');
+  const rowWith = name => article.locator('tbody tr').filter({
+    has: page.getByRole('link', {name, exact: true}),
+  });
+  const everyType = rowWith('As separate experiments');
+  const powderOnly = rowWith('As a scan');
+  assert.equal(await everyType.locator(chipSelector).innerText(), 'All types',
+    'Features must mark the row for every experiment with the All types chip');
+  assert(await powderOnly.isVisible(), 'The powder-only control must start visible');
+  await choose(article.getByRole('combobox', {name: 'Sample form'}), 'Single-crystal diffraction');
+  await choose(article.getByRole('combobox', {name: 'Probe'}), 'X-ray diffraction');
+  await choose(article.getByRole('combobox', {name: 'Beam mode'}), 'Time of flight');
+  assert(await powderOnly.isHidden(), 'Single-crystal filtering must hide the powder-only control');
+  assert(await everyType.isVisible(), 'Choosing an experiment type must keep rows that support all types');
 }));
 
 test('X-ray single crystal is partial and tagged sc and xray', () => withPage(async page => {
