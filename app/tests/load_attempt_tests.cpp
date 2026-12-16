@@ -3222,7 +3222,11 @@ private slots:
         app.project->setIncludeDataOnSave(QStringLiteral("linked"));
         (void)app.run(QStringLiteral("AppState.open(AppState.Page.Report)"));
         QQuickItem* button = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((button = item_named(app.window, QStringLiteral("report.save"))) && button->isVisible() && button->isEnabled(), 30000);
+        const auto ready = [&] {
+            button = item_named(app.window, QStringLiteral("report.save"));
+            return button != nullptr && button->isVisible() && button->isEnabled();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
         // The reports written, not the settings every save keeps beside them.
         const auto reports = [](const QString& project) {
             QStringList files = QDir(project + QStringLiteral("/reports")).entryList(QDir::Files);

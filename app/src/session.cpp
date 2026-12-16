@@ -1095,14 +1095,14 @@ std::shared_ptr<UntitledOperation> Session::openOperation(quint64 id) const {
 }
 
 std::shared_ptr<UntitledOperation> Session::openSave(quint64 id) {
-    if (const auto replanned = std::exchange(replan_request_, nullptr)) {
+    if (auto replanned = std::exchange(replan_request_, nullptr)) {
         replanned->advance(UntitledOperation::State::Writing);
         return replanned;
     }
     if (id == 0)
         return std::make_shared<UntitledOperation>(++untitled_ids_, project_, replacement_generation_,
                                                    UntitledOperation::Origin::Named);
-    const auto request = openOperation(id);
+    auto request = openOperation(id);
     if (!request || request->state() != UntitledOperation::State::Asking) {
         setLastError({});  // it ended already, and that was told
         return nullptr;
