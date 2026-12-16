@@ -1,5 +1,7 @@
 """The published powder projects exercise the ordinary fit command and its saved state."""
 
+import hashlib
+import json
 import math
 import os
 import shutil
@@ -10,11 +12,21 @@ import edi
 import gemmi
 import pytest
 
+from tests.fixtures.example_catalogue.current_selection import SUCROSE_PAWLEY
+from tests.fixtures.example_catalogue.sucrose_reference import REFERENCE, fullprof_data
 from tests.fixtures.powder_calculation import PAWLEY_EXAMPLE, use_pawley_test_stop
 
 ROOT = Path(__file__).resolve().parents[3]
 METHOD = '_structure.calc_method'
 INTENSITY_FIELDS = ('structure_id', 'index_h', 'index_k', 'index_l', 'f_squared')
+
+SUCROSE = ROOT / 'docs/user/cli' / SUCROSE_PAWLEY
+SUCROSE_CELL_BOUNDS = {
+    'param.cell_length_a.value': 0.0002,
+    'param.cell_length_b.value': 0.0002,
+    'param.cell_length_c.value': 0.0002,
+    'param.cell_angle_beta.value': 0.0003,
+}
 
 
 @pytest.mark.parametrize(
@@ -80,6 +92,80 @@ def test_example_fits_and_saves_extracted_rows(tmp_path, example, method):
             and row.f_squared_su > 0
             for row in reopened
         ), 'The Pawley CLI example retains a positive fitted intensity standard uncertainty'
+
+
+@pytest.fixture(scope='module')
+def sucrose_fit(tmp_path_factory):
+    reference = json.loads(REFERENCE.read_text(encoding='utf-8'))
+    committed = json.loads((SUCROSE / 'expected.json').read_text(encoding='utf-8'))['quantities']
+    independent = reference['quantities']
+    quantities = {'n_points_fitted', 'rwp', *SUCROSE_CELL_BOUNDS}
+    assert committed.keys() == independent.keys() == quantities, (
+        'The fit compares every named observation, residual and cell quantity with FullProf'
+    )
+    assert all(spec['kind'] == 'reference' for spec in committed.values()), (
+        'The committed sucrose expectations are externally referenced quantities'
+    )
+    project = tmp_path_factory.mktemp('sucrose-pawley') / 'project'
+    shutil.copytree(SUCROSE / 'project', project)
+    run = subprocess.run(
+        [str(cli()), 'fit', str(project), '--dry', '--report', 'machine', '--verbosity', 'full'],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=20,
+        env={**os.environ, 'OMP_NUM_THREADS': '4', 'OPENBLAS_NUM_THREADS': '1'},
+    )
+    assert run.returncode == 0, f'The ordinary CLI completes the sucrose Pawley fit: {run.stderr}'
+    report = dict(line.split('=', 1) for line in run.stdout.splitlines() if '=' in line)
+    assert report.get('status') == 'done' and report.get('converged') == 'true', (
+        'The sucrose Pawley fit converges from the committed starting model'
+    )
+    assert quantities <= report.keys(), (
+        'The machine report exposes all reference quantities for the finished fit'
+    )
+    return report, reference, {name: spec['value'] for name, spec in committed.items()}
+
+
+def test_sucrose_pawley_fit_uses_all_fullprof_observations(sucrose_fit):
+    report, reference, committed = sucrose_fit
+    data = fullprof_data(SUCROSE / 'project/experiments/bm11.edi')
+    assert hashlib.sha256(data).hexdigest() == reference['sha256']['lebail.dat'], (
+        'The Pawley fit uses all the same angles, intensities and uncertainties as FullProf'
+    )
+    assert (
+        hashlib.sha256((SUCROSE / 'fullprof/le-bail.inp').read_bytes()).hexdigest()
+        == reference['sha256']['lebail.pcr']
+    ), 'The independent Le Bail comparison uses the committed FullProf starting conditions'
+    assert (
+        int(report['n_points_fitted'])
+        == reference['quantities']['n_points_fitted']
+        == committed['n_points_fitted']
+    ), 'Both fits cover every observation in the committed sucrose range'
+
+
+def test_sucrose_pawley_cell_matches_fullprof(sucrose_fit):
+    report, reference, committed = sucrose_fit
+    for name, bound in SUCROSE_CELL_BOUNDS.items():
+        measured = float(report[name])
+        for source, expected in (
+            ('FullProf on all observations', reference['quantities'][name]),
+            ('the committed comparison', committed[name]),
+        ):
+            assert measured == pytest.approx(expected, abs=bound, rel=0), (
+                f'{name} from the Pawley fit must agree with {source}'
+            )
+
+
+def test_sucrose_pawley_residual_matches_fullprof(sucrose_fit):
+    report, reference, committed = sucrose_fit
+    measured = float(report['rwp'])
+    assert measured == pytest.approx(reference['quantities']['rwp'], abs=0, rel=0.10), (
+        'The weighted profile residual agrees with FullProf on all observations'
+    )
+    assert measured == pytest.approx(committed['rwp'], abs=0, rel=0.10), (
+        'The weighted profile residual also agrees with the committed comparison'
+    )
 
 
 def only_block(folder):

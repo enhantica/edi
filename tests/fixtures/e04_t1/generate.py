@@ -391,7 +391,7 @@ def report_cell(file):
 def app_only_ids(registry):
     identities = [row['id'] for row in registry if row.get('app-only')]
     if identities != list(APP_ONLY_IDS):
-        message = 'Only the declared Le Bail, Pawley and WISH cases are app-only'
+        message = 'Only sucrose and the measured WISH series are app-only'
         raise ValueError(message)
     return identities
 

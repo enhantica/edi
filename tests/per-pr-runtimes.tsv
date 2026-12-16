@@ -10,13 +10,17 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-16T21:13:36Z
+# measured_utc = 2026-12-16T22:43:50Z
 #
+# Recorded from: measured test run (13 node(s) measured once, 222483 banked, 0 stale row(s) dropped)
+# Collected tests: 316044; with a reported duration: 117153
+# Module-scoped fixture costs recorded: 260
+#
+# Previous measurement receipts
 # Recorded from: measured test run (9 node(s) measured once, 222482 banked, 11 stale row(s) dropped)
 # Collected tests: 316040; with a reported duration: 117150
 # Module-scoped fixture costs recorded: 259
 #
-# Previous measurement receipts
 # Recorded from: measured test run (48 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
 # Collected tests: 316043; with a reported duration: 117146
 # Module-scoped fixture costs recorded: 258
@@ -131,12 +135,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316040
+# inventory_python = 316044
 # inventory_cpp = 78
-# inventory_measured = 222489
-# inventory_unmeasured = 93629
+# inventory_measured = 222496
+# inventory_unmeasured = 93626
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119969
+# inventory_pr_python = 119973
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -202628,7 +202632,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_example_catalogue.py::te
 0.070	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-xray-cwl_lif_single]
 0.030	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-xray-cwl_pbso4-lab_round-robin]
 0.060	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[cli-page]
-0.050	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[metadata]
+0.060	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[metadata]
 0.020	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[registry]
 0.000	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[tutorial-page]
 0.000	tests/integration/py/test_example_variants.py::test_calculation_chip_definitions_reuse_the_structure_tone
@@ -202636,6 +202640,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_example_catalogue.py::te
 0.020	tests/integration/py/test_example_variants.py::test_example_calculation_metadata_matches_native_structure_records[bundled]
 0.140	tests/integration/py/test_example_variants.py::test_example_calculation_metadata_matches_native_structure_records[generator]
 0.020	tests/integration/py/test_example_variants.py::test_examples_have_no_variant_relation_or_same_data_line
+0.040	tests/integration/py/test_example_variants.py::test_only_the_approved_le_bail_and_pawley_examples_have_those_chips
 UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_round_robin_titles_describe_the_measurement[pd-xray-cwl_ceo2-round-robin-terms0]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_example_variants.py::test_round_robin_titles_describe_the_measurement[pd-xray-cwl_ceo2-round-robin_sample-terms1]
 0.000	tests/integration/py/test_example_variants.py::test_saved_fit_regression_pins_remain_unchanged[pd-neut-cwl_ceb6-d20]
@@ -206315,7 +206320,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_multiphase_constraints.p
 0.040	tests/integration/py/test_native_source_inputs.py::test_compiled_test_input_drift_is_admitted_to_refusal[untracked-tools/ci/compiler_cache.py]
 0.040	tests/integration/py/test_native_source_inputs.py::test_compiled_test_input_drift_is_admitted_to_refusal[untracked-tools/ci/crysta_sdk.py]
 0.040	tests/integration/py/test_native_source_inputs.py::test_identical_bytes_and_ignored_build_output_are_not_source_drift
-0.180	tests/integration/py/test_native_utf8_catalogue.py::test_declared_utf8_mode_reads_and_emits_the_real_catalogue_in_a_legacy_locale
+0.190	tests/integration/py/test_native_utf8_catalogue.py::test_declared_utf8_mode_reads_and_emits_the_real_catalogue_in_a_legacy_locale
 0.000	tests/integration/py/test_newest_project_format.py::test_current_public_alias_and_compact_slot_keep_their_own_role[alias]
 0.020	tests/integration/py/test_newest_project_format.py::test_current_public_alias_and_compact_slot_keep_their_own_role[fit-state]
 0.000	tests/integration/py/test_newest_project_format.py::test_older_project_addresses_are_refused_with_their_name[alias-chebyshev-bank.background.1.coef]
@@ -214809,8 +214814,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_calc_output_snapshot.py::test
 0.150	tests/system/py/test_calc_output_snapshot.py::test_two_concurrent_calcs_publish_exactly_one_complete_output
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[case-only]
 0.000	tests/system/py/test_case_examples.py::test_actual_badge_text_matches_the_model_tags_without_title_or_origin[collection-extras]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_case_examples.py::test_app_example_calculation_chips_and_filter[test_fit_method_chips]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_case_examples.py::test_app_example_calculation_chips_and_filter[test_fit_method_filter]
+1.760	tests/system/py/test_case_examples.py::test_app_example_calculation_chips_and_filter[test_fit_method_chips]
+3.490	tests/system/py/test_case_examples.py::test_app_example_calculation_chips_and_filter[test_fit_method_filter]
 0.000	tests/system/py/test_case_examples.py::test_case_record_cannot_relabel_provenance_as_a_curated_facet[facilities]
 0.000	tests/system/py/test_case_examples.py::test_case_record_cannot_relabel_provenance_as_a_curated_facet[facility]
 0.000	tests/system/py/test_case_examples.py::test_case_record_cannot_relabel_provenance_as_a_curated_facet[instrument]
@@ -214834,8 +214839,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_case_examples.py::test_exampl
 0.000	tests/system/py/test_case_examples.py::test_inventory_observer_refuses_extra_missing_and_duplicate_cases[duplicate]
 0.000	tests/system/py/test_case_examples.py::test_inventory_observer_refuses_extra_missing_and_duplicate_cases[extra]
 0.000	tests/system/py/test_case_examples.py::test_inventory_observer_refuses_extra_missing_and_duplicate_cases[missing]
-0.006	tests/system/py/test_case_examples.py::test_live_examples_equal_exactly_the_case_records[case-only]
-UNMEASURED:failed-in-this-run	tests/system/py/test_case_examples.py::test_live_examples_equal_exactly_the_case_records[collection-extras]
+0.000	tests/system/py/test_case_examples.py::test_live_examples_equal_exactly_the_case_records[case-only]
+0.000	tests/system/py/test_case_examples.py::test_live_examples_equal_exactly_the_case_records[collection-extras]
 0.000	tests/system/py/test_case_examples.py::test_observer_detects_an_opaque_provenance_chip_outside_the_model
 0.000	tests/system/py/test_case_examples.py::test_painted_observer_refuses_rows_or_chips_that_disagree_with_the_model[duplicate-row]
 0.000	tests/system/py/test_case_examples.py::test_painted_observer_refuses_rows_or_chips_that_disagree_with_the_model[extra-chip]
@@ -305061,6 +305066,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_positional_trial_domains.py::
 0.160	tests/system/py/test_positional_trial_domains.py::test_coordinate_domain_fit_rejects_invalid_proposal_and_keeps_valid_state[reopened-joint-transparency]
 0.540	tests/system/py/test_powder_calculation_cli.py::test_example_fits_and_saves_extracted_rows[pd-neut-cwl_lbco-hrpt_le-bail-le_bail]
 4.430	tests/system/py/test_powder_calculation_cli.py::test_example_fits_and_saves_extracted_rows[pd-xray-cwl_pbso4-lab_pawley-pawley]
+0.000	tests/system/py/test_powder_calculation_cli.py::test_sucrose_pawley_cell_matches_fullprof
+0.077	tests/system/py/test_powder_calculation_cli.py::test_sucrose_pawley_fit_uses_all_fullprof_observations
+0.000	tests/system/py/test_powder_calculation_cli.py::test_sucrose_pawley_residual_matches_fullprof
 UNMEASURED:failed-in-this-run	tests/system/py/test_powder_r_factors.py::test_every_fit_records_per_experiment_profile_factors_from_used_points[independent]
 0.260	tests/system/py/test_powder_r_factors.py::test_every_fit_records_per_experiment_profile_factors_from_used_points[joint]
 0.280	tests/system/py/test_powder_r_factors.py::test_every_fit_records_per_experiment_profile_factors_from_used_points[multiphase]
@@ -316374,7 +316382,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.011	tests/system/py/test_c34_t28_census_escapes.py
 # module-cost: 77.232	tests/system/py/test_c34_t28_native_retyping.py
 # module-cost: 1.059	tests/system/py/test_c34_t28_native_surface.py
-# module-cost: 4.014	tests/system/py/test_case_examples.py
+# module-cost: 4.782	tests/system/py/test_case_examples.py
 # module-cost: 0.075	tests/system/py/test_case_record_escapes.py
 # module-cost: 3.771	tests/system/py/test_chart_control_colours.py
 # module-cost: 20.346	tests/system/py/test_chart_fonts.py
@@ -316392,7 +316400,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 24.143	tests/system/py/test_current_row_input.py
 # module-cost: 1.269	tests/system/py/test_cwl_live_parameter_count.py
 # module-cost: 3.357	tests/system/py/test_dataset_load_contract.py
-# module-cost: 0.370	tests/system/py/test_docs_example_fit_methods.py
+# module-cost: 0.330	tests/system/py/test_docs_example_fit_methods.py
 # module-cost: 22.953	tests/system/py/test_e04_t10_latency.py
 # module-cost: 0.109	tests/system/py/test_e04_t12_public_release.py
 # module-cost: 110.331	tests/system/py/test_e04_t9_latency.py
@@ -316440,6 +316448,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 3.896	tests/system/py/test_pattern_owner_styles.py
 # module-cost: 27.704	tests/system/py/test_pattern_range.py
 # module-cost: 179.025	tests/system/py/test_plain_data_app.py
+# module-cost: 5.823	tests/system/py/test_powder_calculation_cli.py
 # module-cost: 2.643	tests/system/py/test_preserved_project_record_publication.py
 # module-cost: 5.586	tests/system/py/test_project_archive_app.py
 # module-cost: 5.190	tests/system/py/test_project_creation_overwrite.py

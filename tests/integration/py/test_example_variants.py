@@ -9,6 +9,9 @@ import pytest
 from tests.fixtures.example_catalogue.current_selection import (
     CERIA_ROUND_ROBIN,
     CERIA_ROUND_ROBIN_SAMPLE,
+    LE_BAIL_APP,
+    PAWLEY_APP,
+    SUCROSE_PAWLEY,
 )
 from tests.fixtures.example_catalogue.fit_methods import LABELS, catalogue_rows, example_methods
 from tests.fixtures.example_catalogue.fit_regression import (
@@ -63,6 +66,25 @@ def test_example_calculation_metadata_matches_native_structure_records(surface):
     assert actual == {case: [method] for case, method in methods.items()}, (
         'Each example has exactly one calculation chip derived from its native structures'
     )
+
+
+def test_only_the_approved_le_bail_and_pawley_examples_have_those_chips():
+    methods = example_methods()
+    assert {case for case, method in methods.items() if method == 'le bail'} == {
+        CERIA_ROUND_ROBIN
+    }, 'The CeO₂ standard alone is the listed Le Bail example'
+    assert {case for case, method in methods.items() if method == 'pawley'} == {SUCROSE_PAWLEY}, (
+        'Sucrose on 11-BM alone is the listed Pawley example'
+    )
+    metadata = json.loads((APP / 'metadata.json').read_text(encoding='utf-8'))['examples']
+    assert metadata[SUCROSE_PAWLEY]['values'].get('calculation') == ['pawley'], (
+        'The bundled sucrose entry carries exactly one Pawley chip'
+    )
+    registry = {row['id']: row for row in catalogue_rows()}
+    for case in (LE_BAIL_APP, PAWLEY_APP):
+        assert case not in methods and registry[case]['executing'], (
+            f'{case} stays an executing test project outside the example list'
+        )
 
 
 def test_examples_have_no_variant_relation_or_same_data_line():

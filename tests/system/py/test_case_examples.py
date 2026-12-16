@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.example_catalogue.current_selection import APP_ONLY_IDS
 from tests.fixtures.example_catalogue.fit_methods import LABELS, example_methods
 from tests.fixtures.tutorial_cases.contract import ROOT, read_records
 from tests.fixtures.tutorial_cases.example_contract import (
@@ -104,7 +105,10 @@ def marker(output, prefix):
 
 @pytest.mark.parametrize('mode', ['case-only', 'collection-extras'])
 def test_live_examples_equal_exactly_the_case_records(mode, observations):
-    assert_inventory(observations['modes'][mode]['rows'], observations['expected'])
+    assert_inventory(
+        observations['modes'][mode]['rows'],
+        observations['expected'] | dict.fromkeys(APP_ONLY_IDS),
+    )
 
 
 @pytest.mark.parametrize('mode', ['case-only', 'collection-extras'])
@@ -244,7 +248,7 @@ def test_painted_observer_refuses_rows_or_chips_that_disagree_with_the_model(dam
 
 def test_observer_detects_an_opaque_provenance_chip_outside_the_model(observations):
     observed = observations['modes']['painted-provenance']
-    assert_inventory(observed['rows'], observations['expected'])
+    assert_inventory(observed['rows'], observations['expected'] | dict.fromkeys(APP_ONLY_IDS))
     assert_case_tags(observed['rows'], observations['expected'])
     assert any('Fixture Observatory' in row['labels'] for row in observed['painted']), (
         'Examples contract: the actual opaque escape pill is observed without a modelData property'

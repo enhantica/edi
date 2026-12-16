@@ -6,6 +6,7 @@ import EasyApplication.Gui.Style as EaStyle
 import edi.app
 import "UiInteraction.js" as Ui
 import "../../fixtures/e04_t1/oracle.js" as Oracle
+import "../../fixtures/e04_t1/app_selection.js" as Selection
 
 Item {
     width: 1000
@@ -45,10 +46,7 @@ Item {
             Session.closeProject();
             resetFilters();
             sourceIds = ids();
-            const expected = Oracle.frozen.app_ids.slice();
-            const cosio = expected.indexOf("pd-neut-cwl_cosio-d20_2k");
-            verify(cosio >= 0, "The frozen catalogue retains the low-temperature magnetic example");
-            expected.splice(cosio + 1, 0, "pd-neut-cwl_nio-d20_synthetic");
+            const expected = Selection.currentIds(Oracle.frozen);
             compare(JSON.stringify(sourceIds), JSON.stringify(expected),
                     "The app lists every approved catalogue case in order");
         }

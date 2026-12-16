@@ -6,6 +6,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "../../fixtures/e04_t1/oracle.js" as Oracle
+import "../../fixtures/e04_t1/app_selection.js" as Selection
 
 TestCase {
     id: test
@@ -25,15 +26,21 @@ TestCase {
         verify(waitForRendering(appWindow.contentItem), "I19: the real window is ready for input");
     }
     function appProjects() {
-        // The frozen catalogue and declared app-only list select the expected set.
-        return Oracle.frozen.projects.filter(p => Oracle.frozen.app_ids.includes(p.id));
+        const ids = expectedAppIds();
+        const titles = {
+            "pd-xray-cwl_ceo2-round-robin": "CeO₂ [Fm-3m] · Standard, instrument broadening, laboratory X-ray",
+            "pd-xray-cwl_ceo2-round-robin_sample": "CeO₂ [Fm-3m] · Nanocrystalline, size and strain, laboratory X-ray"
+        };
+        return Oracle.frozen.projects.filter(p => ids.includes(p.id)).map(project => {
+            const title = titles[project.id];
+            if (!title) return project;
+            return Object.assign({}, project, {
+                metadata: Object.assign({}, project.metadata, {"_metadata.title": title})
+            });
+        });
     }
     function expectedAppIds() {
-        // The approved NiO, magnetic and polarized cases follow the CoSiO4 2.3 K case.
-        const ids = Oracle.frozen.app_ids.slice();
-        ids.splice(ids.indexOf("pd-neut-cwl_cosio-d20_2k") + 1, 0, typeIvExample,
-                   "pd-neut-cwl_ceb6-d20", "pd-neut-cwl_ho2banio5-d1b", "pd-neut-cwl_lamn-3t2");
-        return ids;
+        return Selection.currentIds(Oracle.frozen);
     }
     function init() {
         // A partial run can encounter Qt Graphs' first probe in any case.
@@ -368,7 +375,8 @@ TestCase {
         populated(data.expected);
     }
     function test_retained_fixture_directories_keep_their_independent_project_population_data() {
-        return Oracle.frozen.projects.filter(p => !Oracle.frozen.app_ids.includes(p.id) && p.metadata["_metadata.purpose"] !== "verification").map(p => ({
+        const ids = expectedAppIds();
+        return Oracle.frozen.projects.filter(p => !ids.includes(p.id) && p.metadata["_metadata.purpose"] !== "verification").map(p => ({
                     tag: p.id,
                     expected: p
                 }));
