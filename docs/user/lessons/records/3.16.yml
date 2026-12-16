@@ -31,7 +31,7 @@ learn:
 - Fit a crystallite shape and read the sizes each reflection sees.
 - Recognise size and strain that the data cannot separate.
 start:
-  note: 'The LaMnO₃ example measured on 3T2, FullProf''s `lamn_str` example started at FullProf''s refined values: Isotropic
+  note: 'The LaMnO₃ example measured on 3T2, FullProf''s `lamn_str` example started at the values of FullProf''s fit: Isotropic
     size and Stephens strain with S040 free.'
   cases:
   - case: pd-neut-cwl_lamn-3t2
@@ -91,11 +91,11 @@ steps:
     check: examples-search:pd-neut-cwl_lamn-3t2
   - title: Open the LaMnO₃ example
     text: 'Click **LaMnO₃ [Pbnm] · 3T2 @ LLB** to open it: LaMnO₃ measured on 3T2 at LLB, FullProf''s `lamn_str` example,
-      started at FullProf''s refined values.'
+      started at the values of FullProf''s fit.'
     page: project
     target: examples.open.pd-neut-cwl_lamn-3t2
     check: example:pd-neut-cwl_lamn-3t2
-  explain: 'The project is FullProf''s `lamn_str` example: LaMnO₃ (Pbnm) on 3T2, started at the values FullProf refined, with
+  explain: 'The project is FullProf''s `lamn_str` example: LaMnO₃ (Pbnm) on 3T2, started at the values of FullProf''s fit, with
     27 free parameters.'
 - id: step-02
   action: Read the size and strain models.
