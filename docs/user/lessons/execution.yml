@@ -526,49 +526,6 @@
         - '^Co1\s+(?:<Mx = )?1\.19\d'
         - '^Co2\s+(?:0(?:\.0+)?\s+|<Mx = 0 [^>]+> <My = )3\.31\d'
 
-'5.7':
-  app:
-    checkpoints: [step-04]
-  python:
-    result:
-      step-04:
-        - '^248 free parameters, reduced χ² 22\.9[23]$'
-  cli:
-    commands: [step-01, step-02, step-03, step-04, step-05]
-    result:
-      step-04:
-        - '_fit_result\.reduced_chi_square 22\.9[23]'
-      step-05:
-        - '^2 Pnma\S*mY1\S* 14\.2[0-9]+\('
-
-'5.8':
-  app:
-    checkpoints: [step-04]
-  python:
-    result:
-      step-02:
-        - '^BNS: 55\.360$'
-        - '^k₁: 1/4,1/4,0$'
-        - '^k₂: 1/4,1/4,1/2$'
-      step-04:
-        - '^Rwp 3\.9[45]%, reduced χ² 2\.39$'
-      step-05:
-        - '^Ce_1 My 0\.38[0-4] μB$'
-        - '^Ce_2 My 0\.30[0-3] μB$'
-  cli:
-    commands: [step-01, step-02, step-03, step-04, step-05]
-    result:
-      step-02:
-        - '^_space_group_magn\.number_BNS 55\.360$'
-        - '^k2 1/4,1/4,1/2$'
-      step-04:
-        - '^status=done$'
-        - '^n_free=3$'
-        - '^rwp=0\.039[45]'
-      step-05:
-        - '^param\.ceb6_55_360\.iso_magneticmode\.2\.value\.value=-1\.(?:07[5-9]|08[0-8])'
-        - '^param\.ceb6_55_360\.iso_magneticmode\.1\.value\.value=-0\.85'
-
 '5.9':
   app:
     checkpoints: [step-03, step-05]

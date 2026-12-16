@@ -86,6 +86,11 @@ names its case and the folder to open. The Python source and notebook must each 
 once. This case has no bundled example entry. No lesson uses this route now: the W-type hexaferrite, which did, is a
 [verification page](../verification/index.md) since 2026-12-16.
 
+A case may have no Python tutorial. Its registry row then leaves Python out of `interfaces:` (`interfaces: [cli]`), and
+the check asks for no tutorial, notebook or exclusion entry. CeB₆ (`pd-neut-cwl_ceb6-d20`) and Ho₂BaCuO₅
+(`pd-neut-tof_ho2bacuo5-wish`) are such cases since 2026-12-16: they stay examples in the app and on the command line,
+and a verification page compares each with FullProf's result.
+
 
 ## Consequences
 

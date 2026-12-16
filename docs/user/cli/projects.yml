@@ -172,6 +172,7 @@ projects:
     follows-diffraction-lib: refine-cosio-d20
     executing: true
     user-facing: true
+    interfaces: [cli]
   - id: pd-neut-cwl_ho2banio5-d1b
     title: "Ho₂BaNiO₅ on D1B"
     short-name: "Ho₂BaNiO₅"
@@ -245,6 +246,7 @@ projects:
     follows-diffraction-lib: refine-ncaf-wish
     executing: true
     user-facing: true
+    interfaces: [cli]
   - id: pd-neut-tof_ferrite-austenite-beer
     title: "Ferrite and austenite on BEER"
     short-name: "α-Fe+γ-Fe"

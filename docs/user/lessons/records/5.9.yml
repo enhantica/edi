@@ -18,9 +18,9 @@ tags:
   - magnetic
 minutes: 15
 prerequisites:
-- '5.7'
-- '5.8'
-before: Fit symmetry-mode amplitudes and read several propagation vectors (5.7, 5.8).
+- '5.2'
+- '5.3'
+before: Find a propagation vector and choose a magnetic group (5.2, 5.3).
 interfaces:
 - app
 - python
@@ -64,7 +64,7 @@ steps:
     ls ho2/structures
   callouts:
   - title: Start from the Project page
-    text: Click **Start** to begin on the Project page. This lesson builds on lessons 5.7 and 5.8.
+    text: Click **Start** to begin on the Project page. This lesson builds on lessons 5.2 and 5.3.
     page: home
     target: home.start
     check: page:project

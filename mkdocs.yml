@@ -288,7 +288,6 @@ nav:
           - "Rietveld fit: Co₂SiO₄, D20": user/tutorials/pd-neut-cwl_cosio-d20.ipynb
           - "Co₂SiO₄, D20, 2.3 K": user/tutorials/pd-neut-cwl_cosio-d20_2k.ipynb
           - "NiO, D20, simulated": user/tutorials/pd-neut-cwl_nio-d20_synthetic.ipynb
-          - "CeB₆, D20": user/tutorials/pd-neut-cwl_ceb6-d20.ipynb
           - "Ho₂BaNiO₅, D1B": user/tutorials/pd-neut-cwl_ho2banio5-d1b.ipynb
           - "LaMnO₃, 3T2": user/tutorials/pd-neut-cwl_lamn-3t2.ipynb
           - "Rietveld fit: LiNiO₂, ECHIDNA": user/tutorials/pd-neut-cwl_lmo-echidna.ipynb
@@ -299,7 +298,6 @@ nav:
           - "Calibration fit: CeO₂, PEARL": user/tutorials/pd-neut-tof_ceo2-pearl.ipynb
           - "LBCO and Si, McStas": user/tutorials/pd-neut-tof_lbco-si-mcstas.ipynb
           - "Joint fit: Na₂Ca₃Al₂F₁₄, WISH": user/tutorials/pd-neut-tof_ncaf-wish.ipynb
-          - "Symmetry-mode fit: Ho₂BaCuO₅, WISH": user/tutorials/pd-neut-tof_ho2bacuo5-wish.ipynb
           - "Ferrite and austenite, BEER": user/tutorials/pd-neut-tof_ferrite-austenite-beer.ipynb
           - "PbSO₄, laboratory X-ray": user/tutorials/pd-xray-cwl_pbso4-lab.ipynb
           - "CeO₂ round robin, laboratory X-ray": user/tutorials/pd-xray-cwl_ceo2-round-robin.ipynb
