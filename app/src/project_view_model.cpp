@@ -6428,6 +6428,18 @@ edi::DataLoadOptions ProjectViewModel::optionsFor(const std::optional<LoadChoice
     return options;
 }
 
+// The estimates of the background and the scale calculate the whole project: not while another experiment lacks its data.
+static edi::DataLoadOutcome apply_load(edi::Project& project, std::size_t at, edi::DataLoadOptions options) {
+    const bool waits = (options.background || options.scale) && !unmeasured_experiments(project).isEmpty();
+    if (waits) options.background = options.scale = false;
+    edi::DataLoadOutcome outcome = edi::apply_load_options(project, at, options);
+    if (waits) {
+        outcome.background_kept = false;
+        outcome.background_note = "other experiments have no measured data yet; its phase scales were left as they were too";
+    }
+    return outcome;
+}
+
 void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::optional<LoadChoices> choices) {
     // The options on the plan's detached project, off the GUI thread (edi ADR-0110): the detector's defaults, the
     // background estimate and the scale's calculation all run here; the live project waits untouched.
@@ -6463,7 +6475,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 const std::string& file = patterns[k].file;
                 const edi::BraggPdExperiment& bank = *next->experiments[at];
                 const edi::DataLoadOptions options = optionsFor(choices, patterns[k], bank);
-                notes.emplace_back(bank.name.value(), edi::apply_load_options(*next, at, options));
+                notes.emplace_back(bank.name.value(), apply_load(*next, at, options));
                 // ADR-0130: the storage choice. Linked, the experiment keeps its data in this session and saves the
                 // collection entry or web address with the digest of the bytes received.
                 // A local file is linked by its path, as Load N datasets as links a folder's files.
@@ -6568,7 +6580,7 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
         for (const std::size_t at : plan.produced) {
             if (at >= plan.next->experiments.size()) continue;
             const edi::BraggPdExperiment& bank = *plan.next->experiments[at];
-            notes.emplace_back(bank.name.value(), edi::apply_load_options(*plan.next, at, edi::default_load_options(bank)));
+            notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, edi::default_load_options(bank)));
         }
     } catch (const std::exception& refusal) {
         if (self && !retired_) {
@@ -13401,21 +13413,26 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     registry_->setSpellingDeferred(false);
     if (retired_) return;
     if (view) refreshSpellingLater();
+    // Refused only because other experiments have no measured data yet: their data are loaded one after another, so the
+    // change stays.
+    const QString waiting = result.refusal.starts_with("edi calculate: experiment carries no data node")
+                                ? uncalculated_notice(*project_)
+                                : QString();
     // The calculation of a change the user just made, refused: the change goes back once this is published.
     std::optional<EditCalculation> refused_edit;
     std::vector<int> calculated_loads;  // loads this calculation keeps
     if (edit_calculation_ && result.generation >= edit_calculation_->generation) {
-        if (!result.refusal.empty() && !finishing_scan) {
+        if (!result.refusal.empty() && waiting.isEmpty() && !finishing_scan) {
             refused_edit = edit_calculation_;
         } else {
             calculated_loads = std::move(edit_calculation_->loads);
         }
         edit_calculation_.reset();
     }
-    calculation_refused_ = !result.refusal.empty();
+    calculation_refused_ = !result.refusal.empty() && waiting.isEmpty();
     // The project holds the calculation now (or its refusal, with every computed category cleared): the
     // tables, the charts, the texts and the report follow, once.
-    const QString error = QString::fromStdString(result.refusal);
+    const QString error = waiting.isEmpty() ? QString::fromStdString(result.refusal) : waiting;
     for (ExperimentViewModel* experiment : experiment_models_) {
         experiment->pattern()->setMissingData(missingDataReason(*experiment->experiment()));
         experiment->pattern()->calculated(error);

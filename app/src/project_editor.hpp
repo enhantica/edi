@@ -32,11 +32,25 @@ inline bool lacks_measured_data(const edi::Project& project, const edi::Experime
            experiment.data_url.empty() && experiment.collection_id.empty() && !project.sequential_fit.declared();
 }
 
-// Names the experiments lacking measured data, as Messages and Fit say it. Empty when none does.
-inline QString measured_data_notice(const edi::Project& project) {
+inline QStringList unmeasured_experiments(const edi::Project& project) {
     QStringList names;
     for (const auto& experiment : project.experiments)
         if (lacks_measured_data(project, *experiment)) names.append(QString::fromStdString(experiment->name.value()));
+    return names;
+}
+
+// Why the experiments with measured data are not calculated while others lack theirs. Empty when none does.
+inline QString uncalculated_notice(const edi::Project& project) {
+    const QStringList names = unmeasured_experiments(project);
+    if (names.isEmpty()) return {};
+    return (names.size() == 1 ? QObject::tr("Not calculated until %1 has measured data")
+                              : QObject::tr("Not calculated until %1 have measured data"))
+        .arg(names.join(QStringLiteral(", ")));
+}
+
+// Names the experiments lacking measured data, as Messages and Fit say it. Empty when none does.
+inline QString measured_data_notice(const edi::Project& project) {
+    const QStringList names = unmeasured_experiments(project);
     if (names.isEmpty()) return {};
     return names.size() == 1
                ? QObject::tr("%1 has no measured data: load data to calculate or fit it").arg(names.constFirst())

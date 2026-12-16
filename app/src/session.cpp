@@ -2785,8 +2785,12 @@ void Session::syncCalculationMessages() {
             warnings_->withdraw(key);
         }
     }
+    const QString waiting = project_ != nullptr ? uncalculated_notice(project_->project()) : QString();
     for (const QString& refusal : refusals) {
-        warnings_->post(prefix + refusal, tr("Calculation refused: %1").arg(refusal), QStringLiteral("error"));
+        if (refusal == waiting)
+            warnings_->post(prefix + refusal, refusal, QStringLiteral("warning"));
+        else
+            warnings_->post(prefix + refusal, tr("Calculation refused: %1").arg(refusal), QStringLiteral("error"));
     }
     const QString unmeasured = QStringLiteral("unmeasured:");
     const QString notice = project_ != nullptr ? measured_data_notice(project_->project()) : QString();

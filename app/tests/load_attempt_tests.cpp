@@ -2225,8 +2225,8 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(messages(session), QStringList{}, 15000);
     }
 
-    // An experiment whose data is missing is named where its absence shows: beside one with data, which is
-    // calculated as before; and linked, where a file that is gone is named and one not downloaded is no fault.
+    // An experiment whose data is missing is named where its absence shows: beside one with data, which waits for it
+    // and says so; and linked, where a file that is gone is named and one not downloaded is no fault.
     void missingDataIsNoFaultOfTheOthers() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -2242,20 +2242,26 @@ private slots:
         const auto chart = [](Session& session, int at) {
             return session.project()->experimentModels().at(at)->pattern()->calculationError();
         };
-        // `example`, saved in `name` with its last experiment's rows removed and `link` after that experiment's name.
-        const auto without_rows = [&](const QString& example, const QString& name, const QByteArray& link) {
+        // `example`, saved in `name` with its last experiment's rows removed, or with `every` all of them, and `link`
+        // after that experiment's name.
+        const auto without_rows = [&](const QString& example, const QString& name, const QByteArray& link, bool every = false) {
             const QString folder = root.filePath(name);
             Session session(nullptr);
             if (!session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") + example)) ||
                 !session.saveProjectAs(QUrl::fromLocalFile(folder), false, false))
                 return QString();
             const QDir experiments(folder + QStringLiteral("/experiments"));
-            const QString file = experiments.filePath(experiments.entryList({QStringLiteral("*.edi")}).constLast());
-            QByteArray text = bytes(file);
-            text.truncate(text.lastIndexOf("loop_\n_data."));
-            const qsizetype block = text.startsWith("data_") ? 0 : text.lastIndexOf("\ndata_") + 1;
-            if (!link.isEmpty()) text.insert(text.indexOf('\n', block) + 1, link);
-            return write(file, text) ? folder : QString();
+            const QStringList files = experiments.entryList({QStringLiteral("*.edi")});
+            for (const QString& file : every ? files : files.last(1)) {
+                QByteArray text = bytes(experiments.filePath(file));
+                text.truncate(text.lastIndexOf("loop_\n_data."));
+                for (qsizetype rows = 0; every && (rows = text.indexOf("loop_\n_data.")) >= 0;)
+                    text.remove(rows, text.indexOf("\ndata_", rows) - rows);
+                const qsizetype block = text.startsWith("data_") ? 0 : text.lastIndexOf("\ndata_") + 1;
+                if (!link.isEmpty()) text.insert(text.indexOf('\n', block) + 1, link);
+                if (!write(experiments.filePath(file), text)) return QString();
+            }
+            return folder;
         };
         Session joint(nullptr);
         QVERIFY(joint.openProject(QUrl::fromLocalFile(
@@ -2268,19 +2274,53 @@ private slots:
                               QStringLiteral(" has no measured data: load data to calculate or fit it");
         const edi::ExperimentBase& good = *experiments[static_cast<std::size_t>(1 - empty)];
         const edi::ExperimentBase& bare = *experiments[static_cast<std::size_t>(empty)];
-        QTRY_VERIFY_WITH_TIMEOUT(good.computed_current(), 15000);
-        QVERIFY(!bare.computed_current());
-        QCOMPARE(bare.refln.size(), std::size_t{0});
-        QCOMPARE(chart(joint, 1 - empty), QString());
+        const QString waits = QStringLiteral("Not calculated until ") + QString::fromStdString(bare.name.value()) +
+                              QStringLiteral(" has measured data");
+        QTRY_COMPARE_WITH_TIMEOUT(chart(joint, 1 - empty), waits, 15000);
+        QVERIFY(good.data.has_value());
         QCOMPARE(chart(joint, empty), QStringLiteral("no measured data is loaded"));
-        QCOMPARE(refusals(joint), QStringList{named});
-        // The same curve as beside the other experiment's data.
+        QCOMPARE(refusals(joint), (QStringList{named, waits}));
         Session both(nullptr);
         QVERIFY(both.openProject(QUrl::fromLocalFile(
             QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project"))));
-        const edi::ExperimentBase& whole = *both.project()->project().experiments[static_cast<std::size_t>(1 - empty)];
-        QTRY_VERIFY_WITH_TIMEOUT(whole.computed_current(), 15000);
-        QCOMPARE(good.data->intensity_calc.values(), whole.data->intensity_calc.values());
+
+        // With no data at all, each file loaded stays while the next ones are still missing; with the last one all are
+        // calculated. A file without data in it is refused as ever.
+        Session bare_project(nullptr);
+        QVERIFY(bare_project.openProject(QUrl::fromLocalFile(
+            without_rows(QStringLiteral("pd-neut-tof_ferrite-austenite-beer_joint/project"), QStringLiteral("bare"), {}, true))));
+        ProjectViewModel* project = bare_project.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const QString bad = root.filePath(QStringLiteral("bad.xye"));
+        QVERIFY(write(bad, "no numbers here\n"));
+        QVERIFY(!project->loadDataStored(project->experimentModels().constFirst(), QUrl::fromLocalFile(bad), {}, true) ||
+                !wait_for_settled(*project, project->startedDataLoad()));
+        QVERIFY(!project->project().experiments[0]->data.has_value());
+        for (std::size_t at = 0; at < 2; ++at) {
+            const edi::PdDataBase& rows = *both.project()->project().experiments[at]->data;
+            QByteArray text;
+            for (std::size_t i = 0; i < rows.axis().size(); ++i)
+                text += QByteArray::number(rows.axis()[i], 'g', 12) + ' ' +
+                        QByteArray::number(rows.intensity_meas.get()[i], 'g', 12) + ' ' +
+                        QByteArray::number(rows.intensity_meas_su.get()[i], 'g', 12) + '\n';
+            const QString file = root.filePath(QStringLiteral("bank%1.xye").arg(at));
+            QVERIFY(write(file, text));
+            ExperimentViewModel* experiment_model = project->experimentModels().at(static_cast<int>(at));
+            QVERIFY2(project->loadDataStored(experiment_model, QUrl::fromLocalFile(file), {}, true),
+                     qPrintable(project->lastError()));
+            const int load = project->startedDataLoad();
+            QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+            QVERIFY(project->applyDataLoadDefaults(true));
+            QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            for (std::size_t bank = 0; bank < 2; ++bank) {
+                const edi::ExperimentBase& experiment = *project->project().experiments[bank];
+                QCOMPARE(experiment.data.has_value(), bank <= at);
+                QTRY_COMPARE_WITH_TIMEOUT(experiment.computed_current(), at == 1, 15000);
+            }
+            if (at == 0) QVERIFY(chart(bare_project, 0).startsWith(QStringLiteral("Not calculated until ")));
+        }
+        QCOMPARE(refusals(bare_project), QStringList{});
 
         const QString gone = without_rows(QStringLiteral("pd-neut-cwl_y2o3-spodi/project"), QStringLiteral("gone"),
                                           "\n_data_source.file_name gone.xye\n_data_source.path ../away/gone.xye\n");
