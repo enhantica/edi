@@ -1186,8 +1186,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                      QStringLiteral("show:tutorials.list:%1").arg(tutorial)}});
         steps_.push_back({"tags-02-tutorials-narrow", {"key:Escape", "resize:1000x760", "home.tutorials",
                                                        QStringLiteral("show:tutorials.list:%1").arg(tutorial)}});
-        steps_.push_back({"tags-03-examples", QStringList{"key:Escape", "resize:1480x900", "appBar.tab.project", "sideBar.tab.basic",
-                                                          "group.examples", QStringLiteral("show:examples.list:%1").arg(row)}});
+        steps_.push_back({"tags-03-examples", QStringList{"key:Escape", "resize:1480x900", "home.start", "expand:group.examples",
+                                                          QStringLiteral("show:examples.list:%1").arg(row)}});
+        steps_.push_back({"tags-04-examples-le-bail", {"examples.filter.calculation", "choose:Le Bail (2)"}});
     }
     // The documentation's concept figures, from the Co2SiO4 magnetic case, in both themes, each saved by Save image
     // (the owner, 2026-11-10). Run only when asked (`--demo-only concepts-`).
