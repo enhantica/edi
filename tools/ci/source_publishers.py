@@ -138,6 +138,7 @@ CACHES = {
         **CORE,
         '${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-',
     },
+    'ci.yml/cif': {**CORE, **DURATIONS},
     'ci.yml/system': {
         **CORE,
         **DURATIONS,
