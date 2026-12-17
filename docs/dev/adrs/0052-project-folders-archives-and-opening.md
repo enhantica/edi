@@ -76,10 +76,9 @@ not the project being read (measured with the app's software renderer, as on the
    back, and the save only looks (the command line's `--output` the same). The reason:
    the system's question before a save does not say that a whole folder goes, and measured data or notes in it would
    be lost. The last check and the write are one step, a rename that refuses an existing name. Where the file system
-   has no such rename (NFS), a folder first takes the name as an empty folder, which a rename replaces only while it is
-   empty, and an archive gets the name as a second link. The folder is checked to be the claimed one right before the
-   rename and before it is removed again; what stays open is that another program puts an empty folder of its own there
-   between that look and the rename. Only *Save* updates files, at the project's own place. *Create* keeps its own Replace question
+   has no such rename (NFS, some network drives), an archive gets the name as a second link, which refuses any existing
+   name, and a new folder is refused in plain words that suggest a .zip or .h5 file there or a folder on this computer:
+   no other way to add a folder there is sure not to replace one another program made at that moment. Only *Save* updates files, at the project's own place. *Create* keeps its own Replace question
    (owner, 2026-11-04). The web app's places still follow their own rule; it changes separately.
 
    `edi export <project> -o <file>.zip` and `Project.export_zip(path)` write the project's folder as last saved, as one archive; a project

@@ -15,30 +15,18 @@
 #endif
 namespace edi::detail {
 #if (defined(__linux__) || defined(__APPLE__)) && !defined(__EMSCRIPTEN__)
-// Gives `source` a name nothing has, on a file system whose rename cannot refuse an existing one (NFS, some FUSE). A
-// folder takes the name as an empty folder first: a rename replaces that one only while it is empty. A file gets the
-// name as a second link, which refuses any existing name.
-inline int publish_by_claim(int sourceParent,const char* source,int targetParent,const char* target) noexcept {
+// Gives a file a name nothing has, on a file system whose rename cannot refuse an existing one (NFS, some FUSE): a
+// second link refuses any existing name. A folder has no such way, so it is refused with ENOTSUP.
+inline int publish_by_link(int sourceParent,const char* source,int targetParent,const char* target) noexcept {
     struct stat entry{};
     if(::fstatat(sourceParent,source,&entry,AT_SYMLINK_NOFOLLOW)!=0)return -1;
-    if(!S_ISDIR(entry.st_mode)) {
-        if(::linkat(sourceParent,source,targetParent,target,0)!=0)return -1;
-        (void)::unlinkat(sourceParent,source,0);  // the file has its name; a first link left behind goes with the stage
-        return 0;
+    if(S_ISDIR(entry.st_mode)) {
+        errno=::fstatat(targetParent,target,&entry,AT_SYMLINK_NOFOLLOW)==0?EEXIST:ENOTSUP;
+        return -1;
     }
-    struct stat claim{};
-    if(::mkdirat(targetParent,target,S_IRWXU)!=0 || ::fstatat(targetParent,target,&claim,AT_SYMLINK_NOFOLLOW)!=0)return -1;
-    // The name may have gone to another program's folder meanwhile: only the claimed one is replaced or removed.
-    const auto ours=[&] {
-        struct stat now{};
-        return ::fstatat(targetParent,target,&now,AT_SYMLINK_NOFOLLOW)==0 && now.st_dev==claim.st_dev && now.st_ino==claim.st_ino;
-    };
-    const bool held=ours();
-    if(held && ::renameat(sourceParent,source,targetParent,target)==0)return 0;
-    const int why=held?errno:EEXIST;
-    if(ours())(void)::unlinkat(targetParent,target,AT_REMOVEDIR);  // only while it is empty
-    errno=why;
-    return -1;
+    if(::linkat(sourceParent,source,targetParent,target,0)!=0)return -1;
+    (void)::unlinkat(sourceParent,source,0);  // the file has its name; a first link left behind goes with the stage
+    return 0;
 }
 #endif
 // Shared native publication primitive (ADR-0057): fresh means no replacement;
@@ -53,7 +41,7 @@ inline int atomic_publish([[maybe_unused]] int sourceParent,[[maybe_unused]] con
     const int moved=::renameatx_np(sourceParent,source,targetParent,target,exchange?RENAME_SWAP:RENAME_EXCL);
 #endif
     const bool unsupported=moved!=0 && (errno==EINVAL || errno==ENOSYS || errno==ENOTSUP);
-    return unsupported && !exchange?publish_by_claim(sourceParent,source,targetParent,target):moved;
+    return unsupported && !exchange?publish_by_link(sourceParent,source,targetParent,target):moved;
 #else
     return -1;
 #endif

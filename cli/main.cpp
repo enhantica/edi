@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <random>
 #include <stdexcept>
@@ -235,6 +236,8 @@ void fit(const std::string& source, const std::string& output, bool dry,
     // included: it becomes the output, or stays where it is, and is never removed after its first save.
     const auto publish = [&] {
         try {
+            // Held from the last look to the rename, so no save of a project there can start in between.
+            const std::shared_ptr<void> held = edi::lock_project(target.string());
             if (edi::stopped_save_beside(target.string())) {
                 throw std::runtime_error("a save was stopped there, its project kept beside that name");
             }

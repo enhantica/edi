@@ -1195,13 +1195,7 @@ def _check_output(output: str, source: str) -> None:
             )
     if target.exists() or target.is_symlink():
         raise ValueError(_EXISTS.format(output=output))
-    # A stopped save leaves its path empty, the earlier project beside it: not a free name
-    # (ADR-0137).
-    if _native._stopped_save_beside(str(target)):
-        raise ValueError(
-            f'--output {output}: a save was stopped there; open that project to get it back, '
-            'or give a new folder'
-        )
+    _check_stopped_save(target, output)  # looked at again when the result is put there
 
 
 _EXISTS = '--output {output} already exists: give a new folder'
@@ -1218,6 +1212,22 @@ def _publish(source: Path, output: str) -> None:
     on a refusal the path is never touched again.
     """
     target = Path(output).absolute()
+    # Held from the last look to the rename, so no save of a project there can start in between.
+    with _native._ProjectLock(str(target)):
+        _check_stopped_save(target, output)
+        _rename_no_replace(source, target, output)
+
+
+def _check_stopped_save(target: Path, output: str) -> None:
+    """A stopped save leaves its path empty, the earlier project beside it: not a free name."""
+    if _native._stopped_save_beside(str(target)):
+        raise ValueError(
+            f'--output {output}: a save was stopped there; open that project to get it back, '
+            'or give a new folder'
+        )
+
+
+def _rename_no_replace(source: Path, target: Path, output: str) -> None:
     if os.name == 'nt':
         try:
             source.rename(target)  # Windows never renames over an existing entry
@@ -1237,6 +1247,11 @@ def _publish(source: Path, output: str) -> None:
     code = ctypes.get_errno()
     if code in {errno.EEXIST, errno.ENOTEMPTY}:
         raise ValueError(_EXISTS.format(output=output))
+    if code in {errno.EINVAL, errno.ENOSYS, errno.ENOTSUP}:
+        raise ValueError(
+            f'--output {output}: this drive cannot add a folder without the risk of replacing '
+            'one; give a .zip or .h5 file there, or a folder on this computer'
+        )
     raise OSError(code, os.strerror(code), str(target))
 
 

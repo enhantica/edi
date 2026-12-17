@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#if defined(Q_OS_UNIX) || defined(__unix__)
+#include <sys/stat.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -266,6 +269,16 @@ private slots:
                 before = contents(target);
                 besideBefore = contents(beside);
             });
+        const auto identity = [&] {
+            QByteArray seen = QByteArray::number(int(QFile::permissions(target)));
+#if defined(Q_OS_UNIX)
+            struct stat entry{};
+            if (::lstat(QFile::encodeName(target).constData(), &entry) == 0)
+                seen += ' ' + QByteArray::number(qulonglong(entry.st_dev)) + ' ' + QByteArray::number(qulonglong(entry.st_ino));
+#endif
+            return seen;
+        };
+        const QByteArray identityBefore = identity();
         const bool saved = session->saveProjectAs(QUrl::fromLocalFile(target), zip, copy);
         QCOMPARE(contents(source), sourceBefore);
         // No stage or folder moved aside is left beside the place.
@@ -277,6 +290,7 @@ private slots:
             const bool swap = there.endsWith(QLatin1String("swap"));
             QCOMPARE(QFileInfo(target).exists() || QFileInfo(target).isSymLink(), !swap);
             QCOMPARE(contents(target), before);
+            if (!there.startsWith(QLatin1String("late"))) QCOMPARE(identity(), identityBefore);
             QCOMPARE(contents(beside), besideBefore);
             QCOMPARE(session->lastError(), refusal);
             if (swap) QVERIFY(session->projectDirectoryExists(target));  // so Recent lists it
@@ -286,6 +300,15 @@ private slots:
                 QVERIFY2(opener.openProject(QUrl::fromLocalFile(target)), qPrintable(opener.lastError()));
                 QVERIFY(QFileInfo::exists(target + QStringLiteral("/project.edi")) && !QFileInfo::exists(beside));
             }
+            QCOMPARE(session->project()->path(), place);
+            QCOMPARE(session->untitled(), untitled);
+            return;
+        }
+        // Where a rename cannot refuse an existing name, as on a network share, a new folder is refused and nothing is made.
+        if (!zip && qEnvironmentVariableIsSet("EDI_TEST_NO_EXCLUSIVE_RENAME")) {
+            QVERIFY(!saved);
+            QVERIFY(!QFileInfo::exists(target) && !QFileInfo(target).isSymLink());
+            QVERIFY2(session->lastError().contains(QStringLiteral("this drive cannot add a folder")), qPrintable(session->lastError()));
             QCOMPARE(session->project()->path(), place);
             QCOMPARE(session->untitled(), untitled);
             return;

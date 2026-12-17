@@ -680,6 +680,9 @@ void move_to_new_name(const fs::path& from,const fs::path& to) {
         // The reason, so a folder made read-only is not reported as another writer.
         if(open && (code==EEXIST || code==ENOTEMPTY || code==ENOTDIR))
             throw NameTakenError("cannot publish "+to.string()+" without replacing an existing entry");
+        if(open && code==ENOTSUP)
+            throw IoError("this drive cannot add a folder without the risk of replacing one; save as a .zip or .h5 file "
+                          "there, or to a folder on this computer");
         throw IoError("cannot publish "+to.string()+": "+std::generic_category().message(code));
     }
 #else
