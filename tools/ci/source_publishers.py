@@ -144,12 +144,8 @@ CACHES = {
         **DURATIONS,
         **{path: key for path, key in APP.items() if not key.startswith('ccache2-')},
     },
-    'ci.yml/system-macos': {
-        **CORE,
-        **DURATIONS,
-        **{path: key for path, key in APP.items() if not key.startswith('ccache2-')},
-    },
     'ci.yml/system-durations': DURATIONS,
+    'ci.yml/app-inputs-linux': APP | SCAN_ARCHIVE,
     # Each platform's build, its test shards and its static parts (ADR-0121).
     **dict.fromkeys(
         [
