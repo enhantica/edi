@@ -18,8 +18,10 @@
 #include <QQmlComponent>
 #include <QQmlExpression>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QThreadPool>
 #include <QTimer>
 #include <QtQml>
 #include <QtTest/QSignalSpy>
@@ -2046,6 +2048,8 @@ int main(int argc, char** argv) {
         qputenv("EDI_ONLINE_SOURCES", "cod=" + absent + ";easydiffraction=" + absent);
     }
     QGuiApplication app(argc, argv);
+    // A block-text worker can still call the write observers after its Session closes.
+    const auto drainWorkers = qScopeGuard([] { QThreadPool::globalInstance()->waitForDone(); });
     edi_app::use_fresh_settings();
     try {
         need(argc == 3, "Requires the independent project folder and the named observation group");
