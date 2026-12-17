@@ -52,8 +52,20 @@ HELD_DIRECTIONS = {
 }
 
 
-@pytest.mark.parametrize('case', UNSCOPED_FULLPROF_COUNTS)
+QUICK_CASES = (
+    'pd-neut-cwl_cosio-d20',
+    'pd-neut-cwl_lab6-11b-echidna_tch-fcj',
+    'pd-neut-cwl_lmo-echidna',
+)
+SLOW_CASES = tuple(case for case in UNSCOPED_FULLPROF_COUNTS if case not in QUICK_CASES)
+
+
+@pytest.mark.parametrize('case', QUICK_CASES)
 def test_standard_fit_adopts_fullprof_parameter_population(case, tmp_path):
+    check_fullprof_population(case, tmp_path)
+
+
+def check_fullprof_population(case, tmp_path):
     project = load_case(tmp_path, case)
     report = project.fit_sequence()
 

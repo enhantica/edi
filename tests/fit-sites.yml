@@ -476,13 +476,18 @@ sites:
       - pd-neut-cwl_cosio-d20
       - pd-neut-cwl_lab6-11b-echidna_tch-fcj
       - pd-neut-cwl_lmo-echidna
+    why: The standard fit starts from the complete, unchanged example project.
+    assertion_feed: FullProf parameter counts, parameter code maps and CoSiO D20 displacements.
+  - file: tests/system/slow/assistant_fit_fullprof.py
+    catalogue: true
+    executing_projects:
       - pd-neut-cwl_yalo3-al2o3-spodi
       - pd-neut-cwl_yap-spodi_3k
       - pd-neut-tof_cecoal-polaris
       - pd-neut-tof_cecoal-polaris_chebyshev
       - pd-neut-tof_ho2bacuo5-wish
-    why: The standard fit starts from the complete, unchanged example project.
-    assertion_feed: FullProf parameter counts, parameter code maps and CoSiO D20 displacements.
+    why: The longer standard fits start from the complete, unchanged example projects.
+    assertion_feed: FullProf parameter counts and parameter code maps.
   - file: tests/system/py/test_assistant_sequence_magnetic.py
     tutorial_stages: true
     why: The CoSiO 2 K project and its j0 variant keep the same unmodified measured data.
