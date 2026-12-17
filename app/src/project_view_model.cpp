@@ -3215,6 +3215,9 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
         attempt.read();
         located->data_path = declared_folder(project_->path, path).toStdString();
         located->data_file = QFileInfo(path).fileName().toStdString();
+        // The located file is the one the user confirms: a link that records its file's SHA-256 records this one's.
+        if (located->collection_id.empty() && !located->data_digest.empty())
+            located->data_digest = edi::online::file_sha256(path.toStdString());
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
         held.reserve(next.experiments.size());
         for (std::size_t i = 0; i < next.experiments.size(); ++i) held.push_back(i == at ? located : next.experiments[i]);

@@ -278,10 +278,12 @@ bool leaves_folder(const std::string& link) {
 
 // Where a link that may not be followed points instead: a place inside the project nothing ever makes, so the
 // experiment opens as Data not found and Locate repairs it.
+constexpr std::string_view kNotFound = ".edi-link-not-found/";
+
 std::string unfollowed(const std::string& link) {
     std::string name = link;
     if (const std::size_t cut = name.find_last_of("/\\:"); cut != std::string::npos) name = name.substr(cut + 1);
-    return ".edi-link-not-found/" + (name.empty() || name == ".." ? std::string("data") : name);
+    return std::string(kNotFound) + (name.empty() || name == ".." ? std::string("data") : name);
 }
 
 // The value of a one-line item `_<category>.<item> value`, or none.
@@ -317,7 +319,6 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
             lines.push_back(text.substr(at, end - at));
             at = end + 1;
         }
-        std::vector<bool> dropped(lines.size(), false);
         bool moved = false;
         bool field = false;
         std::size_t block = 0;
@@ -327,57 +328,53 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
                                                     std::string_view("sequential_fit"), std::string_view("edi_sequential_fit")}) {
                 const bool file = category.ends_with("data_source");
                 const std::string_view key = file ? "path" : "data_dir";
-                std::optional<std::size_t> link, digest, bytes;
-                bool remote = false, series = false;
+                std::optional<std::size_t> link, digest;
+                bool remote = false;
                 bool inside = false;
                 for (std::size_t k = block; k < end; ++k) {
                     if (lines[k].starts_with(';')) inside = !inside;
                     if (inside || !lines[k].starts_with('_')) continue;
                     if (item_value(lines[k], category, key)) link = k;
                     if (item_value(lines[k], category, "digest")) digest = k;
-                    if (item_value(lines[k], category, "bytes")) bytes = k;
-                    if (item_value(lines[k], category, "member")) series = true;
                     for (const char* other : {"collection_id", "url"})
                         if (const auto value = item_value(lines[k], category, other); value && !value->empty()) remote = true;
                 }
                 if (!link || remote) continue;
                 const std::string written = *item_value(lines[*link], category, key);
+                // A link already marked as not found keeps that mark until Locate puts it right.
+                if (written.starts_with(kNotFound)) continue;
+                const std::optional<std::string> recorded =
+                    digest ? item_value(lines[*digest], category, "digest") : std::nullopt;
                 std::string place = written;
                 if (rule == LinkRule::open_old) {
                     if (leaves_folder(written)) place = unfollowed(written);
                 } else if (portable_relative(written)) {
                     place = crysta::relink_sequential_data_dir(from, written, to);
                 }
-                if (file && rule == LinkRule::write) {
-                    // The file as it is now, so an archive opened later uses it only while it is the same.
-                    const std::string reached = linked_data_file(from, written);
+                const auto content = [](const std::string& path) {
                     std::error_code error;
-                    const bool there = fs::is_regular_file(reached, error);
-                    std::string value;
-                    if (there && series) value = std::to_string(fs::file_size(reached, error));
-                    else if (there) value = online::file_sha256(reached);
-                    const std::string_view item = series ? "bytes" : "digest";
-                    std::optional<std::size_t>& recorded = series ? bytes : digest;
-                    if (recorded && value.empty()) {
-                        dropped[*recorded] = true;
-                    } else if (recorded) {
-                        lines[*recorded] = item_line(category, item, value);
-                    } else if (!value.empty()) {
-                        lines[*link] += '\n' + item_line(category, item, value);
+                    return fs::is_regular_file(path, error) ? online::file_sha256(path) : std::string();
+                };
+                if (file && rule == LinkRule::write) {
+                    // The file's SHA-256 as it is now, a series' HDF5 file too, so an archive opened later uses it
+                    // only while it is the same. A digest already recorded is never replaced: a file that no longer
+                    // matches it is written as not found.
+                    const std::string now = content(linked_data_file(from, written));
+                    if (recorded) {
+                        if (now != *recorded) place = unfollowed(written);
+                    } else if (!now.empty()) {
+                        lines[*link] += '\n' + item_line(category, "digest", now);
+                        moved = true;
                     }
-                    moved = true;
                 }
-                const std::optional<std::size_t> recorded = series ? bytes : digest;
-                if (file && rule == LinkRule::open && recorded) {
-                    // A file at the place that is not the one written down is not used: Data not found, Locate.
+                if (rule == LinkRule::open && leaves_folder(written)) {
+                    // Data outside the archive is used only while its recorded SHA-256 proves it is the file that was
+                    // linked. A scan folder records none, so it opens as not found until Locate confirms it. A place
+                    // where nothing is keeps its link, which then names what is missing.
                     const std::string reached = linked_data_file(to, place);
                     std::error_code error;
-                    if (fs::is_regular_file(reached, error)) {
-                        const std::string now =
-                            series ? std::to_string(fs::file_size(reached, error)) : online::file_sha256(reached);
-                        if (now != *item_value(lines[*recorded], category, series ? "bytes" : "digest"))
-                            place = unfollowed(written);
-                    }
+                    if (fs::exists(reached, error) && (!file || !recorded || content(reached) != *recorded))
+                        place = unfollowed(written);
                 }
                 if (place != written) {
                     const std::size_t cut = lines[*link].find('\n');
@@ -398,7 +395,6 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
         if (!moved) continue;
         std::string out;
         for (std::size_t k = 0; k < lines.size(); ++k) {
-            if (dropped[k]) continue;
             out += lines[k];
             if (k + 1 < lines.size()) out += '\n';
         }

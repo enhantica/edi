@@ -43,12 +43,15 @@ load several files at once and to keep large data where it is. crysta now lets a
    open archive works in has its own; a report written back into the archive converts its copy's links the same way.
    Only link items on a line of their own are read, never a line inside a text field such as a description, and only a
    relative '/'-separated link moves: an absolute one, a drive path such as `D:run.xye` or a share stays as written.
-   The archive marks this rule (a .zip's comment, an attribute of an HDF5 project's file collection) and records each
-   linked file as it was: a single file's SHA-256 in `_data_source.digest`, an HDF5 series file's size in
-   `_data_source.bytes`. On opening, a file at the link that is not the recorded one is not used. Up to 26.20 an
-   archive's links named places seen from a temporary folder and carry no mark: their links that leave the project are
-   not followed. Both open, say "Data not found", and Locate repairs them; data the archive holds is used as before.
-   A scan's folder is followed without such a record.
+   The archive marks this rule (a .zip's comment, an attribute of an HDF5 project's file collection) and records the
+   SHA-256 of each linked file, a single file or an HDF5 series' file, in `_data_source.digest`. Data outside the
+   archive is used only while that checksum proves it is the file that was linked; a scan's folder records no checksum
+   per file, so it opens as not found until Locate confirms the folder. A recorded checksum is never replaced by a save
+   or a report written back: a file that no longer matches it is written as not found, and a link marked so stays
+   marked until Locate, which records the located file's checksum. Up to 26.20 an archive's links named places seen
+   from a temporary folder and carry no mark: their links that leave the project are not followed. All of these open,
+   say "Data not found", and Locate repairs them; data the archive holds is used as before. A link to a place where
+   nothing is keeps its path, so the message names what is missing.
    An experiment can load a measurement in the App or receive an embedded powder pattern from Python.
    Writing measured intensities through Python changes a calculation grid into observations for Save.
    Editing a linked powder pattern's axis, intensities or uncertainties in Python embeds the edited observations
