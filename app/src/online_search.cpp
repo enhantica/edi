@@ -27,6 +27,7 @@
 
 #include "background.hpp"
 #include "data_file_types.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/online_link.hpp"
@@ -65,8 +66,7 @@ std::string format_of(const std::string& name) {
     const auto dot = name.rfind('.');
     if (dot == std::string::npos) return {};
     std::string extension = name.substr(dot + 1);
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    extension = edi::ascii_lower(std::move(extension));
     const QString type = u'.' + QString::fromStdString(extension);
     const bool known = extension == "cif" || extension == "edi" || text_data_types().contains(type) ||
                        (edi::nexus::available() && hdf5_data_types().contains(type));

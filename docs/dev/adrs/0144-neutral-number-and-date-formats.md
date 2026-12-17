@@ -5,7 +5,7 @@
 - **Implementation:** ✅ Implemented
 - **Priority:** Highest
 - **Forward constraint (binding on new features):** a program that makes a Qt application object calls
-  `edi_app::use_neutral_formats()` right after it.
+  `edi_app::use_neutral_formats()` right after it, and fixed words are compared with `edi/ascii_text.hpp`.
 
 ## Context
 
@@ -21,7 +21,10 @@ magnetic peaks disappeared without a message.
    object calls it right after: the app, its helper programs, the tools, the test programs and the fixtures that use
    edi's code. Qt's manual asks for the same.
 2. `LC_CTYPE` stays the user's, so texts and file names are still UTF-8.
-3. `tests/test_neutral_formats.py` finds the programs and fails for one without the call.
+3. File suffixes, format names, CIF names and element symbols change case with `edi/ascii_text.hpp`, which knows A to Z
+   only. `std::tolower` follows `LC_CTYPE`, and in a Turkish session leaves `I` as it is, so `.IRF` was not recognised.
+4. `tests/test_neutral_formats.py` finds the programs and fails for one without the call, and for a `tolower` or
+   `toupper` in edi's sources.
 
 What the app shows through `QLocale` does not change: Qt reads the user's formats from the system itself.
 
@@ -30,4 +33,5 @@ What the app shows through `QLocale` does not change: Qt reads the user's format
 The command line makes no application object, and Python starts the C library with "C". A Python script that calls
 `locale.setlocale`, or opens a Qt window of its own (matplotlib's Qt backend does), still changes how the core and
 crysta read numbers. That needs the calls in both libraries to stop depending on the C library's language, which is
-separate work.
+separate work. crysta still folds suffixes with `std::tolower`: in a Turkish session a project's `phase.EDI` or `phase.CIF`
+is left out without a message until crysta changes.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Every program of edi with a Qt application object sets neutral formats (ADR-0144)."""
+"""Numbers, dates and fixed words of edi do not follow the user's language (ADR-0144)."""
 
 from __future__ import annotations
 
@@ -48,3 +48,21 @@ def test_the_formats_are_set_right_after_the_application_object(path: Path) -> N
 
 def test_the_app_itself_is_among_the_programs() -> None:
     assert ROOT / 'app/main.cpp' in _programs()
+
+
+def test_fixed_words_are_compared_without_the_users_language() -> None:
+    folded = re.compile(r'\bto(lower|upper)\(')
+    files = [
+        path
+        for name in ('core', 'app/src', 'lib/src', 'cli')
+        for path in (ROOT / name).rglob('*.[ch]pp')
+    ]
+    found = [
+        f'{path.relative_to(ROOT)}:{number}'
+        for path in files
+        if 'third_party' not in path.parts
+        for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1)
+        if folded.search(line)
+    ]
+    assert len(files) > 100
+    assert not found, 'use edi/ascii_text.hpp'

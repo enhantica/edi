@@ -17,6 +17,7 @@
 #include <set>
 #include <sstream>
 
+#include "edi/ascii_text.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/project_import.hpp"
@@ -31,9 +32,7 @@ constexpr std::uintmax_t max_rcif_bytes = std::uintmax_t{64} * 1024U * 1024U;
 [[noreturn]] void refuse(const std::string& message) { throw IoError(message); }
 
 std::string lowercase(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 struct Loop {

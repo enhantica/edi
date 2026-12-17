@@ -8,6 +8,7 @@
 #include "load_attempt.hpp"
 #include "file_places.hpp"
 
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/correlation_matrix.hpp"
@@ -55,7 +56,6 @@
 #include <iterator>
 #include <numeric>
 #include <memory>
-#include <cctype>
 #include <sstream>
 #include <cmath>
 #include <map>
@@ -126,9 +126,7 @@ bool assistant_result_experiment(const edi::BraggPdExperiment& experiment) noexc
 // A name as a save tells names apart: saved files are compared without letter case (crysta refuses
 // two datablock names that differ only by case, as one file on a case-insensitive filesystem).
 std::string folded_name(std::string name) {
-    std::transform(name.begin(), name.end(), name.begin(),
-                   [](unsigned char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : static_cast<char>(c); });
-    return name;
+    return edi::ascii_lower(std::move(name));
 }
 
 std::string reserve_experiment_name(std::set<std::string>& taken, const std::string& stem) {

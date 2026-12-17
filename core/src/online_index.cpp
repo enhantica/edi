@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/online_index.hpp"
 #include "edi/safe_names.hpp"
 
@@ -18,8 +19,7 @@ namespace edi::online {
 namespace {
 
 std::string lower(std::string text) {
-    for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 std::string trimmed(const std::string& text) {
@@ -81,7 +81,7 @@ std::map<std::string, double> counted_elements(const std::string& formula) {
             continue;
         }
         if (!std::isalpha(c)) throw std::invalid_argument("not a chemical formula: " + formula);
-        std::string symbol(1, static_cast<char>(std::toupper(c)));
+        std::string symbol(1, ascii_upper(text[i]));
         const std::string pair = lower(i + 1) ? symbol + text[i + 1] : std::string();
         if (std::isupper(c)) {
             // A capital and a small letter: the two-letter symbol when it is one, else the capital alone when that is
