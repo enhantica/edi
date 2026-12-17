@@ -110,6 +110,143 @@ private slots:
         QCOMPARE(tokens(session->project()->structureAt(0)->text()->text()), expected);
     }
 
+    // Save project as and Save a copy (ADR-0052) write to a new name or into an empty folder. Everything else stays byte
+    // for byte as it was, and the project stays where it is.
+    void saveAsNeverReplaces_data() {
+        QTest::addColumn<QString>("there");
+        QTest::addColumn<QString>("format");
+        QTest::addColumn<bool>("copy");
+        QTest::addColumn<bool>("untitled");
+        QTest::addColumn<QString>("refusal");
+        const QString files = QStringLiteral("This folder already has files. Choose a new name.");
+        const QString folder = QStringLiteral("This folder already exists. Choose a new name.");
+        const QString file = QStringLiteral("This file already exists. Choose a new name.");
+        const QString link = QStringLiteral("This name belongs to a link. Choose a new name.");
+        const QList<std::tuple<const char*, QString, QString>> places{
+            {"notes", files, folder}, {"hidden", files, folder},  {"project", files, folder}, {"file", file, file},
+            {"link", link, link},     {"own", files, files},      {"empty", {}, folder},      {"new", {}, {}},
+            {"late", files, folder},  {"late-in-empty", files, {}}};
+        for (const auto& [there, intoFolder, intoFile] : places) {
+            const bool late = QByteArray(there).startsWith("late");
+            for (const QString format : {QStringLiteral("folder"), QStringLiteral("zip"), QStringLiteral("h5")}) {
+                if (format != QLatin1String("folder") && (QByteArray(there) == "own" || QByteArray(there) == "late-in-empty")) continue;
+                for (const bool copy : {false, true}) {
+                    if (late && copy) continue;  // a copy tells nobody of itself before it writes
+                    QTest::addRow("%s-%s-%s", there, qPrintable(format), copy ? "copy" : "move")
+                        << QString::fromLatin1(there) << format << copy << false
+                        << (format == QLatin1String("folder") ? intoFolder : intoFile);
+                }
+            }
+            if (QByteArray(there) != "own" && !late)
+                QTest::addRow("%s-folder-untitled", there) << QString::fromLatin1(there) << QStringLiteral("folder") << false << true << intoFolder;
+        }
+        QTest::addRow("file-zip-untitled") << QStringLiteral("file") << QStringLiteral("zip") << false << true << file;
+    }
+    void saveAsNeverReplaces() {
+        QFETCH(QString, there);
+        QFETCH(QString, format);
+        QFETCH(bool, copy);
+        QFETCH(bool, untitled);
+        QFETCH(QString, refusal);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir places(QFileInfo(root.path()).canonicalFilePath());
+        const auto put = [](const QString& path, const QByteArray& text) {
+            QFile out(path);
+            return QDir().mkpath(QFileInfo(path).absolutePath()) && out.open(QIODevice::WriteOnly) && out.write(text) == text.size();
+        };
+        const auto contents = [](const QString& path) {
+            QMap<QString, QByteArray> all;
+            const QFileInfo top(path);
+            if (top.isSymLink()) return all.insert(QStringLiteral("link"), top.symLinkTarget().toUtf8()), all;
+            if (top.isFile()) {
+                QFile in(path);
+                return all.insert(QStringLiteral("file"), in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray("unreadable")), all;
+            }
+            QDirIterator entries(path, QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+            while (entries.hasNext()) {
+                const QFileInfo entry = entries.nextFileInfo();
+                QFile in(entry.filePath());
+                all.insert(QDir(path).relativeFilePath(entry.filePath()),
+                           entry.isDir() ? QByteArray("folder") : in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray("unreadable"));
+            }
+            return all;
+        };
+        const QDir fixture(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1"));
+        const auto seed = [&](const QString& folder) {
+            for (const auto& relative : {"project.edi", "structures/phase.edi", "experiments/bank.edi", "analysis/analysis.edi"}) {
+                QFile in(fixture.filePath(QString::fromUtf8(relative)));
+                if (!in.open(QIODevice::ReadOnly) || !put(folder + '/' + QString::fromUtf8(relative), in.readAll())) return false;
+            }
+            return true;
+        };
+        const bool zip = format != QLatin1String("folder");
+        const QString source = places.filePath(QStringLiteral("source"));
+        QVERIFY(seed(source));
+        QString target = places.filePath(QStringLiteral("target") + (zip ? '.' + format : QString()));
+        const auto fill = [&] { return put(target + QStringLiteral("/notes.txt"), "the only copy\n") && put(target + QStringLiteral("/raw/run1.xye"), "1 2 3\n"); };
+        if (there == QLatin1String("notes")) QVERIFY(fill());
+        if (there == QLatin1String("hidden")) QVERIFY(put(target + QStringLiteral("/.notes"), "hidden\n"));
+        if (there == QLatin1String("project")) QVERIFY(seed(target) && fill());
+        if (there == QLatin1String("file")) QVERIFY(put(target, "an older archive\n"));
+        if (there == QLatin1String("link")) {
+            QVERIFY(QDir().mkpath(places.filePath(QStringLiteral("linked"))));
+            QVERIFY(QFile::link(places.filePath(QStringLiteral("linked")), target));
+        }
+        if (there == QLatin1String("empty") || there == QLatin1String("late-in-empty")) QVERIFY(QDir().mkpath(target));
+        if (there == QLatin1String("own")) target = source;
+
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        if (untitled) {
+            QVERIFY(session->startUntitledProject());
+        } else {
+            QVERIFY2(session->openProject(QUrl::fromLocalFile(source)), qPrintable(session->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 15000);
+        }
+        const QString place = session->project()->path();
+        QMap<QString, QByteArray> before = contents(target);
+        const QMap<QString, QByteArray> sourceBefore = contents(source);
+        if (there.startsWith(QLatin1String("late")))
+            connect(session->project(), &edi_app::ProjectViewModel::projectEdited, this, [&] {
+                if (QFileInfo::exists(target + QStringLiteral("/notes.txt"))) return;
+                QVERIFY(fill());
+                before = contents(target);
+            });
+        const bool saved = session->saveProjectAs(QUrl::fromLocalFile(target), zip, copy);
+        QCOMPARE(contents(source), sourceBefore);
+        // No stage or folder moved aside is left beside the place.
+        for (const QString& name : places.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot))
+            QVERIFY2(name == QLatin1String("source") || name == QLatin1String("linked") || name == QFileInfo(target).fileName(), qPrintable(name));
+        if (!refusal.isEmpty()) {
+            QVERIFY(!saved);
+            QCOMPARE(contents(target), before);
+            QCOMPARE(session->lastError(), refusal);
+            QCOMPARE(session->project()->path(), place);
+            QCOMPARE(session->untitled(), untitled);
+            return;
+        }
+        QVERIFY2(saved, qPrintable(session->lastError()));
+        QVERIFY(!session->untitled());
+        if (copy) QCOMPARE(session->project()->path(), place);
+        else QCOMPARE(QFileInfo(session->projectLocation()).canonicalFilePath(), QFileInfo(target).canonicalFilePath());
+        edi_app::Session reopened(nullptr);
+        QVERIFY2(reopened.openProject(QUrl::fromLocalFile(target)), qPrintable(reopened.lastError()));
+        QCOMPARE(reopened.project()->name(), session->project()->name());
+        if (copy || untitled) return;
+        // The project's own place takes ordinary Saves, again and again.
+        for (const char* title : {"first", "second"}) {
+            session->project()->setTitle(QString::fromLatin1(title));
+            QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 15000);
+            QVERIFY2(session->save(), qPrintable(session->lastError()));
+        }
+        edi_app::Session again(nullptr);
+        QVERIFY2(again.openProject(QUrl::fromLocalFile(target)), qPrintable(again.lastError()));
+        QCOMPARE(again.project()->title(), QStringLiteral("second"));
+    }
+
     // The time shown is the wait from Start until the results arrive; the results' Fitting time is the solver's own.
     void fitShowsTheWaitAndResultsTheSolverTime() {
         QQmlApplicationEngine engine;

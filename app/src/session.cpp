@@ -873,10 +873,10 @@ bool Session::saveWith(const SaveOperation& operation) {
         return logged("project saved");
     }
     // The folder Save writes the open project itself: changed since the plan, it is planned again. It is staged whole
-    // beside the folder, checked in full, and put in the folder's place, as Save as into an existing folder is, so a
+    // beside the folder, checked in full, and put in the folder's place, so a
     // refusal leaves the folder as it was (edi ADR-0069).
     if (!planned(operation)) return queueReplan(operation), false;
-    return saveAsWith(operation, QUrl::fromLocalFile(project_->path()));
+    return saveOwnFolder(operation, QUrl::fromLocalFile(project_->path()));
 }
 
 std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool stores, SaveContinuation again,
@@ -1186,12 +1186,17 @@ bool Session::exportProjectCopy(const QString& program, const QUrl& parentDirect
     return true;
 }
 
-bool Session::saveAs(const QUrl& directory) {
-    if (untitled_) return saveUntitledAs(directory, false);
-    const auto operation =
-        beginSave(true, false, [this, directory](const SaveOperation& answered) { saveAsWith(answered, directory); },
-                  [this, directory] { return saveAs(directory); });
-    return operation && saveAsWith(*operation, directory);
+bool Session::saveAs(const QUrl& directory) { return saveProjectAs(directory, false, false); }
+
+QString Session::takenPlace(const QString& path, bool zip) {
+    const QFileInfo place(path);
+    if (place.isSymLink()) return tr("This name belongs to a link. Choose a new name.");
+    if (!place.exists()) return {};
+    if (!place.isDir()) return tr("This file already exists. Choose a new name.");
+    if (zip) return tr("This folder already exists. Choose a new name.");
+    if (!QDir(path).isEmpty(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot))
+        return tr("This folder already has files. Choose a new name.");
+    return {};
 }
 
 bool Session::settleDestination(const QString& path) {
@@ -1204,7 +1209,7 @@ bool Session::settleDestination(const QString& path) {
     }
 }
 
-bool Session::saveAsWith(const SaveOperation& operation, const QUrl& directory) {
+bool Session::saveOwnFolder(const SaveOperation& operation, const QUrl& directory) {
     if (!owns(operation)) return false;
     if (!planned(operation)) return queueReplan(operation), false;
     if(directory.isLocalFile()) {
@@ -1217,7 +1222,7 @@ bool Session::saveAsWith(const SaveOperation& operation, const QUrl& directory) 
         setLastError(QStringLiteral("cannot save to %1: only local directories (file: URLs)").arg(directory.toString()));
         return false;
     }
-    // Into an existing folder: staged beside it, checked against the save's receipt, checked again right before it is
+    // The project's own folder: staged beside it, checked against the save's receipt, checked again right before it is
     // published, then put in the folder's place by renaming, so what was checked is what the folder holds; the project
     // then takes the staged snapshot (edi ADR-0069).
     QString folder = QFileInfo(directory.toLocalFile()).absoluteFilePath();
@@ -1314,8 +1319,8 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     if (!settleDestination(QDir::cleanPath(destination.toLocalFile()))) return false;
     const QFileInfo requested(QDir::cleanPath(destination.toLocalFile()));
     const bool replacing=(untitled && untitled->destination.replace) || (replace && !zip && !copy);
-    if((requested.exists() || requested.isSymLink()) && !replacing) {
-        setLastError(tr("The fresh project destination already exists; nothing was replaced."));return false;
+    if(const auto taken=takenPlace(requested.absoluteFilePath(),zip);!taken.isEmpty() && !replacing) {
+        setLastError(taken);return false;
     }
     if(const auto refusal=target->criticalEditRefusal(false,false,true);!refusal.isEmpty()){setLastError(refusal);return false;}
     bool editingSet=false;
@@ -1383,7 +1388,12 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
             staged.project->path=where.toStdString();staged.project->metadata.path=staged.project->path;
             if(staged.scan.listing)staged.scan.listing->relocate(staged.project,staged.folder,where);
         }
-    }catch(const std::exception& refusal) {if(current())setLastError(QString::fromUtf8(refusal.what()));return false;}
+    }catch(const std::exception& refusal) {
+        // Something that took the name while the save was written is named as it is before one.
+        const auto taken=takenPlace(where,zip);
+        if(current())setLastError(taken.isEmpty()?QString::fromUtf8(refusal.what()):taken);
+        return false;
+    }
     if(!current())return false; // The file commit is real; never decorate a successor.
     if(copy){setLastError({});return current();}
     target->takeStaged(zip?staged.folder:where,*staged.project,staged.scan);
@@ -1409,70 +1419,8 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     return current();
 }
 
-bool Session::saveProjectAs(const QUrl& target, bool zip, bool copy) {
-    if (untitled_ && !copy) return saveUntitledAs(target, zip);
-    const auto operation = beginSave(
-        true, zip, [this, target, zip, copy](const SaveOperation& answered) { saveProjectAsWith(answered, target, zip, copy); },
-        [this, target, zip, copy] { return saveProjectAs(target, zip, copy); });
-    return operation && saveProjectAsWith(*operation, target, zip, copy);
-}
-
-bool Session::saveProjectAsWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy) {
-    if (!owns(operation)) return false;
-    // A moving save is planned again for a changed project; a copy writes the snapshot it planned.
-    if (!copy && !planned(operation)) return queueReplan(operation), false;
-    if(target.isLocalFile()) {
-        const QFileInfo destination(target.toLocalFile());
-        if(!destination.exists() && !destination.isSymLink())return saveProjectAsFreshWith(operation,target,zip,copy,true);
-    }
-    const auto logged = [](const char* line) {
-        qCInfo(lcApp, "%s", line);
-        return true;
-    };
-    if (project_ == nullptr) {
-        return false;
-    }
-    if (!target.isLocalFile()) {
-        setLastError(QStringLiteral("cannot save to %1: only local files and folders (file: URLs)").arg(target.toString()));
-        return false;
-    }
-    const QString where = target.toLocalFile();
-    if (copy) {
-        return saveCopy(operation, where, zip);
-    }
-    if (!zip) {
-        return saveAsWith(operation, target);
-    }
-    // A project saved as a .zip works in a folder of its own and every Save rewrites the archive from it. The
-    // archive is written from a staged copy before the project moves to it: a refused archive leaves the open project
-    // where and as it was.
-    Staged staged;
-    const QPointer<Session> receiver(this);
-    const QPointer<ProjectViewModel> saved(project_);
-    const auto replacement = replacement_generation_;
-    const auto current = [&] {
-        return receiver && saved && project_ == saved && replacement_generation_ == replacement;
-    };
-    if (!stageCopy(operation, "saved", {}, staged) || !readyToWrite(operation, staged) || !publishArchive(staged, where)) {
-        return false;
-    }
-    // Each publication can reenter: the rest goes on only for the project this save wrote (ADR-0100).
-    if (!current()) return false;
-    leaveTemporaryOrigin();
-    if (!current()) return false;
-    archive_location_ = where;
-    emit projectLocationChanged();
-    if (!current()) return false;
-    emit needsSaveAsChanged();
-    if (!current()) return false;
-    emit locationTextChanged();
-    if (!current()) return false;
-    emit projectDirectoryUsed(where);
-    if (!current()) return false;
-    noteLocalProjectSaved(where);
-    if (!current()) return false;
-    return logged("project saved");
-}
+// Save project as and Save a copy write to a new name or into an empty folder only (ADR-0052).
+bool Session::saveProjectAs(const QUrl& target, bool zip, bool copy) { return saveProjectAsFresh(target, zip, copy); }
 
 void Session::noteLocalProjectSaved(const QString& path) {
     const QString canonical = QFileInfo(path).canonicalFilePath();
@@ -1777,9 +1725,12 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
         return false;
     }
     if (!replace || !there) {
+        // An empty folder gives its name up: only an empty one can be removed, so whatever was put in it is kept.
+        const bool emptied = !replace && fs::is_directory(status) && QDir().rmdir(destination);
         if (const QString refused = move(stage.toStdString(), to.string()); !refused.isEmpty()) {
-            setLastError(replace ? tr("%1 could not be written: %2").arg(destination, refused)
-                                 : tr("The fresh project destination already exists; nothing was replaced."));
+            const QString taken = replace ? QString() : takenPlace(destination, false);
+            setLastError(taken.isEmpty() ? tr("%1 could not be written: %2").arg(destination, refused) : taken);
+            if (emptied && QDir().mkdir(destination)) fs::permissions(to, wanted, fs::perm_options::replace, error);
             return false;
         }
         return true;
@@ -1811,35 +1762,6 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
         setLastError(why == changed ? changed : tr("%1 could not be replaced: %2").arg(destination, why));
         return false;
     }
-    return true;
-}
-
-bool Session::saveCopy(const SaveOperation& operation, const QString& target, bool zip) {
-    if (!owns(operation)) return false;
-    // What a Save writes (round, adopt, recalculate, write), staged from the snapshot the save planned and checked as a
-    // Save's stage is, then published by its last writer only after one more check: the open project keeps its own
-    // location and values. A running fit owns where the project works, which a copy may name: stageCopy refuses first.
-    Staged staged;
-    if (zip) {
-        if (!stageCopy(operation, "copy", QStringLiteral("project"), staged)) return false;
-        const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
-        if (!readyToWrite(operation, staged)) return false;
-        try {
-            edi::write_project_archive(staged.folder.toStdString(), target.toStdString());
-        } catch (const std::exception& refusal) {
-            setLastError(QString::fromUtf8(refusal.what()));
-            return false;
-        }
-        setLastError({});
-        return true;
-    }
-    // Into a folder: staged beside it and put in its place by renaming, so a refusal leaves it as it was.
-    QString folder = QFileInfo(target).absoluteFilePath();
-    if (const QString canonical = QFileInfo(folder).canonicalFilePath(); !canonical.isEmpty()) folder = canonical;
-    if (!stageCopy(operation, "copy", {}, staged, QFileInfo(folder).absolutePath())) return false;
-    const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
-    if (!readyToWrite(operation, staged) || !publishStaged(staged.folder, folder, true)) return false;
-    setLastError({});
     return true;
 }
 
@@ -2290,7 +2212,6 @@ bool Session::acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, 
     } else {
         const QFileInfo existing(location);
         const QString path = existing.absoluteFilePath();
-        const bool there = existing.exists() || existing.isSymLink();
         // A Replace replaces only the folder the user confirmed for this operation, and only while it is still that
         // folder; anything else at the path is refused.
         if (replace && !zip && op->destination.replace && op->destination.path == path) {
@@ -2299,11 +2220,12 @@ bool Session::acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, 
                 file != op->destination.file)
                 return refuse(tr("%1 changed after you chose to replace it; nothing was replaced.").arg(path));
         } else {
-            if (there && (!replace || zip)) return refuse(tr("%1 exists already; nothing was saved.").arg(path));
-            if (there && (!existing.isDir() || existing.isSymLink() ||
+            const QString taken = takenPlace(path, zip);
+            if (!taken.isEmpty() && (!replace || zip)) return refuse(taken);
+            if (!taken.isEmpty() && (!existing.isDir() || existing.isSymLink() ||
                           !QFileInfo::exists(path + QStringLiteral("/project.edi"))))
                 return refuse(tr("%1 exists and is not a project folder; nothing was replaced.").arg(path));
-            if (there) return refuse(tr("Replacing %1 was not confirmed; nothing was replaced.").arg(path));
+            if (!taken.isEmpty()) return refuse(tr("Replacing %1 was not confirmed; nothing was replaced.").arg(path));
             op->destination = {};  // fresh, and it stays fresh across the question and any replan
             op->destination.path = path;
             op->destination.zip = zip;
@@ -2332,13 +2254,7 @@ bool Session::saveUntitledAs(const QUrl& target, bool zip) {
     const UntitledOperation::Form form{project_->name(), project_->description(), project_->title(),
                                        project_->authors(),
                                        QFileInfo(QDir::cleanPath(target.toLocalFile())).absoluteFilePath()};
-    // A folder the system's dialog let the user pick over is replaced only as Create's Replace is: the folder as it
-    // is now, recorded for this operation (acceptUntitledAt refuses anything that is not a project folder).
-    const QFileInfo existing(form.location);
-    const bool replace = !zip && existing.isDir() && !existing.isSymLink();
-    if (replace) approveUntitledReplace(id, form.location);
-    if (!receiver) return false;
-    const bool accepted = acceptUntitledAt(id, form, replace, zip);
+    const bool accepted = acceptUntitledAt(id, form, false, zip);
     return receiver && accepted && op->state() == UntitledOperation::State::Saved;
 }
 

@@ -72,7 +72,7 @@ file is written, and follows crysta's results publication, which already writes 
    record never reaches a project it was not written in. Load, Save As and reopen all settle first, so none of them
    reads an unfinished write.
 8. **A folder swap keeps the earlier project under a journal.** A save that puts a whole new folder at a project's
-   path (crysta `save_project`, the app's Save over an existing folder) builds it in a holder of its own beside the
+   path (crysta `save_project`, the app's Save into the project's own folder) builds it in a holder of its own beside the
    project (`.<name>.crysta-save-<random>`) whose journal names the project and says `staging`, then `swapping`.
    The swap moves the earlier folder into the holder and the new one to the path; until the new one is in place
    the earlier one stays in the holder. The next lock holder (a load, a save, a calc) settles holders first, the

@@ -1230,6 +1230,8 @@ EaComponents.ApplicationWindow {
         }
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as a folder") : qsTr("Save the project as a folder")
         fileMode: FileDialog.SaveFile
+        // edi never replaces what is there and says so itself, so the system does not offer to.
+        options: FileDialog.DontConfirmOverwrite
         acceptLabel: qsTr("Save")
         onAccepted: {
             if (!ApplicationInfo.takeProjectSavePicker())
@@ -1259,6 +1261,8 @@ EaComponents.ApplicationWindow {
         }
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as one file") : qsTr("Save the project as one file")
         fileMode: FileDialog.SaveFile
+        // edi never replaces what is there and says so itself, so the system does not offer to.
+        options: FileDialog.DontConfirmOverwrite
         defaultSuffix: saveAsChoice.h5 ? "h5" : "zip"
         nameFilters: saveAsChoice.h5 ? [qsTr("NeXus projects (*.h5)"), qsTr("Zip archives (*.zip)")] : [qsTr("Zip archives (*.zip)"), qsTr("NeXus projects (*.h5)")]
         acceptLabel: qsTr("Save")
