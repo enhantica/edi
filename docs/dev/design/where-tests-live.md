@@ -47,8 +47,9 @@ a cross-environment dependency, so the default environment stays Qt-free.
   per platform
   (owner, 2026-10-08): the C++ unit tests, `unit` and `integration` in each platform's job (`Linux`, `macOS`, `Windows`)
   (`core-tests`), and `system` in the `system` jobs (`system-tests-part <part>`), which
-  pytest-split balances by the test times recorded on `dev`; a test with no recorded time counts
-  as the average, so nothing is listed by hand.
+  `tools/ci/system_split.py` balances by the test times recorded on `dev`; a test with no recorded time counts
+  as the average. A file stays in one part, and the files that share an observer of the app
+  (`system_together` in `tools/ci/ci-shards.json`) stay together, so each observer is built once.
   The last job, `Report` (`tools/ci/run_report.py`), always runs: it writes one table of every
   job's and step's result to the run summary and fails if any job failed.
 

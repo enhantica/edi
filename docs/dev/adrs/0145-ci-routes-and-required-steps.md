@@ -40,6 +40,9 @@ and two nightlies a day waited for each other.
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
 - Linux runs the app's tests in eight parts, its system tier in sixteen and the CIF matrices in eight. The app's
   Python and Qt Quick files are placed together by their measured times, longest first.
+- A system part takes whole files, and the files that share an observer of the app run in one part, so an observer is
+  built once in a run and not once in every part. It is not handed on from the build job: its receipt names the
+  calculation library's source files and its package holds some of them, which no stored file may (ADR-0083).
 - Every full run reads `tools/ci/known-reds.toml`, the candidate too. An entry expires after at most 30 days, and any
   red that is not listed stops the release.
 

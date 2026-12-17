@@ -5,8 +5,8 @@
 #   pixi run system-tests-part <part> [<parts> [<tier>]]      part 1..parts, parts 3 by default
 #
 # The tier is `system` (the default: tests/system), `cif` (the two CIF matrices, the weekly-only group) or `all`
-# (both). pytest-split assigns every test of the tier to exactly one part, balancing the parts by the
-# recorded durations in $EDI_TEST_DURATIONS (default build/test-durations.json). A test with no
+# (both). tools/ci/system_split.py gives whole files to the parts, so that each observer of the app is built once,
+# balancing the parts by the recorded durations in $EDI_TEST_DURATIONS (default build/test-durations.json). A test with no
 # recorded time counts as the average, so a new test needs no list kept by hand; with no file at
 # all the parts are balanced by count. The run writes its own tests' durations to
 # build/test-durations-<tier>-<part>.json, which CI keeps as an artifact and merges on main
@@ -55,7 +55,12 @@ if [ -n "${EDI_TEST_LIST:-}" ]; then  # the build job's list
   export EDI_OUTCOME_PART="$tier"
   exec python -m pytest -p tools.ci.outcomes -q "$@" --collect-only
 fi
-export EDI_OUTCOME_PART="$tier $part/$parts"
-exec python -m pytest -p tools.ci.outcomes -q "$@" \
-    --splits "$parts" --group "$part" --splitting-algorithm least_duration \
+export EDI_OUTCOME_PART="$tier $part/$parts" EDI_SYSTEM_PART="$part/$parts" EDI_SYSTEM_SECONDS="$own"
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  # Observers compile copies of the same app under pytest's folders: with relative paths the compiler cache
+  # serves one copy's objects to the next. An app needs more room than the core cache's limit; nothing is saved.
+  CCACHE_BASEDIR="$(python -c 'import os, tempfile; print(os.path.realpath(tempfile.gettempdir()))')"
+  export CCACHE_BASEDIR CCACHE_NOHASHDIR=true CCACHE_MAXSIZE=4G
+fi
+exec python -m pytest -p tools.ci.outcomes -p tools.ci.system_split -q "$@" \
     --durations-path "$own" --store-durations

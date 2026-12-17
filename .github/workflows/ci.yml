@@ -1319,7 +1319,7 @@ jobs:
         run: pixi run per-pr-audit
 
 
-  # The declared group's system tier, split into parts by pytest-split on recorded test times
+  # The declared group's system tier, whole files to a part, balanced by recorded test times
   # (tools/ci/system-tests-part.sh). A test with no recorded time counts as the average. Each part
   # keeps its durations as an artifact, and the `system durations` job merges them for the
   # next run's split.
