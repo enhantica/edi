@@ -86,6 +86,8 @@ jobs=()
 cmake --build "$WORK/build" "${jobs[@]}"
 cmake --install "$WORK/build" >/dev/null
 rm -rf "$WORK/build"  # the packed copy needs the space
+# The fetched Eigen installs itself too; the browser build has its own copy of that release (wasm-toolchain.sh).
+rm -rf "$WORK/prefix"/{include/eigen3,share/eigen3,share/pkgconfig}
 # A path of this machine in the package would break at its user's.
 if grep -rlF "$WORK" "$WORK/prefix/lib/cmake" >&2; then
   echo "crysta-compile: the installed package names its build folder" >&2

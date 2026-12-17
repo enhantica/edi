@@ -370,6 +370,8 @@ jobs:
         if: steps.reuse.outcome != 'success'
         run: |
           CRYSTA_SHA="$SHA" pixi run -e app crysta-compile "$SDK_PLATFORM"
+          # crysta's tracked record holds its review history too; the SDK carries the public names alone.
+          python3 tools/ci/crysta_sdk.py surface --source "$CRYSTA_SRC" --commit "$SHA" "crysta-sdk-archives/crysta-sdk-$SHA-$SDK_PLATFORM.tar.gz"
           python3 tools/ci/crysta_sdk_record.py write --archives crysta-sdk-archives --sha "$SHA" --platform "$SDK_PLATFORM" --recipe "$RECIPE"
       - name: The SDK's producer record
         run: python3 tools/ci/crysta_sdk_record.py show --archives crysta-sdk-archives --sha "$SHA" --platform "$SDK_PLATFORM" --recipe "$RECIPE"
