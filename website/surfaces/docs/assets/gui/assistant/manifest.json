@@ -21,7 +21,7 @@
             "scene": "assistant-connect"
         },
         {
-            "action": "choose:Connect ChatGPT",
+            "action": "choose:Connect",
             "scene": "assistant-ready"
         },
         {
@@ -45,16 +45,44 @@
             "scene": "assistant-question"
         },
         {
-            "action": "wait-assistant",
+            "action": "capture-at:75000",
             "scene": "assistant-question"
         },
         {
-            "action": "fill:assistant.composer=Neutrons, constant wavelength, measured on HRPT at PSI. The wavelength is 1.494 Å.",
-            "scene": "assistant-fitted"
+            "action": "fill:assistant.question.answer=Powder.",
+            "scene": "assistant-answer-1"
         },
         {
-            "action": "assistant.send",
-            "scene": "assistant-fitted"
+            "action": "key:Return",
+            "scene": "assistant-answer-1"
+        },
+        {
+            "action": "capture-at:8000",
+            "scene": "assistant-answer-1"
+        },
+        {
+            "action": "fill:assistant.question.answer=Constant wavelength, 1.494 Å.",
+            "scene": "assistant-answer-2"
+        },
+        {
+            "action": "key:Return",
+            "scene": "assistant-answer-2"
+        },
+        {
+            "action": "capture-at:8000",
+            "scene": "assistant-answer-2"
+        },
+        {
+            "action": "fill:assistant.question.answer=Neutrons, measured on HRPT at PSI.",
+            "scene": "assistant-answer-3"
+        },
+        {
+            "action": "key:Return",
+            "scene": "assistant-answer-3"
+        },
+        {
+            "action": "capture-at:8000",
+            "scene": "assistant-answer-3"
         },
         {
             "action": "wait-assistant",
@@ -69,11 +97,11 @@
             "scene": "assistant-result"
         }
     ],
-    "binary_sha256": "b5cc90a1c3fb05fa5f5729aa7e3a496252546936ddc5ac49724bc250094c5fe4",
+    "binary_sha256": "ba173a8bd356eb0b021fe35643cf2bb7d30cd59a807f8a4f9b3b5472f0451934",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
-            "sha256": "cee189838e88e20b90aac3e85df9bedc1bb096b54debf5c21d3c407cd9b186c7"
+            "sha256": "ae2ccdbf95a41b2957984cbb49b1e6cdf470b8ada8e207d21b35053fa58afb3d"
         }
     ],
     "error": "",
@@ -136,7 +164,7 @@
     "inputs": {
         "experiment": {
             "file": "inputs/experiments/hrpt.edi",
-            "sha256": "f0c0e3839ffa3b6043992fb768eef3794ced6c869ceb7da52a57b8a387cac3f2"
+            "sha256": "1465ad1e0200ec8f8578412ea020dfbf67fe60086d8f5c9d3552df661d2b2824"
         },
         "structure": {
             "file": "inputs/structures/lbco.edi",
@@ -158,7 +186,7 @@
             "status": "captured"
         },
         {
-            "description": "Connect ChatGPT",
+            "description": "Connect the assistant",
             "id": "assistant-connect",
             "image": "assistant-connect.webp",
             "metadata": "assistant-connect.json",
@@ -207,7 +235,7 @@
             "id": "assistant-fitted",
             "image": "assistant-fitted.webp",
             "metadata": "assistant-fitted.json",
-            "page": "analysis",
+            "page": "experiment",
             "sidebar": "",
             "status": "captured"
         },
@@ -222,8 +250,8 @@
         }
     ],
     "schema": 1,
-    "script_sha256": "99e6e32c79073649f8592e204e5966766bb231b3dcbf4e2626fbc800fb34b4f0",
-    "source_revision": "a4b6be4f6926cc6b17811f3263d7a34afff75a6d",
+    "script_sha256": "f473731555ccd72879b32ead035e30f7f074908ec029f5c39423d49f3666c0c2",
+    "source_revision": "57d26052cb40559934b01f806d8f91b4e3058820",
     "status": "complete",
     "workflow": "tutorial"
 }

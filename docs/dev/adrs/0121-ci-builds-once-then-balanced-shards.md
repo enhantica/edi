@@ -124,8 +124,10 @@ On pushes to dev, the Linux `changes` job compares the committed input objects i
 `tools/ci/macos-ci.json` with those of completed dev attempts. Each of the build, App
 test and static groups can reuse its own previous pass. Its marker names that run,
 attempt and head. App or static work that needs the native artifact still triggers the
-native build. Crysta's macOS native and platform checks run when the Crysta inputs
-change. The full macOS Python and sanitizer cohorts run at night and for releases.
+native build. Crysta's macOS platform checks run when the Crysta inputs change. Its full
+macOS suite, native checks and Python shards, does not run on pull requests or pushes, where
+its long jobs would hold back edi's own macOS build and tests; the daily dispatch on dev
+runs it. The macOS sanitizers run at night and in every full run.
 
 On main, the nightly and Sunday schedules each compare with their own latest green
 run's tree. They defer while dev Tests is queued or running. The schedule check runs
