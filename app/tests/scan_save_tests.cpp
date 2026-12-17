@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <map>
 #include <numbers>
@@ -1621,9 +1622,25 @@ private slots:
         rewrite(base / "experiments" / "wish.edi", [&](std::string& text) {
             const std::size_t bank = text.find("data_wish_2_9\n");
             QVERIFY(bank != std::string::npos);
-            const std::size_t link = text.find("\nncaf ", bank);
-            QVERIFY(link != std::string::npos);
-            text.replace(link, 6, "\nsecond ");
+            const std::size_t end = std::min(text.find("\ndata_", bank + 1), text.size());
+            // Every structure id of that bank, its link and the rows that name it.
+            std::string block = text.substr(bank, end - bank);
+            int renamed = 0;
+            for (std::size_t at = block.find("ncaf"); at != std::string::npos; at = block.find("ncaf", at)) {
+                // A name alone, or quoted as a loop row may write it.
+                const auto apart = [](char c) { return std::isspace(static_cast<unsigned char>(c)) || c == '"' || c == '\''; };
+                const bool starts = at == 0 || apart(block[at - 1]);
+                const bool ends = at + 4 == block.size() || apart(block[at + 4]);
+                if (starts && ends) {
+                    block.replace(at, 4, "second");
+                    ++renamed;
+                    at += 6;
+                } else {
+                    at += 4;
+                }
+            }
+            QVERIFY(renamed > 0);
+            text.replace(bank, end - bank, block);
         });
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
