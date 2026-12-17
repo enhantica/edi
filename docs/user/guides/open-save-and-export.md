@@ -16,6 +16,7 @@ opens the same folder, and every part can hand it on as one `.zip` file that the
 - **Save project as…** asks first for the format, **Folder**, **Zip archive** or **NeXus file (.h5)**, and whether
   to **Save a copy**, then where. A project saved as a zip archive or a NeXus file keeps that file as its location, and
   later saves rewrite it. A copy is written as the project stands now, and you keep working where you were.
+  In the desktop app neither of them replaces anything: choose a new name or an empty folder.
 - A NeXus file (**As NeXus file…** in the Save menu) holds the project folder's files unchanged (in
   `/entry/edi_project`), opens like a `.zip`, and other programs that read NeXus can plot its data. The edi command
   line, Python and the web app open and save it too.
