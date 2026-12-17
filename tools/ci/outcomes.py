@@ -1,0 +1,273 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Record what happened to every test, so that a part which is cut short still reports (ADR-0145).
+
+    python3 tools/ci/outcomes.py clock MINUTES            EDI_JOB_DEADLINE=... for $GITHUB_ENV
+    python3 tools/ci/outcomes.py checks CADENCE FILE      list the browser checks for a build job
+    python3 tools/ci/outcomes.py run CHECK -- COMMAND...  run one of those checks and record it
+
+A part writes one JSON line when a test starts and one when it ends, to a file of its own under
+$EDI_OUTCOMES. Report compares those files with the list the platform's build job made.
+pytest loads this file as a plugin (`-p tools.ci.outcomes`); the Qt, C++, lesson and browser
+drivers write the same lines. With EDI_TEST_LIST the plugin lists the collected tests instead.
+
+$EDI_OUTCOMES, $EDI_OUTCOME_PART and $EDI_TEST_LIST are read once and removed, so a pytest that a
+test starts records nothing.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+# A failed test's text is cut to its end, where the error is.
+MESSAGE = 4000
+# Minutes left for the uploads after the tests stop, and for the running test to end by itself.
+RESERVE = 15
+GRACE = 3
+CHECKS = Path(__file__).with_name('browser-checks.json')
+
+
+def platform() -> str:
+    """The platform these tests ran for: the browser's jobs run on Linux."""
+    return os.environ.get('EDI_OUTCOME_PLATFORM') or os.environ.get('RUNNER_OS') or 'local'
+
+
+def seconds_left() -> float | None:
+    """Until the tests of this job must stop, or None without a job limit."""
+    deadline = os.environ.get('EDI_JOB_DEADLINE')
+    return float(deadline) - time.time() if deadline else None
+
+
+def source() -> object | None:
+    """The lines of crysta's source when the job holds them (tools/ci/source_lists.py)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import source_lists  # noqa: PLC0415 - beside this script
+
+    return source_lists.Source() if source_lists.LINES in os.environ else None
+
+
+class Writer:
+    """One part's file: a line naming the part, then a line for each start and each outcome."""
+
+    def __init__(self, folder: str | Path, part: str) -> None:
+        self.lock, self.known = threading.Lock(), source()
+        path = Path(folder) / f'{re.sub(r"[^A-Za-z0-9]+", "-", part)}.jsonl'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.file = path.open('w', encoding='utf-8', newline='\n')
+        attempt = int(os.environ.get('GITHUB_RUN_ATTEMPT', '1'))
+        self.write({'platform': platform(), 'part': part, 'attempt': attempt})
+
+    def shown(self, message: str) -> str:
+        """The text without crysta source lines. One of them would cost the whole record."""
+        if self.known is None:
+            return message
+        return '\n'.join(
+            '[source line withheld]' if self.known.quoted_in_line(line.encode()) else line
+            for line in message.splitlines()
+        )
+
+    def write(self, row: dict) -> None:
+        with self.lock:
+            self.file.write(json.dumps(row, ensure_ascii=False) + '\n')
+            self.file.flush()
+
+    def start(self, test: str) -> None:
+        self.write({'start': test})
+
+    def end(self, test: str, outcome: str, duration: float, message: str = '') -> None:
+        message = self.shown(message.strip()[-MESSAGE:])
+        self.write({
+            'id': test,
+            'outcome': outcome,
+            'duration': round(duration, 3),
+            'message': message,
+        })
+
+
+def writer(part: str) -> Writer | None:
+    """The file of this part when the run keeps outcomes."""
+    folder = os.environ.get('EDI_OUTCOMES')
+    return Writer(folder, part) if folder else None
+
+
+def read(path: Path) -> dict:
+    """One part's record. A test that started and never ended has the outcome `unfinished`."""
+    part, outcomes = None, {}
+    for line in path.read_text(encoding='utf-8').splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:  # the machine stopped while it wrote this line
+            break
+        if part is None:
+            part = {key: row[key] for key in ('platform', 'part', 'attempt')}
+        elif 'start' in row:
+            test = row['start']
+            outcomes[test] = {
+                'id': test,
+                'outcome': 'unfinished',
+                'duration': None,
+                'message': 'the part stopped while this test ran',
+            }
+        else:
+            outcomes[row['id']] = row
+    if part is None:
+        raise ValueError(f'{path}: no part named')
+    return {**part, 'outcomes': list(outcomes.values())}
+
+
+def append_list(target: str | Path, part: str, rows: list[tuple[str, bool]]) -> None:
+    """Add a group's tests to the build job's list: each id, and whether it applies here."""
+    path = Path(target)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('a', encoding='utf-8', newline='\n') as output:
+        for test, applicable in rows:
+            row = {'id': test, 'platform': platform(), 'part': part, 'applicable': applicable}
+            output.write(json.dumps(row, ensure_ascii=False) + '\n')
+
+
+class Lister:
+    """Write the collected tests, and fail on a file that cannot be collected."""
+
+    def __init__(self, target: str, part: str) -> None:
+        self.target, self.part, self.skipped = target, part, []
+
+    def pytest_collectreport(self, report) -> None:
+        # A file that skips itself has no tests to list. Report names them from another platform.
+        if report.skipped:
+            self.skipped.append(report.nodeid)
+
+    def pytest_collection_finish(self, session) -> None:
+        from _pytest.skipping import evaluate_skip_marks  # noqa: PLC0415, PLC2701
+
+        rows = [(test, False) for test in self.skipped]
+        for item in session.items:
+            try:
+                skipped = evaluate_skip_marks(item) is not None
+            except Exception:  # noqa: BLE001 - the run reports a condition that cannot be read
+                skipped = False
+            rows.append((item.nodeid, not skipped))
+        append_list(self.target, self.part, rows)
+        print(f'outcomes: listed {len(rows)} tests of {self.part}')
+
+
+class Recorder:
+    """Write each test's start and outcome, print a failure at once, and stop in time."""
+
+    def __init__(self, config, target: Writer) -> None:
+        self.config, self.target = config, target
+        self.reports: dict[str, list] = {}
+        self.timers: list[threading.Timer] = []
+
+    def pytest_sessionstart(self, session) -> None:
+        left = seconds_left()
+        if left is None:
+            return
+
+        def stop() -> None:
+            session.shouldstop = 'the job is about to reach its time limit'
+
+        def leave() -> None:
+            import faulthandler  # noqa: PLC0415
+
+            faulthandler.dump_traceback(file=sys.__stderr__)
+            print(
+                'outcomes: the running test did not end in time', file=sys.__stderr__, flush=True
+            )
+            os._exit(2)
+
+        for delay, action in ((left, stop), (left + GRACE * 60, leave)):
+            timer = threading.Timer(max(delay, 0), action)
+            timer.daemon = True
+            timer.start()
+            self.timers.append(timer)
+
+    def pytest_sessionfinish(self) -> None:
+        for timer in self.timers:
+            timer.cancel()
+
+    def pytest_runtest_logstart(self, nodeid: str) -> None:
+        self.reports[nodeid] = []
+        self.target.start(nodeid)
+
+    def pytest_runtest_logreport(self, report) -> None:
+        self.reports.setdefault(report.nodeid, []).append(report)
+        terminal = self.config.pluginmanager.get_plugin('terminalreporter')
+        if report.failed and terminal is not None:
+            text = '\n'.join(report.longreprtext.splitlines()[-30:])
+            terminal.write_line(f'\nfailed now: {report.nodeid} ({report.when})\n{text}')
+
+    def pytest_runtest_logfinish(self, nodeid: str) -> None:
+        reports = self.reports.pop(nodeid, [])
+        outcome, message = verdict(reports)
+        self.target.end(nodeid, outcome, sum(r.duration for r in reports), message)
+
+
+def verdict(reports: list) -> tuple[str, str]:
+    """One outcome of a test's setup, call and teardown. An expected failure is a pass."""
+    if failed := [r for r in reports if r.failed]:
+        return 'failed', '\n'.join(f'{r.when}: {r.longreprtext}' for r in failed)
+    for report in reports:
+        if report.skipped and not hasattr(report, 'wasxfail'):
+            reason = report.longrepr
+            return 'skipped', str(reason[2] if isinstance(reason, tuple) else reason)
+    if not reports or reports[-1].when != 'teardown':
+        return 'unfinished', 'the test has no teardown report'
+    return 'passed', ''
+
+
+def pytest_configure(config) -> None:
+    """List or record, as the step asks. A local run does neither."""
+    part = os.environ.pop('EDI_OUTCOME_PART', '')
+    listed, folder = os.environ.pop('EDI_TEST_LIST', ''), os.environ.pop('EDI_OUTCOMES', '')
+    if not (listed or folder):
+        return
+    if not part:
+        import pytest  # noqa: PLC0415
+
+        raise pytest.UsageError('outcomes: EDI_OUTCOME_PART names no part')
+    if listed:
+        config.pluginmanager.register(Lister(listed, part))
+    else:
+        config.pluginmanager.register(Recorder(config, Writer(folder, part)))
+
+
+def run_check(check: str, command: list[str]) -> int:
+    """Run a browser check that has one result, its exit status."""
+    if check not in json.loads(CHECKS.read_text(encoding='utf-8')):
+        raise SystemExit(f'outcomes: {check} is not in {CHECKS.name}')
+    target, test = writer(f'browser {check}'), f'browser::{check}'
+    if target:
+        target.start(test)
+    began = time.monotonic()
+    status = subprocess.run(command, check=False).returncode
+    if target:
+        outcome, why = ('failed', f'exited {status}') if status else ('passed', '')
+        target.end(test, outcome, time.monotonic() - began, why)
+    return status
+
+
+def main(argv: list[str]) -> int:
+    """The steps that are no test program of their own."""
+    if len(argv) == 2 and argv[0] == 'clock' and argv[1].isdigit() and int(argv[1]) > RESERVE:
+        # GitHub's clock started a little earlier, when the machine took the job.
+        print(f'EDI_JOB_DEADLINE={int(time.time()) + (int(argv[1]) - RESERVE) * 60}')
+        return 0
+    if len(argv) == 3 and argv[0] == 'checks' and argv[1] in {'pr', 'night'}:
+        checks = json.loads(CHECKS.read_text(encoding='utf-8'))
+        rows = [(f'browser::{c}', True) for c, when in checks.items() if argv[1] in when]
+        append_list(argv[2], 'browser', rows)
+        return 0
+    if len(argv) > 3 and argv[0] == 'run' and argv[2] == '--':
+        return run_check(argv[1], argv[3:])
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

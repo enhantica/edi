@@ -4,7 +4,7 @@
 set -euo pipefail
 # Actual publication/cache-permission workflows belong to system tier, and retain their
 # original PR core-job execution even where the ordinary system shards do not run on PRs.
-command=(python -m pytest tests/unit tests/integration tests/system/py/test_runtime_publication_reuse.py tests/system/py/test_phase_scan_parity.py tests/system/py/test_public_content_workflows.py tests/system/py/test_cylinder_size_fit.py tests/system/py/test_crystallite_shape_freedom.py tests/system/py/test_microstructure_switch.py --ignore=tests/integration/app -q)
+command=(python -m pytest -p tools.ci.outcomes tests/unit tests/integration tests/system/py/test_runtime_publication_reuse.py tests/system/py/test_phase_scan_parity.py tests/system/py/test_public_content_workflows.py tests/system/py/test_cylinder_size_fit.py tests/system/py/test_crystallite_shape_freedom.py tests/system/py/test_microstructure_switch.py --ignore=tests/integration/app -q)
 # Top-level test files sit outside the tiers above; these two run on Linux, where they were measured. Both make
 # symlinks, which a Windows runner refuses without developer mode.
 if [ "${RUNNER_OS:-}" != Windows ]; then
@@ -21,12 +21,14 @@ if [ "${EDI_RUN_WEEKLY_ONLY:-false}" != true ]; then leave_out weekly-only; fi
 # One shard of CI's test jobs (EDI_TEST_SHARD=k/n, ADR-0121): pytest-split gives each test to exactly one shard,
 # balanced by the committed per-PR runtime bank. A test with no measurement counts as the average. This run's
 # timings remain downloadable from its shard, for comparison with the bank.
+export EDI_OUTCOME_PART="core${EDI_TEST_SHARD:+ $EDI_TEST_SHARD}"
+if [ -n "${EDI_TEST_LIST:-}" ]; then exec "${command[@]}" --collect-only; fi  # the build job's list
 if [ -n "${EDI_TEST_SHARD:-}" ]; then
   k="${EDI_TEST_SHARD%/*}" n="${EDI_TEST_SHARD#*/}"
   case "$k/$n" in *[!0-9/]* | /* | */) echo "core-tests: EDI_TEST_SHARD must be k/n, not $EDI_TEST_SHARD" >&2; exit 2 ;; esac
   mkdir -p build
   own="build/test-durations-core-$k.json"
-  python tools/ci/core_durations.py "$own" "${command[@]:3}"
+  python tools/ci/core_durations.py "$own" "${command[@]:5}"
   command+=(--splits "$n" --group "$k" --splitting-algorithm least_duration --durations-path "$own" --store-durations)
 fi
 exec "${command[@]}" "$@"

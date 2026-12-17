@@ -70,7 +70,7 @@ def step_failure_ignored(w, _own):
 
 
 def missing_part(w, _own):
-    del w['ci.yml']['jobs']['system']['strategy']['matrix']['include'][1]
+    del w['ci.yml']['jobs']['system']['strategy']['matrix']['part'][1]
 
 
 def missing_platform(w, _own):

@@ -512,6 +512,28 @@ jobs:
       - name: The app producer passed QML lint
         if: ${{ !cancelled() && steps.app-lint.outcome == 'success' }}
         run: echo "The app producer's QML check passed."
+      # The tests this run must report, listed from this build before any part starts (ADR-0145). Without the list
+      # Report fails, so a failure here holds no test back.
+      - name: List this platform's tests
+        id: tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          MODE: ${{ needs.changes.outputs.mode }}
+          CADENCE: ${{ needs.changes.outputs.test_cadence }}
+          APP_TIERS: ${{ needs.changes.outputs.mode == 'full' && (runner.os == 'macOS' || needs.changes.outputs.test_cadence == 'night') }}
+          FAST_CORE: ${{ needs.changes.outputs.fast_core }}
+          FAST_LESSONS: ${{ needs.changes.outputs.fast_lessons == 'true' && (needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') }}
+          EDI_RUN_WEEKLY_ONLY: ${{ inputs.weekly == true && github.ref == 'refs/heads/dev' }}
+        run: bash tools/ci/list-tests.sh "build/test-lists/$APP_PLATFORM.jsonl"
+      - name: Keep that list for the run's report
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: tests-${{ env.APP_PLATFORM }}-${{ github.run_attempt }}
+          path: build/test-lists/*.jsonl
+          if-no-files-found: error
       - name: Compiler cache statistics
         if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app ccache --show-stats
@@ -606,6 +628,9 @@ jobs:
       EDI_WERROR: 'ON'
       SHARD: ${{ matrix.shard }}
       CI_CADENCE: ${{ needs.changes.outputs.test_cadence }}
+      # Every test's outcome, and the limit of this job, before which its tests stop (tools/ci/outcomes.py).
+      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+      JOB_MINUTES: 255
     strategy:
       fail-fast: false
       matrix:
@@ -616,6 +641,10 @@ jobs:
         shell: python3 tools/ci/public_log.py {0}
     steps: &test-steps
       - *native-checkout
+      - &job-clock
+        name: Start the clock that stops the tests in time
+        shell: bash
+        run: python3 tools/ci/outcomes.py clock "$JOB_MINUTES" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-pixi
         with:
           environments: default h5tools
@@ -871,7 +900,8 @@ jobs:
         run: pixi run --skip-deps group-app
         env:
           # Name every test over a second, so a slow one shows in the log.
-          PYTEST_ADDOPTS: --durations=0 --durations-min=1 -p tools.ci.app_test_shard
+          PYTEST_ADDOPTS: --durations=0 --durations-min=1 -p tools.ci.app_test_shard -p tools.ci.outcomes
+          EDI_OUTCOME_PART: app ${{ matrix.shard }}
           EDI_APP_TEST_SHARD: ${{ matrix.shard }}
           EDI_APP_TEST_PLATFORM: ${{ env.APP_PLATFORM }}
           # The watchdog's fresh observations of this build, for the UI acceptance tests (Linux, where they are made).
@@ -883,13 +913,14 @@ jobs:
           EDI_CI_APP_TRANSFER: '1'
           QTEST_FUNCTION_TIMEOUT: '960000'
         run: pixi run -e app --skip-deps app-test-scan-save
-      # The app's own tests run only at night and in the release run.
+      # The app's own tests run only at night and in the release run, each shard a share of their files.
       - name: The app's Qt Quick Test tier
         timeout-minutes: 241
-        if: ${{ steps.shard.outputs.app_nightly == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success')) }}
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && env.CI_CADENCE == 'night' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success')) }}
         # Qt Test's own per-function limit is 5 min; 4 min (the slowest data row seen took 83 s) names a hung test.
         env:
           QTEST_FUNCTION_TIMEOUT: '240000'
+          EDI_APP_TEST_PART: ${{ matrix.shard }}
         run: pixi run -e app --skip-deps app-test
       - name: The UI test against the one committed image set
         if: ${{ steps.shard.outputs.app_nightly == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success')) }}
@@ -918,6 +949,13 @@ jobs:
       - name: Check those surfaces' notices
         if: ${{ steps.shard.outputs.surfaces == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.surfaces.outcome == 'success')) }}
         run: pixi run --skip-deps python -m pytest tests/system/py/test_distribution_licences.py -k "desktop or python or cli"
+      - name: Keep every test's outcome
+        if: ${{ always() }}
+        uses: ./.github/actions/store
+        with:
+          artifact: outcomes-${{ env.APP_PLATFORM }}-test-${{ steps.shard.outputs.k }}-${{ github.run_attempt }}
+          path: build/outcomes/*.jsonl
+          if-no-files-found: ignore
 
   static-linux:
     timeout-minutes: 187
@@ -1245,6 +1283,8 @@ jobs:
       EDI_WERROR: 'ON'
       SHARD: ${{ matrix.shard }}
       CI_CADENCE: ${{ needs.changes.outputs.mode == 'full' && 'night' || 'pr' }}
+      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+      JOB_MINUTES: 255
     strategy:
       fail-fast: false
       matrix:
@@ -1394,7 +1434,7 @@ jobs:
   # next run's split.
   system:
     timeout-minutes: 264
-    name: system · ${{ matrix.platform }} · ${{ matrix.part }}/3
+    name: system · Linux · ${{ matrix.part }}/16
     # System shards run at night and for releases (ADR-0121).
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -1402,32 +1442,24 @@ jobs:
     needs: [changes, build-linux]
     env:
       APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
-      APP_PLATFORM: ${{ matrix.platform }}
+      APP_PLATFORM: Linux
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      SYSTEM_PARTS: 16
+      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+      JOB_MINUTES: 264
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: Linux
-            part: 1
-            runner: *linux
-            sdk: linux-64
-          - platform: Linux
-            part: 2
-            runner: *linux
-            sdk: linux-64
-          - platform: Linux
-            part: 3
-            runner: *linux
-            sdk: linux-64
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
-    runs-on: ${{ matrix.runner }}
+    runs-on: *linux
     steps: &system-steps
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+      - *job-clock
       - uses: ./.github/actions/setup-pixi
         with:
           environments: default h5tools
@@ -1467,7 +1499,7 @@ jobs:
           restore-keys: test-durations-${{ runner.os }}-
       - name: Tests (declared group, system part)
         timeout-minutes: ${{ runner.os == 'macOS' && 345 || 259 }}
-        run: pixi run system-tests-part ${{ matrix.part }} 3
+        run: pixi run system-tests-part ${{ matrix.part }} "$SYSTEM_PARTS"
         env:
           # Name every test over a second, so a slow one shows in the log.
           PYTEST_ADDOPTS: --durations=0 --durations-min=1
@@ -1479,7 +1511,7 @@ jobs:
         if: ${{ !cancelled() && inputs.scheduled == true }}
         uses: ./.github/actions/store
         with:
-          artifact: project-opening-${{ matrix.platform }}-${{ matrix.part }}
+          artifact: project-opening-${{ env.APP_PLATFORM }}-${{ matrix.part }}
           withhold: 'true'
           path: build/project-opening/*.json
           if-no-files-found: ignore
@@ -1487,12 +1519,18 @@ jobs:
         if: ${{ !cancelled() }}
         uses: ./.github/actions/store
         with:
-          artifact: system-${{ matrix.platform }}-${{ matrix.part }}
+          artifact: system-${{ env.APP_PLATFORM }}-${{ matrix.part }}
           withhold: 'true'
           path: build/test-durations-${{ matrix.part }}.json
           if-no-files-found: warn
-
           retention-days: 7  # durations read from recent runs
+      - name: Keep every test's outcome
+        if: ${{ always() }}
+        uses: ./.github/actions/store
+        with:
+          artifact: outcomes-${{ env.APP_PLATFORM }}-system-${{ matrix.part }}-${{ github.run_attempt }}
+          path: build/outcomes/*.jsonl
+          if-no-files-found: ignore
 
   # The macOS parts, after the macOS app job only; their steps are the Linux parts'.
   system-macos:
@@ -1505,6 +1543,9 @@ jobs:
       APP_ATTEMPT: ${{ needs.build-macos.outputs.app_attempt }}
       APP_PLATFORM: ${{ matrix.platform }}
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      SYSTEM_PARTS: 3
+      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+      JOB_MINUTES: 359
     strategy:
       fail-fast: false
       matrix:
@@ -1968,6 +2009,25 @@ jobs:
           path: build/static/list/*.txt
           retention-days: 7
           if-no-files-found: error
+      # The tests this run must report, listed from this build before any part starts (ADR-0145). Without the list
+      # Report fails, so a failure here holds no test back.
+      - name: List this platform's tests
+        id: tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          MODE: ${{ needs.changes.outputs.mode }}
+          CADENCE: ${{ needs.changes.outputs.mode == 'full' && 'night' || 'pr' }}
+          EDI_RUN_WEEKLY_ONLY: ${{ inputs.weekly == true && github.ref == 'refs/heads/dev' }}
+        run: bash tools/ci/list-tests.sh "build/test-lists/$APP_PLATFORM.jsonl"
+      - name: Keep that list for the run's report
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: tests-${{ env.APP_PLATFORM }}-${{ github.run_attempt }}
+          path: build/test-lists/*.jsonl
+          if-no-files-found: error
       - name: Save the compiler cache (Windows)
         if: ${{ !cancelled() && steps.app-ccache.outcome == 'success' }}
         uses: ./.github/actions/store
@@ -1988,6 +2048,8 @@ jobs:
       EDI_WERROR: 'ON'
       SHARD: ${{ matrix.shard }}
       CI_CADENCE: ${{ needs.changes.outputs.mode == 'full' && 'night' || 'pr' }}
+      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+      JOB_MINUTES: 90
     strategy:
       fail-fast: false
       matrix:
@@ -1999,6 +2061,7 @@ jobs:
     steps:
       - *windows-git
       - *native-checkout
+      - *job-clock
       - *windows-compiler
       - uses: ./.github/actions/setup-pixi
         with:
@@ -2103,6 +2166,13 @@ jobs:
           path: build/app-windows/cases
           if-no-files-found: ignore
           retention-days: 7
+      - name: Keep every test's outcome
+        if: ${{ always() }}
+        uses: ./.github/actions/store
+        with:
+          artifact: outcomes-Windows-test-${{ steps.shard.outputs.k }}-${{ github.run_attempt }}
+          path: build/outcomes/*.jsonl
+          if-no-files-found: ignore
 
   static-windows:
     name: static · Windows · ${{ matrix.shard }}
@@ -2361,6 +2431,25 @@ jobs:
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: error
+      # The tests this run must report, listed from this build before any part starts (ADR-0145). Without the list
+      # Report fails, so a failure here holds no test back.
+      - name: List this platform's tests
+        id: tests
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          APP_PLATFORM: WebAssembly
+          MODE: ${{ needs.changes.outputs.mode }}
+          CADENCE: ${{ needs.changes.outputs.test_cadence }}
+        run: bash tools/ci/list-tests.sh "build/test-lists/$APP_PLATFORM.jsonl"
+      - name: Keep that list for the run's report
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: tests-WebAssembly-${{ github.run_attempt }}
+          path: build/test-lists/*.jsonl
+          if-no-files-found: error
       - name: Identify the browser inputs from this build
         id: browser-bundle
         if: ${{ !cancelled() && steps.site.outcome == 'success' }}
@@ -2403,8 +2492,12 @@ jobs:
     env:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
       EDI_WERROR: 'ON'
+      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
+      EDI_OUTCOME_PLATFORM: WebAssembly
+      JOB_MINUTES: 150
     steps:
       - *native-checkout
+      - *job-clock
       - uses: ./.github/actions/setup-pixi
       - uses: ./.github/actions/wasm-cache
       - name: Install the WebAssembly toolchain
@@ -2463,7 +2556,9 @@ jobs:
       # The survey test and the site checks each need only the toolchain, so one failing does not hide the other.
       - name: Survey event windows in the browser
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        run: pixi run --skip-deps python -m pytest tests/system/py/test_survey_events.py
+        run: pixi run --skip-deps python -m pytest -p tools.ci.outcomes tests/system/py/test_survey_events.py
+        env:
+          EDI_OUTCOME_PART: browser survey
       # The wasm crysta CLI's fit against the native reference, the zip's contents, and the app in headless
       # Chrome for each build.
       - name: Check the site in the browser
@@ -2471,9 +2566,13 @@ jobs:
         run: >-
           pixi run --skip-deps wasm-check "$RUNNER_TEMP/edi-webapp-checks" tests/system/manual/e04_t11_browser.mjs
           tests/system/py/test_e04_t11_wasm_fit.py tests/system/py/test_e04_t11_wasm_delivery.py tests/system/py/test_web_multithread_loader.py
+        env:
+          PYTEST_ADDOPTS: -p tools.ci.outcomes
+          EDI_OUTCOME_PART: browser site
       - name: Check the first click after opening a project
         if: ${{ !cancelled() && steps.site.outcome == 'success' }}
         run: >-
+          python3 tools/ci/outcomes.py run first-click --
           pixi run --skip-deps wasm-check "$RUNNER_TEMP/edi-webapp-checks/first-click" tests/system/manual/e04_t11_browser.mjs
           --project-open-click-only
       # The browser's kept data cache: its page code over the pinned WasmFS, the origin private file system,
@@ -2481,28 +2580,28 @@ jobs:
       - name: Check the browser's kept data cache
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         timeout-minutes: 10
-        run: pixi run --skip-deps bash tools/ci/web-data-cache-check.sh
+        run: python3 tools/ci/outcomes.py run data-cache -- pixi run --skip-deps bash tools/ci/web-data-cache-check.sh
       # Each phase uses the same kit and source pin. The timing step runs only the short NCAF pair.
       - name: Check the parallel engine in the browser
         timeout-minutes: 20
         if: *wasm-nightly
-        run: pixi run --skip-deps wasm-parallel-check --ci-timing-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
+        run: python3 tools/ci/outcomes.py run parallel-timing -- pixi run --skip-deps wasm-parallel-check --ci-timing-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Check the browser fit routes and science
         timeout-minutes: 35
         if: *wasm-nightly
-        run: pixi run --skip-deps wasm-parallel-check --ci-functional-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
+        run: python3 tools/ci/outcomes.py run parallel-fits -- pixi run --skip-deps wasm-parallel-check --ci-functional-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Check the one-worker browser fits and science
         timeout-minutes: 30
         if: *wasm-nightly
-        run: pixi run --skip-deps wasm-parallel-check --ci-one-worker-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
+        run: python3 tools/ci/outcomes.py run one-worker-fits -- pixi run --skip-deps wasm-parallel-check --ci-one-worker-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Check the parallel worker observers
         timeout-minutes: 30
         if: *wasm-nightly
-        run: pixi run --skip-deps wasm-parallel-check --thread-observers "$RUNNER_TEMP/edi-webapp-checks/parallel"
+        run: python3 tools/ci/outcomes.py run thread-observers -- pixi run --skip-deps wasm-parallel-check --thread-observers "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Check the scalar and SIMD observers
         timeout-minutes: 65
         if: *wasm-nightly
-        run: pixi run --skip-deps wasm-parallel-check --simd-observers "$RUNNER_TEMP/edi-webapp-checks/parallel"
+        run: python3 tools/ci/outcomes.py run simd-observers -- pixi run --skip-deps wasm-parallel-check --simd-observers "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Upload the browser checks' screenshots and logs
         if: always()
         uses: ./.github/actions/store
@@ -2521,6 +2620,13 @@ jobs:
       - name: Check the web surface's notices
         if: ${{ !cancelled() && steps.stage-web.outcome == 'success' }}
         run: pixi run --skip-deps python -m pytest tests/system/py/test_distribution_licences.py -k web
+      - name: Keep every test's outcome
+        if: ${{ always() }}
+        uses: ./.github/actions/store
+        with:
+          artifact: outcomes-WebAssembly-test-${{ github.run_attempt }}
+          path: build/outcomes/*.jsonl
+          if-no-files-found: ignore
 
   static-webassembly:
     name: static · WebAssembly · ${{ matrix.shard }}
@@ -2715,7 +2821,7 @@ jobs:
   # Always last: one table of every job's and step's result in the run summary, failing if any job failed, so one
   # run names every red at once.
   report:
-    timeout-minutes: 2
+    timeout-minutes: 5
     name: Report
     needs: [changes, moc-linux, moc-macos, moc-windows, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, motif-check, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate]
     if: always()
@@ -2729,3 +2835,25 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         # The night's shard-time comparison only reports a slow night.
         run: python3 tools/ci/run_report.py --advisory 'system time'
+      # The tests every build job listed against what the parts recorded: 3 of 4 parts, a test that started and never
+      # ended, or a skip nothing else covers is a red here (ADR-0145).
+      - name: Fetch the test lists and outcomes
+        if: ${{ always() && needs.changes.outputs.mode != 'replay' }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '{tests,outcomes}-*'
+          path: outcomes
+      - name: Every listed test has an outcome
+        if: ${{ always() && needs.changes.outputs.mode != 'replay' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ROUTE: ${{ needs.changes.outputs.mode != 'full' && '--one-platform' || '' }}
+        run: python3 tools/ci/run_report.py --outcomes outcomes --save outcomes.json $ROUTE
+      - name: Keep every outcome of this run
+        if: ${{ always() && needs.changes.outputs.mode != 'replay' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-outcomes
+          path: outcomes.json
+          if-no-files-found: ignore
+          retention-days: 90

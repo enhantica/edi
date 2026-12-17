@@ -4,6 +4,7 @@
 
     python tools/docs/lesson_cli.py OUT [ID ...]   # OUT/lesson-<id>/: index.md, commands.sh, work/
     python tools/docs/lesson_cli.py OUT --checked-results  # lessons with saved-result checks
+    python tools/docs/lesson_cli.py OUT --list FILE  # add the lessons to CI's list of tests
 
 The execution inventory names each Command line step with shell commands. Each
 lesson runs in a fresh OUT/lesson-<id>/work folder, step by step, with this interpreter as
@@ -24,10 +25,11 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'tools/docs'))
+sys.path[:0] = [str(ROOT / 'tools/docs'), str(ROOT / 'tools/ci')]
 
 import lesson_execution  # noqa: E402 - beside this script
 import lesson_pages  # noqa: E402 - beside this script
+import outcomes  # noqa: E402 - how CI records each lesson
 
 # A step's output past this many lines is cut in index.md; work/ keeps the files themselves.
 SHOWN_LINES = 300
@@ -160,6 +162,24 @@ def run_lesson(record: dict, folder: Path, env: dict[str, str]) -> tuple[bool, i
     return ok, ran, len(with_cli)
 
 
+def run_recorded(record: dict, out: Path, env: dict[str, str], target) -> bool:
+    """Run one lesson, print its result and keep it as an outcome when CI asks."""
+    lesson, began = record['id'], time.monotonic()
+    test = f'docs/lessons::{lesson}'
+    if target:
+        target.start(test)
+    try:
+        ok, ran, total = run_lesson(record, out / f'lesson-{lesson}', env)
+        why = '' if ok else f'stopped after {ran} of {total} steps'
+        print(f'lesson_cli: {lesson} {"ok" if ok else "FAILED"} ({ran}/{total} steps)', flush=True)
+    except ValueError as error:
+        ok, why = False, str(error)
+        print(f'lesson_cli: {error}', file=sys.stderr)
+    if target:
+        target.end(test, 'passed' if ok else 'failed', time.monotonic() - began, why)
+    return ok
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('out', type=Path)
@@ -167,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         '--checked-results', action='store_true', help='require an authored saved-result check'
     )
+    parser.add_argument('--list', dest='target', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     _, records = lesson_pages.load()
     if problems := lesson_execution.check(records):
@@ -178,6 +199,10 @@ def main(argv: list[str] | None = None) -> int:
         for lesson, record in records.items()
         if 'cli' in record['interfaces'] and (not args.checked_results or record.get('cli_verify'))
     ]
+    if args.target:
+        rows = [(f'docs/lessons::{lesson}', True) for lesson in eligible]
+        outcomes.append_list(args.target, 'lessons', rows)
+        return 0
     ids = args.ids or eligible
     if not ids:
         parser.error('no lessons with saved-result checks')
@@ -187,18 +212,9 @@ def main(argv: list[str] | None = None) -> int:
     env = dict(os.environ)
     # `python` in the commands is this interpreter, the one with edi installed.
     env['PATH'] = f'{Path(sys.executable).parent}{os.pathsep}{env.get("PATH", "")}'
-    failed = []
-    for lesson in ids:
-        try:
-            ok, ran, total = run_lesson(records[lesson], args.out / f'lesson-{lesson}', env)
-        except ValueError as error:
-            print(f'lesson_cli: {error}', file=sys.stderr)
-            failed.append(lesson)
-            continue
-        print(f'lesson_cli: {lesson} {"ok" if ok else "FAILED"} ({ran}/{total} steps)', flush=True)
-        if not ok:
-            failed.append(lesson)
-    return 1 if failed else 0
+    target = outcomes.writer('lessons')
+    done = [run_recorded(records[lesson], args.out, env, target) for lesson in ids]
+    return 0 if all(done) else 1
 
 
 if __name__ == '__main__':

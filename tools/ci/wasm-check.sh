@@ -55,7 +55,8 @@ if [ "$#" -ne 1 ] || [ "$1" != --project-open-click-only ]; then
   python -m pytest -q "$@" || status=1
   for mode in multithread shim; do
     echo "wasm-check: browser, $mode"
-    node --experimental-websocket "$DRIVER" "$SITE" "$mode" "$OUT/$mode" "$CHROME" --written-reference="$REFERENCE" || status=1
+    python3 tools/ci/outcomes.py run "site-$mode" -- node --experimental-websocket "$DRIVER" "$SITE" "$mode" \
+      "$OUT/$mode" "$CHROME" --written-reference="$REFERENCE" || status=1
   done
 else
   for mode in multithread shim; do

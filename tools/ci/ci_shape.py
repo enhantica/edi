@@ -92,12 +92,12 @@ def system_app_handoff(jobs: dict) -> list[str]:
         env = job.get('env') or {}
         bound = {
             'APP_ATTEMPT': f'${{{{ needs.{build}.outputs.app_attempt }}}}',
-            'APP_PLATFORM': '${{ matrix.platform }}',
         }
         if (
             build not in needs(job)
             or producer.get('outputs', {}).get('app_attempt') != attempt
             or bound.items() - env.items()
+            or str(env.get('APP_PLATFORM')).lower() not in {'${{ matrix.platform }}', platform}
         ):
             found.append(f'{key}: bind the app to the platform producer attempt')
         if (

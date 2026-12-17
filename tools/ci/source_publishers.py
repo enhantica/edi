@@ -37,6 +37,8 @@ REVIEWED = {
 QUIET = {(SETUP_PIXI, 'pin')}
 # What jobs without the source publish: how, the artifact or cache key itself, and its path.
 PUBLISHERS = {
+    # Failure texts. Each test job took crysta's lines out before it stored them (outcomes.py).
+    'ci.yml/report': {('artifact', 'run-outcomes', 'outcomes.json')},
     'ci.yml/system-time': {('artifact', 'system-time', '${{ runner.temp }}/system-time/')},
     'ci.yml/system-durations': {
         (

@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-3-Clause
+# The build job's list of the tests this run must report on its platform (ADR-0145), one JSON line a test:
+#
+#   list-tests.sh <file>
+#
+# Each group is listed by the script that runs it, so the two cannot select different tests. The file appears only when
+# every group could be listed; without it Report fails. The job gives APP_PLATFORM, MODE (full, fast or core), CADENCE
+# (pr or night), APP_TIERS when the app's own tests run, and for the fast route FAST_CORE and FAST_LESSONS.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+target="$1"
+work=build/test-list
+rm -rf "$work" "$target"
+mkdir -p "$work"
+export EDI_OUTCOME_PLATFORM="$APP_PLATFORM" EDI_TEST_LIST="$work/list.jsonl"
+unset EDI_TEST_SHARD
+: > "$EDI_TEST_LIST"
+if [ "$CADENCE" = night ]; then export EDI_RUN_NIGHTLY_ONLY=true; fi
+run() { pixi run --skip-deps "$@"; }
+
+if [ "$APP_PLATFORM" = WebAssembly ]; then
+  files=(tests/system/py/test_survey_events.py)
+  if [ "$CADENCE" = night ]; then
+    files+=(tests/system/py/test_e04_t11_wasm_fit.py tests/system/py/test_e04_t11_wasm_delivery.py
+      tests/system/py/test_web_multithread_loader.py)
+  fi
+  EDI_OUTCOME_PART=browser run python -m pytest -p tools.ci.outcomes "${files[@]}" -q --collect-only
+  python3 tools/ci/outcomes.py checks "$CADENCE" "$EDI_TEST_LIST"
+else
+  if [ "$MODE" != fast ] || [ "${FAST_CORE:-}" = true ]; then
+    suffix=''
+    if [ "$APP_PLATFORM" = Windows ]; then suffix=.exe; fi
+    for tier in unit integration; do
+      binary=build/ci/core/edi_tests$suffix
+      if [ "$tier" = integration ]; then binary=build/ci/core/edi_integration_tests$suffix; fi
+      if [ -x "$binary" ]; then run python tools/ci/cpp_outcomes.py list "$binary" "cpp $tier" "$EDI_TEST_LIST"; fi
+    done
+    run core-tests
+  fi
+  if [ "$APP_PLATFORM" = Linux ] && { [ "$MODE" = full ] || [ "${FAST_LESSONS:-}" = true ]; }; then
+    run python tools/docs/lesson_cli.py "$work" --list "$EDI_TEST_LIST"
+  fi
+  if [ "$MODE" = full ] && [ "$APP_PLATFORM" = Windows ]; then
+    python3 tools/ci/windows_app_cases.py --cases tests/windows-app-cases.txt --list "$EDI_TEST_LIST"
+  elif [ "$MODE" = full ]; then
+    run bash tools/ci/system-tests-part.sh 1
+  fi
+  if [ "${APP_TIERS:-}" = true ]; then
+    EDI_OUTCOME_PART=app pixi run -e app --skip-deps python -m pytest -p tools.ci.outcomes tests/integration/app \
+      tests/system/app -q --collect-only
+    python3 tools/ci/qt_tier.py build/app/app/edi_app_tests --list "$EDI_TEST_LIST"
+  fi
+fi
+mkdir -p "$(dirname "$target")"
+mv "$EDI_TEST_LIST" "$target"
+echo "list-tests: $(wc -l < "$target") tests on $APP_PLATFORM"

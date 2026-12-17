@@ -35,6 +35,11 @@ set -- "$@" --ignore=tests/system/app
 set -- "$@" --ignore=tests/system/py/test_distribution_licences.py
 # The app-wasm job runs both authored and generated survey cases after wasm-toolchain.
 set -- "$@" --ignore=tests/system/py/test_survey_events.py
-exec python -m pytest tests/system -q "$@" \
+if [ -n "${EDI_TEST_LIST:-}" ]; then  # the build job's list
+  export EDI_OUTCOME_PART=system
+  exec python -m pytest -p tools.ci.outcomes tests/system -q "$@" --collect-only
+fi
+export EDI_OUTCOME_PART="system $part/$parts"
+exec python -m pytest -p tools.ci.outcomes tests/system -q "$@" \
     --splits "$parts" --group "$part" --splitting-algorithm least_duration \
     --durations-path "$own" --store-durations

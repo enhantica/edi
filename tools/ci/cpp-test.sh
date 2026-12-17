@@ -50,7 +50,8 @@ suffix="$(python -c 'import sys; print(".exe" if sys.platform == "win32" else ""
 failed=0
 log="$TREE/edi_tests.log"
 status=0
-"$TREE/core/edi_tests$suffix" >"$log" 2>&1 || status=$?
+EDI_CPP_OUTCOMES="$TREE/edi_tests.outcomes" "$TREE/core/edi_tests$suffix" >"$log" 2>&1 || status=$?
+python tools/ci/cpp_outcomes.py record "$TREE/edi_tests.outcomes" 'cpp unit' || failed=1
 cat "$log"
 [ "$FAULT" != no-summary ] || : >"$log"
 if [ "$status" -ne 0 ]; then
@@ -73,7 +74,9 @@ fi
 if [ -x "$TREE/core/edi_integration_tests$suffix" ]; then
     ilog="$TREE/edi_integration_tests.log"
     istatus=0
-    "$TREE/core/edi_integration_tests$suffix" >"$ilog" 2>&1 || istatus=$?
+    EDI_CPP_OUTCOMES="$TREE/edi_integration_tests.outcomes" \
+        "$TREE/core/edi_integration_tests$suffix" >"$ilog" 2>&1 || istatus=$?
+    python tools/ci/cpp_outcomes.py record "$TREE/edi_integration_tests.outcomes" 'cpp integration' || failed=1
     cat "$ilog"
     if [ "$istatus" -ne 0 ]; then
         echo "cpp-test: edi_integration_tests exited $istatus" >&2

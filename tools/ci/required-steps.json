@@ -936,7 +936,7 @@
      },
      "The app's Qt Quick Test tier": {
       "if": [
-       "steps.shard.outputs.app_nightly == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success'))"
+       "steps.shard.outputs.app_tiers == 'true' && env.CI_CADENCE == 'night' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success'))"
       ]
      },
      "The UI test against the one committed image set": {
@@ -1126,7 +1126,7 @@
      },
      "The app's Qt Quick Test tier": {
       "if": [
-       "steps.shard.outputs.app_nightly == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success'))"
+       "steps.shard.outputs.app_tiers == 'true' && env.CI_CADENCE == 'night' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success'))"
       ]
      },
      "The UI test against the one committed image set": {
@@ -1563,7 +1563,12 @@
      ]
     ],
     "steps": {
-     "Every job's and step's result": {}
+     "Every job's and step's result": {},
+     "Every listed test has an outcome": {
+      "if": [
+       "always() && needs.changes.outputs.mode != 'replay'"
+      ]
+     }
     }
    }
   },
