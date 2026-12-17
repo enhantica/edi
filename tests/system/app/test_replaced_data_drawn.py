@@ -17,6 +17,8 @@ CASES = [
     'a_hover_all_chart_panes:single',
     'b_first_load_recalculates_on_the_measured_grid',
     'c_replacement_retires_old_quality_and_status',
+    'd_linking_first_structure_refreshes_the_visible_curve',
+    'e_first_measured_file_rescales_the_visible_chart',
 ]
 
 

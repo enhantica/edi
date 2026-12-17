@@ -487,6 +487,41 @@ def test_lower_comparable_objective_waives_only_present_fitted_values(monkeypatc
         )
 
 
+def test_lab6_reference_accounts_for_the_held_wavelength(monkeypatch, tmp_path):
+    case = 'pd-neut-cwl_lab6-11b-echidna_tch-fcj'
+    original = matrix.CASES / case
+    example = tmp_path / case
+    shutil.copytree(original / 'project', example / 'project')
+    # The FullProf ECH0030684 summary counts 17 fitted directions, including
+    # Lambda1. ADR-0124 holds that wavelength in the standard fit.
+    reference = {
+        'n_free': {'kind': 'reference', 'value': 17, 'tol_abs': 0},
+        'param.setup_wavelength.value': {
+            'kind': 'reference',
+            'value': 1.622536,
+            'tol_abs': 0.000044,
+        },
+    }
+    (example / 'expected.json').write_text(
+        json.dumps({'schema': 1, 'quantities': reference}), encoding='utf-8'
+    )
+    monkeypatch.setattr(matrix, 'CASES', tmp_path)
+    held = {'path': 'experiment.instrument.setup_wavelength', 'rule': 'wavelength_held'}
+    report = {'n_free': 16, 'held': [held]}
+    assert matrix.compare(case, report)['failed'] == [], (
+        'The FullProf wavelength is counted once as held and its fixed input value is compared'
+    )
+    assert matrix.compare(case, {**report, 'n_free': 15})['failed'], (
+        'Accounting for the held wavelength must still detect another missing fit direction'
+    )
+    assert matrix.compare(case, {**report, 'held': []})['failed'], (
+        'The reference count cannot be adjusted without a reported held wavelength'
+    )
+    assert matrix.compare(case, {**report, 'held': [held, held]})['failed'], (
+        'Duplicate entries cannot account for two reference directions'
+    )
+
+
 def row(case, mode, verdict='pass'):
     return {
         'case': case,
