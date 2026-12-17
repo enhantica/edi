@@ -1744,6 +1744,14 @@ class Edit {
         return Edit(ResultOperation{}, [&project, structure = std::make_shared<Structure>(structure)] {
             add_loaded_structure(project, *structure);
             const auto* inserted=project.structures.back().get();
+            // An experiment made before any structure links the first one that arrives, as one made after it
+            // would have (ADR-0017 §18): its calculated pattern is a pattern, not a flat line.
+            for (auto& experiment : project.experiments)
+                if (experiment->linked_structures.empty()) {
+                    LinkedStructure link;
+                    link.structure_id = inserted->name.value();
+                    edi::append_phase(project, *experiment, link);
+                }
             return AppliedResult{inserted, nullptr,
                 inserted->atom_sites.size()==1?inserted->atom_sites[0].get():nullptr};
         });
