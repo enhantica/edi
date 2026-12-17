@@ -11,4 +11,5 @@
 ## 🔄 Changed
 
 - Recent projects uses the available space in the sidebar.
+- Open GSAS-II projects saved with recent versions of NumPy.
 - Visit the [EasyDiffraction website](https://easydiffraction.org/) or open the [web app](https://app.easydiffraction.org/).
