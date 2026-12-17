@@ -10,8 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T08:59:43Z
+# measured_utc = 2026-12-17T09:14:11Z
 #
+# Recorded from: A-calibration-after.log on edi 673b7d4d0
+# Collected tests: 316146; with a reported duration: 117154
+# Module-scoped fixture costs recorded: 259
 # Recorded from: A-publication-after.log on edi 673b7d4d0
 # Collected tests: 316146; with a reported duration: 117154
 # Module-scoped fixture costs recorded: 259
@@ -3700,7 +3703,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.
 0.030	tests/integration/py/test_calibration_transitions.py::test_instrument_replacement_checks_the_exact_constraint_owner[unrelated-short-name]
 0.390	tests/integration/py/test_calibration_transitions.py::test_python_initial_and_replaced_observations_roundtrip
 0.030	tests/integration/py/test_calibration_transitions.py::test_python_native_experiment_import_does_not_transfer_project_calibration_links
-0.180	tests/integration/py/test_calibration_transitions.py::test_second_instrument_load_replaces_the_first_file[cli]
+0.310	tests/integration/py/test_calibration_transitions.py::test_second_instrument_load_replaces_the_first_file[cli]
 0.030	tests/integration/py/test_calibration_transitions.py::test_second_instrument_load_replaces_the_first_file[python]
 0.140	tests/integration/py/test_case_pin_contract_controls.py::test_a_changed_start_fails_until_re_pinned_with_a_reason
 0.440	tests/integration/py/test_case_pin_contract_controls.py::test_changing_a_pin_cannot_reuse_old_source_provenance[tol_abs-committed]
