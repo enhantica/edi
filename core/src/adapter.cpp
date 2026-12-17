@@ -129,6 +129,7 @@
 #include "edi/model.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/selectors.hpp"
 #include "edi/sharing.hpp"
 #include "edi/data_load.hpp"
@@ -4948,8 +4949,17 @@ std::vector<crysta::BraggPdExperiment> experiment_list(const BuiltExperiments& b
 // The declared `_sequential_fit.*` block crosses the boundary field-for-field — the two structs
 // mirror each other by construction, and the loop/CSV consumers are crysta's alone. Filled in
 // place: the engine's block holds a keyed collection, so it never moves.
+namespace {
+// The engine carries the setting to the project file and back; an engine older than it has no such item.
+template <class Engine>
+void carry_save_patterns(bool on, Engine& engine) {
+    if constexpr (requires { engine.save_patterns = on; }) engine.save_patterns = on;
+}
+}  // namespace
+
 void fill_crysta_sequential(const SequentialFitConfig& config,
                             crysta::SequentialFitConfig& converted) {
+    carry_save_patterns(config.save_patterns, converted);
     converted.data_dir = config.data_dir;
     converted.file_pattern = config.file_pattern;
     converted.reverse = config.reverse;
@@ -9272,6 +9282,15 @@ std::string cif_report_text(const Project& model) {
     (void)model;
     throw std::invalid_argument("the CIF report needs a newer crysta");
 #endif
+}
+
+std::string cif_structure_text(const Project& model, std::size_t index) {
+    Project bare;
+    bare.metadata = model.metadata;
+    bare.structures.clear();
+    bare.structures.push_back(std::make_shared<Structure>(*model.structures[index]));
+    bare.experiments.clear();
+    return cif_report_text(bare);
 }
 
 namespace detail {
@@ -15835,17 +15854,22 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                     on_file_complete(*record);
                 }
             };
+        // ADR-0145: each fitted pattern saved as CSV, here, so the app, Python and the command line save the same files.
+        std::optional<FittedPatternFiles> pattern_files;
+        if (sequential_fit.save_patterns) pattern_files.emplace(*this, working_root);
         crysta::FileFittedCallback engine_file_fitted;
-        if (on_file_fitted) {
-            engine_file_fitted = [this, &on_file_fitted](const std::vector<std::string>& row,
-                                                         const crysta::Project& fitted) {
+        if (on_file_fitted || pattern_files) {
+            engine_file_fitted = [this, &on_file_fitted, &pattern_files](const std::vector<std::string>& row,
+                                                                         const crysta::Project& fitted) {
                 if (row.empty()) {
                     return;
                 }
                 // The name the file's completion event carries, which the followed pattern is
                 // matched to.
-                on_file_fitted(scan_file_name(row[0]),
-                               [this, &fitted] { return fitted_scan_patterns(*this, fitted); });
+                const std::string file = scan_file_name(row[0]);
+                if (pattern_files) pattern_files->fitted(file, fitted_scan_patterns(*this, fitted));
+                if (on_file_fitted)
+                    on_file_fitted(file, [this, &fitted] { return fitted_scan_patterns(*this, fitted); });
             };
         }
         // The one Fit entry of a scan (app, Python and CLI alike): crysta's drivers use each point's pending starts and
@@ -15895,6 +15919,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - fit_start)
                                       .count();
+        // A stopped run keeps the files it wrote; a finished one has a file for every dataset with a result.
+        if (pattern_files && !result.cancelled) pattern_files->finish(*this, should_cancel);
         // crysta has committed the run by now: its rows are on disk and are the fit's. The outcome's own transfer
         // below (labels, history, the record) never turns that into a failed fit: if it fails, the outcome says what
         // crysta's result says, and the values are read from the results files.
@@ -15962,6 +15988,10 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         outcome.multistart_survivor = result.multistart_survivor;
         outcome.fast_descent = result.fast_descent;
         outcome.elapsed_ms = solved ? elapsed_ms : 0.0;
+        if (pattern_files) {
+            outcome.patterns_saved = pattern_files->files();
+            outcome.patterns_problem = pattern_files->problem();
+        }
         outcome.status = to_edi(crysta::classify_fit_status(result));
         outcome.unevaluable_trials = result.unevaluable_trials;
         outcome.terminal_unevaluable_trials = result.terminal_unevaluable_trials;

@@ -1,0 +1,69 @@
+# 0145. Pattern columns in .edi files and patterns as CSV
+
+- **Status:** Accepted
+- **Date:** 2026-12-17
+- **Implementation:** 🟡 Partially implemented — the CSV files are written; the two `.edi` columns need crysta's writer and reader
+- **Priority:** High
+- **Forward constraint (binding on new features):** a new calculated column of a pattern gets one name, `_data.<name>`
+  in the experiment file and `<name>` in the CSV, and the CSV is written by `core/src/pattern_export.cpp` alone.
+
+## Context
+
+Users plot and compare patterns in other programs, and asked for the numbers of one pattern and of every pattern of a
+scan. A scan keeps its parameters in `analysis/results.csv` and no calculated patterns, so they could only be read off
+the chart one by one.
+
+The experiment file wrote each structure's contribution under the pdCIF name `_pd_calc.component_intensities_net`, with
+the order of its values in a second item, and the magnetic part under a third name of another category. A reader had to
+join three places to know what a number is.
+
+## Decision
+
+1. The experiment file's `_data` loop holds `_data.intensity_calc_nuclear` and `_data.intensity_calc_magnetic` beside
+   `_data.intensity_calc`. Each value is a list, one number per structure in the order of the `_linked_structure` rows,
+   the background not included. A structure without a magnetic part has `.` in the magnetic list. A project without a
+   magnetic structure has no magnetic column.
+
+   ```text
+   loop_
+   _data.two_theta
+   _data.intensity_calc
+   _data.intensity_bkg
+   _data.intensity_calc_nuclear
+   _data.intensity_calc_magnetic
+   18.40  512.3  40.1  [310.2  95.6]  [66.4  .]
+   ```
+
+2. They replace `_pd_calc.component_intensities_net` and `_pd_calc_overall.component_presentation_order` in `.edi`
+   files. A project with the old names still loads, and its next save writes the new ones. CIF files keep the pdCIF names.
+3. A pattern's CSV has the same columns without `_data.`, and one column per structure in place of each list, named
+   after the structure. A structure without a magnetic part has no magnetic column.
+
+   ```text
+   two_theta,intensity_meas,intensity_meas_su,intensity_calc,intensity_bkg,intensity_calc_nuclear[cosio],intensity_calc_nuclear[si],intensity_calc_magnetic[cosio]
+   18.4,530,23,512.3,40.1,310.2,95.6,66.4
+   ```
+
+   There is one header row. Numbers have as many digits as needed to read back the same value. A value that is not
+   there, as the calculated intensity of an excluded point, is an empty cell. A single crystal's CSV lists its
+   reflections instead.
+4. A file is named as the app names the dataset, without its extension. Characters a file name cannot hold become `_`,
+   and a repeated name gets `_2`, `_3`. A joint series adds the experiment's name.
+5. `_sequential_fit.save_patterns`, off by default, saves each pattern as its fit ends, in `analysis/patterns`, from
+   the app, Python and the command line. The pattern is the one the fit left, not calculated again. When the fit ends,
+   datasets that were fitted before the setting was on, and have no file, are calculated from their stored parameters.
+   Files are replaced and never deleted. A file that cannot be written does not stop the fit; the fit says why.
+6. A calculation or a fit that would write more than 500 files or about 100 MB asks first in the app.
+
+## Alternatives
+
+- Keeping the calculated patterns of a scan in the project: they can always be calculated from the stored parameters,
+  and 324 patterns are about 180 MB.
+- One CSV for the whole scan: datasets may have different points, and a spreadsheet opens one pattern more easily.
+
+## Consequences
+
+`analysis/results.csv` holds values rounded to their uncertainties. A pattern calculated from them therefore differs
+from the one saved during the fit: by up to 1 % of a peak in the three-file Co₂SiO₄ example, its χ² 3.95 instead of 3.89.
+
+Programs that read the old names from `.edi` files need the new ones. The CIF report and the CIF exports do not change.
