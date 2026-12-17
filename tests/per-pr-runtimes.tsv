@@ -10,8 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T07:42:18Z
+# measured_utc = 2026-12-17T08:59:43Z
 #
+# Recorded from: A-publication-after.log on edi 673b7d4d0
+# Collected tests: 316146; with a reported duration: 117154
+# Module-scoped fixture costs recorded: 259
 # Recorded from: A-python-focused.log on edi e879df27a
 # Collected tests: 316146; with a reported duration: 117146
 # Module-scoped fixture costs recorded: 259
@@ -133,8 +136,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 316068
 # inventory_cpp = 78
-# inventory_measured = 222472
-# inventory_unmeasured = 93674
+# inventory_measured = 222480
+# inventory_unmeasured = 93666
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 119987
 
@@ -303753,12 +303756,12 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_phase_sum
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_texture_is_local_to_phase_and_invariant_under_axis_sign
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_two_free_scales_recover_unequal_independent_contributions
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_two_named_phases_load_and_roundtrip
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[fit-h5]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[magnetic-h5]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[save-as-h5]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[save-as-zip]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[save-h5]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[save-zip]
+0.520	tests/system/py/test_native_command_publication.py::test_archive_save_as_preserves_a_rival_that_arrives_after_preflight[h5]
+0.430	tests/system/py/test_native_command_publication.py::test_archive_save_as_preserves_a_rival_that_arrives_after_preflight[zip]
+1.500	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[fit-h5]
+3.340	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[magnetic-h5]
+0.510	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[save-h5]
+0.547	tests/system/py/test_native_command_publication.py::test_archive_writers_keep_the_competing_draft_on_refusal[save-zip]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_preserves_competing_drafts_and_backups[linked-crysta]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_preserves_competing_drafts_and_backups[linked-edi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_calc_preserves_competing_drafts_and_backups[ordinary-crysta]
@@ -303800,8 +303803,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_load_refuses_unsettled_results_and_recovers_on_retry[linked-analysis-edi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_load_refuses_unsettled_results_and_recovers_on_retry[ordinary-crysta]
 UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_load_refuses_unsettled_results_and_recovers_on_retry[ordinary-edi]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_overlapping_archive_save_and_save_as_use_private_drafts[h5]
-UNMEASURED:failed-in-this-run	tests/system/py/test_native_command_publication.py::test_overlapping_archive_save_and_save_as_use_private_drafts[zip]
+0.790	tests/system/py/test_native_command_publication.py::test_overlapping_archive_saves_use_private_drafts[h5]
+0.680	tests/system/py/test_native_command_publication.py::test_overlapping_archive_saves_use_private_drafts[zip]
 0.440	tests/system/py/test_native_command_publication.py::test_project_operations_during_calc_keep_a_complete_generation[reopen]
 0.420	tests/system/py/test_native_command_publication.py::test_project_operations_during_calc_keep_a_complete_generation[save-as]
 0.530	tests/system/py/test_native_command_publication.py::test_project_operations_during_calc_keep_a_complete_generation[save]
@@ -316457,7 +316460,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 15.301	tests/system/py/test_load_project_native_controls.py
 # module-cost: 1.504	tests/system/py/test_magnetic_token_consumer_inventory.py
 # module-cost: 24.655	tests/system/py/test_maintenance_update_macos.py
-# module-cost: 0.473	tests/system/py/test_native_command_publication.py
+# module-cost: 0.113	tests/system/py/test_native_command_publication.py
 # module-cost: 28.190	tests/system/py/test_onboarding_extra_tables.py
 # module-cost: 1.011	tests/system/py/test_online_collection.py
 # module-cost: 2.041	tests/system/py/test_online_file_loading.py
