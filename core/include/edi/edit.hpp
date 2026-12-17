@@ -871,7 +871,8 @@ class Edit {
     }
     // Two edits as one: the second runs right after the first, under the one publication an Undo of a batch needs.
     static Edit then(Edit first, Edit second) {
-        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
+        // Both edits are captured by value. MSVC's std::function points into itself, and its move re-points it.
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks,clang-analyzer-core.StackAddressEscape): the std::function owns both.
         return Edit([first = std::move(first), second = std::move(second)] {
             first();
             second();
@@ -1325,6 +1326,7 @@ class Edit {
     // A link added, retargeted or removed with its phase's size and strain rows, shared groups and aliases
     // (append_phase, retarget_phase, remove_phase).
     static Edit append_phase(Project& project, ExperimentBase& experiment, const LinkedStructure& link) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
         return Edit([&project, &experiment, link = std::make_shared<LinkedStructure>(link)] {
             edi::append_phase(project, experiment, *link);
         });
@@ -1364,6 +1366,7 @@ class Edit {
         });
     }
     static Edit append_alias(Project& project, const ParameterAlias& alias) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
         return Edit([&project, alias = std::make_shared<ParameterAlias>(alias)] {
             check_relation_change(project, [&](Project& candidate) { candidate.aliases.push_back(*alias); });
             project.aliases.push_back(*alias);
@@ -1464,6 +1467,7 @@ class Edit {
     }
     static Edit append(ItemVec<ParameterConstraint>& rows, const ParameterConstraint& row) {
         if (Project* project = rows.host()) {
+            // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
             return Edit([project, row = std::make_shared<ParameterConstraint>(row)] {
                 check_relation_change(*project, [&](Project& candidate) { candidate.constraints.push_back(*row); });
                 project->constraints.push_back(*row);
