@@ -99,6 +99,10 @@
 #include "ui_probe.hpp"
 #include "web_files.hpp"
 
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
+
 namespace edi_app {
 
 // ---- StructureListModel / ExperimentListModel ---------------------------------------------------
@@ -2333,12 +2337,35 @@ QString carried_text_sha256(const std::string& text) {
     return QString::fromLatin1(QCryptographicHash::hash(kept, QCryptographicHash::Sha256).toHex());
 }
 
-// A series' HDF5 file as a save identifies it without reading it: where it is, its size and when it last changed.
+// A series' HDF5 file as a save identifies it without reading it: where it is, its size, when its bytes last changed
+// and, where the system keeps one, when the file itself last changed. A file put in its place with the same size and
+// write time still gets a new change time, which no program can set. All three come from one stat call.
 QJsonObject series_file_state(const QString& path) {
     const QFileInfo info(path);
-    return {{QStringLiteral("physical"), info.canonicalFilePath()},
-            {QStringLiteral("size"), static_cast<double>(info.size())},
-            {QStringLiteral("modified"), static_cast<double>(info.lastModified().toMSecsSinceEpoch())}};
+    QJsonObject state{{QStringLiteral("physical"), info.canonicalFilePath()},
+                      {QStringLiteral("size"), static_cast<double>(info.size())},
+                      {QStringLiteral("modified"), static_cast<double>(info.lastModified().toMSecsSinceEpoch())}};
+#if !defined(_WIN32)
+    struct stat status {};
+    if (::stat(QFile::encodeName(path).constData(), &status) == 0) {
+#if defined(__APPLE__)
+        const timespec written = status.st_mtimespec, changed = status.st_ctimespec;
+#else
+        const timespec written = status.st_mtim, changed = status.st_ctim;
+#endif
+        // Whole numbers of nanoseconds as text: a double cannot hold them exactly.
+        const auto nanoseconds = [](const timespec& time) {
+            return QString::number(static_cast<qint64>(time.tv_sec)) + QLatin1Char('.') +
+                   QStringLiteral("%1").arg(static_cast<qint64>(time.tv_nsec), 9, 10, QLatin1Char('0'));
+        };
+        state.insert(QStringLiteral("size"), static_cast<double>(status.st_size));
+        state.insert(QStringLiteral("modified"), nanoseconds(written));
+        state.insert(QStringLiteral("changed"), nanoseconds(changed));
+    } else {
+        state.insert(QStringLiteral("changed"), QJsonValue());
+    }
+#endif
+    return state;
 }
 
 // The same for a record file; empty when it cannot be read.
