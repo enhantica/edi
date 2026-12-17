@@ -89,7 +89,7 @@
         "tests/unit/cpp"
       ],
       "steps": {
-        "moc · macOS": [
+        "build · macOS": [
           "Keep the generated sources for the static parts"
         ],
         "static · macOS · 1/2": [

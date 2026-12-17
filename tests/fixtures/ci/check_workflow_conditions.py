@@ -92,7 +92,7 @@ def test_changes_publishes_cadence_and_fast_groups():
     assert outputs['fast_crysta'] == '${{ steps.fast-crysta.outputs.run }}'
 
 
-@pytest.mark.parametrize('job', ['sdk-macos', 'moc-macos', 'static-macos', 'report-macos'])
+@pytest.mark.parametrize('job', ['sdk-macos', 'static-macos', 'report-macos'])
 def test_macos_reachable_only_on_full_native_routes(job):
     assert active(CI[job], 'push', **ci_route(CI, 'push'))
     assert not active(CI[job], 'push', **ci_route(CI, 'push', ref='refs/heads/dev'))

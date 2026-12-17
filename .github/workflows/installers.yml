@@ -325,7 +325,7 @@ jobs:
           SM_CLIENT_CERT_PASSWORD: ${{ env.EDI_CODESIGN == '1' && runner.os == 'Windows' && secrets.CODESIGN_WIN_CERT_P12_PASSWORD || '' }}
           EDI_CODESIGN_WIN_KEYPAIR_ALIAS: ${{ runner.os == 'Windows' && vars.CODESIGN_WIN_KEYLOCKER_KEYPAIR_ALIAS || '' }}
       - name: Save installer compiler objects
-        if: ${{ !cancelled() && steps.compiler-cache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.compiler-cache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --manifest-path tools/installer/pixi.toml python

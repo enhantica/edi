@@ -73,8 +73,8 @@ formatting & static analysis (Python + C++)". The owner asked for the same check
 7. **Files rewritten by a change in flight wait for it.** `tools/ci/static-checks-deferred.txt` lists them; clang-tidy
    and cppcheck skip them, as sources and as headers, until that change lands, when they are swept and the list is
    emptied. Every other file is checked.
-8. **Static shards share generated moc sources.** Each desktop platform runs moc once per workflow run, including for
-   app targets that appear in the compile commands but were not built. Each shard checks the commit, SDK, runner image,
+8. **Static shards share generated moc sources.** Each desktop platform's build job runs moc once per workflow run,
+   also for app targets that appear in the compile commands but were not built, and hands the sources on. Each shard checks the commit, SDK, runner image,
    CMake autogen and compile commands, and the generated file hashes before using the artifact. Windows uses the MSVC
    packaging configuration (ADR-0121).
 9. **Task pull requests check changed native files and their transitive include users.** The selection considers literal

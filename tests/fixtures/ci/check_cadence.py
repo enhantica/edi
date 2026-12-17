@@ -94,6 +94,7 @@ def test_dev_gate_uses_linux_only(event):
         'test-linux',
         'fast-gate',
         'report',
+        *({'prune-caches'} if event == 'push' else ()),
     }
     for key in ('crysta', 'crysta-sdk'):
         assert expression_value(jobs[key]['with']['linux-only'], event, **route) is True

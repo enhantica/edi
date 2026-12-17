@@ -326,7 +326,7 @@ jobs:
           RECIPE: ${{ steps.toolchain.outputs.recipe }}
         run: python3 tools/ci/crysta_sdk_record.py write --archives crysta-sdk-archives --sha "$SHA" --platform '${{ matrix.platform }}' --recipe "$RECIPE"
       - name: Save the SDK compiler cache
-        if: ${{ !cancelled() && !inputs.diagnostic && steps.compiler-inputs.outcome == 'success' && steps.compiler-cache.outcome == 'success' && steps.have.outputs.sdk != 'true' }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && !inputs.diagnostic && steps.compiler-inputs.outcome == 'success' && steps.compiler-cache.outcome == 'success' && steps.have.outputs.sdk != 'true' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --skip-deps python
@@ -360,7 +360,7 @@ jobs:
           RECIPE: ${{ steps.toolchain.outputs.recipe }}
         run: python3 tools/ci/crysta_sdk_record.py show --archives crysta-sdk-archives --sha "$SHA" --platform '${{ matrix.platform }}' --recipe "$RECIPE"
       - name: Keep the SDK for the next run
-        if: steps.cache.outputs.cache-hit != 'true' && !inputs.diagnostic
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && steps.cache.outputs.cache-hit != 'true' && !inputs.diagnostic }}
         uses: ./.github/actions/store
         with:
           key: ${{ steps.cache.outputs.cache-primary-key }}

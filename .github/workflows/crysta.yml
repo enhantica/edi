@@ -468,7 +468,7 @@ jobs:
         run: cd "$RUNNER_TEMP/crysta" && pixi run -e cpp-ci --skip-deps ccache --show-stats
       # Saved by main pushes and the night, and once by the measuring round: pull requests only restore it.
       - name: Keep the crysta compiler cache
-        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && !inputs.diagnostic && steps.ccache.outcome == 'success' && (github.event_name != 'pull_request' || needs.plan.outputs.probe == 'true' && github.run_attempt == '1')) }}
+        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && !inputs.diagnostic && steps.ccache.outcome == 'success' && (github.event_name != 'pull_request' && github.ref == 'refs/heads/dev')) }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --skip-deps python
@@ -669,7 +669,7 @@ jobs:
           if-no-files-found: error
           compression-level: '0'
       - name: Save the exact prepared cache for later runs
-        if: "!inputs.diagnostic && steps.warm-cache.outputs.cache-hit != 'true'"
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !inputs.diagnostic && steps.warm-cache.outputs.cache-hit != 'true' }}
         uses: ./.github/actions/store
         with:
           ccache: *python-full-cache-check

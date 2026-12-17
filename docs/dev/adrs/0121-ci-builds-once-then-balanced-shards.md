@@ -71,8 +71,8 @@ unequal time, since a few files hold most of the run time.
   projects measured Python seconds from the committed `tests/per-pr-runtimes.tsv` through the same
   selectors the shard passes to pytest. It spreads module setup over that module's measured nodes.
   `tools/ci/ci_shard.py` balances the remaining steps using the platform timings in `tools/ci/ci-shards.json`.
-- `static · <platform> · k/N` starts beside the build. Desktop parts wait for the native artifact
-  and a shared per-platform moc artifact. They verify the generated sources against their app configuration
+- `static · <platform> · k/N` starts after its platform's build on a desktop platform, and takes the native
+  artifact and the moc sources that build made. The parts verify the generated sources against their app configuration
   before analyzing them (ADR-0093). Windows uses the MSVC packaging configuration.
   Its first report compares with the current producer's full inventory because there was no earlier
   unsplit Windows run to preserve. The WebAssembly part checks browser startup JavaScript and the

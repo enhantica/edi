@@ -105,7 +105,7 @@ can restore a cache of main. CI therefore keeps built crysta only.
    deletes an entry that quotes a source line or cannot be read and any file that is neither an entry nor ccache's own;
    a folder it cannot list refuses the save. The browser toolchain is installed and kept before the source is on the
    runner. Each cache is restored and saved at its own path under its own keys, and the keys are new, so nothing from
-   before these checks is restored.
+   before these checks is restored. Only a run on `dev` saves one (ADR-0145).
 8. **The policy.** `tools/ci/source_publishers.py`, part of the lint job, reads the workflows and follows the local actions
    they use with their inputs: the two phases, the check before each publishing step, the table of caches, the retired
    prefixes and the table of what a job without the source publishes, each by its whole name. The store and source

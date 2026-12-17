@@ -341,7 +341,9 @@ jobs:
     needs: [changes, sdk-linux, lint]
     outputs:
       app_attempt: ${{ steps.app-artifact.outputs.attempt }}
+      moc_artifact: ${{ steps.moc.outputs.artifact }}
     env:
+      EDI_STATIC_APP_TREE: build/app
       APP_PLATFORM: Linux
       PLATFORM_SDK: linux-64
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -538,7 +540,7 @@ jobs:
         if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app ccache --show-stats
       - name: Save the compiler cache
-        if: ${{ !cancelled() && steps.ccache.outcome == 'success' && steps.build.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.ccache.outcome == 'success' && steps.build.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run -e app --skip-deps python
@@ -600,6 +602,23 @@ jobs:
         with:
           artifact: static-full-${{ env.APP_PLATFORM }}
           path: build/static/list/*.txt
+          retention-days: 7
+          if-no-files-found: error
+      # The static parts read these sources, and this tree has most of them already (ADR-0093).
+      - name: Generate the platform's moc files
+        id: moc
+        if: ${{ needs.changes.outputs.mode == 'full' && !cancelled() && steps.static-list.outcome == 'success' }}
+        timeout-minutes: 67
+        run: |
+          pixi run -e app --skip-deps app-moc
+          python3 tools/ci/moc_artifact.py pack "$EDI_STATIC_APP_TREE" build/moc-artifact
+          echo "artifact=edi-moc-$APP_PLATFORM-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Keep the generated sources for the static parts
+        if: ${{ !cancelled() && steps.moc.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: ${{ steps.moc.outputs.artifact }}
+          path: build/moc-artifact
           retention-days: 7
           if-no-files-found: error
       - name: Compile the app for WebAssembly
@@ -866,7 +885,7 @@ jobs:
           fi
           mv "$ARCHIVE.part" "$ARCHIVE"
       - name: Keep the nightly scan archive
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive-fetch.outcome == 'success') }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive-fetch.outcome == 'success') }}
         uses: ./.github/actions/store
         with:
           path: ${{ runner.temp }}/scan-archive/44k.zip
@@ -960,12 +979,12 @@ jobs:
   static-linux:
     timeout-minutes: 187
     name: static · Linux · ${{ matrix.shard }}
-    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.moc-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.build-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
-    needs: [changes, moc-linux]
+    needs: [changes, build-linux]
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
-      MOC_ARTIFACT: ${{ needs.moc-linux.outputs.artifact }}
+      MOC_ARTIFACT: ${{ needs.build-linux.outputs.moc_artifact }}
       APP_PLATFORM: Linux
       PLATFORM_SDK: linux-64
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1063,55 +1082,6 @@ jobs:
           artifact: static-capture-${{ env.APP_PLATFORM }}
           withhold: 'true'
           path: build/static-capture
-          retention-days: 7
-          if-no-files-found: error
-
-  moc-linux:
-    name: moc · Linux
-    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.mode == 'full' && needs.sdk-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 100
-    environment: crysta-sdk
-    needs: [changes, sdk-linux, lint]
-    runs-on: *linux
-    outputs:
-      artifact: ${{ steps.pack.outputs.artifact }}
-    env:
-      PLATFORM_SDK: linux-64
-      APP_PLATFORM: Linux
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-      EDI_WERROR: 'ON'
-      EDI_STATIC_APP_TREE: build/app
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    steps:
-      - *native-checkout
-      - uses: ./.github/actions/setup-pixi
-      - uses: ./.github/actions/ccache
-        with:
-          max-size: 1G
-      - uses: ./.github/actions/crysta-sdk
-        with:
-          platform: linux-64
-      - *crysta-source
-      - *app-inputs
-      - *static-configure-unix
-      - name: Generate the platform's moc files
-        timeout-minutes: 67
-        if: steps.inputs.outputs.run == 'true'
-        run: pixi run -e app --skip-deps app-moc
-      - name: Pack the generated sources with their configuration
-        id: pack
-        if: steps.inputs.outputs.run == 'true'
-        run: |
-          python3 tools/ci/moc_artifact.py pack "$EDI_STATIC_APP_TREE" build/moc-artifact
-          echo "artifact=edi-moc-$APP_PLATFORM-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - name: Keep the generated sources for the static parts
-        if: steps.pack.outcome == 'success'
-        uses: ./.github/actions/store
-        with:
-          artifact: ${{ steps.pack.outputs.artifact }}
-          path: build/moc-artifact
           retention-days: 7
           if-no-files-found: error
 
@@ -1256,7 +1226,9 @@ jobs:
     needs: [changes, sdk-macos, lint]
     outputs:
       app_attempt: ${{ steps.app-artifact.outputs.attempt }}
+      moc_artifact: ${{ steps.moc.outputs.artifact }}
     env:
+      EDI_STATIC_APP_TREE: build/app
       APP_PLATFORM: macOS
       PLATFORM_SDK: osx-arm64
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1298,12 +1270,12 @@ jobs:
   static-macos:
     timeout-minutes: 359
     name: static · macOS · ${{ matrix.shard }}
-    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.moc-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.build-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
-    needs: [changes, moc-macos]
+    needs: [changes, build-macos]
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
-      MOC_ARTIFACT: ${{ needs.moc-macos.outputs.artifact }}
+      MOC_ARTIFACT: ${{ needs.build-macos.outputs.moc_artifact }}
       APP_PLATFORM: macOS
       PLATFORM_SDK: osx-arm64
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1319,55 +1291,6 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     steps: *static-steps
-
-  moc-macos:
-    name: moc · macOS
-    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.mode == 'full' && needs.sdk-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 100
-    environment: crysta-sdk
-    needs: [changes, sdk-macos, lint]
-    runs-on: *macos
-    outputs:
-      artifact: ${{ steps.pack.outputs.artifact }}
-    env:
-      PLATFORM_SDK: osx-arm64
-      APP_PLATFORM: macOS
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-      EDI_WERROR: 'ON'
-      EDI_STATIC_APP_TREE: build/app
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    steps:
-      - *native-checkout
-      - uses: ./.github/actions/setup-pixi
-      - uses: ./.github/actions/ccache
-        with:
-          max-size: 1G
-      - uses: ./.github/actions/crysta-sdk
-        with:
-          platform: osx-arm64
-      - *crysta-source
-      - *app-inputs
-      - *static-configure-unix
-      - name: Generate the platform's moc files
-        timeout-minutes: 67
-        if: steps.inputs.outputs.run == 'true'
-        run: pixi run -e app --skip-deps app-moc
-      - name: Pack the generated sources with their configuration
-        id: pack
-        if: steps.inputs.outputs.run == 'true'
-        run: |
-          python3 tools/ci/moc_artifact.py pack "$EDI_STATIC_APP_TREE" build/moc-artifact
-          echo "artifact=edi-moc-$APP_PLATFORM-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - name: Keep the generated sources for the static parts
-        if: steps.pack.outcome == 'success'
-        uses: ./.github/actions/store
-        with:
-          artifact: ${{ steps.pack.outputs.artifact }}
-          path: build/moc-artifact
-          retention-days: 7
-          if-no-files-found: error
 
   report-macos:
     timeout-minutes: 3
@@ -1638,6 +1561,7 @@ jobs:
             --out build/merged/test-durations.json build/parts/test-durations-*.json
           mv build/merged/test-durations.json build/test-durations.json
       - name: Record the durations for the next runs
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' }}
         uses: actions/cache/save@v4
         with:
           path: build/test-durations.json
@@ -1854,6 +1778,7 @@ jobs:
     needs: [changes, sdk-windows, lint]
     outputs:
       app_attempt: ${{ steps.windows-build.outputs.app_attempt }}
+      moc_artifact: ${{ steps.moc.outputs.artifact }}
     env:
       APP_PLATFORM: Windows
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1901,7 +1826,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Save the native compiler cache after the attempt
-        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.ccache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --skip-deps python
@@ -2009,6 +1934,23 @@ jobs:
           path: build/static/list/*.txt
           retention-days: 7
           if-no-files-found: error
+      # The static parts read these sources, and this tree has most of them already (ADR-0093).
+      - name: Generate the platform's moc files
+        id: moc
+        if: ${{ needs.changes.outputs.mode == 'full' && !cancelled() && steps.static-list.outcome == 'success' }}
+        timeout-minutes: 67
+        run: |
+          pixi run --manifest-path tools/installer/pixi.toml bash tools/ci/app-moc.sh
+          python3 tools/ci/moc_artifact.py pack "$EDI_STATIC_APP_TREE" build/moc-artifact
+          echo "artifact=edi-moc-$APP_PLATFORM-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Keep the generated sources for the static parts
+        if: ${{ !cancelled() && steps.moc.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: ${{ steps.moc.outputs.artifact }}
+          path: build/moc-artifact
+          retention-days: 7
+          if-no-files-found: error
       # The tests this run must report, listed from this build before any part starts (ADR-0145). Without the list
       # Report fails, so a failure here holds no test back.
       - name: List this platform's tests
@@ -2029,7 +1971,7 @@ jobs:
           path: build/test-lists/*.jsonl
           if-no-files-found: error
       - name: Save the compiler cache (Windows)
-        if: ${{ !cancelled() && steps.app-ccache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.app-ccache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --manifest-path tools/installer/pixi.toml python
@@ -2176,13 +2118,13 @@ jobs:
 
   static-windows:
     name: static · Windows · ${{ matrix.shard }}
-    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.moc-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.build-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     timeout-minutes: 150
     environment: crysta-sdk
-    needs: [changes, moc-windows]
+    needs: [changes, build-windows]
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
-      MOC_ARTIFACT: ${{ needs.moc-windows.outputs.artifact }}
+      MOC_ARTIFACT: ${{ needs.build-windows.outputs.moc_artifact }}
       APP_PLATFORM: Windows
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
       EDI_WERROR: 'ON'
@@ -2264,54 +2206,6 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  moc-windows:
-    name: moc · Windows
-    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.sdk-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 100
-    environment: crysta-sdk
-    needs: [changes, sdk-windows]
-    runs-on: windows-2022
-    outputs:
-      artifact: ${{ steps.pack.outputs.artifact }}
-    env:
-      PLATFORM_SDK: win-64
-      APP_PLATFORM: Windows
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-      EDI_WERROR: 'ON'
-      EDI_STATIC_APP_TREE: build/app-windows/app
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    steps:
-      - *windows-git
-      - *native-checkout
-      - *windows-compiler
-      - uses: ./.github/actions/setup-pixi
-      - uses: ./.github/actions/crysta-sdk
-        with:
-          platform: win-64
-      - *crysta-source
-      - *app-inputs
-      - *static-configure-windows
-      - name: Generate the platform's moc files
-        timeout-minutes: 67
-        if: steps.inputs.outputs.run == 'true'
-        run: pixi run --manifest-path tools/installer/pixi.toml bash tools/ci/app-moc.sh
-      - name: Pack the generated sources with their configuration
-        id: pack
-        if: steps.inputs.outputs.run == 'true'
-        run: |
-          python3 tools/ci/moc_artifact.py pack "$EDI_STATIC_APP_TREE" build/moc-artifact
-          echo "artifact=edi-moc-$APP_PLATFORM-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - name: Keep the generated sources for the static parts
-        if: steps.pack.outcome == 'success'
-        uses: ./.github/actions/store
-        with:
-          artifact: ${{ steps.pack.outputs.artifact }}
-          path: build/moc-artifact
-          retention-days: 7
-          if-no-files-found: error
-
   report-windows:
     timeout-minutes: 3
     name: report · Windows
@@ -2359,7 +2253,7 @@ jobs:
         shell: bash
         run: pixi run -e app wasm-toolchain
       - name: Save the WebAssembly toolchain
-        if: steps.wasm-cache.outputs.toolchain-hit != 'true'
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && steps.wasm-cache.outputs.toolchain-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/edi-wasm
@@ -2405,7 +2299,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: pixi run --skip-deps ccache --show-stats --verbose
       - name: Save the WebAssembly compiler cache
-        if: ${{ !cancelled() && steps.wasm-cache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.wasm-cache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --skip-deps python
@@ -2818,12 +2712,32 @@ jobs:
           test "$LINT" = success && test "$BUILD" = success && test "$TESTS" = "$EXPECTED" && \
             test "$CRYSTA" = "$EXPECTED_CRYSTA"
 
+  # Each dev run replaces the caches it read, so the platforms only the night builds keep theirs (ADR-0145).
+  prune-caches:
+    name: older caches
+    timeout-minutes: 5
+    continue-on-error: true  # housekeeping, which no result of the run rests on
+    runs-on: *linux
+    needs: [changes, crysta-sdk, crysta, build-linux, build-macos, build-windows, build-webassembly]
+    if: ${{ !cancelled() && github.repository == 'enhantica/edi' && github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && needs.changes.outputs.mode != 'replay' }}
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tools/ci
+      - name: Keep the newest cache of each kind
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/prune_caches.py --repo "$GITHUB_REPOSITORY"
+
   # Always last: one table of every job's and step's result in the run summary, failing if any job failed, so one
   # run names every red at once.
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, moc-linux, moc-macos, moc-windows, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, motif-check, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate]
+    needs: [changes, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, motif-check, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate]
     if: always()
     runs-on: ubuntu-24.04
     steps:

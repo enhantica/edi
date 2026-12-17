@@ -188,11 +188,20 @@ def desktop_reuse(spec: dict, platform: str) -> list[str]:
     return found
 
 
-def moc_handoff(spec: dict, static: str, moc: str) -> list[str]:
-    steps = spec.get('steps') or []
-    verified = [step for step in steps if 'moc_artifact.py restore' in step.get('run', '')]
-    if needs(spec) != {'changes', moc} or len(verified) != 1:
-        return [f'{static} must verify the shared generated moc files from {moc}']
+def moc_handoff(jobs: dict, static: str, build: str) -> list[str]:
+    def runs(key: str, command: str) -> int:
+        steps = (jobs.get(key) or {}).get('steps') or []
+        return sum(command in step.get('run', '') for step in steps)
+
+    spec = jobs.get(static) or {}
+    named = f'${{{{ needs.{build}.outputs.moc_artifact }}}}'
+    if (
+        needs(spec) != {'changes', build}
+        or (spec.get('env') or {}).get('MOC_ARTIFACT') != named
+        or runs(static, 'moc_artifact.py restore') != 1
+        or runs(build, 'moc_artifact.py pack') != 1
+    ):
+        return [f'{static} must verify the generated moc files {build} packed']
     return []
 
 
@@ -338,11 +347,7 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
         job(static, f'static · {platform}', {'changes'}, static_shards)
         bounded(static)
         if p != 'webassembly':
-            moc = f'moc-{p}'
-            job(moc, f'moc · {platform}', {'changes', f'sdk-{p}'})
-            bounded(moc)
-            platform_jobs.append(moc)
-            found += moc_handoff(jobs.get(static, {}), static, moc)
+            found += moc_handoff(jobs, static, build)
         job(report, f'report · {platform}', set(keys))
         platform_jobs += [*keys, report]
     found += report_needs(jobs, [*platform_jobs, 'replay-app', 'qualify-app-linux'])
