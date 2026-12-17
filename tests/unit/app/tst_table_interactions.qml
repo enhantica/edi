@@ -96,7 +96,7 @@ Item {
             tryVerify(() => Math.abs(group.height - (group.titleArea.height + group.spacing + group.contentHeight + group.bottomPadding)) < 0.01);
         }
         function test_recent_open_missing_and_remove_use_real_input() {
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
             const destination = SettingsProof.childUrl(files.directory(), "recent-project");
             verify(Session.saveAs(destination), "Save As publishes a fresh project for Recent: " + Session.lastError);
             const found = Session.projectLocation;

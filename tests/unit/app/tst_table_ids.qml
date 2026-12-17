@@ -17,7 +17,7 @@ Item {
         when: windowShown
         function init() {
             failOnWarning(/.*/);
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
         }
         function cleanup() {
             Session.closeProject();
