@@ -29,10 +29,10 @@ LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`([^`]*)`'
 TYPES_ONLY = re.compile(r'\s*(?:\*?\.\w+[\s,;]*)+')
 GLOB = re.compile(r'\*(\.\w+)')
 # The calls that open a data or instrument chooser. A new one is added here. WebFiles.openFiles
-# counts unless it asks for other files by a literal list.
+# counts unless it asks for other files by a literal list or for a project importer's.
 CHOOSERS = re.compile(
     r'\bchooseExperimentData\s*\(|\b(?:dataDialog|instrumentDialog)\.(?:open\s*\(|visible\s*=[^=])'
-    r'|\bWebFiles\.openFiles\s*\((?!\s*["\'])'
+    r'|\bWebFiles\.openFiles\s*\((?!\s*(?:["\']|importer\.webAccept\b))'
 )
 HANDLER = re.compile(r'^\s*on\w+Chosen\s*:', re.MULTILINE)
 

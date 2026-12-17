@@ -1148,16 +1148,34 @@ QString programKey(const std::string& program) {
 QList<ProjectProgram> Session::projectImporters() const {
     QList<ProjectProgram> list;
     for (const auto& importer : edi::project_importers()) {
-        QStringList patterns;
+        QStringList patterns, suffixes;
         for (const auto& suffix : importer.suffixes) {
             const auto text = QString::fromStdString(suffix);
+            // A browser matches the last extension only: .gsas.json is offered as .json.
+            suffixes << text.mid(text.lastIndexOf(QLatin1Char('.')));
             patterns << QStringLiteral("*") + text << QStringLiteral("*") + text.toUpper();
         }
         const auto program = QString::fromStdString(importer.program);
         list.append({programKey(importer.program), program, QString::fromStdString(importer.suffixes.front()),
-                     tr("%1 projects (%2)").arg(program, patterns.join(QLatin1Char(' ')))});
+                     tr("%1 projects (%2)").arg(program, patterns.join(QLatin1Char(' '))),
+                     importer.reads_neighbours ? QString() : suffixes.join(QLatin1Char(',')), importer.reads_neighbours});
     }
     return list;
+}
+
+bool Session::importProjectFiles(const QString& program, const QList<QUrl>& files) {
+    std::vector<std::string> paths;
+    for (const QUrl& file : files) paths.push_back(file.toLocalFile().toStdString());
+    QString project;
+    try {
+        project = QString::fromStdString(edi::imported_project_among(program.toStdString(), paths));
+    } catch (const std::exception& refusal) {
+        const QPointer<Session> receiver(this);
+        setLastError(QString::fromUtf8(refusal.what()));
+        if (receiver) emit loadFailed(last_error_, report(nullptr));
+        return false;
+    }
+    return openProject(QUrl::fromLocalFile(project));
 }
 
 QList<ProjectProgram> Session::projectExporters() const {

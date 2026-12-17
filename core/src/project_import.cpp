@@ -46,7 +46,7 @@ std::vector<ProjectImporter>& importers() {
          }},
         {"FullProf", {".pcr"}, [](const std::string& path, const WarningSink& on_warning) {
              return detail::import_fullprof_project(path, on_warning);
-         }},
+         }, true},
         {"GSAS-II", {".gpx", ".gsas.json"}, [](const std::string& path, const WarningSink& on_warning) {
              return load_gsas_project(path, on_warning);
          }},
@@ -124,6 +124,26 @@ std::optional<ProjectImporter> project_importer_for(const std::string& path) {
         }
     }
     return best;
+}
+
+std::string imported_project_among(const std::string& program, const std::vector<std::string>& paths) {
+    std::string found;
+    for (const auto& path : paths) {
+        const auto importer = project_importer_for(path);
+        if (!importer || importer->program != program) continue;
+        if (!found.empty()) {
+            throw IoError("the chosen files hold more than one " + program + " project: " + fs::path(found).filename().string() +
+                          " and " + fs::path(path).filename().string() + "; choose one, with its data files");
+        }
+        found = path;
+    }
+    if (!found.empty()) return found;
+    std::string suffixes;
+    for (const auto& importer : project_importers()) {
+        if (importer.program != program) continue;
+        for (const auto& suffix : importer.suffixes) suffixes += (suffixes.empty() ? "" : " or ") + suffix;
+    }
+    throw IoError("the chosen files hold no " + program + " project (" + suffixes + ")");
 }
 
 bool is_imported_project_path(const std::string& path) {

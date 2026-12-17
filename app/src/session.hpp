@@ -62,9 +62,15 @@ struct ProjectProgram {
     Q_PROPERTY(QString program MEMBER program CONSTANT)
     Q_PROPERTY(QString hint MEMBER hint CONSTANT)
     Q_PROPERTY(QString nameFilter MEMBER nameFilter CONSTANT)
+    Q_PROPERTY(QString webAccept MEMBER webAccept CONSTANT)
+    Q_PROPERTY(bool webSeveral MEMBER webSeveral CONSTANT)
 
    public:
     QString key, program, hint, nameFilter;
+    // The browser's chooser: the suffixes it offers (empty: any file) and whether it takes several files, a project's
+    // data files with it.
+    QString webAccept = {};
+    bool webSeveral = false;
     bool operator==(const ProjectProgram&) const = default;
 };
 
@@ -329,6 +335,8 @@ class Session : public QObject {
     Q_INVOKABLE bool exportFullProf(const QUrl& parentDirectory, bool fixed);
     /// The core's project importers (edi ADR-0098), in the Load project menu's order; `hint` is the first suffix.
     Q_INVOKABLE QList<edi_app::ProjectProgram> projectImporters() const;
+    /// Import `program`'s project from the files chosen in the browser, the data files it names among them.
+    Q_INVOKABLE bool importProjectFiles(const QString& program, const QList<QUrl>& files);
     /// The core's project exporters, in the Save project as menu's order; no `nameFilter`.
     Q_INVOKABLE QList<edi_app::ProjectProgram> projectExporters() const;
     /// Export a copy for `program` as `<project>-<key>` under the selected parent directory; the project stays open.
