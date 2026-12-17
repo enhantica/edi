@@ -6530,9 +6530,9 @@ class Project : public detail::ProjectAnchor {
     // Whether a fit has anything to vary: a free parameter, or a Pawley structure whose rows the fit will create
     // (the app's Fit button and the independent fit ask this, not free_parameters alone).
     bool anything_to_fit();
-    // A disabled linked structure appears nowhere but the Structures and Linked structures tables: a structure
-    // some link names while no enabled link does, and the parameters views leave out, its own and each disabled
-    // link's scale and texture. One rule for every view; files keep them all.
+    // A structure no enabled link reads appears nowhere but the Structures and Linked structures tables, once the
+    // project has an experiment: the parameters views leave out its parameters and each disabled link's scale and
+    // texture, as the fit does. One rule for every view; files keep them all.
     bool structure_hidden(const std::string& name) const;
     std::vector<const Parameter*> hidden_parameters();
 
@@ -8024,19 +8024,19 @@ inline std::vector<Parameter*> Project::parameters() {
     return out;
 }
 inline bool Project::structure_hidden(const std::string& name) const {
-    bool named = false;
+    // With no experiment every structure is shown; with one, only what an enabled link reads, as the fit counts it.
+    if (experiments.empty()) return false;
+    const bool lone = structures.size() == 1 && structures.front()->name.value() == name;
     for (const std::shared_ptr<BraggPdExperiment>& experiment : experiments) {
         for (const std::shared_ptr<LinkedStructure>& link : experiment->linked_structures) {
             const std::string& linked = link->structure_id.value();
-            // A lone link with no name reads as the lone structure, as crysta resolves it.
-            const bool names = linked == name || (linked.empty() && structures.size() == 1 &&
-                                                  structures.front()->name.value() == name);
-            if (!names) continue;
-            if (link->enabled.get()) return false;
-            named = true;
+            // A lone link reads as the lone structure, as crysta resolves it.
+            const bool names =
+                linked == name || (lone && (linked.empty() || experiment->linked_structures.size() == 1));
+            if (names && link->enabled.get()) return false;
         }
     }
-    return named;
+    return true;
 }
 inline std::vector<const Parameter*> Project::hidden_parameters() {
     std::vector<const Parameter*> hidden;
