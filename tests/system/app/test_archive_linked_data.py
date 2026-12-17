@@ -93,7 +93,8 @@ def beside_archives(request, tmp_path_factory):
         (params['specimen'], params['suffix'])
         for item in request.session.items
         if item.module is request.module
-        and (params := item.callspec.params).get('destination') in {'beside', 'moved'}
+        and (callspec := getattr(item, 'callspec', None)) is not None
+        and (params := callspec.params).get('destination') in {'beside', 'moved'}
     }
     copies = {}
     for specimen, suffix in sorted(selected):
