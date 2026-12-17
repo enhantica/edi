@@ -29,10 +29,12 @@ Item {
             }
         }
         function cleanup() {
-            if (page)
+            // A case that retired its own page already waited for that frame; with no page left nothing asks for another.
+            if (page) {
                 page.destroy();
-            view = page = null;
-            verify(waitForRendering(surface), "Retired Structure feature views complete their actual frame before the project closes");
+                view = page = null;
+                verify(waitForRendering(surface), "Retired Structure feature views complete their actual frame before the project closes");
+            }
             Session.closeProject();
         }
         function click(item) {
