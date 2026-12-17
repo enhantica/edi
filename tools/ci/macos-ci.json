@@ -112,15 +112,6 @@
     "report · macOS": [
       "The app group's Python tests (tests/integration/app)",
       "The static parts processed every unit of the full build with zero findings"
-    ],
-    "system · macOS · 1/3": [
-      "Tests (declared group, system part)"
-    ],
-    "system · macOS · 2/3": [
-      "Tests (declared group, system part)"
-    ],
-    "system · macOS · 3/3": [
-      "Tests (declared group, system part)"
     ]
   }
 }

@@ -30,12 +30,14 @@ and two nightlies a day waited for each other.
 | --- | --- | --- |
 | fast | a pull request into `dev`, a push to `dev` | Linux build, lint and the selected tests (ADR-0128) |
 | candidate | by hand on `dev` with `release=true` | Linux: every test, both CIF matrices included. Windows: build, core, C++, command line, app cases. macOS: build, core, C++, command line, assistant and the app tests of the `macos-platform` group. The browser build and its checks |
-| nightly | 05:00 UTC on `dev` | the candidate without the CIF matrices, with all app tests on macOS |
-| macOS full | Sunday after the nightly starts, and by hand with `macos_full=true` | everything on macOS but static analysis, the system tier and the CIF matrices included, and no other platform |
+| nightly | 05:00 UTC on `dev` | the candidate without the CIF matrices |
+| macOS full | Sunday after the nightly starts, and by hand with `macos_full=true` | the candidate's macOS jobs, and no other platform |
 
 - The pull request from `dev` to `main` runs the content check alone, and a push to `main` runs no tests: `main` receives
   the tree the candidate tested.
 - A release needs a macOS full run at the same commit, so it is started the evening before.
+- The system tier and the CIF matrices run on Linux only: none of their files is in the `macos-platform` group, whose
+  system files are app cases and run with the app's tests (owner, 2026-12-17).
 - clang-tidy and cppcheck run on Linux only, in seven parts: the same code would be analysed again on each platform,
   and the code only one platform builds is compiled there with warnings as errors (owner, 2026-12-17). The browser keeps
   its startup syntax check.

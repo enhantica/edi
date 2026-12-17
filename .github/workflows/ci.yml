@@ -157,11 +157,10 @@ jobs:
           fi
           test_cadence=pr
           if [ "$MODE" = full ] && [ "$PR_CADENCE" != true ]; then test_cadence=night; fi
-          # The candidate runs the app tests of the macos-platform group on macOS, without the other app tests, the
-          # static checks and the system tier. The macOS full run has them all.
+          # Every full run, the macOS full run included, runs the app tests of the macos-platform group on macOS
+          # and no other app test: a test runs on one platform unless it tests that platform (ADR-0145).
           macos_cadence=pr
-          if [ "$MODE" = full ]; then macos_cadence=night; fi
-          if [ "$RELEASE" = true ]; then macos_cadence=push; fi
+          if [ "$MODE" = full ]; then macos_cadence=push; fi
           {
             echo "mode=$MODE"
             echo "test_cadence=$test_cadence"
@@ -486,7 +485,7 @@ jobs:
           CADENCE: ${{ needs.changes.outputs.test_cadence }}
           APP_TIERS: ${{ needs.changes.outputs.mode == 'full' && (runner.os == 'macOS' || needs.changes.outputs.test_cadence == 'night') }}
           # The system tier and the CIF matrices, where this route runs them.
-          SYSTEM_TIERS: ${{ needs.changes.outputs.macos_only == 'true' && 'all' || runner.os == 'macOS' && 'none' || needs.changes.outputs.cif == 'true' && 'all' || 'system' }}
+          SYSTEM_TIERS: ${{ runner.os == 'macOS' && 'none' || needs.changes.outputs.cif == 'true' && 'all' || 'system' }}
           EDI_APP_GROUP: &app-group ${{ runner.os == 'macOS' && needs.changes.outputs.macos_cadence == 'push' && 'macos-platform' || '' }}
           FAST_CORE: ${{ needs.changes.outputs.fast_core }}
           FAST_LESSONS: ${{ needs.changes.outputs.fast_lessons == 'true' && (needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') }}
@@ -1537,30 +1536,6 @@ jobs:
     steps: *system-steps
 
   # The macOS parts run in the macOS full run only, the CIF matrices among them; their steps are the Linux parts'.
-  system-macos:
-    timeout-minutes: 359
-    name: system · macOS · ${{ matrix.part }}/5
-    if: ${{ !cancelled() && needs.build-macos.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi' }}
-    environment: crysta-sdk
-    needs: [changes, build-macos]
-    env:
-      APP_ATTEMPT: ${{ needs.build-macos.outputs.app_attempt }}
-      APP_PLATFORM: macOS
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-      SYSTEM_PARTS: 5
-      SYSTEM_TIER: all
-      EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 359
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4, 5]
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    runs-on: *macos
-    steps: *system-steps
-
   # At night, each system shard may take at most 1.2 times as long as the same shard in the newest earlier nightly
   # run with the same shards, all passed. The first night with no such run records "no baseline" and judges nothing.
   # Advisory: a slow night is reported, never blocking.
@@ -1602,12 +1577,12 @@ jobs:
   system-durations:
     timeout-minutes: 10
     name: system durations · ${{ matrix.platform }}
-    if: ${{ !cancelled() && (needs.system.result == 'success' || needs.system-macos.result == 'success') }}
-    needs: [changes, system, cif, system-macos]
+    if: ${{ !cancelled() && needs.system.result == 'success' }}
+    needs: [changes, system, cif]
     strategy:
       matrix:
-        platform: ["${{ needs.changes.outputs.macos_only == 'true' && 'macOS' || 'Linux' }}"]
-    runs-on: ${{ matrix.platform == 'macOS' && 'macos-15' || 'ubuntu-24.04' }}
+        platform: [Linux]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - name: Restore the recorded test durations
@@ -2805,7 +2780,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, cif, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate]
+    needs: [changes, crysta-sdk, lint, motif-check, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, cif, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate]
     if: always()
     runs-on: ubuntu-24.04
     steps:
