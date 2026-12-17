@@ -10,6 +10,13 @@ command=(python -m pytest -p tools.ci.outcomes tests/unit tests/integration test
 if [ "${RUNNER_OS:-}" != Windows ]; then
   command+=(tests/test_calc_and_fit_records.py tests/test_crysta_results_file.py)
 fi
+# A platform's group (EDI_CORE_GROUP) keeps only its Python files: a test runs on one platform unless it tests that
+# platform's behaviour (ADR-0145).
+if [ -n "${EDI_CORE_GROUP:-}" ]; then
+  mapfile -t files < <(python -c 'import json, sys; sys.stdout.reconfigure(newline="\n"); print("\n".join(p for p in json.load(open("tests/test-groups.json"))["groups"][sys.argv[1]]["paths"] if p.endswith(".py")))' "$EDI_CORE_GROUP" | tr -d '\r' | sed '/^$/d')
+  [ "${#files[@]}" -gt 0 ] || { echo "core-tests: the $EDI_CORE_GROUP group names no Python file" >&2; exit 2; }
+  command=("${command[@]:0:5}" "${files[@]}" -q)
+fi
 # These system tests apply to Windows alone, where the system tier does not run.
 if [ "${RUNNER_OS:-}" = Windows ]; then command+=(tests/system/py/test_in_place_publication.py); fi
 leave_out() {

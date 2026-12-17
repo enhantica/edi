@@ -2015,6 +2015,7 @@ jobs:
         env:
           MODE: ${{ needs.changes.outputs.mode }}
           CADENCE: ${{ needs.changes.outputs.mode == 'full' && 'night' || 'pr' }}
+          EDI_CORE_GROUP: windows-platform
         run: bash tools/ci/list-tests.sh "build/test-lists/$APP_PLATFORM.jsonl"
       - name: Keep that list for the run's report
         if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
@@ -2034,7 +2035,7 @@ jobs:
   test-windows:
     name: test · Windows · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 90
+    timeout-minutes: 35
     environment: crysta-sdk
     needs: [changes, build-windows]
     env:
@@ -2043,8 +2044,10 @@ jobs:
       EDI_WERROR: 'ON'
       SHARD: ${{ matrix.shard }}
       CI_CADENCE: ${{ needs.changes.outputs.mode == 'full' && 'night' || 'pr' }}
+      # Only the Windows platform files (tests/test-groups.json, ADR-0145).
+      EDI_CORE_GROUP: windows-platform
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 90
+      JOB_MINUTES: 30
     strategy:
       fail-fast: false
       matrix:

@@ -29,7 +29,7 @@ and two nightlies a day waited for each other.
 | Route | Started by | Contents |
 | --- | --- | --- |
 | fast | a pull request into `dev`, a push to `dev` | Linux build, lint and the selected tests (ADR-0128) |
-| candidate | by hand on `dev` with `release=true` | Linux: every test, both CIF matrices included. Windows: build, core, C++, command line, app cases. macOS: build, core, C++, command line, assistant and the app tests of the `macos-platform` group. The browser build and its checks |
+| candidate | by hand on `dev` with `release=true` | Linux: every test, both CIF matrices included. Windows: build, C++, command line, app cases and the Python tests of the `windows-platform` group. macOS: build, core, C++, command line, assistant and the app tests of the `macos-platform` group. The browser build and its checks |
 | nightly | 05:00 UTC on `dev` | the candidate without the CIF matrices |
 | macOS full | Sunday after the nightly starts, and by hand with `macos_full=true` | the candidate's macOS jobs, and no other platform |
 
