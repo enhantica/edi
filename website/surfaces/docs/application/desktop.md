@@ -37,13 +37,18 @@ security warning.
 
 === "Windows"
 
-    1. Open the downloaded installer `.exe`. Windows may show **Windows protected your PC** while our
-       signing certificate is still new: choose **More info**, check that the publisher reads
-       **European Spallation Source ERIC**, then choose **Run anyway**. The warning goes away as the
-       certificate gains reputation.
-    2. Follow the installer. The suggested folder is `%LOCALAPPDATA%\Programs\EasyDiffraction`, which needs no
+    1. Download the installer `.exe`. Microsoft Edge may hold it and say that it
+       **isn't commonly downloaded**. Point at the file in the downloads list, choose **…** and **Keep**,
+       then **Show more** and **Keep anyway**.
+    2. Open the installer. Windows may show **Windows protected your PC**: choose **More info**, check that
+       the publisher reads **European Spallation Source ERIC**, then choose **Run anyway**.
+    3. Follow the installer. The suggested folder is `%LOCALAPPDATA%\Programs\EasyDiffraction`, which needs no
        administrator rights; run the installer as administrator to install into
        `C:\Program Files\EasyDiffraction` for every user.
+
+    Both messages mean that few people have downloaded this file yet, not that something was found in it.
+    Every new release starts that way, and the messages stop as more people install it. If the publisher is
+    missing or different, delete the file and download it again from this page.
 
 === "Linux"
 
