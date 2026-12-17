@@ -566,24 +566,29 @@ def _frozen_main_probe(source, parent):
     }
 
 
+@pytest.fixture(scope='module')
+def frozen_actor_probe(tmp_path_factory):
+    supplied = os.environ.get('EDI_ASSISTANT_UI_PROBE')
+    binary = (
+        Path(supplied)
+        if supplied
+        else ROOT
+        / 'build/app/assistant-ui-probe'
+        / ('assistant_real_owner_probe' + ('.exe' if os.name == 'nt' else ''))
+    )
+    assert binary.is_file(), (
+        'Build assistant_real_owner_probe in the single implementation-owned kit, '
+        'then set EDI_ASSISTANT_UI_PROBE to that exact binary'
+    )
+    return _frozen_main_probe(binary, tmp_path_factory.mktemp('assistant-native-probe'))
+
+
 @pytest.fixture
-def main_actor(tmp_path):
+def main_actor(tmp_path, frozen_actor_probe):
     actors = []
+    binary, identity = frozen_actor_probe
 
     def create(turns, *, show_actions=False, hold_final=False):
-        supplied = os.environ.get('EDI_ASSISTANT_UI_PROBE')
-        binary = (
-            Path(supplied)
-            if supplied
-            else ROOT
-            / 'build/app/assistant-ui-probe'
-            / ('assistant_real_owner_probe' + ('.exe' if os.name == 'nt' else ''))
-        )
-        assert binary.is_file(), (
-            'Build assistant_real_owner_probe in the single implementation-owned kit, '
-            'then set EDI_ASSISTANT_UI_PROBE to that exact binary'
-        )
-        binary, identity = _frozen_main_probe(binary, tmp_path.parent)
         folder = tmp_path / ('actor-' + str(len(actors)))
         folder.mkdir()
         (folder / 'selected-probe.json').write_text(json.dumps(identity, indent=2) + '\n')
