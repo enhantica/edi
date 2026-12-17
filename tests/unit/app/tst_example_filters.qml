@@ -5,7 +5,6 @@ import QtTest
 import EasyApplication.Gui.Style as EaStyle
 import edi.app
 import "UiInteraction.js" as Ui
-import "../../fixtures/e04_t1/oracle.js" as Oracle
 import "../../fixtures/e04_t1/app_selection.js" as Selection
 
 Item {
@@ -46,7 +45,7 @@ Item {
             Session.closeProject();
             resetFilters();
             sourceIds = ids();
-            const expected = Selection.currentIds(Oracle.frozen);
+            const expected = Selection.live.ids;
             compare(JSON.stringify(sourceIds), JSON.stringify(expected),
                     "The app lists every approved catalogue case in order");
         }

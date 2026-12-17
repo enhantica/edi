@@ -60,3 +60,10 @@ def public_case_ids():
 
 def tutorial_case_ids():
     return [case for case in public_case_ids() if case not in WITHOUT_TUTORIAL]
+
+
+def current_app_ids():
+    cases = public_case_ids()
+    cases.insert(cases.index('pd-xray-cwl_pbso4-lab') + 1, SUCROSE_PAWLEY)
+    cases.insert(cases.index('pd-neut-cwl_cosio-d20_scan-213f') + 1, WISH_SERIES)
+    return cases
