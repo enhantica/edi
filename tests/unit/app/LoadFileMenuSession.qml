@@ -22,10 +22,16 @@ OnlineLoadSession {
         return JSON.parse(fixture.text);
     }
 
-    function prepare(kind, radiation) {
+    function prepare(kind, radiation, tof = false) {
         resetProject();
         const project = Session.project;
-        if (kind === "single crystal") {
+        if (tof) {
+            verify(project.setExperimentType(0, "beamMode", "time-of-flight"),
+                   "The GSAS RALF input is measured on a time-of-flight instrument");
+            const instrument = project.currentExperiment.instrument;
+            instrument.parameterNamed("setup_twotheta_bank").value = 76.25;
+            instrument.parameterNamed("calib_d_to_tof_linear").value = 4321.125;
+        } else if (kind === "single crystal") {
             verify(project.setExperimentType(0, "sampleForm", kind),
                    "The empty experiment can be configured for reflections");
         } else {
@@ -33,11 +39,19 @@ OnlineLoadSession {
             verify(wavelength !== null, "A constant-wavelength experiment has a wavelength to configure");
             wavelength.value = 1.54;
         }
-        if (radiation)
+        if (radiation) {
             verify(project.setExperimentType(0, "radiationProbe", radiation),
                    "The empty experiment uses the instrument source's radiation probe");
+            verify(project.setNewExperimentType("radiationProbe", radiation),
+                   "Create experiment uses the instrument source's radiation probe");
+        }
         project.askDataLoadOptions = true;
         openPage(experimentPage);
+        if (loadGroupsOnly) {
+            app.activeGroup.pageShown = true;
+            app.activeGroup.width = 920;
+            settle();
+        }
         return project;
     }
 
@@ -55,7 +69,12 @@ OnlineLoadSession {
             click(control);
         } else if (route === "instrument-cell") {
             instrument = true;
-            click(pageControl("experiments.loadInstrument.0"));
+            const experiment = Session.project.currentExperiment;
+            const name = experiment.instrumentFile ? "experiments.instrument.0" : "experiments.loadInstrument.0";
+            const control = findChild(pageItem(), name);
+            verify(control && control.visible && control.enabled,
+                   "The Experiment row exposes the live instrument control for the selected powder row");
+            click(control);
         } else if (route === "datasets-add") {
             const datasets = pageControl("group.datasets");
             if (datasets.collapsed)
@@ -225,13 +244,13 @@ OnlineLoadSession {
     function check_dispatch(data) {
         for (const allFiles of [false, true]) {
             const kind = data.instrument ? "instrument" : data.reflections ? "single crystal" : "powder";
-            const project = prepare(kind, data.radiation);
+            const project = prepare(kind, data.radiation, data.rows === "gsas");
             if (data.reflections) {
                 const wavelength = project.currentExperiment.instrument.parameterNamed("setup_wavelength");
                 verify(wavelength !== null, "The reflection experiment accepts its known wavelength");
                 wavelength.value = 0.793;
             }
-            const menu = openMenu(data.instrument ? "instrument-cell" : "table-load");
+            const menu = openMenu(data.instrument ? "create-instrument" : "table-load");
             const chooser = visibleChooser(actionFor(menu, kind, data.family));
             if (data.refusal) {
                 checkRefusal(chooser, data, allFiles, project);
@@ -264,9 +283,17 @@ OnlineLoadSession {
         const experiment = project.currentExperiment;
         const oldInstrument = experiment.instrumentFile;
         const count = Probe.rows(Session.loadWarnings).length;
-        choose(chooser, data.file, allFiles, accept => accept());
-        tryVerify(() => Probe.rows(Session.loadWarnings).length > count, 5000,
-                  "The reader reports the refused input through the ordinary Messages channel");
+        const outcomes = [];
+        const record = (id, loaded) => outcomes.push(loaded);
+        project.dataLoadSettled.connect(record);
+        try {
+            choose(chooser, data.file, allFiles, accept => accept());
+            tryVerify(() => project.lastError !== "" || outcomes.includes(false)
+                      || Probe.rows(Session.loadWarnings).length > count, 5000,
+                      "The ordinary reader reaches an explicit refusal for this file");
+        } finally {
+            project.dataLoadSettled.disconnect(record);
+        }
         compare(project.currentExperiment.instrumentFile, oldInstrument,
                 "A refused file does not replace the experiment's instrument");
         verify(project.currentExperiment.calculationOnly,

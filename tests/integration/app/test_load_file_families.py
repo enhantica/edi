@@ -5,7 +5,7 @@ import shutil
 
 import pytest
 
-from tests.fixtures.gsas_measured.patterns import manual_pattern, write_pattern
+from tests.fixtures.gsas_measured.patterns import CENTRED, GEOMETRY, centred_pattern, write_pattern
 from tests.fixtures.load_file_families import INSTRUMENT, POWDER, REFLECTIONS
 from tests.integration.app.online_load_host import ROOT, run_online_host
 
@@ -18,12 +18,9 @@ def prepare_inputs(mailbox):
         files, 'values.xye', ''.join(' '.join(map(str, row)) + '\n' for row in text_rows)
     )
 
-    # GSAS CONS FXYE uses centidegrees and leaves the counts and uncertainties as written.
-    counts = ['2000 19 2', '2130 31 3.5', '2260 43 4']
-    gsas = manual_pattern('BANK 1 3 3 CONS 2000 130 0 0 FXYE', *counts)
-    gsas_rows = [
-        [float(x) / 100, float(y), float(sigma)] for x, y, sigma in (row.split() for row in counts)
-    ]
+    # SaveGSS RALF/FXYE names the 20 microsecond bins. Its Mantid header records that the stored
+    # intensities and uncertainties are rates multiplied by 20; CENTRED is the input witness.
+    gsas = centred_pattern(metadata=GEOMETRY)
     for name in ('values.gsa', 'bank.raw', 'bank.txt'):
         write_pattern(files, name, gsas)
 
@@ -80,7 +77,7 @@ def prepare_inputs(mailbox):
         'paths': {file.name: file.as_uri() for file in files.iterdir()},
         'rows': {
             'text': text_rows,
-            'gsas': gsas_rows,
+            'gsas': CENTRED,
             'nexus': [[10.04, 100, 10], [10.21, 400, 20]],
         },
         'reflections': reflections,
@@ -128,12 +125,17 @@ def test_load_file_entry_points_show_shared_family_rows(load_file_host, route):
     load_file_host.check('families', route)
 
 
-def test_datasets_add_opens_the_shared_measured_menu(tmp_path_factory):
+@pytest.fixture(scope='module')
+def workflow_host(tmp_path_factory):
     mailbox = prepared_mailbox(tmp_path_factory)
     with run_online_host(
         mailbox, session_type='LoadFileMenuSession', failure_entries=False
     ) as host:
-        host.check('families', 'datasets-add')
+        yield host
+
+
+def test_datasets_add_opens_the_shared_measured_menu(workflow_host):
+    workflow_host.check('families', 'datasets-add')
 
 
 @pytest.mark.parametrize('kind', ['powder', 'single crystal', 'instrument'])
