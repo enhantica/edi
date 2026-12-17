@@ -626,7 +626,15 @@ SideBarGroup {
         id: typeDialog
         parent: Overlay.overlay
         project: group.project
-        // The menu opens under Create experiment, the dialog having closed.
+        // As it closes, the dialog gives the keyboard focus back to the button it was opened from: a menu opened
+        // meanwhile takes it again, so that Escape and the arrow keys reach it.
+        onClosed: {
+            if (dataMenu.visible)
+                dataMenu.forceActiveFocus();
+            else if (instrumentMenu.visible)
+                instrumentMenu.forceActiveFocus();
+        }
+        // The menu opens under Create experiment.
         onLoadDataRequested: group.openDataMenu(group.project.currentExperiment, createButton, false)
         onLoadInstrumentRequested: group.openInstrumentMenu(group.project.currentExperiment, createButton, group.project.instrumentBlocks(group.project.currentExperimentGroup))
     }
