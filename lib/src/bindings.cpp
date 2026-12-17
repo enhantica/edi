@@ -2992,16 +2992,17 @@ NB_MODULE(_edi, m) {
     nb::class_<HeldProjectLock>(m, "_ProjectLock")
         .def(
             "__init__",
-            [](HeldProjectLock* self, const std::filesystem::path& root) {
+            [](HeldProjectLock* self, const std::filesystem::path& root, bool settle) {
                 std::shared_ptr<void> held;
                 {
                     const nb::gil_scoped_release unlocked;  // the lock may wait for another writer
                     held = edi::lock_project(core_path(root));
-                    edi::settle_project(core_path(root));
+                    // A new name is only held: a stopped save beside it stays for its own project's next open.
+                    if (settle) edi::settle_project(core_path(root));
                 }
                 new (self) HeldProjectLock{std::move(held)};
             },
-            "root"_a)
+            "root"_a, "settle"_a = true)
         .def("__enter__", [](HeldProjectLock& self) -> HeldProjectLock& { return self; }, nb::rv_policy::reference)
         .def("__exit__", [](HeldProjectLock& self, const nb::args&) { self.held.reset(); });
     m.def(

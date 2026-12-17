@@ -1213,7 +1213,7 @@ def _publish(source: Path, output: str) -> None:
     """
     target = Path(output).absolute()
     # Held from the last look to the rename, so no save of a project there can start in between.
-    with _native._ProjectLock(str(target)):
+    with _native._ProjectLock(str(target), settle=False):
         _check_stopped_save(target, output)
         _rename_no_replace(source, target, output)
 
