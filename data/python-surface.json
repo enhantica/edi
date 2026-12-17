@@ -3026,6 +3026,22 @@
      "reason": "C",
      "verdict": "public"
     },
+    "patterns_problem": {
+     "need": {
+      "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "patterns_saved": {
+     "need": {
+      "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "reduced_chi_square": {
      "need": {
       "by": "deviation",
@@ -3459,6 +3475,22 @@
      "need": {
       "by": "deviation",
       "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "patterns_problem": {
+     "need": {
+      "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "patterns_saved": {
+     "need": {
+      "by": "owner",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6595,6 +6627,14 @@
      },
      "reason": "C",
      "verdict": "public"
+    },
+    "save_patterns": {
+     "need": {
+      "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
     }
    },
    "SequentialFitExtract": {
@@ -9698,6 +9738,8 @@
     "fitting_time",
     "iterations",
     "last_shift_su",
+    "patterns_problem",
+    "patterns_saved",
     "reduced_chi_square",
     "result_kind",
     "rwp",
@@ -9786,6 +9828,8 @@
     "fitting_time",
     "iterations",
     "last_shift_su",
+    "patterns_problem",
+    "patterns_saved",
     "reduced_chi_square",
     "result_kind",
     "rwp",
@@ -10312,7 +10356,8 @@
     "data_dir",
     "file_pattern",
     "parallel_fits",
-    "reverse"
+    "reverse",
+    "save_patterns"
    ]
   },
   "SequentialFitExtract": {

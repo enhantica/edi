@@ -571,6 +571,19 @@ class SequentialFit:
     def parallel_fits(self, value: int) -> None:
         self._project._sequential_parallel_fits = value
 
+    @property
+    def save_patterns(self) -> bool:
+        """Whether a fit saves each file's measured and calculated pattern as CSV.
+
+        The files go to ``analysis/patterns`` in the project folder, one per scan file. Off by
+        default.
+        """
+        return self._project._sequential_save_patterns
+
+    @save_patterns.setter
+    def save_patterns(self, value: bool) -> None:
+        self._project._sequential_save_patterns = bool(value)
+
 
 class SequentialFitExtract:
     """What a sequential fit reads from each scan file's header.

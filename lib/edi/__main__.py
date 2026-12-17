@@ -842,13 +842,22 @@ def human_fit(
         if state['measured'] == 0 or tty:
             final = _row(tally.last_chi2, tally.last_file, state['measured'], final_row=True)
             put(final + '\n')
-        skipped = _skipped_line(project)
-        if skipped:
-            put(skipped + '\n')
+        for line in (_skipped_line(project), *_pattern_lines(outcome)):
+            put(line + '\n' if line else '')
         sys.stdout.flush()
         return outcome
 
     return _single_fit(project, verbosity, project_name, cancel, put)
+
+
+def _pattern_lines(outcome: edi.FitResultBase) -> list[str]:
+    """Where a scan's fit saved its patterns, and why it could not save them all."""
+    lines = []
+    if outcome.patterns_saved:
+        lines.append(f'Patterns saved in analysis/patterns: {outcome.patterns_saved}')
+    if outcome.patterns_problem:
+        lines.append(f'The patterns were not all saved: {outcome.patterns_problem}')
+    return lines
 
 
 def _skipped_line(project: edi.Project) -> str:

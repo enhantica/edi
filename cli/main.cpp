@@ -375,6 +375,10 @@ void fit(const std::string& source, const std::string& output, bool dry,
                                                         in_place ? terminal_columns() : 0, true)
                       << '\n';
         }
+        if (result.patterns_saved > 0)
+            std::cout << "Patterns saved in analysis/patterns: " << result.patterns_saved << '\n';
+        if (!result.patterns_problem.empty())
+            std::cout << "The patterns were not all saved: " << result.patterns_problem << '\n';
     } else if (human) {
         std::cout << edi::summary_line(result, variant) << edi::sample_broadening_summary(project);
         if (verbosity == edi::VerbosityEnum::FULL) {
