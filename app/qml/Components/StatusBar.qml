@@ -634,6 +634,56 @@ EaElements.StatusBar {
             }
         }
     }
+    // A scan's fit that would save many pattern files asks first (edi ADR-0145).
+    Connections {
+        target: bar.fit
+        function onPatternOutputAsked(files, size) {
+            patternOutputDialog.fit = bar.fit;
+            patternOutputDialog.files = files;
+            patternOutputDialog.size = size;
+            patternOutputDialog.open();
+        }
+    }
+    AppDialog {
+        id: patternOutputDialog
+
+        property FitViewModel fit: null
+        property int files: 0
+        property string size: ""
+
+        // The project the question was about, or none once another is open.
+        function answer(savePatterns: bool): void {
+            if (fit !== null && fit === bar.fit)
+                fit.startAnswered(savePatterns);
+        }
+
+        objectName: "statusBar.fit.patternsDialog"
+        parent: Overlay.overlay
+        modal: true
+        title: qsTr("Save %1 pattern files?").arg(files)
+        standardButtons: Dialog.Yes | Dialog.No | Dialog.Cancel
+        contentWidth: AppSizes.messagesDialogContentWidth
+        contentHeight: patternOutputText.implicitHeight
+        onAboutToShow: {
+            standardButton(Dialog.Yes).text = qsTr("Continue");
+            // The base's No icon, a cross, reads as Cancel.
+            const no = standardButton(Dialog.No) as EaElements.Button;
+            no.text = qsTr("Fit without saving");
+            no.fontIcon = "ed:fit";
+        }
+        onAccepted: answer(true)
+        Component.onCompleted: standardButton(Dialog.No).clicked.connect(() => {
+            patternOutputDialog.close();
+            patternOutputDialog.answer(false);
+        })
+        EaElements.Label {
+            id: patternOutputText
+            objectName: "statusBar.fit.patternsDialog.text"
+            width: patternOutputDialog.contentWidth
+            wrapMode: Text.Wrap
+            text: qsTr("This fit will write %1 CSV files, %2, to analysis/patterns/.").arg(patternOutputDialog.files).arg(patternOutputDialog.size)
+        }
+    }
     FitResultsDialog {
         id: fitResultsDialog
         objectName: "statusBar.fitResults"

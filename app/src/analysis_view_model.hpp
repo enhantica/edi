@@ -148,14 +148,18 @@ class SequentialFitViewModel : public QObject {
     Q_PROPERTY(QString dataDir READ dataDir NOTIFY dataDirChanged)
     Q_PROPERTY(QString filePattern READ filePattern NOTIFY filePatternChanged)
     Q_PROPERTY(bool reverse READ reverse NOTIFY reverseChanged)
+    // Each fitted pattern saved as CSV in analysis/patterns (edi ADR-0145).
+    Q_PROPERTY(bool savePatterns READ savePatterns WRITE setSavePatterns NOTIFY savePatternsChanged)
     Q_PROPERTY(int extractRules READ extractRules NOTIFY extractRulesChanged)
 
    public:
-    SequentialFitViewModel(const edi::Project& project, QObject* parent);
+    SequentialFitViewModel(edi::Project& project, ProjectEditor& editor, QObject* parent);
     bool declared() const { return declared_; }
     QString dataDir() const { return data_dir_; }
     QString filePattern() const { return file_pattern_; }
     bool reverse() const { return reverse_; }
+    bool savePatterns() const { return save_patterns_; }
+    void setSavePatterns(bool on);
     int extractRules() const { return extract_rules_; }
     void sync();
 
@@ -164,11 +168,13 @@ class SequentialFitViewModel : public QObject {
     void dataDirChanged();
     void filePatternChanged();
     void reverseChanged();
+    void savePatternsChanged();
     void extractRulesChanged();
 
    private:
-    const edi::Project& project_;
-    bool declared_ = false, reverse_ = false;
+    edi::Project& project_;
+    ProjectEditor& editor_;
+    bool declared_ = false, reverse_ = false, save_patterns_ = false;
     QString data_dir_, file_pattern_;
     int extract_rules_ = 0;
 };

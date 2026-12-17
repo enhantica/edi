@@ -83,6 +83,7 @@
 #include "edi/safe_names.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/presentation.hpp"
 #include "edi/report_model.hpp"
 #include "edi/hdf5_blocks.hpp"
@@ -616,6 +617,9 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     });
     syncBlocks();
     report_ = new ReportViewModel(*this, this);
+    pattern_export_ = new PatternExport(*this);
+    connect(pattern_export_, &PatternExport::saved, this, &ProjectViewModel::information);
+    connect(pattern_export_, &PatternExport::failed, this, &ProjectViewModel::message);
     // The report filters its correlations by the Analysis page's level, and in a fit of several experiments shows the
     // one the page shows.
     connect(correlations_, &CorrelationViewModel::levelChanged, report_, &ReportViewModel::refresh);
@@ -3152,9 +3156,48 @@ QString ProjectViewModel::declareDataFolder(const QString& folder, bool located)
     }
     edi::Project next(*project_);
     next.sequential_fit.data_dir = declared_folder(project_->path, folder).toStdString();
+    // The same scan at its new place holds its template.
+    return declareScan(std::move(next), located);
+}
+
+bool ProjectViewModel::setScanFilePattern(const QString& pattern) {
+    const PublicationScope publication(*this);
+    if (retired_ || !project_->sequential_fit.declared()) return false;
+    const std::string typed = pattern.trimmed().toStdString();
+    if (typed == project_->sequential_fit.file_pattern) return true;
+    if (typed.empty()) {
+        setLastError(tr("A sequential fit needs a file pattern"));
+        return false;
+    }
+    edi::Project next(*project_);
+    next.sequential_fit.file_pattern = typed;
     try {
-        // The same scan at its new place holds its template.
-        if (located && !next.sequential_fit.template_file.empty())
+        const edi::ScanDatasets datasets = edi::scan_datasets(next);
+        if (datasets.files.empty() && datasets.incomplete.empty()) {
+            setLastError(tr("No data file in %1 matches %2").arg(QString::fromStdString(next.sequential_fit.data_dir), QString::fromStdString(typed)));
+            return false;
+        }
+    } catch (const std::exception& refusal) {
+        setLastError(QString::fromUtf8(refusal.what()));
+        return false;
+    }
+    return declareScan(std::move(next), true).isEmpty();
+}
+
+bool ProjectViewModel::setScanReverse(bool reverse) {
+    const PublicationScope publication(*this);
+    if (retired_ || !project_->sequential_fit.declared()) return false;
+    if (reverse == project_->sequential_fit.reverse) return true;
+    edi::Project next(*project_);
+    next.sequential_fit.reverse = reverse;
+    return declareScan(std::move(next), false).isEmpty();
+}
+
+QString ProjectViewModel::declareScan(edi::Project next, bool holds_template) {
+    const PublicationScope publication(*this);
+    const QPointer<ProjectViewModel> self(this);
+    try {
+        if (holds_template && !next.sequential_fit.template_file.empty())
             edi::check_scan_template_file(next, next.sequential_fit.template_file);
         edi::check_new_scan_files(next);
     } catch (const std::exception& refusal) {
@@ -9599,72 +9642,7 @@ std::vector<edi::Edit::ScanValue> ProjectViewModel::datasetValues(const std::vec
                                                                   const edi::ScanResultIndex& index,
                                                                   const std::vector<std::string>& start_row,
                                                                   bool start_known) const {
-    // Every parameter at the template's state, then the results row's value and uncertainty over it. The row was
-    // checked as it was read: a cell that does not convert now refuses, never falling back to the template's value.
-    std::vector<edi::Edit::ScanValue> values;
-    std::set<std::string> free;  // the parameters the fit refined: a `nan` s.u. of one of them is undefined
-    edi::Project& from = const_cast<edi::Project&>(template_project);
-    for (const edi::NamedSlot& slot : edi::named_slots(from)) {
-        values.push_back({slot.unique_name, slot.parameter->value.get(), slot.parameter->uncertainty.get(), std::nullopt});
-        if (slot.parameter->free.get()) free.insert(slot.unique_name);
-    }
-    if (row.empty()) {
-        return values;
-    }
-    std::map<std::string, const edi::ScanParameterColumns*> columns;
-    for (const edi::ScanParameterColumns& parameter : index.parameters) {
-        columns.emplace(parameter.name, &parameter);
-    }
-    std::map<std::string, std::size_t> inputs;
-    for (const edi::ScanFactorColumn& input : index.inputs) inputs.emplace(input.name, input.value);
-    for (edi::Edit::ScanValue& value : values) {
-        const auto found = columns.find(edi::scan_results_column(value.unique_name));
-        if (found == columns.end()) {
-            // A parameter the results do not record keeps the template's value; its s.u. belonged to an
-            // earlier fit, not to the one this row records. A fixed input the fit used is that fit's
-            // value, without an s.u.
-            value.uncertainty.reset();
-            if (const auto input = inputs.find(edi::scan_results_column(value.unique_name));
-                input != inputs.end() && input->second < row.size() && !row[input->second].empty()) {
-                double number = 0.0;
-                if (!edi::parse_scan_number(row[input->second], number)) {
-                    throw std::invalid_argument("analysis/results.csv: the row's 'input." + input->first +
-                                                "' cell is not a number");
-                }
-                value.value = number;
-            }
-            continue;
-        }
-        double number = 0.0, uncertainty = 0.0;
-        const std::string& uncertainty_cell = row[found->second->uncertainty];
-        if (!edi::parse_scan_number(row[found->second->value], number) ||
-            (uncertainty_cell != "nan" && !edi::parse_scan_number(uncertainty_cell, uncertainty))) {
-            throw std::invalid_argument("analysis/results.csv: the row's '" + found->second->name +
-                                        "' cells are not numbers");
-        }
-        // Where the dataset's fit started: its predecessor's written cell in a sequential scan, else the template's
-        // value. Start and Change read it (the owner, 2026-11-17).
-        double started = value.value;
-        if (!start_row.empty() && !edi::parse_scan_number(start_row[found->second->value], started)) {
-            throw std::invalid_argument("analysis/results.csv: the starting row's '" + found->second->name +
-                                        "' cell is not a number");
-        }
-        if (start_known) {
-            value.start = started;
-        }
-        value.value = number;
-        // "nan": the fit gave this parameter no s.u. (it was not free in it).
-        // "nan": the fit gave this parameter no s.u.; a free one's is undefined (NaN, as a single fit leaves it, so
-        // the table marks it), a fixed one has none.
-        if (uncertainty_cell == "nan") {
-            value.uncertainty = free.contains(value.unique_name)
-                                    ? std::optional<double>(std::numeric_limits<double>::quiet_NaN())
-                                    : std::nullopt;
-        } else {
-            value.uncertainty = uncertainty;
-        }
-    }
-    return values;
+    return edi::scan_dataset_values(template_project, index, row, start_row, start_known);
 }
 
 bool ProjectViewModel::viewDataset(int index, bool refresh) {
@@ -11642,6 +11620,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
                 scan_template_->evolution_range = project_->evolution_range;
                 scan_template_->sequential_fit.extract = project_->sequential_fit.extract;
                 scan_template_->sequential_fit.parallel_fits = project_->sequential_fit.parallel_fits;
+                scan_template_->sequential_fit.save_patterns = project_->sequential_fit.save_patterns;
                 // Written outside the template's own editor: what was made of it before is made again.
                 identityMemoFor(&*scan_template_).reset();
                 template_snapshot_.reset();

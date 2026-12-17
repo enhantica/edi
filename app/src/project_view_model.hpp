@@ -62,6 +62,7 @@
 #include "fit_view_model.hpp"
 #include "parameter_table_model.hpp"
 #include "project_editor.hpp"
+#include "pattern_export_view_model.hpp"
 #include "report_view_model.hpp"
 #include "row_table_model.hpp"
 #include "structure_view_model.hpp"
@@ -315,6 +316,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(edi_app::BlockText* reportText READ reportText CONSTANT)
     Q_PROPERTY(edi_app::BlockText* projectText READ projectText CONSTANT)
     Q_PROPERTY(edi_app::ReportViewModel* report READ report CONSTANT)
+    Q_PROPERTY(edi_app::PatternExport* patternExport READ patternExport CONSTANT)
     Q_PROPERTY(int currentStructureIndex READ currentStructureIndex WRITE setCurrentStructureIndex NOTIFY currentStructureIndexChanged)
     Q_PROPERTY(int currentExperimentIndex READ currentExperimentIndex WRITE setCurrentExperimentIndex NOTIFY currentExperimentIndexChanged)
     // The k search of the current experiment (KSearchState). The marks belong to it, not to the chart that draws
@@ -529,6 +531,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     BlockText* reportText() const { return report_text_; }
     BlockText* projectText() const { return project_text_; }
     ReportViewModel* report() const { return report_; }
+    PatternExport* patternExport() const { return pattern_export_; }
     int currentStructureIndex() const { return current_structure_; }
     void setCurrentStructureIndex(int index);
     int currentExperimentIndex() const { return scan_ ? current_dataset_ : current_experiment_; }
@@ -1042,6 +1045,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The same change from a typed path, absolute or relative to the project; a refusal is `lastError` alone, shown at
     /// the field.
     Q_INVOKABLE bool setDataFolder(const QString& folder);
+    /// The scan's other declarations, one undoable change each: its file pattern, refused when it does not select the
+    /// template, and the order it fits its files in.
+    Q_INVOKABLE bool setScanFilePattern(const QString& pattern);
+    Q_INVOKABLE bool setScanReverse(bool reverse);
     /// The selected experiment's linked data file when it was not found, else empty: the Experiment
     /// page marks it "data not found" and offers Locate file….
     QString missingDataFile() const;
@@ -1248,6 +1255,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString write_report_settings(const edi::Edit& change, bool restoring = false, bool during_fit = false);
     // The scan's results (null outside a scan project).
     const ScanSession* scanSession() const { return scan_session_; }
+    /// The shown dataset's place in a scan, and the shown experiment's in the project.
+    int currentDataset() const { return current_dataset_; }
+    std::size_t shownExperimentPlace() const { return static_cast<std::size_t>(std::max(0, current_experiment_)); }
+    /// The project a scan's fits start from: the template, also while another dataset is shown.
+    const edi::Project& scanTemplateOrModel() const { return scan_template_ ? *scan_template_ : *project_; }
 
    signals:
     void nameChanged();
@@ -1830,6 +1842,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Declares the scan's data folder, one undoable change; the refusal (also `lastError`), or empty. `located`: the
     // same scan at its new place, so one without the declared template file is refused.
     QString declareDataFolder(const QString& folder, bool located = false);
+    // One undoable change of the scan's declaration to `next`'s, refused when its files are not a scan's or, with
+    // `holds_template`, when its template file is not among them.
+    QString declareScan(edi::Project next, bool holds_template);
     bool restoreScanRun(const ScanRun& run, bool restoring = false);
     // The results read again from disk (after a run, an undo or a load), with every view of them.
     void reloadScanResults();
@@ -1904,6 +1919,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     BlockText* report_text_ = nullptr;
     BlockText* project_text_;
     ReportViewModel* report_;
+    PatternExport* pattern_export_;
     StructureViewOptions* structure_view_options_;
     int current_structure_ = -1;
     int pattern_bragg_rows_ = 0;
@@ -2095,7 +2111,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void recountScanFitted();
     ExperimentGroupListModel::Group scanGroup();
     // The template, or the model when no dataset view holds one apart.
-    const edi::Project& scanTemplateOrModel() const { return scan_template_ ? *scan_template_ : *project_; }
     // The results' outdated state, from their provenance against the template.
     void syncOutOfDate();
     void markTemplateChanged();

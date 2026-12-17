@@ -409,9 +409,14 @@ void FitStartListModel::sync() {
 
 // ---- SequentialFitViewModel ---------------------------------------------------------------------
 
-SequentialFitViewModel::SequentialFitViewModel(const edi::Project& project, QObject* parent)
-    : QObject(parent), project_(project) {
+SequentialFitViewModel::SequentialFitViewModel(edi::Project& project, ProjectEditor& editor, QObject* parent)
+    : QObject(parent), project_(project), editor_(editor) {
     sync();
+}
+
+void SequentialFitViewModel::setSavePatterns(bool on) {
+    if (on == save_patterns_) return;
+    editor_.apply_setting(edi::Edit::save_patterns(project_, on));
 }
 
 void SequentialFitViewModel::sync() {
@@ -426,6 +431,7 @@ void SequentialFitViewModel::sync() {
     update(data_dir_, QString::fromStdString(fit.data_dir), &SequentialFitViewModel::dataDirChanged);
     update(file_pattern_, QString::fromStdString(fit.file_pattern), &SequentialFitViewModel::filePatternChanged);
     update(reverse_, fit.reverse, &SequentialFitViewModel::reverseChanged);
+    update(save_patterns_, fit.save_patterns, &SequentialFitViewModel::savePatternsChanged);
     update(extract_rules_, static_cast<int>(fit.extract.size()), &SequentialFitViewModel::extractRulesChanged);
 }
 
@@ -442,7 +448,7 @@ AnalysisViewModel::AnalysisViewModel(edi::Project& project, ProjectEditor& edito
       moments_near_zero_options_(new OptionListModel(this)),
       minimizer_type_options_(new OptionListModel(this)),
       joint_weights_(new JointWeightListModel(project, this)),
-      sequential_fit_(new SequentialFitViewModel(project, this)),
+      sequential_fit_(new SequentialFitViewModel(project, editor, this)),
       sequential_extract_(new SequentialExtractListModel(project, editor, this)),
       fit_start_(new FitStartListModel(project, this)),
       aliases_(new AliasListModel(project, editor, this)),
