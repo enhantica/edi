@@ -17,7 +17,9 @@ WISH_SERIES = 'pd-neut-tof_y2cugamn4o12-wish_scan-32p'
 SYNTHETIC_WISH_SERIES = 'pd-neut-tof_ncaf-wish-5bank_synthetic-100p'
 LE_BAIL_APP = 'pd-neut-cwl_lbco-hrpt_le-bail'
 PAWLEY_APP = 'pd-xray-cwl_pbso4-lab_pawley'
-APP_ONLY_IDS = (LE_BAIL_APP, PAWLEY_APP, WISH_SERIES)
+SUCROSE_PAWLEY = 'pd-xray-cwl_sucrose-11bm'
+HISTORICAL_APP_ONLY_IDS = (LE_BAIL_APP, PAWLEY_APP, WISH_SERIES)
+APP_ONLY_IDS = (SUCROSE_PAWLEY, WISH_SERIES)
 CERIA_ROUND_ROBIN = 'pd-xray-cwl_ceo2-round-robin'
 CERIA_ROUND_ROBIN_SAMPLE = 'pd-xray-cwl_ceo2-round-robin_sample'
 CEB6 = 'pd-neut-cwl_ceb6-d20'
@@ -58,3 +60,10 @@ def public_case_ids():
 
 def tutorial_case_ids():
     return [case for case in public_case_ids() if case not in WITHOUT_TUTORIAL]
+
+
+def current_app_ids():
+    cases = public_case_ids()
+    cases.insert(cases.index('pd-xray-cwl_pbso4-lab') + 1, SUCROSE_PAWLEY)
+    cases.insert(cases.index('pd-neut-cwl_cosio-d20_scan-213f') + 1, WISH_SERIES)
+    return cases

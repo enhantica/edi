@@ -112,9 +112,9 @@ TestCase {
         press(load);
         let action;
         tryVerify(() => {
-            action = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "experiments.load.dataFile" && Ui.exposed(item));
+            action = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "experiments.load.data.text" && Ui.exposed(item));
             return !!action;
-        }, 2000, "The actual fresh row opens its From file action");
+        }, 2000, "The actual fresh row opens its Text columns action");
         press(action);
         let dialogs;
         tryVerify(() => {

@@ -17,6 +17,8 @@ from tests.fixtures import cif_import_cases as case
 from tests.fixtures import experiment_blocks, wish_banks
 from tests.fixtures.cif_import_baseline.generate_metadata import scalars
 from tests.fixtures.cif_import_baseline.generate_readers import source_path
+from tests.fixtures.example_catalogue.current_selection import SUCROSE_PAWLEY, current_app_ids
+from tests.fixtures.example_catalogue.fit_methods import example_methods
 from tests.fixtures.metadata_transition.source_bytes import previous_bytes
 
 BASE = Path(__file__).resolve().parents[2] / 'fixtures/cif_import_baseline'
@@ -203,42 +205,73 @@ def test_migration_ledger_covers_exactly_the_frozen_pre_move_population():
 def test_example_facets_follow_the_pre_move_catalogue_and_each_experiment():
     if case.API != 'edi':
         pytest.skip('The application catalogue belongs to the product repository')
-    current = json.loads((case.ROOT / 'app/examples/metadata.json').read_text())
+    current = json.loads((case.ROOT / 'app/examples/metadata.json').read_text())['examples']
+    methods = example_methods()
+    assert list(current) == current_app_ids(), (
+        'The live catalogue follows the current owner selection and its declared order'
+    )
+    assert {name: entry['values']['calculation'] for name, entry in current.items()} == {
+        name: [method] for name, method in methods.items()
+    }, 'Each listed example declares one calculation facet from its saved project structures'
+
+    def facet_value(key, value):
+        if key == 'polarisation' and value == '__not_applicable__':
+            return '.'
+        if (
+            key in {'instruments', 'facilities'} and value == ''  # noqa: PLC1901 - null and false are not string placeholders
+        ):
+            return '?'
+        return value
+
+    def normalize(values):
+        return {
+            key: sorted(facet_value(key, token) for token in tokens)
+            for key, tokens in values.items()
+        }
+
     for name, entry in PINS['catalogue']['examples'].items():
         current_name = source_path(name + '/').name
         magnetic_scan = current_name == 'pd-neut-cwl_cosio-d20_scan'
         if magnetic_scan:
-            assert current_name not in current['examples'], (
+            assert current_name not in current, (
                 'The magnetic 213-file scan replaces the old nuclear scan in the app catalogue'
             )
             current_name = 'pd-neut-cwl_cosio-d20_scan-213f'
-        actual = current['examples'][current_name]['values']
+        actual = current[current_name]['values']
         expected = dict(entry['values'])
         expected['structure'] = ['crystal', 'magnetic'] if magnetic_scan else ['crystal']
         expected['dimensionality'] = ['1d']
         expected['polarisation'] = ['unpolarised'] if expected['probe'] == ['neutron'] else ['.']
+        expected['calculation'] = [methods[current_name]]
         if name == 'pd-neut-xray-cwl_pbso4-d1a-lab':
             expected['instruments'] = ['?', 'D1A']
             expected['facilities'] = ['?', 'ILL']
             expected['polarisation'] = ['.', 'unpolarised']
 
-        def facet_value(key, value):
-            if key == 'polarisation' and value == '__not_applicable__':
-                return '.'
-            if (
-                key in {'instruments', 'facilities'} and value == ''  # noqa: PLC1901 - null and false are not string placeholders
-            ):
-                return '?'
-            return value
-
-        assert {
-            k: sorted(facet_value(k, value) for value in values) for k, values in actual.items()
-        } == {
-            k: sorted(facet_value(k, value) for value in values) for k, values in expected.items()
-        }, (
+        assert normalize(actual) == normalize(expected), (
             'Every bundled example preserves its facets through the '
-            'declared experiment-level conversion'
+            'declared experiment-level conversion: ' + current_name
         )
+
+    source = case.ROOT / 'docs/user/cli' / SUCROSE_PAWLEY / 'project/experiments/bm11.edi'
+    experiment = gemmi.cif.read_file(str(source)).sole_block()
+    tags = {
+        'sampleForm': '_experiment_type.sample_form',
+        'beamMode': '_experiment_type.beam_mode',
+        'probe': '_experiment_type.radiation_probe',
+        'scatteringType': '_experiment_type.scattering_type',
+        'dimensionality': '_experiment_type.dimensionality',
+        'polarisation': '_experiment_type.polarisation',
+        'instruments': '_instrument.name',
+        'facilities': '_instrument.facility',
+    }
+    wanted = {
+        key: [gemmi.cif.as_string(experiment.find_value(tag)) or '.'] for key, tag in tags.items()
+    }
+    listed = current[SUCROSE_PAWLEY]['values']
+    assert normalize({key: listed[key] for key in tags}) == wanted, (
+        'The sucrose entry takes its experiment facets from the authored 11-BM data block'
+    )
 
 
 @pytest.mark.parametrize('probe', ['neutron', 'xray'])

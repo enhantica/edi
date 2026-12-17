@@ -5,7 +5,6 @@
 
 #include <nanobind/nanobind.h>
 #include <algorithm>
-#include <cctype>
 #include <charconv>
 #include <iostream>
 #include <nanobind/ndarray.h>
@@ -26,6 +25,7 @@
 #include <atomic>
 #include <cmath>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -38,6 +38,7 @@
 #include <variant>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/sharing.hpp"
 #include "scan_progress.hpp"
@@ -57,6 +58,9 @@
 #include "edi/model.hpp"
 #include "edi/parameter_spec.hpp"
 #include "edi/parameter_walk.hpp"
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
 #include "edi/project_archive.hpp"
 #include "edi/project_import.hpp"
 #include "edi/report.hpp"
@@ -1243,6 +1247,75 @@ static void save_project_advancing_last_modified(edi::Project& self,
     edi::adopt_settled_project(self, candidate);
 }
 
+// Python's save_as and export write only to a name nothing holds, as the app's Save project as does (ADR-0137): an
+// existing entry, an empty folder or the project's own earlier place included, or a stopped save beside the name.
+static void refuse_taken_name(const std::filesystem::path& target) {
+    std::error_code error;
+    if (std::filesystem::exists(std::filesystem::symlink_status(target, error)))
+        throw edi::IoError("'" + utf8_text(target) +
+                           "' already exists: use save() for the open project, or choose a new name");
+    if (edi::stopped_save_beside(core_path(target)))
+        throw edi::IoError("a save was stopped at '" + utf8_text(target) +
+                           "'; open that project to get it back, or choose a new name");
+}
+
+static std::filesystem::path new_name_target(const std::filesystem::path& given) {
+    std::filesystem::path target = std::filesystem::absolute(given).lexically_normal();
+    if (target.filename().empty()) target = target.parent_path();
+    return target;
+}
+
+// Runs `publish` under the lock of the name it fills, after looking again that nothing holds it.
+static void publish_to_new_name(const std::filesystem::path& target, const std::function<void()>& publish) {
+    const std::shared_ptr<void> held = edi::lock_project(core_path(target));
+    refuse_taken_name(target);
+    try {
+        publish();
+    } catch (const edi::detail::NameTakenError&) {
+        refuse_taken_name(target);
+        throw;
+    }
+}
+
+// save_as to a folder: the save is written in a private folder beside the name, so its links read the same from
+// there, and renamed to the name, which must be free.
+static void save_to_new_folder(edi::Project& self, const std::filesystem::path& directory) {
+    namespace fs = std::filesystem;
+    const fs::path target = new_name_target(directory);
+    refuse_taken_name(target);
+    edi::Project candidate = self;
+    candidate.metadata.update_last_modified();
+    std::string stage;
+    {
+        const nb::gil_scoped_release unlocked;
+        try {
+            stage = edi::detail::fresh_archive_directory_at("save", core_path(target.parent_path()));
+            edi::save_project(candidate, stage);
+            edi::adopt_saved_project(candidate, stage);
+            // The folder gets the usual permissions, not the private stage's.
+            std::error_code error;
+            fs::perms wanted = fs::perms::all;
+#if !defined(_WIN32)
+            const mode_t mask = ::umask(0);
+            ::umask(mask);
+            wanted = static_cast<fs::perms>(0777 & ~mask);
+#endif
+            fs::permissions(stage, wanted, fs::perm_options::replace, error);
+            publish_to_new_name(target, [&] { edi::detail::rename_directory_no_replace(stage, core_path(target)); });
+        } catch (...) {
+            if (!stage.empty()) edi::remove_archive_directory(stage);
+            throw;
+        }
+        edi::remove_archive_directory(stage);  // forgets the stage, which is the project's folder now
+    }
+    const std::string where = core_path(target);
+    self.metadata.last_modified = candidate.metadata.last_modified;
+    edi::adopt_settled_project(self, candidate);
+    self.path = where;
+    self.metadata.path = where;
+    self.archive.clear();
+}
+
 // A save to one file (.zip or .h5). A private copy of the project is written to `stage` with last_modified advanced,
 // read back, recalculated and written again as the save sequence does (edi ADR-0052), so `stage` holds the final
 // bytes; only those are published. Any refusal before that removes the stage and leaves the project and the archive
@@ -1263,7 +1336,8 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
         edi::adopt_saved_project(candidate, stage);
         modified = candidate.metadata.last_modified;
         if (fresh) {
-            edi::detail::write_project_archive_fresh(stage, archive);
+            publish_to_new_name(new_name_target(archive),
+                                [&] { edi::detail::write_project_archive_fresh(stage, archive); });
         } else {
             edi::write_project_archive(stage, archive);
         }
@@ -2975,6 +3049,9 @@ NB_MODULE(_edi, m) {
     m.def("_entity_path", &edi::entity_path, "directory"_a, "kind"_a, "name"_a);
     m.def("_experiment_file", &edi::experiment_file, "project"_a, "block"_a);
     m.def(
+        "_stopped_save_beside",
+        [](const std::filesystem::path& path) { return edi::stopped_save_beside(path.string()); }, "path"_a);
+    m.def(
         "_recover_project_writes",
         [](const std::filesystem::path& root) {
             const nb::gil_scoped_release unlocked;  // no callback: the lock wait holds no other thread
@@ -2989,16 +3066,17 @@ NB_MODULE(_edi, m) {
     nb::class_<HeldProjectLock>(m, "_ProjectLock")
         .def(
             "__init__",
-            [](HeldProjectLock* self, const std::filesystem::path& root) {
+            [](HeldProjectLock* self, const std::filesystem::path& root, bool settle) {
                 std::shared_ptr<void> held;
                 {
                     const nb::gil_scoped_release unlocked;  // the lock may wait for another writer
                     held = edi::lock_project(core_path(root));
-                    edi::settle_project(core_path(root));
+                    // A new name is only held: a stopped save beside it stays for its own project's next open.
+                    if (settle) edi::settle_project(core_path(root));
                 }
                 new (self) HeldProjectLock{std::move(held)};
             },
-            "root"_a)
+            "root"_a, "settle"_a = true)
         .def("__enter__", [](HeldProjectLock& self) -> HeldProjectLock& { return self; }, nb::rv_policy::reference)
         .def("__exit__", [](HeldProjectLock& self, const nb::args&) { self.held.reset(); });
     m.def(
@@ -7084,32 +7162,28 @@ NB_MODULE(_edi, m) {
                 // edi NARRATES its saves (the display facade is edi's, R6); the write itself
                 // is delegated to crysta's silent writer (:save_project validates and hands
                 // over).
-                const std::string where = core_path(directory);
                 nb::module_::import_("builtins").attr("print")(
                     "Saving project to '" + utf8_text(directory) + "'");
-                // review-32 F2: upstream advances on save;: BEFORE the write, rolled back
-                // on failure, so the record holds the advanced value.
                 // A path ending in .h5 or .zip saves the project as that one file (ADR-0052, ADR-0130). It then
                 // works from a temporary folder, as a project loaded from that file does, and save() rewrites it.
                 std::string suffix = directory.extension().string();
-                std::transform(suffix.begin(), suffix.end(), suffix.begin(),
-                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                suffix = edi::ascii_lower(std::move(suffix));
                 if (suffix == ".h5" || suffix == ".zip") {
+                    refuse_taken_name(new_name_target(directory));
                     save_archive_then_adopt(self, edi::fresh_archive_directory("save"),
-                                            core_path(std::filesystem::absolute(directory)));
+                                            core_path(new_name_target(directory)), true);
                     return;
                 }
-                save_project_advancing_last_modified(self, where);
-                self.path = where;
-                self.metadata.path = where;
-                self.archive.clear();
+                save_to_new_folder(self, directory);
             },
             "directory"_a,
             "Write the project out as a .edi project directory and remember it (inverse of "
             "load). The project then holds the values its files hold, as a reopen reads them. A project "
             "opened from a .zip is in that folder from now on, and its archive is left as it was. A path "
             "ending in .h5 or .zip writes the project as that one file, a NeXus file or a zip archive, "
-            "and later saves rewrite it, as for a project loaded from such a file.")
+            "and later saves rewrite it, as for a project loaded from such a file. Only a name nothing holds is "
+            "written: an existing folder or file, an empty folder and the project's own earlier place included, is "
+            "refused and left as it is; use save() for the open project.")
         .def(
             "_save_as_new_archive",
             [](edi::Project& self, const std::filesystem::path& archive) {
@@ -7198,17 +7272,22 @@ NB_MODULE(_edi, m) {
             [](edi::Project& self, const std::filesystem::path& archive) {
                 // edi ADR-0052: the project's folder as one .zip, the same archive every surface writes. A project
                 // opened from an archive exports the folder it was unpacked into; one with no folder yet is written
-                // to a temporary folder first.
+                // to a temporary folder first. Both lock waits, for the name and for the folder the archive is read
+                // from, may wait for another Python thread, so they run without the interpreter.
+                const nb::gil_scoped_release unlocked;
                 std::string folder = !self.path.empty() ? self.path : self.scan_data_root;
                 if (folder.empty()) {
                     folder = edi::fresh_archive_directory("export");
                     edi::save_project(self, folder);
                 }
-                edi::write_project_archive(folder, core_path(archive));
+                const std::filesystem::path target = new_name_target(archive);
+                refuse_taken_name(target);
+                publish_to_new_name(target, [&] { edi::detail::write_project_archive_fresh(folder, core_path(target)); });
             },
             "archive"_a,
             "Write the project's folder, as last saved and with its reports, as one .zip archive at `archive` "
-            "(build and cache files left out). Project.load opens it again, as the app's Open does.")
+            "(build and cache files left out), a name nothing holds. Project.load opens it again, as the app's Open "
+            "does.")
         .def(
             "_save_silent",
             [](edi::Project& self) {

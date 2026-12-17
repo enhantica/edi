@@ -135,6 +135,7 @@ qt_add_qml_module(edi_app_module
         ${EDI_APP_VOICE_SOURCES}
         src/example_list_model.hpp src/example_list_model.cpp
         src/engine_setup.hpp src/engine_setup.cpp
+        src/neutral_formats.hpp
         src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp
         src/run_log.hpp src/run_log.cpp
         src/graphics_adapter.hpp src/graphics_adapter.cpp
@@ -200,6 +201,7 @@ qt_add_qml_module(edi_app_module
         src/online_sources.hpp src/online_sources.cpp
         src/collection_origin.hpp
         src/data_file_types.hpp
+        src/file_families_list.hpp src/file_families_list.cpp
         src/file_places.hpp src/file_places.cpp
         src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
@@ -222,6 +224,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/SurveyBar.qml
         qml/Components/BarButton.qml
         qml/Components/AppPreferencesDialog.qml
+        qml/Components/LoadFileMenu.qml
         qml/Components/LoadMenuHeader.qml
         qml/Components/LoadMenuItem.qml
         qml/Components/TableFileSelector.qml
@@ -731,7 +734,7 @@ file(GLOB EDI_APP_TEST_SUPPORT CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/uni
 # The implementation's own support for its visible cases in tests/fixtures/app_cases (`edi_app_tests -input tests/fixtures/app_cases`).
 list(APPEND EDI_APP_TEST_SUPPORT ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_drop_events.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_project.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_server.cpp)
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_server.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_uploads.cpp)
 # The runner prints the commit it was built from (`<sha>-dirty` when tracked files differed), so the latency
 # bank attributes the frame times it prints to a revision; regenerated on every build, as lib's.
 set(EDI_APP_BUILD_COMMIT_CPP "${CMAKE_BINARY_DIR}/edi_app_build_commit.cpp")

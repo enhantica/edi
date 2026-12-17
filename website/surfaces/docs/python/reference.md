@@ -13,8 +13,8 @@ This page covers the calls used in the Python guides. It is a **selected referen
 | `edi.Project.load(path)` | Open a complete project folder, its `project.edi`, or a zip. |
 | `project.location` | Read the project's current location. |
 | `project.save()` | Write the project to its current location. |
-| `project.save_as(folder)` | Write a folder and continue working there. |
-| `project.export_zip(path)` | Package the project's folder as last saved. |
+| `project.save_as(folder)` | Write a new folder and continue working there. |
+| `project.export_zip(path)` | Package the project's folder as last saved, as a new file. |
 
 ## Model inspection
 

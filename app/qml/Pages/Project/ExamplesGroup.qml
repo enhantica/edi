@@ -24,6 +24,7 @@ SideBarGroup {
         spacing: AppSizes.groupContentSpacing
         ExampleFilters {
             catalogue: Session.examples
+            facets: ["purpose", "calculation", "fittingMode", "sampleForm", "probe", "beamMode"]
         }
         TagRowsWidth {
             id: tagWidths

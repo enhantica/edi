@@ -511,11 +511,9 @@ APP_CONTROLS = {
         experiments.datasets.${row.index} experiments.duplicate experiments.fit.${row.index}
         experiments.header.datasets experiments.header.fitted experiments.header.instrument
         experiments.header.name experiments.header.type experiments.instrument.export
-        experiments.instrument.fromFile experiments.instrumentExport.${index}
+        experiments.instrumentExport.${index}
         experiments.instrumentExportMenu experiments.instrumentMenu experiments.list
-        experiments.load experiments.load.dataAddress experiments.load.dataFile
-        experiments.load.dataFolder experiments.load.dataMenu experiments.load.dataSeries
-        experiments.load.dataWeb experiments.load.experimentAddress
+        experiments.load experiments.load.dataMenu experiments.load.experimentAddress
         experiments.load.experimentFile experiments.load.experimentWeb experiments.load.menu
         experiments.loadData.${row.index} experiments.name.${row.index}
         experiments.remove.${row.index} experiments.row.${index}
@@ -549,7 +547,9 @@ APP_CONTROLS = {
 def test_experiment_app_control_inventory(qml_file):
     source = (ROOT / 'app/qml' / qml_file).read_text()
     controls = set(re.findall(r'objectName:\s*["`]([^"`]+)["`]', source))
-    assert controls == set(APP_CONTROLS[qml_file].split())
+    assert controls == set(APP_CONTROLS[qml_file].split()), (
+        'The expected literal controls stay on their Experiment page components'
+    )
 
 
 def test_locked_peak_function_names_the_instrument_file():

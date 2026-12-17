@@ -1,4 +1,4 @@
-"""Owner-approved experiment, structure and workflow label vocabulary."""
+"""Owner-approved experiment, structure, workflow and lesson labels."""
 
 import json
 from pathlib import Path
@@ -32,6 +32,13 @@ def test_label_vocabulary():
         'sequential',
         'independent',
         'AI',
+        'App',
+        'Python',
+        'Command line',
+        'Beginner',
+        'Intermediate',
+        'Advanced',
+        'All types',
     }
     assert expected <= labels, f'Every approved label is available: missing {expected - labels}'
     retired = {
@@ -47,7 +54,19 @@ def test_label_vocabulary():
         'Mode-based',
         'AI assistant',
     }
-    assert not labels & retired, f'Tag chips use the short approved spellings: {labels & retired}'
+    retired_entries = {
+        (family, token, item['label'])
+        for family, group in groups.items()
+        for token, item in group.items()
+        if item['label'] in retired
+    }
+    assert retired_entries == {('topic', 'AI assistant', 'AI assistant')}, (
+        'Only the authored AI assistant lesson topic uses a spelling retired for example chips: '
+        f'{retired_entries}'
+    )
+    assert groups['interface']['assistant']['label'] == 'AI', (
+        'The assistant interface chip retains its short approved spelling'
+    )
 
 
 def test_label_icons_use_the_pinned_motif():

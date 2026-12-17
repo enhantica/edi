@@ -310,15 +310,10 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
     auto* original = session.project();
     original->setIncludeDataOnSave("ask");
     PolicyQuestions questions(session);
-    const QString outer = input.temp.filePath("outer"),
-                  inner = input.temp.filePath(route.contains("zip") ? "inner.zip" : "inner");
-    if (route.startsWith("existing-")) {
-        if (route.contains("zip"))
-            edi::write_project_archive(input.input.toStdString(), inner.toStdString());
-        else
-            need(QDir().mkpath(inner),
-                 "The nested existing-place request owns an actual destination");
-    }
+    const QString outer = input.temp.filePath("outer");
+    const auto choice = policyDestination(
+        route, input.temp.filePath(route.contains("zip") ? "inner.zip" : "inner"), input.input);
+    const auto& inner = choice.path;
     const auto innerBefore = image(inner, true);
     bool armed = false, entered = false, replacementAdmitted = true;
     bool prepared = false, innerRefused = false;
@@ -401,6 +396,7 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
         linked = resolved == QFileInfo(input.data).canonicalFilePath() &&
                  dataHashes(resolved) == input.hashes;
     }
+    choice.verifyOccupied();
     return {{"entered", entered},
             {"replacementAdmitted", replacementAdmitted},
             {"questions", questions.count() - 1},

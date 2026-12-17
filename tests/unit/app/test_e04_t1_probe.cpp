@@ -168,7 +168,7 @@ public:
         auto directory = std::make_unique<QTemporaryDir>(
             QDir::tempPath() + QStringLiteral("/edi-latest-fit-uncertainty-XXXXXX"));
         if (!directory->isValid()) return {};
-        const QUrl result = QUrl::fromLocalFile(directory->path());
+        const QUrl result = QUrl::fromLocalFile(directory->filePath(QStringLiteral("project")));
         scratch_projects_.push_back(std::move(directory));
         return result;
     }

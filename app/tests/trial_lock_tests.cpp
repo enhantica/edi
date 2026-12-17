@@ -30,6 +30,7 @@
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "experiment_models.hpp"
 #include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
@@ -63,6 +64,7 @@ class TrialLockTests : public QObject {
     }
 private slots:
  void initTestCase() {
+     edi_app::use_neutral_formats();
      use_fresh_settings();
      qunsetenv("EDI_ONLINE_SOURCES_FILE");
      const auto root = QString::fromUtf8(EDI_SOURCE_DIR);

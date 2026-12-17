@@ -39,9 +39,9 @@ The project's documentation architecture decision governs the site; the ADRs in 
 Build the native app's optional `edi_doc_metadata` target and save its stdout as dictionary JSON. In the same edi Python
 environment, run `tools/docs/python-reference.py --dictionary dictionary.json --output python-paths.json`. Import those files with
 `render_parameter_reference.py --import-native . --dictionary dictionary.json --python-paths python-paths.json
---sdk-library SDK_LIBRARY`. This keeps the SDK and source hashes and the Python binding commit. The app's example and
-tag snapshot is imported with `render_experiments.py --import-native .`. Ordinary builds render the committed
-snapshots and check every native documentation target.
+--sdk-library SDK_LIBRARY`. This keeps the SDK and source hashes and the Python binding commit. Ordinary builds render
+the committed snapshots and check every native documentation target. The tag chips need no snapshot:
+`render_experiments.py` reads the app's `app/examples/tags.json` and the drawing in `TagChip.qml`.
 
 `capture_learning.py --edi-root .` uses the example the GUI manifest selects, calculates and fits a copy of it, and
 exports Plotly SVGs on matching axes and a terminal transcript. It needs an installed Chromium browser; set

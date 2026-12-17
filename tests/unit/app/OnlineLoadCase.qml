@@ -582,7 +582,7 @@ TestCase {
         compare(project.experiments.count, 1, "The learner explicitly creates the experiment before importing data");
         verify(project.currentExperiment.calculationOnly && project.canUndo, "The created empty experiment has its own Undo entry");
         const route = {page: AppState.Page.Experiment, group: "experiments",
-                       action: data.local ? "dataFile" : "dataWeb"};
+                       action: data.local ? "data.text" : "dataWeb"};
         if (data.local) {
             click(menuAction(route));
             let chooser;

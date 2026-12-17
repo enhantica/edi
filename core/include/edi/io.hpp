@@ -498,6 +498,9 @@ void finish_project_aside(const std::shared_ptr<void>& aside);
 /// ADR-0137: settles, under the project's lock, a write set a stopped writer left part way in `root`; throws, keeping
 /// its record, when it cannot.
 void recover_project_writes(const std::string& root);
+/// Whether a save of the project folder `path` was stopped while it swapped folders, its earlier project kept beside
+/// that name. Only looks: recover_project_writes, which an open runs, puts the project back.
+bool stopped_save_beside(const std::string& path);
 /// Settles everything a stopped writer left part way in the project at `root`, as a load does before it reads: the
 /// write set (recover_project_writes), then an interrupted results publication. A reader that looks at the files before
 /// it loads calls this first, so it looks at what the load reads. Throws when either cannot be settled.

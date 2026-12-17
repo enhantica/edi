@@ -10,6 +10,8 @@
 #include <QString>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
+#include <memory>
+#include <vector>
 
 namespace edi_app {
 
@@ -18,6 +20,13 @@ namespace edi_app {
 // the desktop opens a folder; saving writes the project into memory and hands its .zip archive to the browser
 // as a download, since a page cannot write a folder on the user's disk. Data files are asked for the same
 // way. On the desktop `available` is false and the app keeps its folder and file dialogs.
+//
+// An upload's copies stay in memory while something holds them (WebUpload): the answer's signal, then each load or
+// dialog that still reads them (heldBy, holdWhile). An answer nobody takes, a declined choice and a refused load
+// so leave nothing behind.
+class WebUpload;
+using WebUploads = std::vector<std::shared_ptr<WebUpload>>;
+
 class WebFiles : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -28,6 +37,8 @@ class WebFiles : public QObject {
     explicit WebFiles(QObject* parent = nullptr) : QObject(parent) {}
 
     static bool available();
+    /// Whether `path` is a file the user picked in the browser: gone with its tab, so never to be linked.
+    static bool holds(const QString& path);
 
     // A request (openProject, openFiles) returns its id, and its one answer carries it: projectOpened or
     // filesOpened, failed, or cancelled. One request is active at a time, as the browser shows one file chooser:
@@ -49,6 +60,19 @@ class WebFiles : public QObject {
     // Asks the browser for data files (`accept`: the input's filter, e.g. ".edi"), one or `multiple`; answers with
     // filesOpened (the files, copied into memory).
     Q_INVOKABLE int openFiles(const QString& accept, bool multiple);
+    // The uploads `files` (or folders) belong to, for a reader to hold past the answer's signal. Files of no upload,
+    // such as the user's own, give none.
+    static WebUploads heldBy(const QList<QUrl>& files);
+    // Holds the uploads of `files` while both a dialog asking about them and the page that opened it live.
+    Q_INVOKABLE static void holdWhile(QObject* dialog, QObject* page, const QList<QUrl>& files);
+    // `path` is attached to a problem report, which reads it later: it alone outlives its upload, until a report names
+    // a file of another upload.
+    static void keepReported(const QString& path);
+    // Takes `directory`, where an upload's files are written, as an upload held by the caller.
+    static std::shared_ptr<WebUpload> adopt(const QString& directory);
+    // Answers a request with an upload's files or dataset folder, and lets the upload go unless a receiver holds it.
+    void deliverFiles(int request, std::shared_ptr<WebUpload> upload, const QList<QUrl>& files);
+    void deliverFolder(int request, std::shared_ptr<WebUpload> upload, const QString& folder);
     // A new, empty directory in memory to save a project named `name` into.
     Q_INVOKABLE QUrl saveLocation(const QString& name);
     // Packs the project directory into `<directory name>.zip` and hands it to the browser to download.
@@ -103,6 +127,7 @@ class WebFiles : public QObject {
     int m_last = 0;
     struct FolderRequest {
         QString root;
+        std::shared_ptr<WebUpload> upload;
         bool datasets = false;
     };
     QHash<int, FolderRequest> m_folders;

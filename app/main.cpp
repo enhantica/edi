@@ -27,6 +27,7 @@
 #include "demo_driver.hpp"
 #include "web_page_hooks.hpp"
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "online_fetch.hpp"
 #include "run_log.hpp"
 #include "stall_probe.hpp"
@@ -89,6 +90,7 @@ int main(int argc, char* argv[]) {
     }
     edi_app::select_freetype_engine(argc, argv);  // before the QGuiApplication reads the platform
     GuardedApplication app(argc, argv);
+    edi_app::use_neutral_formats();
 #if !defined(__EMSCRIPTEN__) && !defined(Q_OS_MACOS)
     app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/edi/app/resources/logo/App.svg")));
 #endif

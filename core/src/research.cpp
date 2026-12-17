@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/research.hpp"
 
 #include <algorithm>
@@ -21,7 +22,7 @@ namespace {
 
 std::string lower(std::string_view text) {
     std::string out(text);
-    for (auto& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (auto& c : out) c = ascii_lower(c);
     return out;
 }
 
@@ -43,7 +44,7 @@ std::vector<std::string> words(std::string_view text) {
     };
     for (const char ch : text) {
         const auto c = static_cast<unsigned char>(ch);
-        if (std::isalnum(c)) word.push_back(static_cast<char>(std::tolower(c)));
+        if (std::isalnum(c)) word.push_back(ascii_lower(ch));
         else flush();
     }
     flush();
