@@ -6,6 +6,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "MeasuredLoad.js" as MeasuredLoad
+import "RenderedTable.js" as Render
 
 OnlineLoadSession {
     readonly property var experimentPage: ({page: AppState.Page.Experiment, group: "experiments"})
@@ -82,7 +83,15 @@ OnlineLoadSession {
             click(pageControl("datasets.load"));
         } else {
             const name = route === "table-replace" ? "experiments.datasets.0" : "experiments.loadData.0";
-            click(pageControl(name));
+            const cell = pageControl(name);
+            if (route === "table-replace") {
+                click(cell);
+            } else {
+                const load = Render.descendants(cell).find(item =>
+                    item !== cell && item.text === "Load" && typeof item.clicked === "function");
+                verify(load && load.enabled, "The empty experiment cell provides its Load button");
+                click(load);
+            }
         }
         const name = instrument ? "experiments.instrumentMenu" : "experiments.load.dataMenu";
         const menu = findChild(pageItem(), name);
@@ -160,15 +169,30 @@ OnlineLoadSession {
                 "create-data", "create-instrument", "reflections"].map(tag => ({tag}));
     }
 
+    function check_prepare_datasets() {
+        app.height = 1500;
+        const project = prepare("powder");
+        MeasuredLoad.run(this, app, project, () => project.loadDataInto(project.currentExperiment,
+                         input().paths["values.xye"]));
+        project.setDataJoin(project.currentExperiment);
+        MeasuredLoad.run(this, app, project, () => project.loadDataInto(project.currentExperiment,
+                         input().paths["second.xye"]));
+        tryCompare(project.datasets, "count", 2, 5000,
+                   "The grouped experiment has two datasets and exposes its Add route");
+    }
+
     function check_families(data) {
         const kind = data.tag.includes("instrument") ? "instrument" :
                      data.tag === "reflections" ? "single crystal" : "powder";
-        const project = prepare(kind);
-        if (data.tag === "table-replace")
-            MeasuredLoad.run(this, app, project, () => project.loadDataInto(project.currentExperiment,
-                             input().paths["values.xye"]));
+        if (data.tag !== "datasets-add") {
+            const project = prepare(kind);
+            if (data.tag === "table-replace")
+                MeasuredLoad.run(this, app, project, () => project.loadDataInto(project.currentExperiment,
+                                 input().paths["values.xye"]));
+        }
         familyRows(openMenu(data.tag), kind);
-        keyClick(Qt.Key_Escape);
+        verify(SettingsProof.key(renderedLoadMenu.contentItem, Qt.Key_Escape),
+               "Escape is sent to the window that owns the open menu");
         tryCompare(renderedLoadMenu, "opened", false, 3000, "Escape dismisses the shared file menu");
     }
 

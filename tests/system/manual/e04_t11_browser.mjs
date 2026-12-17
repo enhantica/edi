@@ -1169,6 +1169,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
       await createWithStructure('routing_dataset_folder');
       await click(/^Experiment$/); await waitAX(/Experiments \(0\)/);
       await click(/^Create experiment$/,'button','experiments.create');
+      await click(/^Create$/, 'button', 'experiments.createDialog.create');
       await waitAX(/Experiments \(1\)/);
       await beginExperimentDataPicker(/^Folder as a series(?:…|\.\.\.)?$/, 'experiments.load.dataFolder');
       const picker=await evaluate(`(() => {const input=window.__e04FileInput;
@@ -1284,10 +1285,11 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
     await createWithStructure('routing_empty_data');
     await click(/^Experiment$/); await waitAX(/Experiments \(0\)/);
     await click(/^Create experiment$/, 'button', 'experiments.create');
+    await click(/^Create$/, 'button', 'experiments.createDialog.create');
     await waitAX(/Experiments \(1\)/);
-    await beginExperimentDataPicker(/^From file…$/, 'experiments.load.dataFile');
+    await beginExperimentDataPicker(/^Text columns…$/, 'experiments.load.data.text');
     assert.equal(await evaluate('window.__e04FileInput.multiple'),true,
-      'Measured-data From file must open a real multiple-file browser chooser for the selected experiment');
+      'Text columns must open a real multiple-file browser chooser for the selected experiment');
     await evaluate("window.__e04FileInput.dispatchEvent(new Event('cancel')); true"); await frame();
     await waitAX(/Experiments \(1\)/);
     }
@@ -1296,6 +1298,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
       await click(/^Experiment$/);
       await waitAX(/Experiments \(0\)/);
       await click(/^Create experiment$/, 'button', 'experiments.create');
+      await click(/^Create$/, 'button', 'experiments.createDialog.create');
       await waitAX(/Experiments \(1\)/);
       const bound = 50_000_000;
       const bytes = bound + 1;
@@ -1328,7 +1331,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
         return true;
       })()`);
       for (const {label, action, path, message} of [
-        {label: /^From file…$/, action: 'experiments.load.dataFile', path: selected, message: 'This file is'},
+        {label: /^Text columns…$/, action: 'experiments.load.data.text', path: selected, message: 'This file is'},
         {label: /^Folder as a series(?:…|\.\.\.)?$/, action: 'experiments.load.dataFolder', path: over,
          message: 'over-limit.xye in the chosen folder is'},
       ]) {

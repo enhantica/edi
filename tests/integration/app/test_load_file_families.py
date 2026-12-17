@@ -18,6 +18,8 @@ def prepare_inputs(mailbox):
         files, 'values.xye', ''.join(' '.join(map(str, row)) + '\n' for row in text_rows)
     )
 
+    shutil.copyfile(files / 'values.xye', files / 'second.xye')
+
     # SaveGSS RALF/FXYE names the 20 microsecond bins. Its Mantid header records that the stored
     # intensities and uncertainties are rates multiplied by 20; CENTRED is the input witness.
     gsas = centred_pattern(metadata=GEOMETRY)
@@ -131,6 +133,7 @@ def workflow_host(tmp_path_factory):
     with run_online_host(
         mailbox, session_type='LoadFileMenuSession', failure_entries=False
     ) as host:
+        host.check('prepare_datasets')
         yield host
 
 
