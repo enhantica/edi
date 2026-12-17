@@ -50,6 +50,7 @@
 #include "file_places.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
+#include "neutral_formats.hpp"
 #include "scan_downloader.hpp"
 #include "session.hpp"
 #include "structure_view_model.hpp"
@@ -312,6 +313,7 @@ class LoadAttemptTests : public QObject {
 
 private slots:
     void initTestCase() {
+        edi_app::use_neutral_formats();
         finish_each_garbage_collection();
         use_fresh_settings();
         // A private collection: one bundled example whose download is not there, one whose project cannot be read.

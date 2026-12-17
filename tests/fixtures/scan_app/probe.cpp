@@ -56,6 +56,7 @@
 #include "engine_setup.hpp"
 #include "evolution_view_model.hpp"
 #include "measured_layer.hpp"
+#include "neutral_formats.hpp"
 #include "parameter_item.hpp"
 #include "project_view_model.hpp"
 #include "scan_session.hpp"
@@ -877,6 +878,7 @@ void scan_contract_hold_joint_frame(int iteration) {
 int main(int argc, char** argv) {
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Null);
     QGuiApplication application(argc, argv);
+    edi_app::use_neutral_formats();
     if (argc < 3) return 2;
     const std::string command = argv[1], path = argv[2];
     if (const char* work = std::getenv("SCAN_CONTRACT_WORK")) work_stream.open(work);

@@ -60,6 +60,7 @@
 #include "edi/scan.hpp"
 #include "edi/scan_views.hpp"
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "scan_lines.hpp"
 
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
@@ -733,6 +734,7 @@ QString slug(QString text) {
 
 int run(int argc, char** argv) {
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     edi_app::use_design_font();
     const QStringList arguments = QCoreApplication::arguments();
     const auto option = [&](const char* name) {

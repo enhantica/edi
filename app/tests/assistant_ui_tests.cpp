@@ -55,6 +55,7 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include "assistant_view_model.hpp"
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "session.hpp"
 #include "assistant_test_settings.hpp"
 #include "assistant_widget_input.hpp"
@@ -4964,6 +4965,7 @@ int main(int argc, char** argv) {
 #endif
         QStandardPaths::setTestModeEnabled(true);
         QGuiApplication app(argc, argv);
+        edi_app::use_neutral_formats();
         app.setAttribute(Qt::AA_Use96Dpi, true);
 #ifndef __EMSCRIPTEN__
         if (qEnvironmentVariableIsSet("EDI_PROVIDER_TEST_CASE")) {

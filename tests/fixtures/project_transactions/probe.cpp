@@ -58,6 +58,7 @@
 #include "edi/scan.hpp"
 #include "experiment_view_model.hpp"
 #include "load_wait.hpp"
+#include "neutral_formats.hpp"
 #include "fit_view_model.hpp"
 #include "parameter_item.hpp"
 #include "pattern_model.hpp"
@@ -2046,6 +2047,7 @@ int main(int argc, char** argv) {
         qputenv("EDI_ONLINE_SOURCES", "cod=" + absent + ";easydiffraction=" + absent);
     }
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     edi_app::use_fresh_settings();
     try {
         need(argc == 3, "Requires the independent project folder and the named observation group");
