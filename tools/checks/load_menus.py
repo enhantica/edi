@@ -7,8 +7,9 @@ The file types come from the core's tables, so no other QML file may:
 - use the FileFamilies type, which hands those tables to the menu;
 - open a data or instrument file chooser outside a handler declared inside a LoadFileMenu.
 
-A type belongs to one family of its table only. The first rule leaves out `.cif`, which structures
-and experiments load from too, and `.h5`, which a project can be.
+A type belongs to one family of its table only. `.cif` and `.h5` are types of other files too: the
+routes that name them for structures, experiments and projects are listed in OTHER_ROUTES, each by
+its file and text, and the browser choosers for other files in OTHER_CHOOSERS.
 """
 
 import re
@@ -23,16 +24,37 @@ MENU = 'app/qml/Components/LoadFileMenu.qml'
 DATA_TABLES = 'core/src/file_families.cpp'
 INSTRUMENT_TABLE = 'core/src/instrument_file.cpp'
 FAMILY = re.compile(r'\{"([\w-]+)", "([^"]+)", \{((?:"\.\w+"(?:, )?)+)\}')
-SHARED = {'.cif', '.h5'}
+OTHER_ROUTES = {
+    'app/qml/Main.qml': {
+        'edi project archives (*.zip *.h5)',
+        'NeXus projects (*.h5)',
+        '.h5',  # the ending a project saved as one file gets
+    },
+    'app/qml/Pages/Experiment/ExperimentsGroup.qml': {
+        '.edi .cif',
+        'Experiment files (*.cif *.edi)',
+        'CIF files (*.cif)',
+    },
+    'app/qml/Pages/Project/GetStartedGroup.qml': {'.h5'},  # Save project as
+    'app/qml/Pages/Structure/StructuresGroup.qml': {
+        '.cif .mcif .edi',
+        'Structure files (*.cif *.mcif *.edi)',
+        'CIF files (*.cif *.mcif)',
+    },
+}
+OTHER_CHOOSERS = {
+    'app/qml/Main.qml': {'importer.webAccept'},  # another program's project
+    'app/qml/Components/FeedbackDialog.qml': {'""'},  # attachments, any file
+}
 # A list of types (".xye,.xy", "*.irf *.prm") or a chooser's filter ("Data files (*.xye)").
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`([^`]*)`')
 TYPES_ONLY = re.compile(r'\s*(?:\*?\.\w+[\s,;]*)+')
 GLOB = re.compile(r'\*(\.\w+)')
 # The calls that open a data or instrument chooser. A new one is added here. WebFiles.openFiles
-# counts unless it asks for other files by a literal list or for a project importer's.
+# counts unless OTHER_CHOOSERS lists its file and first argument.
 CHOOSERS = re.compile(
     r'\bchooseExperimentData\s*\(|\b(?:dataDialog|instrumentDialog)\.(?:open\s*\(|visible\s*=[^=])'
-    r'|\bWebFiles\.openFiles\s*\((?!\s*(?:["\']|importer\.webAccept\b))'
+    r'|\bWebFiles\.openFiles\s*\(\s*(?P<asked>[^,)]*)'
 )
 HANDLER = re.compile(r'^\s*on\w+Chosen\s*:', re.MULTILINE)
 
@@ -93,7 +115,7 @@ def findings(root: Path = ROOT) -> list[str]:
                 if kind in owners:
                     found.append(f'{name} families: {kind} is in {owners[kind]} and {key}')
                 owners[kind] = key
-    types = {kind for _, table in tables for held in table.values() for kind in held} - SHARED
+    types = {kind for _, table in tables for held in table.values() for kind in held}
     for path in sorted((root / 'app/qml').rglob('*.qml')):
         where = path.relative_to(root)
         if where == Path(MENU):
@@ -104,8 +126,9 @@ def findings(root: Path = ROOT) -> list[str]:
             return f'{where}:{text.count(chr(10), 0, position) + 1}'
 
         for match in LITERAL.finditer(text):
-            held = own_types(next(filter(None, match.groups()), ''), types)
-            if held:
+            literal = next(filter(None, match.groups()), '')
+            held = own_types(literal, types)
+            if held and literal not in OTHER_ROUTES.get(where.as_posix(), set()):
                 found.append(f'{at(match.start())}: {" ".join(held)} come from the core families')
         found.extend(
             f'{at(match.start())}: only LoadFileMenu uses FileFamilies'
@@ -125,6 +148,7 @@ def findings(root: Path = ROOT) -> list[str]:
             f'{at(match.start())}: a file chooser opens outside a LoadFileMenu handler'
             for match in CHOOSERS.finditer(text)
             if not any(start < match.start() < end for start, end in handlers)
+            and (match['asked'] or '').strip() not in OTHER_CHOOSERS.get(where.as_posix(), set())
         )
     return found
 
