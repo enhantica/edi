@@ -7273,7 +7273,9 @@ NB_MODULE(_edi, m) {
             [](edi::Project& self, const std::filesystem::path& archive) {
                 // edi ADR-0052: the project's folder as one .zip, the same archive every surface writes. A project
                 // opened from an archive exports the folder it was unpacked into; one with no folder yet is written
-                // to a temporary folder first.
+                // to a temporary folder first. Both lock waits, for the name and for the folder the archive is read
+                // from, may wait for another Python thread, so they run without the interpreter.
+                const nb::gil_scoped_release unlocked;
                 std::string folder = !self.path.empty() ? self.path : self.scan_data_root;
                 if (folder.empty()) {
                     folder = edi::fresh_archive_directory("export");
