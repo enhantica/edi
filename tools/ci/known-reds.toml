@@ -1,5 +1,6 @@
 # Add one [[test]] per full pytest node id, including any parameter id.
-# List the platforms where the failure recurs and set a future UTC expiry date.
+# List the platforms where the failure recurs and set a UTC expiry date at most 30 days ahead. The release candidate
+# reads this list too, so a red that is not on it stops the release.
 
 [[test]]
 nodeid = "tests/integration/app/test_sequential_pattern_drawing.py::test_current_scan_pattern_is_drawn_without_stale_curve_or_missing_fill[fills]"

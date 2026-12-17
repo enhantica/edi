@@ -8,10 +8,11 @@ import re
 import sys
 import tomllib
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 LIST = Path(__file__).with_name('known-reds.toml')
+LONGEST = timedelta(days=30)
 NODE = re.compile(r'(?:tests|docs)/[^:\r\n]+::[^\r\n]+')
 ISSUE = re.compile(r'https?://|\b[A-Z]+\d*-T\d+\b|#\d+|\bI-\d+\b', re.IGNORECASE)
 PLATFORMS = ('Linux', 'macOS', 'Windows', 'WebAssembly')
@@ -50,6 +51,8 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
             )
         if type(expires) is not date or today >= expires:
             raise ValueError(f'{nodeid}: expiry {expires!s} must be a future UTC date')
+        if expires - today > LONGEST:
+            raise ValueError(f'{nodeid}: expiry {expires!s} is over {LONGEST.days} days ahead')
         if (
             not isinstance(platforms, list)
             or not platforms
