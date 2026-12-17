@@ -4,6 +4,7 @@ import QtTest
 import "ExampleProjects.js" as Examples
 import edi.app
 import TableIdTests 1.0
+import ReportAcceptance 1.0
 
 Item {
     width: 1000
@@ -16,7 +17,7 @@ Item {
         when: windowShown
         function init() {
             failOnWarning(/.*/);
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
         }
         function cleanup() {
             Session.closeProject();
@@ -46,8 +47,9 @@ Item {
             points.remove(1);
             compare(points.count, count - 1);
             compare(points.text(0, "id"), 'low "angle"');
-            verify(Session.saveAs(files.directory()), Session.lastError);
-            verify(Session.openProject(files.directory()), Session.lastError);
+            const destination = SettingsProof.childUrl(files.directory(), "background");
+            verify(Session.saveAs(destination), Session.lastError);
+            verify(Session.openProject(destination), Session.lastError);
             points = Session.project.currentExperiment.background;
             compare(points.text(0, "id"), 'low "angle"');
             compare(points.count, count - 1);
@@ -67,8 +69,9 @@ Item {
             regions.remove(before + 1);
             compare(regions.count, before + 1);
             compare(regions.text(before, "id"), "left edge");
-            verify(Session.saveAs(files.directory()), Session.lastError);
-            verify(Session.openProject(files.directory()), Session.lastError);
+            const destination = SettingsProof.childUrl(files.directory(), "excluded-regions");
+            verify(Session.saveAs(destination), Session.lastError);
+            verify(Session.openProject(destination), Session.lastError);
             regions = Session.project.currentExperiment.excludedRegions;
             compare(regions.text(before, "id"), "left edge");
             compare(regions.count, before + 1);

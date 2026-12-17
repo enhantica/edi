@@ -489,7 +489,7 @@ TestCase {
         verify(Session.saveAs(destination), "All background types must save their shared and own estimate controls");
         if (kind !== "line-segment") {
             type(valueField([], "background_estimate.max_terms"), "2");
-            verify(Session.saveAs(destination), "The real max_terms editor must save for either series type");
+            verify(Session.save(), "Ordinary Save writes the edited max_terms in the project already open");
             compare(savedSettings(destination).max_terms, 2, "The actual app count override must remain two on save");
             Session.closeProject();
             verify(Session.openProject(destination), "The saved max_terms override must reload through the actual app");
