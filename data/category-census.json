@@ -8252,6 +8252,11 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitResultBase::engine_labels",
+      "type": "std::map<std::string, std::string>",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::intensity_columns",
       "type": "std::size_t",
       "not_storage": "a fit report"

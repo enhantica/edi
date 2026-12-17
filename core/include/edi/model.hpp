@@ -5588,6 +5588,9 @@ struct FitResultBase {
     // `values`/`uncertainty`/`start` and are what the HUMAN format shows.
     std::map<std::string, double> engine_values;
     std::map<std::string, double> engine_uncertainty;
+    // The same crysta label for each edi identity path in `values`, so a report can name a value as the machine
+    // record does (param.<label>) without re-deriving crysta's grammar.
+    std::map<std::string, std::string> engine_labels;
     // The Pawley intensity columns the fit varied beside `engine_values`, those not held at 0, as crysta counts them
     // in the degrees of freedom; 0 for Rietveld and Le Bail.
     std::size_t intensity_columns = 0;

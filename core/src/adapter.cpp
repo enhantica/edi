@@ -15071,7 +15071,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 }
                 const auto found = result.uncertainty.find(label);
                 refined.push_back({std::move(*resolved), value,
-                                   found != result.uncertainty.end() ? found->second : 0.0});
+                                   found != result.uncertainty.end() ? found->second : 0.0, label});
             }
 
             FitResultBase outcome;
@@ -15111,6 +15111,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 }
                 outcome.values[item.resolved.path] = item.value;
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
+                outcome.engine_labels[item.resolved.path] = item.label;
             }
             // The pre-fit values, translated through the SAME resolver so `start` is keyed identically
             // to `values`. A label that resolved above always resolves here (same model, same grammar).
@@ -15140,7 +15141,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                     if (!resolved) throw std::invalid_argument("edi fit: crysta result label '" + label + "' does not resolve");
                     const auto found = result.uncertainty.find(label);
                     staged.push_back({std::move(*resolved), value,
-                                      found != result.uncertainty.end() ? found->second : 0.0});
+                                      found != result.uncertainty.end() ? found->second : 0.0, label});
                 }
                 return staged;
             };
@@ -15908,7 +15909,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             }
             const auto found = result.uncertainty.find(label);
             refined.push_back({std::move(*resolved), value,
-                               found != result.uncertainty.end() ? found->second : 0.0});
+                               found != result.uncertainty.end() ? found->second : 0.0, label});
         }
 
         // Review-1 F3 at this boundary: a completed-scan resume runs no solve. crysta marks that
@@ -15961,6 +15962,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             }
             outcome.values[item.resolved.path] = item.value;
             outcome.uncertainty[item.resolved.path] = item.uncertainty;
+            outcome.engine_labels[item.resolved.path] = item.label;
         }
         // `banks`, `pre_fit` and the point counts stay at their defaults (a Joint fit's counts are set
         // below): they are per-single-fit facts, and the per-file fits that own them ran inside crysta.
@@ -16272,7 +16274,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 }
                 const auto found = result.uncertainty.find(label);
                 refined.push_back({std::move(*resolved), value,
-                                   found != result.uncertainty.end() ? found->second : 0.0});
+                                   found != result.uncertainty.end() ? found->second : 0.0, label});
             }
 
             FitResultBase outcome;
@@ -16310,6 +16312,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 }
                 outcome.values[item.resolved.path] = item.value;
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
+                outcome.engine_labels[item.resolved.path] = item.label;
             }
             for (const auto& [label, value] : start_by_label) {
                 std::optional<detail::ResolvedParameter> resolved =
@@ -16335,7 +16338,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                     if (!resolved) throw std::invalid_argument("edi fit: crysta result label '" + label + "' does not resolve");
                     const auto found = result.uncertainty.find(label);
                     staged.push_back({std::move(*resolved), value,
-                                      found != result.uncertainty.end() ? found->second : 0.0});
+                                      found != result.uncertainty.end() ? found->second : 0.0, label});
                 }
                 return staged;
             };
