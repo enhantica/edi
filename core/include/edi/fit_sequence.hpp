@@ -53,7 +53,7 @@ struct FitSequenceStage {
 /// A parameter the project frees that the sequence leaves at its value, and the rule that holds it.
 struct FitSequenceHeld {
     std::string path;
-    std::string rule;  ///< occupancy_fixed, wavelength_held, or `<stage>:<skip reason>` such as calibration:no_anchor
+    std::string rule;  ///< `<stage>:<skip reason>`, such as calibration:no_anchor
 };
 
 struct FitSequencePlan {

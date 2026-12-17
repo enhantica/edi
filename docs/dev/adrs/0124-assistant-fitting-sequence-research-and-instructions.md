@@ -35,13 +35,16 @@ result and explains a hand-back. `run_fit` and `undo_fit` remain for an explicit
 sequence.
 
 For a project with a sequential scan, the tool uses the app's Fit entry to run the declared scan from its template.
-The reply gives the published file counts. Scope and givens belong to staged single and joint refinements.
+The reply gives the published file counts. Scope and givens belong to staged single, joint and independent
+refinements; in independent mode (ADR-0081) every stage fit runs each experiment alone with its own structures and
+the pooled result is the stage's objective.
 
 - **Stages per experiment family**, from the project's sample form, beam mode, probe and joint state:
   - powder, constant wavelength (neutron and X-ray): scale, zero and cell with the wavelength held; background;
     symmetric profile; asymmetry; for X-ray the Kα ratio and absorption only when active and anchored; ADPs; coordinates;
   - powder, time of flight: scale, offset and cell with the calibration held; background; calibration terms only when
-    a given, a standard or another dataset anchors the cell, lower order first; symmetric profile; asymmetric rise and
+    a given, a standard or another dataset anchors the cell, or the project holds the linear term, which then fixes
+    the axis for the quadratic and reciprocal terms, lower order first; symmetric profile; asymmetric rise and
     decay; ADPs; coordinates;
   - joint, multi-bank and multi-phase powder: links and scales, seeding each shared cell against one anchored dataset
     before accepting the joint opening against the original bank sums, then
@@ -55,12 +58,17 @@ The reply gives the published file counts. Scope and givens belong to staged sin
     form-factor coefficients (such as Co²⁺ ⟨j2⟩) stay fixed unless the project frees them. A structure without moments
     or modes has no magnetic stage. The correlation rule applies as in every stage. (Amended 2026-12-14, owner: the
     stage first fitted only moment components the project had already freed, so mode amplitudes were never fitted.)
-  - a closing stage, last, in every family: every parameter the project frees that no stage above covers (sample
-    displacement and transparency, size and strain broadening, time-of-flight absorption and the like) is freed with
-    everything accepted, under the same checks. A free parameter a rule holds is not freed and the report lists it
-    with its rule: an occupancy (`occupancy_fixed`), the constant-wavelength wavelength (`wavelength_held`), or a term
-    whose own stage was skipped (`<stage>:<reason>`, such as `calibration:no_anchor`). There is no closing stage when
-    nothing is left to free. (Amended 2026-12-14, owner: such parameters were left out silently.)
+  - a closing stage, last, in every family: every parameter the project frees that no stage above covers (an
+    occupancy, the constant-wavelength wavelength, sample displacement and transparency, size and strain broadening,
+    time-of-flight absorption and the like) is freed with everything accepted, under the same checks. A free
+    parameter a rule holds is not freed and the report lists it with its rule: the wavelength without an anchor
+    (`wavelength:no_anchor`: it scales the axis with the cell, so a linked phase's fixed cell or another dataset
+    must anchor it), or a term whose own stage was skipped (`<stage>:<reason>`, such as `calibration:no_anchor`).
+    A parameter a stage held out of range or for a correlation and the final fits did not free again is listed too
+    (`physical_check:<check>`, `correlated`). There is no closing stage when nothing is left to free. (Amended
+    2026-12-14, owner: such parameters were left out silently. Amended 2026-12-17: an occupancy and the wavelength
+    the project frees are the user's choice and FullProf fits them; holding them by rule left the Co2SiO4 oxygen
+    occupancies at their start and the displacements far from the reference.)
 
   Background is estimated before the first fit and held for the first stage, when the project holds none of its own (a
   line-segment background with fewer than two points, or no polynomial terms); a background the project holds is
@@ -75,6 +83,10 @@ The reply gives the published file counts. Scope and givens belong to staged sin
   the opening joint fit starts from the project's values and retains the relation and the same acceptance checks.
   The free flags a project already carries are the user's choice of what may be fitted, so
   the stages free only those; a project with none set stages every fittable parameter of each group.
+- **Iteration limit.** The project's iteration limit bounds one fit. A stage fit that reaches it while still
+  lowering the objective is continued from where it stopped, at most five times, as a person pressing Fit again
+  would; the stage's start stays the first pass's record. (Added 2026-12-17: the Ho2BaCuO5 WISH scale stage, 16
+  parameters under a limit of 10 iterations, was handed back as not converged.)
 - **Advance.** Accepted parameters stay free and the next group is added. A stage is accepted when the fit is
   adopted and converged, the objective is finite, the weighted sum of squares is no larger than the accepted one (plus
   `1e-12 × max(1, wss)`), every free value is finite, the correlation rule passes and the stage checks pass.
@@ -116,12 +128,13 @@ The reply gives the published file counts. Scope and givens belong to staged sin
 - **One fit.** Whether the sequence completed or handed back, it then fits everything its stages set out to free,
   once, from the same start. When that fit converges, passes the checks and ends with a lower objective, it replaces
   the stages' result and the sequence completes with `one_fit_lower`; the report's `one_fit` row records it either
-  way. (Amended 2026-12-14, owner: the ncaf WISH Auto fit stopped at χ²ᵣ 31.2 while one fit of the example's free
+  way, with its strongest pair (the stages' correlation rule shaped their own path; the plain fit reports its pair). (Amended 2026-12-14, owner: the ncaf WISH Auto fit stopped at χ²ᵣ 31.2 while one fit of the example's free
   parameters reaches 9.50. It ties atoms sharing a site as the ADP stage does, so the relation is
   kept whichever result is published.)
 - **Mixed sites.** Before the ADP stage, atoms sharing a site in one phase get one shared isotropic displacement
   relation, reusing a matching one. Only the selected independent direction is freed. The peer follows as a dependent
-  parameter unless explicitly fixed. Occupancies stay fixed and a request to keep distinct ADPs wins.
+  parameter unless explicitly fixed. The sequence frees no occupancy itself (one the project frees goes to the
+  closing stage) and a request to keep distinct ADPs wins.
 - **Result.** One structured report: the summary (scope, stop reason, N, P, N − P, χ²ᵣ, Rp, Rwp and Rexp for powder,
   R(F²) and wR(F²) for single crystal, pooled and per dataset for joint fits), the free parameters with s.u. or the
   reason one is missing, the moment components the fitted magnetic modes set, the free parameters a rule held with
