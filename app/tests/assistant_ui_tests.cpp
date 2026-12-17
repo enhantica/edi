@@ -2050,6 +2050,113 @@ private slots:
                  qPrintable(errors.front()));
     }
 
+    // Save project as through the window, as the assistant's save and a report's first save use it (ADR-0052).
+    void saveAsThroughTheWindowNeedsANewName_data() {
+        QTest::addColumn<QString>("route");
+        QTest::addColumn<QString>("there");
+        for (const char* route : {"assistant", "report"})
+            for (const char* there : {"notes", "new"})
+                QTest::addRow("%s-%s", route, there) << QString::fromLatin1(route) << QString::fromLatin1(there);
+    }
+
+    void saveAsThroughTheWindowNeedsANewName() {
+        QFETCH(QString, route);
+        QFETCH(QString, there);
+        const QString name = QStringLiteral("window-save");
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        const QString receipt = home.filePath(QStringLiteral("receipt"));
+        const auto restore = offlinePeer({QJsonObject{
+            {"tool", "save_project"}, {"arguments", QJsonObject{{"destination", "fresh"}, {"name", name}}}}}, receipt);
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unrecorded = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QByteArray previousHome = qgetenv("HOME");
+        qputenv("HOME", home.path().toUtf8());
+        const auto restoreHome = qScopeGuard([&] { qputenv("HOME", previousHome); });
+        const QDir documents(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
+        QVERIFY2(documents.path().startsWith(home.path()) && QDir().mkpath(documents.path()), qPrintable(documents.path()));
+        const QString target = documents.filePath(name), notes = target + QStringLiteral("/notes.txt");
+        if (there == QLatin1String("notes")) {
+            QFile file(notes);
+            QVERIFY(QDir().mkpath(target) && file.open(QIODevice::WriteOnly) && file.write("the only copy\n") > 0);
+        }
+
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        // The Report page needs data; a project opened from a folder that cannot be written asks for a place, as a new one does.
+        const QString readOnly = home.filePath(QStringLiteral("read-only"));
+        const auto writable = qScopeGuard([&] { QFile::setPermissions(readOnly, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner); });
+        if (route == QLatin1String("report")) {
+            QVERIFY(copyEditableProject(QDir(readOnly)) && QFile::setPermissions(readOnly, QFile::ReadOwner | QFile::ExeOwner));
+            QVERIFY(session->openProject(QUrl::fromLocalFile(readOnly)));
+        } else QVERIFY(session->createProject(name, {}));
+        QTRY_VERIFY2_WITH_TIMEOUT(session->project() && session->needsSaveAs(), qPrintable(session->lastError()), 15000);
+        QTRY_VERIFY(session->project()->readyForEdit());
+
+        // The folder window the report's save opens; the assistant's OK saves to its own suggestion without one.
+        const auto pick = [&] {
+            QObject* shown = nullptr;  // the last one of that title: the window that shows the dialog
+            return QTest::qWaitFor([&] {
+                       for (auto* object : root->findChildren<QObject*>())
+                           if (object->property("title").toString() == QStringLiteral("Save the project as a folder")) shown = object;
+                       return shown && shown->property("visible").toBool();
+                   }, 30000) &&
+                   shown->setProperty("selectedFile", QUrl::fromLocalFile(target)) &&
+                   QTest::qWaitFor([&] { return shown->property("selectedFile").toUrl().toLocalFile() == target; }, 5000) &&
+                   QMetaObject::invokeMethod(shown, "accept");
+        };
+        if (route == QLatin1String("assistant")) {
+            auto* assistant = session->assistant();
+            assistant->setActionWindow(window);
+            assistant->setShowActions(true);
+            assistant->signIn();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+            assistant->send("Save the project as window-save.");
+            QByteArray answer;
+            QTRY_VERIFY2_WITH_TIMEOUT([&] {
+                QFile results(receipt + QStringLiteral(".results"));
+                if (results.open(QIODevice::ReadOnly)) answer = results.readAll();
+                return !answer.isEmpty() && assistant->state() == QLatin1String("idle");
+            }(), qPrintable(assistant->state()), 30000);
+            QVERIFY2(answer.contains("already exists; it was not overwritten") == (there != QLatin1String("new")), answer.constData());
+        } else {
+            const auto press = [&](const char* control) {
+                QQuickItem* item = nullptr;
+                return QTest::qWaitFor([&] { return take(item, namedItem(window->contentItem(), QString::fromLatin1(control))) && item->isEnabled(); }, 30000) &&
+                       QMetaObject::invokeMethod(item, "click");
+            };
+            QVERIFY(press("appBar.tab.report"));
+            QVERIFY(press("report.save"));
+            QVERIFY(pick());
+        }
+        if (there == QLatin1String("new")) {
+            QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(target + QStringLiteral("/project.edi")), qPrintable(session->lastError()), 15000);
+            QVERIFY(!session->needsSaveAs());
+            if (route == QLatin1String("report"))
+                QTRY_VERIFY2_WITH_TIMEOUT(!QDir(target + QStringLiteral("/reports")).entryList({QStringLiteral("*.html")}, QDir::Files).isEmpty(),
+                                          qPrintable(session->lastError()), 30000);
+            return;
+        }
+        QTest::qWait(300);
+        QVERIFY(session->needsSaveAs());
+        QCOMPARE(QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), QStringList{QStringLiteral("notes.txt")});
+        QFile file(notes);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("the only copy\n"));
+        if (route == QLatin1String("report")) QVERIFY2(session->lastError().endsWith(QStringLiteral("Choose a new name.")), qPrintable(session->lastError()));
+    }
+
     void questionsRequireCards() {
         const QString question = QStringLiteral("Which probe did the measurement use?");
         const QJsonArray choices{QJsonObject{{"label", "Neutrons"}, {"description", "Use the neutron probe."}},
