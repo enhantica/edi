@@ -108,7 +108,7 @@ private slots:
         QVERIFY2(session.openProject(QUrl::fromLocalFile(source.path())), qPrintable(session.lastError()));
         QTemporaryDir ordinarySave;
         QVERIFY2(ordinarySave.isValid(), "The ordinary save control needs a writable folder");
-        QVERIFY2(session.saveAs(QUrl::fromLocalFile(ordinarySave.path())), qPrintable(session.lastError()));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(ordinarySave.filePath("project"))), qPrintable(session.lastError()));
         QVERIFY2(QFile::exists(ordinarySave.filePath("project.edi")),
                  "An ordinary Session save must publish the accepted project before the trial");
         ProjectViewModel& p = *session.project();

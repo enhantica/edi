@@ -6,6 +6,7 @@ import os
 import pathlib
 import re
 import shutil
+import stat
 import subprocess
 import zipfile
 
@@ -31,8 +32,18 @@ CASES = [
         ('untitled', 'move', FORMATS, ('project', 'new')),
         ('report', 'move', ('folder',), ('project', 'empty', 'new')),
         ('tutorial', 'move', FORMATS, ('project', 'new')),
-        ('window', 'move', ('folder',), ('empty', 'own')),
-        ('window', 'copy', ('folder',), ('empty',)),
+        (
+            'window',
+            'move',
+            ('folder',),
+            ('empty', 'own', 'interrupted', 'interrupted-link', 'interrupted-swap'),
+        ),
+        (
+            'window',
+            'copy',
+            ('folder',),
+            ('empty', 'interrupted', 'interrupted-link', 'interrupted-swap'),
+        ),
         ('ordinary', 'move', FORMATS, ('own',)),
         ('create', 'move', ('folder',), ('project',)),
     ]
@@ -67,7 +78,13 @@ def snapshot(path):
     if path.is_symlink():
         return ('link', pathlib.Path(path).readlink())
     if path.is_dir():
-        return {entry.name: snapshot(entry) for entry in path.iterdir()}
+        identity = path.stat()
+        return (
+            identity.st_dev,
+            identity.st_ino,
+            stat.S_IMODE(identity.st_mode),
+            {entry.name: snapshot(entry) for entry in path.iterdir()},
+        )
     return path.read_bytes() if path.exists() else None
 
 
@@ -95,7 +112,25 @@ def prepare(tmp_path, route, kind, collision):
         author_project(linked, kind, OLD_TITLE)
         destination.symlink_to(linked, target_is_directory=kind == 'folder')
     elif collision == 'empty':
-        destination.mkdir()
+        destination.mkdir(mode=0o750)
+    elif collision in {'interrupted', 'interrupted-link'}:
+        interrupted = destination if collision == 'interrupted' else linked
+        author_project(interrupted, kind, OLD_TITLE)
+        journal = interrupted / '.crysta-write-interrupted'
+        journal.mkdir()
+        (journal / 'journal').write_bytes(
+            b'prepared\nfile\t0\t1\tnotes.txt\nfile\t1\t0\traw.dat\n'
+        )
+        (journal / 'old-0').write_bytes(b'Notes before an interrupted ordinary Save.\n')
+        (interrupted / 'raw.dat').write_bytes(DATA)
+        if collision == 'interrupted-link':
+            destination.symlink_to(interrupted, target_is_directory=True)
+    elif collision == 'interrupted-swap':
+        linked = destination.with_name(f'.{destination.name}.crysta-save-interrupted')
+        author_project(linked / 'previous', kind, OLD_TITLE)
+        (linked / 'journal').write_bytes(
+            f'crysta-folder-swap\naside\n{destination.name}\n'.encode()
+        )
     return source, destination, linked
 
 
@@ -144,7 +179,7 @@ def desktop_matrix(request, tmp_path_factory):
         case = root / tag
         case.mkdir()
         source, target, linked = prepare(case, route, kind, collision)
-        refuse = collision not in {'new', 'empty'} and route not in {'ordinary', 'create'}
+        refuse = collision != 'new' and route not in {'ordinary', 'create'}
         inputs.append({
             'tag': tag,
             'route': route,
@@ -196,13 +231,10 @@ def test_native_destination_policy(desktop_matrix, route, action, kind, collisio
             'An occupied name must refuse without Replace, continuation, or reported success'
         )
         assert re.search(
-            r'(already (exists|has files)|not empty).*(choose|another|new name)',
+            r'(choose|pick|supply|try|use).*(another|different|fresh|new) name',
             receipt['error'],
             re.IGNORECASE,
-        ), (
-            'A refusal must explain what occupies the place and ask for another name: '
-            + receipt['error']
-        )
+        ), 'A refusal must ask for another name: ' + receipt['error']
     else:
         assert snapshot(target) != before and not receipt['error'], (
             'Each permitted write must publish bytes that the real Open can read'

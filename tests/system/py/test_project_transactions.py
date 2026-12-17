@@ -1264,3 +1264,21 @@ def test_save_as_preserves_a_file_created_at_publication(observer, tmp_path, kin
     assert re.search(
         r'(already exists|not empty).*(choose|another|new name)', row['error'], re.IGNORECASE
     ), 'A late collision must explain the occupied name and ask for another one: ' + row['error']
+
+
+@pytest.mark.parametrize('arrival', ['staging', 'rename'])
+@pytest.mark.parametrize('action', ['move', 'copy'])
+def test_save_as_preserves_an_empty_folder_created_during_publication(
+    observer, tmp_path, action, arrival
+):
+    row = observe(observer, f'late-save-name/folder/{action}/{arrival}', tmp_path)[0]
+    assert row['reached'], 'The external writer creates the folder at the selected native boundary'
+    assert row['sameFolder'] and row['samePermissions'] and row['empty'], (
+        'A late folder retains its original identity, permissions and empty contents'
+    )
+    assert not row['saved'] and row['keptSource'], (
+        'The late folder refuses publication and leaves the source project open'
+    )
+    assert re.search(
+        r'(choose|try|use).*(another|different|new) name', row['error'], re.IGNORECASE
+    ), 'A late folder collision asks the user for another name: ' + row['error']

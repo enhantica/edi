@@ -171,7 +171,20 @@ void sealCheck(const QString& folder, const QString& boundary) {
     if (actual != p->expected)
         p->wrong.append(QJsonObject{{"boundary", boundary}, {"folder", folder}});
 }
+void makeLateSaveDirectory() {
+    const auto path = QFile::encodeName(lateSaveDestination);
+    constexpr mode_t permissions = 0750;
+    need(::mkdir(path.constData(), permissions) == 0 &&
+             ::chmod(path.constData(), permissions) == 0,
+         "A separate writer creates a real empty folder with its own permissions");
+    lateSaveDirectoryFd = ::open(path.constData(), O_RDONLY | O_DIRECTORY);
+    need(lateSaveDirectoryFd >= 0, "Keep the original folder identity open during publication");
+    lateSaveArrived = true;
+}
+
 void sealBeforeCore() {
+    if (!lateSaveDestination.isEmpty() && !lateSaveArrived && lateSaveArrival == "staging")
+        makeLateSaveDirectory();
     if (!sealProbe || !sealProbe->armed) return;
     ++sealProbe->cores;
     if (sealProbe->phase == "pre-core") sealMutate("last app precheck to actual core writer");
@@ -232,13 +245,17 @@ void sealAfterCopy(const QString& target) {
 Image sealArchivePayload(const QByteArray&, const QString&);
 void sealBeforeRename(const QString& from, const QString& to) {
     if (!lateSaveDestination.isEmpty() && to == lateSaveDestination && !lateSaveArrived) {
-        QFile outsider(to);
-        need(outsider.open(QIODevice::WriteOnly | QIODevice::NewOnly),
-             "The independent writer reaches the free name between admission and native publication");
-        need(outsider.write(lateSaveBytes) == lateSaveBytes.size(),
-             "The independent writer puts its full sentinel at the destination");
-        outsider.close();
-        lateSaveArrived = true;
+        if (lateSaveArrival == "rename")
+            makeLateSaveDirectory();
+        else if (lateSaveArrival.isEmpty()) {
+            QFile outsider(to);
+            need(outsider.open(QIODevice::WriteOnly | QIODevice::NewOnly),
+                 "The independent writer reaches the free name between admission and native publication");
+            need(outsider.write(lateSaveBytes) == lateSaveBytes.size(),
+                 "The independent writer puts its full sentinel at the destination");
+            outsider.close();
+            lateSaveArrived = true;
+        }
     }
     auto* p = sealProbe;
     if (!p || !p->armed || p->injecting) return;
@@ -482,17 +499,8 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
         settle(session);
         if (!scanPayload) probe.source = QDir(session.project()->path()).filePath(probe.relative);
     }
-    if (route.startsWith("existing-") || route == "save-as") {
-        if (route.contains("zip"))
-            edi::write_project_archive(input.input.toStdString(), target.toStdString());
-        else {
-            copy(input.input, target);
-            QFile old(target + "/previous-destination.bin");
-            need(old.open(QIODevice::WriteOnly),
-                 "The existing destination has independent prior user bytes");
-            old.write("previous user state Z\n");
-        }
-    }
+    const auto choice = policyDestination(route, target, input.input, true);
+    target = choice.path;
     probe.live = route == "save" ? session.project()->path() : target;
     probe.baseline = sealTree(probe.live);
     const bool privateWorkingSource =
@@ -530,6 +538,7 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
                             probe.ownerNeighbors) == probe.expected;
     auto wrong = probe.wrong;
     sealProbe = nullptr;
+    choice.verifyOccupied();
     return {{"recordBefore", probe.recordBefore},
             {"recordAfter", sealRecordText(QDir(probe.source).filePath("project.edi"))},
             {"recordSourceExists", QFileInfo::exists(QDir(probe.source).filePath("project.edi"))},
@@ -665,7 +674,11 @@ extern "C" void publication_hard_link(const std::filesystem::path& source,
 
 namespace {
 QJsonObject lateSaveName(const QString& source, const QStringList& spec) {
-    need(spec.size() == 3, "The late collision declares its format and copy choice");
+    need(spec.size() == 3 || spec.size() == 4,
+         "The late collision declares its format, copy choice and optional folder arrival");
+    lateSaveArrival = spec.value(3);
+    need(lateSaveArrival.isEmpty() || lateSaveArrival == "staging" || lateSaveArrival == "rename",
+         "A late folder arrives during staging or at final rename");
     const bool archive = spec[1] != "folder";
     const bool copy = spec[2] == "copy";
     QTemporaryDir temp;
@@ -682,9 +695,28 @@ QJsonObject lateSaveName(const QString& source, const QStringList& spec) {
     const auto reached = lateSaveArrived;
     const auto current = session.project()->path();
     QFile destination(lateSaveDestination);
+    bool sameFolder = false, samePermissions = false, empty = false;
+    QByteArray bytes;
+    if (lateSaveDirectoryFd >= 0) {
+        struct stat original {}, after {};
+        if (::fstat(lateSaveDirectoryFd, &original) == 0 &&
+            ::lstat(QFile::encodeName(lateSaveDestination).constData(), &after) == 0) {
+            sameFolder = S_ISDIR(after.st_mode) && original.st_dev == after.st_dev &&
+                         original.st_ino == after.st_ino;
+            samePermissions = (after.st_mode & 0777) == 0750;
+            empty = sameFolder && QDir(lateSaveDestination)
+                                      .isEmpty(QDir::AllEntries | QDir::Hidden | QDir::System |
+                                               QDir::NoDotAndDotDot);
+        }
+        ::close(lateSaveDirectoryFd);
+        lateSaveDirectoryFd = -1;
+    } else if (lateSaveArrival.isEmpty() && destination.open(QIODevice::ReadOnly)) {
+        bytes = destination.readAll();
+    }
     lateSaveDestination.clear();
-    const auto bytes = destination.open(QIODevice::ReadOnly) ? destination.readAll() : QByteArray{};
+    lateSaveArrival.clear();
     return {{"reached", reached}, {"saved", saved}, {"error", error},
-            {"bytes", QString::fromUtf8(bytes)}, {"keptSource", current == source}};
+            {"bytes", QString::fromUtf8(bytes)}, {"keptSource", current == source},
+            {"sameFolder", sameFolder}, {"samePermissions", samePermissions}, {"empty", empty}};
 }
 }  // namespace

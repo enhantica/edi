@@ -29,6 +29,9 @@
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <iostream>
 #include <mutex>
 #include <new>
@@ -87,6 +90,8 @@ void sealBeforeRename(const QString&, const QString&);
 QString lateSaveDestination;
 QByteArray lateSaveBytes;
 bool lateSaveArrived = false;
+QString lateSaveArrival;
+int lateSaveDirectoryFd = -1;
 bool sealBrowserPayload(const QString&, const QString&, bool, Image&, QString&);
 void sealArchiveWrite(const QString&, const QString&);
 void ownerCoreAttempt();

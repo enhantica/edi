@@ -10,8 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T01:23:20Z
+# measured_utc = 2026-12-17T02:43:27Z
 #
+# Recorded from: save-seq83-desktop-base, save-seq83-assistant-final, save-seq83-late-base
+# Collected tests: 316144; with a reported duration: 117145
+# Module-scoped fixture costs recorded: 259
 # Recorded from: focused release Save actions (save-base-matrix, save-base-report-readback, assistant-base-final, save-base-race-2)
 # Collected tests: 316134; with a reported duration: 117144
 # Module-scoped fixture costs recorded: 259
@@ -125,12 +128,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316056
+# inventory_python = 316066
 # inventory_cpp = 78
-# inventory_measured = 222473
-# inventory_unmeasured = 93661
+# inventory_measured = 222471
+# inventory_unmeasured = 93673
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119979
+# inventory_pr_python = 119985
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -375,13 +378,13 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_trial_retirem
 UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[guard-move-folder-project]
 0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[guard-move-h5-new]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[guard-move-h5-project]
-0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[guard-move-zip-new]
+0.050	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[guard-move-zip-new]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[guard-move-zip-project]
 0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[ordinary-move-folder-own]
 0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[ordinary-move-h5-own]
 0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[ordinary-move-zip-own]
-0.016	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[report-move-folder-empty]
-0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[report-move-folder-new]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[report-move-folder-empty]
+0.010	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[report-move-folder-new]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[report-move-folder-project]
 0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[tutorial-move-folder-new]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[tutorial-move-folder-project]
@@ -395,7 +398,10 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.
 UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[untitled-move-h5-project]
 0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[untitled-move-zip-new]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[untitled-move-zip-project]
-0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-copy-folder-empty]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-copy-folder-empty]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-copy-folder-interrupted-link]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-copy-folder-interrupted-swap]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-copy-folder-interrupted]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-copy-folder-link]
 0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-copy-folder-new]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-copy-folder-notes]
@@ -408,7 +414,10 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.
 0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-copy-zip-new]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-copy-zip-notes]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-copy-zip-project]
-0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-move-folder-empty]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-move-folder-empty]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-move-folder-interrupted-link]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-move-folder-interrupted-swap]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-move-folder-interrupted]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-move-folder-link]
 0.000	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-move-folder-new]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_desktop_save_collision.py::test_native_destination_policy[window-move-folder-notes]
@@ -210938,9 +210947,9 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py:
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_binary_cif_refusal_explains_why_it_is_unreadable
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[quiet]
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[shown]
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[empty]
+0.000	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[empty]
 0.000	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[new]
-0.006	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[notes]
+0.009	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[notes]
 0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_displays_native_table[pd-neut-cwl_lbco-hrpt]
 0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_displays_native_table[pd-neut-tof_ferrite-austenite-beer_joint]
 0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_displays_native_table[pd-neut-tof_si-sepd]
@@ -305958,6 +305967,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_save_as_preserves_a_file_created_at_publication[move-folder]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_save_as_preserves_a_file_created_at_publication[move-h5]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_save_as_preserves_a_file_created_at_publication[move-zip]
+UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_save_as_preserves_an_empty_folder_created_during_publication[copy-rename]
+UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_save_as_preserves_an_empty_folder_created_during_publication[copy-staging]
+UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_save_as_preserves_an_empty_folder_created_during_publication[move-rename]
+UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_save_as_preserves_an_empty_folder_created_during_publication[move-staging]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_save_choice_releases_replacement_or_quit_only_after_durable_success
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_bookkeeping_finishes_before_publication_and_preserves_the_prepared_snapshot[web-move-folder-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_scan_bookkeeping_finishes_before_publication_and_preserves_the_prepared_snapshot[web-move-folder-dirty]
@@ -316290,7 +316303,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 22.933	tests/integration/app/test_background_estimate_settings_action.py
 # module-cost: 1.657	tests/integration/app/test_c06_t8_descent_options.py
 # module-cost: 43.513	tests/integration/app/test_c13_t2_gui.py
-# module-cost: 203.830	tests/integration/app/test_desktop_save_collision.py
+# module-cost: 248.185	tests/integration/app/test_desktop_save_collision.py
 # module-cost: 132.160	tests/integration/app/test_e04_t1_projects.py
 # module-cost: 2.449	tests/integration/app/test_e04_t1_runtime_escapes.py
 # module-cost: 0.592	tests/integration/app/test_feedback_completion.py
