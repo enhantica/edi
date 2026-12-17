@@ -457,16 +457,17 @@ nightly-only-tests = { cmd = [
     "tests/system/slow/fullprof_held_pawley.py",
     "-q",
 ], depends-on = ["core-build"] }
-# The weekly-only group is the CIF import matrix: about 140,000 short tests, two hours serial.
+# The weekly-only group is the two CIF matrices: about 215,000 short tests, six hours serial.
 weekly-only-tests = { cmd = [
     "python", "-m", "pytest",
     "tests/integration/py/test_cif_import_contract.py",
+    "tests/system/py/test_cif_public_entrances.py",
     "-q",
 ], depends-on = ["core-build"] }
 # CI runs the same selection as parallel jobs (owner, 2026-10-08): `core-tests` (unit and integration) in
-# the core job, and `system-tests-part <part>` for each third of the system tier, split by recorded test
+# the core job, and `system-tests-part <part>` for each part of the system tier, split by recorded test
 # times (tools/ci/system-tests-part.sh). Together they are exactly quick-tests' selection, except that only the
-# nightly schedule runs the nightly-only group and the Sunday schedule the weekly-only group.
+# full runs take the nightly-only group, and the release candidate and the macOS full run the weekly-only group.
 core-tests = { cmd = ["bash", "tools/ci/core-tests.sh"], depends-on = ["core-build"] }
 system-tests-part = { cmd = ["bash", "tools/ci/system-tests-part.sh"], depends-on = ["joint-series-prepare", "core-build", { task = "onboarding-probes", environment = "app" }, { task = "tutorial-transactions-ready", environment = "app" }] }
 # The integration tests whose wiring vectors need the real app, on the test runner the app job built

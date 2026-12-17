@@ -10,6 +10,8 @@ command=(python -m pytest -p tools.ci.outcomes tests/unit tests/integration test
 if [ "${RUNNER_OS:-}" != Windows ]; then
   command+=(tests/test_calc_and_fit_records.py tests/test_crysta_results_file.py)
 fi
+# These system tests apply to Windows alone, where the system tier does not run.
+if [ "${RUNNER_OS:-}" = Windows ]; then command+=(tests/system/py/test_in_place_publication.py); fi
 leave_out() {
   local paths
   paths="$(python -c 'import json, sys; sys.stdout.reconfigure(newline="\n"); print("\n".join(json.load(open("tests/test-groups.json"))["groups"][sys.argv[1]]["paths"]))' "$1")"
@@ -17,7 +19,7 @@ leave_out() {
   while IFS= read -r path; do command+=("--ignore=$path"); done <<< "$paths"
 }
 if [ "${EDI_RUN_NIGHTLY_ONLY:-false}" != true ]; then leave_out nightly-only; fi
-if [ "${EDI_RUN_WEEKLY_ONLY:-false}" != true ]; then leave_out weekly-only; fi
+leave_out weekly-only  # the CIF matrices run in parts of their own (tools/ci/system-tests-part.sh)
 # One shard of CI's test jobs (EDI_TEST_SHARD=k/n, ADR-0121): pytest-split gives each test to exactly one shard,
 # balanced by the committed per-PR runtime bank. A test with no measurement counts as the average. This run's
 # timings remain downloadable from its shard, for comparison with the bank.

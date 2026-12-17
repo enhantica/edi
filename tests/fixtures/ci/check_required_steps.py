@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.ci.check_cadence import reach
+from tests.fixtures.ci.check_cadence import planned, reach
 from tests.fixtures.e09_t75_workflow import ci_route
 from tools.ci import ci_shape
 
@@ -147,10 +147,23 @@ def test_a_new_workflow_is_placed():
 @pytest.mark.parametrize(
     ('route', 'event', 'base', 'ref', 'options'),
     [
-        ('fast', 'pull_request', 'dev', None, {}),
-        ('fast', 'push', '', 'refs/heads/dev', {}),
-        ('candidate', 'workflow_dispatch', '', 'refs/heads/dev', {'inputs.release': True}),
-        ('nightly', 'workflow_dispatch', '', 'refs/heads/dev', {'inputs.scheduled': True}),
+        ('fast', 'pull_request', 'dev', None, planned()),
+        ('fast', 'push', '', 'refs/heads/dev', planned()),
+        (
+            'candidate',
+            'workflow_dispatch',
+            '',
+            'refs/heads/dev',
+            planned(release=True, cif=True, static=False),
+        ),
+        ('nightly', 'workflow_dispatch', '', 'refs/heads/dev', planned(scheduled=True)),
+        (
+            'macOS full',
+            'workflow_dispatch',
+            '',
+            'refs/heads/dev',
+            planned(macos_full=True, macos_only=True),
+        ),
     ],
 )
 def test_the_listed_jobs_run_on_their_route(route, event, base, ref, options):

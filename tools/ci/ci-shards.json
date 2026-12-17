@@ -6,12 +6,13 @@
     "macOS": 4,
     "WebAssembly": 1
   },
+  "full_shards": {"Linux": 8},
   "crysta_python_full": {
     "Linux": {"others": 2, "nightly": 6},
     "macOS": {"others": 6}
   },
   "static": ["Linux", "macOS", "Windows", "WebAssembly"],
-  "static_shards": {"macOS": 2},
+  "static_shards": {"Linux": 4, "macOS": 2},
   "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 2680},
   "app_python": {"Linux": 4367, "macOS": 4488},
   "units": {

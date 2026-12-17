@@ -93,13 +93,15 @@
     },
     "weekly-only": {
       "tiers": [
-        "integration/py"
+        "integration/py",
+        "system"
       ],
       "paths": [
-        "tests/integration/py/test_cif_import_contract.py"
+        "tests/integration/py/test_cif_import_contract.py",
+        "tests/system/py/test_cif_public_entrances.py"
       ],
       "task": "group-weekly-only",
-      "gap_to_merge": "The Sunday 05:00 UTC dev run includes the CIF import matrix. A manual dev run can request it too."
+      "gap_to_merge": "The two CIF matrices run on Linux in every release candidate, and on macOS in the macOS full run, which starts every Sunday."
     },
     "browser": {
       "tiers": [

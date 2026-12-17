@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Which test steps each CI shard of a platform runs (ADR-0121).
 
-    ci_shard.py matrix PLATFORM             the shard names, ["1/4", ..., "4/4"]
+    ci_shard.py matrix PLATFORM [CADENCE]   the shard names, ["1/4", ..., "4/4"]
     ci_shard.py static PLATFORM             its static part count, 0 without static checks
     ci_shard.py static-matrix PLATFORM      the static part names
     ci_shard.py crysta PLATFORM GROUP...    the full Crysta Python shard matrix
     ci_shard.py steps PLATFORM K/N CADENCE  key=true|false lines for $GITHUB_OUTPUT
     ci_shard.py plan PLATFORM CADENCE       every shard's steps and seconds
 
-tools/ci/ci-shards.json holds the shard count of each platform and the measured seconds of each
-test unit (one or more workflow steps). Every shard runs its slice of the core tests (pytest-split
-over the committed runtime bank), so each starts loaded with an equal share of their time. The
-units then go longest first, each to the shard whose load after taking it is least, the lowest
-shard on a tie. An app unit selects a shard that restores the producer's executable set.
+tools/ci/ci-shards.json holds the shard count of each platform, a larger one where the full runs
+need it (`full_shards`), and the measured seconds of each test unit (one or more workflow steps).
+Every shard runs its slice of the core tests (pytest-split over the committed runtime bank), so
+each starts loaded with an equal share of their time. The units then go longest first, each to the
+shard whose load after taking it is least, the lowest shard on a tie. An app unit selects a shard
+that restores the producer's executable set.
 On push and night, Linux and macOS also give each shard a slice of the app Python group.
 
 CADENCE is pr, push or night: a unit declared for push runs on push and night, one declared for
-night only at night, so the plan balances the units that actually run.
+night only at night, so the plan balances the units that actually run. The release candidate gives
+macOS the push cadence, every other full run gives night (ADR-0145).
 """
 
 from __future__ import annotations
@@ -34,11 +36,13 @@ def table() -> dict:
     return json.loads(TABLE.read_text(encoding='utf-8'))
 
 
-def count(data: dict, platform: str) -> int:
+def count(data: dict, platform: str, cadence: str = 'pr') -> int:
     """The platform's shard count, refusing a platform the table does not name."""
     shards = data['shards']
     if platform not in shards:
         raise SystemExit(f'ci_shard: no shard count for {platform} in {TABLE.name}')
+    if cadence != 'pr':
+        return int(data.get('full_shards', {}).get(platform, shards[platform]))
     return int(shards[platform])
 
 
@@ -59,7 +63,7 @@ def plan(data: dict, platform: str, cadence: str) -> list[dict]:
     """Each shard's units, whether it restores the app, and its expected seconds."""
     if cadence not in CADENCES:
         raise SystemExit(f'ci_shard: cadence {cadence!r} is not one of {", ".join(CADENCES)}')
-    n = count(data, platform)
+    n = count(data, platform, cadence)
     core = float(data.get('core_tests', {}).get(platform, 0)) / n
     app_seconds = data.get('app_python', {}).get(platform, 0) if cadence != 'pr' else 0
     app_python = bool(app_seconds)
@@ -107,8 +111,10 @@ def shard_index(name: str, n: int) -> int:
 def main(argv: list[str]) -> int:
     """Print the matrix, one shard's step switches, or the whole plan."""
     data = table()
-    if len(argv) == 2 and argv[0] in {'matrix', 'static-matrix'}:
-        n = static_count(data, argv[1]) if argv[0] == 'static-matrix' else count(data, argv[1])
+    if (len(argv) == 2 and argv[0] in {'matrix', 'static-matrix'}) or (
+        len(argv) == 3 and argv[0] == 'matrix' and argv[2] in CADENCES
+    ):
+        n = static_count(data, argv[1]) if argv[0] == 'static-matrix' else count(data, *argv[1:])
         print(json.dumps([f'{k}/{n}' for k in range(1, n + 1)]))
     elif len(argv) >= 3 and argv[0] == 'crysta':
         print(json.dumps(crysta_matrix(data, argv[1], argv[2:])))

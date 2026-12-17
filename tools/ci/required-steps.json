@@ -28,11 +28,10 @@
     "report · Linux",
     "build · macOS",
     "test · macOS",
-    "static · macOS",
     "report · macOS",
     "audit",
     "system · Linux",
-    "system · macOS",
+    "CIF · Linux",
     "notebooks",
     "docs",
     "build · Windows",
@@ -64,7 +63,6 @@
     "report · macOS",
     "audit",
     "system · Linux",
-    "system · macOS",
     "notebooks",
     "docs",
     "build · Windows",
@@ -77,6 +75,21 @@
     "report · WebAssembly",
     "Report",
     "system time"
+   ],
+   "selected": []
+  },
+  "macOS full": {
+   "workflow": "ci.yml",
+   "jobs": [
+    "changes",
+    "crysta-sdk / resolve",
+    "lint",
+    "build · macOS",
+    "test · macOS",
+    "static · macOS",
+    "report · macOS",
+    "system · macOS",
+    "Report"
    ],
    "selected": []
   },
@@ -201,9 +214,6 @@
      "Validate the known-red list": {
       "if": [
        "env.PYTEST_PLUGINS != ''"
-      ],
-      "skipped_on": [
-       "candidate"
       ]
      },
      "Read the crysta pin": {}
@@ -251,7 +261,7 @@
    "motif · Linux": {
     "if": [
      [
-      "needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
     "steps": {
@@ -261,7 +271,7 @@
    "build · Linux": {
     "if": [
      [
-      "!cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "!cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
     "steps": {
@@ -415,7 +425,7 @@
      },
      "The app's Qt Quick Test tier": {
       "if": [
-       "steps.shard.outputs.app_tiers == 'true' && env.CI_CADENCE == 'night' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success'))"
+       "steps.shard.outputs.app_tiers == 'true' && env.CI_CADENCE != 'pr' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success'))"
       ]
      },
      "The UI test against the one committed image set": {
@@ -466,7 +476,7 @@
    "report · Linux": {
     "if": [
      [
-      "!cancelled() && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "!cancelled() && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
     "steps": {
@@ -503,6 +513,9 @@
      "Generate the platform's moc files": {
       "if": [
        "needs.changes.outputs.mode == 'full' && !cancelled() && steps.static-list.outcome == 'success'"
+      ],
+      "skipped_on": [
+       "candidate"
       ]
      }
     }
@@ -592,16 +605,22 @@
      "Native scan, save and workflow tests": {
       "if": [
        "steps.shard.outputs.scan_save == 'true' && runner.os != 'Windows' && !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.test_cadence == 'night' && steps.apphost.outcome == 'success'"
+      ],
+      "skipped_on": [
+       "candidate"
       ]
      },
      "The app's Qt Quick Test tier": {
       "if": [
-       "steps.shard.outputs.app_tiers == 'true' && env.CI_CADENCE == 'night' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success'))"
+       "steps.shard.outputs.app_tiers == 'true' && env.CI_CADENCE != 'pr' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success'))"
       ]
      },
      "The UI test against the one committed image set": {
       "if": [
        "steps.shard.outputs.app_nightly == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success'))"
+      ],
+      "skipped_on": [
+       "candidate"
       ]
      }
     }
@@ -609,7 +628,7 @@
    "static · macOS": {
     "if": [
      [
-      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.build-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.static_macos != '0' && needs.build-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
     "steps": {
@@ -647,7 +666,7 @@
    "audit": {
     "if": [
      [
-      "!cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
     "steps": {
@@ -658,7 +677,7 @@
    "system · Linux": {
     "if": [
      [
-      "!cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
     "steps": {
@@ -668,15 +687,28 @@
      "Tests (declared group, system part)": {},
      "Seeded series (slow cadence)": {
       "if": [
-       "!cancelled() && matrix.part == 1 && needs.changes.outputs.test_cadence == 'night'"
+       "!cancelled() && matrix.part == 1 && env.SYSTEM_TIER != 'cif' && needs.changes.outputs.test_cadence == 'night'"
       ]
      }
+    }
+   },
+   "CIF · Linux": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.cif == 'true' && github.repository == 'enhantica/edi'"
+     ]
+    ],
+    "steps": {
+     "Build the native code": {},
+     "Verify the restored app executable set": {},
+     "Restore the recorded test durations": {},
+     "Tests (declared group, system part)": {}
     }
    },
    "system · macOS": {
     "if": [
      [
-      "!cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi'"
      ]
     ],
     "steps": {
@@ -686,7 +718,7 @@
      "Tests (declared group, system part)": {},
      "Seeded series (slow cadence)": {
       "if": [
-       "!cancelled() && matrix.part == 1 && needs.changes.outputs.test_cadence == 'night'"
+       "!cancelled() && matrix.part == 1 && env.SYSTEM_TIER != 'cif' && needs.changes.outputs.test_cadence == 'night'"
       ]
      }
     }
@@ -694,7 +726,7 @@
    "system time": {
     "if": [
      [
-      "!cancelled() && inputs.scheduled == true && needs.system.result == 'success' && needs.system-macos.result == 'success' [continue-on-error: true]"
+      "!cancelled() && inputs.scheduled == true && needs.system.result == 'success' [continue-on-error: true]"
      ]
     ],
     "steps": {
@@ -705,7 +737,7 @@
    "notebooks": {
     "if": [
      [
-      "!cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
     "steps": {
@@ -724,7 +756,7 @@
    "docs": {
     "if": [
      [
-      "!cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
     "steps": {
@@ -784,7 +816,7 @@
    "build · Windows": {
     "if": [
      [
-      "!cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "!cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
     "steps": {
@@ -877,7 +909,7 @@
    "report · Windows": {
     "if": [
      [
-      "!cancelled() && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "!cancelled() && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
     "steps": {
@@ -891,7 +923,7 @@
    "build · WebAssembly": {
     "if": [
      [
-      "!cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
     "steps": {
@@ -961,7 +993,7 @@
    "static · WebAssembly": {
     "if": [
      [
-      "!cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
     "steps": {
@@ -976,7 +1008,7 @@
    "report · WebAssembly": {
     "if": [
      [
-      "!cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],
     "steps": {
@@ -1003,7 +1035,7 @@
      "Every job's and step's result": {},
      "Every listed test has an outcome": {
       "if": [
-       "always() && needs.changes.outputs.mode != 'replay'"
+       "always() && needs.changes.outputs.mode != 'replay' && needs.changes.outputs.mode != 'content'"
       ]
      }
     }
@@ -1011,7 +1043,7 @@
    "crysta-sdk / resolve": {
     "if": [
      [
-      "needs.changes.outputs.mode != 'replay' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))",
+      "needs.changes.outputs.mode != 'replay' && needs.changes.outputs.mode != 'content' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))",
       "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
      ]
     ],

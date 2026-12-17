@@ -6,7 +6,8 @@
 #
 # Each group is listed by the script that runs it, so the two cannot select different tests. The file appears only when
 # every group could be listed; without it Report fails. The job gives APP_PLATFORM, MODE (full, fast or core), CADENCE
-# (pr or night), APP_TIERS when the app's own tests run, and for the fast route FAST_CORE and FAST_LESSONS.
+# (pr or night), SYSTEM_TIERS (none, system, or all with the CIF matrices), APP_TIERS when the app's own tests run,
+# EDI_APP_GROUP when only one group of them does, and for the fast route FAST_CORE and FAST_LESSONS.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 target="$1"
@@ -44,11 +45,15 @@ else
   if [ "$MODE" = full ] && [ "$APP_PLATFORM" = Windows ]; then
     python3 tools/ci/windows_app_cases.py --cases tests/windows-app-cases.txt --list "$EDI_TEST_LIST"
   elif [ "$MODE" = full ]; then
-    run bash tools/ci/system-tests-part.sh 1
+    if [ "${SYSTEM_TIERS:-system}" != none ]; then run bash tools/ci/system-tests-part.sh 1 1 "${SYSTEM_TIERS:-system}"; fi
   fi
   if [ "${APP_TIERS:-}" = true ]; then
-    EDI_OUTCOME_PART=app pixi run -e app --skip-deps python -m pytest -p tools.ci.outcomes tests/integration/app \
-      tests/system/app -q --collect-only
+    app=(tests/integration/app tests/system/app)
+    if [ -n "${EDI_APP_GROUP:-}" ]; then
+      names="$(python3 tools/ci/qt_tier.py --python-files)"
+      mapfile -t app <<< "$names"
+    fi
+    EDI_OUTCOME_PART=app pixi run -e app --skip-deps python -m pytest -p tools.ci.outcomes "${app[@]}" -q --collect-only
     python3 tools/ci/qt_tier.py build/app/app/edi_app_tests --list "$EDI_TEST_LIST"
   fi
 fi

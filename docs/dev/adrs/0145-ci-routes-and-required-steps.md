@@ -2,8 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-17
-- **Implementation:** 🟡 The list, its check, the outcome of every test and the single crysta run are in place, and
-  only `dev` saves caches. The shorter routes follow.
+- **Implementation:** 🟡 In place. The candidate's time on GitHub's machines is not measured yet.
 - **Priority:** High
 
 This extends [ADR-0083](0083-edi-builds-crysta-in-its-own-ci.md), [ADR-0112](0112-crysta-checks-run-in-edi-ci.md), [ADR-0121](0121-ci-builds-once-then-balanced-shards.md) and [ADR-0128](0128-fast-dev-checks-and-full-ci.md).
@@ -20,7 +19,29 @@ outcomes, and a part that never ran left nothing that said so.
 crysta was compiled and tested again in many runs of the same pinned commit: for each platform's archive, for the
 browser, for ThreadSanitizer, and in the checks of every full run.
 
+The nightly and the release run did the same work on every platform. The few macOS machines made both last six hours,
+and two nightlies a day waited for each other.
+
 ## Decision
+
+### What runs when
+
+| Route | Started by | Contents |
+| --- | --- | --- |
+| fast | a pull request into `dev`, a push to `dev` | Linux build, lint and the selected tests (ADR-0128) |
+| candidate | by hand on `dev` with `release=true` | Linux: every test, both CIF matrices included. Windows: build, core, C++, command line, app cases, static checks. macOS: build, core, C++, command line, assistant and the app tests of the `macos-platform` group. The browser build and its checks |
+| nightly | 05:00 UTC on `dev` | the candidate without the CIF matrices, with all app tests and the static checks on macOS |
+| macOS full | Sunday after the nightly starts, and by hand with `macos_full=true` | everything on macOS, the system tier and the CIF matrices included, and no other platform |
+
+- The pull request from `dev` to `main` runs the content check alone, and a push to `main` runs no tests: `main` receives
+  the tree the candidate tested.
+- A release needs a macOS full run at the same commit, so it is started the evening before.
+- `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
+  native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
+- Linux runs the app's tests in eight parts, its system tier in sixteen and the CIF matrices in eight. The app's
+  Python and Qt Quick files are placed together by their measured times, longest first.
+- Every full run reads `tools/ci/known-reds.toml`, the candidate too. An entry expires after at most 30 days, and any
+  red that is not listed stops the release.
 
 ### Required jobs and steps
 
@@ -90,6 +111,7 @@ full crysta run.
 
 ## Alternatives considered
 
+- **Run everything on every platform in the candidate:** macOS alone takes about five hours on five machines.
 - **Save a cache per pull request and delete it when the pull request closes:** a few open ones already fill the space.
 - **Compare with the list in the same pull request:** the job and its entry can disappear together.
 - **Test crysta again in every full run:** the same commit gave the same answers for hours of machine time.
