@@ -1111,7 +1111,7 @@ QString Session::writeBackReports() {
             return failed.arg(archive_location_, refused);
         // The copy's links still read from the project's own folder; read from the copy, they lead to the same files.
         edi::relink_project_folder(folder.toStdString(), project_->path().toStdString());
-        edi::write_project_archive(folder.toStdString(), archive_location_.toStdString());
+        edi::write_project_archive(folder.toStdString(), archive_location_.toStdString(), project_->project());
     } catch (const std::exception& refusal) {
         return failed.arg(archive_location_, QString::fromUtf8(refusal.what()));
     }
@@ -1356,7 +1356,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     try {
         if(zip) {
             if(!readyToWrite(operation,staged))return false;
-            edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString());
+            edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString(),*staged.project);
             if(!copy)moveZipStageToTemporary(staged);
         } else {
             // What the stage declares must read the same from the destination, before anything is published: nothing
@@ -1485,7 +1485,7 @@ void Session::noteLocalProjectSaved(const QString& path) {
 
 bool Session::publishArchive(const Staged& staged, const QString& archive) {
     try {
-        edi::write_project_archive(staged.folder.toStdString(), archive.toStdString());
+        edi::write_project_archive(staged.folder.toStdString(), archive.toStdString(), *staged.project);
     } catch (const std::exception& refusal) {
         edi::remove_archive_directory(staged.root.toStdString());
         setLastError(QString::fromUtf8(refusal.what()));
@@ -1831,7 +1831,7 @@ bool Session::saveCopy(const SaveOperation& operation, const QString& target, bo
         const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
         if (!readyToWrite(operation, staged)) return false;
         try {
-            edi::write_project_archive(staged.folder.toStdString(), target.toStdString());
+            edi::write_project_archive(staged.folder.toStdString(), target.toStdString(), *staged.project);
         } catch (const std::exception& refusal) {
             setLastError(QString::fromUtf8(refusal.what()));
             return false;

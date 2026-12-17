@@ -15,6 +15,8 @@
 
 namespace edi {
 
+class Project;
+
 /// Whether a stored copy of a project leaves out `relative` (a path inside it, '/'-separated): any part named with
 /// a leading dot, `__pycache__` or `build`, and `.pyc` and `.edi-staged` files (ADR-0052). A .zip, a browser place
 /// and a download store the same members, and a save plans and checks what they store by this one rule.
@@ -40,6 +42,9 @@ std::string archive_bytes(const std::vector<std::pair<std::string, std::string>>
 // Write the archive of the project folder `directory` to `archive`, replacing it: a .zip, or an HDF5 project
 // when `archive` ends in `.h5` (ADR-0130). Refuses an archive inside the folder. Throws IoError.
 void write_project_archive(const std::string& directory, const std::string& archive);
+// The same for the open `project`, whose checksums of its linked files are kept where the folder's text records none
+// (ADR-0069).
+void write_project_archive(const std::string& directory, const std::string& archive, const Project& project);
 
 // Unpack an archive's bytes into `target` (created when absent) and return the project folder in
 // it: `target` when `project.edi` is at the archive's top, or its one top folder holding
@@ -78,6 +83,7 @@ namespace detail {
 std::string fresh_archive_directory_at(const std::string& kind, const std::string& parent);
 /// Same native encoder with an exclusively owned temporary and no-replace final.
 void write_project_archive_fresh(const std::string& directory, const std::string& archive);
+void write_project_archive_fresh(const std::string& directory, const std::string& archive, const Project& project);
 /// Publish a child of an existing recorded temporary root atomically to a fresh
 /// final name. Refuses any final collision; owns no user destination reservation.
 void publish_fresh_project_path(const std::string& staged, const std::string& target);

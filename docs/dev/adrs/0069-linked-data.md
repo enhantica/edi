@@ -49,7 +49,9 @@ load several files at once and to keep large data where it is. crysta now lets a
    per file, so it opens as not found until Locate confirms the folder. A recorded checksum is never replaced by a save
    or a report written back: a file that no longer matches it is written as not found, and a link marked so stays
    marked until Locate, which records the located file's checksum. A save into an archive records the checksums in
-   the project too, so a later Save or report in the same session keeps them, and a fit of an HDF5 series checks its
+   the project too, so a later Save or report in the same session keeps them (the project's own text holds a checksum
+   only for a collection's file, so the open project takes the checksums its save recorded and each archive write
+   takes them from it), and a fit of an HDF5 series checks its
    file against the recorded checksum once when it starts: a file replaced since stops the fit with Data not found. Up to 26.20 an archive's links named places seen
    from a temporary folder and carry no mark: their links that leave the project are not followed. All of these open,
    say "Data not found", and Locate repairs them; data the archive holds is used as before. A link to a place where

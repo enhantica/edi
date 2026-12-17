@@ -1265,9 +1265,9 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
         edi::adopt_saved_project(candidate, stage);
         modified = candidate.metadata.last_modified;
         if (fresh) {
-            edi::detail::write_project_archive_fresh(stage, archive);
+            edi::detail::write_project_archive_fresh(stage, archive, candidate);
         } else {
-            edi::write_project_archive(stage, archive);
+            edi::write_project_archive(stage, archive, candidate);
         }
     } catch (...) {
         edi::remove_archive_directory(stage);

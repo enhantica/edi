@@ -8252,6 +8252,18 @@ bool adopt_values(Project& project, const Project& saved) {
                  result.degrees_of_freedom) = pooled_kept;
         changed = true;
     }
+    // A checksum the saved copy recorded for a linked file (an archive's, ADR-0069) is taken too: the project's text
+    // holds one only for a collection's file, so the next archive write keeps the file first written.
+    for (const auto& experiment : project.experiments) {
+        if (!experiment->data_digest.empty() || !experiment->collection_id.empty() || experiment->data_path.empty())
+            continue;
+        for (const auto& other : saved.experiments) {
+            if (other->name == experiment->name && !other->data_digest.empty()) {
+                experiment->data_digest = std::string(other->data_digest);
+                break;
+            }
+        }
+    }
     return changed;
 }
 

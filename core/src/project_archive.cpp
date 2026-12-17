@@ -307,8 +307,11 @@ std::string item_line(std::string_view category, std::string_view item, const st
 
 // The text files of `folder` whose links `rule` changes, each with its new text. Only items declared on a line of
 // their own are read, never a line inside a ';' text field such as a description (ADR-0069).
+// `held`: the SHA-256 the open project holds for each linked file, by the file's absolute place, used where the text
+// records none (the project writer records a checksum only for a collection's file).
 std::map<std::string, std::string> relinked_members(const fs::path& folder, const std::vector<std::string>& members,
-                                                    const std::string& from, const std::string& to, LinkRule rule) {
+                                                    const std::string& from, const std::string& to, LinkRule rule,
+                                                    const std::map<std::string, std::string>& held = {}) {
     std::map<std::string, std::string> changed;
     for (const std::string& name : members) {
         if (!name.ends_with(".edi")) continue;
@@ -359,9 +362,19 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
                     // The file's SHA-256 as it is now, a series' HDF5 file too, so an archive opened later uses it
                     // only while it is the same. A digest already recorded is never replaced: a file that no longer
                     // matches it is written as not found.
-                    const std::string now = content(linked_data_file(from, written));
-                    if (recorded) {
-                        if (now != *recorded) place = unfollowed(written);
+                    const std::string reached = linked_data_file(from, written);
+                    const std::string now = content(reached);
+                    std::optional<std::string> kept = recorded;
+                    if (!kept) {
+                        const auto found = held.find(fs::path(reached).lexically_normal().string());
+                        if (found != held.end()) kept = found->second;
+                    }
+                    if (kept) {
+                        if (!recorded) {
+                            lines[*link] += '\n' + item_line(category, "digest", *kept);
+                            moved = true;
+                        }
+                        if (now != *kept) place = unfollowed(written);
                     } else if (!now.empty()) {
                         lines[*link] += '\n' + item_line(category, "digest", now);
                         moved = true;
@@ -478,7 +491,8 @@ bool links_marked(const std::string& path) {
 }
 }  // namespace
 
-static void write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace) {
+static void write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace,
+                                       const Project* project = nullptr) {
     const fs::path folder = fs::weakly_canonical(fs::path(directory));
     const fs::path requested=fs::path(archive);
     const fs::path target=replace?fs::weakly_canonical(requested)
@@ -496,7 +510,17 @@ static void write_project_archive_impl(const std::string& directory, const std::
     recover_project_writes(directory);
     recover_scan_publication(directory);  // a stopped results publication too, so the archive holds whole results
     const std::vector<std::string> members = project_archive_members(directory);
-    const auto links = relinked_members(fs::path(directory), members, directory, target.string(), LinkRule::write);
+    std::map<std::string, std::string> held;
+    if (project != nullptr) {
+        for (const auto& experiment : project->experiments) {
+            if (experiment->data_digest.empty() || experiment->data_path.empty() || !experiment->collection_id.empty())
+                continue;
+            held.emplace(fs::path(linked_data_file(*project, experiment->data_path)).lexically_normal().string(),
+                         experiment->data_digest);
+        }
+    }
+    const auto links =
+        relinked_members(fs::path(directory), members, directory, target.string(), LinkRule::write, held);
     const std::string bytes = h5 ? std::string() : marked_zip(project_archive_bytes(directory, links));
     // Every save writes its draft in a folder of its own beside the archive (ADR-0137): a draft two saves of the
     // same archive shared could be renamed into place while the other still writes it. Replacing or fresh, only
@@ -538,6 +562,13 @@ void write_project_archive(const std::string& directory,const std::string& archi
 }
 void detail::write_project_archive_fresh(const std::string& directory,const std::string& archive) {
     write_project_archive_impl(directory,archive,false);
+}
+void write_project_archive(const std::string& directory, const std::string& archive, const Project& project) {
+    write_project_archive_impl(directory, archive, true, &project);
+}
+void detail::write_project_archive_fresh(const std::string& directory, const std::string& archive,
+                                         const Project& project) {
+    write_project_archive_impl(directory, archive, false, &project);
 }
 
 namespace {

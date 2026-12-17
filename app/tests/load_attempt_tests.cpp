@@ -39,6 +39,7 @@
 #include "edi/report_model.hpp"
 #include "edi/report_save.hpp"
 #include "edi/scan.hpp"
+#include "edi/selectors.hpp"
 #include "edi/version.hpp"
 #include "collection_examples.hpp"
 #include "collection_origin.hpp"
@@ -2510,6 +2511,42 @@ private slots:
         }
         QCOMPARE(opened(alone), QStringLiteral("authored"));
 
+        // In one session: Save As moves the project into an archive, its linked file changes (same size, other
+        // intensities), then a Save, or reports written back, record nothing new: reopened, the archive does not read
+        // the changed file.
+        for (const bool reports : {false, true}) {
+            const QString own = tree + (reports ? QStringLiteral("/reports.") : QStringLiteral("/own.")) + format;
+            QVERIFY(write(data, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+            {
+                Session session(nullptr);
+                QVERIFY2(session.openProject(QUrl::fromLocalFile(tree + QStringLiteral("/project"))),
+                         qPrintable(session.lastError()));
+                ProjectViewModel* project = session.project();
+                QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+                QVERIFY(project->loadDataStored(project->experimentModels().constFirst(), QUrl::fromLocalFile(data), {},
+                                                false));
+                QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+                const int load = project->startedDataLoad();
+                QVERIFY(project->applyDataLoad({}, false, false, false, false));
+                QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+                QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+                project->setIncludeDataOnSave(QStringLiteral("linked"));
+                QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(own), true, false), qPrintable(session.lastError()));
+                QTRY_VERIFY2_WITH_TIMEOUT(session.project()->readyForEdit(), qPrintable(session.project()->editRefusal()),
+                                          15000);
+                QVERIFY(write(data, "20 90 1\n30 92 1\n40 91 1\n50 90 1\n"));
+                if (reports) {
+                    QCOMPARE(session.writeBackReports(), QString());
+                } else {
+                    session.project()->setName(QStringLiteral("saved again"));
+                    session.project()->setIncludeDataOnSave(QStringLiteral("linked"));
+                    QVERIFY2(session.save(), qPrintable(session.lastError()));
+                }
+            }
+            QCOMPARE(opened(own), QStringLiteral("missing"));
+        }
+        QVERIFY(write(data, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+
         if (format != QLatin1String("zip")) return;
         // The same archive as an older edi wrote it, without the mark: its outside link is not followed, though the
         // authored file is where the link leads.
@@ -2647,6 +2684,7 @@ private slots:
             QVERIFY(!project.experiments.front()->data_path.starts_with(".edi-link-not-found"));
             QVERIFY(place(source, true));
             project.minimizer_max_iterations = 1;
+            edi::set_fitting_mode(project, "sequential");
             QString refusal;
             try {
                 project.fit_sequential();
@@ -2684,33 +2722,6 @@ private slots:
         QVERIFY(place(source, false));
         QCOMPARE(opened(beside), QStringLiteral("not found"));
 
-        // In one session: Save As moves the project into an archive, the series changes, then a Save, or reports
-        // written back, record nothing new: reopened, the archive does not read the changed file.
-        for (const bool reports : {false, true}) {
-            const QString own = tree + (reports ? QStringLiteral("/reports.") : QStringLiteral("/own.")) + format;
-            QVERIFY(place(source, false));
-            {
-                Session session(nullptr);
-                QVERIFY2(session.openProject(QUrl::fromLocalFile(tree + QStringLiteral("/project"))),
-                         qPrintable(session.lastError()));
-                ProjectViewModel* project = session.project();
-                QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-                project->setIncludeDataOnSave(QStringLiteral("linked"));
-                session.setNextSaveData(QStringLiteral("linked"));
-                QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(own), true, false), qPrintable(session.lastError()));
-                QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
-                QVERIFY(place(source, true));
-                if (reports) {
-                    QCOMPARE(session.writeBackReports(), QString());
-                } else {
-                    session.project()->setName(QStringLiteral("saved again"));
-                    session.project()->setIncludeDataOnSave(QStringLiteral("linked"));
-                    session.setNextSaveData(QStringLiteral("linked"));
-                    QVERIFY2(session.save(), qPrintable(session.lastError()));
-                }
-            }
-            QCOMPARE(opened(own), QStringLiteral("not found"));
-        }
         QVERIFY(place(source, false));
     }
 
