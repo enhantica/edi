@@ -229,39 +229,7 @@ def native_project_checks(text, code, owners, needs, problems):
         needs(
             open_handler, operation, 'The window guard preserves the native and Web Open choices'
         )
-    import_handler = connection_handler(
-        window, 'function onImportProjectRequested(importer)', 'AppState'
-    )
-    needs(
-        import_handler,
-        'AppState.afterChanges(() => { if (WebFiles.available) {',
-        'Import chooses its web or desktop picker inside the unsaved-changes guard',
-    )
-    needs(
-        import_handler,
-        'importDialog.importer = importer; Qt.callLater(() => importDialog.open()); });',
-        'Desktop Import opens its dialog with the selected descriptor',
-    )
-    needs(
-        import_handler,
-        'window.webImportProgram = importer.program; '
-        'window.webImportRequest = WebFiles.openFiles(importer.webAccept, importer.webSeveral); '
-        'return;',
-        'Web Import opens the browser chooser for the selected program',
-    )
-    import_result = connection_handler(
-        window, 'function onFilesOpened(request, files)', 'WebFiles'
-    )
-    needs(
-        import_result,
-        'if (request !== window.webImportRequest) return; window.webImportRequest = 0;',
-        'Only the current Import picker result can reach the project loader',
-    )
-    needs(
-        import_result,
-        'AppState.afterChanges(() => Session.importProjectFiles(window.webImportProgram, files));',
-        'Web Import hands the selected files to the chosen program after checking for new edits',
-    )
+    import_project_checks(window, text['session'], needs)
     needs(code['session'], 'fresh_archive_directory("web")', 'fresh root per read')
     needs(
         code['session'],
@@ -312,6 +280,71 @@ def native_project_checks(text, code, owners, needs, problems):
         'was not opened: the open project was changed while it was read',
     ):
         needs(request, fragment, 'current refusal cleans only its copy and explains the loss')
+
+
+def import_project_checks(window, session, needs):
+    import_handler = connection_handler(
+        window, 'function onImportProjectRequested(importer)', 'AppState'
+    )
+    needs(
+        import_handler,
+        'AppState.afterChanges(() => { if (WebFiles.available) {',
+        'Import chooses its web or desktop picker inside the unsaved-changes guard',
+    )
+    needs(
+        import_handler,
+        'importDialog.importer = importer; Qt.callLater(() => importDialog.open()); });',
+        'Desktop Import opens its dialog with the selected descriptor',
+    )
+    needs(
+        import_handler,
+        'Session.expectImport(WebFiles.openFiles(importer.webAccept, importer.webSeveral), '
+        'importer.program); return;',
+        'Web Import binds the selected program to its browser chooser request',
+    )
+    import_result = connection_handler(
+        window, 'function onFilesOpened(request, files)', 'WebFiles'
+    )
+    needs(
+        import_result,
+        'Session.importUploaded(request, files);',
+        'Import forwards the picked files',
+    )
+    expected_import = compact_block(session, 'void Session::expectImport(')
+    completed_import = compact_block(session, 'void Session::importUploaded(')
+    open_import = compact_block(session, 'bool Session::openImport(')
+    needs(
+        expected_import,
+        'request, program, ++open_request_, project_, project_ != nullptr ? project_->revision()',
+        'The import captures the picker, program, open generation, project and revision',
+    )
+    for operation, requirement in (
+        (
+            'if (request == 0 || request != awaited_import_.request) return;',
+            'Only the matching browser request can complete the import',
+        ),
+        (
+            'std::exchange(awaited_import_, {})',
+            'The selected upload can complete its import only once',
+        ),
+        (
+            (
+                'import.open == open_request_ && import.project == project_ && '
+                '!openImport(import, files)'
+            ),
+            'The upload may replace only the same project in the same open generation',
+        ),
+        (
+            'WebFiles::release(files, reported);',
+            'A matched upload is released with its reported failure file retained',
+        ),
+    ):
+        needs(completed_import, operation, requirement)
+    needs(
+        open_import,
+        'project_->modified() && project_->revision() != import.revision',
+        'A changed project keeps its new edits when the selected upload arrives',
+    )
 
 
 def legacy_violations(text, case):
@@ -536,12 +569,18 @@ def test_every_browser_file_receiver_preserves_request_ownership(case):
                 'WebFiles.openFiles(importer.webAccept, importer.webSeveral)',
                 'WebFiles.openFiles("", false)',
             ),
-            ('window', 'if (request !== window.webImportRequest)', 'if (false)'),
             (
                 'window',
-                'Session.importProjectFiles(window.webImportProgram, files)',
-                'Session.importProjectFiles(window.webImportProgram, [])',
+                'Session.importUploaded(request, files)',
+                'Session.importUploaded(request, [])',
             ),
+            (
+                'session',
+                'request != awaited_import_.request',
+                'false',
+            ),
+            ('session', 'import.open == open_request_', 'true'),
+            ('session', 'WebFiles::release(files, reported);', ''),
             ('storage', 'jobs_.take(job)', 'jobs_.value(job)'),
             (
                 'storage',

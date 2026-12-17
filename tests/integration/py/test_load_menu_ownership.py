@@ -107,11 +107,21 @@ def test_lint_refuses_a_second_file_loading_menu(lint_tree, menu):
         'A chooser handler inside the shared menu passes lint: ' + control.stdout + control.stderr
     )
     planted = qml / 'OtherMenu.qml'
-    planted.write_text('import QtQuick.Controls\nimport edi.app\n' + menu, encoding='utf-8')
+    bypasses = [menu]
+    if 'chooseExperimentData' in menu:
+        bypasses.extend(
+            f'Menu {{ MenuItem {{ onTriggered: WebFiles.openFiles("{suffix}", false) }} }}'
+            for suffix in ('.h5', '.cif')
+        )
     try:
-        result = run_checker(root)
+        for bypass in bypasses:
+            planted.write_text(
+                'import QtQuick.Controls\nimport edi.app\n' + bypass, encoding='utf-8'
+            )
+            result = run_checker(root)
+            assert result.returncode == 1 and planted.name in result.stdout + result.stderr, (
+                'The shared menu lint rejects and identifies the independently planted QML menu: '
+                + bypass
+            )
     finally:
         planted.unlink()
-    assert result.returncode == 1 and planted.name in result.stdout + result.stderr, (
-        'The shared menu lint rejects and identifies the independently planted QML menu'
-    )

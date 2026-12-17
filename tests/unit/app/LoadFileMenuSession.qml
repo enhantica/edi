@@ -219,6 +219,16 @@ OnlineLoadSession {
                     "The real dialog shows exactly the chosen family's suffixes and a separate All files");
             compare(chooser.selectedNameFilter.index, 0,
                     "Opening a family selects its filter before the user selects All files");
+            if (data.tag === "instrument") {
+                chooser.selectedNameFilter.index = 1;
+                compare(chooser.selectedNameFilter.index, 1, "The chooser remembers the All files selection");
+                chooser.reject();
+                const reopened = visibleChooser(familyRows(openMenu(route), data.tag)[index]);
+                compare(reopened.selectedNameFilter.index, 0,
+                        "Reopening the same instrument family restores its filter after All files");
+                reopened.reject();
+                continue;
+            }
             chooser.reject();
         }
         if (data.tag === "powder") {
