@@ -1359,6 +1359,9 @@ ReportModel build_report(const Project& input, const ReportOptions& options) {
     // A scan's report is its template dataset's, fitted (ADR-0036 §3); one whose datasets or results cannot be read
     // reports the template as it is.
     const bool scan_mode = fits_a_scan(input);
+    // A series whose outside file is no longer the recorded one is not found, as every other read of it (ADR-0069):
+    // the template as it is would show the replaced data's fit.
+    require_recorded_series_file(input);
     std::optional<ScanTemplate> scan;
     if (scan_mode) {
         try {
