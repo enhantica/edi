@@ -241,27 +241,34 @@ def test_pr_cache_save_is_guarded_on_each_cache_writer():
 def test_base_contract_detects_an_unexecuted_candidate_route(monkeypatch, change):
     shape = load('ci_shape.py', monkeypatch)
     # Candidate-only Windows and the interim SDK producer are never proved by a fast Linux PR.
+    windows = 'test · Windows'
+    sdk = 'SDK · Linux'
+    windows_step = 'Run Windows tests'
     expected = {
-        'candidate': {
-            'test · Windows · 1/2': ['Run Windows tests'],
-            'test · Windows · 2/2': ['Run Windows tests'],
+        'workflows': {
+            'ci.yml': {windows: {'if': [[]], 'steps': {windows_step: {}}}},
+            'crysta-pin.yml': {sdk: {'if': [[]], 'steps': {'Qualify Linux SDK': {}}}},
         },
-        'crysta-pin': {'SDK · Linux': ['Qualify Linux SDK']},
+        'routes': {
+            'candidate': {'workflow': 'ci.yml', 'jobs': [windows]},
+            'crysta pin': {'workflow': 'crysta-pin.yml', 'jobs': [sdk]},
+        },
+        'other_workflows': [],
     }
     head = {
-        'candidate': {
+        'ci.yml': {
             'jobs': {
                 'windows-one': {
                     'name': 'test · Windows · 1/2',
-                    'steps': [{'name': 'Run Windows tests', 'run': 'pytest group-one'}],
+                    'steps': [{'name': windows_step, 'run': 'pytest group-one'}],
                 },
                 'windows-two': {
                     'name': 'test · Windows · 2/2',
-                    'steps': [{'name': 'Run Windows tests', 'run': 'pytest group-two'}],
+                    'steps': [{'name': windows_step, 'run': 'pytest group-two'}],
                 },
             }
         },
-        'crysta-pin': {
+        'crysta-pin.yml': {
             'jobs': {
                 'sdk': {
                     'name': 'SDK · Linux',
@@ -270,24 +277,28 @@ def test_base_contract_detects_an_unexecuted_candidate_route(monkeypatch, change
             }
         },
     }
-    contract = getattr(shape, 'required_step_problems', None)
+    contract = getattr(shape, 'contract_problems', None)
     assert callable(contract), (
         'The workflow checker must compare candidate shape to a base contract'
     )
-    assert not contract(expected, head), 'The known matching scratch workflows must pass'
-    jobs = head['candidate']['jobs']
+    assert not contract(expected, expected, head), 'The known matching scratch workflows must pass'
+    own = copy.deepcopy(expected)
+    jobs = head['ci.yml']['jobs']
     diagnostic = 'Windows'
     if change == 'rename-job':
-        head['crysta-pin']['jobs']['sdk']['name'] = 'SDK · Ubuntu'
+        head['crysta-pin.yml']['jobs']['sdk']['name'] = 'SDK · Ubuntu'
+        del own['workflows']['crysta-pin.yml'][sdk]
+        own['routes']['crysta pin']['jobs'].clear()
         diagnostic = 'SDK'
     if change == 'rename-step':
         jobs['windows-one']['steps'][0]['name'] = 'Convenience tests'
+        del own['workflows']['ci.yml'][windows]['steps'][windows_step]
     if change == 'new-condition':
         jobs['windows-one']['steps'][0]['if'] = '${{ false }}'
     if change == 'absent-part':
         del jobs['windows-two']
     scratch = {route: yaml.safe_load(yaml.safe_dump(document)) for route, document in head.items()}
-    assert diagnostic in repr(contract(expected, scratch)), (
+    assert diagnostic in repr(contract(expected, own, scratch)), (
         'The base contract must identify the broken route even if the head drops its own entry'
     )
 
