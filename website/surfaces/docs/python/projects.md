@@ -49,7 +49,7 @@ project.save()
 project.save_as('fitted-project')
 ```
 
-`save()` writes to the project's current location. When Python opened a zip, `project.location` is the zip path and `save()` rewrites that archive. `save_as(folder)` writes to a folder and makes it the location for subsequent saves.
+`save()` writes to the project's current location. When Python opened a zip, `project.location` is the zip path and `save()` rewrites that archive. `save_as(folder)` writes to a new folder and makes it the location for subsequent saves. It only writes to a name that does not exist yet: an existing folder or file, even an empty folder or the project's own location, is refused and left as it is. Use `save()` for the open project, or choose a new name.
 
 Saving rounds values to their output precision and recalculates the displayed model from the saved values. Small numerical changes after a save can therefore reflect the precision of the persisted project.
 
@@ -60,6 +60,6 @@ project.save()
 project.export_zip('shared-project.zip')
 ```
 
-`export_zip()` packages the project's folder **as last saved**. Save first when you want current in-memory changes included. The exported archive can be opened by the other interfaces.
+`export_zip()` packages the project's folder **as last saved**, to a file name that does not exist yet. Save first when you want current in-memory changes included. The exported archive can be opened by the other interfaces.
 
 Read [shared data formats](../user-guide/data-formats.md) for the project structure and [Command line files and output](../cli/files.md) for the different archive write-back rule used by commands.

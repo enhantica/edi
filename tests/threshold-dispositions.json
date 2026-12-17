@@ -33,7 +33,7 @@
       "disposition": "re-tier",
       "reason": "asserts real on-disk save-as semantics (stale-file replacement) \u2014 file I/O is integration work by the tier rationale; assertions move intact ( list 0.10 s; re-measure 0.10 s)",
       "successors": [
-        "tests/integration/py/test_e02_t2_io_parity_integration.py::test_e02_t2_save_as_replaces_the_complete_destination_without_stale_files"
+        "tests/integration/py/test_e02_t2_io_parity_integration.py::test_e02_t2_save_as_preserves_an_occupied_project_and_writes_a_complete_copy"
       ]
     },
     {
