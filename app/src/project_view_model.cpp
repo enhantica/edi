@@ -13238,11 +13238,13 @@ void ProjectViewModel::syncParameterTable(bool refresh_report) {
     // rows (edi ADR-0114 §5).
     const edi::IntensityCounts intensities = edi::extracted_intensity_counts(*project_, scope.toStdString());
     parameters_->setIntensityCounts(intensities.pawley, intensities.le_bail);
-    // In that experiment's view, the structures it does not enable are not shown, even when another enables them.
+    // In that experiment's view, the structures it does not enable are not shown, even when another enables them. The
+    // structure rows follow the same experiments as the experiment rows: a series' point lists every bank, so a structure
+    // any of them enables is shown.
     QSet<QString> unscoped;
-    if (scan && selected != nullptr) {
+    if (!scope.isEmpty()) {
         for (const auto& experiment : project_->experiments) {
-            if (QString::fromStdString(experiment->name.value()) != selected->name()) continue;
+            if (QString::fromStdString(experiment->name.value()) != scope) continue;
             for (const auto& structure : project_->structures) {
                 const bool enabled = std::any_of(experiment->linked_structures.begin(), experiment->linked_structures.end(),
                                                  [&structure, this](const auto& link) {

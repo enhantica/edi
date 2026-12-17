@@ -3,7 +3,10 @@
 #include <cmath>
 #include <map>
 #include <numbers>
+#include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <utility>
 #include <QCryptographicHash>
@@ -1586,6 +1589,73 @@ private slots:
         edi_app::ParameterItem* length = find(QStringLiteral("cell.length_a"));
         QVERIFY(length);
         QCOMPARE(length->sliderHalfWidth(), 0.05);
+    }
+
+    // A series' point fits all its banks together: with bank 1 linking one structure and bank 2 another, both
+    // structures' rows are listed and counted whichever bank is selected, as the fit varies them.
+    void aSeriesListsEveryBanksStructures() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::filesystem::path base = root.path().toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project", base,
+                              std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
+        const auto rewrite = [](const std::filesystem::path& file, const std::function<void(std::string&)>& edit) {
+            std::ifstream input(file, std::ios::binary);
+            std::string text((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+            input.close();
+            edit(text);
+            std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
+        };
+        const auto replace_once = [](std::string& text, const std::string& from, const std::string& to) {
+            const std::size_t at = text.find(from);
+            QVERIFY2(at != std::string::npos, from.c_str());
+            text.replace(at, from.size(), to);
+        };
+        const std::filesystem::path structures = base / "structures";
+        rewrite(structures / "ncaf.edi", [&](std::string& text) {
+            replace_once(text, "_cell.length_a 10.250256\n", "_cell.length_a 10.250256()\n");
+        });
+        std::filesystem::copy_file(structures / "ncaf.edi", structures / "second.edi");
+        rewrite(structures / "second.edi", [&](std::string& text) { replace_once(text, "data_ncaf\n", "data_second\n"); });
+        // Bank 2 links the second structure; every other bank links the first.
+        rewrite(base / "experiments" / "wish.edi", [&](std::string& text) {
+            const std::size_t bank = text.find("data_wish_2_9\n");
+            QVERIFY(bank != std::string::npos);
+            const std::size_t link = text.find("\nncaf ", bank);
+            QVERIFY(link != std::string::npos);
+            text.replace(link, 6, "\nsecond ");
+        });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
+        QVERIFY(project->series());
+        QCOMPARE(project->project().structures.size(), std::size_t(2));
+        const auto fitted = [project] {
+            QSet<const edi::Parameter*> free;
+            for (edi::Parameter* parameter : const_cast<edi::Project&>(project->project()).free_parameters())
+                free.insert(parameter);
+            return free;
+        };
+        for (const int bank : {0, 1}) {
+            project->setCurrentExperimentIndex(bank);
+            auto* parameters = project->parameters();
+            QSet<const edi::Parameter*> listed;
+            QSet<QString> shownStructures;
+            for (int row = 0; row < parameters->rowCount(); ++row) {
+                auto* item = qobject_cast<edi_app::ParameterItem*>(parameters->item(row, QStringLiteral("parameter")));
+                QVERIFY(item);
+                if (parameters->text(row, QStringLiteral("blockKind")) == QLatin1String("structure"))
+                    shownStructures.insert(parameters->text(row, QStringLiteral("blockName")));
+                if (item->isFree()) listed.insert(item->parameter());
+            }
+            QCOMPARE(shownStructures, (QSet<QString>{QStringLiteral("ncaf"), QStringLiteral("second")}));
+            QCOMPARE(listed, fitted());
+            QCOMPARE(parameters->freeCount(), static_cast<int>(fitted().size()));
+        }
     }
 
     // A fit with live updates on draws its patterns on the shown Pattern chart while it runs, not only at the end.
