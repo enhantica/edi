@@ -23,6 +23,7 @@ rows:
   As a scan: [pd]
   As a scan from one NeXus series: [pd]
   In one experiment: all
+  Joint fit with shared atoms and a separate cell per experiment: all
   # Structure model
   Space group and setting: all
   Unit-cell lengths and angles: all
@@ -49,13 +50,13 @@ rows:
   Classical polarised neutron diffraction (flipping ratios): [sc, neut]
   Multiple phases and phase scales: [pd]
   Derived mass fractions: [pd]
-  One structure in experiments with their own cells: all
   # Experiment model
   Constant-wavelength neutron powder: [pd, neut, cwl]
   Constant-wavelength X-ray powder: [pd, xray, cwl]
   Time-of-flight neutron powder: [pd, neut, tof]
   Neutron single crystal: [sc, neut]
-  2D Rietveld fitting: [pd]
+  X-ray single crystal: [sc, xray]
+  2D powder data fitted without reducing it to one pattern: [pd]
   Gaussian and Lorentzian: {types: [pd, cwl], code: {peak_profile.function: cwl_gaussian}}
   Pseudo-Voigt · direct width and mixing: {types: [pd, cwl], code: {peak_profile.function: cwl_pseudo_voigt}}
   Thompson–Cox–Hastings pseudo-Voigt: {types: [pd, cwl], code: {peak_profile.function: cwl_tch_pseudo_voigt}}
