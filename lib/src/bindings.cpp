@@ -7103,6 +7103,20 @@ NB_MODULE(_edi, m) {
                                             core_path(std::filesystem::absolute(directory)));
                     return;
                 }
+                // A rerun may write over its own earlier project, but never over other files (ADR-0137).
+                std::error_code error;
+                const auto found = std::filesystem::symlink_status(directory, error);
+                if (std::filesystem::exists(found) &&
+                    (!std::filesystem::is_directory(found) ||
+                     (!std::filesystem::is_empty(directory, error) &&
+                      !std::filesystem::is_regular_file(directory / "project.edi", error)))) {
+                    throw edi::IoError("'" + utf8_text(directory) +
+                                       "' holds other files and is no project folder; choose a new name");
+                }
+                if (edi::stopped_save_beside(where)) {
+                    throw edi::IoError("a save was stopped at '" + utf8_text(directory) +
+                                       "'; open that project to get it back, or choose a new name");
+                }
                 save_project_advancing_last_modified(self, where);
                 self.path = where;
                 self.metadata.path = where;
@@ -7113,7 +7127,8 @@ NB_MODULE(_edi, m) {
             "load). The project then holds the values its files hold, as a reopen reads them. A project "
             "opened from a .zip is in that folder from now on, and its archive is left as it was. A path "
             "ending in .h5 or .zip writes the project as that one file, a NeXus file or a zip archive, "
-            "and later saves rewrite it, as for a project loaded from such a file.")
+            "and later saves rewrite it, as for a project loaded from such a file. A folder that holds other "
+            "files and no project.edi, a file or a link there is refused, and nothing in it is changed.")
         .def(
             "_save_as_new_archive",
             [](edi::Project& self, const std::filesystem::path& archive) {
