@@ -10,13 +10,17 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T00:00:16Z
+# measured_utc = 2026-12-17T04:41:51Z
 #
+# Recorded from: measured test run (11 node(s) measured once, 222504 banked, 0 stale row(s) dropped)
+# Collected tests: 316059; with a reported duration: 117159
+# Module-scoped fixture costs recorded: 260
+#
+# Previous measurement receipts
 # Recorded from: measured test run (2 node(s) measured once, 222510 banked, 0 stale row(s) dropped)
 # Collected tests: 316057; with a reported duration: 117156
 # Module-scoped fixture costs recorded: 260
 #
-# Previous measurement receipts
 # Recorded from: measured test run (27 node(s) measured once, 222485 banked, 2 stale row(s) dropped)
 # Collected tests: 316057; with a reported duration: 117155
 # Module-scoped fixture costs recorded: 260
@@ -151,12 +155,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316057
+# inventory_python = 316059
 # inventory_cpp = 78
-# inventory_measured = 222512
-# inventory_unmeasured = 93623
+# inventory_measured = 222515
+# inventory_unmeasured = 93622
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119986
+# inventory_pr_python = 119988
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -201779,7 +201783,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e04_t5_calculator_save.p
 0.000	tests/integration/py/test_e05_t1_bank_identity.py::test_named_bank_oracle_refuses_field_identity_escapes[swapped-metrics]
 0.000	tests/integration/py/test_e05_t1_bank_identity.py::test_named_bank_oracle_refuses_field_identity_escapes[wrong-identity]
 0.000	tests/integration/py/test_e05_t1_bank_identity.py::test_named_bank_oracle_refuses_field_identity_escapes[wrong-points]
-0.220	tests/integration/py/test_e05_t1_fit_result.py::test_cli_fixture_inventory
+0.250	tests/integration/py/test_e05_t1_fit_result.py::test_cli_fixture_inventory
 0.000	tests/integration/py/test_e05_t1_fit_result.py::test_committed_nostep_witness_has_positive_gain_and_only_domain_rejections
 0.020	tests/integration/py/test_e05_t1_fit_result.py::test_legacy_project_without_fit_result_keeps_model_state[pd-neut-cwl_cosio-d20]
 0.040	tests/integration/py/test_e05_t1_fit_result.py::test_legacy_project_without_fit_result_keeps_model_state[pd-neut-cwl_cosio-d20_2k]
@@ -201828,6 +201832,7 @@ UNMEASURED:not-measured-in-this-join	tests/integration/py/test_e05_t1_fit_result
 0.020	tests/integration/py/test_e05_t1_fit_result.py::test_legacy_project_without_fit_result_keeps_model_state[pd-xray-cwl_pbso4-lab]
 0.090	tests/integration/py/test_e05_t1_fit_result.py::test_legacy_project_without_fit_result_keeps_model_state[pd-xray-cwl_pbso4-lab_pawley]
 0.020	tests/integration/py/test_e05_t1_fit_result.py::test_legacy_project_without_fit_result_keeps_model_state[pd-xray-cwl_pbso4-lab_round-robin]
+0.090	tests/integration/py/test_e05_t1_fit_result.py::test_legacy_project_without_fit_result_keeps_model_state[pd-xray-cwl_sucrose-11bm]
 0.040	tests/integration/py/test_e05_t1_fit_result.py::test_legacy_project_without_fit_result_keeps_model_state[sc-neut-cwl_pr2nio4-5c2]
 0.040	tests/integration/py/test_e05_t1_fit_result.py::test_legacy_project_without_fit_result_keeps_model_state[sc-neut-cwl_pr2nio4-5c2_basic]
 0.030	tests/integration/py/test_e05_t1_fit_result.py::test_legacy_project_without_fit_result_keeps_model_state[sc-neut-cwl_tb2ti2o7-heidi]
@@ -201888,6 +201893,7 @@ UNMEASURED:not-measured-in-this-join	tests/integration/py/test_e05_t1_fit_result
 0.040	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-xray-cwl_pbso4-lab]
 0.040	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-xray-cwl_pbso4-lab_pawley]
 0.040	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-xray-cwl_pbso4-lab_round-robin]
+0.270	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[pd-xray-cwl_sucrose-11bm]
 0.060	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[sc-neut-cwl_pr2nio4-5c2]
 0.060	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[sc-neut-cwl_pr2nio4-5c2_basic]
 0.070	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[sc-neut-cwl_tb2ti2o7-heidi]
@@ -201897,12 +201903,12 @@ UNMEASURED:not-measured-in-this-join	tests/integration/py/test_e05_t1_fit_result
 0.030	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction]
 0.190	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[sc-neut-tof_taurine-senju]
 0.040	tests/integration/py/test_e05_t1_fit_result.py::test_persisted_cli_projection_survives_load_and_save[sc-neut-tof_taurine-unknown_basic]
-0.450	tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses[cli-duplicate]
-0.490	tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses[cli-omission]
-0.410	tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses[count-omission]
-0.400	tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses[native-omission]
-0.420	tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses[record-change]
-0.390	tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses[record-omission]
+0.460	tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses[cli-duplicate]
+0.460	tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses[cli-omission]
+0.450	tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses[count-omission]
+0.450	tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses[native-omission]
+0.460	tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses[record-change]
+0.450	tests/integration/py/test_e05_t1_fit_result.py::test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses[record-omission]
 0.140	tests/integration/py/test_e05_t1_fit_result.py::test_result_descent_provenance_survives_current_setting_change[cancelled]
 0.120	tests/integration/py/test_e05_t1_fit_result.py::test_result_descent_provenance_survives_current_setting_change[done]
 0.130	tests/integration/py/test_e05_t1_fit_result.py::test_result_descent_provenance_survives_current_setting_change[maxiter]
@@ -202880,7 +202886,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes[tests/fixtures/shared_correlations/scan-input/project.edi]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes[tests/fixtures/shared_correlations/single-input/project.edi]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_each_tracked_record_migrates_all_experiments_and_preserves_scientific_bytes[tests/fixtures/single_crystal/example_fits/taurine_converged/project/project.edi]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_example_facets_follow_the_pre_move_catalogue_and_each_experiment
+0.030	tests/integration/py/test_experiment_descriptions.py::test_example_facets_follow_the_pre_move_catalogue_and_each_experiment
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_experiment_polarisation_is_validated_against_its_probe[neutron-.]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_experiment_polarisation_is_validated_against_its_probe[xray-unpolarised]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_experiment_descriptions.py::test_legacy_records_convert_once_and_save_only_experiment_fields[lbco]
