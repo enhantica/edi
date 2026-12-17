@@ -2109,7 +2109,7 @@ jobs:
 
   static-windows:
     name: static · Windows · ${{ matrix.shard }}
-    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.build-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.static_windows != '0' && needs.build-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     timeout-minutes: 150
     environment: crysta-sdk
     needs: [changes, build-windows]

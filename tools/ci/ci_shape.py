@@ -352,8 +352,9 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
     jobs = workflow.get('jobs') or {}
     outputs = (jobs.get('changes') or {}).get('outputs') or {}
     found = []
-    if set(table.get('static', [])) != set(table['shards']):
-        found.append('every platform in the shard table needs a static cohort')
+    # The code is analysed once, on Linux (ADR-0145); the browser keeps its startup check.
+    if not {'Linux', 'WebAssembly'} <= set(table.get('static', [])) <= set(table['shards']):
+        found.append('Linux and WebAssembly need static parts, and only listed platforms have any')
 
     def bounded(key: str) -> None:
         timeout = jobs.get(key, {}).get('timeout-minutes')

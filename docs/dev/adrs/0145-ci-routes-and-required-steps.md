@@ -29,13 +29,16 @@ and two nightlies a day waited for each other.
 | Route | Started by | Contents |
 | --- | --- | --- |
 | fast | a pull request into `dev`, a push to `dev` | Linux build, lint and the selected tests (ADR-0128) |
-| candidate | by hand on `dev` with `release=true` | Linux: every test, both CIF matrices included. Windows: build, core, C++, command line, app cases, static checks. macOS: build, core, C++, command line, assistant and the app tests of the `macos-platform` group. The browser build and its checks |
-| nightly | 05:00 UTC on `dev` | the candidate without the CIF matrices, with all app tests and the static checks on macOS |
-| macOS full | Sunday after the nightly starts, and by hand with `macos_full=true` | everything on macOS, the system tier and the CIF matrices included, and no other platform |
+| candidate | by hand on `dev` with `release=true` | Linux: every test, both CIF matrices included. Windows: build, core, C++, command line, app cases. macOS: build, core, C++, command line, assistant and the app tests of the `macos-platform` group. The browser build and its checks |
+| nightly | 05:00 UTC on `dev` | the candidate without the CIF matrices, with all app tests on macOS |
+| macOS full | Sunday after the nightly starts, and by hand with `macos_full=true` | everything on macOS but static analysis, the system tier and the CIF matrices included, and no other platform |
 
 - The pull request from `dev` to `main` runs the content check alone, and a push to `main` runs no tests: `main` receives
   the tree the candidate tested.
 - A release needs a macOS full run at the same commit, so it is started the evening before.
+- clang-tidy and cppcheck run on Linux only, in seven parts: the same code would be analysed again on each platform,
+  and the code only one platform builds is compiled there with warnings as errors (owner, 2026-12-17). The browser keeps
+  its startup syntax check.
 - `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
 - Linux runs the app's tests in eight parts, its system tier in sixteen and the CIF matrices in eight. The app's

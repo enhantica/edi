@@ -23,7 +23,7 @@ unequal time, since a few files hold most of the run time.
    with the least time so far, a test without a time counted as the mean. crysta's shards read its
    `tests/per-pr-runtimes.tsv` (`tools/ci/crysta_pytest.py`).
 3. **The shard count comes from one committed table**, `tools/ci/ci-shards.json` (Linux 4,
-   Windows 3, macOS 4, WebAssembly 1). The macOS static analysis still uses two parts.
+   Windows 3, macOS 4, WebAssembly 1). Static analysis runs on Linux alone (ADR-0145).
 4. **Acceptance:** each platform's critical path, its build plus its slowest shard, is at most what it was before,
    measured on CI. The system tier stays nightly and release-only, in its own jobs.
 
