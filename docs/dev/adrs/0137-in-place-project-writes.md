@@ -84,9 +84,11 @@ file is written, and follows crysta's results publication, which already writes 
    copy, Create and command `--output` write to a new name and settle nothing there: a name beside which a holder keeps
    a project is refused (`stopped_save_beside`), so a retry never places a second project beside a kept one. A caller that places the new folder itself (Create
    over a folder) moves the earlier one aside under the same journal in an `aside` state; a stop with nothing at
-   the path puts it back, and a stop with a folder there keeps both and names them. Python's `save_as(folder)` keeps
-   writing over its own earlier project, so a script can be run again, but refuses a folder holding other files and no
-   `project.edi`, a file or a link at the name, and a name beside which a holder keeps a project.
+   the path puts it back, and a stop with a folder there keeps both and names them. Python follows the same rule:
+   `Project.save_as` (a folder, a .zip or an .h5) and `export_zip` write only to a name nothing holds, checked again under
+   the name's lock and published with the rename that refuses an existing name; any existing entry, an empty folder or
+   the project's own earlier place included, is refused with words that point to `save()`, which keeps writing the open
+   project to its own place. There is no flag to replace.
 9. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
    place; only the last rename differs between replacing an archive and making a new one.
 
