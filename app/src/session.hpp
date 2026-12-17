@@ -335,6 +335,10 @@ class Session : public QObject {
     Q_INVOKABLE bool exportFullProf(const QUrl& parentDirectory, bool fixed);
     /// The core's project importers (edi ADR-0098), in the Load project menu's order; `hint` is the first suffix.
     Q_INVOKABLE QList<edi_app::ProjectProgram> projectImporters() const;
+    // The answer to a browser chooser that copied a project into `root` in memory: opens it there, or frees `root`.
+    // Public for the app's tests, which answer it without a browser.
+    WebStorage::Answer webOpenAnswer(const QString& root, bool fromFile = true, bool recovery = false,
+                                     const QJSValue& tutorialOwnsChooser = {});
     /// The browser was asked (WebFiles.openFiles) for `program`'s project to import over the project open now.
     Q_INVOKABLE void expectImport(int request, const QString& program);
     /// The files of `request`, the data files a project names among them. Another project opened since, or a newer open,
@@ -731,9 +735,6 @@ class Session : public QObject {
     bool aside_next_ = false;  // the next replaceProject sets the open project aside
     // The open project's place is the browser's own storage until a Save as onto the disk.
     void setWebPlace(const WebPlace& place);
-    // The answer to a browser chooser that copied a project into `root` in memory: opens it there.
-    WebStorage::Answer webOpenAnswer(const QString& root, bool fromFile = true, bool recovery = false,
-                                     const QJSValue& tutorialOwnsChooser = {});
     // Opens the project folder or archive the browser copied into memory at `path`, from the place `place`.
     bool openWebCopy(const QString& path, const WebPlace& place,
                      const std::function<bool(const QString&)>& beforeAdoption);

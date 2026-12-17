@@ -221,6 +221,74 @@ Item {
             compare(failures.count, 1);
             tryVerify(() => !Session.project.calculating, 30000);
         }
+        // An Open still copying when an import's chooser opens, chosen or cancelled, or when another Open starts: its
+        // late answer opens nothing and leaves nothing.
+        function test_late_open_data() {
+            return [
+                {
+                    tag: "folder, import",
+                    archive: false,
+                    recovery: false,
+                    byImport: true
+                },
+                {
+                    tag: "archive, import",
+                    archive: true,
+                    recovery: false,
+                    byImport: true
+                },
+                {
+                    tag: "recovery, import",
+                    archive: false,
+                    recovery: true,
+                    byImport: true
+                },
+                {
+                    tag: "folder, newer open",
+                    archive: false,
+                    recovery: false,
+                    byImport: false
+                }
+            ];
+        }
+        function test_late_open(data) {
+            const before = Session.project;
+            const source = data.archive ? TestUploads.archiveOf(root.project) : root.project;
+            const late = TestUploads.startOpen(data.recovery);
+            const newer = data.byImport ? "" : TestUploads.startOpen();
+            if (data.byImport)
+                Session.expectImport(++test.request, "FullProf");
+            verify(TestUploads.answerOpen(late, source));
+            compare(Session.project, before);
+            verify(!kept(late));
+            if (newer !== "") {
+                verify(TestUploads.answerOpen(newer, root.project));
+                verify(Session.project !== before);
+                verify(kept(newer), "the open project works there");
+            }
+            compare(failures.count, 0);
+        }
+        function test_open_ends() {
+            const cancelled = TestUploads.startOpen();
+            verify(TestUploads.answerOpen(cancelled, ""));
+            verify(!kept(cancelled));
+            const refused = TestUploads.startOpen();
+            verify(TestUploads.answerOpen(refused, root.badStructure));
+            compare(failures.count, 1);
+            verify(!kept(refused));
+            const replaced = TestUploads.startOpen();
+            verify(Session.openProject(root.project), Session.lastError);
+            verify(TestUploads.answerOpen(replaced, root.project));
+            verify(!kept(replaced));
+            const opened = TestUploads.startOpen();
+            const before = Session.project;
+            verify(TestUploads.answerOpen(opened, TestUploads.archiveOf(root.project)));
+            verify(Session.project !== before);
+            tryVerify(() => !Session.project.calculating, 30000);
+            verify(Session.openProject(root.project), Session.lastError);
+            tryVerify(() => !test.kept(opened), 10000);
+            compare(failures.count, 1);
+        }
         // The file a problem report names is read when the report is sent: it stays until another one is named.
         function test_reported_file_outlives_its_upload() {
             const taken = [];

@@ -3293,7 +3293,7 @@ void Session::openWebProject(const QString& kind, const QJSValue& tutorialOwnsCh
 }
 
 std::function<bool(const WebStorageAnswer&)> Session::openRequest(const QString& root) {
-    // A stale/duplicate answer cannot clean up a root a replacement may now own.
+    // A stale/duplicate answer does nothing here: webOpenAnswer frees its root unless a project works in it.
     const QPointer<Session> receiver(this);
     const quint64 request=++open_request_;
     const QPointer<ProjectViewModel> before=project_;
@@ -3329,15 +3329,15 @@ WebStorage::Answer Session::webOpenAnswer(const QString& root, bool fromFile, bo
     return [this, receiver, root, fromFile, recovery, tutorialOwnsChooser,
             current=openRequest(root)](const WebStorageAnswer& answer) {
         if(!receiver)return;
+        // The copy goes with its answer, however that ends: late for a newer open or import, refused, or failed. One
+        // that a project works in by then stays.
+        const auto staged=qScopeGuard([receiver,root]{if(receiver)receiver->releaseTemporaryRoots({root});});
         if (tutorialOwnsChooser.isCallable()) {
             const auto owned = tutorialOwnsChooser.call();
             // The JavaScript callback can destroy the session.
             // cppcheck-suppress identicalConditionAfterEarlyExit
             if (!receiver) return;
-            if (!owned.isBool() || !owned.toBool()) {
-                releaseTemporaryRoots({root});
-                return;
-            }
+            if (!owned.isBool() || !owned.toBool()) return;
         }
         if(!current(answer))return;
         const PendingOpenSource pending(*this,answer.path);
