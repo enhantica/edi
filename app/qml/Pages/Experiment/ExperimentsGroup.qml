@@ -505,6 +505,8 @@ SideBarGroup {
                 group.instrumentRequestProject = group.project;
             } else {
                 instrumentDialog.family = family;
+                // The family's own filter, also when All files was chosen for it last time.
+                instrumentDialog.selectedNameFilter.index = 0;
                 instrumentDialog.open();
             }
         }
@@ -588,9 +590,8 @@ SideBarGroup {
         id: instrumentDialog
         property ExperimentViewModel experiment: null
         property var blocks: []
-        // The file family the menu's line chose (LoadFileMenu). Its filter shows first each time.
+        // The file family the menu's line chose (LoadFileMenu).
         property var family: null
-        onFamilyChanged: selectedNameFilter.index = 0
         title: family ? qsTr("Load an instrument file: %1").arg(family.name) : qsTr("Load an instrument file")
         nameFilters: (family ? [family.nameFilter] : []).concat([qsTr("All files (*)")])
         fileMode: FileDialog.OpenFile

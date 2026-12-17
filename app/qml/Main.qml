@@ -1265,6 +1265,7 @@ EaComponents.ApplicationWindow {
             let place = window.assistantSaveIntent === "" ? DialogFolders.retarget("saveProject", target) : target;
             if (saveAsChoice.h5)
                 place = place.toString().replace(/\.zip$/, ".h5");
+            selectedNameFilter.index = 0;  // the format asked for, not the one last looked through
             ApplicationInfo.openProjectSavePicker(place);
         }
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as one file") : qsTr("Save the project as one file")
