@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/report_html.hpp"
 
 #include <algorithm>
@@ -293,9 +294,7 @@ std::string script_text(std::string_view code) {
     for (std::size_t i = 0; i < code.size(); ++i) {
         out += code[i];
         if (code[i] == '<' && i + 7 < code.size() && code[i + 1] == '/') {
-            std::string tag(code.substr(i + 2, 6));
-            std::transform(tag.begin(), tag.end(), tag.begin(),
-                           [](char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); });
+            const std::string tag = ascii_lower(std::string(code.substr(i + 2, 6)));
             if (tag == "script") {
                 out += '\\';
             }

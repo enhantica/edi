@@ -7,8 +7,8 @@
   `_data_source` tags with the meaning table's refusals, linked collection scans (`prepare_scan`,
   `scan_runtime_config`, the template checked by source), web-address links of one file and the storage row in the
   load popup are in place, and the app reads a linked collection scan from the cache at open or downloads it with
-  Download or a fit, and links a whole collection entry of several files as a scan when it is loaded (a single file
-  of such an entry is never linked alone), and the core reads one powder pattern from a NeXus file (the generic
+  Download or a fit, and links a whole collection entry of several files as a scan when it is loaded, or its files
+  one by one as separate experiments, and the core reads one powder pattern from a NeXus file (the generic
   part: entry, `NXdata`, `signal`, `axes`, errors, units, bin edges) with every libhdf5 call on one worker thread,
   and a local NeXus series (`path` + `member`, a 2-D signal) loads as one experiment whose scan reads the rows in place
   through crysta's `ScanPoints` on the project, keyed by zero-padded index; a series linked from the collection or a web address is read from its whole file,
@@ -41,6 +41,20 @@ they are needed.
    as the last row of ADR-0126's popup; a load of several keeps it in Load N datasets as. **From folder…** on the
    computer asks in the popup too: ticked, every file is copied into the project, whatever the number and size.
    Structures, experiments and projects from the web are always copied.
+   The route decides where it is asked: for a web address, in the From web address… window, for every kind of data
+   there, a NeXus series included, where the box starts ticked because the number of files and their size are not known
+   before the download; for files of the computer or of a collection, in the load popup for one file, in Load N datasets
+   as for several and in Load N patterns as for a NeXus series. One GSAS file, a GSAS
+   folder and a file that gives several datasets are always copied, and the box is not shown for them; for several GSAS
+   files, Load N datasets as shows it ticked and disabled, with the reason.
+   A scan links a collection entry whole. Loaded as separate experiments, a file of such an entry is linked by the
+   entry's id, the file's name and its own digest, whether one entry or several were chosen. Several chosen rows of a
+   collection load every file of each; an entry of several files chosen together with single files is refused before
+   the download. A downloaded file whose size or digest is not the one of the listing is read again with a
+   new listing, whose digest is the one saved; the files of one load must all agree with that listing, else the load is
+   refused. A download that fails, as for a file now larger than the listing says, is refused without reading again.
+   It is asked once: what From web address… or Load N datasets as was answered is not asked again by a later window of
+   the same load. Files picked in a browser are gone with its tab, so they are always copied and the box is not shown.
 
    A NeXus file whose x is Q or d is linked only when it has its own wavelength or d-to-TOF calibration
    (2026-12-10). Otherwise x would come from the experiment's, which a fit changes, and the data would move when the

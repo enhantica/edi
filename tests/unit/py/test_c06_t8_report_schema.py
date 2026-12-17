@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import re
 import zipfile
 from itertools import pairwise
 from pathlib import Path
@@ -65,6 +66,36 @@ def _restore_mapping(mapping):
     mapping['schema'] = '8'
 
 
+def _manifest_records(text):
+    decoder = json.JSONDecoder()
+    if '\n  "cases": [' not in text:
+        marker = '\n  "record": '
+        start = text.index(marker) + len(marker)
+        record, end = decoder.raw_decode(text, start)
+        yield None, start, end, '  ', record
+        return
+    marker = '\n      "record": '
+    for match in re.finditer(r'\n      "id": ("[^"\n]+"),', text):
+        start = text.index(marker, match.end()) + len(marker)
+        record, end = decoder.raw_decode(text, start)
+        yield json.loads(match[1]), start, end, '      ', record
+
+
+def _restore_manifest(text):
+    # Keep the large parameter arrays verbatim while reversing just the validated records.
+    parts = []
+    offset = 0
+    for _, start, end, indent, record in _manifest_records(text):
+        _restore_mapping(record)
+        parts.extend((
+            text[offset:start],
+            json.dumps(record, indent=2).replace('\n', '\n' + indent),
+        ))
+        offset = end
+    parts.append(text[offset:])
+    return ''.join(parts)
+
+
 def _restore_appended_cases(name, data, appended):
     if name not in appended['sha256']:
         return data
@@ -89,6 +120,7 @@ def _restore_regeneration(name, data, regenerated, prior_digest):
 
 
 def _restore_recaptures(name, data, later, original_digest):
+    data = _restore_appended_cases(name, data, later['post_recapture_appends'])
     regenerated = later['ho2banio5_regeneration']['sha256']
     retake = later['example_start_recapture']['sha256']
     data = _restore_regeneration(name, data, retake, regenerated.get(name, original_digest))
@@ -106,18 +138,18 @@ def _check_schema_nine_captures(later):
     assert retake['source_commit'] == example_starts.REVISION and retake['sha256'].keys() == (
         START_CAPTURE_RECORDS | {'tests/fixtures/e05_t1/cli.json', 'tests/fixtures/e05_t1/cli.hpp'}
     ), 'The shifted fit capture is bound to the committed example retake and both projections'
-    case = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())
+    capture = (ROOT / 'tests/fixtures/e05_t1/cli.json').read_text()
+    records = list(_manifest_records(capture))
     for name, digest in later['native_records'].items():
         data = (ROOT / name).read_bytes()
         archived = _restore_recaptures(name, data, later, digest)
         assert hashlib.sha256(archived).hexdigest() == digest and data.startswith(b'schema=9\n'), (
             'A later native capture binds its own schema-nine epoch and exact captured bytes'
         )
-        rows = [row for row in case['cases'] if row['id'] == Path(name).stem]
+        rows = [record for identity, _, _, _, record in records if identity == Path(name).stem]
         assert (
             len(rows) == 1
-            and dict(line.split('=', 1) for line in data.decode().splitlines())
-            == rows[0]['record']
+            and dict(line.split('=', 1) for line in data.decode().splitlines()) == rows[0]
         ), 'The later schema-nine capture equals its independently committed CLI fixture record'
 
 
@@ -160,15 +192,7 @@ def test_c06_t8_report_projection_preserves_all_captured_bytes():
         )
         text = actual.decode()
         if name.endswith('.json'):
-            manifest = json.loads(text)
-            mappings = (
-                [case['record'] for case in manifest['cases']]
-                if 'cases' in manifest
-                else [manifest['record']]
-            )
-            for mapping in mappings:
-                _restore_mapping(mapping)
-            restored = json.dumps(manifest, indent=2) + '\n'
+            restored = _restore_manifest(text)
         elif name.endswith('.hpp'):
             unknown = ',{"stopping_rule","none"},{"stopping_value","nan"},{"last_shift_su","nan"}'
             assert '{"schema","8"}' not in text, 'Generated C++ fixtures must share schema nine'

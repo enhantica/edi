@@ -135,6 +135,7 @@ qt_add_qml_module(edi_app_module
         ${EDI_APP_VOICE_SOURCES}
         src/example_list_model.hpp src/example_list_model.cpp
         src/engine_setup.hpp src/engine_setup.cpp
+        src/neutral_formats.hpp
         src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp
         src/run_log.hpp src/run_log.cpp
         src/graphics_adapter.hpp src/graphics_adapter.cpp

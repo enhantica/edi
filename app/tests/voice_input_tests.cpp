@@ -25,6 +25,7 @@
 #include "audio_capture.hpp"
 #include "speech_recogniser.hpp"
 #include "voice_input.hpp"
+#include "neutral_formats.hpp"
 
 namespace edi_app {
 namespace {
@@ -198,6 +199,7 @@ class VoiceInputTests : public QObject {
 
 private slots:
     void initTestCase() {
+        edi_app::use_neutral_formats();
         if (!SpeechRecogniser::cpu_supported())
             QSKIP("This processor cannot run the speech engine; voice input is hidden here");
         QVERIFY2(QFileInfo(tinyModel()).isFile(),

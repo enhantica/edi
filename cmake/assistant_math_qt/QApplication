@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// JKQtMathText includes this Qt Widgets header and uses only what Qt Gui has (cmake/EdiAssistantMath.cmake).
+#pragma once
+#include <QGuiApplication>

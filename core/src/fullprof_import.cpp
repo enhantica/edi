@@ -23,6 +23,7 @@
 
 #include "crysta/broadening_bases.hpp"
 #include "crysta/magnetic.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edit.hpp"
@@ -62,10 +63,7 @@ std::string trim(std::string_view text) {
 }
 
 std::string lower(std::string text) {
-    for (char& c : text) {
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 Words words(std::string_view text) {
@@ -1736,9 +1734,9 @@ void tof_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
 std::string element(std::string type) {
     auto first = std::find_if(type.begin(), type.end(), [](unsigned char c) { return std::isalpha(c); });
     if (first != type.end()) {
-        *first++ = static_cast<char>(std::toupper(static_cast<unsigned char>(*first)));
+        *first++ = ascii_upper(*first);
         for (; first != type.end() && std::isalpha(static_cast<unsigned char>(*first)); ++first) {
-            *first = static_cast<char>(std::tolower(static_cast<unsigned char>(*first)));
+            *first = ascii_lower(*first);
         }
     }
     const auto charge = type.find_first_of("+-");
@@ -2306,7 +2304,7 @@ struct MagneticType {
 };
 
 MagneticType magnetic_type(const PCR& pcr, const std::string& label, std::size_t source) {
-    const char family = label.empty() ? '\0' : static_cast<char>(std::toupper(static_cast<unsigned char>(label.front())));
+    const char family = label.empty() ? '\0' : ascii_upper(label.front());
     const auto radial = family == 'J' ? fullprof_magnetic_radial(label) : std::nullopt;
     if (family != 'M' && !radial) {
         pcr.fail("Unsupported FullProf magnetic form factor " + label, source);
@@ -3229,7 +3227,7 @@ Words split_numbers(const Words& fields) {
         std::string_view rest = fields[i];
         while (i >= 2 && !detail::fullprof_number(rest)) {
             auto cut = rest.find('-', 1);
-            while (cut != rest.npos && std::tolower(static_cast<unsigned char>(rest[cut - 1])) == 'e') {
+            while (cut != rest.npos && ascii_lower(rest[cut - 1]) == 'e') {
                 cut = rest.find('-', cut + 1);
             }
             if (cut == rest.npos || !detail::fullprof_number(rest.substr(0, cut))) {
@@ -4690,7 +4688,7 @@ std::optional<SpaceGroupSettingName> fullprof_default_space_group(const std::str
     if (normalized.empty()) {
         return std::nullopt;
     }
-    normalized.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(normalized.front())));
+    normalized.front() = ascii_upper(normalized.front());
     for (const auto& [old_name, current_name] :
          {std::pair{"F d 3 m", "F d -3 m"}, std::pair{"F m 3 m", "F m -3 m"},
           std::pair{"P m 3 m", "P m -3 m"}}) {

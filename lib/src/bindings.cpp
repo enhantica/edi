@@ -5,7 +5,6 @@
 
 #include <nanobind/nanobind.h>
 #include <algorithm>
-#include <cctype>
 #include <charconv>
 #include <iostream>
 #include <nanobind/ndarray.h>
@@ -38,6 +37,7 @@
 #include <variant>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/sharing.hpp"
 #include "scan_progress.hpp"
@@ -7092,8 +7092,7 @@ NB_MODULE(_edi, m) {
                 // A path ending in .h5 or .zip saves the project as that one file (ADR-0052, ADR-0130). It then
                 // works from a temporary folder, as a project loaded from that file does, and save() rewrites it.
                 std::string suffix = directory.extension().string();
-                std::transform(suffix.begin(), suffix.end(), suffix.begin(),
-                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                suffix = edi::ascii_lower(std::move(suffix));
                 if (suffix == ".h5" || suffix == ".zip") {
                     save_archive_then_adopt(self, edi::fresh_archive_directory("save"),
                                             core_path(std::filesystem::absolute(directory)));
