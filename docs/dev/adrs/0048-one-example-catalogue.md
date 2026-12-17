@@ -110,11 +110,5 @@ and a verification page compares each with FullProf's result.
 | A second file listing the catalogue | Rejected: two lists drift; one row flag keeps one list. |
 | Removing the old projects | Rejected: they are regression cases with their own pinned results and keep catching changes. |
 
-The tutorial table renderer also accepts an explicit case subset. Assistant rows
-inherit the LBCO case tags only when that case belongs to the supplied selection;
-rendering a different subset must not require an unrelated LBCO row. Full catalogue
-rendering retains both assistant rows when their declared pages exist.
-
-A declared interface subset also prefixes its generated table title with the
-interface names and “only”. Missing interfaces retain their dash cells and have
-no link; the shared case title remains unchanged in the case record itself.
+The docs' Tutorials pages list lessons, not cases. Their table keeps this catalogue's filters and frame
+([ADR-0119](0119-lesson-records.md)).

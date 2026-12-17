@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
-/* Filter a generated catalogue of examples or tutorials; unenhanced HTML keeps every row. */
+/* Filter a generated catalogue of examples or lessons; unenhanced HTML keeps every row. */
 (() => {
   function setup() {
     document.querySelectorAll('[data-example-catalogue]').forEach(catalogue => {
       if (catalogue.dataset.ready) return;
       catalogue.dataset.ready = 'true';
       const rows = [...catalogue.querySelectorAll('[data-example-row]')];
-      const sections = [...catalogue.querySelectorAll('[data-tutorial-section]')];
       const search = catalogue.querySelector('[data-example-search]');
       const reset = catalogue.querySelector('[data-example-reset]');
       const selectors = [...catalogue.querySelectorAll('[data-example-filter]')];
@@ -21,20 +20,10 @@
           row.hidden = !matches;
           count += Number(matches);
         }
-        // A section header shows while any of its rows does.
-        for (const header of sections) {
-          let next = header.nextElementSibling;
-          let shown = false;
-          while (next && !next.hasAttribute('data-tutorial-section')) {
-            shown ||= !next.hidden;
-            next = next.nextElementSibling;
-          }
-          header.hidden = !shown;
-        }
         // The table's closing line follows its last visible row, not the last row of the page.
         const visible = rows.filter(row => !row.hidden);
         for (const row of rows) row.classList.toggle('ed-last-visible', row === visible[visible.length - 1]);
-        catalogue.querySelector('[data-example-count]').textContent = `${count} of ${rows.length} ${catalogue.dataset.exampleNoun || 'tutorials'}`;
+        catalogue.querySelector('[data-example-count]').textContent = `${count} of ${rows.length} ${catalogue.dataset.exampleNoun || 'lessons'}`;
       }
       if (reset) {
         reset.addEventListener('click', () => {
