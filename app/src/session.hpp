@@ -333,10 +333,12 @@ class Session : public QObject {
     Q_INVOKABLE QList<edi_app::ProjectProgram> projectExporters() const;
     /// Export a copy for `program` as `<project>-<key>` under the selected parent directory; the project stays open.
     Q_INVOKABLE bool exportProjectCopy(const QString& program, const QUrl& parentDirectory);
+    // saveProjectAs into a folder.
     Q_INVOKABLE bool saveAs(const QUrl& directory);
     // Save as (edi ADR-0052): into the folder or the .zip `target` (a `file:` URL), as `zip` says. A project saved as a
     // .zip keeps the archive as its location and every later Save rewrites it. With `copy` the project is written
-    // there as it stands and stays where it is: a copy. False, with `lastError` saying why, when it cannot be written.
+    // there as it stands and stays where it is: a copy. `target` is a name
+    // nothing has yet (ADR-0052). False, with `lastError` saying why, when it cannot be written.
     Q_INVOKABLE bool saveProjectAs(const QUrl& target, bool zip, bool copy);
     // A project opened from or saved as a .zip keeps its reports inside it: after Save report wrote them into the folder
     // the project works in, the archive is rewritten from that folder (the owner, 2026-10-27). Nothing to do for a
@@ -525,7 +527,6 @@ class Session : public QObject {
     std::shared_ptr<ProjectViewModel::OperationHold> holdProject();
     // After a Save as: the project is no longer an example's, an archive's or a read-only tree's temporary copy.
     void leaveTemporaryOrigin();
-    bool saveCopy(const SaveOperation& operation, const QString& target, bool zip);
     // `replace`: Create over a project folder the user chose to replace; it is swapped for the new one only once that
     // is staged whole (publishStaged), so a refused save leaves it as it was.
     bool saveProjectAsFresh(const QUrl& target,bool zip,bool copy,bool notify = true,bool replace = false);
@@ -663,12 +664,12 @@ class Session : public QObject {
     std::chrono::milliseconds folder_wait_left_{0};
     bool replanning_ = false;
     bool saveWith(const SaveOperation& operation);
-    bool saveAsWith(const SaveOperation& operation, const QUrl& directory);
+    // Save into the folder the project already works in, the one save that replaces a folder's files.
+    bool saveOwnFolder(const SaveOperation& operation, const QUrl& directory);
     // ADR-0137: settles what a stopped save of `path` left (its earlier project comes back) before a save decides
     // whether the destination is fresh; false with the error set when it cannot.
     bool settleDestination(const QString& path);
     void noteLocalProjectSaved(const QString& path);
-    bool saveProjectAsWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy);
     // `untitled`: an untitled operation's write (ADR-0100), which may replace the folder it approved and leaves naming
     // the project to the operation.
     bool saveProjectAsFreshWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy, bool notify,

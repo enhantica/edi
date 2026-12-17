@@ -133,20 +133,32 @@ def test_scan_save_excludes_its_own_destination_and_links_source(tmp_path, root_
     destination = directory if operation == 'same' else scan / 'saved'
     if operation == 'existing':
         destination.mkdir()
-        (destination / 'obsolete').write_text('not scan input')
-    if operation == 'same':
-        project.save()
+        sentinel = destination / 'obsolete'
+        sentinel.write_bytes(b'not scan input')
+        with pytest.raises(engine.IoError, match='choose a new name'):
+            project.save_as(destination)
+        assert list(destination.iterdir()) == [sentinel], (
+            'A refused scan copy leaves the occupied directory intact'
+        )
+        assert sentinel.read_bytes() == b'not scan input', (
+            'A refused scan copy keeps the bytes at the occupied name'
+        )
+        copied = scan
     else:
-        project.save_as(destination)
-    copied = destination if root_data else destination / 'experiments/scan'
+        if operation == 'same':
+            project.save()
+        else:
+            project.save_as(destination)
+        copied = destination if root_data else destination / 'experiments/scan'
     for name, expected in originals.items():
         path = copied / name
         assert (path.stat().st_dev, path.stat().st_ino, path.read_bytes()) == expected, (
             'Every unchanged scan dataset must retain its original inode and byte contents'
         )
-    assert not (copied / 'saved').exists(), (
-        'The scan input walk must exclude both an existing destination and its staging tree'
-    )
+    if operation != 'existing':
+        assert not (copied / 'saved').exists(), (
+            'A successful scan save must exclude its own destination from its payload'
+        )
     assert not any('.tmp' in path.name for path in copied.iterdir()), (
         'An atomic scan save must never include its own staging directory'
     )
