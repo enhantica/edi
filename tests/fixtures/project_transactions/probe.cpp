@@ -74,9 +74,12 @@ bool browser = false;
 using Image = QMap<QString, QByteArray>;
 QMap<QString, Image> durable;
 bool aliasPlaces = false;
-bool faultArmed = false, publicationCompleted = false;
-QStringList postPublicationCalls;
-QString lateFault;
+// Display workers also serialize projects to scratch files. A Save witness
+// follows its own request instead of those unrelated writes.
+thread_local bool probeMainThread = false;
+thread_local bool faultArmed = false, publicationCompleted = false;
+thread_local QStringList postPublicationCalls;
+thread_local QString lateFault;
 void sealBeforeCore();
 void sealBrowserDownload(const QByteArray&);
 void sealBeforeArchiveBytes();
@@ -87,17 +90,17 @@ void sealAfterCore(const QString&);
 void sealBeforeCopy(const QString&, const QString&);
 void sealAfterCopy(const QString&);
 void sealBeforeRename(const QString&, const QString&);
-QString lateSaveDestination;
-QByteArray lateSaveBytes;
-bool lateSaveArrived = false;
-QString lateSaveArrival;
-int lateSaveDirectoryFd = -1;
+thread_local QString lateSaveDestination;
+thread_local QByteArray lateSaveBytes;
+thread_local bool lateSaveArrived = false;
+thread_local QString lateSaveArrival;
+thread_local int lateSaveDirectoryFd = -1;
 bool sealBrowserPayload(const QString&, const QString&, bool, Image&, QString&);
 void sealArchiveWrite(const QString&, const QString&);
 void ownerCoreAttempt();
-int nativeWrites = 0;
+thread_local int nativeWrites = 0;
 std::atomic<int> nativeSaveAttempts = 0;
-Image firstPublished;
+thread_local Image firstPublished;
 std::mutex readMutex;
 std::condition_variable readRelease;
 bool holdRead = false, readEntered = false, readReleased = false;
@@ -1943,7 +1946,7 @@ edi::PdDataBase transaction_real_read_scan_dataset(const std::string&, const std
 namespace edi {
 PdDataBase read_scan_dataset(const std::string& dir, const std::string& file, BeamModeEnum mode,
                              const InstrumentPreset& known) {
-    if (QThread::currentThread() != QCoreApplication::instance()->thread()) {
+    if (!probeMainThread) {
         std::unique_lock lock(readMutex);
         if (holdRead) {
             holdRead = false;
@@ -2047,6 +2050,7 @@ bool boundary_download(const QByteArray& bytes, const QString&) {
 // clang-format on
 
 int main(int argc, char** argv) {
+    probeMainThread = true;
     qputenv("QT_QPA_PLATFORM", "offscreen");
     if (!qEnvironmentVariableIsSet("EDI_ONLINE_SOURCES")) {
         const auto absent =

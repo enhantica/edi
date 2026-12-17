@@ -46,7 +46,7 @@ struct PolicyQuestions {
         need(false, "A save question has its actual answer receiver");
     }
 };
-bool observeSavePolicy = false;
+thread_local bool observeSavePolicy = false;
 QJsonArray savePolicySnapshots;
 QJsonObject dataHashes(const QString& folder) {
     QJsonObject hashes;
@@ -59,8 +59,7 @@ QJsonObject dataHashes(const QString& folder) {
     }
     return hashes;
 }
-void captureSavePolicy(const QString& folder) {
-    if (!observeSavePolicy) return;
+QJsonObject savePolicyRecord(const QString& folder) {
     const auto saved = edi::load_project(folder.toStdString());
     const QString declared = QString::fromStdString(saved.sequential_fit.data_dir);
     const QString source =
@@ -70,15 +69,19 @@ void captureSavePolicy(const QString& folder) {
          "The saved declaration resolves to its existing measured input source");
     const QString root = QFileInfo(folder).canonicalFilePath();
     const QString relative = QDir(root).relativeFilePath(source);
-    savePolicySnapshots.append(QJsonObject{
-        {"description", QString::fromStdString(saved.metadata.description)},
+    return {{"description", QString::fromStdString(saved.metadata.description)},
         {"lengthA",
          saved.structures.empty() ? 0.0 : saved.structures.front()->cell.length_a.value.get()},
         {"source", source},
         {"external",
          relative == ".." || relative.startsWith("../") || QFileInfo(relative).isAbsolute()},
-        {"hashes", dataHashes(source)}});
+        {"hashes", dataHashes(source)}};
 }
+void captureSavePolicy(const QString& folder) {
+    if (observeSavePolicy) savePolicySnapshots.append(savePolicyRecord(folder));
+}
+QString publishedLinkedFolder(Session&, const QString&, const QString&, QTemporaryDir&);
+
 struct SavePolicyInput {
     QTemporaryDir temp;
     Session session;
@@ -232,6 +235,15 @@ QJsonObject savePolicy(const QString& source, const QStringList& spec) {
     turn();
     observeSavePolicy = false;
     choice.verifyOccupied();
+    QJsonObject written;
+    if (answer != "cancel" && !savePolicySnapshots.isEmpty()) {
+        if (route.startsWith("web-")) {
+            written = savePolicySnapshots.last().toObject();
+        } else {
+            const auto published = publishedLinkedFolder(session, route, destination, input.temp);
+            if (!published.isEmpty()) written = savePolicyRecord(published);
+        }
+    }
     return {{"questions", questions.count()},
             {"askedBytes", static_cast<double>(questions.bytes())},
             {"large", questions.large()},
@@ -246,6 +258,7 @@ QJsonObject savePolicy(const QString& source, const QStringList& spec) {
             {"destinationUnchanged", image(destination, true) == destinationBefore},
             {"expectedHashes", input.hashes},
             {"snapshots", savePolicySnapshots},
+            {"written", written},
             {"error", session.lastError()}};
 }
 QJsonObject saveContinuation(const QString& source, const QStringList& spec) {

@@ -53,7 +53,7 @@ Image sealNeighborPayload(Image full, bool entityFolder) {
     }
     return full;
 }
-SealProbe* sealProbe = nullptr;
+thread_local SealProbe* sealProbe = nullptr;
 QString sealRecordText(const QString& path) {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
