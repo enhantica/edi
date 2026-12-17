@@ -812,7 +812,6 @@ SideBarGroup {
                 group.instrumentRequest = 0;
                 if (group.instrumentRequestProject === group.project && files.length > 0)
                     group.openInstrumentFile(instrumentDialog.experiment, instrumentDialog.blocks, ApplicationInfo.localPath(files[0]));
-                WebFiles.release(files);  // read whole by now, also where the banks are still to be chosen
                 return;
             }
             ApplicationInfo.formFilesOpened(request, files, true);
@@ -1069,6 +1068,7 @@ SideBarGroup {
             standardButtons: Dialog.Ok | Dialog.Cancel
             contentWidth: AppSizes.messagesDialogContentWidth
             contentHeight: fileSeriesColumn.implicitHeight
+            Component.onCompleted: WebFiles.holdWhile(fileSeries, group, [fileSeries.file])
             onClosed: destroy()
             onAccepted: {
                 if (fileSeries.project === null || fileSeries.project !== group.project)
@@ -1156,6 +1156,7 @@ SideBarGroup {
             // Grouped at once, whichever choice is taken: the dialog has room for the result and keeps its height. OK
             // waits for it only for a series.
             Component.onCompleted: {
+                WebFiles.holdWhile(datasetsChoice, group, datasetsChoice.files);
                 previewGroups();
                 const ok = datasetsChoice.standardButton(Dialog.Ok);
                 if (ok)

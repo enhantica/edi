@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: BSD-3-Clause
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtTest
+
+import edi.app
+import edi.app.test
+
+// A browser upload's copies go once nothing reads them: an answer whose page is gone, a declined or refused choice, a
+// load that ended. Run with `edi_app_tests -input tests/fixtures/app_cases`.
+Item {
+    id: root
+
+    width: 900
+    height: 800
+
+    readonly property url project: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")
+    readonly property var datasets: ["0.xy", "1.xy"].map(name => Qt.resolvedUrl("../excluded_display/cw-scan/experiments/scan/" + name))
+    readonly property var imported: ["lab6.pcr", "lab6.dat"].map(name => Qt.resolvedUrl("../c13_t6_background/" + name))
+    readonly property url badStructure: Qt.resolvedUrl("load_failure/bad.xye")
+
+    Loader {
+        id: page
+
+        sourceComponent: Component {
+            Column {
+                property alias experiments: experimentsTable
+                property alias structures: structuresTable
+
+                ExperimentsGroup {
+                    id: experimentsTable
+
+                    width: 800
+                    project: Session.project
+                    collapsed: false
+                    pageShown: true
+                }
+                StructuresGroup {
+                    id: structuresTable
+
+                    width: 800
+                    project: Session.project
+                    collapsed: false
+                }
+            }
+        }
+    }
+    // As the window hands an import's files to the session.
+    Connections {
+        target: WebFiles
+        function onFilesOpened(request, files) {
+            Session.importUploaded(request, files);
+        }
+    }
+    SignalSpy {
+        id: failures
+
+        target: Session
+        signalName: "loadFailed"
+    }
+    SignalSpy {
+        id: refusals
+
+        target: Session.project
+        signalName: "refused"
+    }
+    SignalSpy {
+        id: settled
+
+        target: Session.project
+        signalName: "dataLoadSettled"
+    }
+
+    TestCase {
+        id: test
+
+        name: "WebUploads"
+        when: windowShown
+
+        property int request: 1000
+
+        function init() {
+            page.active = false;
+            verify(Session.openProject(root.project), Session.lastError);
+            tryVerify(() => !Session.project.calculating, 30000);
+            page.active = true;
+            refusals.clear();
+            settled.clear();
+            failures.clear();
+        }
+        // The Experiment page's data request, as Load data leaves it while the browser's chooser is open.
+        function expectData() {
+            const group = page.item.experiments;
+            group.webRequest = ++test.request;
+            group.webRequestProject = Session.project;
+            group.webDataExperiment = Session.project.currentExperiment;
+            return test.request;
+        }
+        function expect(group) {
+            group.webRequest = ++test.request;
+            group.webRequestProject = Session.project;
+            return test.request;
+        }
+        function kept(folder) {
+            verify(folder !== "");
+            return TestFiles.fileCount(folder) >= 0;
+        }
+        function dialog(name) {
+            let found = null;
+            tryVerify(() => {
+                found = findChild(root.Overlay.overlay, name);
+                return found !== null && found.opened;
+            }, 10000, name);
+            return found;
+        }
+
+        function test_answer_after_the_page_is_gone_data() {
+            return [
+                {
+                    tag: "files",
+                    folder: false
+                },
+                {
+                    tag: "folder",
+                    folder: true
+                }
+            ];
+        }
+        function test_answer_after_the_page_is_gone(data) {
+            const request = expectData();
+            page.active = false;
+            tryVerify(() => page.item === null);
+            verify(!kept(TestUploads.deliver(request, root.datasets, data.folder)));
+            page.active = true;
+            verify(!kept(TestUploads.deliver(request, root.datasets, data.folder)), "the new page did not ask");
+            compare(refusals.count, 0);
+        }
+        function test_answer_for_a_replaced_project() {
+            const request = expectData();
+            verify(Session.openProject(root.project), Session.lastError);
+            verify(!kept(TestUploads.deliver(request, root.datasets)));
+        }
+        function test_declined_datasets() {
+            for (let turn = 0; turn < 2; ++turn) {
+                const folder = TestUploads.deliver(expectData(), root.datasets);
+                verify(kept(folder), "checked by a worker");
+                const choice = dialog("datasets.choice");
+                compare(TestFiles.fileCount(folder), 2, "the dialog still needs them");
+                choice.reject();
+                tryVerify(() => !test.kept(folder), 10000);
+            }
+        }
+        function test_page_gone_while_the_dialog_asks() {
+            const folder = TestUploads.deliver(expectData(), root.datasets);
+            dialog("datasets.choice");
+            page.active = false;
+            tryVerify(() => !test.kept(folder), 10000);
+        }
+        function test_accepted_datasets() {
+            const folder = TestUploads.deliver(expectData(), root.datasets);
+            const choice = dialog("datasets.choice");
+            choice.asScan = true;
+            choice.accept();
+            finishLoad();
+            tryVerify(() => !test.kept(folder), 10000);
+            compare(refusals.count, 0);
+            verify(Session.project.scan !== null);
+        }
+        // Through the load options, where the load asks for them.
+        function finishLoad() {
+            tryVerify(() => {
+                if (Session.project.dataLoadQuestion.active)
+                    Session.project.applyDataLoadDefaults(false);
+                return settled.count > 0;
+            }, 30000);
+        }
+        function test_one_file() {
+            let folder = TestUploads.deliver(expectData(), [root.datasets[0]]);
+            verify(kept(folder), "read by a worker");
+            finishLoad();
+            compare(settled.signalArguments[0][1], true);
+            tryVerify(() => !test.kept(folder), 10000);
+            settled.clear();
+            folder = TestUploads.deliver(expectData(), [root.datasets[1]]);
+            Session.project.cancelDataLoad();
+            tryVerify(() => !test.kept(folder), 10000);
+        }
+        function test_folder() {
+            let folder = TestUploads.deliver(expectData(), [root.datasets[0]], true);
+            verify(kept(folder), "listed by a worker");
+            tryCompare(refusals, "count", 1, 10000);
+            tryVerify(() => !test.kept(folder), 10000);
+            folder = TestUploads.deliver(expectData(), root.datasets, true);
+            verify(kept(folder));
+            finishLoad();
+            tryVerify(() => !test.kept(folder), 10000);
+            compare(refusals.count, 1);
+        }
+        function test_structure_and_experiment_files() {
+            verify(!kept(TestUploads.deliver(expect(page.item.structures), [root.badStructure])));
+            compare(refusals.count, 1);
+            verify(!kept(TestUploads.deliver(expect(page.item.experiments), [root.badStructure])));
+            compare(refusals.count, 2);
+        }
+        function test_import() {
+            const before = Session.project;
+            Session.expectImport(++test.request, "FullProf");
+            verify(!kept(TestUploads.deliver(test.request, [root.imported[1]])), "no project among them");
+            compare(failures.count, 1);
+            compare(Session.project, before);
+            Session.expectImport(++test.request, "FullProf");
+            verify(Session.openProject(root.project), Session.lastError);
+            const newer = Session.project;
+            verify(!kept(TestUploads.deliver(test.request, root.imported)), "for a replaced project");
+            compare(Session.project, newer);
+            Session.expectImport(++test.request, "FullProf");
+            verify(!kept(TestUploads.deliver(test.request, root.imported)));
+            verify(Session.project !== newer);
+            compare(failures.count, 1);
+            tryVerify(() => !Session.project.calculating, 30000);
+        }
+        // The file a problem report names is read when the report is sent: it stays until another one is named.
+        function test_reported_file_outlives_its_upload() {
+            const taken = [];
+            const take = message => taken.push(Session.project.takeRefusedFile(message));
+            Session.project.refused.connect(take);
+            const first = TestUploads.deliver(expect(page.item.structures), [root.badStructure, root.datasets[0]]);
+            const second = TestUploads.deliver(expect(page.item.structures), [root.badStructure, root.datasets[0]]);
+            Session.project.refused.disconnect(take);
+            compare(taken.length, 2);
+            verify(taken[1].startsWith(second), taken[1]);
+            verify(!kept(first));
+            compare(TestFiles.fileCount(second), 1);
+            verify(TestFiles.readText(taken[1]) !== "");
+        }
+    }
+}

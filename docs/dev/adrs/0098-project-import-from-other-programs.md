@@ -26,8 +26,8 @@ one of them lost parameter metadata by replacing whole parameters during convers
    whose file names others (`reads_neighbours`, FullProf) takes them all at once into one folder, and
    `imported_project_among` finds the project among them, refusing none or several. The session owns the request
    with the project it would replace: another project opened meanwhile, or a newer open, ends it, and edits made meanwhile
-   refuse it. The uploaded copies are removed once read or refused, but for the file the refusal's problem report names. Every import first asks about unsaved changes, as
-   opening a project does.
+   refuse it. An upload's copies are removed once nothing reads them, but for the file a refusal's problem report names.
+   Every import first asks about unsaved changes, as opening a project does.
 2. **Detection.** The project loader asks the base whether a file belongs to an importer (by suffix, ignoring case,
    longest suffix first) before it tries the EasyDiffraction formats. The session uses the same test for recent
    projects. Neither one names a program.

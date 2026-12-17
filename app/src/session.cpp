@@ -1171,11 +1171,8 @@ void Session::expectImport(int request, const QString& program) {
 void Session::importUploaded(int request, const QList<QUrl>& files) {
     if (request == 0 || request != awaited_import_.request) return;
     const AwaitedImport import = std::exchange(awaited_import_, {});
-    const QPointer<Session> receiver(this);
-    QString reported;
-    if (import.open == open_request_ && import.project == project_ && !openImport(import, files) && receiver) reported = failed_file_;
-    // An imported project holds its data: nothing reads the uploaded copies again.
-    WebFiles::release(files, reported);
+    // An imported project holds its data: the uploaded copies go as this answer ends.
+    if (import.open == open_request_ && import.project == project_) (void)openImport(import, files);
 }
 
 bool Session::openImport(const AwaitedImport& import, const QList<QUrl>& files) {
@@ -3949,6 +3946,7 @@ QString edi_app::Session::report(LoadAttempt* attempt) {
     std::unique_ptr<QTemporaryDir> copy;
     failed_file_ = attempt ? attempt->release(copy) : QString();
     if (copy) failed_copies_.push_back(std::move(copy));
+    WebFiles::keepReported(failed_file_);
     return failed_file_;
 }
 

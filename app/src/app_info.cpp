@@ -55,7 +55,6 @@
 #include <QTimeZone>
 #include <QEvent>
 #include <QGuiApplication>
-#include <QScopeGuard>
 #include <QStyleHints>
 #include <QJSManagedValue>
 #include <QJSPrimitiveValue>
@@ -4890,12 +4889,8 @@ void ApplicationInfo::formDatasetFolderOpened(const QJSValue& request, const QJS
     projectWrite(f, "group", "webRequest", QJSValue(0));
     projectWrite(f, "group", "webDataExperiment", consentNull());
     const auto current = assistantContextField(f, "group", "project");
-    const QList<QUrl> uploaded{folder.toVariant().toUrl()};
-    auto unread = qScopeGuard([&uploaded] { edi_app::WebFiles::release(uploaded); });
     if (current.isNull() || target.isNull() || !current.strictlyEquals(owner)
         || !current.strictlyEquals(assistantContextField(f, "Session", "project"))) return;
-    unread.dismiss();
-    if (auto* project = qobject_cast<edi_app::ProjectViewModel*>(current.toQObject())) project->holdUpload(uploaded);
     panelUsageMemberCall(f, current, "loadDatasetFolder", {target, folder, QJSValue(true)});
 }
 void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& files, bool experiments) const {
@@ -4909,15 +4904,10 @@ void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& f
         data = !experiment.isNull();
         projectWrite(f, "group", "webDataExperiment", consentNull());
     }
-    // Files whose project is closed by now are read by nobody.
-    auto unread = qScopeGuard([&files] { edi_app::WebFiles::release(qjsvalue_cast<QList<QUrl>>(files)); });
     if (assistantContextField(f, "group", "project").isNull()) return;
     const auto current = assistantContextField(f, "group", "project");
     if (!projectFieldIs(f, "group", "webRequestProject", current)) return;
-    unread.dismiss();
     const auto project = assistantContextField(f, "group", "project");
-    if (auto* owner = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject()); data && owner)
-        owner->holdUpload(qjsvalue_cast<QList<QUrl>>(files));
     // More than one measured file asks how to load them, as from the desktop chooser.
     if (data && panelUsageRead(f, files, "length").toInt() > 1) {
         projectInvoke(f, "group", "askDatasets", {experiment, files});
