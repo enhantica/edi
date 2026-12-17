@@ -54,6 +54,13 @@ jobs:
             /pixi.toml
             /.github/
             /tools/ci/
+      - name: The pull request this run checks
+        if: github.event_name == 'pull_request'
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: echo "edi-pr number=$NUMBER base=$BASE head=$HEAD"
       - name: Read the commit to test
         id: commit
         env:

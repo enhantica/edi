@@ -1326,6 +1326,11 @@
      ]
     ],
     "steps": {
+     "The pull request this run checks": {
+      "if": [
+       "github.event_name == 'pull_request'"
+      ]
+     },
      "Read the commit to test": {},
      "Refuse a commit enhantica/crysta does not have": {},
      "Whether the commit is still to build and test": {
