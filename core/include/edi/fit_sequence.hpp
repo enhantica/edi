@@ -39,6 +39,7 @@ const char* family_token(FitSequenceFamily family);
 struct FitSequenceCellAnchor {
     std::string bank;
     std::vector<std::string> paths;
+    std::string skipped{};  ///< why the seed did not run (relation_outside_bank): the joint fit started from the project
 };
 
 /// One planned stage: its name, the experiment it belongs to (empty: shared), and the parameters it frees.

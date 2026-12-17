@@ -498,6 +498,8 @@ def stage_cell_seeds_match(stage: dict, family: str, dataset_names: set[str]) ->
         paths = set(anchor.get('paths', []))
         if anchor.get('bank') not in dataset_names or not paths or paths & seeded:
             return False
+        # A seed the report says it skipped (a relation reaches outside the bank) still accounts
+        # for its cell: the joint fit started from the project's values (ADR-0124).
         seeded.update(paths)
     return seeded == cells
 

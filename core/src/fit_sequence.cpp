@@ -1381,8 +1381,14 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 FitSequenceOptions anchor_scope_options;
                 anchor_scope_options.experiments = {anchor.bank};
                 select_scope(seed, anchor_scope_options);
-                // The joint step can keep relations whose targets the one-bank seed cannot see.
-                if (!anchor_keeps_aliases(seed)) continue;
+                // The joint step can keep relations whose targets the one-bank seed cannot see: the seed is
+                // skipped, the report says so, and the joint fit starts from the project's values (ADR-0124).
+                if (!anchor_keeps_aliases(seed)) {
+                    FitSequenceCellAnchor skipped = anchor;
+                    skipped.skipped = "relation_outside_bank";
+                    outcome.cell_anchors.push_back(std::move(skipped));
+                    continue;
+                }
                 const auto anchor_scope = fitted_experiments(seed);
                 for (auto& entry : parameter_entries(seed))
                     if (entry.parameter && (!in_scope(seed, entry, anchor_scope) ||
@@ -1447,9 +1453,12 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         }
         covariance = covariance_of(fitted, path_of, owner_of);
         if (!covariance.available) return "missing_covariance";
+        // This fit's strongest pair, whatever retry it is: a correlation drop keeps the pair that caused it.
+        outcome.pair_first.clear();
+        outcome.pair_second.clear();
+        outcome.pair_correlation = std::numeric_limits<double>::quiet_NaN();
         for (const auto& pair : covariance.pairs)
-            if (!outcome.undone &&
-                (!std::isfinite(outcome.pair_correlation) || std::abs(pair.correlation) > std::abs(outcome.pair_correlation))) {
+            if (!std::isfinite(outcome.pair_correlation) || std::abs(pair.correlation) > std::abs(outcome.pair_correlation)) {
                 outcome.pair_first = pair.first;
                 outcome.pair_second = pair.second;
                 outcome.pair_correlation = pair.correlation;
@@ -1561,7 +1570,10 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 dropped.insert(dropped.end(), drops.begin(), drops.end());
                 std::erase_if(group, [&](const std::string& path) { return contains(drops, path); });
                 if (group.empty()) return fell_back("no_remaining_subset", outcome);
+                // The pair that caused the drop stays the stage's pair; the retry's own is weaker by construction.
+                const auto dropped_pair = std::tuple{outcome.pair_first, outcome.pair_second, outcome.pair_correlation};
                 failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
+                std::tie(outcome.pair_first, outcome.pair_second, outcome.pair_correlation) = dropped_pair;
                 if (failure == "cancelled") return restore("cancelled", failure);
                 if (failure.empty()) {
                     outcome.retry_n_free = covariance.population.size();
@@ -1873,7 +1885,8 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         json::Array windows, anchors;
         for (const auto& window : stage.residual_windows) windows.push_back(json::parse(window));
         for (const auto& anchor : stage.cell_anchors)
-            anchors.emplace_back(json::Object{{"bank", anchor.bank}, {"paths", strings(anchor.paths)}});
+            anchors.emplace_back(json::Object{{"bank", anchor.bank}, {"paths", strings(anchor.paths)},
+                                              {"skipped", anchor.skipped}});
         auto& rows = stage.name == "reintroduction" || stage.name == "plateau" ? terminal : stages;
         json::Object row{
             {"name", stage.name}, {"scope", stage.scope}, {"tried", strings(stage.tried)},
@@ -2011,7 +2024,10 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
             out << "  Tried "; list(stage.tried); out << "\n";
         }
         for (const auto& anchor : stage.cell_anchors) {
-            out << "  Cell seeded on " << anchor.bank << " for "; list(anchor.paths); out << "\n";
+            out << (anchor.skipped.empty() ? "  Cell seeded on " : "  Cell seed skipped (" + anchor.skipped + ") on ")
+                << anchor.bank << " for ";
+            list(anchor.paths);
+            out << "\n";
         }
         if (!stage.accepted.empty()) {
             out << "  Accepted "; list(stage.accepted); out << "\n";

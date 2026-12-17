@@ -93,7 +93,8 @@ the pooled result is the stage's objective.
 - **Correlation.** After each stage fit, a pair of free parameters with |r| > 0.99 undoes the stage. Pairs are sorted
   by |r|, then by parameter path; the lower-priority new member of the first pair is removed until no pair remains
   (accepted before new; a supplied anchor stays fixed; lower order before higher, so X before Y; then path). The reduced
-  set is fitted once and must pass the same rules. After the last stage the undone members get one fit with the whole
+  set is fitted once and must pass the same rules; the stage's report keeps the pair that caused the drop, after a
+  physical hold too (2026-12-17). After the last stage the undone members get one fit with the whole
   model, since an early correlation often comes from a model still far from the data; they stay only if the same rules
   pass. The limit was a draft 0.95 until the comparison below: FullProf fits the BEER banks' σ₁ and σ₂ at r = −0.979,
   the D1A and lab U, V and W at −0.964 and −0.976 and lab PbSO₄'s cell a and c (−0.998 early in the sequence) with
