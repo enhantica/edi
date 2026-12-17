@@ -262,17 +262,20 @@ def one_fit_problem(report: dict) -> str | None:
 
 def held_label(path: str, structures: int, experiments: int) -> str | None:
     """The machine record's label for a held parameter's path, by the report's own grammar."""
-    match = re.match(r'^structures\[([^\]]+)\]\.atom_sites\[([^\]]+)\]\.(\w+)$', path)
+    # A path names its block as structures[name] or experiments[name], or as the bare structure or
+    # experiment of a project with one.
+    block = r'(?:structures\[([^\]]+)\]|structure)'
+    match = re.match(rf'^{block}\.atom_sites\[([^\]]+)\]\.(\w+)$', path)
     if match:
-        prefix = f'{match[1]}.' if structures > 1 else ''
+        prefix = f'{match[1]}.' if structures > 1 and match[1] else ''
         return f'{prefix}{match[2]}.{match[3]}'
-    match = re.match(r'^structures\[([^\]]+)\]\.cell\.(\w+)$', path)
+    match = re.match(rf'^{block}\.cell\.(\w+)$', path)
     if match:
-        prefix = f'{match[1]}.' if structures > 1 else ''
+        prefix = f'{match[1]}.' if structures > 1 and match[1] else ''
         return f'{prefix}cell_{match[2]}'
-    match = re.match(r'^experiments\[([^\]]+)\]\.\w+\.(\w+)$', path)
+    match = re.match(r'^(?:experiments\[([^\]]+)\]|experiment)\.\w+\.(\w+)$', path)
     if match:
-        prefix = f'{match[1]}.' if experiments > 1 else ''
+        prefix = f'{match[1]}.' if experiments > 1 and match[1] else ''
         return f'{prefix}{match[2]}'
     return None
 
@@ -288,10 +291,28 @@ def held_values(case: str, report: dict) -> dict:
     experiments = len(experiment_names(case)) or 1
     values = {}
     for row in report.get('held', []):
-        label = held_label(str(row.get('path', '')), structures, experiments)
-        if label and row.get('rule') and finite(row.get('value')):
-            values[f'param.{label}.value'] = row['value']
+        path = str(row.get('path', ''))
+        label = held_label(path, structures, experiments)
+        if not label:
+            continue
+        value = row.get('value')
+        if not finite(value):
+            value = input_value(project, path)
+        if finite(value):
+            values[f'param.{label}.value'] = value
     return values
+
+
+def input_value(project: Path, path: str) -> float | None:
+    """An experiment scalar's value as the project files give it (a report without the value)."""
+    match = re.match(r'^(?:experiments\[[^\]]+\]|experiment)\.(\w+)\.(\w+)$', path)
+    if not match:
+        return None
+    scalar = re.compile(rf'(?m)^_{match[1]}\.{match[2]}\s+(-?[\d.]+(?:[eE][-+]?\d+)?)')
+    for file in sorted((project / 'experiments').glob('*.edi')):
+        if found := scalar.search(file.read_text('utf-8')):
+            return float(found[1])
+    return None
 
 
 def report_parameters(case: str, report: dict) -> dict:
