@@ -77,9 +77,10 @@ DataTable {
 
     objectName: "singleCrystal.reflections"
     readOnly: true
-    // Its columns keep their titles whole; past the panel's width it scrolls sideways, its row numbers kept in view
-    // (edi ADR-0103, as Measured data).
+    // Its columns keep their titles whole; past the panel's width it scrolls sideways, its row numbers and Miller
+    // indices kept in view (edi ADR-0103, as Measured data).
     scrollsInSidebar: true
+    pinnedColumns: 4
     defaultInfoText: qsTr("No reflections yet")
     sourceModel: experiment ? experiment.singleCrystalReflections : null
 

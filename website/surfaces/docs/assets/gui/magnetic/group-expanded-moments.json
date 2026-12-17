@@ -7,7 +7,7 @@
     ],
     "id": "group-expanded-moments",
     "image": "group-expanded-moments.webp",
-    "image_sha256": "866765b15108458e5457c0bd70d1eb603807f68f482945854ffeb683d61c7278",
+    "image_sha256": "7be74299a907e7cac9a85c2fbdf23f8e02f8e2b1c5498c922f548677a0ec96d7",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -2062,7 +2062,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "d4ba732b583adf3824747d14986b5bd01df6fa7b2ff27db64d9f7af84cb134af",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

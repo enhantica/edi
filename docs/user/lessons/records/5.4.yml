@@ -4,7 +4,7 @@ title: Compare candidates
 summary: Fit two candidate groups and choose one by the fit
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

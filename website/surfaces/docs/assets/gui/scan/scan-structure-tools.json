@@ -8,7 +8,7 @@
     ],
     "id": "scan-structure-tools",
     "image": "scan-structure-tools.webp",
-    "image_sha256": "cacd36d532e5817c6850bf28f6a30a9914bf6d685f9ea4f5542cd5775f5a26ef",
+    "image_sha256": "628e83da44c2140033c02c69b56f55d1cbcf50daed2f00acfdaac1c5d559c98c",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -813,7 +813,7 @@
                 19
             ],
             "enabled": true,
-            "label": "4.30–6.30 213/213 213 0 36s",
+            "label": "4.30–6.30 213/213 213 0 35s",
             "visible_bounds": [
                 936,
                 769,
@@ -1296,7 +1296,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "aafcab47cdbae3d354c535ccd24a07dc035693feaeac8140bf3854dd1017fb84",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

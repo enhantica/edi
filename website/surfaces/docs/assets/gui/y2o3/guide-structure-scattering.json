@@ -7,7 +7,7 @@
     ],
     "id": "guide-structure-scattering",
     "image": "guide-structure-scattering.webp",
-    "image_sha256": "f6d1cd9dec9f5bf0ca365aa08d9cea79a16431685f09a63769eff0551378b2b1",
+    "image_sha256": "177a6b858878a5c4cb26c94acdf4290a6c6eca92f78e61d7ef79406d59cc62d3",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1359,7 +1359,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

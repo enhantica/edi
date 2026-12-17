@@ -4,7 +4,7 @@ title: Link measured data from a web address
 summary: Load data from a web address and link it instead of copying it into the project
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

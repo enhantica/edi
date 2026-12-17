@@ -4,7 +4,7 @@ title: Your own ties and equations
 summary: Tie complementary occupancies and check a site shared by seven cations
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single
@@ -403,7 +403,7 @@ steps:
     model represents one full site. The fractions set its population and stay fixed during a fit.
 results:
 - 'Every interface: reduced χ² 2.39, with the Ni1 occupancy 0.0149(19) and the Li1 occupancy 0.9851(19), which add to 1.0000.'
-- 'Saved by the command line fit: `Ni1 Ni 0 0 0.5 b 3 0.0149(19) 1.47(12) Biso` and `Li1 Li 0 0 0.5 b 3 0.9851(19) 1.47(12)
+- 'Saved by the command line fit: `Ni1 Ni 0 0 0.5 b 3 0.0149(19) 1.47 Biso` and `Li1 Li 0 0 0.5 b 3 0.9851(19) 1.47(12)
   Biso`.'
 - Accept reduced χ² within ±0.01 and each occupancy within ±0.0001 of the values above; the two occupancies add to 1.0000
   exactly.

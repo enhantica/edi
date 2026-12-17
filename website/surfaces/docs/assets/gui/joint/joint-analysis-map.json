@@ -7,7 +7,7 @@
     ],
     "id": "joint-analysis-map",
     "image": "joint-analysis-map.webp",
-    "image_sha256": "3a05324b9dcbf9448cf0de005491d0bbf5696df600eee419cf614b605018f611",
+    "image_sha256": "38b21977024b56eec362b1e4324749a939040f244bf7c5ff5f04f60ee291a52f",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -3038,7 +3038,7 @@
                 19
             ],
             "enabled": true,
-            "label": "485.45→3.92 12 3.1s",
+            "label": "485.45→3.92 12 3.4s",
             "visible_bounds": [
                 1145,
                 769,
@@ -3226,7 +3226,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "421fa758d05d55b5026a9b4a6bc0faf95a341ed0a3b03e0d879da9be240759c6",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 2,
         "fit_outcome": "success",

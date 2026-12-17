@@ -107,6 +107,7 @@
 # Recorded from: focused Qt linked-scan progress replay with pytest --durations=0
 # Recorded from: one serial doctest --duration=true run of the four fit sequence stepper cases
 # Recorded from: one serial doctest --duration=true run of the three background estimate bound cases
+# Recorded from: one serial pytest --durations=0 run of each renderer of the table values after a fit
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -121,12 +122,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316057
+# inventory_python = 315995
 # inventory_cpp = 78
-# inventory_measured = 222449
-# inventory_unmeasured = 93686
+# inventory_measured = 222448
+# inventory_unmeasured = 93625
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119986
+# inventory_pr_python = 119924
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -209361,7 +209362,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_interface_subse
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_chapter_order_follows_the_published_reference_with_declared_app_adaptations[sc-neut-cwl_tb2ti2o7-heidi]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_chapter_order_follows_the_published_reference_with_declared_app_adaptations[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_chapter_order_follows_the_published_reference_with_declared_app_adaptations[sc-neut-tof_taurine-senju]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_ceb6-d20]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_cosio-d20]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_cosio-d20_2k]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_cosio-d20_scan-213f]
@@ -209374,11 +209374,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_interface_subse
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_nio-d20_synthetic]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_y2o3-spodi]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_yalo3-al2o3-spodi]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-tof_cecoal-polaris]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-tof_ceo2-pearl]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-tof_ferrite-austenite-beer]
-0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-tof_ho2bacuo5-wish]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-tof_lbco-si-mcstas]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-tof_ncaf-wish]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-tof_si-sepd]
@@ -211453,6 +211451,10 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_stability_feedback.py
 3.460	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:other-success-code]
 3.890	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:rate-limit]
 4.010	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:server]
+0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[opengl-fit-on-the-extra-tab]
+0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[opengl-table-kept-open]
+0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[software-fit-on-the-extra-tab]
+0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[software-table-kept-open]
 UNMEASURED:failed-in-this-run	tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-banks]
 UNMEASURED:failed-in-this-run	tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-pages]
 UNMEASURED:failed-in-this-run	tests/system/app/test_ui_responsiveness.py::test_actual_watchdog_and_blocking_control[e58-pattern]
@@ -306488,15 +306490,12 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_repl
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-4.1]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-4.2]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-4.3]
-UNMEASURED:failed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-5.10]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-5.1]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-5.2]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-5.3]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-5.4]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-5.5]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-5.6]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-5.7]
-UNMEASURED:failed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-5.8]
 UNMEASURED:failed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-5.9]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-6.1]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-6.2]
@@ -309456,15 +309455,12 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::t
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-4.1]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-4.2]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-4.3]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.10]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.1]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.2]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.3]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.4]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.5]
 0.003	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.6]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.7]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.8]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.9]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-6.1]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-6.2]
@@ -309510,7 +309506,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::t
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_clean_environment_witness_refuses_each_leak_or_incomplete_execution[source-import]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_clean_environment_witness_refuses_each_leak_or_incomplete_execution[traversal]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_clean_worker_reaches_and_propagates_an_actual_missing_runtime_import
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_ceb6-d20]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_cosio-d20]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_cosio-d20_2k]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_cosio-d20_scan-213f]
@@ -309523,11 +309518,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_nio-d20_synthetic]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_y2o3-spodi]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_yalo3-al2o3-spodi]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-tof_cecoal-polaris]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-tof_ceo2-pearl]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-tof_ferrite-austenite-beer]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-tof_ho2bacuo5-wish]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-tof_lbco-si-mcstas]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-tof_ncaf-wish]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-tof_si-sepd]
@@ -309543,7 +309536,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[sc-neut-cwl_tb2ti2o7-heidi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[sc-neut-tof_taurine-senju]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_ceb6-d20]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_cosio-d20]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_cosio-d20_2k]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_cosio-d20_scan-213f]
@@ -309556,11 +309548,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_nio-d20_synthetic]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_y2o3-spodi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_yalo3-al2o3-spodi]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-tof-xray-cwl_srco2fe16o27-superhrpd]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-tof_cecoal-polaris]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-tof_ceo2-pearl]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-tof_ferrite-austenite-beer]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-tof_ho2bacuo5-wish]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-tof_lbco-si-mcstas]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-tof_ncaf-wish]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-tof_si-sepd]
@@ -310561,10 +310551,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.1-5]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.1-6]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.1-7]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.10-1]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.10-2]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.10-3]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.10-8]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.2-10]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.2-11]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.2-13]
@@ -310683,26 +310669,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.6-5]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.6-6]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.6-8]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.7-10]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.7-11]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.7-1]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.7-2]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.7-3]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.7-5]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.7-6]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.7-9]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.8-11]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.8-15]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.8-17]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.8-18]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.8-1]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.8-2]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.8-3]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.8-5]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.8-6]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.8-7]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.8-8]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.8-9]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.9-12]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.9-13]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.9-14]
@@ -311397,10 +311363,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.1-5]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.1-6]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.1-7]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.10-1]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.10-2]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.10-3]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.10-8]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.2-10]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.2-11]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.2-13]
@@ -311517,26 +311479,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.6-5]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.6-6]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.6-8]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.7-10]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.7-11]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.7-1]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.7-2]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.7-3]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.7-5]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.7-6]
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.7-9]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.8-11]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.8-15]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.8-17]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.8-18]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.8-1]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.8-2]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.8-3]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.8-5]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.8-6]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.8-7]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.8-8]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.8-9]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.9-12]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.9-13]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-5.9-14]
@@ -312266,15 +312208,12 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-4.1]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-4.2]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-4.3]
-0.000	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.10]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.1]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.2]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.3]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.4]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.5]
 0.000	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.6]
-0.000	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.7]
-UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.8]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.9]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-6.1]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-6.2]
@@ -316355,6 +316294,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 52.130	tests/system/app/test_shown_assistant_create_draft.py
 # module-cost: 1.215	tests/system/app/test_shown_press_hits.py
 # module-cost: 0.603	tests/system/app/test_stability_feedback.py
+# module-cost: 76.143	tests/system/app/test_table_values_after_fit.py
 # module-cost: 0.781	tests/system/app/test_untitled_work.py
 # module-cost: 39.055	tests/system/app/test_work_report_export.py
 # module-cost: 2.769	tests/system/py/test_adoption_listener_boundaries.py

@@ -7,7 +7,7 @@
     ],
     "id": "15-project-examples",
     "image": "15-project-examples.webp",
-    "image_sha256": "c019fa8eb7499e8eea805864eb596e5596e6d2a957feb02d3e3737d10cf53933",
+    "image_sha256": "64a99c80f3e59f2ab899405dc86525ff6fd86d521ff3362987d76a2b19329501",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1231,7 +1231,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

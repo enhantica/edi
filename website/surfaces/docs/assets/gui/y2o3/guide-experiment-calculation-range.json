@@ -7,7 +7,7 @@
     ],
     "id": "guide-experiment-calculation-range",
     "image": "guide-experiment-calculation-range.webp",
-    "image_sha256": "158f6d38f330376908a7eaa61ae376e70cd321f058d17da0c7bbf4180bff94a3",
+    "image_sha256": "8c3bed8b8764ed795bea283c79fbfe8edc81c57fb7199992477b41ec9acac873",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1561,7 +1561,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

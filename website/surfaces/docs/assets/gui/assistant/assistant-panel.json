@@ -7,7 +7,7 @@
     ],
     "id": "assistant-panel",
     "image": "assistant-panel.webp",
-    "image_sha256": "ab9eb29c29d9eebd374a1f0c4fdfbad12d842b5492064cb8440afe72ac885ae4",
+    "image_sha256": "c007c60ee515001e083eaa22ce983d9f1c97429970f93202f732ab478ee3a11f",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -43,17 +43,17 @@
         },
         "AssistantPanel": {
             "bounds": [
-                770,
+                832,
                 77,
-                710,
+                648,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                770,
+                832,
                 77,
-                710,
+                648,
                 681
             ]
         },
@@ -75,18 +75,18 @@
         },
         "SideBarGroup": {
             "bounds": [
-                784,
+                846,
                 168,
-                682,
-                92
+                620,
+                39
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                784,
+                846,
                 168,
-                682,
-                92
+                620,
+                39
             ]
         },
         "appBar": {
@@ -113,7 +113,7 @@
                 35
             ],
             "enabled": true,
-            "icon": "cog",
+            "icon": "ed:preferences",
             "label": "",
             "visible_bounds": [
                 1431,
@@ -130,7 +130,7 @@
                 35
             ],
             "enabled": false,
-            "icon": "redo",
+            "icon": "ed:redo",
             "label": "",
             "visible_bounds": [
                 84,
@@ -147,7 +147,7 @@
                 35
             ],
             "enabled": true,
-            "icon": "backspace",
+            "icon": "ed:eraser",
             "label": "",
             "visible_bounds": [
                 119,
@@ -164,7 +164,7 @@
                 35
             ],
             "enabled": false,
-            "icon": "save",
+            "icon": "ed:save",
             "label": "",
             "visible_bounds": [
                 14,
@@ -181,7 +181,7 @@
                 35
             ],
             "enabled": true,
-            "icon": "comment",
+            "icon": "ed:tooltips-on",
             "label": "",
             "visible_bounds": [
                 1396,
@@ -198,29 +198,13 @@
                 35
             ],
             "enabled": false,
-            "icon": "undo",
+            "icon": "ed:undo",
             "label": "",
             "visible_bounds": [
                 49,
                 21,
                 35,
                 35
-            ]
-        },
-        "appBar.separator": {
-            "bounds": [
-                1354,
-                33,
-                1,
-                12
-            ],
-            "enabled": true,
-            "label": "",
-            "visible_bounds": [
-                1354,
-                33,
-                1,
-                12
             ]
         },
         "appBar.tab.analysis": {
@@ -231,7 +215,7 @@
                 77
             ],
             "enabled": false,
-            "icon": "calculator",
+            "icon": "ed:calculate",
             "label": "Analysis",
             "visible_bounds": [
                 812.359375,
@@ -248,7 +232,7 @@
                 77
             ],
             "enabled": false,
-            "icon": "microscope",
+            "icon": "ed:experiment",
             "label": "Experiment",
             "visible_bounds": [
                 727.453125,
@@ -265,7 +249,7 @@
                 77
             ],
             "enabled": true,
-            "icon": "home",
+            "icon": "ed:home",
             "label": "Home",
             "visible_bounds": [
                 542,
@@ -282,7 +266,7 @@
                 77
             ],
             "enabled": true,
-            "icon": "archive",
+            "icon": "ed:project",
             "label": "Project",
             "visible_bounds": [
                 595.46875,
@@ -299,7 +283,7 @@
                 77
             ],
             "enabled": false,
-            "icon": "clipboard-list",
+            "icon": "ed:report",
             "label": "Report",
             "visible_bounds": [
                 880.203125,
@@ -316,7 +300,7 @@
                 77
             ],
             "enabled": false,
-            "icon": "layer-group",
+            "icon": "ed:structure",
             "label": "Structure",
             "visible_bounds": [
                 655.203125,
@@ -343,82 +327,98 @@
         },
         "assistant.avatarCircle": {
             "bounds": [
-                1327,
+                1378,
                 85,
-                145.6,
+                94.6,
                 26.25
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                1327,
+                1378,
                 85,
-                145.5999999999999,
+                94.59999999999991,
                 26.25
             ]
         },
         "assistant.connection": {
             "bounds": [
-                1327,
+                1378,
                 80,
-                145.6,
+                94.6,
                 35
             ],
             "enabled": true,
-            "icon": "comment-dots",
-            "label": "Connect ChatGPT",
+            "icon": "ed:connect-assistant",
+            "label": "Connect",
             "visible_bounds": [
-                1327,
+                1378,
                 80,
-                145.5999999999999,
+                94.59999999999991,
                 35
+            ]
+        },
+        "assistant.header": {
+            "bounds": [
+                832,
+                77,
+                648,
+                42
+            ],
+            "enabled": true,
+            "label": "",
+            "visible_bounds": [
+                832,
+                77,
+                648,
+                42
             ]
         },
         "assistant.panel": {
             "bounds": [
-                770,
+                832,
                 77,
-                710,
+                648,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                770,
+                832,
                 77,
-                710,
+                648,
                 681
             ]
         },
         "assistant.signInPrompt": {
             "bounds": [
-                784,
-                410,
-                682,
+                846,
+                389,
+                620,
                 58
             ],
             "enabled": false,
-            "label": "No ChatGPT connection",
+            "label": "No assistant connected",
             "visible_bounds": [
-                784,
-                410,
-                682,
+                846,
+                389,
+                620,
                 58
             ]
         },
         "assistant.signedOut": {
             "bounds": [
-                770,
+                832,
                 119,
-                710,
+                648,
                 639
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                770,
+                832,
                 119,
-                710,
+                648,
                 639
             ]
         },
@@ -430,7 +430,7 @@
                 35
             ],
             "enabled": true,
-            "icon": "columns",
+            "icon": "ed:sidebar-right",
             "label": "",
             "visible_bounds": [
                 1361,
@@ -441,52 +441,100 @@
         },
         "group.examples": {
             "bounds": [
-                770,
-                274,
-                710,
+                832,
+                221,
+                648,
                 42
             ],
             "enabled": true,
-            "icon": "database",
+            "icon": "ed:examples",
             "label": "Examples",
             "visible_bounds": [
-                770,
-                274,
-                710,
+                832,
+                221,
+                648,
+                42
+            ]
+        },
+        "group.examples.pin": {
+            "bounds": [
+                1445,
+                221,
+                21,
+                42
+            ],
+            "enabled": true,
+            "label": "",
+            "visible_bounds": [
+                1445,
+                221,
+                21,
                 42
             ]
         },
         "group.getStarted": {
             "bounds": [
-                770,
+                832,
                 119,
-                710,
-                155
+                648,
+                102
             ],
             "enabled": true,
-            "icon": "rocket",
-            "label": "Get started",
+            "icon": "ed:project",
+            "label": "Project",
             "visible_bounds": [
-                770,
+                832,
                 119,
-                710,
-                155
+                648,
+                102
+            ]
+        },
+        "group.getStarted.pin": {
+            "bounds": [
+                1445,
+                119,
+                21,
+                42
+            ],
+            "enabled": true,
+            "label": "",
+            "visible_bounds": [
+                1445,
+                119,
+                21,
+                42
             ]
         },
         "group.recentProjects": {
             "bounds": [
-                770,
-                316,
-                710,
+                832,
+                263,
+                648,
                 42
             ],
             "enabled": true,
-            "icon": "archive",
+            "icon": "ed:recent-projects",
             "label": "Recent projects",
             "visible_bounds": [
-                770,
-                316,
-                710,
+                832,
+                263,
+                648,
+                42
+            ]
+        },
+        "group.recentProjects.pin": {
+            "bounds": [
+                1445,
+                263,
+                21,
+                42
+            ],
+            "enabled": true,
+            "label": "",
+            "visible_bounds": [
+                1445,
+                263,
+                21,
                 42
             ]
         },
@@ -497,148 +545,202 @@
             "bounds": [
                 0,
                 77,
-                55.734375,
+                81.734375,
                 42
             ],
             "enabled": true,
+            "icon": "ed:project",
             "label": "Project",
             "visible_bounds": [
                 0,
                 77,
-                55.734375,
+                81.734375,
                 42
             ]
         },
         "project.create": {
             "bounds": [
-                784,
+                846,
                 168,
-                334,
+                197.33333333333334,
                 39
             ],
             "enabled": true,
-            "icon": "plus-circle",
+            "icon": "ed:add-an-item",
             "label": "Create a new project",
             "visible_bounds": [
-                784,
+                846,
                 168,
-                334,
+                197.33333333333326,
                 39
             ]
         },
-        "project.open": {
+        "project.load": {
             "bounds": [
-                1132,
+                1057.3333333333333,
                 168,
-                334,
+                197.33333333333334,
                 39
             ],
             "enabled": true,
-            "icon": "upload",
-            "label": "Open project…",
+            "icon": "ed:upload",
+            "label": "Load project",
             "visible_bounds": [
-                1132,
+                1057.3333333333333,
                 168,
-                334,
-                39
-            ]
-        },
-        "project.openUrl": {
-            "bounds": [
-                1132,
-                221,
-                334,
-                39
-            ],
-            "enabled": false,
-            "icon": "link",
-            "label": "Open project from URL…",
-            "visible_bounds": [
-                1132,
-                221,
-                334,
+                197.33333333333326,
                 39
             ]
         },
         "project.saveAs": {
             "bounds": [
-                784,
-                221,
-                334,
+                1268.6666666666667,
+                168,
+                197.33333333333334,
                 39
             ],
             "enabled": false,
-            "icon": "file-export",
-            "label": "Save project as…",
+            "icon": "ed:save-project-as",
+            "label": "Save project as",
             "visible_bounds": [
-                784,
-                221,
-                334,
+                1268.6666666666667,
+                168,
+                197.33333333333326,
                 39
+            ]
+        },
+        "sideBar.content.basic": {
+            "bounds": [
+                832,
+                119,
+                648,
+                639
+            ],
+            "enabled": true,
+            "label": "",
+            "visible_bounds": [
+                832,
+                119,
+                648,
+                639
             ]
         },
         "sideBar.tab.basic": {
             "bounds": [
-                770,
+                832,
                 77,
-                43.515625,
+                69.515625,
                 42
             ],
             "enabled": true,
+            "icon": "ed:main",
             "label": "Main",
             "visible_bounds": [
-                770,
+                832,
                 77,
-                43.515625,
+                69.515625,
                 42
             ]
         },
         "sideBar.tab.extras": {
             "bounds": [
-                813.515625,
+                901.515625,
                 77,
-                45.125,
+                71.125,
                 42
             ],
-            "enabled": false,
+            "enabled": true,
+            "icon": "ed:extra",
             "label": "Extra",
             "visible_bounds": [
-                813.515625,
+                901.515625,
                 77,
-                45.125,
+                71.125,
+                42
+            ]
+        },
+        "sideBar.tab.info": {
+            "bounds": [
+                972.640625,
+                77,
+                63.515625,
+                42
+            ],
+            "enabled": true,
+            "icon": "ed:info",
+            "label": "Info",
+            "visible_bounds": [
+                972.640625,
+                77,
+                63.515625,
                 42
             ]
         },
         "sideBar.tab.settings": {
             "bounds": [
-                897.328125,
+                1171.78125,
                 77,
-                62.8125,
+                88.8125,
                 42
             ],
-            "enabled": false,
+            "enabled": true,
+            "icon": "ed:preferences",
             "label": "Settings",
             "visible_bounds": [
-                897.328125,
+                1171.78125,
                 77,
-                62.8125,
+                88.8125,
                 42
             ]
         },
         "sideBar.tab.text": {
             "bounds": [
-                858.640625,
+                1036.15625,
                 77,
-                38.6875,
+                64.6875,
                 42
             ],
-            "enabled": false,
+            "enabled": true,
+            "icon": "ed:text",
             "label": "Text",
             "visible_bounds": [
-                858.640625,
+                1036.15625,
                 77,
-                38.6875,
+                64.6875,
                 42
+            ]
+        },
+        "sideBar.tab.tools": {
+            "bounds": [
+                1100.84375,
+                77,
+                70.9375,
+                42
+            ],
+            "enabled": true,
+            "icon": "ed:tools",
+            "label": "Tools",
+            "visible_bounds": [
+                1100.84375,
+                77,
+                70.9375,
+                42
+            ]
+        },
+        "sideBar.width": {
+            "bounds": [
+                1445,
+                84,
+                21,
+                28
+            ],
+            "enabled": true,
+            "label": "",
+            "visible_bounds": [
+                1445,
+                84,
+                21,
+                28
             ]
         },
         "statusBar": {
@@ -659,36 +761,36 @@
         },
         "statusBar.calculator": {
             "bounds": [
-                274.959375,
-                772,
-                122.84375,
-                14
+                281.609375,
+                769,
+                128.59375,
+                19
             ],
             "enabled": true,
-            "icon": "calculator",
+            "icon": "ed:calculate",
             "label": "",
             "visible_bounds": [
-                274.959375,
-                772,
-                122.84375,
-                14
+                281.609375,
+                769,
+                128.59375,
+                19
             ]
         },
         "statusBar.project": {
             "bounds": [
-                126.58125,
-                772,
-                131.578125,
-                14
+                129.03125,
+                769,
+                135.578125,
+                19
             ],
             "enabled": true,
-            "icon": "archive",
+            "icon": "ed:project",
             "label": "",
             "visible_bounds": [
-                126.58125,
-                772,
-                131.578125,
-                14
+                129.03125,
+                769,
+                135.578125,
+                19
             ]
         },
         "statusBar.value": {
@@ -697,33 +799,49 @@
         "statusBar.warnings": {
             "bounds": [
                 14,
-                772,
-                95.78125,
-                14
+                769,
+                98.03125,
+                19
             ],
             "enabled": true,
-            "icon": "exclamation-triangle",
+            "icon": "ed:messages",
             "label": "",
             "visible_bounds": [
                 14,
-                772,
-                95.78125,
-                14
+                769,
+                98.03125,
+                19
+            ]
+        },
+        "window.projectDrop": {
+            "bounds": [
+                0,
+                0,
+                1480,
+                800
+            ],
+            "enabled": true,
+            "label": "",
+            "visible_bounds": [
+                0,
+                0,
+                1480,
+                800
             ]
         },
         "workflow.home.sidebarHost": {
             "bounds": [
-                770,
+                832,
                 77,
-                710,
+                648,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                770,
+                832,
                 77,
-                710,
+                648,
                 681
             ]
         },
@@ -731,7 +849,7 @@
             "bounds": [
                 0,
                 77,
-                770,
+                832,
                 681
             ],
             "enabled": true,
@@ -739,39 +857,39 @@
             "visible_bounds": [
                 0,
                 77,
-                770,
+                832,
                 681
             ]
         },
         "workflow.project.manualSidebar": {
             "bounds": [
-                770,
+                832,
                 77,
-                710,
+                648,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                770,
+                832,
                 77,
-                710,
+                648,
                 681
             ]
         },
         "workflow.project.sidebarHost": {
             "bounds": [
-                770,
+                832,
                 77,
-                710,
+                648,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                770,
+                832,
                 77,
-                710,
+                648,
                 681
             ]
         }
@@ -786,8 +904,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "99e6e32c79073649f8592e204e5966766bb231b3dcbf4e2626fbc800fb34b4f0",
-    "source_revision": "a4b6be4f6926cc6b17811f3263d7a34afff75a6d",
+    "script_sha256": "f473731555ccd72879b32ead035e30f7f074908ec029f5c39423d49f3666c0c2",
+    "source_revision": "57d26052cb40559934b01f806d8f91b4e3058820",
     "state": {
         "experiments": 0,
         "fit_outcome": "",
@@ -810,19 +928,31 @@
             },
             {
                 "checked": false,
-                "enabled": false,
+                "enabled": true,
                 "id": "sideBar.tab.extras",
                 "label": "Extra"
             },
             {
                 "checked": false,
-                "enabled": false,
+                "enabled": true,
+                "id": "sideBar.tab.info",
+                "label": "Info"
+            },
+            {
+                "checked": false,
+                "enabled": true,
                 "id": "sideBar.tab.text",
                 "label": "Text"
             },
             {
                 "checked": false,
-                "enabled": false,
+                "enabled": true,
+                "id": "sideBar.tab.tools",
+                "label": "Tools"
+            },
+            {
+                "checked": false,
+                "enabled": true,
                 "id": "sideBar.tab.settings",
                 "label": "Settings"
             }

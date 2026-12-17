@@ -6,7 +6,7 @@
     ],
     "id": "group-open",
     "image": "group-open.webp",
-    "image_sha256": "39b393020f623305b9fe139008fdc454a294c2451efc4275e549c3b1a8aa60a1",
+    "image_sha256": "47e463603a476b67a57f142f3913392af52bb9bca63e5c126d22004d0ef76e94",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1052,7 +1052,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "d4ba732b583adf3824747d14986b5bd01df6fa7b2ff27db64d9f7af84cb134af",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

@@ -25,6 +25,47 @@ inline QString estimated_background_refusal(const edi::ExperimentBase& experimen
                : QString();
 }
 
+// An experiment that should hold measured data and has none: no pattern, no reflections, no link to a file, scan or
+// download, and no calculation range, which makes it a simulation.
+inline bool lacks_measured_data(const edi::Project& project, const edi::ExperimentBase& experiment) {
+    return !experiment.data && !experiment.reflections && !experiment.calculation_only && experiment.data_path.empty() &&
+           experiment.data_url.empty() && experiment.collection_id.empty() && !project.sequential_fit.declared();
+}
+
+inline QStringList unmeasured_experiments(const edi::Project& project) {
+    QStringList names;
+    for (const auto& experiment : project.experiments)
+        if (lacks_measured_data(project, *experiment)) names.append(QString::fromStdString(experiment->name.value()));
+    return names;
+}
+
+// Why the experiments with measured data are not calculated while others lack theirs. Empty when none does, and beside
+// a single crystal, whose own refusal the missing data would hide.
+inline QString uncalculated_notice(const edi::Project& project) {
+    for (const auto& experiment : project.experiments)
+        if (experiment->reflections) return {};
+    const QStringList names = unmeasured_experiments(project);
+    if (names.isEmpty()) return {};
+    return (names.size() == 1 ? QObject::tr("Not calculated until %1 has measured data")
+                              : QObject::tr("Not calculated until %1 have measured data"))
+        .arg(names.join(QStringLiteral(", ")));
+}
+
+// The same for a calculation refused with `refusal`: empty when it was refused for anything else.
+inline QString uncalculated_notice(const edi::Project& project, const std::string& refusal) {
+    return refusal.starts_with("edi calculate: experiment carries no data node") ? uncalculated_notice(project) : QString();
+}
+
+// Names the experiments lacking measured data, as Messages and Fit say it. Empty when none does.
+inline QString measured_data_notice(const edi::Project& project) {
+    const QStringList names = unmeasured_experiments(project);
+    if (names.isEmpty()) return {};
+    return names.size() == 1
+               ? QObject::tr("%1 has no measured data: load data to calculate or fit it").arg(names.constFirst())
+               : QObject::tr("%1 have no measured data: load data to calculate or fit them")
+                     .arg(names.join(QStringLiteral(", ")));
+}
+
 // Some experiment of the project holds measured data; without any there is nothing to fit (edi ADR-0046).
 inline bool has_measured_data(const edi::Project& project) {
     for (const auto& experiment : project.experiments) {

@@ -4,7 +4,7 @@ title: Load powder data and set the experiment
 summary: Check the experiment type, load powder data and set the instrument
 level: Beginner
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single
@@ -379,21 +379,22 @@ steps:
     page: experiment
     target: chart.view.main
   - title: Compare the peak heights
-    text: '**Scale** 9 sets the height of the calculated pattern: its tallest peak reaches about 5100, the tallest measured
+    text: '**Scale** 9 sets the height of the calculated pattern: its tallest peak reaches about 5300, the tallest measured
       one about 3500. Lesson 3.3 fits the scale. Next: lesson **3.2. Background and excluded regions**, in **Home
       › Tutorials**.'
     page: experiment
     tab: basic
     target: linkedStructure.scale.0
   explain: The tallest measured peak is at 39.5° with 3532 counts. The calculated peak next to it is at 38.95°, about 5100
-    high, so the calculated pattern is still too tall and about 0.5° too low in 2θ. Lesson 3.3 fits these differences. In
-    a Python notebook the chart needs a front end that shows HTML output, such as JupyterLab; without one you see only the
-    `View(html=…)` text.
+    high (about 5300 in the app, which adds a background), so the calculated pattern is still too tall and about 0.5° too
+    low in 2θ. Lesson 3.3 fits these differences. In a Python notebook the chart needs a front end that shows HTML output,
+    such as JupyterLab; without one you see only the `View(html=…)` text.
 results:
 - The measured data of `hrpt_measured` have 3098 points from 10.0° to 164.85° in 2θ. The project still holds `hrpt`, the simulation
   without measured data.
 - The wavelength of `hrpt_measured` is 1.494 Å, the value `_instrument.setup_wavelength 1.494` of the measured case (`pd-neut-cwl_lbco-hrpt/experiments/hrpt.edi`).
-- The tallest measured point is at 39.5° (3532 counts); the tallest calculated point is at 38.95° (about 5131 counts).
+- The tallest measured point is at 39.5° (3532 counts); the tallest calculated point is at 38.95° (about 5131 counts; in the
+  app about 5300, with the background it adds).
 data:
 - Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).

@@ -8,7 +8,7 @@
     ],
     "id": "06-structure-import",
     "image": "06-structure-import.webp",
-    "image_sha256": "6c91600c051feafb6abf839b9f0cdf211bef74e38c4f1a7524ef0e4c5d8ab48c",
+    "image_sha256": "6de6b290f3a953e73f2a057c6cb3ed27e25c322b3626429dffe112c09997fd8d",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -844,7 +844,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "23efcb3e570b5f90565e2c94fee2ba7f48ca15f8",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "state": {
         "experiments": 0,
         "fit_outcome": "",

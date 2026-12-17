@@ -4,7 +4,7 @@ title: A sample with an instrument file
 summary: Load a provided instrument file with a sample and fit only the sample's broadening
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

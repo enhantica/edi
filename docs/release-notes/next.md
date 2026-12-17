@@ -1,6 +1,7 @@
 ## 🔄 Changed
 
 - The web app downloads faster: its files are built for size. `web` <!-- interfaces: web -->
+- Lessons 5.7, 5.8 and 5.10, which repeat another program's results, moved from the tutorials to the verification cases. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## 🐞 Fixed
 
@@ -16,3 +17,13 @@
 - Stop keeps its small icon beside Auto fit. `desktop` `web` <!-- interfaces: desktop,web -->
 - GSAS instrument files with non-English characters load on Windows. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - Lesson 5.6 draws its measured versus calculated chart with EasyDiffraction's own view, so it needs no extra package. `py` <!-- interfaces: python -->
+- From folder with Copy ticked copies every file into the project. `desktop` <!-- interfaces: desktop -->
+- The app no longer closes unexpectedly when a second project is opened while the first one is still loading. `desktop` `web` <!-- interfaces: desktop,web -->
+- The assistant opens the Extra tab when it sets the peak cutoff. `desktop` <!-- interfaces: desktop -->
+- Reports and exported CIF files name the release version, and saved reports stay current after an update. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- With software drawing, the sidebar tables show current values after a fit. `desktop` <!-- interfaces: desktop -->
+- Reflection tables keep the h k l columns in view. `desktop` `web` <!-- interfaces: desktop,web -->
+- Lesson pages offer Open in Google Colab again. `py` <!-- interfaces: python -->
+- Lessons 1.3, 2.5 and 3.1 match what the app shows, and lessons use fit and free throughout. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A project whose linked data folder was moved, renamed or deleted opens, names the folder and offers Locate folder. `desktop` <!-- interfaces: desktop -->
+- A project whose experiments have no measured data names them when it opens and on the Fit button, and each experiment can load its data file again. `desktop` `web` <!-- interfaces: desktop,web -->

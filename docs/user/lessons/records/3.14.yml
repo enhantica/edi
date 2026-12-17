@@ -4,7 +4,7 @@ title: Ikeda-Carpenter profile
 summary: Switch a time-of-flight fit to the Ikeda-Carpenter pulse profile and compare it
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

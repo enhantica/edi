@@ -479,9 +479,6 @@ std::string prepared_identity(const edi::Project& target, const edi::ExperimentB
     return out.str();
 }
 
-// ADR-0069's preset: data up to 50 MiB is copied into the project, larger data linked.
-constexpr qint64 kCopyPresetBytes = 50LL * 1024 * 1024;
-
 // Link an experiment's data, downloaded to `local`, to where it came from (ADR-0130): a collection entry keeps its id
 // and digest; a web address its URL with the digest and size of the bytes received, the file kept in the shared cache
 // so a fit reads it without downloading it again. Empty when linked, else why not, to show with Copy as the remedy.
@@ -2231,6 +2228,7 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
                                           : QDir(QString::fromStdString(base)).filePath(declared));
         if (outside_project(base, folder)) {
             inventory.linked = true;
+            inventory.missing = !QFileInfo::exists(folder);  // an HDF5 series is a file
             if (scan_ && scan_session_ != nullptr) {
                 for (const std::string& file : scan_session_->datasets().files) {
                     inventory.bytes += QFileInfo(QDir(folder).filePath(QString::fromStdString(file))).size();
@@ -3040,6 +3038,8 @@ QString ProjectViewModel::missingDataFolder() const {
     if (!project.sequential_fit.declared()) return {};
     // A linked scan's folder is the data cache's, downloaded when needed, never located (ADR-0130).
     if (edi::linked_scan_experiment(project) != nullptr) return {};
+    // An HDF5 series is one file, found again by Locate file: its declared folder is only a name.
+    if (edi::hdf5_series_experiment(project) != nullptr) return missingDataFile();
     const QString declared = QString::fromStdString(project.sequential_fit.data_dir);
     const std::string& base = project.scan_data_root.empty() ? project.path : project.scan_data_root;
     const QString folder = QFileInfo(declared).isAbsolute() || base.empty()
@@ -3109,7 +3109,7 @@ bool ProjectViewModel::locateDataFolder(const QUrl& folder, const QString& missi
     if (retired_ || !folder.isLocalFile() || !project_->sequential_fit.declared()) return false;
     // The chooser was opened for the folder then missing: a scan replaced or relinked since is not this answer's.
     if (!missing.isEmpty() && missingDataFolder() != missing) return false;
-    const QString error = declareDataFolder(folder.toLocalFile());
+    const QString error = declareDataFolder(folder.toLocalFile(), true);
     if (!self || retired_) return false;
     if (!error.isEmpty()) announceRefused(error);
     return error.isEmpty();
@@ -3133,7 +3133,7 @@ bool ProjectViewModel::setDataFolder(const QString& folder) {
     return declareDataFolder(absolute).isEmpty();
 }
 
-QString ProjectViewModel::declareDataFolder(const QString& folder) {
+QString ProjectViewModel::declareDataFolder(const QString& folder, bool located) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
     if (!QFileInfo(folder).isDir()) {
@@ -3144,6 +3144,9 @@ QString ProjectViewModel::declareDataFolder(const QString& folder) {
     edi::Project next(*project_);
     next.sequential_fit.data_dir = declared_folder(project_->path, folder).toStdString();
     try {
+        // The same scan at its new place holds its template.
+        if (located && !next.sequential_fit.template_file.empty())
+            edi::check_scan_template_file(next, next.sequential_fit.template_file);
         edi::check_new_scan_files(next);
     } catch (const std::exception& refusal) {
         const QString error = QString::fromUtf8(refusal.what());
@@ -3169,6 +3172,17 @@ QString ProjectViewModel::missingDataFile() const {
     const edi::BraggPdExperiment& experiment = *project_->experiments[static_cast<std::size_t>(current_experiment_)];
     if (edi::holds_measured_data(experiment) || experiment.data_path.empty()) return {};
     return QString::fromStdString(edi::linked_data_file(project_->path, experiment.data_path));
+}
+
+QString ProjectViewModel::missingDataReason(const edi::ExperimentBase& experiment) const {
+    if (experiment.data || experiment.reflections || !edi::online::data_link(experiment).empty() || linkedScanPending())
+        return {};
+    const QString folder = missingDataFolder();
+    if (!folder.isEmpty()) return tr("Data not found: %1").arg(folder);
+    if (!experiment.data_path.empty())
+        return tr("Data not found: %1")
+            .arg(QString::fromStdString(edi::linked_data_file(project_->path, experiment.data_path)));
+    return tr("no measured data is loaded");
 }
 
 bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUrl& file) {
@@ -3915,7 +3929,8 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
                 if (self && !self->retired_) self->announceRefused(self->last_error_);
                 return;
             }
-            self->loadDatasets(target, files, true, copied);
+            self->startDatasets(target, files, true, copied, {}, false, false,
+                                copied ? FolderStorage::Chosen : FolderStorage::Ask);
         }, Qt::QueuedConnection);
     });
 }
@@ -6004,7 +6019,8 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
 }
 
 bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                                     const QList<CollectionOrigin>& origins, bool joining, bool firstPattern) {
+                                     const QList<CollectionOrigin>& origins, bool joining, bool firstPattern,
+                                     FolderStorage folder) {
     started_load_ = 0;
     const int index = static_cast<int>(experiment_models_.indexOf(experiment));
     const auto now = [&] { return loadDatasetsNow(experiment, files, asScan, copy, origins, joining, firstPattern); };
@@ -6096,6 +6112,13 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
         order.scan = scan;
     }
     const QPointer<ExperimentViewModel> target(experiment);
+    if (folder == FolderStorage::Chosen) order.storage_chosen = true;
+    if (folder == FolderStorage::Ask) {
+        order.copied = [this, target, files] {
+            return startDatasets(target, files, true, true, {}, false, false, FolderStorage::Chosen);
+        };
+        order.copy_preset = files.size() <= kCopyFiles && filesBytes(files) <= kCopyBytes;
+    }
     order.second = [this, target, files, asScan, copy, origins, joining, firstPattern] {
         if (!target || !experiment_models_.contains(target)) {
             const QString refusal = tr("The experiment the data was chosen for is no longer in the project");
@@ -6113,13 +6136,20 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     const QPointer<ProjectViewModel> alive(this);
     if (!alive || retired_) return false;
     PendingLoad pending;
-    load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
-    pending.id = load_serial_;
+    if (const auto again = std::exchange(restarted_, std::nullopt)) {
+        pending.id = again->first;
+        pending.answered = again->second;
+    } else {
+        load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
+        pending.id = load_serial_;
+    }
     pending.text = reading_text(order.files);
     pending.copy.scan = order.scan;  // the job writes it: owned once the job is done (finishDataLoad)
     pending.job_copies = order.scan.has_value();
     pending.second = std::move(order.second);
     pending.storage_chosen = order.storage_chosen;
+    pending.copied = std::move(order.copied);
+    pending.copy_preset = order.copy_preset;
     pending.stored_copy = stored_copy_;
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     // A file from a collection or a web address may be linked; a load of several files decides in Load N datasets as.
@@ -6150,6 +6180,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                        scan = order.scan]() mutable {
         std::map<std::string, ReadOutcome> outcomes;
         QString copy_error;
+        const bool gsas = scan && edi::is_gsas_data_file(reads.front().reader);
         for (const QString& file : copies) {
             if (cancelled->load()) break;
             try {
@@ -6162,10 +6193,10 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                 break;
             }
         }
-        // The template is read from the user's own file, which also gives the detector's angle and calibration where it
-        // has them, and is known by its copy.
+        // The template is read from its copy, so it holds what the project keeps. A GSAS file's copy is converted, so the
+        // user's own file is read, which gives the detector's angle and calibration, and is known by its copy.
         if (scan && copy_error.isEmpty() && !scan->names.isEmpty()) {
-            reads.front().from = reads.front().reader;
+            if (gsas) reads.front().from = reads.front().reader;
             reads.front().reader = reads.front().source = QDir(into).filePath(scan->names.front()).toStdString();
         }
         for (const DataReadOrder& wanted : reads) {
@@ -6287,6 +6318,11 @@ void ProjectViewModel::askOrProceed(PendingLoad pending, std::map<std::string, R
     });
     for (ReadPreview& preview : pending.previews)
         if (several && preview.own_detector) preview.bank_file = QString::fromStdString(preview.pattern.file);
+    if (pending.answered) {
+        LoadChoices choices = choicesFrom(pending, *pending.answered);
+        proceedDataLoad(std::move(pending), std::move(outcomes), std::move(choices));
+        return;
+    }
     DataLoadQuestion question = dataLoadQuestionFor(pending);
     if (question.active) {
         pending.asking = true;
@@ -6398,6 +6434,20 @@ edi::DataLoadOptions ProjectViewModel::optionsFor(const std::optional<LoadChoice
     return options;
 }
 
+// The estimates of the background and the scale calculate the whole project: not while another experiment lacks its data.
+static edi::DataLoadOutcome apply_load(edi::Project& project, std::size_t at, edi::DataLoadOptions options) {
+    const bool waits = (options.background || options.scale) && !uncalculated_notice(project).isEmpty();
+    const bool background = options.background;
+    if (waits) options.background = options.scale = false;
+    edi::DataLoadOutcome outcome = edi::apply_load_options(project, at, options);
+    if (waits && !background) outcome.scaled.emplace();
+    if (waits && background) {
+        outcome.background_kept = false;
+        outcome.background_note = "other experiments have no measured data yet; its phase scales were left as they were too";
+    }
+    return outcome;
+}
+
 void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::optional<LoadChoices> choices) {
     // The options on the plan's detached project, off the GUI thread (edi ADR-0110): the detector's defaults, the
     // background estimate and the scale's calculation all run here; the live project waits untouched.
@@ -6433,7 +6483,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 const std::string& file = patterns[k].file;
                 const edi::BraggPdExperiment& bank = *next->experiments[at];
                 const edi::DataLoadOptions options = optionsFor(choices, patterns[k], bank);
-                notes.emplace_back(bank.name.value(), edi::apply_load_options(*next, at, options));
+                notes.emplace_back(bank.name.value(), apply_load(*next, at, options));
                 // ADR-0130: the storage choice. Linked, the experiment keeps its data in this session and saves the
                 // collection entry or web address with the digest of the bytes received.
                 // A local file is linked by its path, as Load N datasets as links a folder's files.
@@ -6538,7 +6588,7 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
         for (const std::size_t at : plan.produced) {
             if (at >= plan.next->experiments.size()) continue;
             const edi::BraggPdExperiment& bank = *plan.next->experiments[at];
-            notes.emplace_back(bank.name.value(), edi::apply_load_options(*plan.next, at, edi::default_load_options(bank)));
+            notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, edi::default_load_options(bank)));
         }
     } catch (const std::exception& refusal) {
         if (self && !retired_) {
@@ -6566,24 +6616,48 @@ bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bo
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
     const QPointer<ProjectViewModel> self(this);
-    if (!copy && data_load_question_.linkable) keepLinkedOnSave();
+    const bool linkable = data_load_question_.linkable;
+    if (!copy && linkable) keepLinkedOnSave();
     if (!self || retired_) return false;
     data_load_question_ = {};
     emit dataLoadQuestionChanged();
     if (!self || retired_) return false;
-    LoadChoices parsed;
-    QHash<QString, double> answers;
-    for (const DataLoadAnswer& answer : essentials) answers.insert(answer.item, answer.value);
-    for (const ReadPreview& preview : pending.previews)
-        parsed.patterns[preview.pattern] = {answersFor(preview, answers), preview.regions};
-    parsed.excluded_regions = excludedRegions;
-    parsed.background = background;
-    parsed.scale = scale;
-    // A series' route already made what Load datasets chose: the popup's default never re-links it.
-    parsed.copy = copy || pending.storage_chosen;
+    const LoadAnswer answer{essentials, excludedRegions, background, scale, copy};
+    if (copy && linkable && pending.copied) {
+        restartCopied(pending, answer);
+        return true;
+    }
+    LoadChoices parsed = choicesFrom(pending, answer);
     std::map<std::string, ReadOutcome> outcomes = std::move(pending.outcomes);
     proceedDataLoad(std::move(pending), std::move(outcomes), std::move(parsed));
     return true;
+}
+
+ProjectViewModel::LoadChoices ProjectViewModel::choicesFrom(const PendingLoad& pending, const LoadAnswer& answer) {
+    LoadChoices parsed;
+    QHash<QString, double> answers;
+    for (const DataLoadAnswer& value : answer.essentials) answers.insert(value.item, value.value);
+    for (const ReadPreview& preview : pending.previews)
+        parsed.patterns[preview.pattern] = {answersFor(preview, answers), preview.regions};
+    parsed.excluded_regions = answer.excluded_regions;
+    parsed.background = answer.background;
+    parsed.scale = answer.scale;
+    // A series' route already made what Load datasets chose: the popup's default never re-links it.
+    parsed.copy = answer.copy || pending.storage_chosen;
+    return parsed;
+}
+
+void ProjectViewModel::restartCopied(const PendingLoad& pending, const LoadAnswer& answer) {
+    disconnect(pending.watch);
+    restarted_ = {pending.id, answer};
+    const QPointer<ProjectViewModel> self(this);
+    const bool loaded = pending.copied();
+    if (!self || !restarted_) return;  // on its way: it settles as any load
+    // The route ended in this call, as when the project takes no edit now, and said why.
+    restarted_.reset();
+    emit loadingDataChanged();
+    endLoadWork();
+    if (self && !retired_) emit dataLoadSettled(pending.id, loaded);
 }
 
 bool ProjectViewModel::applyDataLoadDefaults(bool background) {
@@ -6680,7 +6754,7 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
         question.hasRegions = question.hasRegions || !preview.regions.empty();
     }
     // ADR-0130 and I9: one measured-data file, local or from a collection or a web address, always shows its storage
-    // choice, preset by ADR-0069's rule. An HDF5 series keeps its own Keep linked choice.
+    // choice, preset by ADR-0069's rule, and so does a folder. An HDF5 series keeps its own Keep linked choice.
     if (!pending.storage_chosen && !pending.stored_copy && previews.size() == 1 && previews.front().experiment->data_member.empty() &&
         !previews.front().copy_only) {
         const bool online = !pending.origin.id.isEmpty() || !pending.origin.url.isEmpty();
@@ -6688,7 +6762,7 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
             online ? pending.origin_bytes : QFileInfo(QString::fromStdString(previews.front().pattern.file)).size();
         question.linkable = true;
         question.online = online;
-        question.copy = bytes >= 0 && bytes <= kCopyPresetBytes;
+        question.copy = pending.copied ? pending.copy_preset : bytes >= 0 && bytes <= kCopyBytes;
     }
     if (!ask_data_load_options_ && question.essentials.isEmpty() && !question.linkable) return {};
     question.active = true;
@@ -13085,7 +13159,10 @@ void ProjectViewModel::publishFit() {
             edi::Project probe = *project_;
             probe.calculate();
         } catch (const std::exception& refusal) {
-            error = tr("The fitted model cannot be calculated: %1").arg(QString::fromUtf8(refusal.what()));
+            // The part that has data was fitted: the rest only waits for its data, as published() says.
+            error = QString::fromUtf8(refusal.what());
+            if (uncalculated_notice(*project_, refusal.what()).isEmpty())
+                error = tr("The fitted model cannot be calculated: %1").arg(error);
         }
     }
     published(edi::PreviewResult{preview_->newest_request(), error.toStdString()});
@@ -13252,6 +13329,7 @@ void ProjectViewModel::syncBlocks() {
             }
             if (found == nullptr) {
                 found = new ExperimentViewModel(savedFileFunction(), *project_, project_->experiments[i], *this, *registry_, this);
+                found->pattern()->setMissingData(missingDataReason(block));
                 connect(found, &ExperimentViewModel::information, this, &ProjectViewModel::information);
                 // A followed scan waits for a shown pattern chart; one shown again asks for the next pattern.
                 connect(found, &ExperimentViewModel::patternShownChanged, this, [this, found] {
@@ -13346,22 +13424,26 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     registry_->setSpellingDeferred(false);
     if (retired_) return;
     if (view) refreshSpellingLater();
+    // Refused only because other experiments have no measured data yet: their data are loaded one after another, so the
+    // change stays.
+    const QString waiting = uncalculated_notice(*project_, result.refusal);
     // The calculation of a change the user just made, refused: the change goes back once this is published.
     std::optional<EditCalculation> refused_edit;
     std::vector<int> calculated_loads;  // loads this calculation keeps
     if (edit_calculation_ && result.generation >= edit_calculation_->generation) {
-        if (!result.refusal.empty() && !finishing_scan) {
+        if (!result.refusal.empty() && waiting.isEmpty() && !finishing_scan) {
             refused_edit = edit_calculation_;
         } else {
             calculated_loads = std::move(edit_calculation_->loads);
         }
         edit_calculation_.reset();
     }
-    calculation_refused_ = !result.refusal.empty();
+    calculation_refused_ = !result.refusal.empty() && waiting.isEmpty();
     // The project holds the calculation now (or its refusal, with every computed category cleared): the
     // tables, the charts, the texts and the report follow, once.
-    const QString error = QString::fromStdString(result.refusal);
+    const QString error = waiting.isEmpty() ? QString::fromStdString(result.refusal) : waiting;
     for (ExperimentViewModel* experiment : experiment_models_) {
+        experiment->pattern()->setMissingData(missingDataReason(*experiment->experiment()));
         experiment->pattern()->calculated(error);
         experiment->capturePattern();
         experiment->syncEstimate();

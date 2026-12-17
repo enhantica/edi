@@ -1,9 +1,14 @@
 """Public workflow checks for the crysta job and SDK subject."""
 
-import copy
+import hashlib
+import io
 import json
-import runpy
+import os
+import shlex
+import shutil
 import subprocess
+import sys
+import tarfile
 from pathlib import Path
 
 import yaml
@@ -15,6 +20,10 @@ from tests.fixtures.e09_t75_workflow import (
     expression_value,
     resolve_runner_matrix,
 )
+from tests.fixtures.fast_ci.workflow import needs
+from tests.fixtures.native_process import environment_bash
+from tests.fixtures.public_artifact_contract import CRYSTA_SDK_ARTIFACT
+from tools.ci import crysta_sdk_wait
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / '.github/workflows'
@@ -51,222 +60,302 @@ def _workflow(name):
     return yaml.load(path.read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
 
 
-def test_sdk_producer_is_called_with_one_explicit_crysta_subject(tmp_path, monkeypatch, capsys):
-    sdk = _workflow('crysta-sdk.yml')['on']['workflow_call']
-    subject = sdk.get('inputs', {}).get('crysta-sha', {})
+def test_sdk_producer_is_called_with_one_explicit_crysta_subject(tmp_path, monkeypatch):
+    workflow = _workflow('crysta-sdk.yml')
+    call = workflow['on']['workflow_call']
+    subject = call.get('inputs', {}).get('crysta-sha', {})
     assert subject.get('required') == 'true' and subject.get('type') == 'string', (
         'The SDK workflow requires the caller to supply its crysta commit'
     )
-    for publisher in ('ci.yml', 'pages.yml', 'installers.yml', 'coverage.yml'):
-        jobs = _workflow(publisher)['jobs']
+    jobs = _workflow('ci.yml')['jobs']
+    producer = workflow['jobs']
+    assert_sdk_callers_use_the_pin(jobs)
+    sha = assert_sdk_resolves_subject(call, producer, tmp_path)
+    assert_sdk_reuse(producer['build'], tmp_path, sha)
+    assert_platform_sdk_readiness(jobs, producer, monkeypatch)
+
+
+def assert_sdk_callers_use_the_pin(ci_jobs):
+    for publisher, jobs, pin_job, output, step_id in (
+        ('ci.yml', ci_jobs, 'changes', 'crysta_sha', 'crysta-source'),
+        *(
+            (name, _workflow(name)['jobs'], 'pin', 'sha', 'pin')
+            for name in ('pages.yml', 'installers.yml', 'coverage.yml')
+        ),
+    ):
         dedicated = [job for job in jobs.values() if job.get('uses') == SDK_CALL]
         assert len(dedicated) == 1, f'{publisher} has one explicit SDK producer call'
         call = dedicated[0]
-        assert call.get('with', {}).get('crysta-sha') and call.get('needs'), (
-            f'{publisher} must pass the commit from its prerequisite pin job to the SDK producer'
-        )
+        assert pin_job in needs(call) and call['with'].get('crysta-sha') == (
+            '${{ needs.' + pin_job + '.outputs.' + output + ' }}'
+        ), f'{publisher} must pass the commit from its prerequisite pin job to the SDK producer'
+        pin = jobs[pin_job]
+        assert pin['outputs'][output] == '${{ steps.' + step_id + '.outputs.sha }}' and any(
+            step.get('id') == step_id and 'bash tools/ci/crysta-source.sh' in step.get('run', '')
+            for step in pin['steps']
+        ), f'{publisher} must publish the selected Crysta commit from the pin reader'
         if publisher != 'ci.yml':
             assert 'skip-macos' not in call['with'], (
                 'Other SDK publishers keep their original platform obligations'
             )
-    assert_macos_sdk_receipts(tmp_path, monkeypatch, capsys)
 
 
-def receipt_tree(directory):
-    """Make an unchanged descendant and a changed native input on real Git trees."""
-
-    def git(*args):
-        return subprocess.check_output(
-            ['git', '-c', 'user.name=CI fixture', '-c', 'user.email=ci@example.invalid', *args],
-            cwd=directory,
-            text=True,
-            timeout=5,
-        ).strip()
-
-    git('init', '-q')
-    (directory / 'core').mkdir()
-    native = directory / 'core/receipt.cpp'
-    native.write_text('int receipt = 1;\n', encoding='utf-8')
-    git('add', 'core')
-    git('commit', '-qm', 'Passing inputs')
-    base = git('rev-parse', 'HEAD')
-    git('commit', '--allow-empty', '-qm', 'Unchanged inputs')
-    head = git('rev-parse', 'HEAD')
-    native.write_text('int receipt = 2;\n', encoding='utf-8')
-    git('commit', '-qam', 'Changed native input')
-    return base, head, git('rev-parse', 'HEAD')
-
-
-def receipt_jobs(spec, base):
-    jobs = {}
-    for rule in spec['groups'].values():
-        for name, steps in rule['steps'].items():
-            job = jobs.setdefault(
-                name,
-                {
-                    'name': name,
-                    'run_id': 42,
-                    'head_sha': base,
-                    'run_attempt': 2,
-                    'status': 'completed',
-                    'conclusion': 'success',
-                    'steps': [],
-                },
-            )
-            job['steps'].extend({'name': step, 'conclusion': 'success'} for step in steps)
-    build = 'build · macOS'
-    app = 'test · macOS · 1/4'
-    static = 'static · macOS · 1/2'
-    assert {
-        'Build the native code once (core-build, then edi_tests in the same tree)',
-        'Build the app host, the test runner and the image comparator',
-    } <= {step['name'] for step in jobs[build]['steps']}, (
-        'A prior macOS build must prove both core and App binaries'
+def assert_sdk_resolves_subject(call, jobs, tmp_path):
+    resolve = jobs['resolve']
+    build = jobs['build']
+    pin = next(step for step in resolve['steps'] if step.get('id') == 'pin')
+    assert pin['env']['SHA'] == '${{ inputs.crysta-sha }}' and (
+        resolve['outputs']['sha'] == '${{ steps.pin.outputs.sha }}'
+        and call['outputs']['sha']['value'] == '${{ jobs.resolve.outputs.sha }}'
+        and 'resolve' in needs(build)
+    ), 'SDK jobs and callers use the commit resolved from the explicit input'
+    source = [
+        step for step in build['steps'] if step.get('uses') == './.github/actions/crysta-source'
+    ]
+    assert len(source) == 1 and source[0]['with']['sha'] == '${{ needs.resolve.outputs.sha }}', (
+        'The SDK build fetches the source of the same resolved commit'
     )
-    assert all(
-        title in {step['name'] for step in jobs[job]['steps']}
-        for job, title in (
-            (app, "The app group's Python tests (tests/integration/app)"),
-            (static, 'clang-tidy with the Clang Static Analyzer (zero findings)'),
-        )
-    ), 'Reuse receipts retain the App Python and static analysis obligations'
-    return jobs
+    output = tmp_path / 'pin-output'
+    sha = 'a7' * 20
+    result = run_sdk_step(pin, tmp_path, {'SHA': sha, 'GITHUB_OUTPUT': output.as_posix()})
+    assert result.returncode == 0 and output.read_text().splitlines() == [f'sha={sha}'], (
+        'The SDK resolver publishes the exact full commit it received'
+    )
+    return sha
 
 
-def assert_macos_sdk_receipts(tmp_path, monkeypatch, capsys):
-    tools = ROOT / 'tools/ci'
-    monkeypatch.syspath_prepend(str(tools))
-    main = runpy.run_path(str(tools / 'macos_ci.py'))['main']
-    planner = main.__globals__
-    monkeypatch.setitem(planner['git'].__globals__, 'ROOT', tmp_path)
-    base, head, changed = receipt_tree(tmp_path)
-    prior = {
-        'id': 42,
-        'head_sha': base,
-        'run_attempt': 2,
-        'path': '.github/workflows/ci.yml',
-        'updated_at': '2026-01-01T04:00:00Z',
+def run_sdk_step(step, directory, environment):
+    assert step.get('shell') == 'bash', 'The replay uses the declared SDK Bash step'
+    command = step['run'].replace('python3 ', shlex.quote(Path(sys.executable).as_posix()) + ' ')
+    return subprocess.run(
+        [environment_bash(), '-e', '-o', 'pipefail', '-c', command],
+        cwd=directory,
+        env={**os.environ, **environment},
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+
+
+def assert_sdk_reuse(build, tmp_path, sha):
+    steps = {step.get('id'): step for step in build['steps']}
+    cache = steps['cache']['with']
+    prior = steps['reuse']['with']
+    identity = (
+        '${{ matrix.platform }}-${{ needs.resolve.outputs.sha }}-'
+        '${{ steps.toolchain.outputs.recipe }}'
+    )
+    assert (
+        cache['key'] == f'crysta-sdk-v5-{identity}'
+        and cache['path'] == 'crysta-sdk-archives'
+        and not cache.get('restore-keys')
+    ), 'The SDK cache matches the exact platform, subject and toolchain recipe'
+    assert steps['earlier']['env']['NAME'] == f'edi-crysta-sdk-index-{identity}' and (
+        prior['name'] == 'edi-crysta-sdk-${{ matrix.platform }}'
+        and prior['run-id'] == '${{ steps.earlier.outputs.run }}'
+        and prior['path'] == '${{ runner.temp }}/earlier-sdk'
+        and not prior.get('pattern')
+    ), 'Earlier-run reuse selects the exact identity and downloads its platform artifact'
+    expected = {
+        'SHA': '${{ needs.resolve.outputs.sha }}',
+        'SDK_PLATFORM': '${{ matrix.platform }}',
+        'RECIPE': '${{ steps.toolchain.outputs.recipe }}',
     }
-    jobs = receipt_jobs(json.loads((tools / 'macos-ci.json').read_text()), base)
-    build = 'build · macOS'
-    app = 'test · macOS · 1/4'
-    static = 'static · macOS · 1/2'
-
-    current = {'id': 99, 'created_at': '2026-01-02T03:00:00Z'}
-    observed = {}
-
-    def api(repo, token, path):
-        assert repo == 'enhantica/edi' and token == 'fixture-token', (  # noqa: S105
-            'The macOS planner must use the current repository and its Actions credential'
+    for key in ('cached', 'have'):
+        assert {field: steps[key]['env'][field] for field in expected} == expected, (
+            'Both archive verification paths receive the resolved subject, platform and recipe'
         )
-        if path == 'actions/runs/99':
-            return current
-        if path == (
-            'actions/workflows/ci.yml/runs?branch=dev&event=push'
-            '&status=completed&per_page=100&page=1'
-        ):
-            return {'workflow_runs': observed['runs'], 'total_count': len(observed['runs'])}
-        assert path == 'actions/runs/42/attempts/2/jobs?per_page=100&page=1', (
-            'A macOS receipt must read jobs from the exact prior successful attempt'
-        )
-        return {'jobs': observed['jobs'], 'total_count': len(observed['jobs'])}
-
-    monkeypatch.setitem(planner, 'api', api)
-    for key, value in {
-        'GITHUB_REPOSITORY': 'enhantica/edi',
-        'GH_TOKEN': 'fixture-token',
-        'GITHUB_RUN_ID': '99',
-        'GITHUB_EVENT_NAME': 'push',
-        'GITHUB_REF': 'refs/heads/dev',
-    }.items():
-        monkeypatch.setenv(key, value)
-    for case, due in (
-        ('verified', set()),
-        ('no-prior-run', {'build', 'app', 'static'}),
-        ('changed', {'build', 'app', 'static'}),
-        ('wrong-attempt', {'build'}),
-        ('wrong-head', {'build'}),
-        ('failed-job', {'build'}),
-        ('duplicate-job', {'build'}),
-        ('marker-only', {'build', 'app', 'static'}),
-        ('failed-app', {'build', 'app'}),
-        ('missing-static', {'build', 'static'}),
-    ):
-        attempt = copy.deepcopy(jobs)
-        if case == 'wrong-attempt':
-            attempt[build]['run_attempt'] = 1
-        elif case == 'wrong-head':
-            attempt[build]['head_sha'] = head
-        elif case == 'failed-job':
-            attempt[build]['conclusion'] = 'failure'
-        elif case == 'marker-only':
-            for job in attempt.values():
-                job['steps'] = [{'name': 'reuse marker', 'conclusion': 'success'}]
-        elif case == 'failed-app':
-            attempt[app]['steps'][0]['conclusion'] = 'failure'
-        elif case == 'missing-static':
-            attempt.pop(static)
-        observed.update(
-            runs=[] if case == 'no-prior-run' else [prior], jobs=list(attempt.values())
-        )
-        if case == 'duplicate-job':
-            observed['jobs'].append(attempt[build])
-        monkeypatch.setenv('GITHUB_SHA', changed if case == 'changed' else head)
-        assert main() == 0, 'The planner must return a runnable macOS decision'
-        outputs = dict(line.split('=', 1) for line in capsys.readouterr().out.splitlines())
-        assert_macos_sdk_route(outputs, due, f'42/2 {base}')
+    pack = next(step for step in build['steps'] if 'sdk-pack' in step.get('run', ''))
+    for transport in ('cache', 'earlier'):
+        for defect in ('none', 'sha', 'platform', 'recipe'):
+            case = tmp_path / f'{transport}-{defect}'
+            availability = replay_sdk_archive(steps, case, sha, transport, defect)
+            assert active(pack, 'push', outputs={('have', 'sdk'): availability}) == (
+                defect != 'none'
+            ), f'{transport} {defect} must force a build unless its SDK identity verifies'
 
 
-def assert_macos_sdk_route(outputs, due, receipt):
-    jobs = _workflow('ci.yml')['jobs']
-    changes = jobs['changes']
-    plan = next(step for step in changes['steps'] if step.get('id') == 'macos-plan')
-    assert plan['run'] == 'python3 tools/ci/macos_ci.py >> "$GITHUB_OUTPUT"', (
-        'The workflow publishes the receipt planner outputs used below'
-    )
-    step_outputs = {('macos-plan', key): val for key, val in outputs.items()}
-    bindings = {
-        'needs.changes.outputs.full': 'true',
-        'needs.changes.outputs.crysta_checks': 'false',
+def replay_sdk_archive(steps, directory, sha, transport, defect):
+    tools = directory / 'tools/ci'
+    tools.mkdir(parents=True)
+    for name in ('crysta_sdk.py', 'crysta_sdk_record.py', 'crysta_subject.py'):
+        shutil.copyfile(ROOT / 'tools/ci' / name, tools / name)
+    archive_path = directory / ('crysta-sdk-archives' if transport == 'cache' else 'earlier-sdk')
+    platform, recipe = 'osx-arm64', 'c9' * 32
+    write_sdk_receipt(archive_path, sha, platform, recipe, defect)
+    output = directory / 'output'
+    env = {
+        'SHA': sha,
+        'SDK_PLATFORM': platform,
+        'RECIPE': recipe,
+        'RUNNER_TEMP': directory.as_posix(),
+        'GITHUB_OUTPUT': output.as_posix(),
     }
-    for output in ('nightly_run', 'macos_build', 'macos_app', 'macos_static'):
-        bindings[f'needs.changes.outputs.{output}'] = expression_value(
-            changes['outputs'][output], 'push', outputs=step_outputs
-        )
-    for group, marker, consumers in (
-        ('build', 'Reuse the unchanged macOS build', ('build-macos', 'sdk-macos')),
-        ('app', 'Reuse the unchanged macOS App checks', ('test-macos',)),
-        ('static', 'Reuse the unchanged macOS static checks', ('moc-macos', 'static-macos')),
-    ):
-        steps = [step for step in changes['steps'] if step.get('name') == marker]
-        assert len(steps) == 1, 'Every reused macOS group has one named marker'
-        step = steps[0]
-        output = f'{group}_reuse'
-        assert active(step, 'push', outputs=step_outputs) == (group not in due), (
-            'A macOS group emits its reuse marker precisely when a prior pass covers it'
-        )
-        assert outputs.get(output) == (receipt if group not in due else None), (
-            'Omission requires a receipt with the exact prior run, attempt and Git object'
-        )
-        assert step['env']['RECEIPT'] == '${{ steps.macos-plan.outputs.' + output + ' }}' and (
-            '"$RECEIPT"' in step['run']
-        ), 'The reuse marker publishes the receipt from its own group'
-        for consumer in consumers:
-            assert active(jobs[consumer], 'push', bindings=bindings) == (group in due), (
-                'An owed macOS group runs its original job and a verified group runs its marker'
-            )
-    sdk = jobs['crysta-sdk']['with']['skip-macos']
-    assert expression_value(sdk, 'push', bindings=bindings) == ('build' not in due), (
-        'SDK omission requires prior coverage of the build and every edi macOS SDK consumer'
+    outputs = {
+        ('cache', 'cache-hit'): str(transport == 'cache').lower(),
+        ('earlier', 'run'): '17' if transport == 'earlier' else '',
+    }
+    cached = 'skipped'
+    if active(steps['cached'], 'push', outputs=outputs):
+        verified = run_sdk_step(steps['cached'], directory, env)
+        cached = 'success' if verified.returncode == 0 else 'failure'
+    assert cached == (
+        ('success' if defect == 'none' else 'failure') if transport == 'cache' else 'skipped'
+    ), f'{transport} {defect} must attempt and honor the real cache verification'
+    outputs['cached', 'outcome'] = cached
+    assert active(
+        steps['earlier'], 'push', outputs=outputs, bindings={'inputs.diagnostic': False}
+    ) == (cached != 'success'), 'Only an unverified cache needs an earlier SDK lookup'
+    assert active(steps['reuse'], 'push', outputs=outputs) == (transport == 'earlier'), (
+        'The previous archive is downloaded only from a selected run'
     )
-    assert not expression_value(
-        sdk,
-        'push',
-        bindings={
-            **bindings,
-            'needs.changes.outputs.crysta_checks': 'true',
-        },
-    ), 'An owed Crysta macOS check still requires the SDK producer platform'
+    outputs['reuse', 'outcome'] = 'success' if transport == 'earlier' else 'skipped'
+    env.update({
+        key: str(expression_value(steps['have']['env'][key], 'push', outputs=outputs)).lower()
+        for key in ('CACHED', 'DOWNLOADED')
+    })
+    result = run_sdk_step(steps['have'], directory, env)
+    expected = str(defect == 'none').lower()
+    assert result.returncode == 0 and output.read_text().splitlines() == [f'sdk={expected}'], (
+        f'{transport} {defect} must reuse only verified archive bytes'
+    )
+    assert (directory / 'crysta-sdk-archives').is_dir() == (defect == 'none'), (
+        'The build directory receives only a verified SDK archive'
+    )
+    return expected
+
+
+def write_sdk_receipt(directory, sha, platform, recipe, defect):
+    directory.mkdir()
+    archive = directory / f'crysta-sdk-{sha}-{platform}.tar.gz'
+    identity = {
+        'sha': '5a' * 20 if defect == 'sha' else sha,
+        'platform': 'linux-64' if defect == 'platform' else platform,
+        'recipe': '6b' * 32 if defect == 'recipe' else recipe,
+    }
+    tree = '3b' * 20
+    tested = {'cpp_tier': {'passed': 3, 'total': 3}, 'corpus': {'passed': 7, 'total': 7}}
+    manifest = json.dumps({
+        'source_sha': identity['sha'],
+        'source_tree': tree,
+        'platform': identity['platform'],
+        'tested': tested,
+    }).encode()
+    with tarfile.open(archive, 'w:gz') as package:
+        member = tarfile.TarInfo('share/crysta-sdk/manifest.json')
+        member.size = len(manifest)
+        package.addfile(member, io.BytesIO(manifest))
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    archive.with_name(archive.name + '.sha256').write_text(
+        f'{digest}  {archive.name}\n', encoding='ascii', newline='\n'
+    )
+    record = {
+        'sha': identity['sha'],
+        'tree': tree,
+        'platform': identity['platform'],
+        'archive_sha256': digest,
+        'cpp_tests': '3/3',
+        'corpus_cases': '7/7',
+        'recipe': identity['recipe'],
+        'run': 17,
+        'attempt': 2,
+        'job': f'crysta-sdk / crysta SDK · {identity["platform"]}',
+    }
+    (directory / f'crysta-sdk-{platform}.json').write_text(json.dumps(record), encoding='ascii')
+
+
+def assert_platform_sdk_readiness(jobs, producer, monkeypatch):
+    event = 'workflow_dispatch'
+    bindings = {'needs.changes.outputs.mode': 'full'}
+    fast = {'needs.changes.outputs.mode': 'fast'}
+    platforms = {'linux': 'linux-64', 'macos': 'osx-arm64', 'windows': 'win-64'}
+    call = jobs['crysta-sdk']
+    for mode, context, expected in (
+        (event, bindings, list(platforms.values())),
+        ('push', fast, ['linux-64']),
+    ):
+        linux_only = expression_value(call['with']['linux-only'], mode, bindings=context)
+        planned = resolve_runner_matrix(
+            producer['build'],
+            None,
+            resolver=producer['resolve'],
+            bindings={'inputs.linux-only': linux_only},
+        )
+        assert sorted(row['platform'] for row in planned['strategy']['matrix']['include']) == (
+            sorted(expected)
+        ), f'{mode} must build exactly the SDK platforms owed by its CI mode'
+    assert_sdk_delivery(jobs, producer['build'], platforms, monkeypatch)
+
+
+def assert_sdk_delivery(jobs, sdk_build, platforms, monkeypatch):
+    event = 'workflow_dispatch'
+    bindings = {'needs.changes.outputs.mode': 'full'}
+    fast = {'needs.changes.outputs.mode': 'fast'}
+    assert any(
+        step.get('uses') == './.github/actions/store'
+        and step['with'].get('artifact') == CRYSTA_SDK_ARTIFACT
+        and step['with'].get('path') == 'crysta-sdk-archives'
+        for step in sdk_build['steps']
+    ), 'The SDK build publishes the named artifact for the ready job'
+    for label, platform in platforms.items():
+        ready_id = f'sdk-{label}'
+        ready = jobs[ready_id]
+        assert needs(ready) == {'changes', 'lint'} and active(ready, event, bindings=bindings), (
+            f'The {platform} ready job can wait independently for its producer'
+        )
+        assert active(ready, 'push', ref='refs/heads/dev', bindings=fast) == (label == 'linux'), (
+            f'The fast dev route must wait only for the Linux SDK, checking {platform}'
+        )
+        waiter = [step for step in ready['steps'] if 'crysta_sdk_wait.py' in step.get('run', '')]
+        assert (
+            len(waiter) == 1
+            and ready['env']['SDK_PLATFORM'] == platform
+            and (
+                waiter[0]['run']
+                == 'python3 tools/ci/crysta_sdk_wait.py '
+                '"edi-crysta-sdk-$SDK_PLATFORM" "$SDK_PLATFORM"'
+                and active(waiter[0], event)
+                and waiter[0].get('continue-on-error', 'false') == 'false'
+            )
+        ), f'The {platform} waiter requires the artifact and producer of its own SDK'
+        build = jobs[f'build-{label}']
+        assert ready_id in needs(build) and active(build, event, bindings=bindings), (
+            f'The {platform} build uses the result of its SDK ready job'
+        )
+        assert not active(build, event, states={ready_id: 'failure'}, bindings=bindings), (
+            f'The {platform} build stays blocked if its SDK fails to become ready'
+        )
+        assert_sdk_wait_state(monkeypatch, platform, platforms.values())
+
+
+def assert_sdk_wait_state(monkeypatch, platform, platforms):
+    own = f'crysta-sdk / crysta SDK · {platform}'
+    other = [
+        {
+            'name': f'crysta-sdk / crysta SDK · {peer}',
+            'status': 'completed',
+            'conclusion': 'success',
+        }
+        for peer in platforms
+        if peer != platform
+    ]
+    producer = {'name': own, 'status': 'in_progress'}
+    monkeypatch.setattr(crysta_sdk_wait, 'jobs', lambda _run: [*other, producer])
+    assert crysta_sdk_wait.sdk_state('17', platform, {}, listed=True)[0] == 'wait', (
+        'Another platform completing cannot release this platform while its producer runs'
+    )
+    producer.update(status='completed', conclusion='success')
+    assert crysta_sdk_wait.sdk_state('17', platform, {}, listed=False)[0] == 'wait', (
+        'The successful producer must also hand on this platform artifact'
+    )
+    assert crysta_sdk_wait.sdk_state('17', platform, {}, listed=True)[0] == 'ready', (
+        'Only the successful platform producer with a matching artifact releases the waiter'
+    )
+    producer['conclusion'] = 'failure'
+    assert crysta_sdk_wait.sdk_state('17', platform, {}, listed=True)[0] == 'refuse', (
+        'A listed artifact cannot release a failed platform producer'
+    )
 
 
 def test_crysta_job_group_receives_subject_and_reports_it_in_each_job():
@@ -382,69 +471,7 @@ def assert_crysta_macos_cadence(jobs):
         == ("full · macOS · ${{ matrix.check || format('{0} {1}', matrix.group, matrix.shard) }}")
         and jobs['asan']['name'] == '${{ matrix.name }}'
     ), 'The narrower cadence preserves the published macOS job names'
-    counts = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())['crysta_python_full'][
-        'macOS'
-    ]
-    all_groups = ('nightly', 'others')
-    for event, ref, settings, groups, seeded, asan, perf in (
-        ('push', 'refs/heads/dev', {}, (), False, False, True),
-        ('push', 'refs/heads/main', {}, (), False, False, True),
-        ('schedule', 'refs/heads/main', {}, all_groups, True, True, True),
-        (
-            'workflow_dispatch',
-            'refs/heads/dev',
-            {'${{ inputs.set }}': 'release'},
-            all_groups,
-            True,
-            True,
-            True,
-        ),
-        (
-            'pull_request',
-            'refs/pull/42/merge',
-            {'${{ github.base_ref }}': 'main'},
-            ('others',),
-            False,
-            True,
-            False,
-        ),
-        (
-            'workflow_dispatch',
-            'refs/heads/dev',
-            {'${{ inputs.set }}': 'probe'},
-            all_groups,
-            True,
-            True,
-            False,
-        ),
-    ):
-        plan = crysta_plan(planner, ROOT, event=event, ref=ref, inputs=settings)
-        bindings = {f'needs.plan.outputs.{key}': raw for key, raw in plan.items()}
-        for key in ('checks', *matrices):
-            assert active(jobs[key], event, ref, bindings=bindings), (
-                'The planner keeps each prescribed Crysta matrix reachable on its run'
-            )
-        assert json.loads(plan['macos_full']) == [
-            {
-                'group': group,
-                'select': 'nightly' if group == 'nightly' else '!nightly',
-                'shard': f'{part}/{counts[group]}',
-            }
-            for group in groups
-            for part in range(1, counts[group] + 1)
-        ] + [{'check': check} for check in ('cpp', 'lto', *(['seeded'] if seeded else []))], (
-            'Crysta macOS always keeps C++ and LTO, with the exact full Python slices when due'
-        )
-        assert [(row['name'], row['runner'], row['task']) for row in json.loads(plan['asan'])] == [
-            ('asan · Linux', 'ubuntu-24.04', 'cpp-asan'),
-            ('asan pool · Linux', 'ubuntu-24.04', 'cpp-asan-pool'),
-        ] + ([('asan · macOS', 'macos-15', 'cpp-asan')] if asan else []), (
-            'ASan keeps both Linux checks and adds the named macOS check for full runs'
-        )
-        assert [row for row in json.loads(plan['performance']) if row['platform'] == 'macOS'] == (
-            [{'platform': 'macOS', 'runner': 'macos-15', 'part': ''}] if perf else []
-        ), 'Dev, night and release pushes keep the hosted Crysta macOS performance check'
-        assert_crysta_macos_steps(jobs['full-macos'], event, ref, bindings)
+    assert_crysta_run_cadence(jobs)
 
     unchanged = crysta_plan(
         planner,
@@ -482,6 +509,116 @@ def assert_crysta_macos_cadence(jobs):
             )
             for step in steps[1:]
         ), 'An unchanged Crysta group executes only its marker'
+
+
+def crysta_cadence_cases():
+    dev = 'refs/heads/dev'
+    main = 'refs/heads/main'
+    merge = 'refs/pull/42/merge'
+    final = 'checks tidy python-full edi-verification cpp-full cppcheck asan release performance'
+    main_push = 'checks tidy python-full cpp-full cppcheck asan release performance coverage'
+    release = f'{final} coverage seeded'
+    nightly = f'{release} full-macos'
+    probe = f'{nightly} python wheels'
+    all_groups = ('nightly', 'others')
+    return (
+        ('pull_request', merge, '', final, ('others',), False),
+        ('push', dev, '', main_push, (), True),
+        ('push', main, '', main_push, (), True),
+        ('pull_request', merge, 'release', release, all_groups, True),
+        ('push', main, 'release', release, all_groups, True),
+        ('workflow_dispatch', dev, 'release', nightly, all_groups, True),
+        ('schedule', main, '', nightly, all_groups, True),
+        ('workflow_dispatch', dev, 'probe', probe, all_groups, False),
+    )
+
+
+def assert_crysta_run_cadence(jobs):
+    for event, ref, requested, rows, macos_groups, macos_performance in crysta_cadence_cases():
+        scenario = f'{event} on {ref} (set={requested or "default"})'
+        if requested == 'release':
+            full_call = _workflow('ci.yml')['jobs']['crysta']
+            caller = {
+                'needs.changes.outputs.mode': 'full',
+                'needs.changes.outputs.fast_crysta': 'false',
+                'inputs.scheduled': ref == 'refs/heads/dev',
+            }
+            actual_set = expression_value(
+                full_call['with']['set'], event, ref=ref, bindings=caller
+            )
+            assert active(full_call, event, ref, bindings=caller) and actual_set == requested, (
+                f'{scenario} must call the Crysta release planner from edi full CI'
+            )
+        settings = {'${{ inputs.set }}': requested}
+        if event == 'pull_request':
+            settings['${{ github.base_ref }}'] = 'main'
+        plan = crysta_plan(jobs['plan'], ROOT, event=event, ref=ref, inputs=settings)
+        expected_rows = set(rows.split())
+        assert_crysta_selected_jobs(jobs, event, ref, plan, expected_rows, scenario)
+        assert_crysta_cadence_matrices(
+            plan,
+            'seeded' in expected_rows,
+            macos_groups,
+            macos_performance,
+            requested == 'probe',
+            scenario,
+        )
+
+
+def assert_crysta_selected_jobs(jobs, event, ref, plan, expected_rows, scenario):
+    bindings = {f'needs.plan.outputs.{key}': raw for key, raw in plan.items()}
+    assert sorted(json.loads(plan['rows'])) == sorted(expected_rows), (
+        f'{scenario} must select exactly the prescribed Crysta rows, once each'
+    )
+    expected_jobs = (expected_rows - {'seeded'}) | {'plan', 'python-full-cache'}
+    assert {
+        key for key, job in jobs.items() if active(job, event, ref, bindings=bindings)
+    } == expected_jobs, f'{scenario} must reach every selected Crysta job and its cache producer'
+    checks = resolve_runner_matrix(
+        jobs['checks'], jobs['plan'], event=event, bindings={'inputs.linux-only': False}
+    )
+    assert [
+        (row['platform'], row['runner']) for row in checks['strategy']['matrix']['include']
+    ] == [('Linux', 'ubuntu-24.04'), ('macOS', 'macos-15')], (
+        f'{scenario} must keep the Linux and macOS platform checks'
+    )
+    if 'full-macos' in expected_jobs:
+        assert_crysta_macos_steps(jobs['full-macos'], event, ref, bindings)
+
+
+def assert_crysta_cadence_matrices(plan, seeded, macos_groups, macos_performance, probe, scenario):
+    counts = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())['crysta_python_full']
+    seeded_checks = ['seeded'] if seeded else []
+    assert json.loads(plan['linux_native']) == ['cpp', 'scalar', 'lto', *seeded_checks], (
+        f'{scenario} must keep every Linux native check'
+    )
+    for platform, output, groups, native in (
+        ('Linux', 'python_full', ('nightly', 'others') if seeded else ('others',), []),
+        ('macOS', 'macos_full', macos_groups, ['cpp', 'lto', *seeded_checks]),
+    ):
+        assert json.loads(plan[output]) == [
+            {
+                'group': group,
+                'select': 'nightly' if group == 'nightly' else '!nightly',
+                'shard': f'{part}/{counts[platform][group]}',
+            }
+            for group in groups
+            for part in range(1, counts[platform][group] + 1)
+        ] + [{'check': check} for check in native], (
+            f'{scenario} must preserve the exact {platform} matrix for {output}'
+        )
+    assert [(row['name'], row['runner'], row['task']) for row in json.loads(plan['asan'])] == [
+        ('asan · Linux', 'ubuntu-24.04', 'cpp-asan'),
+        ('asan pool · Linux', 'ubuntu-24.04', 'cpp-asan-pool'),
+    ] + ([('asan · macOS', 'macos-15', 'cpp-asan')] if macos_groups else []), (
+        f'{scenario} must keep both Linux ASan checks and the macOS check in the full sets'
+    )
+    parts = [str(part) for part in range(1, 11)] if probe else ['']
+    assert json.loads(plan['performance']) == [
+        {'platform': 'Linux', 'runner': 'ubuntu-24.04', 'part': part} for part in parts
+    ] + ([{'platform': 'macOS', 'runner': 'macos-15', 'part': ''}] if macos_performance else []), (
+        f'{scenario} must keep the exact Linux and macOS performance rows'
+    )
 
 
 def assert_crysta_macos_steps(job, event, ref, bindings):

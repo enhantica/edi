@@ -7,7 +7,8 @@ description: >-
 # Examples
 
 The examples range from a calculation without data to sequential fits of whole scans. Fit a project from the command
-line, open it from Examples on the app Home page, or work through its tutorial using the same files.
+line, open it from Examples on the app Home page, or work through its tutorial using the same files. A dash marks an
+example without a tutorial.
 
 ```bash
 python -m edi fit docs/user/cli/<case>/project --dry
@@ -32,7 +33,7 @@ differently and why.
 | [Rietveld fit: Co₂SiO₄, D20](pd-neut-cwl_cosio-d20/index.md) | Co₂SiO₄ [Pnma] · D20 @ ILL | [pd-neut-cwl_cosio-d20](../tutorials/pd-neut-cwl_cosio-d20.ipynb) |
 | [Magnetic structure: Co₂SiO₄, D20, 2.3 K](pd-neut-cwl_cosio-d20_2k/index.md) | Co₂SiO₄ [Pnma.1] · D20 @ ILL | [pd-neut-cwl_cosio-d20_2k](../tutorials/pd-neut-cwl_cosio-d20_2k.ipynb) |
 | [Type IV magnetic structure: NiO, D20, simulated pattern](pd-neut-cwl_nio-d20_synthetic/index.md) | NiO [C_c2/c] · D20 @ ILL, simulated | [pd-neut-cwl_nio-d20_synthetic](../tutorials/pd-neut-cwl_nio-d20_synthetic.ipynb) |
-| [Magnetic structure with two propagation vectors: CeB₆, D20](pd-neut-cwl_ceb6-d20/index.md) | CeB₆ [P_abam] · D20 @ ILL | [pd-neut-cwl_ceb6-d20](../tutorials/pd-neut-cwl_ceb6-d20.ipynb) |
+| [Magnetic structure with two propagation vectors: CeB₆, D20](pd-neut-cwl_ceb6-d20/index.md) | CeB₆ [P_abam] · D20 @ ILL | – |
 | [Magnetic symmetry-mode fit: Ho₂BaNiO₅, D1B](pd-neut-cwl_ho2banio5-d1b/index.md) | Ho₂BaNiO₅ [P_a2_1/c] · D1B @ ILL | [pd-neut-cwl_ho2banio5-d1b](../tutorials/pd-neut-cwl_ho2banio5-d1b.ipynb) |
 | [Size and strain fit: LaMnO₃, 3T2](pd-neut-cwl_lamn-3t2/index.md) | LaMnO₃ [Pbnm] · 3T2 @ LLB | [pd-neut-cwl_lamn-3t2](../tutorials/pd-neut-cwl_lamn-3t2.ipynb) |
 | [Rietveld fit: LiNiO₂, ECHIDNA](pd-neut-cwl_lmo-echidna/index.md) | LiNiO₂ [R-3m] · ECHIDNA @ ANSTO | [pd-neut-cwl_lmo-echidna](../tutorials/pd-neut-cwl_lmo-echidna.ipynb) |
@@ -48,7 +49,7 @@ differently and why.
 | [Calibration fit: CeO₂, PEARL](pd-neut-tof_ceo2-pearl/index.md) | CeO₂ [Fm-3m] · PEARL @ ISIS | [pd-neut-tof_ceo2-pearl](../tutorials/pd-neut-tof_ceo2-pearl.ipynb) |
 | [Two-phase fit: La₀.₅Ba₀.₅CoO₃ and Si, McStas](pd-neut-tof_lbco-si-mcstas/index.md) | La₀.₅Ba₀.₅CoO₃ [Pm-3m] / Silicon [Fd-3m] · McStas simulation | [pd-neut-tof_lbco-si-mcstas](../tutorials/pd-neut-tof_lbco-si-mcstas.ipynb) |
 | [Joint fit: Na₂Ca₃Al₂F₁₄, WISH](pd-neut-tof_ncaf-wish/index.md) | Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS | [pd-neut-tof_ncaf-wish](../tutorials/pd-neut-tof_ncaf-wish.ipynb) |
-| [Symmetry modes: Ho₂BaCuO₅, WISH, four banks](pd-neut-tof_ho2bacuo5-wish/index.md) | Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS | [pd-neut-tof_ho2bacuo5-wish](../tutorials/pd-neut-tof_ho2bacuo5-wish.ipynb) |
+| [Symmetry modes: Ho₂BaCuO₅, WISH, four banks](pd-neut-tof_ho2bacuo5-wish/index.md) | Ho₂BaCuO₅ [P2₁'/c] / Ho₂O₃ [Ia-3] · WISH @ ISIS | – |
 | [Joint fit: ferrite and austenite, BEER](pd-neut-tof_ferrite-austenite-beer/index.md) | Ferrite [Im-3m] / Austenite [Fm-3m] · BEER @ ESS | [pd-neut-tof_ferrite-austenite-beer](../tutorials/pd-neut-tof_ferrite-austenite-beer.ipynb) |
 
 ## X-ray
