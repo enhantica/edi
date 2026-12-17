@@ -162,6 +162,10 @@ def macos_plan_outputs(replay_app_from=''):
 CADENCE_PLAN = {
     'mode': ('cadence', 'mode'),
     'test_cadence': ('cadence', 'test_cadence'),
+    'macos_cadence': ('cadence', 'macos_cadence'),
+    'macos_only': ('cadence', 'macos_only'),
+    'cif': ('cadence', 'cif'),
+    'static_macos': ('shards', 'static_macOS'),
     'fast_crysta': ('fast-crysta', 'run'),
     **{f'fast_{group}': ('fast-inputs', group) for group in ('core', 'cli', 'app', 'lessons')},
 }
@@ -229,6 +233,8 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         'inputs.qualify_app_cases': False,
         'inputs.pr_cadence': False,
         'inputs.release': False,
+        'inputs.macos_full': False,
+        'inputs.static_capture': False,
         'inputs.scheduled': False,
         'inputs.weekly': False,
         'inputs.component': component,
@@ -254,6 +260,10 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         preceding = changes_outputs(event, base_ref, states['changes'], outputs, replay_app_from)
         values.update({f'needs.changes.outputs.{key}': item for key, item in preceding.items()})
     values.update(bindings or {})
+    if 'changes' in (states or {}) and states['changes'] != 'success':
+        for name in values:
+            if name.startswith('needs.changes.outputs.'):
+                values[name] = ''
     for name, item in values.items():
         value = re.sub(r'\b' + re.escape(name) + r'\b', repr(item), value)
     for name, item in [
@@ -542,6 +552,21 @@ CI_ROUTES = (
 )
 
 
+@lru_cache(maxsize=32)
+def cadence_receipt(script, ref, inputs):
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory) / 'outputs'
+        subprocess.run(
+            [environment_bash(), '-e', '-c', script],
+            env={**os.environ, **dict(inputs), 'GITHUB_REF': ref, 'GITHUB_OUTPUT': str(output)},
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        return dict(line.split('=', 1) for line in output.read_text().splitlines())
+
+
 def ci_route(jobs, event, base_ref='', *, ref=None, bindings=None):
     """Evaluate the changes outputs at the selected source and target."""
     head_ref = {'dev': 'task-branch', 'main': 'dev'}.get(base_ref, '')
@@ -573,15 +598,29 @@ def ci_route(jobs, event, base_ref='', *, ref=None, bindings=None):
     if 'mode' in declared:
         steps = jobs['changes']['steps']
         cadence = next(step for step in steps if step.get('id') == 'cadence')
-        mode = expression_value(cadence['env']['MODE'], event, **context, bindings=bindings)
-        values['needs.changes.outputs.mode'] = mode
-        if 'test_cadence' in declared:
-            test_cadence = (
+        if 'macos_cadence' in declared:
+            inputs = []
+            for name, expression in cadence['env'].items():
+                result = expression_value(expression, event, **context, bindings=bindings)
+                inputs.append((name, str(result).lower() if isinstance(result, bool) else result))
+            receipt = cadence_receipt(
+                cadence['run'], context.get('ref', event_ref(event)), tuple(inputs)
+            )
+            outputs.update({('cadence', key): value for key, value in receipt.items()})
+            outputs['shards', 'static_macOS'] = '0' if receipt['macos_cadence'] == 'push' else '2'
+        else:
+            mode = expression_value(cadence['env']['MODE'], event, **context, bindings=bindings)
+            outputs['cadence', 'mode'] = mode
+            outputs['cadence', 'test_cadence'] = (
                 'night'
                 if mode == 'full' and not (bindings or {}).get('inputs.pr_cadence', False)
                 else 'pr'
             )
-            values['needs.changes.outputs.test_cadence'] = test_cadence
+        for name in ('mode', 'test_cadence', 'macos_cadence', 'macos_only', 'cif', 'static_macos'):
+            if name in declared:
+                values[f'needs.changes.outputs.{name}'] = expression_value(
+                    declared[name], event, outputs=outputs, **context
+                )
         for group in ('core', 'cli', 'app', 'lessons', 'crysta'):
             values[f'needs.changes.outputs.fast_{group}'] = 'true'
     return {**context, 'bindings': values | (bindings or {})}
