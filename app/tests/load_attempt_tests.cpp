@@ -2593,6 +2593,9 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
             session.setNextSaveData(QStringLiteral("linked"));
             QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            project->setIncludeDataOnSave(QStringLiteral("linked"));
+            session.setNextSaveData(QStringLiteral("linked"));
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(beside), true, true), qPrintable(session.lastError()));
         }
         // What the app opens: the data, or the place it misses.
@@ -2622,6 +2625,7 @@ private slots:
             return QString::fromStdString(folder ? project.sequential_fit.data_dir : project.experiments.front()->data_path);
         };
         const QString recorded = folder ? QStringLiteral("not found") : QStringLiteral("series");
+        if (!folder) QVERIFY(!loaded(beside).isEmpty() && !loaded(beside).startsWith(QStringLiteral("scans/")));
         QCOMPARE(opened(beside), recorded);
         QCOMPARE(loaded(beside).contains(QStringLiteral(".edi-link-not-found")), folder);
 
