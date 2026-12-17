@@ -10,7 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T04:41:51Z
+# measured_utc = 2026-12-17T14:36:41Z
+#
+# Recorded from: isolated serial pytest replay of the release presentation cases
+# Focused collection: 10 cases measured, 0 stale row(s) dropped
 #
 # Recorded from: measured test run (11 node(s) measured once, 222504 banked, 0 stale row(s) dropped)
 # Collected tests: 316059; with a reported duration: 117159
@@ -159,12 +162,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316066
+# inventory_python = 316072
 # inventory_cpp = 78
-# inventory_measured = 222519
+# inventory_measured = 222525
 # inventory_unmeasured = 93625
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119995
+# inventory_pr_python = 120001
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -315575,6 +315578,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_alias
 0.000	tests/unit/py/test_publication_transport_mapping.py::test_native_atomic_publication_requires_its_actual_platform_import[missing-linux-syscall-publication_syscall]
 0.000	tests/unit/py/test_release_presentation.py::test_generated_notes_start_at_the_first_change_section_without_an_inner_title
 0.000	tests/unit/py/test_release_presentation.py::test_interface_pills_and_legend_use_short_labels_and_the_public_label_descriptions
+0.000	tests/unit/py/test_release_presentation.py::test_release_authoring_still_refuses_unrecognized_sections
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2026.11.14-2026-11-13-v2026.11.14 \xb7 13 Nov 2026-False]
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2026.11.14-2026-11-13-v2026.11.14 \xb7 13 Nov 2026-True]
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2026.12.4-2027-01-03-v2026.12.4 \xb7 3 Jan 2027-False]
@@ -315583,10 +315587,15 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_alias
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2027.12.0-2027-12-31-v2027.12.0 \xb7 31 Dec 2027-True]
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2028.02.9-2028-02-29-v2028.02.9 \xb7 29 Feb 2028-False]
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2028.02.9-2028-02-29-v2028.02.9 \xb7 29 Feb 2028-True]
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_excludes_prereleases_and_drafts[draft-only]
+0.020	tests/unit/py/test_release_presentation.py::test_whats_new_excludes_prereleases_and_drafts[recorded]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-False]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-True]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-False]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-True]
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_orders_published_releases_by_version
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_preserves_handwritten_sections_from_published_notes
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_renders_separate_list_items_with_their_own_chips
 0.000	tests/unit/py/test_release_promotion.py::test_cli_delivery_requires_the_executed_identity_and_unchanged_zip
 0.010	tests/unit/py/test_release_promotion.py::test_component_archive_keeps_the_repository_paths_and_is_verified
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::test_component_identity_and_original_checksums_are_verified[archive]
