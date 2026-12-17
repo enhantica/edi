@@ -21,6 +21,7 @@ function(edi_core_sources root out)
         ${root}/core/src/fit_policy.cpp
         ${root}/core/src/io.cpp
         ${root}/core/src/data_load.cpp
+        ${root}/core/src/file_families.cpp
         ${root}/core/src/fullprof_import.cpp
         ${root}/core/src/fullprof_broadening.cpp
         ${root}/core/src/fullprof_export.cpp

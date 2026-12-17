@@ -153,8 +153,6 @@ SideBarGroup {
                         objectName: importer !== null ? "project.import." + importer.key : ""
                         hintRight: true
                         rightPadding: leftPadding
-                        // The importers read files from the disk; the browser has none to give them yet.
-                        enabled: !WebFiles.available
                         fontIcon: "ed:data-source"
                         text: importer !== null ? qsTr("Import %1…").arg(importer.program) : ""
                         hint: importer !== null ? importer.hint : ""
@@ -420,7 +418,7 @@ SideBarGroup {
     function importToolTip(importer) {
         switch (importer.key) {
         case "fullProf":
-            return qsTr("Import a FullProf project from its .pcr file and the data files beside it");
+            return WebFiles.available ? qsTr("Import a FullProf project: choose its .pcr file and its data files together") : qsTr("Import a FullProf project from its .pcr file and the data files beside it");
         case "gsas":
             return qsTr("Import a GSAS-II project from its .gpx file or a GSAS-II text bundle");
         default:

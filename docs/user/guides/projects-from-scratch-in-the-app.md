@@ -22,13 +22,13 @@ simulation: choose its type, and the start, end and step of the range its patter
 
 **Load ▾** in the experiment's Datasets cell reads a plain text file with two or three columns,
 `x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
-experiment and time of flight in µs for a time-of-flight one. The file dialog shows `.xye`, `.xy`,
-`.dat`, `.txt` and `.csv` files, NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), or all files.
-It also shows GSAS data files (`.gss`, `.gsa`, `.gda` and others), which are always copied into the project. A
-file of several detector banks gives one dataset per bank.
-In the web app the browser's file chooser opens; it lists the text formats only, and reads a chosen file
-whole, up to 50 MB. To use a NeXus pattern in the web app, load it from the data collection
-(**From online database…**) or a web address (**From web address…**), or open a project that already holds it.
+experiment and time of flight in µs for a time-of-flight one. The menu has a line for
+each kind of file: **Text columns…**, **GSAS…**, **Instrument raw…** and **NeXus / HDF5…**, with the file types it
+takes beside it. The file dialog shows those types, or all files. GSAS data files are always copied into the
+project, and one of several detector banks gives one dataset per bank.
+In the web app the browser's file chooser opens and reads a chosen file whole, up to 50 MB. Load a larger NeXus
+file there from the data collection (**From online database…**) or a web address (**From web address…**), or open a
+project that already holds it.
 
 From a NeXus file edi reads the pattern its `NXentry` names: the entry's default `NXdata` (or its
 only one), that group's `signal` dataset, the x axis its `axes` attribute names, and the errors in
@@ -41,14 +41,14 @@ be linked, and a series of such patterns cannot be loaded, because a later fit o
 would move the data when the project is opened again. Bin edges are read as their midpoints. The file's
 wavelength presets the experiment's, and for a time-of-flight pattern in `data_bank<k>` the bank
 `instrument/bank<k>` presets the d-to-TOF calibration (`difc`, `difa`, `tzero`) and the bank's 2θ
-(`polar_angle`); each value must carry its unit, and every preset value stays editable. The desktop
-app reads NeXus files from your computer and the web app from the collection or a web address; Python
+(`polar_angle`); each value must carry its unit, and every preset value stays editable. The app
+reads NeXus files from your computer, the collection or a web address; Python
 reads them too, and both command lines fit projects that use them. The example
 [La₀.₅Ba₀.₅CoO₃ on HRPT, pattern read from a NeXus file](../cli/pd-neut-cwl_lbco-hrpt_nexus/README.md) links such a file
 and fits it as the pattern held in the project.
 
 A NeXus file whose signal has two dimensions holds a series, one pattern per row. When you choose one
-with **Load → From file…**, edi asks whether to load all its patterns for a sequential fit or the
+with **Load ▾ → NeXus / HDF5…**, edi asks whether to load all its patterns for a sequential fit or the
 first pattern only. All patterns turn the experiment into a scan with one point per row. This needs a
 project holding only that experiment; with several experiments only the first pattern can be loaded.
 **Copy data into the project** copies the file, under `scans/<name>/` once the project is saved;

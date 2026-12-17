@@ -1148,16 +1148,50 @@ QString programKey(const std::string& program) {
 QList<ProjectProgram> Session::projectImporters() const {
     QList<ProjectProgram> list;
     for (const auto& importer : edi::project_importers()) {
-        QStringList patterns;
+        QStringList patterns, suffixes;
         for (const auto& suffix : importer.suffixes) {
             const auto text = QString::fromStdString(suffix);
+            // A browser matches the last extension only: .gsas.json is offered as .json.
+            suffixes << text.mid(text.lastIndexOf(QLatin1Char('.')));
             patterns << QStringLiteral("*") + text << QStringLiteral("*") + text.toUpper();
         }
         const auto program = QString::fromStdString(importer.program);
         list.append({programKey(importer.program), program, QString::fromStdString(importer.suffixes.front()),
-                     tr("%1 projects (%2)").arg(program, patterns.join(QLatin1Char(' ')))});
+                     tr("%1 projects (%2)").arg(program, patterns.join(QLatin1Char(' '))),
+                     importer.reads_neighbours ? QString() : suffixes.join(QLatin1Char(',')), importer.reads_neighbours});
     }
     return list;
+}
+
+void Session::expectImport(int request, const QString& program) {
+    // A newer open than any still waited for, as openRequest.
+    awaited_import_ = {request, program, ++open_request_, project_, project_ != nullptr ? project_->revision() : 0};
+}
+
+void Session::importUploaded(int request, const QList<QUrl>& files) {
+    if (request == 0 || request != awaited_import_.request) return;
+    const AwaitedImport import = std::exchange(awaited_import_, {});
+    // An imported project holds its data: the uploaded copies go as this answer ends.
+    if (import.open == open_request_ && import.project == project_) (void)openImport(import, files);
+}
+
+bool Session::openImport(const AwaitedImport& import, const QList<QUrl>& files) {
+    const QPointer<Session> receiver(this);
+    std::vector<std::string> paths;
+    for (const QUrl& file : files) paths.push_back(file.toLocalFile().toStdString());
+    QString project, refusal;
+    try {
+        project = QString::fromStdString(edi::imported_project_among(import.program.toStdString(), paths));
+        if (project_ != nullptr && project_->modified() && project_->revision() != import.revision)
+            refusal = tr("%1 was not opened: the open project was changed while it was read. Open it again to replace the project.")
+                          .arg(QFileInfo(project).fileName());
+    } catch (const std::exception& error) {
+        refusal = QString::fromUtf8(error.what());
+    }
+    if (refusal.isEmpty()) return openProject(QUrl::fromLocalFile(project));
+    setLastError(refusal);
+    if (receiver) emit loadFailed(refusal, report(nullptr));
+    return false;
 }
 
 QList<ProjectProgram> Session::projectExporters() const {
@@ -3259,7 +3293,7 @@ void Session::openWebProject(const QString& kind, const QJSValue& tutorialOwnsCh
 }
 
 std::function<bool(const WebStorageAnswer&)> Session::openRequest(const QString& root) {
-    // A stale/duplicate answer cannot clean up a root a replacement may now own.
+    // A stale/duplicate answer does nothing here: webOpenAnswer frees its root unless a project works in it.
     const QPointer<Session> receiver(this);
     const quint64 request=++open_request_;
     const QPointer<ProjectViewModel> before=project_;
@@ -3295,15 +3329,15 @@ WebStorage::Answer Session::webOpenAnswer(const QString& root, bool fromFile, bo
     return [this, receiver, root, fromFile, recovery, tutorialOwnsChooser,
             current=openRequest(root)](const WebStorageAnswer& answer) {
         if(!receiver)return;
+        // The copy goes with its answer, however that ends: late for a newer open or import, refused, or failed. One
+        // that a project works in by then stays.
+        const auto staged=qScopeGuard([receiver,root]{if(receiver)receiver->releaseTemporaryRoots({root});});
         if (tutorialOwnsChooser.isCallable()) {
             const auto owned = tutorialOwnsChooser.call();
             // The JavaScript callback can destroy the session.
             // cppcheck-suppress identicalConditionAfterEarlyExit
             if (!receiver) return;
-            if (!owned.isBool() || !owned.toBool()) {
-                releaseTemporaryRoots({root});
-                return;
-            }
+            if (!owned.isBool() || !owned.toBool()) return;
         }
         if(!current(answer))return;
         const PendingOpenSource pending(*this,answer.path);
@@ -3912,6 +3946,7 @@ QString edi_app::Session::report(LoadAttempt* attempt) {
     std::unique_ptr<QTemporaryDir> copy;
     failed_file_ = attempt ? attempt->release(copy) : QString();
     if (copy) failed_copies_.push_back(std::move(copy));
+    WebFiles::keepReported(failed_file_);
     return failed_file_;
 }
 

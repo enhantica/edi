@@ -22,8 +22,12 @@ one of them lost parameter metadata by replacing whole parameters during convers
    the file suffixes it reads, and a conversion from a file to a new project. The Load project menu lists them in
    this order: cryspy, FullProf, GSAS-II. Another program can register an importer. A suffix that another importer
    already reads is refused. The app builds the menu's import entries and their file chooser from this list, so a
-   registered importer appears there with no change to the GUI. Every import first asks about unsaved changes, as
-   opening a project does.
+   registered importer appears there with no change to the GUI. In the browser the user chooses the files: an importer
+   whose file names others (`reads_neighbours`, FullProf) takes them all at once into one folder, and
+   `imported_project_among` finds the project among them, refusing none or several. The session owns the request
+   with the project it would replace: another project opened meanwhile, or a newer open, ends it, and edits made meanwhile
+   refuse it. An upload's copies are removed once nothing reads them, but for the file a refusal's problem report names.
+   Every import first asks about unsaved changes, as opening a project does.
 2. **Detection.** The project loader asks the base whether a file belongs to an importer (by suffix, ignoring case,
    longest suffix first) before it tries the EasyDiffraction formats. The session uses the same test for recent
    projects. Neither one names a program.

@@ -2725,7 +2725,7 @@ def test_ordinary_measurement_picker_keeps_its_original_experiment_intent(
     actor.until(lambda _: not _original_toolbar_pane_state(actor)['visible'])
     qml(actor, 'Session.project.currentExperimentIndex = 0')
     actor.command('click', name='experiments.datasets.0')
-    action = 'experiments.load.dataFile'
+    action = 'experiments.load.data.text'
     actor.until(lambda row: _unique_input_control(row, action) is not None)
     actor.command('click', name=action)
     if boundary == 'removed':

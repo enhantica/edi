@@ -30,8 +30,9 @@ It contains serialized Python records whose usual reader can invoke Python objec
   accepts this bundle with the `.gsas.json` suffix and uses the same model translation as for
   GPX. The development environment builds GSAS-II to generate independent reference profiles.
 - The reader accepts Python 2 and 3 GPX layouts used in the tutorial corpus, including
-  NumPy's C- and Fortran-ordered arrays and masked arrays. Recognized GSAS-II variable
-  references and expression records are inert data. Their content is consumed only by a
+  NumPy's C- and Fortran-ordered arrays and masked arrays, empty ones too, under the names older and
+  newer NumPy versions give them. Any other serialized object is refused by its module and name.
+  Recognized GSAS-II variable references and expression records are inert data. Their content is consumed only by a
   corresponding model mapping.
 - The multi-bank powder bundle uses `gsas-ii-powder-v2`. An active model may contain one or
   more nuclear phases, joint powder datasets, and isotropic or anisotropic displacement.

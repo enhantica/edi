@@ -62,9 +62,15 @@ struct ProjectProgram {
     Q_PROPERTY(QString program MEMBER program CONSTANT)
     Q_PROPERTY(QString hint MEMBER hint CONSTANT)
     Q_PROPERTY(QString nameFilter MEMBER nameFilter CONSTANT)
+    Q_PROPERTY(QString webAccept MEMBER webAccept CONSTANT)
+    Q_PROPERTY(bool webSeveral MEMBER webSeveral CONSTANT)
 
    public:
     QString key, program, hint, nameFilter;
+    // The browser's chooser: the suffixes it offers (empty: any file) and whether it takes several files, a project's
+    // data files with it.
+    QString webAccept = {};
+    bool webSeveral = false;
     bool operator==(const ProjectProgram&) const = default;
 };
 
@@ -329,6 +335,15 @@ class Session : public QObject {
     Q_INVOKABLE bool exportFullProf(const QUrl& parentDirectory, bool fixed);
     /// The core's project importers (edi ADR-0098), in the Load project menu's order; `hint` is the first suffix.
     Q_INVOKABLE QList<edi_app::ProjectProgram> projectImporters() const;
+    // The answer to a browser chooser that copied a project into `root` in memory: opens it there, or frees `root`.
+    // Public for the app's tests, which answer it without a browser.
+    WebStorage::Answer webOpenAnswer(const QString& root, bool fromFile = true, bool recovery = false,
+                                     const QJSValue& tutorialOwnsChooser = {});
+    /// The browser was asked (WebFiles.openFiles) for `program`'s project to import over the project open now.
+    Q_INVOKABLE void expectImport(int request, const QString& program);
+    /// The files of `request`, the data files a project names among them. Another project opened since, or a newer open,
+    /// takes the request's place; edits made since refuse it. The copies go once the project is read or refused.
+    Q_INVOKABLE void importUploaded(int request, const QList<QUrl>& files);
     /// The core's project exporters, in the Save project as menu's order; no `nameFilter`.
     Q_INVOKABLE QList<edi_app::ProjectProgram> projectExporters() const;
     /// Export a copy for `program` as `<project>-<key>` under the selected parent directory; the project stays open.
@@ -720,9 +735,6 @@ class Session : public QObject {
     bool aside_next_ = false;  // the next replaceProject sets the open project aside
     // The open project's place is the browser's own storage until a Save as onto the disk.
     void setWebPlace(const WebPlace& place);
-    // The answer to a browser chooser that copied a project into `root` in memory: opens it there.
-    WebStorage::Answer webOpenAnswer(const QString& root, bool fromFile = true, bool recovery = false,
-                                     const QJSValue& tutorialOwnsChooser = {});
     // Opens the project folder or archive the browser copied into memory at `path`, from the place `place`.
     bool openWebCopy(const QString& path, const WebPlace& place,
                      const std::function<bool(const QString&)>& beforeAdoption);
@@ -774,6 +786,16 @@ class Session : public QObject {
     // project was not edited while it was read.
     std::function<bool(const WebStorageAnswer&)> openRequest(const QString& root);
     quint64 open_request_ = 0;
+    // The import a browser upload is awaited for, and what it would replace.
+    struct AwaitedImport {
+        int request = 0;
+        QString program;
+        quint64 open = 0;
+        QPointer<ProjectViewModel> project;
+        quint64 revision = 0;
+    };
+    AwaitedImport awaited_import_;
+    bool openImport(const AwaitedImport& import, const QList<QUrl>& files);
     // The name a .zip of the project is offered under: the place's own name, or the project's.
     QString downloadName(bool h5) const;
     // Whether the project's place is the browser's own storage (not a folder or .zip on the disk).

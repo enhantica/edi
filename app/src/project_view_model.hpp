@@ -66,6 +66,7 @@
 #include "row_table_model.hpp"
 #include "structure_view_model.hpp"
 #include "structure_view_options.hpp"
+#include "web_files.hpp"
 
 class QNetworkAccessManager;
 
@@ -2269,6 +2270,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QString text;
         QString preparing_text;
         ScanCopy copy;
+        WebUploads uploads;  // the browser's copies of the files, while this load may read them
         std::function<bool()> second;
         std::shared_ptr<std::atomic<bool>> cancelled;
         QMetaObject::Connection watch;  // the target experiment's removal

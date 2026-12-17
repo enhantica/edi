@@ -1535,6 +1535,7 @@
     "app/qml/Components/BlockSelector.qml",
     "app/qml/Components/ChartLegend.qml",
     "app/qml/Components/KVectorPopup.qml",
+    "app/qml/Components/LoadFileMenu.qml",
     "app/qml/Components/OnlineLoadDialog.qml",
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/StatusBarFitButton.qml",
@@ -3501,6 +3502,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Components/LoadFileMenu.qml",
     "app/qml/Globals/ParameterNames.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml"
    ]
@@ -3596,6 +3598,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Components/LoadFileMenu.qml",
     "app/qml/Pages/Analysis/AliasesGroup.qml",
     "app/qml/Pages/Analysis/ConstraintsGroup.qml",
     "app/qml/Pages/Analysis/SequentialExtractGroup.qml",
@@ -4795,6 +4798,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/LoadFileMenu.qml",
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Structure/StructuresGroup.qml"
    ]
@@ -4811,8 +4815,8 @@
    "sites": [
     "app/qml/Base/Gui/Components/ProjectDescriptionDialog.qml",
     "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/LoadFileMenu.qml",
     "app/qml/Pages/Analysis/SequentialFitGroup.qml",
-    "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml"
    ]
   },

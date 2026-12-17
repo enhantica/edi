@@ -125,8 +125,12 @@ def clean_source_policy(tmp_path_factory):
         shutil.copyfile(ROOT / 'tools/ci' / name, scripts / name)
     checks = tmp_path / 'tools/checks'
     checks.mkdir()
-    for name in ('display_glyphs.py', 'row_buttons.py', 'text_colours.py'):
+    for name in ('display_glyphs.py', 'load_menus.py', 'row_buttons.py', 'text_colours.py'):
         shutil.copyfile(ROOT / 'tools/checks' / name, checks / name)
+    core = tmp_path / 'core/src'
+    core.mkdir(parents=True)
+    for name in ('file_families.cpp', 'instrument_file.cpp'):
+        shutil.copyfile(ROOT / 'core/src' / name, core / name)
     qml = tmp_path / 'app/qml'
     qml.mkdir(parents=True)
     (qml / 'FixtureTable.qml').write_text(
