@@ -59,16 +59,17 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     table = ci_shard.table()
     if platform not in table['app_python']:
         raise pytest.UsageError(f'app test shard: no app timings for platform {platform!r}')
-    count = ci_shard.count(table, platform, os.environ.get('CI_CADENCE') or 'night')
+    cadence = os.environ.get('CI_CADENCE') or 'night'
+    count = ci_shard.count(table, platform, cadence)
     try:
         index = ci_shard.shard_index(name, count)
     except SystemExit as error:
         raise pytest.UsageError(str(error)) from error
     group = qt_tier.group_paths()
     nodes = [node for item in items if chosen(node := item.nodeid, group)]
-    selected = plan_files(nodes, app_weights(platform), count, qt_tier.loads(platform, count))[
-        index
-    ]
+    # Each part already runs its Qt Quick files and its units (tools/ci/ci_shard.py).
+    start = [shard['seconds'] for shard in ci_shard.plan(table, platform, cadence)]
+    selected = plan_files(nodes, app_weights(platform), count, start)[index]
     kept, deselected = [], []
     for item in items:
         target = kept if item.nodeid.partition('::')[0] in selected else deselected

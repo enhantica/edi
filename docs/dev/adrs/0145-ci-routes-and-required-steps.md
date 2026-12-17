@@ -41,8 +41,10 @@ and two nightlies a day waited for each other.
   its startup syntax check.
 - `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
-- Linux runs the app's tests in eight parts, its system tier in sixteen and the CIF matrices in eight. The app's
-  Python and Qt Quick files are placed together by their measured times, longest first.
+- Linux runs the app's tests in 24 parts, its system tier in sixteen and the CIF matrices in eight. The app's
+  Python and Qt Quick files and the other test steps are placed together by their measured times, longest first. The
+  onboarding capture and the GUI watchdog's traces, which the app's Python tests read, are made once a run by
+  `app inputs · Linux` and handed to every part.
 - A system part takes whole files, and the files that share an observer of the app run in one part, so an observer is
   built once in a run and not once in every part. It is not handed on from the build job: its receipt names the
   calculation library's source files and its package holds some of them, which no stored file may (ADR-0083).

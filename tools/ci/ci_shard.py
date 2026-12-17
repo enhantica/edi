@@ -28,6 +28,10 @@ import sys
 from pathlib import Path
 
 TABLE = Path(__file__).resolve().parent / 'ci-shards.json'
+sys.path.insert(0, str(TABLE.parent))
+
+import qt_tier  # noqa: E402 - beside this script
+
 CADENCES = ('pr', 'push', 'night')
 
 
@@ -53,6 +57,11 @@ def static_count(data: dict, platform: str) -> int:
     return data.get('static_shards', {}).get(platform, count(data, platform))
 
 
+def qt_loads(platform: str, n: int) -> list[float]:
+    """Each part's Qt Quick seconds, or none where no Qt Quick file was timed."""
+    return qt_tier.loads(platform, n) if qt_tier.measured(platform) else [0.0] * n
+
+
 def runs(unit: dict, cadence: str) -> bool:
     """Whether a unit declared for unit['when'] runs at this cadence."""
     when = unit.get('when', 'pr')
@@ -76,6 +85,10 @@ def plan(data: dict, platform: str, cadence: str) -> list[dict]:
         }
         for _ in range(n)
     ]
+    # The Qt Quick files go to parts by their own times; the units fill the lighter parts.
+    if cadence != 'pr' and app_python:
+        for shard, seconds in zip(shards, qt_loads(platform, n), strict=True):
+            shard['seconds'] += seconds
     units = [
         (float(unit['seconds'][platform]), name, unit)
         for name, unit in data['units'].items()

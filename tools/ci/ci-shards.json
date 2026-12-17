@@ -1,12 +1,12 @@
 {
-  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802. The native scan/save unit uses a rounded local Linux runtime estimate for both platforms.",
+  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802, Linux's from the four app Python steps of run 50117775919. The native scan/save unit uses a rounded local Linux runtime estimate for both platforms.",
   "shards": {
     "Linux": 4,
     "Windows": 3,
     "macOS": 4,
     "WebAssembly": 1
   },
-  "full_shards": {"Linux": 8},
+  "full_shards": {"Linux": 24},
   "system_together": [
     [
       "tests/system/py/test_scan_correlation_save_stability.py",
@@ -23,7 +23,7 @@
   "static": ["Linux", "WebAssembly"],
   "static_shards": {"Linux": 7, "macOS": 2},
   "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 2680},
-  "app_python": {"Linux": 4367, "macOS": 4488},
+  "app_python": {"Linux": 10326, "macOS": 4488},
   "units": {
     "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 99}},
     "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},

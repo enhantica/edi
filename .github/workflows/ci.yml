@@ -595,13 +595,14 @@ jobs:
           pixi run -e app --skip-deps app-build-recovery
 
   test-linux:
-    timeout-minutes: 120
+    timeout-minutes: 45
     name: test · Linux · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-linux.result == 'success' && (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
-    needs: [changes, build-linux]
+    needs: [changes, build-linux, app-inputs-linux]
     env:
       APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
+      APP_INPUTS_ATTEMPT: ${{ needs.app-inputs-linux.outputs.attempt }}
       APP_PLATFORM: Linux
       PLATFORM_SDK: linux-64
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -611,7 +612,7 @@ jobs:
       CI_CADENCE: ${{ needs.changes.outputs.test_cadence }}
       # Every test's outcome, and the limit of this job, before which its tests stop (tools/ci/outcomes.py).
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 120
+      JOB_MINUTES: 40
     strategy:
       fail-fast: false
       matrix:
@@ -809,77 +810,36 @@ jobs:
         run: pixi run -e app --skip-deps docs-replay
       # The Qt test prerequisites, made before the tests that use them and outside their timing: standalone
       # log, feedback and browser-geometry probes, plus a documentation capture from the app just built.
+      - name: Fetch the onboarding bundle made once for the run
+        id: onboarding-fetch
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && env.APP_PLATFORM == 'Linux' && steps.apphost.outcome == 'success')) }}
+        uses: actions/download-artifact@v4
+        with:
+          name: edi-app-inputs-Linux-onboarding-${{ env.APP_INPUTS_ATTEMPT }}
+          path: build/onboarding-capture
       - name: Prepare the onboarding test prerequisites
         id: onboarding
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success')) }}
-        run: pixi run -e app --skip-deps onboarding-capture
-      # The Linux app contract consumes real traces on the runs that execute group-app.
-      - name: Prepare the Linux app contract traces
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.scheduled != true && steps.onboarding.outcome == 'success') }}
-        run: pixi run -e app --skip-deps app-watchdog --prepare-only
-      # ADR-0102 R4: the nightly scenarios run on the owner's full scan archive, the asset 44k.zip of the release
-      # large-datasets of enhantica/edi-data (large data stays out of git), checked and cached by the SHA-256 that
-      # scan-source.json names.
-      - name: Name the nightly scan archive
-        id: scan-archive
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.scheduled == true && steps.apphost.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success' && (env.APP_PLATFORM != 'Linux' || steps.onboarding-fetch.outcome == 'success'))) }}
         run: |
-          sha256="$(python3 -c "import json; print(json.load(open('tests/fixtures/ui_responsiveness/scan-source.json'))['archive_sha256'])")"
-          echo "sha256=$sha256" >>"$GITHUB_OUTPUT"
-      - name: Restore the nightly scan archive
-        id: scan-archive-cache
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive.outcome == 'success') }}
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/scan-archive/44k.zip
-          key: edi-scan-archive-${{ steps.scan-archive.outputs.sha256 }}
-      - name: Fetch the nightly scan archive from edi-data
-        id: scan-archive-fetch
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive.outcome == 'success' && steps.scan-archive-cache.outputs.cache-hit != 'true') }}
-        env:
-          ARCHIVE: ${{ runner.temp }}/scan-archive/44k.zip
-          SHA256: ${{ steps.scan-archive.outputs.sha256 }}
-          URL: https://github.com/enhantica/edi-data/releases/download/large-datasets/44k.zip
-        run: |
-          mkdir -p "$(dirname "$ARCHIVE")"
-          curl -fsSL --retry 3 -o "$ARCHIVE.part" "$URL"
-          if ! echo "$SHA256  $ARCHIVE.part" | sha256sum --check --status; then
-            rm -f "$ARCHIVE.part"
-            echo "::error::$URL is not the nightly scan archive with SHA-256 $SHA256"
-            exit 1
+          if [ "$APP_PLATFORM" = Linux ]; then
+            test -n "$(ls -A build/onboarding-capture)"
+          else
+            pixi run -e app --skip-deps onboarding-capture
           fi
-          mv "$ARCHIVE.part" "$ARCHIVE"
-      - name: Keep the nightly scan archive
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive-fetch.outcome == 'success') }}
-        uses: ./.github/actions/store
+      # The Linux app contract reads the traces app inputs · Linux · watchdog made once for the whole run.
+      - name: Fetch the Linux app contract traces
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && steps.onboarding.outcome == 'success') }}
+        uses: actions/download-artifact@v4
         with:
-          path: ${{ runner.temp }}/scan-archive/44k.zip
-          key: edi-scan-archive-${{ steps.scan-archive.outputs.sha256 }}
-      # R1 reports GUI pauses on the nightly schedule and still verifies the injected controls. Without the archive, or
-      # with another one, the step ends red before any scenario starts.
-      - name: Report the nightly GUI watchdog scenarios
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.scheduled == true && steps.apphost.outcome == 'success') }}
-        env:
-          EDI_WATCHDOG_ARCHIVE: ${{ runner.temp }}/scan-archive/44k.zip
-        run: pixi run -e app --skip-deps app-watchdog --nightly
-      - name: Upload the GUI watchdog's records
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && steps.apphost.outcome == 'success') }}
-        uses: ./.github/actions/store
-        with:
-          artifact: app-watchdog-${{ env.APP_PLATFORM }}-${{ steps.shard.outputs.k }}
-          withhold: 'true'
-          path: |
-            build/app/watchdog/runs/*/trace.jsonl
-            build/app/watchdog/runs/*/app.log
-            build/app/watchdog/runs/manifest.json
-          if-no-files-found: ignore
+          name: edi-app-inputs-Linux-watchdog-${{ env.APP_INPUTS_ATTEMPT }}
+          path: build/app/watchdog
       # The portrait menu checks render the site theme's icons, which are generated from the icon set.
       - name: Make the site icon templates
         if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.onboarding.outcome == 'success')) }}
         run: pixi run -e app --skip-deps icon-templates
       # Each shard takes its runtime-balanced slice in the locked app environment.
       - name: The app group's Python tests (tests/integration/app)
-        timeout-minutes: 110
+        timeout-minutes: ${{ runner.os == 'macOS' && 110 || 35 }}
         if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.onboarding.outcome == 'success')) }}
         run: pixi run --skip-deps group-app
         env:
@@ -901,7 +861,7 @@ jobs:
       # The app's own tests run in the full runs, each shard a share of their files. The candidate's macOS shards run
       # those of the macos-platform group.
       - name: The app's Qt Quick Test tier
-        timeout-minutes: 110
+        timeout-minutes: ${{ runner.os == 'macOS' && 110 || 35 }}
         if: ${{ steps.shard.outputs.app_tiers == 'true' && env.CI_CADENCE != 'pr' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success')) }}
         # Qt Test's own per-function limit is 5 min; 4 min (the slowest data row seen took 83 s) names a hung test.
         env:
@@ -943,6 +903,132 @@ jobs:
           artifact: outcomes-${{ env.APP_PLATFORM }}-test-${{ steps.shard.outputs.k }}-${{ github.run_attempt }}
           path: build/outcomes/*.jsonl
           if-no-files-found: ignore
+
+  # What the app's Python tests read and the app makes in minutes: the onboarding capture and the GUI watchdog's
+  # traces (on the nightly, its scenarios on the owner's scan archive too). Made once here, not in every test part.
+  app-inputs-linux:
+    timeout-minutes: 40
+    name: app inputs · Linux · ${{ matrix.input }}
+    if: ${{ !cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-sdk
+    needs: [changes, build-linux]
+    outputs:
+      attempt: ${{ github.run_attempt }}
+    env:
+      APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
+      APP_PLATFORM: Linux
+      PLATFORM_SDK: linux-64
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    strategy:
+      fail-fast: false
+      matrix:
+        input: [onboarding, watchdog]
+    runs-on: *linux
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps:
+      - *native-checkout
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default h5tools
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: ${{ env.PLATFORM_SDK }}
+      - uses: ./.github/actions/edi-native
+        with:
+          platform: ${{ env.PLATFORM_SDK }}
+      - *crysta-source
+      - name: Restore this run's native build
+        run: pixi run core-build
+      - name: Fetch this run's app executable set
+        uses: actions/download-artifact@v4
+        with: *same-run-app-archive
+      - name: Configure the app group before restoring its executables
+        run: pixi run -e app --skip-deps app-configure
+      - name: Verify the restored app executable set
+        id: apphost
+        run: *verify-same-run-app
+      - name: Capture the onboarding bundle
+        if: ${{ matrix.input == 'onboarding' }}
+        run: pixi run -e app --skip-deps onboarding-capture
+      - name: Keep the onboarding bundle for the test parts
+        if: ${{ matrix.input == 'onboarding' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: edi-app-inputs-Linux-onboarding-${{ github.run_attempt }}
+          withhold: 'true'
+          path: build/onboarding-capture
+          retention-days: 3
+          if-no-files-found: error
+      - name: Prepare the Linux app contract traces
+        if: ${{ (matrix.input == 'watchdog' && !cancelled() && inputs.scheduled != true && steps.apphost.outcome == 'success') }}
+        run: pixi run -e app --skip-deps app-watchdog --prepare-only
+      # ADR-0102 R4: the nightly scenarios run on the owner's full scan archive, the asset 44k.zip of the release
+      # large-datasets of enhantica/edi-data (large data stays out of git), checked and cached by the SHA-256 that
+      # scan-source.json names.
+      - name: Name the nightly scan archive
+        id: scan-archive
+        if: ${{ (matrix.input == 'watchdog' && !cancelled() && inputs.scheduled == true && steps.apphost.outcome == 'success') }}
+        run: |
+          sha256="$(python3 -c "import json; print(json.load(open('tests/fixtures/ui_responsiveness/scan-source.json'))['archive_sha256'])")"
+          echo "sha256=$sha256" >>"$GITHUB_OUTPUT"
+      - name: Restore the nightly scan archive
+        id: scan-archive-cache
+        if: ${{ (!cancelled() && steps.scan-archive.outcome == 'success') }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/scan-archive/44k.zip
+          key: edi-scan-archive-${{ steps.scan-archive.outputs.sha256 }}
+      - name: Fetch the nightly scan archive from edi-data
+        id: scan-archive-fetch
+        if: ${{ (!cancelled() && steps.scan-archive.outcome == 'success' && steps.scan-archive-cache.outputs.cache-hit != 'true') }}
+        env:
+          ARCHIVE: ${{ runner.temp }}/scan-archive/44k.zip
+          SHA256: ${{ steps.scan-archive.outputs.sha256 }}
+          URL: https://github.com/enhantica/edi-data/releases/download/large-datasets/44k.zip
+        run: |
+          mkdir -p "$(dirname "$ARCHIVE")"
+          curl -fsSL --retry 3 -o "$ARCHIVE.part" "$URL"
+          if ! echo "$SHA256  $ARCHIVE.part" | sha256sum --check --status; then
+            rm -f "$ARCHIVE.part"
+            echo "::error::$URL is not the nightly scan archive with SHA-256 $SHA256"
+            exit 1
+          fi
+          mv "$ARCHIVE.part" "$ARCHIVE"
+      - name: Keep the nightly scan archive
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && (!cancelled() && steps.scan-archive-fetch.outcome == 'success') }}
+        uses: ./.github/actions/store
+        with:
+          path: ${{ runner.temp }}/scan-archive/44k.zip
+          key: edi-scan-archive-${{ steps.scan-archive.outputs.sha256 }}
+      # R1 reports GUI pauses on the nightly schedule and still verifies the injected controls. Without the archive, or
+      # with another one, the step ends red before any scenario starts.
+      - name: Report the nightly GUI watchdog scenarios
+        if: ${{ (matrix.input == 'watchdog' && !cancelled() && inputs.scheduled == true && steps.apphost.outcome == 'success') }}
+        env:
+          EDI_WATCHDOG_ARCHIVE: ${{ runner.temp }}/scan-archive/44k.zip
+        run: pixi run -e app --skip-deps app-watchdog --nightly
+      - name: Upload the GUI watchdog's records
+        if: ${{ matrix.input == 'watchdog' && !cancelled() && steps.apphost.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: app-watchdog-${{ env.APP_PLATFORM }}
+          withhold: 'true'
+          path: |
+            build/app/watchdog/runs/*/trace.jsonl
+            build/app/watchdog/runs/*/app.log
+            build/app/watchdog/runs/manifest.json
+          if-no-files-found: ignore
+      - name: Keep the traces for the test parts
+        if: ${{ matrix.input == 'watchdog' && !cancelled() && steps.apphost.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: edi-app-inputs-Linux-watchdog-${{ github.run_attempt }}
+          withhold: 'true'
+          path: build/app/watchdog
+          retention-days: 3
+          if-no-files-found: error
 
   static-linux:
     timeout-minutes: 187
@@ -1057,7 +1143,7 @@ jobs:
     timeout-minutes: 3
     name: report · Linux
     if: ${{ !cancelled() && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    needs: [changes, build-linux, test-linux, static-linux]
+    needs: [changes, build-linux, app-inputs-linux, test-linux, static-linux]
     runs-on: *linux
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
@@ -2719,7 +2805,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, cif, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate]
+    needs: [changes, crysta-sdk, lint, motif-check, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, cif, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate]
     if: always()
     runs-on: ubuntu-24.04
     steps:
