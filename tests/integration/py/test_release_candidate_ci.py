@@ -12,6 +12,8 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
+from tests.fixtures.e09_t75_workflow import STORE_ACTION, active
+
 ROOT = Path(__file__).resolve().parents[3]
 CI = ROOT / 'tools/ci'
 PIN = 'a4' * 20
@@ -113,16 +115,17 @@ def test_report_reconciles_build_inventory_against_newest_part_attempt(monkeypat
     native = part('Linux', 'cpp', 1, outcome(NATIVE))
     old = part('Linux', 'qt', 1, *(outcome(row) for row in rows))
     latest = part('Linux', 'qt', 2, *(outcome(row) for row in rows))
-    browser = part('WebAssembly', 'browser', 1, outcome(BROWSER))
+    browser_rows = ('browser::open_project', 'browser::reopen_project')
+    browser = part('WebAssembly', 'browser', 1, *(outcome(row) for row in browser_rows))
     expected = [
         case(NATIVE, 'Linux', 'cpp'),
         *(case(row, 'Linux', 'qt') for row in rows),
-        case(BROWSER, 'WebAssembly', 'browser'),
+        *(case(row, 'WebAssembly', 'browser') for row in browser_rows),
     ]
     all_parts = [old, latest, browser, native]
     selected = {
         'missing-qt-row': rows[1],
-        'missing-browser': BROWSER,
+        'missing-browser': browser_rows[1],
         'cut': rows[1],
         'lost-part': NATIVE,
         'duplicate': rows[0],
@@ -130,7 +133,7 @@ def test_report_reconciles_build_inventory_against_newest_part_attempt(monkeypat
     if defect == 'missing-qt-row':
         latest['outcomes'].pop(1)
     if defect == 'missing-browser':
-        browser['outcomes'].clear()
+        browser['outcomes'].pop()
     if defect == 'cut':
         latest['outcomes'][1].update(outcome='started', duration=None)
         latest['outcomes'][0].update(outcome='failed', message='custom file reader failed')
@@ -221,20 +224,38 @@ def test_native_consumer_understands_the_browser_and_sanitizer_archive_names(mon
 
 def test_pr_cache_save_is_guarded_on_each_cache_writer():
     _, trees = workflows()
-    jobs = trees['ci.yml']['jobs']
     saves = [
-        step
-        for job in jobs.values()
+        (workflow, job_id, job, step)
+        for workflow, tree in trees.items()
+        for job_id, job in tree['jobs'].items()
         for step in job.get('steps', ())
-        if 'actions/cache/save@' in step.get('uses', '')
-        or re.search(r'Save .*compiler.cache', step.get('name', ''), re.IGNORECASE)
+        if step.get('uses', '').startswith(('actions/cache/save@', 'actions/cache@'))
+        or (step.get('uses') == STORE_ACTION and step.get('with', {}).get('key'))
     ]
     assert saves, 'The workflows must still populate compiler caches on trusted dev runs'
-    for step in saves:
-        guard = str(step.get('if', ''))
-        assert 'refs/heads/dev' in guard and ('push' in guard or 'schedule' in guard), (
-            f'The compiler cache writer must be guarded for trusted dev runs: {step}'
-        )
+    for workflow, job_id, job, step in saves:
+        outputs = {(item['id'], 'outcome'): 'success' for item in job['steps'] if 'id' in item} | {
+            ('wasm-cache', 'toolchain-hit'): 'false',
+            ('warm-cache', 'cache-hit'): 'false',
+            ('cache', 'cache-hit'): 'false',
+            ('have', 'sdk'): 'false',
+            ('shard', 'app_tiers'): 'true',
+        }
+        inputs = {'inputs.diagnostic': False, 'needs.plan.outputs.skip': 'false'}
+        name = f'{workflow} / {job_id} / {step.get("name", step.get("uses"))}'
+        for event, ref, writes in (
+            ('push', 'refs/heads/dev', True),
+            ('workflow_dispatch', 'refs/heads/dev', True),
+            ('pull_request', 'refs/pull/42/merge', False),
+            ('pull_request', 'refs/heads/dev', False),
+            ('push', 'refs/heads/main', False),
+            ('schedule', 'refs/heads/main', False),
+            ('workflow_dispatch', 'refs/heads/probe', False),
+            ('push', 'refs/tags/dev', False),
+        ):
+            assert active(step, event, ref=ref, outputs=outputs, bindings=inputs) == writes, (
+                f'{name} must save only on a trusted dev run with a ready cache'
+            )
 
 
 @pytest.mark.parametrize('change', ['rename-job', 'rename-step', 'new-condition', 'absent-part'])

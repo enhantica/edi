@@ -239,26 +239,35 @@ def verify_wasm_cache_route(job):
         < steps.index(build)
         < steps.index(object_save)
     ), 'Public tooling is cached before source admission and compiled objects after the build'
-    for hit in ('true', 'false'):
-        for install in ('success', 'failure'):
+    for event, ref, writes in (
+        ('push', 'refs/heads/dev', True),
+        ('workflow_dispatch', 'refs/heads/dev', True),
+        ('push', 'refs/heads/main', False),
+        ('workflow_dispatch', 'refs/heads/probe', False),
+        ('pull_request', 'refs/pull/42/merge', False),
+        ('pull_request', 'refs/heads/dev', False),
+    ):
+        for hit, install in product(('true', 'false'), ('success', 'failure')):
             assert active(
                 tool_save,
-                'push',
+                event,
+                ref=ref,
                 outputs={('wasm-cache', 'toolchain-hit'): hit},
                 states={'toolchain': install},
-            ) == (hit == 'false' and install == 'success'), (
-                'A toolchain save requires a cold restore and a successful install'
+            ) == (writes and hit == 'false' and install == 'success'), (
+                'A toolchain save requires a dev writer, a cold restore and a successful install'
             )
-    for outcome in ('success', 'failure', 'skipped'):
-        for cancelled in (False, True):
+        for outcome, cancelled in product(('success', 'failure', 'skipped'), (False, True)):
             assert active(
                 object_save,
-                'push',
+                event,
+                ref=ref,
                 outputs={('wasm-cache', 'outcome'): outcome},
                 states={'build': 'failure'},
                 cancelled=cancelled,
-            ) == (outcome == 'success' and not cancelled), (
-                'Only successful restores save checked objects after a noncancelled build failure'
+            ) == (writes and outcome == 'success' and not cancelled), (
+                'A dev run with a successful restore can save checked objects after a '
+                'noncancelled build failure'
             )
 
 
