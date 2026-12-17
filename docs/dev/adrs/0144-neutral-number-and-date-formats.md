@@ -27,6 +27,7 @@ What the app shows through `QLocale` does not change: Qt reads the user's format
 
 ## Consequences
 
-Python and the command line make no application object, and their C library starts with "C". A Python script that calls
-`locale.setlocale` itself still changes how the core and crysta read numbers. That needs the calls in both libraries
-to stop depending on the C library's language, which is separate work.
+The command line makes no application object, and Python starts the C library with "C". A Python script that calls
+`locale.setlocale`, or opens a Qt window of its own (matplotlib's Qt backend does), still changes how the core and
+crysta read numbers. That needs the calls in both libraries to stop depending on the C library's language, which is
+separate work.
