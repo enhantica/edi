@@ -3,11 +3,11 @@
   "skills": [
     {
       "id": "project-assistance",
-      "version": "1.10.13",
+      "version": "1.10.14",
       "title": "Work with the displayed Edi project",
       "summary": "Work with the current native project, genuine CIF/data inputs, Estimate, ordinary saves and public scientific research.",
       "path": "project-assistance/SKILL.md",
-      "sha256": "84eecb68e60e86f0755f1e156a6617b858802f7dd8ed8a9480546e035c33e561",
+      "sha256": "9f1e3923844cca576dd43c33b9a9f50331f9349ec062f53c9bb299ba307f16f1",
       "requires": [],
       "capabilities": [
         "inspect_project",

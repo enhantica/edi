@@ -5,7 +5,7 @@ description: Work with the displayed Edi project through current native controls
 
 # Work with the displayed Edi project
 
-Version: 1.10.13. Use the tools actually offered in this request. Inspect the current project, input scopes, scientific shape, selections, relations, background ownership and fit eligibility before choosing actions. Tool schemas describe executable operations; they do not prescribe a scientific recipe. Use already offered schemas/exact IDs for control syntax; public research is for genuinely unresolved scientific or capability questions, not rediscovering an offered argument.
+Version: 1.10.14. Use the tools actually offered in this request. Inspect the current project, input scopes, scientific shape, selections, relations, background ownership and fit eligibility before choosing actions. Tool schemas describe executable operations; they do not prescribe a scientific recipe. Use already offered schemas/exact IDs for control syntax; public research is for genuinely unresolved scientific or capability questions, not rediscovering an offered argument.
 
 ## Inputs and setup
 
@@ -67,8 +67,11 @@ the state and go on.
 Create an experiment before loading measured data into it (`ui:experiments.create`).
 Create comes first in each Create, Load ▾, Duplicate row. Measured data loads from
 the experiment's own row in the Experiments table: Load ▾ in its Datasets
-cell opens Measured data, then From file…
-(`ui:experiments.load.dataFile`). Load ▾ on Experiment (`ui:experiments.load`) loads
+cell opens Measured data, with one line for each kind of file and the types it takes:
+Text columns… (`ui:experiments.load.data.text`), GSAS… (`ui:experiments.load.data.gsas`),
+Instrument raw… (`ui:experiments.load.data.raw`) and NeXus / HDF5…
+(`ui:experiments.load.data.nexus`), or Reflections… (`ui:experiments.load.data.reflections`)
+for a single crystal. Load ▾ on Experiment (`ui:experiments.load`) loads
 a complete experiment (`ui:experiments.load.experimentFile`), not measured data.
 On Structure use Load ▾ (`ui:structures.load`) → From file…
 (`ui:structures.load.file`). Create structure remains `ui:structures.create`.

@@ -241,12 +241,10 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(QString instrumentFile READ instrumentFile NOTIFY instrumentFileChanged)
     Q_PROPERTY(bool holdsInstrument READ holdsInstrument NOTIFY holdsInstrumentChanged)
     Q_PROPERTY(bool canLoadInstrument READ canLoadInstrument NOTIFY canLoadInstrumentChanged)
-    // The Load and Export dialogs' name filters, one per format of the registry (instrument_formats), the readable ones
-    // under one "Instrument files" filter first.
-    Q_PROPERTY(QStringList instrumentFileFilters READ instrumentFileFilters CONSTANT)
     // The file's read-only resolution knots in place of the width laws (`_instrument_profile.kind table`).
     Q_PROPERTY(bool resolutionTable READ resolutionTable NOTIFY resolutionTableChanged)
     Q_PROPERTY(edi_app::PeakTableListModel* peakTableRows READ peakTableRows CONSTANT)
+    // The save dialog's name filters, one per instrument format edi writes.
     Q_PROPERTY(QStringList instrumentExportFilters READ instrumentExportFilters CONSTANT)
     Q_PROPERTY(edi_app::CategoryListModel* categories READ categories CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* instrument READ instrument CONSTANT)
@@ -437,7 +435,6 @@ class ExperimentViewModel : public QObject {
     QString instrumentFile() const { return instrument_file_; }
     bool holdsInstrument() const { return holds_instrument_; }
     bool canLoadInstrument() const { return can_load_instrument_; }
-    static QStringList instrumentFileFilters();
     bool resolutionTable() const { return resolution_table_; }
     PeakTableListModel* peakTableRows() const { return peak_table_rows_; }
     static QStringList instrumentExportFilters();

@@ -280,6 +280,17 @@ disabled** rather than left out, so the layout is final:
   buttons only (Background's Append and Reset, the block lists' Load and Define) are all one height already;
   the cutoff row is the only field-and-button row.
 
+**Load menus name the program (2026-12).** A menu that loads measured data or an instrument file has one line for each
+program or kind of file, with every file type it takes at the right, as Load project lists its importers. The file
+chooser then shows that line's types, with *All files* as its second choice. The line only narrows what the chooser
+shows: the file itself says which reader opens it, so a file picked through *All files* loads as before. A line
+this build has no reader for is shown, disabled, with the reason in its tool tip.
+
+The lists are the core's (`edi/file_families.hpp`; instrument files from the reader registry of
+[ADR-0129](0129-instrument-resolution-and-sample-broadening.md)), and the online search reads the same ones. Every such
+menu is the component `LoadFileMenu`, which takes a sample form rather than an experiment, so a dialog can show it
+before the experiment exists. `tools/checks/load_menus.py` refuses a type list, or a chooser opened, anywhere else.
+
 ### 5. Parameter fields: rows, widths, profile-unused fields, labels
 
 - **A field's popup** (opened by a click, as a table cell's) is laid out as the sidebar's groups: a top line naming
@@ -1282,8 +1293,8 @@ are required; source repair is not final browser or scientific acceptance.
 - **Load ▾** (the owner, 2026-10-06; its one word 2026-12-10) is in the Datasets cell of an experiment made with Create
   experiment; once data is loaded the button shows the file's name and loads another file in its place. An
   experiment loaded from `.edi` shows its file, or a disabled Load ▾ when it is a simulation. It
-  opens a file dialog for *Data files (\*.xye \*.xy \*.dat \*.txt \*.csv)* or *All files*, or the browser's file
-  chooser in the web app, and reads the file with crysta's plain-data reader: two or three
+  opens the Measured data menu, whose lines open the file dialog for their own file types (§4) or *All files*, or the browser's
+  file chooser in the web app, and reads a text file with crysta's plain-data reader: two or three
   columns `x y [σ]`, x in the experiment's unit (2θ in degrees, TOF in µs). The rows replace the simulation's
   grid; the range fields stay, disabled, showing the data's start, end and step, and the type selectors lock.
   Instrument, peak, background and excluded regions stay as they were. An experiment still named `experimentN`
@@ -1292,7 +1303,7 @@ are required; source repair is not final browser or scientific acceptance.
   Messages says how many points were read and what the reader skipped or changed. The data is saved in the
   experiment's `.edi`, so the project never needs the file again, and the file's name with it
   (`_data_source.file_name`), so the File column shows it after the project is opened again.
-  The menu's hint and the dialog's filter read one list of file types, NeXus and HDF5 included. A NeXus file holding
+  A NeXus file holding
   a series (ADR-0130) is asked about before it loads: all its patterns as a scan, through the route several files
   take, or the first pattern only, which Messages then says. The count comes from the file's layout, not its data.
   Among several files a series is refused, since those choices take one pattern per file.

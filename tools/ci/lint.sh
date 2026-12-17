@@ -26,6 +26,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(row-buttons)
     fi
+    # Measured data and instrument files load through one menu, its file types from the core.
+    if ! python3 tools/checks/load_menus.py; then
+        status=1
+        failed+=(load-menus)
+    fi
     # Text takes its colour from the text roles of EaStyle.Colors (ADR-0140).
     if ! python3 tools/checks/text_colours.py --self-test || ! python3 tools/checks/text_colours.py; then
         status=1

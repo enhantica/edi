@@ -201,6 +201,7 @@ qt_add_qml_module(edi_app_module
         src/online_sources.hpp src/online_sources.cpp
         src/collection_origin.hpp
         src/data_file_types.hpp
+        src/file_families_list.hpp src/file_families_list.cpp
         src/file_places.hpp src/file_places.cpp
         src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
@@ -223,6 +224,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/SurveyBar.qml
         qml/Components/BarButton.qml
         qml/Components/AppPreferencesDialog.qml
+        qml/Components/LoadFileMenu.qml
         qml/Components/LoadMenuHeader.qml
         qml/Components/LoadMenuItem.qml
         qml/Components/TableFileSelector.qml
