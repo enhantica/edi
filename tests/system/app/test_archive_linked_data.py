@@ -164,10 +164,10 @@ def test_moved_26_20_archive_ignores_different_data_with_the_same_name(tmp_path)
 
     unrelated = [[40, 83, 1], [44, 71, 2], [48, 62, 3]]
     payload = ''.join(f'{x} {y} {su}\n' for x, y, su in unrelated)
-    # Guard both a basename fallback and the relative path stored by 26.20.
-    for candidate in (archive.with_name(data.name), relocated / 'links' / data.name):
-        candidate.parent.mkdir(parents=True, exist_ok=True)
-        candidate.write_text(payload)
+    # Guard a basename fallback and both archive-relative readings of the 26.20 path.
+    for folder in (archive.parent, relocated / 'links', relocated / 'one/links'):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / data.name).write_text(payload)
 
     qt_phase(
         tmp_path,

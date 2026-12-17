@@ -10,8 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T05:44:04Z
+# measured_utc = 2026-12-17T05:46:41Z
 #
+# Recorded from: B-legacy-baseline-final.log on edi 3fb445061
+# Collected tests: 316090; with a reported duration: 117144
+# Module-scoped fixture costs recorded: 258
 # Recorded from: B-legacy-baseline.log on edi 3fb445061
 # Collected tests: 316090; with a reported duration: 117144
 # Module-scoped fixture costs recorded: 258
