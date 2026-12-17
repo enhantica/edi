@@ -231,6 +231,15 @@ void sealAfterCopy(const QString& target) {
 }
 Image sealArchivePayload(const QByteArray&, const QString&);
 void sealBeforeRename(const QString& from, const QString& to) {
+    if (!lateSaveDestination.isEmpty() && to == lateSaveDestination && !lateSaveArrived) {
+        QFile outsider(to);
+        need(outsider.open(QIODevice::WriteOnly | QIODevice::NewOnly),
+             "The independent writer reaches the free name between admission and native publication");
+        need(outsider.write(lateSaveBytes) == lateSaveBytes.size(),
+             "The independent writer puts its full sentinel at the destination");
+        outsider.close();
+        lateSaveArrived = true;
+    }
     auto* p = sealProbe;
     if (!p || !p->armed || p->injecting) return;
     const auto relative = QDir(p->live).relativeFilePath(to);
@@ -653,3 +662,29 @@ extern "C" void publication_hard_link(const std::filesystem::path& source,
     std::filesystem::create_hard_link(source, target, error);
     if (!error) sealAfterCopy(QString::fromStdString(target.string()));
 }
+
+namespace {
+QJsonObject lateSaveName(const QString& source, const QStringList& spec) {
+    need(spec.size() == 3, "The late collision declares its format and copy choice");
+    const bool archive = spec[1] != "folder";
+    const bool copy = spec[2] == "copy";
+    QTemporaryDir temp;
+    Session session(nullptr);
+    need(session.openProject(QUrl::fromLocalFile(source)),
+         "Save project as opens its independently authored source");
+    settle(session);
+    session.project()->setTitle("Only the saving project has this title");
+    lateSaveDestination = temp.filePath(archive ? "race." + spec[1] : QStringLiteral("race"));
+    lateSaveBytes = QByteArray("An independent writer won this name.\n");
+    lateSaveArrived = false;
+    const bool saved = session.saveProjectAs(QUrl::fromLocalFile(lateSaveDestination), archive, copy);
+    const auto error = session.lastError();
+    const auto reached = lateSaveArrived;
+    const auto current = session.project()->path();
+    QFile destination(lateSaveDestination);
+    lateSaveDestination.clear();
+    const auto bytes = destination.open(QIODevice::ReadOnly) ? destination.readAll() : QByteArray{};
+    return {{"reached", reached}, {"saved", saved}, {"error", error},
+            {"bytes", QString::fromUtf8(bytes)}, {"keptSource", current == source}};
+}
+}  // namespace

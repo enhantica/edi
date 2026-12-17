@@ -1248,3 +1248,19 @@ def test_dataset_read_uses_the_template_generation_adopted_by_save(
         'A subsequent real field edit targets the shown dataset too'
     )
     assert row['edited']['modified'], 'A subsequent edit stays unsaved after the read/save race'
+
+
+@pytest.mark.parametrize('kind', ['folder', 'zip', 'h5'])
+@pytest.mark.parametrize('action', ['move', 'copy'])
+def test_save_as_preserves_a_file_created_at_publication(observer, tmp_path, kind, action):
+    row = observe(observer, f'late-save-name/{kind}/{action}', tmp_path)[0]
+    assert row['reached'], 'The external writer reaches the actual native publication boundary'
+    assert row['bytes'] == 'An independent writer won this name.\n', (
+        'A file created after the name check must retain the exact independent bytes'
+    )
+    assert not row['saved'] and row['keptSource'], (
+        'A publication collision must leave the open project in its original place'
+    )
+    assert re.search(
+        r'(already exists|not empty).*(choose|another|new name)', row['error'], re.IGNORECASE
+    ), 'A late collision must explain the occupied name and ask for another one: ' + row['error']

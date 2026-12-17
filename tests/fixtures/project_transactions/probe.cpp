@@ -84,6 +84,9 @@ void sealAfterCore(const QString&);
 void sealBeforeCopy(const QString&, const QString&);
 void sealAfterCopy(const QString&);
 void sealBeforeRename(const QString&, const QString&);
+QString lateSaveDestination;
+QByteArray lateSaveBytes;
+bool lateSaveArrived = false;
 bool sealBrowserPayload(const QString&, const QString&, bool, Image&, QString&);
 void sealArchiveWrite(const QString&, const QString&);
 void ownerCoreAttempt();
@@ -2100,6 +2103,8 @@ int main(int argc, char** argv) {
         else if (group.startsWith("save-conflict/") || group.startsWith("save-alias-") ||
                  group.startsWith("save-replaced-"))
             rows.append(saveConflict(source, group.split('/')));
+        else if (group.startsWith("late-save-name/"))
+            rows.append(lateSaveName(source, group.split('/')));
         else if (group.startsWith("late-folder/"))
             rows.append(lateFolder(source, group.split('/')));
         else if (group.startsWith("dataset-save/"))

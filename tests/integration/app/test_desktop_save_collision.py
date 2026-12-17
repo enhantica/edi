@@ -1,0 +1,215 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""The native save routes preserve separately authored destinations and links."""
+
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import zipfile
+
+import pytest
+
+from tests.integration.app.test_e04_t1_projects import APP_TESTS, ROOT, runner
+
+FORMATS = ('folder', 'zip', 'h5')
+NOTES = 'These notebook notes belong to the user.\n'
+DATA = b'15.125 231 7\n19.375 127 4\n'
+OLD_TITLE = 'Independent destination project'
+H5_PROJECT = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_h5/project.h5'
+H5_TITLE = 'La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI'
+NEW_TITLE = 'Only the saving project has this title'
+TUTORIAL_FILES = {'folder': 'lbco_hrpt_copy', 'zip': 'lbco_simulation.zip', 'h5': 'lbco.h5'}
+EXAMPLE = ROOT / 'docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project'
+CASES = [
+    (route, action, kind, collision)
+    for route, action, kinds, collisions in [
+        ('window', 'move', FORMATS, ('project', 'notes', 'link', 'new')),
+        ('window', 'copy', FORMATS, ('project', 'notes', 'link', 'new')),
+        ('guard', 'move', FORMATS, ('project', 'new')),
+        ('untitled', 'move', FORMATS, ('project', 'new')),
+        ('report', 'move', ('folder',), ('project', 'empty', 'new')),
+        ('tutorial', 'move', FORMATS, ('project', 'new')),
+        ('window', 'move', ('folder',), ('empty', 'own')),
+        ('window', 'copy', ('folder',), ('empty',)),
+        ('ordinary', 'move', FORMATS, ('own',)),
+        ('create', 'move', ('folder',), ('project',)),
+    ]
+    for kind in kinds
+    for collision in collisions
+]
+
+
+def author_project(path, kind, title):
+    members = {
+        'project.edi': (
+            f'_edi.schema_version 3\n_metadata.name specimen\n_metadata.title "{title}"\n'
+        ).encode(),
+        'structures/nio.edi': (EXAMPLE / 'structures/nio.edi').read_bytes(),
+        'notes.txt': NOTES.encode(),
+        'measurements/raw.dat': DATA,
+    }
+    if kind == 'zip':
+        with zipfile.ZipFile(path, 'w') as archive:
+            for name, value in members.items():
+                archive.writestr(name, value)
+    elif kind == 'h5':
+        shutil.copyfile(H5_PROJECT, path)
+    else:
+        for name, value in members.items():
+            item = path / name
+            item.parent.mkdir(parents=True, exist_ok=True)
+            item.write_bytes(value)
+
+
+def snapshot(path):
+    if path.is_symlink():
+        return ('link', pathlib.Path(path).readlink())
+    if path.is_dir():
+        return {entry.name: snapshot(entry) for entry in path.iterdir()}
+    return path.read_bytes() if path.exists() else None
+
+
+def prepare(tmp_path, route, kind, collision):
+    suffix = '' if kind == 'folder' else '.' + kind
+    source_kind = kind if route == 'ordinary' else 'folder'
+    source = tmp_path / ('source' + ('.' + source_kind if source_kind != 'folder' else ''))
+    author_project(source, source_kind, 'Independent source project')
+    if route in {'guard', 'report'}:
+        source.chmod(0o555)
+    name = TUTORIAL_FILES[kind] if route == 'tutorial' else 'destination' + suffix
+    destination = tmp_path / name
+    linked = tmp_path / 'outside-destination'
+    if collision == 'own':
+        destination = source
+    elif collision == 'project':
+        author_project(destination, kind, OLD_TITLE)
+    elif collision == 'notes' and kind == 'folder':
+        destination.mkdir()
+        (destination / 'notes.txt').write_text(NOTES, encoding='utf-8')
+        (destination / 'raw.dat').write_bytes(DATA)
+    elif collision == 'notes':
+        destination.write_bytes(DATA)
+    elif collision == 'link':
+        author_project(linked, kind, OLD_TITLE)
+        destination.symlink_to(linked, target_is_directory=kind == 'folder')
+    elif collision == 'empty':
+        destination.mkdir()
+    return source, destination, linked
+
+
+def run_matrix(tmp_path, inputs):
+    # The wrapper supplies only test-owned paths. The actual actions stay in the QML actor.
+    actor = tmp_path / 'actor'
+    actor.mkdir()
+    shutil.copyfile(APP_TESTS / 'DesktopSaveCollision.qml', actor / 'DesktopSaveCollision.qml')
+    wrapper = actor / 'tst_desktop_save_collision.qml'
+    wrapper.write_text(
+        'import QtQuick\nDesktopSaveCollision { inputs: ' + json.dumps(inputs) + ' }\n'
+    )
+    result = subprocess.run(
+        [str(runner()), '-input', str(wrapper), '-o', '-,txt'],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=420,
+        check=False,
+        env={
+            **os.environ,
+            'QT_QPA_PLATFORM': 'offscreen',
+            'QT_QUICK_BACKEND': 'software',
+            'XDG_CONFIG_HOME': str(tmp_path / 'config'),
+            'XDG_CACHE_HOME': str(tmp_path / 'cache'),
+            'XDG_DATA_HOME': str(tmp_path / 'data'),
+        },
+    )
+    output = result.stdout + result.stderr
+    reports = [json.loads(match) for match in re.findall(r'SAVE_RESULT (\{[^\n]+\})', output)]
+    print(output, flush=True)
+    return {report['tag']: report for report in reports}, output
+
+
+@pytest.fixture(scope='module')
+def desktop_matrix(request, tmp_path_factory):
+    root = tmp_path_factory.mktemp('desktop-save-matrix')
+    inputs, observations = [], {}
+    for node in request.session.items:
+        if node.module is not request.module:
+            continue
+        route, action, kind, collision = (
+            node.callspec.params[key] for key in ('route', 'action', 'kind', 'collision')
+        )
+        tag = f'{route}-{action}-{kind}-{collision}'
+        case = root / tag
+        case.mkdir()
+        source, target, linked = prepare(case, route, kind, collision)
+        refuse = collision not in {'new', 'empty'} and route not in {'ordinary', 'create'}
+        inputs.append({
+            'tag': tag,
+            'route': route,
+            'action': action,
+            'kind': kind,
+            'source': source.as_uri(),
+            'target': target.as_uri(),
+            'parent': case.as_uri(),
+            'name': target.name,
+            'title': NEW_TITLE,
+            'notes': NOTES,
+            'validCollision': collision == 'project',
+            'collisionTitle': H5_TITLE if kind == 'h5' else OLD_TITLE,
+            'reopen': not refuse,
+        })
+        observations[tag] = (target, linked, snapshot(target), snapshot(linked), refuse)
+    try:
+        receipts, output = run_matrix(root, inputs)
+    finally:
+        for case in inputs:
+            if case['route'] in {'guard', 'report'}:
+                (root / case['tag'] / 'source').chmod(0o755)
+    return receipts, output, observations
+
+
+@pytest.mark.parametrize(('route', 'action', 'kind', 'collision'), CASES)
+def test_native_destination_policy(desktop_matrix, route, action, kind, collision):
+    receipts, output, observations = desktop_matrix
+    tag = f'{route}-{action}-{kind}-{collision}'
+    target, linked, before, linked_before, refuse = observations[tag]
+    context = '\n'.join(line for line in output.splitlines() if f'({tag})' in line)
+    assert (
+        tag in receipts
+        and f'PASS   : edi_app::DesktopSaveCollision::test_selected_save({tag})' in output
+    ), 'The native action must settle in the real host:\n' + (context or output)
+    receipt = receipts[tag]
+    if refuse:
+        preserved = snapshot(target) == before and snapshot(linked) == linked_before
+        assert preserved, (
+            'Both save commands must preserve every old byte at the destination and link target'
+        )
+        declined = not any((
+            receipt['replace'],
+            receipt['asksToOverwrite'],
+            receipt['continued'],
+            *receipt['settlements'],
+        ))
+        assert declined, (
+            'An occupied name must refuse without Replace, continuation, or reported success'
+        )
+        assert re.search(
+            r'(already (exists|has files)|not empty).*(choose|another|new name)',
+            receipt['error'],
+            re.IGNORECASE,
+        ), (
+            'A refusal must explain what occupies the place and ask for another name: '
+            + receipt['error']
+        )
+    else:
+        assert snapshot(target) != before and not receipt['error'], (
+            'Each permitted write must publish bytes that the real Open can read'
+        )
+
+        if route == 'report':
+            report = target / 'reports/specimen.html'
+            assert report.is_file() and NEW_TITLE in report.read_text(encoding='utf-8'), (
+                'A permitted first save resumes Export and writes the edited project report'
+            )
