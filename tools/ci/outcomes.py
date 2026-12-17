@@ -4,6 +4,7 @@
     python3 tools/ci/outcomes.py clock MINUTES            EDI_JOB_DEADLINE=... for $GITHUB_ENV
     python3 tools/ci/outcomes.py checks CADENCE FILE      list the browser checks for a build job
     python3 tools/ci/outcomes.py run CHECK -- COMMAND...  run one of those checks and record it
+    python3 tools/ci/outcomes.py result CHECK STATUS SECONDS  record one that a script ran itself
 
 A part writes one JSON line when a test starts and one when it ends, to a file of its own under
 $EDI_OUTCOMES. Report compares those files with the list the platform's build job made.
@@ -237,18 +238,29 @@ def pytest_configure(config) -> None:
         config.pluginmanager.register(Recorder(config, Writer(folder, part)))
 
 
-def run_check(check: str, command: list[str]) -> int:
-    """Run a browser check that has one result, its exit status."""
+def browser_check(check: str) -> tuple[Writer | None, str]:
+    """Start the record of a browser check that has one result, its exit status."""
     if check not in json.loads(CHECKS.read_text(encoding='utf-8')):
         raise SystemExit(f'outcomes: {check} is not in {CHECKS.name}')
     target, test = writer(f'browser {check}'), f'browser::{check}'
     if target:
         target.start(test)
-    began = time.monotonic()
-    status = subprocess.run(command, check=False).returncode
+    return target, test
+
+
+def finish_check(target: Writer | None, test: str, status: int, seconds: float) -> None:
+    """Record how the check ended."""
     if target:
         outcome, why = ('failed', f'exited {status}') if status else ('passed', '')
-        target.end(test, outcome, time.monotonic() - began, why)
+        target.end(test, outcome, seconds, why)
+
+
+def run_check(check: str, command: list[str]) -> int:
+    """Run a browser check and record it."""
+    target, test = browser_check(check)
+    began = time.monotonic()
+    status = subprocess.run(command, check=False).returncode
+    finish_check(target, test, status, time.monotonic() - began)
     return status
 
 
@@ -265,6 +277,9 @@ def main(argv: list[str]) -> int:
         return 0
     if len(argv) > 3 and argv[0] == 'run' and argv[2] == '--':
         return run_check(argv[1], argv[3:])
+    if len(argv) == 4 and argv[0] == 'result' and argv[2].isdigit() and argv[3].isdigit():
+        finish_check(*browser_check(argv[1]), int(argv[2]), float(argv[3]))
+        return 0
     print(__doc__, file=sys.stderr)
     return 2
 
