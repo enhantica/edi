@@ -2405,7 +2405,7 @@ private slots:
             else {
                 QVERIFY2(project->locateDataFile(project->experimentModels().constFirst(), QUrl::fromLocalFile(data() + QStringLiteral("/a.xye"))),
                          qPrintable(project->lastError()));
-                QVERIFY2(wait_for_settled(*project, project->startedDataLoad()), qPrintable(project->lastError()));
+                QTRY_VERIFY2_WITH_TIMEOUT(project->missingDataFile().isEmpty(), qPrintable(project->lastError()), 15000);
             }
             QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
             project->setIncludeDataOnSave(QStringLiteral("linked"));

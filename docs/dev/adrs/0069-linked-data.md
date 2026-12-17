@@ -38,6 +38,10 @@ load several files at once and to keep large data where it is. crysta now lets a
    off above.
 3. A linked folder is stored relative to the project when it can be and absolute otherwise; crysta re-expresses it
    when the project is saved elsewhere.
+   A .zip or .h5 counts as a project folder at its own path: `../data` in it is the folder beside it, so a link holds
+   when the archive and its data move together. Writing an archive and opening one convert the links, and the folder an
+   open archive works in has its own. Up to 26.20 an archive's links named places seen from a temporary folder. Those
+   cannot be told any more: such a project opens, says "Data not found", and Locate repairs it.
    An experiment can load a measurement in the App or receive an embedded powder pattern from Python.
    Writing measured intensities through Python changes a calculation grid into observations for Save.
    Editing a linked powder pattern's axis, intensities or uncertainties in Python embeds the edited observations
