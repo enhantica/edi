@@ -22,7 +22,11 @@ import yaml
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.e05_t1 import declarations, generate_joint_scan, wish_save
-from tests.fixtures.example_catalogue.current_selection import NEW_PROJECTS, WISH_MODE_FIT
+from tests.fixtures.example_catalogue.current_selection import (
+    NEW_PROJECTS,
+    SUCROSE_PAWLEY,
+    WISH_MODE_FIT,
+)
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.online_links.hdf5 import archive_members, committed_project_source
 from tests.fixtures.project_save.agreement import rounded_model_reference
@@ -395,7 +399,7 @@ def test_result_descent_provenance_survives_current_setting_change(status, tmp_p
 )
 def test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses(escape, monkeypatch):
     module = sys.modules[__name__]
-    project_id = 'pd-neut-cwl_yap-spodi_3k'
+    project_id = SUCROSE_PAWLEY
     test_cli_fixture_inventory()
     if escape == 'cli-omission':
         monkeypatch.setattr(module, 'CASES', [row for row in CASES if row['id'] != project_id])
@@ -438,7 +442,15 @@ def test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses(escape,
             return content
 
         monkeypatch.setattr(Path, 'read_text', without_native_case)
-    with pytest.raises(AssertionError, match=r'gate [18]'):
+    requirement = {
+        'cli-omission': 'exactly one CLI fixture',
+        'cli-duplicate': 'exactly one CLI fixture',
+        'count-omission': 'independent selected-model count',
+        'native-omission': 'actual-app native inventory',
+        'record-omission': 'retain its complete machine record',
+        'record-change': 'match its frozen manifest witness',
+    }
+    with pytest.raises(AssertionError, match=requirement[escape]):
         test_cli_fixture_inventory()
 
 

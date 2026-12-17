@@ -15456,6 +15456,66 @@
           "structures/broadened.edi": "a44addf0bfa1efab8ac816288db55102dde8349c03a833c0dd27635517a58132"
         }
       }
+    },
+    {
+      "id": "pd-xray-cwl_sucrose-11bm",
+      "n_parameters": 41,
+      "parameter_names": [
+        "sucrose.cell.length_a",
+        "sucrose.cell.length_b",
+        "sucrose.cell.length_c",
+        "sucrose.cell.angle_alpha",
+        "sucrose.cell.angle_beta",
+        "sucrose.cell.angle_gamma",
+        "bm11.instrument.calib_twotheta_offset",
+        "bm11.instrument.setup_wavelength",
+        "bm11.instrument.calib_sample_displacement",
+        "bm11.instrument.calib_sample_transparency",
+        "bm11.instrument.setup_polarization_coefficient",
+        "bm11.instrument.setup_monochromator_twotheta",
+        "bm11.instrument.setup_wavelength_2",
+        "bm11.instrument.setup_wavelength_2_to_1_ratio",
+        "bm11.instrument_profile.broad_gauss_u",
+        "bm11.instrument_profile.broad_gauss_v",
+        "bm11.instrument_profile.broad_gauss_w",
+        "bm11.instrument_profile.broad_lorentz_x",
+        "bm11.instrument_profile.broad_lorentz_y",
+        "bm11.instrument_profile.asym_fcj_sl",
+        "bm11.instrument_profile.asym_fcj_dl",
+        "bm11.background.1.intensity",
+        "bm11.background.2.intensity",
+        "bm11.background.3.intensity",
+        "bm11.background.4.intensity",
+        "bm11.background.5.intensity",
+        "bm11.background.6.intensity",
+        "bm11.background.7.intensity",
+        "bm11.background.8.intensity",
+        "bm11.background.9.intensity",
+        "bm11.background.10.intensity",
+        "bm11.background.11.intensity",
+        "bm11.background.12.intensity",
+        "bm11.background.13.intensity",
+        "bm11.background.14.intensity",
+        "bm11.background.15.intensity",
+        "bm11.background.16.intensity",
+        "bm11.background.17.intensity",
+        "bm11.background.18.intensity",
+        "bm11.background.19.intensity",
+        "bm11.linked_structure.sucrose.scale"
+      ],
+      "experiments": [
+        "bm11"
+      ],
+      "reference_projection": {
+        "source_case": "pd-xray-cwl_sucrose-11bm",
+        "rule": "Gemmi reads the saved cell, TCH/FCJ profile, background and scale link. Use the independent eight X-ray CW instrument slots, including fixed fields. Count line-segment intensities and exclude generated Pawley reflection intensities.",
+        "input_sha256": {
+          "analysis/analysis.edi": "532dfa718a40bb9269debce3e7e59ea4e131b0d3d18f1a9cc7487c341cd9f924",
+          "experiments/bm11.edi": "fa34f3cb289e6ef9f97e1b1f15721843717570b2e976bf1f03d44363bbaab62f",
+          "project.edi": "396e2af52f0f32952cfebe0c4569796599e81d14efc58d6f1cc481fd339c1313",
+          "structures/sucrose.edi": "59f227c091136bf5a612e3c6645c82c7be59a758992dd4fa3a4e79b5451ccce5"
+        }
+      }
     }
   ],
   "previous_provenance": {

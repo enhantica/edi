@@ -48,6 +48,8 @@ ExperimentWorkflowSession {
         verify(app !== null, "The load controls and dialogs render together in a real window");
         app.requestActivate();
         settle();
+        tryCompare(app, "visible", true, 5000, "The load window opens before the first case");
+        app.update();
         verify(waitForRendering(app.contentItem), "The load window renders before the first case");
     }
 
@@ -1037,20 +1039,30 @@ ExperimentWorkflowSession {
                 loadD20(project);
             else
                 openMeasured(project, data.tag);
-            tryCompare(settled, "count", 1, 5000, "A calibrated load applies defaults with the switch off");
-            compare(optionPanel(), undefined, "The opt-out suppresses the optional prompt");
+            if (data.tag !== "batch") {
+                const panel = options();
+                compare(panel.essentials.length, 0, "A calibrated file needs no essential value with the switch off");
+                const copy = findChild(panel.contentItem, "dataLoad.copy");
+                verify(copy && copy.visible && copy.checked,
+                       "The single-file storage choice remains visible and defaults to copying the small input");
+                compare(settled.count, 0, "The single-file load awaits the storage confirmation");
+                answer(panel, "OK");
+            }
+            tryCompare(settled, "count", 1, 5000, "The calibrated load applies the defaults exactly once");
+            compare(settled.signalArguments[0][1], true, "The default load settles successfully");
+            compare(optionPanel(), undefined, "The default load finishes without a further prompt");
             if (prepared) {
                 waitForD20(project);
                 const loaded = project.currentExperiment;
                 directBeamRegion(loaded);
                 compare(loaded.backgroundEstimateMode, before.roles.backgroundEstimateMode,
-                        "The silent initial load preserves the prior background mode");
+                        "The default initial load preserves the prior background mode");
                 const background = parameters(loaded).background;
                 verify(background.length >= 2 && JSON.stringify(background) !== JSON.stringify(before.roles.background),
-                       "The silent initial load computes a new background envelope");
+                       "The default initial load computes a new background envelope");
                 verify(Number.isFinite(loaded.scale.value) && loaded.scale.value > 0 &&
                        loaded.scale.value !== before.roles.scale.value,
-                       "The silent initial load recomputes the earlier scale");
+                       "The default initial load recomputes the earlier scale");
                 project.undo();
                 compare(snapshotOf(project), before, "One Undo restores the unmeasured setup and values");
                 return;
@@ -1066,15 +1078,15 @@ ExperimentWorkflowSession {
                 return;
             }
             const experiment = project.currentExperiment;
-            verify(!experiment.calculationOnly, "A silent single-file load installs the measurements");
+            verify(!experiment.calculationOnly, "A single-file load with the defaults installs the measurements");
             compare(experiment.backgroundEstimateMode, "manual",
-                    "The silent single-file load keeps the new experiment in Manual");
+                    "The default single-file load keeps the new experiment in Manual");
             verify(Probe.rows(experiment.background).length >= 2,
-                   "The silent single-file load still estimates a background envelope");
+                   "The default single-file load still estimates a background envelope");
             if (data.tag !== "file")
                 return;
             compare(Probe.rows(experiment.excludedRegions).length, 1,
-                    "The silent path still applies the D20 low-angle exclusion");
+                    "The default single-file load applies the D20 low-angle exclusion");
             resetProject(false);
             const missing = Session.project;
             verify(missing.createExperiment(), "The missing-value control has a fresh experiment");
