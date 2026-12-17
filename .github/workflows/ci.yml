@@ -264,7 +264,27 @@ jobs:
     runs-on: *linux
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
       - uses: ./.github/actions/setup-pixi
+      # The base branch's own copy of the check and of its list, so a pull request cannot drop a job, a step or this
+      # check together with its entry. GitHub checks out a pull request merged into its base: the first parent is the
+      # base. A run started by hand has no base but the commit itself.
+      - name: The required jobs and steps of every route
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          BASE: ${{ github.event_name == 'workflow_dispatch' && 'HEAD' || 'HEAD^1' }}
+        run: |
+          base=$(git rev-parse "$BASE")
+          if ! git cat-file -e "$base:tools/ci/required-steps.json"; then
+            echo "edi-required-steps base=$base list=none"
+            base=$(git rev-parse HEAD)
+          fi
+          mkdir -p "$RUNNER_TEMP/base"
+          git archive "$base" tools/ci/ci_shape.py tools/ci/required-steps.json | tar -x -C "$RUNNER_TEMP/base"
+          pixi run python "$RUNNER_TEMP/base/tools/ci/ci_shape.py" --required "$RUNNER_TEMP/base/tools/ci/required-steps.json"
+          echo "edi-required-steps base=$base list=$(git rev-parse "$base:tools/ci/required-steps.json")"
       # Every check runs and reports even when an earlier one fails (owner, 2026-11-15); the step still fails.
       # The same checks as `pixi run lint` and the pre-push hook (tools/ci/lint.sh).
       - name: Ruff lint + format, entity-path convention

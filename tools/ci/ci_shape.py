@@ -2,6 +2,11 @@
 """Check that each platform of tools/ci/ci-shards.json has one job shape in ci.yml (ADR-0121).
 
     python3 tools/ci/ci_shape.py [WORKFLOW]
+    python3 BASE/tools/ci/ci_shape.py --required BASE/tools/ci/required-steps.json
+
+The second form checks the workflows in the current directory against another commit's list of
+required jobs and steps. CI's lint job runs the base branch's copy of this file and of the list, so
+a pull request cannot drop a job, a step or the check itself together with its entry (ADR-0145).
 
 Each platform P has `build · P`, `test · P · <shard>` over the shards the `changes` job gives it,
 `static · P · <shard>` beside the build, and `report · P` after all of them. The run-wide `Report`
@@ -351,6 +356,177 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
     return found
 
 
+PART = re.compile(r' · (?:\S+ )?(\d+)/(\d+)$')
+PLACEHOLDER = re.compile(r'\$\{\{(.*?)\}\}')
+
+
+def plain(condition: object) -> str:
+    """A condition's text without its wrapper or line breaks, '' for none."""
+    if condition is None:
+        return ''
+    text = str(condition).lower() if isinstance(condition, bool) else str(condition)
+    return ' '.join(text.strip().removeprefix('${{').removesuffix('}}').split())
+
+
+def condition(node: dict) -> str:
+    """What decides whether a job or step runs and whether its failure counts."""
+    soft = node.get('continue-on-error')
+    return plain(node.get('if')) + (f' [continue-on-error: {plain(soft)}]' if soft else '')
+
+
+def matrix_rows(job: dict) -> list[dict]:
+    """The matrix rows written in the workflow, [] when a step of the run computes them."""
+    matrix = (job.get('strategy') or {}).get('matrix') or {}
+    if isinstance(matrix, str):
+        return []
+    include = matrix.get('include')
+    if isinstance(include, list):
+        return include
+    if isinstance(include, str):
+        # fromJSON(condition && '[...]' || '[...]') names the rows of every route.
+        rows = [row for text in re.findall(r"'(\[.*?\])'", include) for row in json.loads(text)]
+        return [row for i, row in enumerate(rows) if row not in rows[:i]]
+    axes = [
+        (key, values)
+        for key, values in matrix.items()
+        if key != 'exclude' and isinstance(values, list)
+    ]
+    return [{key: value} for key, values in axes for value in values] if len(axes) == 1 else []
+
+
+def job_names(job: dict, key: str) -> list[str]:
+    """The names GitHub shows, each cut before the first value only the run knows."""
+
+    def name(row: dict) -> str:
+        title = str(job.get('name') or key)
+        for match in PLACEHOLDER.finditer(title):
+            value = row.get(match[1].strip().removeprefix('matrix.'))
+            if value is None:
+                return title[: title.index(match[0])].rstrip(' ·') or key
+            title = title.replace(match[0], str(value), 1)
+        return title
+
+    return [name(row) for row in matrix_rows(job) or [{}]]
+
+
+def workflow_jobs(workflows: dict[str, dict], filename: str, prefix: str = '', above=()) -> list:
+    """Every job of a workflow as (name, conditions, steps), through the workflows it calls."""
+    found = []
+    for key, job in (workflows.get(filename, {}).get('jobs') or {}).items():
+        conditions = [*above, condition(job)]
+        called = job.get('uses', '')
+        if called.startswith('./.github/workflows/'):
+            name = f'{prefix}{job.get("name") or key} / '
+            found += workflow_jobs(workflows, called.rsplit('/', 1)[1], name, conditions)
+            continue
+        steps: dict[str, list[str]] = {}
+        for step in job.get('steps') or []:
+            if step.get('name'):
+                steps.setdefault(step['name'], []).append(condition(step))
+        conditions = [text for text in conditions if text]
+        found += [(prefix + name, conditions, steps) for name in job_names(job, key)]
+    return found
+
+
+def rows(required: dict) -> set[tuple]:
+    """The jobs and steps a first pull request declared as going away."""
+    retired = required.get('retired', [])
+    return {(row['workflow'], row['job'], row.get('step')) for row in retired}
+
+
+def required_problems(required: dict, workflows: dict[str, dict]) -> list[str]:
+    """Every listed job and step that is gone, renamed, badly split or newly conditional."""
+    retired = rows(required)
+    found = []
+    for filename, jobs in required['workflows'].items():
+        present = workflow_jobs(workflows, filename)
+        for title, entry in jobs.items():
+            if (filename, title, None) in retired:
+                continue
+            mine = [job for job in present if PART.sub('', job[0]) == title]
+            parts = [part for name, _, _ in mine if (part := PART.search(name))]
+            numbers = sorted((int(part[1]), int(part[2])) for part in parts)
+            if numbers and numbers != [(k, len(mine)) for k in range(1, len(mine) + 1)]:
+                found.append(f'{filename}: {title!r} is not split into parts 1 to N of one N')
+            if not parts and len(mine) < entry.get('runs', 1):
+                found.append(f'{filename}: {len(mine)} jobs {title!r}, not {entry.get("runs", 1)}')
+            for name, conditions, steps in mine:
+                if conditions not in entry['if']:
+                    found.append(f'{filename}: {name!r} has another condition: {conditions}')
+                for step, accepted in entry['steps'].items():
+                    if (filename, title, step) in retired:
+                        continue
+                    if step not in steps:
+                        found.append(f'{filename}: {name!r} has no step {step!r}')
+                    elif not set(steps[step]) <= set(accepted.get('if', [''])):
+                        what = f'{step!r} of {name!r}'
+                        found.append(f'{filename}: {what} has another condition: {steps[step]}')
+    return found
+
+
+def contract_problems(base: dict, own: dict, workflows: dict[str, dict]) -> list[str]:
+    """The base branch's list holds for these workflows, and the change keeps its own list usable.
+
+    A removal takes two pull requests: the first adds a `retired` row, the second removes the job
+    or step. A new condition goes the same way, as a second accepted text.
+    """
+    retired = rows(base)
+    found = required_problems(base, workflows)
+    for filename, jobs in base['workflows'].items():
+        kept = own['workflows'].get(filename, {})
+        for title, entry in jobs.items():
+            steps = kept.get(title, {}).get('steps', {})
+            lost = [step for step in entry['steps'] if step not in steps]
+            for step in [None] if title not in kept else lost:
+                if {(filename, title, None), (filename, title, step)} & retired:
+                    continue
+                what = f'{title!r}' if step is None else f'{step!r} of {title!r}'
+                found.append(f'required-steps.json: {what} has no retired row on the base branch')
+    # A list that does not fit its own workflows would fail the next pull request, not this one.
+    found += [line for line in required_problems(own, workflows) if line not in found]
+    found += [
+        f'required-steps.json: the retired row of {row["job"]!r} needs a date and a reason'
+        for row in own.get('retired', [])
+        if not row.get('date') or not row.get('reason')
+    ]
+    for route, spec in own['routes'].items():
+        named = {*spec['jobs'], *spec.get('selected', [])}
+        for title in sorted(named - set(own['workflows'].get(spec['workflow'], {}))):
+            found.append(f'required-steps.json: route {route} names {title!r}, which has no entry')
+    called = {
+        job['uses'].rsplit('/', 1)[1]
+        for workflow in workflows.values()
+        for job in (workflow.get('jobs') or {}).values()
+        if job.get('uses', '').startswith('./.github/workflows/')
+    }
+    known = {*own['workflows'], *own['other_workflows'], *called}
+    found += [
+        f'required-steps.json: {filename} is neither on a route nor in other_workflows'
+        for filename in sorted(workflows.keys() - known)
+    ]
+    return found
+
+
+def read_workflows(folder: Path) -> dict[str, dict]:
+    paths = sorted([*folder.glob('*.yml'), *folder.glob('*.yaml')])
+    return {path.name: yaml.safe_load(path.read_text(encoding='utf-8')) or {} for path in paths}
+
+
+def check_required(base: Path) -> int:
+    """Check the current directory against the base list at `base`."""
+    own = Path('tools/ci/required-steps.json')
+    if not own.is_file():
+        print(f'ci-shape: the change removes {own}', file=sys.stderr)
+        return 1
+    lists = [json.loads(path.read_text(encoding='utf-8')) for path in (base, own)]
+    found = contract_problems(*lists, read_workflows(Path('.github/workflows')))
+    for line in found:
+        print(f'ci-shape: {line}', file=sys.stderr)
+    if not found:
+        print("ci-shape: every required job and step of the base branch's list is in place")
+    return 1 if found else 0
+
+
 def crysta_python_cache_shape(jobs: dict) -> list[str]:
     """The Linux suite gets the producer's checked objects before installing its environment."""
     producer = jobs.get('python-full-cache', {})
@@ -500,6 +676,8 @@ def cadence_problems(workflow: dict, schedule: dict) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ['--required'] and len(argv) == 2:
+        return check_required(Path(argv[1]))
     path = Path(argv[0]) if argv else WORKFLOWS / 'ci.yml'
     table = json.loads(TABLE.read_text(encoding='utf-8'))
     workflow = yaml.safe_load(path.read_text(encoding='utf-8'))
