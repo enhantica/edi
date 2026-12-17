@@ -45,6 +45,9 @@
 # Collected tests: 316043; with a reported duration: 117146
 # Module-scoped fixture costs recorded: 258
 #
+# Recorded from: focused native test run locale-base-final.log
+# Collected tests: 316079; with a reported duration: 117143
+# Module-scoped fixture costs recorded: 258
 # Recorded from: seq5-final.log on edi 883aad2c0 (three scoped cases, four OpenMP threads)
 # Recorded from: seq4-verified.log on edi 9c80a9ea9 (11 scoped cases, four OpenMP threads)
 # Recorded from: BEER serial durations on edi 4b92adaee with the live-path repairs (one OpenMP thread)
@@ -155,12 +158,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316059
+# inventory_python = 316065
 # inventory_cpp = 78
-# inventory_measured = 222515
-# inventory_unmeasured = 93622
+# inventory_measured = 222519
+# inventory_unmeasured = 93624
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119988
+# inventory_pr_python = 119994
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -667,6 +670,12 @@ UNMEASURED:awaiting-candidate-run	tests/integration/app/test_gsas_measured_app.p
 0.000	tests/integration/app/test_legend_marks.py::test_each_legend_boundary_executes_in_the_actual_host[jmol]
 0.000	tests/integration/app/test_legend_marks.py::test_each_legend_boundary_executes_in_the_actual_host[pattern]
 0.000	tests/integration/app/test_legend_marks.py::test_each_legend_boundary_executes_in_the_actual_host[vesta]
+0.000	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[december_save_reopens-english]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[december_save_reopens-german]
+0.000	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[nio_magnetic_bragg_peak-english]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[nio_magnetic_bragg_peak-german]
+0.000	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[report_and_table_use_decimal_point-english]
+0.000	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[report_and_table_use_decimal_point-german]
 0.000	tests/integration/app/test_magnetic_preview.py::test_both_magnetic_starts_reach_the_independent_fullprof_interval[baseline]
 0.000	tests/integration/app/test_magnetic_preview.py::test_both_magnetic_starts_reach_the_independent_fullprof_interval[fromZero]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[analysis_contains_only_independent_magnetic_components]
@@ -316327,6 +316336,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 2.449	tests/integration/app/test_e04_t1_runtime_escapes.py
 # module-cost: 0.592	tests/integration/app/test_feedback_completion.py
 # module-cost: 10.317	tests/integration/app/test_legend_marks.py
+# module-cost: 16.880	tests/integration/app/test_linux_number_format.py
 # module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
 # module-cost: 2.087	tests/integration/app/test_measured_data_options.py
 # module-cost: 1.318	tests/integration/app/test_nexus_from_file.py

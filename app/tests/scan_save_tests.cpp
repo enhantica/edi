@@ -25,6 +25,7 @@
 #include <QtTest/QtTest>
 #include <QtQml/qqmlextensionplugin.h>
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "session.hpp"
 #include "assistant_data.hpp"
 #include "edi/assistant.hpp"
@@ -3709,6 +3710,7 @@ int main(int argc, char** argv) {
     edi_app::finish_each_garbage_collection();
     edi_app::select_freetype_engine(argc, argv);
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     edi_app::use_fresh_settings();
     edi_app::use_design_font();
     const auto catalogue = edi_app::fresh_settings_dir() + "/catalogue";

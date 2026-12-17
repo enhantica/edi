@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/assistant.hpp"
 
 #include <atomic>
@@ -416,8 +417,7 @@ std::string_view selected_text(const SelectedFile& file) {
 }
 std::string_view selected_format(const SelectedFile& file) {
     // GPX is never unpickled or executed, even if a particular byte sequence happens to be UTF-8.
-    auto name = file.relative_name;
-    for (char& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    const auto name = ascii_lower(file.relative_name);
     const auto text = selected_text(file);
     if (name.ends_with(".gpx") || text.find('\0') != std::string_view::npos) return selected_binary_format;
     if (utf8(text)) return selected_utf8_format;

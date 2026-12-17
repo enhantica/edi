@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/linked_data.hpp"
 
 #include <algorithm>
@@ -30,11 +31,6 @@ namespace edi::online {
 namespace {
 // Said before why the source could not be reached when the cache held a copy that failed its check (I3).
 constexpr std::string_view kDamaged = "the data cache's copy does not match its SHA-256 checksum, and ";
-
-std::string lower_ascii(std::string text) {
-    for (char& c : text) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-    return text;
-}
 
 std::string file_bytes(const std::string& path, std::uint64_t first, std::uint64_t count) {
     std::ifstream in(path, std::ios::binary);
@@ -261,7 +257,7 @@ std::vector<LocatedFile> indexed_files(const Location& located, const DataLink& 
     if (!located.index) throw std::invalid_argument(unlisted);
     for (const Entry& entry : located.index->entries) {
         if (static_cast<long long>(entry.files.size()) != link.file_count || !link.several()) continue;
-        if (file_list_digest(entry_members(entry)) != lower_ascii(link.digest)) continue;
+        if (file_list_digest(entry_members(entry)) != ascii_lower(link.digest)) continue;
         std::vector<LocatedFile> files;
         files.reserve(entry.files.size());
         for (const File& file : entry.files)
@@ -359,7 +355,7 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
                         if (type == MeasuredFileType::Text) patterns.push_back(file);
                     }
                     for (const LocatedFile& file : files)
-                        by_extension[lower_ascii(std::filesystem::path(file.name).extension().string())].push_back(file);
+                        by_extension[ascii_lower(std::filesystem::path(file.name).extension().string())].push_back(file);
                     if (text.size() != patterns.size()) choices.push_back(std::move(text));
                     choices.push_back(std::move(patterns));
                     for (auto& [extension, alike] : by_extension) choices.push_back(std::move(alike));
@@ -375,7 +371,7 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
                         if (!unread) unread = std::current_exception();
                         continue;
                     }
-                    if (file_list_digest(members) == lower_ascii(source->link.digest)) return members;
+                    if (file_list_digest(members) == ascii_lower(source->link.digest)) return members;
                     if (!other) other = std::move(members);
                 }
                 if (unread) std::rethrow_exception(unread);
@@ -741,7 +737,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
                 note(what + ": " + (held_before ? std::string(kDamaged) : std::string()) + reply.error);
                 continue;
             }
-            if (sha256_hex(reply.bytes) != lower_ascii(experiment.data_digest))
+            if (sha256_hex(reply.bytes) != ascii_lower(experiment.data_digest))
                 throw std::invalid_argument("experiment '" + experiment.name + "': the data at " + what +
                                             " no longer matches the SHA-256 checksum the project saved");
             path = publish_file(experiment.data_digest, keep, experiment.data_digest, reply.bytes);

@@ -4,6 +4,7 @@
 // cell's corners, the drawn radius, the shares of a shared site, the home frame and, in the ADP view, each
 // site's displacement turned onto its copies (a draft; crysta is to carry it per row).
 
+#include "edi/ascii_text.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/structure_scene.hpp"
 
@@ -559,8 +560,7 @@ std::string element_case(std::string_view type_symbol) {
     }
     std::string fixed(letters);
     for (std::size_t i = 0; i != fixed.size(); ++i) {
-        const auto c = static_cast<unsigned char>(fixed[i]);
-        fixed[i] = static_cast<char>(i == 0 ? std::toupper(c) : std::tolower(c));
+        fixed[i] = i == 0 ? ascii_upper(fixed[i]) : ascii_lower(fixed[i]);
     }
     if (find_element(fixed) == nullptr) {
         return std::string(type_symbol);
