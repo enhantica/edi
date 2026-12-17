@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
+pragma ComponentBehavior: Bound
+
 import QtQml
 import QtQuick
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
+
+import edi.app
 
 // The one menu that loads measured data or an instrument file (ADR-0017 §4): a line for each program or kind of file
 // with the extensions it takes, then, for measured data, the series, folder and online lines. It owns the lines; the
@@ -117,20 +121,23 @@ EaElements.Menu {
     component Line: LoadMenuItem {
         required property int index
         required property var modelData
-        objectName: modelData.name
-        enabled: loadMenu.canLoad && (modelData.family?.available ?? true) && (!modelData.folder || loadMenu.canLoadFolder)
-        labelWidth: loadMenu.labelWidth
-        hintRight: true
-        rightPadding: leftPadding
-        fontIcon: modelData.icon
-        text: modelData.text
-        hint: modelData.hint
-        toolTip: modelData.toolTip
-        onTriggered: loadMenu.lines[index].choose()
     }
     Instantiator {
         model: loadMenu.lines
-        delegate: Line {}
+        delegate: Line {
+            id: line
+
+            objectName: line.modelData.name
+            enabled: loadMenu.canLoad && (line.modelData.family?.available ?? true) && (!line.modelData.folder || loadMenu.canLoadFolder)
+            labelWidth: loadMenu.labelWidth
+            hintRight: true
+            rightPadding: leftPadding
+            fontIcon: line.modelData.icon
+            text: line.modelData.text
+            hint: line.modelData.hint
+            toolTip: line.modelData.toolTip
+            onTriggered: loadMenu.lines[line.index].choose()
+        }
         // After the header and the lines before it: on a page loaded in the background the lines come in any order.
         onObjectAdded: (index, object) => {
             let at = 1;
