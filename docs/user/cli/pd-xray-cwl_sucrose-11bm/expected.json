@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "source": {
+    "engine": "FullProf 8.40 Le Bail (reference)",
+    "artifact": "fullprof/le-bail.out",
+    "provenance": "PROVENANCE.md"
+  },
+  "quantities": {
+    "n_points_fitted": {
+      "value": 22053.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "rwp": {
+      "value": 0.0508,
+      "kind": "reference",
+      "tol_abs": null,
+      "tol_rel": 0.1
+    },
+    "param.cell_length_a.value": {
+      "value": 10.810481,
+      "kind": "reference",
+      "tol_abs": 0.0002,
+      "tol_rel": null
+    },
+    "param.cell_length_b.value": {
+      "value": 8.6646309,
+      "kind": "reference",
+      "tol_abs": 0.0002,
+      "tol_rel": null
+    },
+    "param.cell_length_c.value": {
+      "value": 7.7159133,
+      "kind": "reference",
+      "tol_abs": 0.0002,
+      "tol_rel": null
+    },
+    "param.cell_angle_beta.value": {
+      "value": 102.98309,
+      "kind": "reference",
+      "tol_abs": 0.0003,
+      "tol_rel": null
+    }
+  }
+}

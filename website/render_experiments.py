@@ -20,6 +20,8 @@ from icon_fonts import glyphs as edi_icon_glyphs
 ROOT = Path(__file__).resolve().parent
 DOCS = ROOT / 'surfaces/docs'
 ASSETS = DOCS / 'assets/reference'
+APP_EXAMPLES = ROOT.parent / 'app/examples/metadata.json'
+PROJECTS = ROOT.parent / 'docs/user/cli/projects.yml'
 
 
 def badge(family: str, token: str, *, prefix: str = '../') -> str:
@@ -84,6 +86,8 @@ def _write_tag_css(registry: dict) -> None:
             'color:var(--md-default-fg-color)}'
         ),
         '.ed-example-search {display:flex;gap:.5rem;min-width:0}',
+        # After an even number of selectors the search field has a line of its own, as in the app.
+        '.ed-example-search:nth-child(odd) {grid-column:1/-1}',
         (
             '.ed-example-search button {flex:none;width:2.4em;padding:0;display:inline-flex;'
             'align-items:center;justify-content:center;cursor:pointer}'
@@ -479,6 +483,84 @@ def _filter_bar(selects: list, kind: str, label: str, placeholder: str) -> list[
     return controls
 
 
+# The app's Examples filters, in its order, and the chips of a row, in page order.
+EXAMPLE_FILTERS = [
+    ('purpose', 'Purpose'),
+    ('calculation', 'Fit method'),
+    ('fittingMode', 'Fitting mode'),
+    ('sampleForm', 'Sample form'),
+    ('probe', 'Probe'),
+    ('beamMode', 'Beam mode'),
+]
+EXAMPLE_TAGS = [
+    'structure',
+    'calculation',
+    'sampleForm',
+    'probe',
+    'beamMode',
+    'scatteringType',
+    'purpose',
+    'fittingMode',
+]
+
+
+def example_catalogue(registry: dict) -> str:
+    """Every example of the app's list, with its chips, a search field and the app's filters.
+
+    The rows come from the metadata the app itself ships, so the two lists cannot differ.
+    """
+    examples = json.loads(APP_EXAMPLES.read_text(encoding='utf-8'))['examples']
+    projects = yaml.safe_load(PROJECTS.read_text(encoding='utf-8'))['projects']
+    listed = [row['id'] for row in projects if row['id'] in examples]
+    if len(listed) != len(examples):
+        raise SystemExit('An app example is not in docs/user/cli/projects.yml')
+    selects = []
+    for family, title in EXAMPLE_FILTERS:
+        used = {token for name in listed for token in examples[name]['values'][family]}
+        labels = [
+            (token, item['label'] if family == 'calculation' else item['meaning'])
+            for token, item in registry['tags'][family].items()
+            if token in used
+        ]
+        selects.append((family, title, labels))
+    out = [
+        '<div data-example-catalogue data-example-noun="examples">',
+        *_filter_bar(selects, 'example', 'Search examples', 'Search examples'),
+        '</div>',
+        '<p data-example-count aria-live="polite"></p>',
+        '<table><thead><tr><th>Example</th></tr></thead><tbody>',
+    ]
+    for name in listed:
+        example = examples[name]
+        values = example['values']
+        title = ' · '.join(filter(None, [' / '.join(example['samples']), example['origin']]))
+        chips = [
+            (family, token)
+            for family in EXAMPLE_TAGS
+            for token in values[family]
+            if token in registry['tags'][family]
+        ]
+        words = [
+            title,
+            example['detail'],
+            *example['searchAliases'],
+            *(registry['tags'][family][token]['label'] for family, token in chips),
+        ]
+        tokens = ' '.join(
+            f'data-{family.lower()}="{html.escape(json.dumps(values[family]), quote=True)}"'
+            for family, _ in EXAMPLE_FILTERS
+        )
+        out.append(
+            f'<tr data-example-row data-example-id="{name}" {tokens} '
+            f'data-search="{html.escape(" ".join(words).lower(), quote=True)}"><td>'
+            f'<span class="ed-example-name">{html.escape(title)}</span>'
+            f'<span class="ed-example-tags">'
+            f'{" ".join(badge(family, token, prefix="../../") for family, token in chips)}</span>'
+            f'{html.escape(example["detail"])}</td></tr>'
+        )
+    return '\n'.join([*out, '</tbody></table>', '</div>'])
+
+
 def render() -> None:
     if not (ASSETS / 'experiment-tags.json').exists():
         return
@@ -486,6 +568,11 @@ def render() -> None:
     _write_tag_css(registry)
     _write_experiment_types(registry)
     _write_page_labels(registry)
+    replace(
+        DOCS / 'application/project/examples.md',
+        'example-catalogue',
+        example_catalogue(registry),
+    )
     replace(
         DOCS / 'user-guide/features.md', 'features-filter', '\n'.join(_features_filter(registry))
     )

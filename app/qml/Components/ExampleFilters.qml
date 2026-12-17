@@ -9,10 +9,10 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// The Examples list's filters (ADR-0031), as the website's catalogue has them: five selectors, two to a line, each
+// The Examples list's filters (ADR-0031), as the website's catalogue has them: selectors, two to a line, each
 // listing its values with how many entries the other filters leave, then the search and a square button clearing them
 // all. The Tutorials list uses the same filters on its own list (ADR-0064).
-Grid {
+Flow {
     id: filters
 
     // The list filtered.
@@ -23,10 +23,13 @@ Grid {
     // The width of the whole block; each selector takes half of it.
     property real rowWidth: EaStyle.Sizes.sideBarContentWidth
 
-    readonly property real fieldWidth: (rowWidth - spacing) / 2
-    readonly property var facets: ["purpose", "fittingMode", "sampleForm", "probe", "beamMode"]
+    readonly property real fieldWidth: Math.floor((rowWidth - spacing) / 2)
+    // With an even number of selectors the search has the last line to itself.
+    readonly property real searchWidth: facets.length % 2 ? fieldWidth : fieldWidth * 2 + spacing
+    // The facets with a selector, in order.
+    property var facets: ["purpose", "fittingMode", "sampleForm", "probe", "beamMode"]
 
-    columns: 2
+    width: rowWidth
     spacing: AppSizes.inputSpacing
 
     Repeater {
@@ -56,13 +59,13 @@ Grid {
             id: searchField
 
             objectName: `${filters.namePrefix}.search`
-            width: filters.fieldWidth - filters.spacing - height
+            width: filters.searchWidth - filters.spacing - height
             placeholderText: filters.searchHint
             horizontalAlignment: TextInput.AlignLeft
             text: filters.catalogue.searchText
             onTextEdited: filters.catalogue.searchText = text
         }
-        // Clears every filter, the search and the five selectors (the owner, 2026-11-04).
+        // Clears every filter, the search and every selector (the owner, 2026-11-04).
         EaElements.SideBarButton {
             objectName: `${filters.namePrefix}.clearFilters`
             width: height

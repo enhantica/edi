@@ -61,7 +61,9 @@ def warning_spelling(before, after):
 def append_cases(case_ids):
     path = HERE / 'later-schema9.json'
     receipt = json.loads(path.read_text())
-    appended = receipt.get('appended_cases', {'ids': [], 'sha256': {}})
+    recapture = receipt.get('example_start_recapture')
+    epoch = 'post_recapture_appends' if recapture else 'appended_cases'
+    appended = receipt.get(epoch, {'ids': [], 'sha256': {}})
     prior_case_ids = appended['ids']
     if len(case_ids) != len(set(case_ids)) or set(case_ids) & set(prior_case_ids):
         raise ValueError('Later capture requires distinct new cases')
@@ -72,7 +74,8 @@ def append_cases(case_ids):
         retained = remove_appended_cases(name, data, case_ids)
         warning = receipt['warning_spelling']
         prior = warning if name == warning['file'] else entry
-        expected = appended['sha256'].get(name, prior['after_sha256'])
+        prior_hash = recapture['sha256'][name] if recapture else prior['after_sha256']
+        expected = appended['sha256'].get(name, prior_hash)
         if hashlib.sha256(retained).hexdigest() != expected:
             raise ValueError('Later capture must retain every previous fixture byte')
         current_hashes[name] = hashlib.sha256(data).hexdigest()
@@ -82,7 +85,7 @@ def append_cases(case_ids):
             raise ValueError('Later capture cannot replace a previous native record')
         data = (ROOT / record).read_bytes()
         receipt['native_records'][record] = hashlib.sha256(data).hexdigest()
-    receipt['appended_cases'] = {'ids': all_case_ids, 'sha256': current_hashes}
+    receipt[epoch] = {'ids': all_case_ids, 'sha256': current_hashes}
     path.write_text(json.dumps(receipt, indent=2) + '\n')
 
 
