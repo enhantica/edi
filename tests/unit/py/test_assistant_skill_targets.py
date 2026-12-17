@@ -35,14 +35,12 @@ def test_removing_a_real_control_is_rejected(tmp_path):
     shutil.copytree(ROOT / 'app/qml', qml)
     original = qml / 'Pages/Experiment/ExperimentsGroup.qml'
     text = original.read_text()
-    assert 'objectName: "experiments.load.dataFile"' in text, (
-        'Removing a real control is rejected.'
-    )
+    assert 'objectName: "experiments.create"' in text, 'Removing a real control is rejected.'
     original.write_text(
-        text.replace('objectName: "experiments.load.dataFile"', 'objectName: "renamed.dataFile"')
+        text.replace('objectName: "experiments.create"', 'objectName: "renamed.create"')
     )
     errors = MODULE.check_targets(ROOT / 'data/assistant/skills', qml)
-    assert any('experiments.load.dataFile' in error for error in errors), (
+    assert any('experiments.create' in error for error in errors), (
         'Removing a real control is rejected.'
     )
 

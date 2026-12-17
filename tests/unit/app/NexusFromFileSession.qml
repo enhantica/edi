@@ -21,15 +21,15 @@ OnlineLoadSession {
     function chooseFile(input, file) {
         resetProject(false);
         const project = Session.project;
-        verify(project.createExperiment(), "From file starts with a selected powder experiment");
-        const action = menuAction({ page: AppState.Page.Experiment, group: "experiments", action: "dataFile" });
+        verify(project.createExperiment(), "NeXus / HDF5 starts with a selected powder experiment");
+        const action = menuAction({ page: AppState.Page.Experiment, group: "experiments", action: "data.nexus" });
         const hint = action.hint;
         const chooser = Probe.objectsWithProperty(app, "selectedFile").find(
             item => item.fileMode !== undefined && /load measured/i.test(item.title));
         verify(chooser !== undefined, "The load group owns the measured-data chooser");
         chooser.currentFolder = input.directory;
         click(action);
-        tryCompare(chooser, "visible", true, 3000, "From file opens the real measured-data chooser");
+        tryCompare(chooser, "visible", true, 3000, "NeXus / HDF5 opens the real measured-data chooser");
         tryVerify(() => findChild(app, "fileDialogListView") !== null, 3000,
                   "The chooser exposes its file list");
         const list = findChild(app, "fileDialogListView");
@@ -58,7 +58,7 @@ OnlineLoadSession {
         const extensions = hint.match(/\.[a-z0-9]+/gi) ?? [];
         verify(formats.includes("*.nxs"), "The measured-data filter explicitly admits NeXus files");
         verify(formats.every(format => extensions.includes(format.slice(1))),
-               "Every format named by the powder chooser also appears in the From file hint");
+               "Every format named by the powder chooser also appears in the NeXus / HDF5 hint");
         chooser.reject();
     }
 

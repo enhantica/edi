@@ -1,0 +1,164 @@
+"""Exercise the shared file menu and the app's original reader dispatch."""
+
+import json
+import shutil
+
+import pytest
+
+from tests.fixtures.gsas_measured.patterns import manual_pattern, write_pattern
+from tests.fixtures.load_file_families import INSTRUMENT, POWDER, REFLECTIONS
+from tests.integration.app.online_load_host import ROOT, run_online_host
+
+
+def prepare_inputs(mailbox):
+    files = mailbox / 'inputs'
+    files.mkdir()
+    text_rows = [[21.5, 37, 1.25], [22.75, 43, 2.5], [25.125, 29, 1.5]]
+    write_pattern(
+        files, 'values.xye', ''.join(' '.join(map(str, row)) + '\n' for row in text_rows)
+    )
+
+    # GSAS CONS FXYE uses centidegrees and leaves the counts and uncertainties as written.
+    counts = ['2000 19 2', '2130 31 3.5', '2260 43 4']
+    gsas = manual_pattern('BANK 1 3 3 CONS 2000 130 0 0 FXYE', *counts)
+    gsas_rows = [
+        [float(x) / 100, float(y), float(sigma)] for x, y, sigma in (row.split() for row in counts)
+    ]
+    for name in ('values.gsa', 'bank.raw', 'bank.txt'):
+        write_pattern(files, name, gsas)
+
+    # build_nexus.py writes these HDF5 datasets with h5py; h5dump independently reads them
+    # as two explicit centres and their counts. Without stored sigma, the counts are Poisson.
+    for name in ('values.hdf', 'renamed.dat'):
+        shutil.copyfile(ROOT / 'tests/fixtures/online_links/centres.h5', files / name)
+
+    instrument = ROOT / 'tests/fixtures/instrument_resolution'
+    for name in ('beam.instprm', 'beam.foreign'):
+        shutil.copyfile(instrument / 'gsas2_hb2a.instprm', files / name)
+    shutil.copyfile(instrument / 'fullprof/cw-1/lab6.irf', files / 'beam.irf')
+    maud = ROOT / 'tests/fixtures/maud_asymmetry/default.par'
+    for name in ('beam.par', 'maud.cif'):
+        shutil.copyfile(maud, files / name)
+    write_pattern(
+        files,
+        'beam.prm',
+        'INS   BANK  1\n'
+        'INS   HTYPE   PNCR\n'
+        f'INS  1 ICONS{1.01:10.4f}{0.0:10.4f}{0.0:10.4f}\n'
+        'INS  1PRCF      2    5   0.001000\n'
+        'INS  1PRCF 1   120.0   10.0   280.0    1.4\n'
+        'INS  1PRCF 2     2.0\n',
+    )
+    write_pattern(
+        files,
+        'beam.cif',
+        'data_bank\n_edi.schema_version 6\n'
+        '_experiment_type.sample_form powder\n'
+        '_experiment_type.scattering_type bragg\n'
+        "_experiment_type.beam_mode 'constant wavelength'\n"
+        '_experiment_type.radiation_probe xray\n'
+        '_peak_profile.function cwl_tch_pseudo_voigt\n'
+        '_instrument.setup_wavelength 1.2345\n'
+        '_instrument_profile.broad_gauss_u 0.012\n'
+        '_instrument_profile.broad_gauss_v 0\n'
+        '_instrument_profile.broad_gauss_w 0.028\n'
+        '_instrument_profile.broad_lorentz_x 0.02\n'
+        '_instrument_profile.broad_lorentz_y 0.014\n'
+        '_instrument_profile.broad_lorentz_z 0.031\n',
+    )
+    reflections = [[1, 0, 0, 37, 2], [1, 1, 0, 48, 3], [1, 1, 1, 53, 4]]
+    write_pattern(
+        files,
+        'values.hkl',
+        ''.join(' '.join(map(str, row)) + '\n' for row in reflections),
+    )
+    gsas_reference = json.loads((instrument / 'gsas-reference.json').read_text(encoding='utf-8'))
+    values = gsas_reference['profiles'][0]['instrument']
+    return {
+        'families': {'powder': POWDER, 'single crystal': REFLECTIONS, 'instrument': INSTRUMENT},
+        'directory': files.as_uri(),
+        'paths': {file.name: file.as_uri() for file in files.iterdir()},
+        'rows': {
+            'text': text_rows,
+            'gsas': gsas_rows,
+            'nexus': [[10.04, 100, 10], [10.21, 400, 20]],
+        },
+        'reflections': reflections,
+        'instrument': {
+            'instprm': {
+                'setup_wavelength': values['Lam'],
+                'calib_twotheta_offset': values['Zero'],
+            },
+            'irf': {'setup_wavelength': 1.54056},
+            'prm': {'setup_wavelength': 1.01},
+            'maud': {'setup_wavelength': 1.5405982},
+            'maud-under-cif': {'setup_wavelength': 1.5405982},
+            'cif': {'setup_wavelength': 1.2345},
+        },
+    }
+
+
+def prepared_mailbox(tmp_path_factory):
+    mailbox = tmp_path_factory.mktemp('load-file-menu')
+    (mailbox / 'load-files.json').write_text(json.dumps(prepare_inputs(mailbox)), encoding='utf-8')
+    return mailbox
+
+
+@pytest.fixture(scope='module')
+def load_file_host(tmp_path_factory):
+    mailbox = prepared_mailbox(tmp_path_factory)
+    with run_online_host(
+        mailbox, load_groups_only=True, session_type='LoadFileMenuSession', failure_entries=False
+    ) as host:
+        yield host
+
+
+@pytest.mark.parametrize(
+    'route',
+    [
+        'table-load',
+        'table-replace',
+        'instrument-cell',
+        'create-data',
+        'create-instrument',
+        'reflections',
+    ],
+)
+def test_load_file_entry_points_show_shared_family_rows(load_file_host, route):
+    load_file_host.check('families', route)
+
+
+def test_datasets_add_opens_the_shared_measured_menu(tmp_path_factory):
+    mailbox = prepared_mailbox(tmp_path_factory)
+    with run_online_host(
+        mailbox, session_type='LoadFileMenuSession', failure_entries=False
+    ) as host:
+        host.check('families', 'datasets-add')
+
+
+@pytest.mark.parametrize('kind', ['powder', 'single crystal', 'instrument'])
+def test_family_choices_limit_the_real_file_dialog(load_file_host, kind):
+    load_file_host.check('filters', kind)
+
+
+@pytest.mark.parametrize(
+    'source',
+    [
+        'text',
+        'gsas',
+        'raw',
+        'nexus',
+        'gsas-under-text',
+        'nexus-under-text',
+        'instprm',
+        'irf',
+        'prm',
+        'maud',
+        'maud-under-cif',
+        'cif',
+        'reflections',
+        'foreign-instrument-suffix',
+    ],
+)
+def test_family_and_all_files_use_the_same_reader(load_file_host, source):
+    load_file_host.check('dispatch', source)
