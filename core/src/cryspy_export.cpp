@@ -13,6 +13,7 @@
 #include <sstream>
 
 #include "cryspy_project.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/display.hpp"
 #include "edi/model.hpp"
 #include "edi/project_archive.hpp"
@@ -24,9 +25,7 @@ namespace fs = std::filesystem;
 [[noreturn]] void unsupported(const std::string& message) { throw IoError("cryspy export: " + message); }
 
 std::string lowercase(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 // A number that is not a parameter (a measured point, a range limit): its shortest spelling that reads back as the

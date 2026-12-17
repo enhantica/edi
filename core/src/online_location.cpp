@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/online_location.hpp"
 
 #include <algorithm>
@@ -129,8 +130,7 @@ std::vector<LocatedFile> listing_files(const std::string& base_address, const st
     const std::string base = folder_base(base_address);
     std::set<std::string> names;
     std::string lowered = html;
-    std::transform(lowered.begin(), lowered.end(), lowered.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    lowered = ascii_lower(std::move(lowered));
     for (std::size_t at = lowered.find("href"); at != std::string::npos; at = lowered.find("href", at + 4)) {
         std::size_t i = at + 4;
         while (i < html.size() && std::isspace(static_cast<unsigned char>(html[i]))) ++i;

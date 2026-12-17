@@ -55,8 +55,9 @@ load several files at once and to keep large data where it is. crysta now lets a
    state leaves the folder, archive or browser place, the times and the names of the last save, and finds linked files
    from there. The choice is kept by the app for the project's folder, as the last
    selection is (ADR-0031), not in the project's files; until chosen it includes the data up to 20 files and 50 MB
-   and keeps it linked above. Each save is an operation made at its start (Save, Save as to a new
-   folder or a .zip, Save a copy, the browser's Save, Save as and Download): it carries this decision, the plan it
+   and keeps it linked above. Choosing to link when loading keeps linked data linked until the app closes the
+   project, unless the project has a choice of its own. Each save is an operation made at its start (Save, Save as to
+   a new folder or a .zip, Save a copy, the browser's Save, Save as and Download): it carries this decision, the plan it
    was made from and the state it read (the model, its revision, and a receipt of every input file's content; a
    scan's files by their folder, number and size, unread, ADR-0026; the one HDF5 file that holds them all by its place,
    size and modification time, also unread), and a save started meanwhile makes its own. An HDF5 file the save copies

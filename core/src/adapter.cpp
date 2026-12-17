@@ -37,6 +37,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/constants.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_fetch.hpp"
@@ -2862,7 +2863,7 @@ bool keep_zero_mode_count(const crysta::KeptDeclaration& declaration, const crys
         return false;
     }
     std::string name = declaration.names.front();
-    std::ranges::transform(name, name.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    name = ascii_lower(std::move(name));
     return std::ranges::any_of(distortion_mode_types(), [&](const std::string& type) {
         if (name != "_iso_" + type + "mode_number" || built.distortion_modes.get().contains(type)) {
             return false;
@@ -3098,9 +3099,7 @@ std::vector<DistortionModeRow> distortion_mode_rows(const Structure& s) {
 namespace {
 bool magnetic_family_declaration(const crysta::KeptDeclaration& declaration) {
     return std::ranges::any_of(declaration.names, [](std::string name) {
-        std::ranges::transform(name, name.begin(), [](unsigned char ch) {
-            return static_cast<char>(std::tolower(ch));
-        });
+        name = ascii_lower(std::move(name));
         for (const std::string_view prefix : {"_iso_magneticmode", "_iso_deltamoment", "_iso_moment"}) {
             if (name.starts_with(prefix)) return true;
         }
@@ -5032,7 +5031,7 @@ std::string carried_project_record(const std::string& text) {
     std::string carried;
     for (const auto& item : crysta::project_record_items(text)) {
         std::string tag = item.tag;
-        std::transform(tag.begin(), tag.end(), tag.begin(), [](unsigned char ch) { return std::tolower(ch); });
+        tag = ascii_lower(std::move(tag));
         if (tag.starts_with("_structure_view.")) continue;
         for (const auto& line : item.lines) carried += line + '\n';
     }
@@ -5083,9 +5082,7 @@ std::string gsas_data_refusal(const std::string& path, const std::string& name) 
 namespace {
 std::string lower_extension(const std::string& name) {
     std::string extension = std::filesystem::path(name).extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return extension;
+    return ascii_lower(std::move(extension));
 }
 }  // namespace
 
@@ -5670,6 +5667,15 @@ std::string scan_rows_refusal(const std::string& path) {
                   "spaces. Take the file out of the selection or the folder, and load the others.";
 }
 
+void check_paths_of_scan(const std::vector<std::string>& paths, const std::function<bool()>& stop, bool rows) {
+    for (const std::string& path : paths) {
+        if (stop && stop()) return;
+        std::string refusal = scan_file_refusal(path);
+        if (refusal.empty() && rows) refusal = scan_rows_refusal(path);
+        if (!refusal.empty()) throw std::invalid_argument(refusal);
+    }
+}
+
 void check_files_of_scan(const Project& project, const std::function<bool()>& stop, bool rows) {
     if (!project.sequential_fit.declared() || hdf5_series_experiment(project) != nullptr) return;
     // A project not saved yet has no folder, and can still link a scan by its whole path.
@@ -5682,19 +5688,20 @@ void check_files_of_scan(const Project& project, const std::function<bool()>& st
     } catch (const std::exception&) {
         return;  // nothing can be read from it, and the scan's list and its fit say why
     }
-    for (const std::string& file : scan_data_files(*datasets)) {
-        if (stop && stop()) return;
-        const std::string path = (std::filesystem::path(datasets->directory) / file).string();
-        std::string refusal = scan_file_refusal(path);
-        if (refusal.empty() && rows) refusal = scan_rows_refusal(path);
-        if (!refusal.empty()) throw std::invalid_argument(refusal);
-    }
+    std::vector<std::string> paths;
+    for (const std::string& file : scan_data_files(*datasets))
+        paths.push_back((std::filesystem::path(datasets->directory) / file).string());
+    check_paths_of_scan(paths, stop, rows);
 }
 }  // namespace
 
 void check_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, false); }
 
 void check_new_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, true); }
+
+void check_new_scan_files(const std::vector<std::string>& paths, const std::function<bool()>& stop) {
+    check_paths_of_scan(paths, stop, true);
+}
 
 ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand) {
     return listed_datasets(project, &demand);
@@ -6047,8 +6054,7 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
     }
     const auto fullprof = [](const std::string& path) {
         auto extension = std::filesystem::path(path).extension().string();
-        std::transform(extension.begin(), extension.end(), extension.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        extension = ascii_lower(std::move(extension));
         return extension == ".int";
     };
     if (fullprof(reader_path) != fullprof(source_path))

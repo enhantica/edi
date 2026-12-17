@@ -140,9 +140,19 @@ bool WebFiles::available() {
 #endif
 }
 
+namespace {
+QString memory_root() {
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation)).filePath(QStringLiteral("edi-web"));
+}
+}  // namespace
+
+bool WebFiles::holds(const QString& path) {
+    return QDir::cleanPath(QFileInfo(path).absoluteFilePath()).startsWith(QDir::cleanPath(memory_root()) + u'/');
+}
+
 QString WebFiles::freshDirectory(const QString& kind) {
     static int counter = 0;
-    const QString root = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation)).filePath(QStringLiteral("edi-web"));
+    const QString root = memory_root();
     QString path;
     do {
         path = QDir(root).filePath(kind + QLatin1Char('-') + QString::number(++counter));

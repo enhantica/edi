@@ -41,6 +41,7 @@
 #include "project_folder_lock.hpp"
 #include "project_view_model.hpp"
 #include "run_log.hpp"
+#include "neutral_formats.hpp"
 #include "session.hpp"
 
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
@@ -363,6 +364,7 @@ int run(int argc, char** argv) {
     finish_each_garbage_collection();
     select_freetype_engine(argc, argv);
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     QGuiApplication::setOrganizationName(settings_organisation());
     QGuiApplication::setApplicationName(QStringLiteral("EasyDiffraction"));
     use_design_font();

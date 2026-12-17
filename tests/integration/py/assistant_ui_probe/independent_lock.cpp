@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#if __has_include("../../../../app/src/neutral_formats.hpp")
+#include "../../../../app/src/neutral_formats.hpp"
+#endif
 #include <QDir>
 #include <QFile>
 #include <QQmlApplicationEngine>
@@ -38,7 +41,12 @@ class TrialLockTests : public QObject {
         f->setAssistantBusy(true);
     }
 private slots:
-    void initTestCase() { use_fresh_settings(); }
+    void initTestCase() {
+#if __has_include("../../../../app/src/neutral_formats.hpp")
+        use_neutral_formats();
+#endif
+        use_fresh_settings();
+    }
     void freshAssistantTestsUseTheRequestedModelAndKeepExplicitChoices() {
         QQmlApplicationEngine engine;
         configure_engine(engine);
