@@ -1163,19 +1163,38 @@ QList<ProjectProgram> Session::projectImporters() const {
     return list;
 }
 
-bool Session::importProjectFiles(const QString& program, const QList<QUrl>& files) {
+void Session::expectImport(int request, const QString& program) {
+    // A newer open than any still waited for, as openRequest.
+    awaited_import_ = {request, program, ++open_request_, project_, project_ != nullptr ? project_->revision() : 0};
+}
+
+void Session::importUploaded(int request, const QList<QUrl>& files) {
+    if (request == 0 || request != awaited_import_.request) return;
+    const AwaitedImport import = std::exchange(awaited_import_, {});
+    const QPointer<Session> receiver(this);
+    QString reported;
+    if (import.open == open_request_ && import.project == project_ && !openImport(import, files) && receiver) reported = failed_file_;
+    // An imported project holds its data: nothing reads the uploaded copies again.
+    WebFiles::release(files, reported);
+}
+
+bool Session::openImport(const AwaitedImport& import, const QList<QUrl>& files) {
+    const QPointer<Session> receiver(this);
     std::vector<std::string> paths;
     for (const QUrl& file : files) paths.push_back(file.toLocalFile().toStdString());
-    QString project;
+    QString project, refusal;
     try {
-        project = QString::fromStdString(edi::imported_project_among(program.toStdString(), paths));
-    } catch (const std::exception& refusal) {
-        const QPointer<Session> receiver(this);
-        setLastError(QString::fromUtf8(refusal.what()));
-        if (receiver) emit loadFailed(last_error_, report(nullptr));
-        return false;
+        project = QString::fromStdString(edi::imported_project_among(import.program.toStdString(), paths));
+        if (project_ != nullptr && project_->modified() && project_->revision() != import.revision)
+            refusal = tr("%1 was not opened: the open project was changed while it was read. Open it again to replace the project.")
+                          .arg(QFileInfo(project).fileName());
+    } catch (const std::exception& error) {
+        refusal = QString::fromUtf8(error.what());
     }
-    return openProject(QUrl::fromLocalFile(project));
+    if (refusal.isEmpty()) return openProject(QUrl::fromLocalFile(project));
+    setLastError(refusal);
+    if (receiver) emit loadFailed(refusal, report(nullptr));
+    return false;
 }
 
 QList<ProjectProgram> Session::projectExporters() const {

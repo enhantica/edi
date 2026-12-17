@@ -812,6 +812,7 @@ SideBarGroup {
                 group.instrumentRequest = 0;
                 if (group.instrumentRequestProject === group.project && files.length > 0)
                     group.openInstrumentFile(instrumentDialog.experiment, instrumentDialog.blocks, ApplicationInfo.localPath(files[0]));
+                WebFiles.release(files);  // read whole by now, also where the banks are still to be chosen
                 return;
             }
             ApplicationInfo.formFilesOpened(request, files, true);

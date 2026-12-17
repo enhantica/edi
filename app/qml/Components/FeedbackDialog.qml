@@ -114,6 +114,7 @@ AppDialog {
             if (request === dialog.webRequest && request !== 0) {
                 dialog.webRequest = 0;
                 dialog.attach(files);
+                WebFiles.release(files);  // an attachment holds its file's bytes
             }
         }
         function onFailed(request, message) {

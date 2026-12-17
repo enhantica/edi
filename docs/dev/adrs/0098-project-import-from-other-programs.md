@@ -24,7 +24,9 @@ one of them lost parameter metadata by replacing whole parameters during convers
    already reads is refused. The app builds the menu's import entries and their file chooser from this list, so a
    registered importer appears there with no change to the GUI. In the browser the user chooses the files: an importer
    whose file names others (`reads_neighbours`, FullProf) takes them all at once into one folder, and
-   `imported_project_among` finds the project among them, refusing none or several. Every import first asks about unsaved changes, as
+   `imported_project_among` finds the project among them, refusing none or several. The session owns the request
+   with the project it would replace: another project opened meanwhile, or a newer open, ends it, and edits made meanwhile
+   refuse it. The uploaded copies are removed once read or refused, but for the file the refusal's problem report names. Every import first asks about unsaved changes, as
    opening a project does.
 2. **Detection.** The project loader asks the base whether a file belongs to an importer (by suffix, ignoring case,
    longest suffix first) before it tries the EasyDiffraction formats. The session uses the same test for recent

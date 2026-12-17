@@ -899,6 +899,8 @@ void ProjectViewModel::holdPublicationFailure(const QString& warning) noexcept {
     try { setLastError(warning); } catch (...) { /* already prepared warning/outcome ownership remains */ }
 }
 
+ProjectViewModel::Uploads::~Uploads() { WebFiles::release(files); }
+
 ProjectViewModel::~ProjectViewModel() {
     stopPropagationSearch();
     leaveMagneticGraph();
@@ -1720,6 +1722,9 @@ void ProjectViewModel::finishWidgetFile(const std::shared_ptr<WidgetFileInput>& 
 
 bool ProjectViewModel::loadStructure(const QUrl& file) {
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
+    const auto uploaded = qScopeGuard([&attempt, file, chosen = widget_file_input_ == nullptr] {
+        if (chosen) WebFiles::release({file}, attempt.failed());
+    });
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
     if (retired_) return false;
@@ -1804,6 +1809,9 @@ bool ProjectViewModel::loadStructure(const QUrl& file) {
 
 bool ProjectViewModel::loadExperiments(const QList<QUrl>& files) {
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
+    const auto uploaded = qScopeGuard([&attempt, files, chosen = widget_file_input_ == nullptr] {
+        if (chosen) WebFiles::release(files, attempt.failed());
+    });
     std::vector<std::string> paths;
     for (const QUrl& file : files) {
         if (!file.isLocalFile()) {

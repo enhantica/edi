@@ -51,6 +51,10 @@ class WebFiles : public QObject {
     // Asks the browser for data files (`accept`: the input's filter, e.g. ".edi"), one or `multiple`; answers with
     // filesOpened (the files, copied into memory).
     Q_INVOKABLE int openFiles(const QString& accept, bool multiple);
+    // Removes the in-memory copies of an answered upload once its receiver is done with `files` (any files of it, or its
+    // folder). `reported`, the file a refusal names, stays for the problem report until the next release. Files that are
+    // no upload, such as the user's own on the desktop, are never touched.
+    Q_INVOKABLE static void release(const QList<QUrl>& files, const QString& reported = {});
     // A new, empty directory in memory to save a project named `name` into.
     Q_INVOKABLE QUrl saveLocation(const QString& name);
     // Packs the project directory into `<directory name>.zip` and hands it to the browser to download.

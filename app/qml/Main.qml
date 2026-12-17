@@ -892,8 +892,7 @@ EaComponents.ApplicationWindow {
         function onImportProjectRequested(importer) {
             AppState.afterChanges(() => {
                 if (WebFiles.available) {
-                    window.webImportProgram = importer.program;
-                    window.webImportRequest = WebFiles.openFiles(importer.webAccept, importer.webSeveral);
+                    Session.expectImport(WebFiles.openFiles(importer.webAccept, importer.webSeveral), importer.program);
                     return;
                 }
                 importDialog.importer = importer;
@@ -1203,9 +1202,6 @@ EaComponents.ApplicationWindow {
             Qt.callLater(window.openChosenProject, selectedFile, tutorialRun, true);
         }
     }
-    // The browser's chooser an import waits for, and the program it was asked for.
-    property int webImportRequest: 0
-    property string webImportProgram: ""
     // An import opens as a new, unsaved project, as Open does.
     FileDialog {
         id: importDialog
@@ -1299,11 +1295,7 @@ EaComponents.ApplicationWindow {
             ApplicationInfo.windowFailure(0, message);
         }
         function onFilesOpened(request, files) {
-            if (request !== window.webImportRequest)
-                return;
-            window.webImportRequest = 0;
-            // Asked again: the project may have been edited while the browser's chooser was open.
-            AppState.afterChanges(() => Session.importProjectFiles(window.webImportProgram, files));
+            Session.importUploaded(request, files);
         }
     }
     // The web app's saves (edi ADR-0052 §9): where the project went, and what a failed write says.

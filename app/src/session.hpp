@@ -335,8 +335,11 @@ class Session : public QObject {
     Q_INVOKABLE bool exportFullProf(const QUrl& parentDirectory, bool fixed);
     /// The core's project importers (edi ADR-0098), in the Load project menu's order; `hint` is the first suffix.
     Q_INVOKABLE QList<edi_app::ProjectProgram> projectImporters() const;
-    /// Import `program`'s project from the files chosen in the browser, the data files it names among them.
-    Q_INVOKABLE bool importProjectFiles(const QString& program, const QList<QUrl>& files);
+    /// The browser was asked (WebFiles.openFiles) for `program`'s project to import over the project open now.
+    Q_INVOKABLE void expectImport(int request, const QString& program);
+    /// The files of `request`, the data files a project names among them. Another project opened since, or a newer open,
+    /// takes the request's place; edits made since refuse it. The copies go once the project is read or refused.
+    Q_INVOKABLE void importUploaded(int request, const QList<QUrl>& files);
     /// The core's project exporters, in the Save project as menu's order; no `nameFilter`.
     Q_INVOKABLE QList<edi_app::ProjectProgram> projectExporters() const;
     /// Export a copy for `program` as `<project>-<key>` under the selected parent directory; the project stays open.
@@ -782,6 +785,16 @@ class Session : public QObject {
     // project was not edited while it was read.
     std::function<bool(const WebStorageAnswer&)> openRequest(const QString& root);
     quint64 open_request_ = 0;
+    // The import a browser upload is awaited for, and what it would replace.
+    struct AwaitedImport {
+        int request = 0;
+        QString program;
+        quint64 open = 0;
+        QPointer<ProjectViewModel> project;
+        quint64 revision = 0;
+    };
+    AwaitedImport awaited_import_;
+    bool openImport(const AwaitedImport& import, const QList<QUrl>& files);
     // The name a .zip of the project is offered under: the place's own name, or the project's.
     QString downloadName(bool h5) const;
     // Whether the project's place is the browser's own storage (not a folder or .zip on the disk).

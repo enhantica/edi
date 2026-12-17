@@ -956,6 +956,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE qint64 filesBytes(const QList<QUrl>& files) const;
     /// Whether some of `files` can only be copied, as they were picked in the browser: copy or link is not asked.
     Q_INVOKABLE bool filesMustCopy(const QList<QUrl>& files) const;
+    /// Measured data uploaded in the browser for this project: its loads read the copies in stages (a worker, the
+    /// dialogs, a load started again), so they go with the project (WebFiles::release).
+    Q_INVOKABLE void holdUpload(const QList<QUrl>& files) { uploads_.files += files; }
     /// What Copy data into the project starts as for `files`: ticked up to 20 files and 50 MB (ADR-0069).
     Q_INVOKABLE bool copiesByDefault(const QList<QUrl>& files) const;
     // Asked while `refused` is announced: the file the load making that refusal failed on, for the error popup to
@@ -1358,6 +1361,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void calculationFinished();
 
    private:
+    struct Uploads {
+        QList<QUrl> files;
+        ~Uploads();
+    };
+    Uploads uploads_;
     // The popup's last found graph, and the search it answers (a newer search drops an older result).
     std::optional<edi::MagneticCandidateGraph> magnetic_graph_;
     int magnetic_graph_structure_ = -1;

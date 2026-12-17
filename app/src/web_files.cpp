@@ -150,6 +150,41 @@ bool WebFiles::holds(const QString& path) {
     return QDir::cleanPath(QFileInfo(path).absoluteFilePath()).startsWith(QDir::cleanPath(memory_root()) + u'/');
 }
 
+namespace {
+// The folder freshDirectory made for the upload that holds `path`, or empty.
+QString upload_folder(const QString& path) {
+    if (path.isEmpty() || !WebFiles::holds(path)) return {};
+    const QDir root(QDir::cleanPath(memory_root()));
+    const QString name = root.relativeFilePath(QDir::cleanPath(QFileInfo(path).absoluteFilePath())).section(QLatin1Char('/'), 0, 0);
+    return name.startsWith(QStringLiteral("files-")) || name.startsWith(QStringLiteral("open-")) ? root.filePath(name) : QString();
+}
+}  // namespace
+
+void WebFiles::release(const QList<QUrl>& files, const QString& reported) {
+    static QString kept;  // the upload whose reported file waits for the problem report
+    QStringList folders;
+    for (const QUrl& file : files) {
+        const QString folder = upload_folder(file.toLocalFile());
+        if (!folder.isEmpty() && !folders.contains(folder)) folders.append(folder);
+    }
+    if (folders.isEmpty()) return;
+    if (!kept.isEmpty() && !folders.contains(kept)) QDir(kept).removeRecursively();
+    kept.clear();
+    const QString named = reported.isEmpty() ? QString() : QDir::cleanPath(QFileInfo(reported).absoluteFilePath());
+    for (const QString& folder : std::as_const(folders)) {
+        if (named.isEmpty() || upload_folder(named) != folder || !QFileInfo(named).isFile()) {
+            QDir(folder).removeRecursively();
+            continue;
+        }
+        kept = folder;
+        QDirIterator held(folder, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
+        while (held.hasNext()) {
+            const QString file = held.next();
+            if (QDir::cleanPath(file) != named) QFile::remove(file);
+        }
+    }
+}
+
 QString WebFiles::freshDirectory(const QString& kind) {
     static int counter = 0;
     const QString root = memory_root();
