@@ -214,7 +214,7 @@ jobs:
     uses: ./.github/workflows/crysta-archives.yml
     with:
       crysta-sha: ${{ needs.changes.outputs.crysta_sha }}
-      platforms: ${{ needs.changes.outputs.mode == 'fast' && 'linux-64' || needs.changes.outputs.mode == 'core' && 'linux-64 osx-arm64 win-64' || 'linux-64 osx-arm64 win-64 wasm32 linux-64-tsan' }}
+      platforms: ${{ needs.changes.outputs.mode == 'fast' && 'linux-64' || needs.changes.outputs.macos_only == 'true' && 'osx-arm64' || needs.changes.outputs.mode == 'core' && 'linux-64 osx-arm64 win-64' || 'linux-64 osx-arm64 win-64 wasm32 linux-64-tsan' }}
 
   lint:
     timeout-minutes: 4
