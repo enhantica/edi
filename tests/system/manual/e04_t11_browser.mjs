@@ -38,7 +38,7 @@ assert(['lbco', 'ncaf'].includes(fitCase), 'browser fit case must name a committ
 const engineWorkers=process.argv.find(arg=>arg.startsWith('--engine-workers='))?.split('=')[1] || 'auto';
 assert(['auto','1'].includes(engineWorkers),'The shared-kit speed comparison selects actual Auto or one-worker preferences');
 const fileRequestCase = process.argv.find(arg => arg.startsWith('--file-request-case='))?.split('=')[1] || 'all';
-assert(['all','none','overlap','replacement','cancel-structure','cancel-experiment','load-data','native-picker','dataset-folder-cancel','data-size-bound'].includes(fileRequestCase),
+assert(['all','none','overlap','replacement','cancel-structure','cancel-experiment','load-data','native-picker','dataset-folder-cancel','data-size-bound','web-import'].includes(fileRequestCase),
   'each scoped request case must be declared explicitly');
 const reopenControl = process.argv.find(arg => arg.startsWith('--reopen-control='))?.split('=')[1];
 assert(!fileRequestsOnly || !reopenControl, 'request-only checks cannot impersonate a reopen control');
@@ -1363,6 +1363,28 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
             throw error;
           }
         })()`, 'The file-size dialog must close before the next picker can open');
+        await waitAX(/Experiments \(1\)/);
+      }
+    }
+    if (['all', 'web-import'].includes(fileRequestCase)) {
+      await openFolder('routing_initial', {discardChanges: fileRequestCase === 'all'});
+      const projectFixtures = join(sourceRoot, 'tests/fixtures/project_imports');
+      const fullProf = join(sourceRoot, 'knowledge/verification/fullprof/pd-neut-cwl_pbso4_basic');
+      const imports = [
+        [/^Import cryspy…$/, 'cryspy', 'cryspy-pbso4', [join(projectFixtures, 'cryspy-pbso4.rcif')]],
+        [/^Import GSAS-II…$/, 'gsas', 'metadata', [join(projectFixtures, 'metadata.gsas.json')]],
+        [/^Import FullProf…$/, 'fullProf', 'pbso4', [join(fullProf, 'pbso4.dat'), join(fullProf, 'pbso4.pcr')]],
+      ];
+      for (const [label, key, name, files] of imports) {
+        await projectPage();
+        const picker = await beginPicker(label, 'project.load', `project.import.${key}`,
+          {menuLabel: /^Load project$/});
+        assert.equal(await evaluate('window.__e04FileInput.multiple'), files.length > 1,
+          'The project importer must allow the project and any required companion files to be selected together');
+        await send('DOM.setFileInputFiles', {...picker, files});
+        await waitName(name);
+        await waitForOpenedAnalysis();
+        await click(/^Experiment$/, 'tab');
         await waitAX(/Experiments \(1\)/);
       }
     }

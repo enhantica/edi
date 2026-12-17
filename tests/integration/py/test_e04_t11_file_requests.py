@@ -1,7 +1,7 @@
 """Browser requests retain their initiating action and project.
 
-These fast seam checks guard every receiver, not a browser runtime substitute.
-The browser harness exercises the real folder overlap and replacement transitions.
+These fast seam checks guard every receiver.
+The browser harness exercises real folder overlap, replacement and file imports.
 """
 
 import os
@@ -156,7 +156,7 @@ def violations(text, case):
 
 
 @lru_cache(maxsize=16)
-def app_state_handler(window, marker):
+def connection_handler(window, marker, target):
     position = lexical_mask(window, strings=True).find(marker)
     if position < 0:
         return ''
@@ -165,7 +165,7 @@ def app_state_handler(window, marker):
         key=lambda span: span[1] - span[0],
     )
     connection = window[start:end]
-    if not re.match(r'\{\s*target:\s*AppState\b', lexical_mask(connection)):
+    if not re.match(r'\{\s*target:\s*' + re.escape(target) + r'\b', lexical_mask(connection)):
         return ''
     return compact_block(connection, marker)
 
@@ -212,7 +212,7 @@ def native_project_checks(text, code, owners, needs, problems):
         'onDiscarded: ApplicationInfo.discardUnsavedProject()',
         'The actual window prompt runs the Discard continuation',
     )
-    open_handler = app_state_handler(window, 'function onOpenProjectRequested(zip)')
+    open_handler = connection_handler(window, 'function onOpenProjectRequested(zip)', 'AppState')
     for operation in (
         'tutorialPanel.ownsProjectChooser(zip)?tutorialPanel.run:-1',
         'tutorialPanel.browserChooserGuard(zip)',
@@ -229,11 +229,38 @@ def native_project_checks(text, code, owners, needs, problems):
         needs(
             open_handler, operation, 'The window guard preserves the native and Web Open choices'
         )
+    import_handler = connection_handler(
+        window, 'function onImportProjectRequested(importer)', 'AppState'
+    )
     needs(
-        app_state_handler(window, 'function onImportProjectRequested(importer)'),
-        'AppState.afterChanges(() => { importDialog.importer = importer; '
-        'Qt.callLater(() => importDialog.open()); });',
-        'The window guard opens the Import chooser with its selected descriptor',
+        import_handler,
+        'AppState.afterChanges(() => { if (WebFiles.available) {',
+        'Import chooses its web or desktop picker inside the unsaved-changes guard',
+    )
+    needs(
+        import_handler,
+        'importDialog.importer = importer; Qt.callLater(() => importDialog.open()); });',
+        'Desktop Import opens its dialog with the selected descriptor',
+    )
+    needs(
+        import_handler,
+        'window.webImportProgram = importer.program; '
+        'window.webImportRequest = WebFiles.openFiles(importer.webAccept, importer.webSeveral); '
+        'return;',
+        'Web Import opens the browser chooser for the selected program',
+    )
+    import_result = connection_handler(
+        window, 'function onFilesOpened(request, files)', 'WebFiles'
+    )
+    needs(
+        import_result,
+        'if (request !== window.webImportRequest) return; window.webImportRequest = 0;',
+        'Only the current Import picker result can reach the project loader',
+    )
+    needs(
+        import_result,
+        'AppState.afterChanges(() => Session.importProjectFiles(window.webImportProgram, files));',
+        'Web Import hands the selected files to the chosen program after checking for new edits',
     )
     needs(code['session'], 'fresh_archive_directory("web")', 'fresh root per read')
     needs(
@@ -504,6 +531,17 @@ def test_every_browser_file_receiver_preserves_request_ownership(case):
                 ),
             ),
             ('window', 'importDialog.importer = importer', 'importDialog.importer = null'),
+            (
+                'window',
+                'WebFiles.openFiles(importer.webAccept, importer.webSeveral)',
+                'WebFiles.openFiles("", false)',
+            ),
+            ('window', 'if (request !== window.webImportRequest)', 'if (false)'),
+            (
+                'window',
+                'Session.importProjectFiles(window.webImportProgram, files)',
+                'Session.importProjectFiles(window.webImportProgram, [])',
+            ),
             ('storage', 'jobs_.take(job)', 'jobs_.value(job)'),
             (
                 'storage',
