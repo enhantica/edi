@@ -595,7 +595,7 @@ jobs:
           pixi run -e app --skip-deps app-build-recovery
 
   test-linux:
-    timeout-minutes: 255
+    timeout-minutes: 120
     name: test · Linux · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-linux.result == 'success' && (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -611,7 +611,7 @@ jobs:
       CI_CADENCE: ${{ needs.changes.outputs.test_cadence }}
       # Every test's outcome, and the limit of this job, before which its tests stop (tools/ci/outcomes.py).
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 255
+      JOB_MINUTES: 120
     strategy:
       fail-fast: false
       matrix:
@@ -879,7 +879,7 @@ jobs:
         run: pixi run -e app --skip-deps icon-templates
       # Each shard takes its runtime-balanced slice in the locked app environment.
       - name: The app group's Python tests (tests/integration/app)
-        timeout-minutes: 147
+        timeout-minutes: 110
         if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.onboarding.outcome == 'success')) }}
         run: pixi run --skip-deps group-app
         env:
@@ -901,7 +901,7 @@ jobs:
       # The app's own tests run in the full runs, each shard a share of their files. The candidate's macOS shards run
       # those of the macos-platform group.
       - name: The app's Qt Quick Test tier
-        timeout-minutes: 241
+        timeout-minutes: 110
         if: ${{ steps.shard.outputs.app_tiers == 'true' && env.CI_CADENCE != 'pr' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success')) }}
         # Qt Test's own per-function limit is 5 min; 4 min (the slowest data row seen took 83 s) names a hung test.
         env:
@@ -1324,7 +1324,7 @@ jobs:
   # keeps its durations as an artifact, and the `system durations` job merges them for the
   # next run's split.
   system:
-    timeout-minutes: 264
+    timeout-minutes: 120
     name: system · Linux · ${{ matrix.part }}/16
     # System shards run at night and for releases (ADR-0121).
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
@@ -1338,7 +1338,7 @@ jobs:
       SYSTEM_PARTS: 16
       SYSTEM_TIER: system
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 264
+      JOB_MINUTES: 120
     strategy:
       fail-fast: false
       matrix:
@@ -1390,7 +1390,7 @@ jobs:
           key: test-durations-${{ runner.os }}-${{ github.run_id }}
           restore-keys: test-durations-${{ runner.os }}-
       - name: Tests (declared group, system part)
-        timeout-minutes: ${{ runner.os == 'macOS' && 345 || 259 }}
+        timeout-minutes: ${{ runner.os == 'macOS' && 345 || 115 }}
         run: pixi run system-tests-part ${{ matrix.part }} "$SYSTEM_PARTS" "$SYSTEM_TIER"
         env:
           # Name every test over a second, so a slow one shows in the log.
