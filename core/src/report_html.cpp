@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/report_html.hpp"
 
 #include <algorithm>
@@ -293,9 +294,7 @@ std::string script_text(std::string_view code) {
     for (std::size_t i = 0; i < code.size(); ++i) {
         out += code[i];
         if (code[i] == '<' && i + 7 < code.size() && code[i + 1] == '/') {
-            std::string tag(code.substr(i + 2, 6));
-            std::transform(tag.begin(), tag.end(), tag.begin(),
-                           [](char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); });
+            const std::string tag = ascii_lower(std::string(code.substr(i + 2, 6)));
             if (tag == "script") {
                 out += '\\';
             }
@@ -1340,6 +1339,14 @@ std::string fnv1a64(std::string_view bytes) {
 
 std::string report_digest(ReportModel model, std::string_view format, const ReportLibraries& libraries) {
     model.generated.clear();
+    // An update of edi alone leaves a saved report current. The version is replaced, not dropped: every report saved
+    // before releases were named holds this text, and its digest must still match.
+    for (ReportCategory& category : model.analysis) {
+        if (category.id != "software") continue;
+        for (ReportRow& row : category.rows) {
+            if (row.label == "Framework") row.text = "edi 0.0.0-dev";
+        }
+    }
     if (format == "html") {
         return fnv1a64(report_html(model, libraries));
     }

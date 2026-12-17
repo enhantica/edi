@@ -8,6 +8,7 @@ from tests.fixtures.project_transactions import build
 
 COPY = '_ZNSt10filesystem4copyERKNS_7__cxx114pathES3_NS_12copy_optionsERSt10error_code'
 FILE = '_ZNSt10filesystem9copy_fileERKNS_7__cxx114pathES3_NS_12copy_optionsERSt10error_code'
+FILE_THROWING = '_ZNSt10filesystem9copy_fileERKNS_7__cxx114pathES3_NS_12copy_optionsE'
 LINK = '_ZNSt10filesystem16create_hard_linkERKNS_7__cxx114pathES3_RSt10error_code'
 RENAME = '_ZNSt10filesystem6renameERKNS_7__cxx114pathES3_RSt10error_code'
 
@@ -24,6 +25,7 @@ def instrument(monkeypatch, tmp_path, imports, trace=None):
     delegates = {
         'publication_copy': COPY,
         'publication_copy_file': FILE,
+        'publication_copy_file_throwing': FILE_THROWING,
         'publication_rename': RENAME,
         'publication_hard_link': LINK,
     }
@@ -48,7 +50,10 @@ def test_every_relative_and_absolute_static_input_is_observed(monkeypatch, tmp_p
     native, output, calls = instrument(
         monkeypatch,
         tmp_path,
-        {'app.a': ' U ' + FILE, 'sdk.a': ' U ' + COPY + '\n U ' + RENAME + '\n U ' + LINK},
+        {
+            'app.a': ' U ' + FILE + '\n U ' + FILE_THROWING,
+            'sdk.a': ' U ' + COPY + '\n U ' + RENAME + '\n U ' + LINK,
+        },
     )
     command = ['c++', 'app.a', str(native / 'sdk.a')]
     rewritten, originals, names = build.observe_publication_files(
@@ -60,8 +65,8 @@ def test_every_relative_and_absolute_static_input_is_observed(monkeypatch, tmp_p
     assert all(Path(path).parent == output for path in rewritten[1:]), (
         'Every affected archive is replaced by an observed private copy'
     )
-    assert set(names) == {COPY, FILE, RENAME, LINK} and len(calls) == 2, (
-        'Recursive copy, file copy, hard link and rename all reach typed observers'
+    assert set(names) == {COPY, FILE, FILE_THROWING, RENAME, LINK} and len(calls) == 2, (
+        'Recursive copy, both file copies, hard link and rename all reach typed observers'
     )
 
 

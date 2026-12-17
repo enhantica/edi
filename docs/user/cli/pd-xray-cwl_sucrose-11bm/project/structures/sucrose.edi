@@ -1,0 +1,15 @@
+data_sucrose
+
+_edi.schema_version 3
+
+_structure.calc_method pawley
+
+_cell.length_a 10.809()
+_cell.length_b 8.664()
+_cell.length_c 7.715()
+_cell.angle_alpha 90
+_cell.angle_beta 102.98()
+_cell.angle_gamma 90
+
+_space_group.name_h_m "P 1 21 1"
+_space_group.coord_system_code b1

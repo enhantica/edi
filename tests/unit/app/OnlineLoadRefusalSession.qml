@@ -110,17 +110,17 @@ WebAddressSession {
         if (data.nexus)
             verify(/\b(?:one|single)\b[^.\n]*\bseries\b/i.test(reason),
                    "The NeXus refusal names both supported alternatives");
-        compare(storageControls(address)[0].checked, data.copy,
-                "The returned address window keeps the storage choice");
+        compare(storageControls(address)[0].checked, data.copy || !data.nexus,
+                "The returned address keeps the choice unless GSAS conversion requires a copy");
         compare(snapshot(project), before, "Refusing a downloaded folder leaves the original experiment and Undo intact");
         address.reject();
     }
 
     function check_mixed_folder_data() {
-        return ["local", "web"].flatMap(location => ["separate", "scan"].flatMap(organization =>
+        return ["local", "web"].map(location => ["separate", "scan"].map(organization =>
             ["readable", "with-gsas", "gsas-as-hdf5", "mixed-text", "powder-with-reflections", "same-suffix"].map(kind => ({
                 tag: location + "-" + organization + "-" + kind, location, organization, kind
-            }))));
+            }))).reduce((all, part) => all.concat(part), [])).reduce((all, part) => all.concat(part), []);
     }
 
     function chooseLocalFolder(folder) {
@@ -262,6 +262,8 @@ WebAddressSession {
         const nativeAxis = [[10.04, 100, 10], [10.21, 400, 20]];
         const seen = [];
         for (let index = start; index < start + files.length; ++index) {
+            settle();
+            wait(0);
             project.currentExperimentIndex = index;
             let leaf;
             tryVerify(() => {
@@ -309,8 +311,8 @@ WebAddressSession {
     }
 
     function jointFiles(folder) {
-        return [1, 2].flatMap(run => [1, 2].map(bank =>
-            SettingsProof.childUrl(folder, "run0" + run + ".bank" + bank + ".xye")));
+        return [1, 2].map(run => [1, 2].map(bank =>
+            SettingsProof.childUrl(folder, "run0" + run + ".bank" + bank + ".xye"))).reduce((all, part) => all.concat(part), []);
     }
 
     function namesEmptyPattern(text, leaf) {
@@ -402,6 +404,8 @@ WebAddressSession {
         try {
             project.loadSeriesOfJointFits(project.currentExperiment, files, false);
             finishOptionsIfOffered(() => refusal !== "");
+            tryVerify(() => !project.loadingData && refusal !== "", 5000,
+                      "The series candidate settles with its refusal");
             verify(refusal.includes("run02.bank1.xye") && refusal.includes("run02.bank1.XYE") &&
                    /capital|case/i.test(refusal),
                    "A linked series names both different files claiming the same run and bank");
@@ -476,8 +480,8 @@ WebAddressSession {
             addressRefusal(address, url, text => text.includes("02-truncated.cif"));
             verify(!hidden, "A partial structure load keeps the address window open continuously");
             compare(project.structures.count, 1, "The valid CIF is the only structure admitted");
-            compare(project.currentStructure.cell.lengthA.value, 3.880001,
-                    "The imported structure keeps the independently recorded cell length");
+            verify(project.currentStructure.cell.lengthA.value === 3.88,
+                   "The imported structure keeps the independently recorded cell length");
             partiallyLoadedAddress = address;
         } finally {
             address.aboutToHide.disconnect(record);
@@ -496,7 +500,7 @@ WebAddressSession {
         compare(addressField(dialog).text, origin() + "/partial-structures/",
                 "The retry starts with the unchanged folder address");
         const project = Session.project;
-        click(dialog.standardButton(Dialog.Ok));
+        click(findChild(dialog.footer, "webAddress.ok"));
         if (data.changed) {
             addressRefusal(dialog, origin() + "/partial-structures/", text =>
                 text.includes("01-good.cif") && /already|exists|same name/i.test(text));
@@ -508,8 +512,8 @@ WebAddressSession {
         const rows = Probe.rows(project.structures);
         compare(rows.map(row => row.name).sort(), ["lbco", "repaired"],
                 "The first and repaired structures each occur once");
-        compare(rows.find(row => row.name === "lbco").structure.cell.lengthA.value, 3.880001,
-                "The first structure keeps its stored cell length after the retry");
+        verify(rows.find(row => row.name === "lbco").structure.cell.lengthA.value === 3.88,
+               "The first structure keeps its stored cell length after the retry");
         if (data.changed)
             dialog.reject();
         partiallyLoadedAddress = null;
@@ -621,25 +625,36 @@ WebAddressSession {
         const before = project.startedDataLoad();
         const settlements = [];
         const record = (id, loaded) => settlements.push([id, loaded]);
-        let replaced = false;
-        let first = [];
-        // Register before the window starts checking. Submitting from this listener
-        // changes the address before the first result reaches the window's listener.
+        const delivery = Probe.objectsWithProperty(address, "checkedFile")[0];
+        verify(delivery, "The address window owns a measured-file check");
+        const field = addressField(address);
+        let firstRequest = 0;
+        let firstAnswer = null;
         const checked = (request, accepted) => {
-            if (replaced)
-                return;
-            replaced = true;
-            first = [request, accepted, project.startedDataLoad()];
-            submitAddress(address, prefix + "second.dat");
+            if (request === firstRequest)
+                firstAnswer = {accepted: accepted, startedLoad: project.startedDataLoad()};
         };
+        // Enter the replacement as soon as the first check is pending, before its result can reach the dialog.
+        const replacePending = () => {
+            if (firstRequest || delivery.checkedFile === null)
+                return;
+            firstRequest = delivery.checkedFile.request;
+            compare(project.startedDataLoad(), before, "The first check is pending before it starts a load");
+            field.forceActiveFocus();
+            verify(SettingsProof.type(field, prefix + "second.dat"), "The replacement is typed into the address field");
+            compare(field.text, prefix + "second.dat", "The replacement field holds the second address");
+            verify(address.canLoad, "The second address can be submitted while the first check is pending");
+            verify(SettingsProof.key(field, Qt.Key_Return), "Enter submits the replacement address");
+        };
+        delivery.checkedFileChanged.connect(replacePending);
         project.filesChecked.connect(checked);
         project.dataLoadSettled.connect(record);
         try {
             MeasuredLoad.run(this, app, project,
                              () => submitAddress(address, prefix + "first-" + data.tag + ".dat"),
                              {uncheck: ["excludedRegions", "background", "scale"]});
-            verify(replaced && first[0] > 0 && first[1] && first[2] === before,
-                   "The second address is entered at the first successful check before its load starts");
+            verify(firstAnswer?.accepted && firstAnswer.startedLoad === before,
+                   "The superseded file check succeeds without starting its original load");
             compare(settlements, [[project.startedDataLoad(), true]],
                     "Only the second address publishes a measured-data load");
             tryVerify(() => !project.loadingData &&
@@ -648,6 +663,7 @@ WebAddressSession {
             compare(storage.checked, false, "The superseded GSAS result cannot force the second plain address to copy");
             verify(!address.opened, "The superseded address cannot reopen the window with an old refusal");
         } finally {
+            delivery.checkedFileChanged.disconnect(replacePending);
             project.filesChecked.disconnect(checked);
             project.dataLoadSettled.disconnect(record);
         }

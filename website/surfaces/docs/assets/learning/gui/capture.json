@@ -6,7 +6,7 @@
     "success": true,
     "exit_reason": "done"
   },
-  "edi_build_commit": "ec5e9722b39828b3615e3bb070c37f21d2a27dc3",
+  "edi_build_commit": "95be39afc245b27f2151547071b2fa87118b4a79",
   "axis_ranges": {
     "initial": {
       "xaxis": [
@@ -48,31 +48,31 @@
   "generator_sha256": "e3f89a779bac27825cf0e3ad64c37c084355e6974a76aea5c172390aca3b0ab0",
   "input_sha256": {
     "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9",
-    "analysis/results.csv": "5f8d1fb57602d8d675a92ec614f75dc5c266be12d8d5624631731a5563e3ee0a",
-    "analysis/results_experiments.csv": "aeb97cf00d604fa6b2ab363a0772000b83b4f1896cdac74febc0fdbda0cb4c33",
-    "experiments/spodi.edi": "6caf7cd6f478919fddc624a00f8e5a1344fc5348ab8db533cad153720154365b",
-    "project.edi": "56ca7eeb05c21b37fc176ae3d2b61193d833d24f8754dc507a7f34376855c850",
+    "analysis/results.csv": "73e3efa29204b2952e19987cabaf0778d5fb6d4dc526e1b8f43203e96023465a",
+    "analysis/results_experiments.csv": "edcfcc75a204f7155400f8e92df8df4b59c13d2749522d1c4f58c7fbd4c08984",
+    "experiments/spodi.edi": "490e3feac7f5fa9a7093d2708e02107ed1ca079a5b86fa70b3d6f81e81aebefe",
+    "project.edi": "bae8c41dea9ab5d35d7aeeeb22e6a56fb0ddfd75f618914d953a93f3cad61515",
     "reports/report.edi": "ccf0a412ae4f61ed0be46e8e7b010680a5b9da02d43db3e3ae88aded07f44ffc",
-    "structures/y2o3.edi": "6a0c455ac2890563bc7313a01cdcd12c19e866ed3d1c8a949d8673e6b4db720b"
+    "structures/y2o3.edi": "e821a317eb47b8d070ff750cc86d0fce0bf26fa2df34d48a319fa16389e84682"
   },
   "refined_input_sha256": {
-    "analysis/analysis.edi": "ac0b4bd174cf0e7b6ffdb641058aa5b843b2b99173988898a671e94c9a9d8280",
-    "analysis/results.csv": "5f8d1fb57602d8d675a92ec614f75dc5c266be12d8d5624631731a5563e3ee0a",
-    "analysis/results_experiments.csv": "aeb97cf00d604fa6b2ab363a0772000b83b4f1896cdac74febc0fdbda0cb4c33",
-    "experiments/spodi.edi": "8cd9823b0d48900875a82a3a5f3925b209ecf56ced49fd2a8028c4fe677d5a4c",
-    "project.edi": "ad9ce65c71fc1067d9195b6adafeec1a9bb4ad2a19df8d06852500e9ce22e463",
+    "analysis/analysis.edi": "a5afe08acc5bed16da52c75ffe71a3032cc2f1b75334dda05b349b16e9b16fc3",
+    "analysis/results.csv": "73e3efa29204b2952e19987cabaf0778d5fb6d4dc526e1b8f43203e96023465a",
+    "analysis/results_experiments.csv": "edcfcc75a204f7155400f8e92df8df4b59c13d2749522d1c4f58c7fbd4c08984",
+    "experiments/spodi.edi": "d65668e1ce0debf1f7bdab9c4af9d5f80f315ede71e346416573ad2ecf3efa41",
+    "project.edi": "4a2d853d1b70e649ec0d3786dffb3d7961069c0e87b9b0201da8c5115d9f6eac",
     "reports/report.edi": "ccf0a412ae4f61ed0be46e8e7b010680a5b9da02d43db3e3ae88aded07f44ffc",
-    "structures/y2o3.edi": "13bd10d0215b709df6039ab66738ec60b94c8c8bb77186419132f564ef117cf2"
+    "structures/y2o3.edi": "cf9c04b98d8c5c453ce0d3ce97fd96625225528f6ab40db78b0d2de6b05f2c4b"
   },
   "gui_capture": {
-    "source_revision": "f197294a6a7bd0fbeb306bf2339656f05335d882",
-    "binary_sha256": "b6fc15e920917b251bd376e354aab3d13a7a0537ee52d8a37c92002510e28996",
-    "manifest_sha256": "074e4c4a2eb69e207581cc7239f0c8ae0e0b6179dec6cce21dcbefedca0eca24"
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
+    "binary_sha256": "e8dc12bc8bf066ccdee7e1651c8fa6df6b55072019e1a8fd8dde7626744b2c0a",
+    "manifest_sha256": "dd8453ded146712e44ed2989ff2b2ab090e829c10dce8a4fea607098674d28eb"
   },
   "assets_sha256": {
-    "dark/initial.svg": "4d8952e1f785a7f37a870ed93b0988f400225ffaf25be1b9d669cb42627aa480",
-    "dark/refined.svg": "9a5cf4db2727d5a7a7751b006f6851257b2fada6eb2f34aad849583762abb6e6",
-    "initial.svg": "9e09a51d759983741c370bfcf1a6ed25d8c7822d97119ef109243363c52d7101",
-    "refined.svg": "41d1f09be93f42b28f9bd3196543fccd9cf4150bf070cec18b61cf0c62fcc124"
+    "dark/initial.svg": "bb018b8889f2b67826394cadea0de4f36b87619037825a692c548f05d9a36c1b",
+    "dark/refined.svg": "81aba0cf33f4254c2e85a6fa83c93ea1668a081999320c915a4109410c2c48a3",
+    "initial.svg": "11936ab69d41d982b46a4cfb67edb1dab1779011d3d9f546556ee484136aebef",
+    "refined.svg": "059f496cab049effeb54a33508f0dc4256e1577d4d7efcc470e8e6b73b1bdb70"
   }
 }

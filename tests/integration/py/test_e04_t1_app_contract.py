@@ -21,8 +21,13 @@ import yaml
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.e04_t1.project_actor import ORACLE, REGISTRY, is_verification
+from tests.fixtures.e04_t1.wish_start_inputs import previous_wish_start
 from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
-from tests.fixtures.metadata_transition import d20_background, schema_six_inputs
+from tests.fixtures.example_catalogue.current_selection import (
+    CERIA_ROUND_ROBIN,
+    CERIA_ROUND_ROBIN_SAMPLE,
+)
+from tests.fixtures.metadata_transition import d20_background, example_starts, schema_six_inputs
 from tests.fixtures.metadata_transition.source_bytes import (
     previous_example_description,
     read_previous,
@@ -1146,15 +1151,25 @@ def test_adr_records_the_decision_and_comparison_plan():
 
 
 def oracle_input_bytes(path):
-    # The two magnetic additions were first captured at their contemporary input
-    # epoch. Earlier witnesses keep the exact archived metadata/stop-rule bridge.
+    # The WISH retake and fitted Pawley example are pinned to their current inputs.
+    # Earlier witnesses keep the exact archived metadata and stop-rule bridge.
     name = path.relative_to(ROOT)
+    pawley = Path('docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project')
+    if (
+        name
+        in {
+            pawley / 'structures/pbso4.edi',
+            pawley / 'experiments/lab.edi',
+        }
+        or name.as_posix() in example_starts.rows()
+    ):
+        return experiment_blocks.read_source(path)
     relative = name.parts
     if relative[:3] == ('docs', 'user', 'cli') and relative[3] in {
         'pd-neut-tof_ferrite-austenite-beer',
         'pd-neut-tof_ho2bacuo5-wish',
     }:
-        data = experiment_blocks.read_source(path)
+        data = previous_wish_start(name, experiment_blocks.read_source(path))
         if name.as_posix() in schema_six_inputs.rows():
             data = schema_six_inputs.previous_bytes(name, data, require_current=True)
         return previous_example_description(data)
@@ -1167,7 +1182,20 @@ def oracle_input_bytes(path):
         schema_before = schema_six_inputs.previous_profile_bytes(name, path.read_bytes())
         pattern = d20_background.previous_bytes(name, schema_before)
         return example_inputs.previous_bytes(name, pattern)
-    return read_previous(path)
+    data = read_previous(path)
+    ceria_titles = {
+        CERIA_ROUND_ROBIN: 'Standard, instrument broadening, laboratory X-ray',
+        CERIA_ROUND_ROBIN_SAMPLE: 'Nanocrystalline, size and strain, laboratory X-ray',
+    }
+    if relative[:3] == ('docs', 'user', 'cli') and relative[4:] == ('project', 'project.edi'):
+        title = ceria_titles.get(relative[3])
+        if title:
+            return data.replace(
+                f'_metadata.title            "CeO₂ [Fm-3m] · {title}"'.encode(),
+                '_metadata.title            "CeO₂ [Fm-3m] · Laboratory X-ray"'.encode(),
+                1,
+            )
+    return data
 
 
 def test_frozen_oracle_inputs_are_the_committed_fixture_bytes():
@@ -1175,8 +1203,7 @@ def test_frozen_oracle_inputs_are_the_committed_fixture_bytes():
     # the original numerical/display expectations retained by adapt_oracles.py.
     # Before: fixed zero-radius/mosaicity Becker-Coppens (deb6c159). After:
     # explicit none (f46766cc); adapt_single_crystal_inputs.py retains all reflection bytes.
-    text = (ROOT / 'tests/fixtures/e04_t1/oracle.js').read_text()
-    oracle = json.loads(text.split('var frozen = ', 1)[1].removesuffix(';\n'))
+    oracle = ORACLE
     assert oracle['corpus'], 'I7: the independent frozen category corpus cannot be empty'
     for case in oracle['corpus']:
         file = ROOT / case['project'] / 'experiments' / (case['experiment'] + '.edi')
@@ -1264,6 +1291,7 @@ def registry_order_with_additions(oracle):
         LE_BAIL_APP,
         NIO_TYPE_IV,
         PAWLEY_APP,
+        SUCROSE_PAWLEY,
         SYNTHETIC_WISH_SERIES,
         WISH_SERIES,
     )
@@ -1284,6 +1312,7 @@ def registry_order_with_additions(oracle):
         ('pd-neut-cwl_lbco-hrpt_nexus', 'pd-neut-cwl_lbco-hrpt_h5'),
         ('pd-neut-cwl_lbco-hrpt_h5', LE_BAIL_APP),
         ('pd-xray-cwl_pbso4-lab', PAWLEY_APP),
+        (PAWLEY_APP, SUCROSE_PAWLEY),
         (SYNTHETIC_WISH_SERIES, WISH_SERIES),
     ]:
         expected_ids.insert(expected_ids.index(predecessor) + 1, addition)
@@ -1320,6 +1349,7 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     ids = [p['id'] for p in registry['projects']]
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
         APP_ONLY_IDS,
+        HISTORICAL_APP_ONLY_IDS,
         LAMN_3T2,
         NEW_PROJECTS,
         NIO_TYPE_IV,
@@ -1331,14 +1361,14 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
         case for case in expected_app_ids if case not in {NIO_TYPE_IV, LAMN_3T2, *NEW_PROJECTS}
     ]
     app_only_ids = list(APP_ONLY_IDS)
-    assert oracle['app_only_ids'] == app_only_ids, (
-        'The oracle retains the declared app-only cases beside the shared catalogue'
+    assert oracle['app_only_ids'] == list(HISTORICAL_APP_ONLY_IDS), (
+        'The frozen oracle retains the original app-only cases beside the shared catalogue'
     )
     assert [row['id'] for row in registry['projects'] if row.get('app-only')] == app_only_ids, (
         'The registry must refuse every app-only entry outside the declared list'
     )
     assert oracle['app_ids'] == [
-        row for row in ids if row in {*historic_app_ids, *app_only_ids}
+        row for row in ids if row in {*historic_app_ids, *HISTORICAL_APP_ONLY_IDS}
     ], 'The historical app oracle retains its entire registry order'
     metadata = json.loads((ROOT / 'app/examples/metadata.json').read_text())
     assert list(metadata['examples']) == [

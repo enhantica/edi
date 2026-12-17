@@ -14,17 +14,17 @@ from tests.fixtures.report_units.iucr_reference import rounded_record, saved_rec
 from tests.fixtures.shared_correlations.freeze_saved import HERE, hashes, loop_bytes
 
 PROVENANCE = json.loads((HERE / 'saved-provenance.json').read_text())
-OWNERS = {'single': (b'hrpt', b'lbco'), 'scan': (b'd20', b'cosio')}
+OWNERS = {'single': b'hrpt', 'scan': b'd20'}
 
 
 def current_correlation_ids(data, case):
-    bank, phase = OWNERS[case]
+    bank = OWNERS[case]
     archived = bank + b'.peak.'
     current = {
         archived + b'broad_gauss_' + axis: bank + b'.instrument_profile.broad_gauss_' + axis
         for axis in (b'u', b'v', b'w')
     }
-    current[archived + b'broad_lorentz_y'] = bank + b'.microstructure.' + phase + b'.size_lorentz'
+    current[archived + b'broad_lorentz_y'] = bank + b'.instrument_profile.broad_lorentz_y'
     for before, after in current.items():
         data, count = re.subn(rb'(?<=[ \t])' + re.escape(before) + rb'(?=[ \t])', after, data)
         assert count, 'Every renamed correlation coordinate reaches an archived endpoint cell'
@@ -32,28 +32,22 @@ def current_correlation_ids(data, case):
 
 
 def current_analysis_bytes(data, source, case):
-    bank, phase = OWNERS[case]
+    bank = OWNERS[case]
     experiment = (source / 'experiments' / (bank.decode() + '.edi')).read_bytes()
-    link = rb'(?m)^_linked_structure\.structure_id\n(?:_linked_structure\.\w+\n)+(\S+) '
-    assert re.findall(link, experiment) == [phase], (
-        'The archived correlation bank names the single phase receiving its sample width'
+    assert (
+        b'_edi.schema_version 2\n' in experiment
+        and b'_peak.type cwl-tch-pseudo-voigt\n' in experiment
+        and b'_peak_profile.width_model' not in experiment
+        and b'_microstructure.structure_id' not in experiment
+    ), 'The archived correlation bank uses unmarked Combined TCH widths'
+    old_width = rb'(?m)^' + re.escape(bank + b'.broad_lorentz_y ') + rb'[^\r\n]+\n'
+    assert len(re.findall(old_width, data)) == 1, (
+        'The archived fit start contains exactly one instrument Y token'
     )
-    data = current_correlation_ids(data, case)
-    data = data.replace(
+    return current_correlation_ids(data, case).replace(
         b'_fit_result.profile_function cwl-tch-pseudo-voigt\n',
         b'_fit_result.profile_function cwl_tch_pseudo_voigt\n',
     )
-    old_width = rb'(?m)^' + re.escape(bank + b'.broad_lorentz_y ') + rb'([^\r\n]+)\n'
-    widths = re.findall(old_width, data)
-    assert len(widths) == 1, 'The archived fit start contains exactly one moved size token'
-    anchor = rb'(?m)^(' + re.escape(bank + b'.background.') + rb'1 )'
-    data, hit = re.subn(
-        anchor,
-        lambda match: bank + b'.' + phase + b'.size_lorentz ' + widths[0] + b'\n' + match[1],
-        re.sub(old_width, b'', data),
-    )
-    assert hit == 1, 'The phase start state is inserted before the first archived background row'
-    return data
 
 
 @pytest.mark.parametrize('case', ['single', 'scan'])

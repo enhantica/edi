@@ -2,28 +2,17 @@
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e04_t1.project_actor import is_verification, run_projects
+from tests.fixtures.e04_t1.project_actor import APP_IDS, PROJECTS, is_verification, run_projects
 from tests.fixtures.fast_chart_redraws.startup import split_renderer_reports
 
 ROOT = Path(__file__).resolve().parents[3]
 APP_TESTS = ROOT / 'tests/unit/app'
-ORACLE = json.loads(
-    (ROOT / 'tests/fixtures/e04_t1/oracle.js')
-    .read_text()
-    .split('var frozen = ', 1)[1]
-    .rstrip(';\n')
-)
-PROJECTS = ORACLE['projects']
-APP_PROJECTS = [p for p in PROJECTS if p['id'] in ORACLE['app_ids']]
-FIXTURE_PROJECTS = [
-    p for p in PROJECTS if p['id'] not in ORACLE['app_ids'] and not is_verification(p)
-]
+FIXTURE_PROJECTS = [p for p in PROJECTS if p['id'] not in APP_IDS and not is_verification(p)]
 VERIFICATION_PROJECTS = [p for p in PROJECTS if is_verification(p)]
 
 
@@ -70,7 +59,7 @@ def test_existing_projects_open_and_populate_pages(existing_projects_run):
     ), 'I19: the production runner must actually execute the existing-project cases'
 
 
-@pytest.mark.parametrize('example_id', [project['id'] for project in APP_PROJECTS])
+@pytest.mark.parametrize('example_id', APP_IDS)
 def test_each_registered_example_executes_in_the_production_host(
     existing_projects_run, example_id
 ):

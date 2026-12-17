@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -60,6 +61,43 @@ def persisted_provenance(project, expected):
     )
 
 
+def require_cli_calculation(source, destination, data):
+    shutil.copytree(source, destination)
+    bank = destination / 'experiments/bank.edi'
+    authored = bank.read_bytes()
+    result = subprocess.run(
+        [sys.executable, '-m', 'edi', 'calc', str(destination)],
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert result.returncode == 0, (
+        'The existing CLI must consume the same saved automatic project: ' + result.stderr
+    )
+    # ADR-0040: calc uses automatic points in memory and appends only the calculated series.
+    marker = b'# --- calculated series (crysta calc; regenerated on every run) ---\n'
+    original, _, series = bank.read_bytes().partition(marker)
+    assert original == authored, (
+        'CLI calc must keep the authored points, settings and provenance bytes intact'
+    )
+    expected_series = [
+        'loop_',
+        '_data_calc.point_id',
+        '_data_calc.x',
+        '_data_calc.intensity_calc',
+        *(
+            f'{index} {x:.6g} {intensity:.6g}'
+            for index, (x, intensity) in enumerate(
+                zip(data.axis(), data.intensity_calc, strict=True), start=1
+            )
+        ),
+    ]
+    assert series.decode().splitlines() == expected_series, (
+        'CLI calc must write the same pattern Python calculates from the automatic estimate'
+    )
+
+
 @pytest.fixture(scope='module')
 def settings_actor():
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
@@ -99,8 +137,8 @@ def settings_actor():
 def test_saved_auto_app_cli_python_points_are_identical(settings_actor, case, tmp_path):
     status, output = settings_actor
     assert status == 0, (
-        'Saved auto mode, Main/Extra controls and manual point edits must pass in the Qt host:\n'
-        + output
+        'Saved auto mode, Main and Tools controls and manual point edits '
+        'must pass in the Qt host:\n' + output
     )
     receipts = [
         json.loads(row) for row in re.findall(r'BACKGROUND_SETTINGS_RECEIPT (\{[^\n]+\})', output)
@@ -115,48 +153,33 @@ def test_saved_auto_app_cli_python_points_are_identical(settings_actor, case, tm
     project = edi.Project.load(source)
     project.analysis.calculate()
     expected = [list(row[:2]) for row in points(project)]
-    assert matches[0]['points'] == expected, (
-        'The app and Python must calculate exactly the same saved automatic points'
+    assert matches[0]['calculated_points'] == expected, (
+        'The app and Python must calculate the same full-precision automatic points'
     )
+    require_cli_calculation(source, tmp_path / 'cli', project.experiment.data)
     python_save = tmp_path / 'python'
     project.save_as(python_save)
+    persisted = [list(row) for row in saved_points(python_save)]
+    assert matches[0]['saved_points'] == persisted, (
+        'The app and Python must persist identical automatic points at project-file precision'
+    )
     assert persisted_provenance(python_save, settings) == provenance, (
         'App and Python must persist identical input and point provenance for the same estimate'
-    )
-    cli = tmp_path / 'cli'
-    import shutil  # noqa: PLC0415
-
-    shutil.copytree(source, cli)
-    result = subprocess.run(
-        [sys.executable, '-m', 'edi', 'calc', str(cli)],
-        capture_output=True,
-        text=True,
-        timeout=20,
-        check=False,
-    )
-    assert result.returncode == 0, (
-        'The existing CLI must consume the same saved automatic project: ' + result.stderr
-    )
-    assert [list(row) for row in saved_points(cli)] == expected, (
-        'App, CLI and Python must produce identical points from one saved project'
-    )
-    assert persisted_provenance(cli, settings) == provenance, (
-        'CLI, Python and app must retain identical settings and both provenance digests'
     )
 
 
 def test_main_extra_controls_and_hand_edit_reach_saved_state(settings_actor):
     status, output = settings_actor
     assert status == 0, (
-        'Actual Main/Extra settings and point edits must complete in the app:\n' + output
+        'Actual Main and Tools inputs and point edits must complete in the app:\n' + output
     )
     assert 'BACKGROUND_SETTINGS_UI ' in output, (
-        'The actor must commit every Main and Extra setting through real input'
+        'The actor must commit the saved settings through real Tools controls'
     )
     ui = re.findall(r'BACKGROUND_SETTINGS_UI (\{[^\n]+\})', output)
-    assert len(ui) == 1, 'The Extra controls must produce one completed saved-settings receipt'
+    assert len(ui) == 1, 'The Tools controls must produce one completed saved-settings receipt'
     assert json.loads(ui[0])['tolerance'] == pytest.approx(0.75, rel=0, abs=0), (
-        'The real Extra tolerance editor must save the nondefault noise multiplier exactly'
+        'The real Tools tolerance editor must save the nondefault noise multiplier exactly'
     )
     controls = re.findall(r'BACKGROUND_MODEL_CONTROL (\{[^\n]+\})', output)
     assert len(controls) == 1, (

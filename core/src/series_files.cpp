@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/gsas_data.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
@@ -97,7 +98,7 @@ std::vector<SeriesGroup> group_series_files(const std::vector<std::string>& name
         // The case of the extension makes no group of its own; the first file's spelling is the pattern's.
         std::string key = pattern;
         for (std::size_t i = std::min(key.rfind('.'), key.size()); i < key.size(); ++i)
-            key[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(key[i])));
+            key[i] = ascii_lower(key[i]);
         const auto [it, fresh] = place.try_emplace(key, groups.size());
         if (fresh) {
             groups.push_back({pattern, {}});
@@ -185,19 +186,21 @@ BankSeries group_series_by_bank(const std::vector<SeriesBank>& banks, const std:
         angles.push_back(angle);
     }
     std::vector<std::optional<double>> wanted;
+    wanted.reserve(banks.size());
     for (const SeriesBank& bank : banks) wanted.push_back(bank.angle);
     const std::vector<BankMatch> matches = match_detector_banks(wanted, angles);
     BankSeries out;
     std::vector<bool> used(found.size(), false);
     for (std::size_t i = 0; i < banks.size(); ++i) {
-        if (!matches[i].source) {
+        const BankMatch& match = matches[i];
+        if (!match.source) {
             throw std::invalid_argument(
-                matches[i].unclear
+                match.unclear
                     ? "more than one group of files, or of banks, is at the detector angle of " + banks[i].experiment
                     : "no file states the detector angle of " + banks[i].experiment);
         }
-        out.groups.push_back(found[*matches[i].source]);
-        used[*matches[i].source] = true;
+        out.groups.push_back(found[*match.source]);
+        used[*match.source] = true;
     }
     for (std::size_t g = 0; g < found.size(); ++g) {
         if (!used[g]) out.left_out.push_back({found[g], angles[g]});

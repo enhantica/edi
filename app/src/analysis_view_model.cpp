@@ -572,6 +572,15 @@ void AnalysisViewModel::refreshParallelFits() {
     }
 }
 
+void AnalysisViewModel::settleFittingMode() {
+    const std::vector<std::string> now = edi::applicable_fitting_modes(project_);
+    if (std::find(now.begin(), now.end(), edi::effective_fitting_mode(project_)) != now.end()) return;
+    // Single when it applies: a scan stays a single fit until the user switches (the owner, 2026-11-04); otherwise the
+    // one mode that does.
+    const bool single = std::find(now.begin(), now.end(), "single") != now.end();
+    editor_.apply_follow_up([this, mode = QString::fromStdString(single ? std::string("single") : now.front())] { setFittingMode(mode); });
+}
+
 void AnalysisViewModel::sync() {
     // Only the modes that apply are offered, by their descriptive names (the owner, 2026-10-11): a scan's two and
     // single (a fit of the shown dataset), joint for several experiments, single for one. A mode that no longer applies (an experiment added or removed) gives way
@@ -585,18 +594,7 @@ void AnalysisViewModel::sync() {
         fitting_mode_options_->setItemOptions("fitting_mode.type", modes, single ? std::string("single") : modes.front());
     }
     if (std::find(modes.begin(), modes.end(), edi::effective_fitting_mode(project_)) == modes.end()) {
-        QMetaObject::invokeMethod(
-            this,
-            [this] {
-                const std::vector<std::string> now = edi::applicable_fitting_modes(project_);
-                if (std::find(now.begin(), now.end(), edi::effective_fitting_mode(project_)) == now.end()) {
-                    // Single when it applies: a scan stays a single fit until the user switches (the owner,
-                    // 2026-11-04); otherwise the one mode that does.
-                    const bool single = std::find(now.begin(), now.end(), "single") != now.end();
-                    editor_.apply_follow_up([this, mode = QString::fromStdString(single ? std::string("single") : now.front())] { setFittingMode(mode); });
-                }
-            },
-            Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [this] { settleFittingMode(); }, Qt::QueuedConnection);
     }
     const QString mode = QString::fromStdString(edi::effective_fitting_mode(project_));
     if (mode != fitting_mode_) {

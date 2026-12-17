@@ -123,6 +123,12 @@ void ReportViewModel::refresh() {
     publish(published_writes_html_, writesHtml(), &ReportViewModel::writesHtmlChanged);
     publish(published_writes_pdf_, writesPdf(), &ReportViewModel::writesPdfChanged);
     publish(published_writes_cif_, writesCif(), &ReportViewModel::writesCifChanged);
+    // A hidden report already stale for this same input has nothing new to wait for: a change notifies it more than
+    // once, and the build when shown reads everything anyway.
+    const auto* scan = project_.scanSession();
+    const std::pair input{static_cast<qint64>(project_.revision()), scan ? static_cast<qint64>(scan->index().end) : qint64{-1}};
+    if (!active_ && dirty_ && input == hidden_input_) return;
+    hidden_input_ = input;
     dirty_ = true;
     EDI_UI_TRACE("view-invalidation", traceViewState());
     // A hidden page waits: its saved reports' states need the model, and building it for every change of a running
@@ -432,6 +438,7 @@ void ReportViewModel::startBuild(std::uint64_t generation) {
                     EDI_UI_TRACE("deliver", report_request(generation));
                     EDI_UI_TRACE("view-publication", self->traceViewState());
                     if (changed) {
+                        // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
                         self->publishModel();
                         if (!self) return;
                     }
@@ -779,7 +786,7 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
         }
         if (!failed && writes("cif")) {
             const std::string text = edi::cif_report_text(reportInput());
-            failed = !write("cif", QByteArray::fromStdString(text), edi::fnv1a64(text));
+            failed = !write("cif", QByteArray::fromStdString(edi::cif_report_file(text)), edi::fnv1a64(text));
         }
     } catch (const std::exception& error) {
         emit saveFailed(QString::fromUtf8(error.what()));

@@ -4,7 +4,7 @@ title: Automatic background estimate
 summary: Estimate background points and fit a Chebyshev background
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

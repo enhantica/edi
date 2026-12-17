@@ -12,6 +12,7 @@ import pytest
 
 from tests.fixtures.project_save.reference import require_saved_parameters, saved_parameters
 from tests.fixtures.project_save.rounded_input import materialize as rounded_input
+from tests.fixtures.verification_pages import PROJECT_PAGES
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / 'tests/fixtures/c11_t57_profiles'
@@ -153,7 +154,7 @@ def test_c33_filename_difference_adds_exactly_the_owned_pages():
     # The independently gated two-bank verification page is now retained prior art.
     before.add('pd-neut-tof_ferrite-austenite_beer_joint')
     expected.add('pd-neut-cwl_YAP_multiphase')
-    after = {path.stem for path in (ROOT / 'docs/dev/verification').glob('*.py')}
+    after = {path.stem for path in (ROOT / 'docs/dev/verification').glob('*.py')} - PROJECT_PAGES
     # The separately gated X-ray page inventory owns these additions.
     after.difference_update({
         'pd-xray-cwl_LiF_doublet',

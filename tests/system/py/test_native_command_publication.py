@@ -553,7 +553,7 @@ def test_engine_nested_fit_report_uses_the_project_lock(tmp_path, command_fault)
     reports = source / 'reports'
     reports.mkdir(exist_ok=True)
     output = reports / 'fitted.json'
-    args = [engine_cli(), source, 'fit', '--dry', '--out', output, '--verbosity', 'compact']
+    args = [engine_cli(), 'fit', source, '--dry', '--out', output, '--verbosity', 'compact']
     with park_before_move(args, output, command_fault) as (writer, release):
         assert_project_lock_held(source)
         release.close()

@@ -47,6 +47,10 @@
 
 #include "edi/parameter_spec.hpp"
 
+namespace crysta {
+struct SingleCrystalReduction;
+}  // namespace crysta
+
 namespace edi {
 
 struct SavedScanNames;
@@ -482,7 +486,7 @@ class Written {
     auto operator->() const noexcept
         requires arrow_reaches_value<T>
     {
-        return std::addressof(*state_.v());
+        return std::addressof(*state_.v());  // NOLINT(bugprone-unchecked-optional-access): unchecked as std::optional's own operator->
     }
     // The value, or an optional's contained value, read-only.
     decltype(auto) operator*() const {
@@ -1509,6 +1513,7 @@ class ProjectAnchor {
     ProjectAnchor(const ProjectAnchor& other) { open(); link_->saved_scan_names = other.link_->saved_scan_names; }
     // NOLINTNEXTLINE(performance-noexcept-move-constructor): a move opens a fresh record, which allocates
     ProjectAnchor(ProjectAnchor&& other) { open(); link_->saved_scan_names = std::move(other.link_->saved_scan_names); }
+    // cppcheck-suppress operatorEqVarError ; an assignment keeps this object's own record
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
     ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
         link_->saved_scan_names = other.link_->saved_scan_names;
@@ -4093,6 +4098,9 @@ struct PeakBase {
     std::string gauss_law = "tan_theta";
     std::string lorentz_law = "tan_theta";
     std::string resolution_kind = "law";
+    // `_peak_profile.width_model`: "combined", "separate", or empty for what the experiment implies
+    // (width_model in instrument_file.hpp gives the one in effect; edi ADR-0143).
+    std::string width_model;
     // The Ikeda-Carpenter storage constant kappa, engaged only on `tof_ikeda_carpenter`, which
     // carries it where the back-to-back types carry decay_beta_1.
     OptionalParameter storage_kappa;
@@ -4137,7 +4145,7 @@ struct PreparedPeakRestore {
     }
     void commit() noexcept {
         static_assert(std::is_nothrow_move_assignable_v<Parameter>);
-        target->type.swap(image.type);target->cutoff_fwhm=image.cutoff_fwhm;
+        target->type.swap(image.type);target->cutoff_fwhm=image.cutoff_fwhm;target->width_model.swap(image.width_model);
         for(auto member:PeakBase::fixed_parameter_members)target->*member=std::move(image.*member);
         for(auto member:PeakBase::optional_parameter_members) {
             auto& current=target->*member;auto& incoming=image.*member;
@@ -5060,6 +5068,9 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::optional<std::string> reflns_merge;
     std::optional<std::string> reflns_absences;
     ItemVec<ExcludedReflection> excluded_reflections;
+    // The reflections this single crystal's last recorded fit admitted, as its solver read them: that fit's records
+    // (its results, a Save in this session) count them after the cell, exclusions or cutoff change. Not saved.
+    std::shared_ptr<const crysta::SingleCrystalReduction> admission;
     // ADR-0129: the instrument resolution table, used when `peak.resolution_kind` is `table`.
     ItemVec<PeakTableRow> peak_table;
     // ADR-0129: the instrument file the resolution came from, empty without one, and exactly the items it supplied.
@@ -6957,8 +6968,9 @@ struct PeakProfileCategory {
     static constexpr auto columns = std::tuple{&PeakBase::type,
         &PeakBase::cutoff_fwhm,
         &PeakBase::mixing_eta_0,
-        &PeakBase::mixing_eta_1};
-    static constexpr std::array items{"function", "cutoff_widths", "mixing_eta_0", "mixing_eta_1"};
+        &PeakBase::mixing_eta_1,
+        &PeakBase::width_model};
+    static constexpr std::array items{"function", "cutoff_widths", "mixing_eta_0", "mixing_eta_1", "width_model"};
 };
 static_assert(detail::one_entry_per_column(PeakProfileCategory::columns, PeakProfileCategory::items));
 

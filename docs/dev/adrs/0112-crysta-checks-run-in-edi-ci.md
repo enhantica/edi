@@ -26,7 +26,7 @@ edi's CI and to retire crysta's workflows.
 2. **Which rows run.** A pull request runs the round rows. They run in full only when a path in
    `tools/ci/crysta-inputs.txt` changed (`tools/ci/crysta_inputs.py`); otherwise each job runs only its marker step.
    The round before crysta merges (`tools/ci/crysta_final_round.py`), a push to main that moved the pin and the
-   nightly run take the full set.
+   nightly run take the full set, without the full macOS suite on pull requests and pushes (ADR-0121).
 3. **Full-suite shards.** Linux and macOS use the runtime-balanced pytest selector in
    `tools/ci/crysta_pytest.py` for the two groups defined by Crysta. Only the nightly group prepares the
    web observers. Linux keeps its Ubuntu 22.04 runner for the Python suite's byte comparisons and

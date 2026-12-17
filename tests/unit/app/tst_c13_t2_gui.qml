@@ -13,12 +13,15 @@ TestCase {
     property var appWindow
     Component {
         id: application
-        Main { width: 1280; height: 800 }
+        Main {}
     }
     function initTestCase() {
         failOnWarning(/.*/);
         appWindow = application.createObject(null);
         verify(appWindow !== null, "GUI: production Main loads");
+        // Main restores shared window geometry during construction. Size this witness after that restore.
+        appWindow.width = 1280;
+        appWindow.height = 800;
         tryCompare(appWindow, "width", 1280, 2000, "GUI layout contracts use the declared full-size viewport independently of the supported minimum");
         tryCompare(appWindow, "height", 800, 2000, "GUI layout contracts retain their declared full-size viewport height");
         verify(waitForRendering(appWindow.contentItem), "GUI: production window renders");
@@ -120,7 +123,7 @@ TestCase {
     }
     function test_separate_adp_table_and_isotropic_controls() {
         const atoms = reveal("structure", "basic", "atom_site", "atomSites.list");
-        compare(JSON.stringify(headers(atoms)), JSON.stringify(["", "ID", "Type", "x", "y", "z", "WP", "Occ", ""]), "Atom sites has title-cased headers, an unlabelled index, WP, and no ADP columns");
+        compare(JSON.stringify(headers(atoms)), JSON.stringify(["", "ID", "Type", "Fractional x", "Fractional y", "Fractional z", "WP", "Occupancy", ""]), "Atom sites has title-cased headers, an unlabelled index, WP, and no ADP columns");
         const picker = control("atomSite.typeSymbol.0");
         const icon = control("atomSite.icon.0");
         verify(picker !== null && icon !== null && icon.parent === picker.contentItem, "owner 2026-10-06: atom icon sits inside the type picker without a separate column");

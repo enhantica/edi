@@ -4,7 +4,7 @@ title: Background and excluded regions
 summary: Place background points and exclude regions of the pattern
 level: Beginner
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

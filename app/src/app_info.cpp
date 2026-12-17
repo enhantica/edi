@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "app_info.hpp"
+#include "data_file_types.hpp"
 #include "desktop_updates.hpp"
 #include "assistant_message_presentation.hpp"
 #include "assistant_panel_presentation.hpp"
@@ -389,6 +390,10 @@ QString shown_version() {
 QString ApplicationInfo::version() const {
     return g_demo_identity ? QStringLiteral("demo") : shown_version();
 }
+
+QStringList ApplicationInfo::textDataTypes() const { return edi_app::text_data_types(); }
+
+QStringList ApplicationInfo::hdf5DataTypes() const { return edi_app::hdf5_data_types(); }
 
 QString ApplicationInfo::releaseDate() const {
     return g_demo_identity ? QStringLiteral("demo build") : QString::fromUtf8(edi_app::app_date());
@@ -8516,8 +8521,8 @@ bool ApplicationInfo::sidebarEdgeCached(QObject* group, bool last) const {
             const bool own = QQuickItemPrivate::get(candidate)->explicitVisible;
             column.watches.append(QObject::connect(candidate, &QQuickItem::visibleChanged, this,
                                                    [this, parent, candidate, own] {
-                                                       if (QQuickItemPrivate::get(candidate)->explicitVisible != own)
-                                                           sidebarColumnChanged(parent);
+                                                       const bool shown = QQuickItemPrivate::get(candidate)->explicitVisible;
+                                                       if (shown != own) sidebarColumnChanged(parent);
                                                    }));
             if (!own) continue;
             const int listed = meta->indexOfProperty("listed");
@@ -9802,7 +9807,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     const auto is = [&](const char* text) { return key.strictlyEquals(QJSValue(QString::fromLatin1(text))); };
     if (operation == FitIcon) {
         if (is("success")) return QJSValue(QStringLiteral("ed:fit-converged"));
-        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return QJSValue(QStringLiteral("ed:fit-reached-a-limit-or-did-not-converge"));
+        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged") || is("handedBack")) return QJSValue(QStringLiteral("ed:fit-reached-a-limit-or-did-not-converge"));
         if (is("stopped")) return QJSValue(QStringLiteral("ed:fit-stopped"));
         if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("ed:fit-skipped-or-superseded"));
         if (is("failed") || is("refused")) return QJSValue(QStringLiteral("ed:fit-failed-or-was-refused"));
@@ -9810,7 +9815,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     }
     if (operation == FitColor) {
         if (is("success")) return chartStyle(f, "green");
-        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return chartStyle(f, "orange");
+        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged") || is("handedBack")) return chartStyle(f, "orange");
         if (is("failed") || is("refused")) return chartStyle(f, "red");
         return !neutral.isUndefined() ? neutral : chartStyle(f, "themeForegroundMinor");
     }
@@ -9821,6 +9826,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
         {"noStep", QT_TRANSLATE_NOOP("FitOutcomes", "No step"), QT_TRANSLATE_NOOP("FitOutcomes", "No further improving step was found; the result is kept")},
         {"bestState", QT_TRANSLATE_NOOP("FitOutcomes", "Best state kept"), QT_TRANSLATE_NOOP("FitOutcomes", "Further Le Bail cycles only made the fit worse; the best state it reached is kept")},
         {"notConverged", QT_TRANSLATE_NOOP("FitOutcomes", "Not converged"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit did not converge; why was not recorded with the result, which is kept")},
+        {"handedBack", QT_TRANSLATE_NOOP("FitOutcomes", "Handed back"), QT_TRANSLATE_NOOP("FitOutcomes", "The standard fit stopped at a stage it could not finish; the stages before it are kept")},
         {"stopped", QT_TRANSLATE_NOOP("FitOutcomes", "Stopped"), QT_TRANSLATE_NOOP("FitOutcomes", "Stop fitting was pressed; the result is kept")},
         {"superseded", QT_TRANSLATE_NOOP("FitOutcomes", "Superseded"), QT_TRANSLATE_NOOP("FitOutcomes", "An input changed during the fit; nothing was written")},
         {"skipped", QT_TRANSLATE_NOOP("FitOutcomes", "Skipped"), QT_TRANSLATE_NOOP("FitOutcomes", "The file has no intensity above zero, so it was not fitted")},
@@ -10928,7 +10934,9 @@ void ApplicationInfo::scanReportShown() const {
         }
     }
     if (panelUsageTruth(panelUsageContextRead(f, "presenting")) && panelUsageContextRead(f, "presentedTo").isNull()) {
-        const auto project = panelUsageContextRead(f, "project"); panelUsageMemberCall(f, project, "setScanViewShown", {panelUsageContextRead(f, "chart"), QJSValue(true)});
+        // A closed project is null here before `presenting` follows it.
+        const auto project = panelUsageContextRead(f, "project"); if (project.isNull()) return;
+        panelUsageMemberCall(f, project, "setScanViewShown", {panelUsageContextRead(f, "chart"), QJSValue(true)});
         panelUsageContextWrite(f, "presentedTo", panelUsageContextRead(f, "project"));
     }
 }

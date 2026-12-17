@@ -43,7 +43,7 @@ bool unreachable_error(QNetworkReply::NetworkError error, int status) {
 }
 
 // An error page is kept only this far: its status decides the answer.
-constexpr qint64 kErrorBytes = 64 * 1024;
+constexpr qint64 kErrorBytes = qint64{64} * 1024;
 constexpr qint64 kChunkBytes = 1 << 20;  // what one read takes from a reply, and what Qt may hold before it
 
 // Appends at most `most` bytes from `device` to `out`, a chunk at a time, so the buffer grows with what arrives and
@@ -52,9 +52,9 @@ bool read_some(QIODevice& device, qint64 most, QByteArray& out) {
     while (most > 0) {
         const qint64 chunk = std::min(most, kChunkBytes);
         const qsizetype at = out.size();
-        out.resize(at + chunk);
+        out.resize(at + static_cast<qsizetype>(chunk));  // a chunk is small; qsizetype is 32-bit in WebAssembly
         const qint64 got = device.read(out.data() + at, chunk);
-        out.resize(at + std::max<qint64>(got, 0));
+        out.resize(at + static_cast<qsizetype>(std::max<qint64>(got, 0)));
         if (got < 0) return false;
         if (got == 0) return true;  // nothing more now (a file at its end, a reply waiting for more)
         most -= got;
@@ -178,7 +178,8 @@ edi::online::FileReply download_watched(const std::string& url, const std::strin
         if (!too_long && !unwritten && !stopped) drain();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (!too_long && !unwritten && !stopped && (reply->error() != QNetworkReply::NoError || !success(status))) {
-            answer.error = cut ? url + " answered " + std::to_string(status) : url + ": " + reply->errorString().toStdString();
+            answer.error = status > 0 && !success(status) ? url + " answered " + std::to_string(status)
+                                                          : url + ": " + reply->errorString().toStdString();
             answer.outage = cut ? status >= 500 : unreachable_error(reply->error(), status);
             return answer;
         }
@@ -372,7 +373,7 @@ void fetch_url(QObject* owner, QNetworkAccessManager*& manager, const QUrl& url,
         QByteArray piece;
         read_some(*reply, keep + 1 - body->bytes.size(), piece);  // an error ends the reply, reported in finished
         if (body->bytes.size() + piece.size() > keep) {
-            body->bytes.append(piece.left(keep - body->bytes.size()));
+            body->bytes.append(piece.left(static_cast<qsizetype>(keep - body->bytes.size())));
             (ok ? body->over : body->cut) = true;
             reply->abort();
             return;

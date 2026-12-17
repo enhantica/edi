@@ -94,7 +94,12 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
         assert actual.get('_edi_schema_version') == ['6'], (
             'Every imported experiment saves in the canonical schema-six envelope'
         )
-        expected = schema_six(expected)
+        source = reference.saved_columns(data.decode())
+        # A legacy source must state Separate to move its TCH widths.
+        # A migrated source already records its phase widths in the loop.
+        mode = source.get('_peak_profile_width_model', [''])[0].strip('\'"')
+        separate = mode == 'separate' or (not mode and '_microstructure_structure_id' in source)
+        expected = schema_six(expected, separate=separate)
     published = Path(row['path']).suffix.lower() == '.cif'
     assert set(actual) == set(expected), (
         'The regression pin retains exactly the declared saved model fields: '
@@ -175,7 +180,7 @@ def test_reader_regression_pin_population_is_not_empty():
         '_peak_broad_lorentz_y': ['0()'],
         '_peak_asym_fcj_1': ['0.065(3)'],
     }
-    active = schema_six(old_profile)
+    active = schema_six(old_profile, separate=True)
     assert active == {
         '_edi_schema_version': ['6'],
         '_linked_structure_structure_id': ['quartz'],
@@ -189,6 +194,11 @@ def test_reader_regression_pin_population_is_not_empty():
         '_microstructure_size_gauss': ['0'],
         '_microstructure_size_lorentz': ['0()'],
     }, 'The current reader retains the linked free zero and the FCJ uncertainty'
-    assert schema_six(old_profile | {'_peak_broad_lorentz_y': ['0']}) == {
-        key: value for key, value in active.items() if not key.startswith('_microstructure_')
-    }, 'Fixing only the archived free-zero width removes exactly the inactive phase fields'
+    assert schema_six(old_profile, separate=False) == {
+        '_edi_schema_version': ['6'],
+        '_linked_structure_structure_id': ['quartz'],
+        '_peak_profile_function': ['cwl_tch_pseudo_voigt_fcj'],
+        '_instrument_profile_broad_lorentz_x': ['0'],
+        '_instrument_profile_broad_lorentz_y': ['0()'],
+        '_instrument_profile_asym_fcj_sl': ['0.065(3)'],
+    }, 'Combined widths retain the free zero and save no microstructure fields'

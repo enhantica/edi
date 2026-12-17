@@ -39,7 +39,9 @@ class SeriesViewObserver final : public QObject {
     struct View {
         QString id;
         QPointer<QAbstractItemModel> model;
-        QList<QMetaObject::Connection> connections;
+        QList<QMetaObject::Connection> connections;        // the view's input sources
+        QList<QMetaObject::Connection> model_connections;  // the model its rows are drawn from, replaced with it
+        QPointer<QQuickItem> holder;  // the item whose `model` the rows are drawn from (observeTable)
     };
     struct CensusView {
         QString id;
@@ -58,6 +60,7 @@ class SeriesViewObserver final : public QObject {
         qint64 exposure_frame = -1;
         bool observed_shown = false;
         bool after_show = false;
+        QString pending_state;  // the last unfinished catch-up state written to the app log
     };
     struct EvolutionObservation {
         qint64 last_upload = 0;
@@ -76,11 +79,15 @@ class SeriesViewObserver final : public QObject {
     void recordReportInvalidation(qint64 index_end, qint64 project_revision);
     void writeSnapshot(const char* event) const;
     void observeModel(QAbstractItemModel& model, QQuickItem& item);
+    void observeTable(QQuickItem& item, const QString& type);
+    void syncTableModel(QQuickItem& item);
     void applyRowDigest(int row, std::optional<quint64> digest);
     void recordEvolutionInvalidation(qint64 index_end);
 
     QQuickWindow& window_;
     QHash<QQuickItem*, View> views_;
+    // Each observed table's model notifications while it displayed that model: the work a table does.
+    QHash<const QQuickItem*, qint64> table_changes_;
     QList<CensusView> census_;
     QSet<QString> named_views_;
     QSet<QString> mounted_before_expand_;

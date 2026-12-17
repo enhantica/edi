@@ -18,7 +18,10 @@
   display: flex; align-items: center;
 }
 .md-typeset .ed-contributors-stack { display: flex; align-items: center; }
-.md-typeset .ed-contributor { position: relative; display: block; margin-left: -44px; transition: transform 0.18s ease; }
+/* The first avatar sits on top, each later one tucked under the one before it. */
+.md-typeset .ed-contributor {
+  position: relative; z-index: calc(40 - var(--i)); display: block; margin-left: -44px; transition: transform 0.18s ease;
+}
 .md-typeset .ed-contributor:first-child { margin-left: 0; }
 .md-typeset .ed-signature .ed-contributor img {
   display: block; border: 1px solid var(--ed-contributor-border); background: var(--md-default-bg-color);

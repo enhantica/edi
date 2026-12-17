@@ -169,6 +169,7 @@ nav:
       - Data source: application/experiment/data-source.md
       - Measured data: application/experiment/measured-data.md
       - Reflections: application/experiment/reflections.md
+      - Magnetic reflections: application/experiment/magnetic-reflections.md
       - Performance: application/experiment/performance.md
     - Analysis:
       - application/analysis/index.md

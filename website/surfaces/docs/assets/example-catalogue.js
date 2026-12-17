@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-/* Filter the generated tutorial table; unenhanced HTML keeps every row. */
+/* Filter a generated catalogue of examples or tutorials; unenhanced HTML keeps every row. */
 (() => {
   function setup() {
     document.querySelectorAll('[data-example-catalogue]').forEach(catalogue => {
@@ -34,7 +34,7 @@
         // The table's closing line follows its last visible row, not the last row of the page.
         const visible = rows.filter(row => !row.hidden);
         for (const row of rows) row.classList.toggle('ed-last-visible', row === visible[visible.length - 1]);
-        catalogue.querySelector('[data-example-count]').textContent = `${count} of ${rows.length} tutorials`;
+        catalogue.querySelector('[data-example-count]').textContent = `${count} of ${rows.length} ${catalogue.dataset.exampleNoun || 'tutorials'}`;
       }
       if (reset) {
         reset.addEventListener('click', () => {

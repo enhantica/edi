@@ -4,7 +4,7 @@ title: Your first fit
 summary: Free parameters in stages, run a fit and read the residual
 level: Beginner
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single
@@ -321,9 +321,10 @@ steps:
     by the number of points minus the number of free parameters, so it changes when the free set changes, before the fit moves
     anything.'
 - id: step-08
-  action: Free the peak widths U, V, W and the Lorentzian size.
-  explain: Fit the Gaussian instrument widths and the phase's Lorentzian size together so that the fit can use both the
-    peak cores and their tails. Keep Size L fixed when the pattern shows no Lorentzian tails or the fit becomes unstable.
+  action: Free the peak widths U, V, W and the Lorentzian width Y.
+  explain: Fit the Gaussian widths and the Lorentzian Y together so that the fit can use both the peak cores and their
+    tails. The example's widths are combined, so Y holds the sample's Lorentzian size too. Keep Y fixed when the pattern
+    shows no Lorentzian tails or the fit becomes unstable.
   interfaces:
   - app
   - python
@@ -334,7 +335,7 @@ steps:
   - fill:parameters.nameFilter=broad_gauss_
   - parameters.freeHeader
   - parameters.freeHeader.free
-  - fill:parameters.nameFilter=size_lorentz
+  - fill:parameters.nameFilter=broad_lorentz_y
   - parameters.freeHeader
   - parameters.freeHeader.free
   - parameters.clearFilters
@@ -342,20 +343,12 @@ steps:
     experiment.instrument_profile.broad_gauss_u.free = True
     experiment.instrument_profile.broad_gauss_v.free = True
     experiment.instrument_profile.broad_gauss_w.free = True
-    experiment.microstructure['lbco'].size_lorentz.free = True
-  cli: '# Free the peak widths U, V and W, and the phase''s Lorentzian size (the lbco row)
+    experiment.instrument_profile.broad_lorentz_y.free = True
+  cli: '# Free the peak widths U, V and W, and the Lorentzian width Y
 
-    perl -pi -e ''s/^_instrument_profile\.broad_gauss_[uvw] \S+$/$&()/'' lbco/experiments/hrpt.edi
+    perl -pi -e ''s/^_instrument_profile\.(broad_gauss_[uvw]|broad_lorentz_y) \S+$/$&()/'' lbco/experiments/hrpt.edi
 
-    awk ''/^loop_/ {n = 0; loop = 1; print; next}
-      loop && /^_/ {col[++n] = $1; print; next}
-      loop && !NF {loop = 0}
-      loop && col[1] == "_microstructure.structure_id" && $1 == "lbco" {
-        for (i = 1; i <= n; i++) if (col[i] == "_microstructure.size_lorentz") $i = $i "()"
-      }
-      {print}'' lbco/experiments/hrpt.edi > hrpt.edi && mv hrpt.edi lbco/experiments/hrpt.edi
-
-    grep -E ''^_instrument_profile.broad|^lbco isotropic'' lbco/experiments/hrpt.edi'
+    grep -E ''^_instrument_profile.broad'' lbco/experiments/hrpt.edi'
   callouts:
   - title: Show the Instrument profile parameters
     text: Choose **Instrument profile** as the category filter above the **Parameters** table.
@@ -387,18 +380,18 @@ steps:
     target: parameters.clearFilters
     check: filters-clear
     tab: basic
-  - title: Show the Microstructure parameters
-    text: Choose **Microstructure** as the category filter above the **Parameters** table.
+  - title: Show the Instrument profile parameters
+    text: Choose **Instrument profile** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
-    check: pick:parameters.category=Microstructure
+    check: pick:parameters.category=Instrument profile
     tab: basic
-  - title: Free Size L
-    text: Tick **Free** for **lbco Size L**. It widens the long-tailed (Lorentzian) part of the peaks, the broadening that small
-      crystallites give; keep it fixed when the pattern shows no such tails or the fit becomes unstable.
+  - title: Free Y
+    text: Tick **Free** for **Y**. It widens the long-tailed (Lorentzian) part of the peaks, here with the broadening
+      that small crystallites give; keep it fixed when the pattern shows no such tails or the fit becomes unstable.
     page: analysis
-    target: parameters.free@experiment.microstructure.lbco.size_lorentz
-    check: tick:experiment.microstructure.lbco.size_lorentz
+    target: parameters.free@experiment.instrument_profile.broad_lorentz_y
+    check: tick:experiment.instrument_profile.broad_lorentz_y
     tab: basic
 - id: step-09
   action: Fit the peak-width stage.
@@ -421,7 +414,7 @@ steps:
   - title: Read the peak-width result
     expectChi2: 2.86
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. It was
-      2.95: the peak widths U, V, W and Size L improve the peak shapes, a smaller gain.'
+      2.95: the peak widths U, V, W and Y improve the peak shapes, a smaller gain.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results

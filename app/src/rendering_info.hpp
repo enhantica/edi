@@ -27,6 +27,10 @@ class RenderingInfo : public QObject {
     Q_PROPERTY(QString renderer READ renderer NOTIFY rendererChanged)
     // Drawing without a GPU.
     Q_PROPERTY(bool software READ software NOTIFY softwareChanged)
+    // Whether the sidebar's nested containers draw through layers: not with Qt Quick's software painter, which leaves
+    // a layer's picture old when a value in it changed while its tab was hidden (edi ADR-0015). Known from the start,
+    // so no layer is switched while it is in use.
+    Q_PROPERTY(bool keepsLayers READ keepsLayers CONSTANT)
 
    public:
     explicit RenderingInfo(QObject* parent = nullptr);
@@ -35,6 +39,7 @@ class RenderingInfo : public QObject {
     QString api() const { return api_; }
     QString renderer() const { return renderer_; }
     bool software() const { return software_; }
+    bool keepsLayers() const { return QQuickWindow::sceneGraphBackend() != QLatin1String("software"); }
 
     /// Reads what `window` draws with in its next rendered frame, once a window has been read.
     Q_INVOKABLE void observe(QQuickWindow* window);

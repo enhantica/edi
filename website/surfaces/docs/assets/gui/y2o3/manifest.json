@@ -305,31 +305,31 @@
             "scene": "09-wavelength"
         },
         {
-            "action": "reveal:group.peak",
+            "action": "reveal:group.peak_profile",
             "scene": "09-profile"
         },
         {
-            "action": "expand:group.peak",
+            "action": "expand:group.peak_profile",
             "scene": "09-profile"
         },
         {
-            "action": "peak.type",
+            "action": "peak_profile.function",
             "scene": "09-profile"
         },
         {
-            "action": "choose-token:peak.type=cwl-tch-pseudo-voigt",
+            "action": "choose-token:peak_profile.function=cwl_tch_pseudo_voigt",
             "scene": "09-profile"
         },
         {
-            "action": "reveal:peak.broad_gauss_u",
+            "action": "reveal:instrument_profile.broad_gauss_u",
             "scene": "09-profile-broad-gauss-u"
         },
         {
-            "action": "peak.broad_gauss_u",
+            "action": "instrument_profile.broad_gauss_u",
             "scene": "09-profile-broad-gauss-u"
         },
         {
-            "action": "fill:peak.broad_gauss_u.menu.popup.value=0.04",
+            "action": "fill:instrument_profile.broad_gauss_u.menu.popup.value=0.04",
             "scene": "09-profile-broad-gauss-u"
         },
         {
@@ -341,15 +341,15 @@
             "scene": "09-profile-broad-gauss-u"
         },
         {
-            "action": "reveal:peak.broad_gauss_v",
+            "action": "reveal:instrument_profile.broad_gauss_v",
             "scene": "09-profile-broad-gauss-v"
         },
         {
-            "action": "peak.broad_gauss_v",
+            "action": "instrument_profile.broad_gauss_v",
             "scene": "09-profile-broad-gauss-v"
         },
         {
-            "action": "fill:peak.broad_gauss_v.menu.popup.value=-0.07",
+            "action": "fill:instrument_profile.broad_gauss_v.menu.popup.value=-0.07",
             "scene": "09-profile-broad-gauss-v"
         },
         {
@@ -361,15 +361,15 @@
             "scene": "09-profile-broad-gauss-v"
         },
         {
-            "action": "reveal:peak.broad_gauss_w",
+            "action": "reveal:instrument_profile.broad_gauss_w",
             "scene": "09-profile-broad-gauss-w"
         },
         {
-            "action": "peak.broad_gauss_w",
+            "action": "instrument_profile.broad_gauss_w",
             "scene": "09-profile-broad-gauss-w"
         },
         {
-            "action": "fill:peak.broad_gauss_w.menu.popup.value=0.1",
+            "action": "fill:instrument_profile.broad_gauss_w.menu.popup.value=0.1",
             "scene": "09-profile-broad-gauss-w"
         },
         {
@@ -398,18 +398,6 @@
         },
         {
             "action": "wait-settled",
-            "scene": "09-exclusion-0"
-        },
-        {
-            "action": "reveal:excludedRegion.start.0",
-            "scene": "09-exclusion-0"
-        },
-        {
-            "action": "fill:excludedRegion.start.0=0",
-            "scene": "09-exclusion-0"
-        },
-        {
-            "action": "key:Return",
             "scene": "09-exclusion-0"
         },
         {
@@ -425,6 +413,18 @@
             "scene": "09-exclusion-0"
         },
         {
+            "action": "reveal:excludedRegion.start.0",
+            "scene": "09-exclusion-0"
+        },
+        {
+            "action": "fill:excludedRegion.start.0=0",
+            "scene": "09-exclusion-0"
+        },
+        {
+            "action": "key:Return",
+            "scene": "09-exclusion-0"
+        },
+        {
             "action": "reveal:group.excluded_region",
             "scene": "09-exclusion-1"
         },
@@ -445,11 +445,11 @@
             "scene": "09-exclusion-1"
         },
         {
-            "action": "reveal:excludedRegion.start.1",
+            "action": "reveal:excludedRegion.end.1",
             "scene": "09-exclusion-1"
         },
         {
-            "action": "fill:excludedRegion.start.1=137.5",
+            "action": "fill:excludedRegion.end.1=180",
             "scene": "09-exclusion-1"
         },
         {
@@ -457,11 +457,11 @@
             "scene": "09-exclusion-1"
         },
         {
-            "action": "reveal:excludedRegion.end.1",
+            "action": "reveal:excludedRegion.start.1",
             "scene": "09-exclusion-1"
         },
         {
-            "action": "fill:excludedRegion.end.1=180",
+            "action": "fill:excludedRegion.start.1=137.5",
             "scene": "09-exclusion-1"
         },
         {
@@ -493,15 +493,15 @@
             "scene": "09-background-settings"
         },
         {
-            "action": "sideBar.tab.basic",
+            "action": "sideBar.tab.tools",
             "scene": "09-background-estimate"
         },
         {
-            "action": "reveal:group.background",
+            "action": "reveal:group.background_estimate",
             "scene": "09-background-estimate"
         },
         {
-            "action": "expand:group.background",
+            "action": "expand:group.background_estimate",
             "scene": "09-background-estimate"
         },
         {
@@ -514,6 +514,18 @@
         },
         {
             "action": "choose-token:background_estimate.mode=manual",
+            "scene": "09-background-estimate"
+        },
+        {
+            "action": "sideBar.tab.basic",
+            "scene": "09-background-estimate"
+        },
+        {
+            "action": "reveal:group.background",
+            "scene": "09-background-estimate"
+        },
+        {
+            "action": "expand:group.background",
             "scene": "09-background-estimate"
         },
         {
@@ -1181,15 +1193,15 @@
             "scene": "guide-experiment-profile"
         },
         {
-            "action": "reveal:group.peak",
+            "action": "reveal:group.peak_profile",
             "scene": "guide-experiment-profile"
         },
         {
-            "action": "expand:group.peak",
+            "action": "expand:group.peak_profile",
             "scene": "guide-experiment-profile"
         },
         {
-            "action": "reveal:group.peak",
+            "action": "reveal:group.peak_profile",
             "scene": "guide-experiment-profile"
         },
         {
@@ -1357,7 +1369,7 @@
             "scene": "guide-report-export"
         },
         {
-            "action": "sideBar.tab.tools",
+            "action": "sideBar.tab.basic",
             "scene": "guide-report-export"
         },
         {
@@ -1557,15 +1569,15 @@
             "scene": "guide-experiment-cutoff"
         },
         {
-            "action": "reveal:group.peak",
+            "action": "reveal:group.peak_profile",
             "scene": "guide-experiment-cutoff"
         },
         {
-            "action": "expand:group.peak",
+            "action": "expand:group.peak_profile",
             "scene": "guide-experiment-cutoff"
         },
         {
-            "action": "reveal:peak.cutoff_fwhm",
+            "action": "reveal:peak_profile.cutoff_widths",
             "scene": "guide-experiment-cutoff"
         },
         {
@@ -1609,7 +1621,7 @@
             "scene": "guide-analysis-shown-parameters"
         }
     ],
-    "binary_sha256": "c652412f44c6d3b82786f533f9e173342c62fb52fd628848aecf636581b1751d",
+    "binary_sha256": "e8dc12bc8bf066ccdee7e1651c8fa6df6b55072019e1a8fd8dde7626744b2c0a",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
@@ -1684,11 +1696,11 @@
         },
         "experiment": {
             "file": "inputs/experiments/spodi.edi",
-            "sha256": "c6ff7236515100d6a5559271a52772142d435583d2b477f87b82411848a45eb3"
+            "sha256": "43c4d5c0bf403f592af87d183c9335a8a749e21c0232ac96706fea02094dac77"
         },
         "structure": {
             "file": "inputs/structures/y2o3.cif",
-            "sha256": "e4ff3fc52c953445941db8f926debaa78e8a87542f7a571ee2f4bce3ec146fd7"
+            "sha256": "2e70ee96f2a799e0408a6ebc0f79b296194cc8aa5960e5128cc3b89973514ee8"
         }
     },
     "logical_size": [
@@ -2526,8 +2538,8 @@
         }
     ],
     "schema": 1,
-    "script_sha256": "3367d5332274e71fc82068d9fc6e5338ca9a2c24cc69de4a9d9a5a707209ddf5",
-    "source_revision": "c2b13fc36e1438fe25d483f62ba6a3e32ad2525a",
+    "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
+    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
     "status": "complete",
     "workflow": "creation"
 }

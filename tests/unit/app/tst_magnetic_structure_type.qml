@@ -1020,8 +1020,12 @@ TestCase {
         const table = findChild(structureModeGroup("iso_magneticmode"), "symmetryModes.list");
         verify(table && table.visible && table.count > 0, "Selecting Magnetic Mode-based makes the captured amplitude table visible");
         checkAuthoredCoSiOMoments();
+        // The structure's file text is written off the GUI thread, so its derived atoms and bonds arrive a moment later.
+        tryVerify(() => /_expanded_atom_site\.id/.test(Session.project.currentStructure.text.text), 5000, "The converted structure's text is complete");
         const mode = modeState();
 
+        // Opening the mode group folded the Structures group, as the sidebar does unless a group is pinned.
+        Ui.expandGroup(test, Probe, app, "group.structures");
         const inverseMenu = openCellMenu(structureCell("modes"));
         toggleFamily(inverseMenu, "mag", false, true);
         closeModesMenu(inverseMenu);
@@ -1031,6 +1035,7 @@ TestCase {
 
         press(Ui.control(Probe, app, "appBar.button.undo"), false);
         tryVerify(() => Array.from(structureCell("modes").checkedTokens).includes("mag"), 2000, "One rendered Undo restores the converted family in the Modes cell");
+        tryVerify(() => Session.project.currentStructure.text.text === mode[2], 5000, "That Undo restores the structure's complete text");
         compare(modeState(), mode, "That Undo restores the signed amplitudes and complete magnetic basis");
         checkAuthoredCoSiOMoments();
     }

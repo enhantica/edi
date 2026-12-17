@@ -1388,7 +1388,9 @@ O1 O a ${oxygen} 1 .2 Biso
         compare([refusedDirectly, retained, invalidPublished], [true, true, false], "Both app file readers refuse an explicit identity that contradicts the recorded origin");
     }
 
-    readonly property string measuredParentProject: "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/"
+    // The Ho2BaNiO5 example keeps only its magnetic structure now; the handoff needs the parent too, so it reads
+    // the example as it was with both.
+    readonly property string measuredParentProject: "tests/fixtures/magnetic_handoff/ho2banio5-d1b/project/"
     readonly property string measuredParent: "Ho2BaNiO5"
     readonly property string measuredChild: "Ho2BaNiO5_14_80"
 
@@ -1552,7 +1554,8 @@ O1 O a ${oxygen} 1 .2 Biso
         compare(parameters.currentText, "Moments", "Symmetry analysis opens with Moments selected");
         verify(!pcontrol("magnetic.isotropy").visible, "The Moments view hides the irrep filter");
         chooseSymmetryModes();
-        const viewNames = ["levels", "netMoment", "isotropy", "parameters", "startMoments", "graphView", "listView"];
+        // What Add creates comes first, with its irrep filter (the owner, 2026-12-10).
+        const viewNames = ["parameters", "isotropy", "levels", "netMoment", "startMoments", "graphView", "listView"];
         const inputs = inputNames.map(name => pcontrol("magnetic." + name));
         const views = viewNames.map(name => pcontrol("magnetic." + name));
         verify(inputRow.parent === toolbar && viewRow.parent === toolbar && viewRow.y >= inputRow.y + inputRow.height, "The shared toolbar puts the input row above the view row");
@@ -1569,7 +1572,7 @@ O1 O a ${oxygen} 1 .2 Biso
         const inputGaps = rowGaps(inputRow, visibleInputs);
         verify(inputGaps[1] > inputGaps[0] && inputGaps[2] > inputGaps[0], "The cell is separated from the structure and sites group and the propagation group");
         const gaps = rowGaps(viewRow, views);
-        verify([2, 4].every(i => gaps[i] > Math.max(gaps[0], gaps[1], gaps[3], gaps[5])), "The view row separates the filters, starting parameters and Graph and List");
+        verify([1, 4].every(i => gaps[i] > Math.max(gaps[0], gaps[2], gaps[3], gaps[5])), "The view row separates the parameters, the filters and start, and Graph and List");
         primaryLabelShows("0,0,0");
         compare(inputs[2].text.replace(/\s/g, ""), "cell:a,b,c", "The separate cell field shows the independent Gamma cell");
         verify(!findChild(toolbar, "magnetic.zeroMoment"), "Zero-only groups have no header toggle");
@@ -2186,7 +2189,9 @@ O1 O a ${oxygen} 1 .2 Biso
         const occupiedHeight = table.height;
         press(toggle);
         tryCompare(toggle, "checked", false, 2000, "Stop marking turns off marking mode");
-        verify(table.visible && chartControl("chart.peaks").visible, "Stopping leaves the table and plotted marks visible");
+        // Outside marking mode only the table's selected mark is drawn (the owner, 2026-12-09).
+        verify(table.visible, "Stopping leaves the table visible");
+        compare(peakLayer.visible, chart.selectedMark >= 0, "Stopping draws a mark only for the selected row");
         compare(JSON.stringify(markedPeaks(chart)), kept, "Stopping keeps the exact current marks");
         press(toggle);
         tryCompare(toggle, "checked", true, 2000, "Mark peaks resumes marking mode");

@@ -51,15 +51,15 @@ Item {
         }
         function test_type_change_updates_heading_tooltip_analysis_and_fields_data() {
             return [
-                {tag: "Uiso", previous: "Biso", type: "Uiso", iso: "Uiso", tensor: "", units: "Å²"},
-                {tag: "Uani", previous: "Uiso", type: "Uani", iso: "U eq", tensor: "U", units: "Å²"},
-                {tag: "Bani", previous: "Uani", type: "Bani", iso: "B eq", tensor: "B", units: "Å²"},
+                {tag: "Uiso", previous: "Biso", type: "Uiso", iso: "U iso", tensor: "", units: "Å²"},
+                {tag: "Uani", previous: "Uiso", type: "Uani", iso: "U eq", tensor: "U", units: "Å²", equivalent: "0.0063326"},
+                {tag: "Bani", previous: "Uani", type: "Bani", iso: "B eq", tensor: "B", units: "Å²", equivalent: "0.5"},
                 {tag: "beta", previous: "Bani", type: "beta", iso: "B eq", tensor: "β", units: ""},
-                {tag: "Biso", previous: "beta", type: "Biso", iso: "Biso", tensor: "", units: "Å²"}
+                {tag: "Biso", previous: "beta", type: "Biso", iso: "B iso", tensor: "", units: "Å²"}
             ];
         }
         function test_type_change_updates_heading_tooltip_analysis_and_fields(data) {
-            adps = adpComponent.createObject(surface, {structure: Session.project.currentStructure});
+            adps = adpComponent.createObject(surface, {structure: Qt.binding(() => Session.project?.currentStructure ?? null)});
             analysis = analysisComponent.createObject(surface, {project: Session.project});
             field = fieldComponent.createObject(surface);
             verify(adps !== null && analysis !== null && field !== null, "The real ADP, Analysis and parameter surfaces are created");
@@ -75,36 +75,45 @@ Item {
                 for (let index = 0; index < count; ++index)
                     model.setType(index, expected.type);
                 tryVerify(() => Probe.rows(model).every(row => row.adpType === expected.type), 2000, "Every site publishes its new ADP type");
-                const row = Probe.rows(model)[0];
+                let row = Probe.rows(model)[0];
                 tryVerify(() => plain(row.adpIso.shortName) === plain(expected.iso), 2000, "The parameter symbol follows the declared ADP type");
-                field.item = row.adpIso;
-                tryVerify(() => plain(field.label) === plain(expected.iso), 2000, "The real parameter field refreshes its displayed label");
                 tryVerify(() => control("atomSiteAdp.iso.0") !== undefined, 2000, "The ADP table renders the isotropic cell");
-                const cell = control("atomSiteAdp.iso.0");
+                let cell = control("atomSiteAdp.iso.0");
                 if (expected.type === "beta") {
                     compare(String(cell.text), "", "A beta row leaves its equivalent value empty");
                 } else if (expected.tensor !== "") {
                     const before = row.adpIso.value;
+                    const path = row.adpIso.path;
                     const shown = String(cell.text);
-                    const number = shown.trim().replace(/−/g, "-");
-                    verify(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(number), "The equivalent cell displays a complete numeric value");
-                    const displayed = Number(number);
+                    // The fixture starts at Biso = 0.5 Å². Ueq is 0.5 / (8π²), rounded to five significant digits.
+                    compare(shown, expected.equivalent + "\uE001", "The equivalent cell displays the complete rounded value followed by the constraint badge");
+                    const displayed = Number(shown.slice(0, -1));
                     const quantum = before === 0 ? 0 : Math.pow(10, Math.floor(Math.log10(Math.abs(before))) - 4);
                     const tolerance = quantum / 2 + Math.abs(before) * Number.EPSILON * 8;
                     verify(Number.isFinite(displayed) && Math.abs(displayed - before) <= tolerance, "The equivalent value is accurate to the approved five significant digits");
+                    surface.forceActiveFocus();
                     mouseClick(cell);
                     keyClick(Qt.Key_A, Qt.ControlModifier);
                     for (let key = 0; key < 3; ++key) keyClick(Qt.Key_9);
                     keyClick(Qt.Key_Return);
+                    wait(0);
+                    row = Probe.rows(Session.project.currentStructure.atomSiteAdps)[0];
+                    compare(row.adpIso.path, path, "The same equivalent parameter survives the attempted edit");
                     compare(row.adpIso.value, before, "Typing cannot change an anisotropic equivalent");
+                    tryVerify(() => {
+                        cell = control("atomSiteAdp.iso.0");
+                        return cell !== undefined;
+                    }, 2000, "The equivalent cell is rendered again after the input settles");
                     compare(String(cell.text), shown, "A refused edit retains the displayed equivalent value");
                 }
+                field.item = row.adpIso;
+                tryVerify(() => plain(field.label) === plain(expected.iso), 2000, "The real parameter field refreshes its displayed label");
                 if (expected.type !== "beta") {
-                    const tooltip = String(cell.ToolTip.text);
-                    verify(plain(tooltip).includes(plain(expected.iso)), "The actual cell tooltip names the declared ADP quantity regardless of symbol spacing");
-                    verify(tooltip.includes("Å²"), "Every isotropic or equivalent displacement tooltip gives square angstroms");
-                    verify(tooltip.includes("_atom_site.adp_iso"), "The isotropic or equivalent tooltip names its exact saved item");
-                    verify(tooltip.includes(expected.tensor === "" ? "Isotropic displacement" : "Equivalent isotropic displacement"), "The tooltip distinguishes an editable isotropic value from a tensor equivalent");
+                    const tooltip = expected.tensor === ""
+                        ? `Isotropic displacement parameter ${expected.iso}, Å²`
+                        : `Equivalent isotropic displacement ${expected.iso}, derived from the anisotropic parameters, Å²`;
+                    compare(String(cell.ToolTip.text), tooltip, "The cell tooltip gives the full displacement name and square-angstrom unit");
+                    compare(cell.item.uid, "atom_site.adp_iso", "The cell still represents the exact saved isotropic item");
                 }
                 tryVerify(() => Render.texts(adps).some(item => ["Iso", "Iso/eq"].includes(item.text)), 2000, "The rendered ADP heading uses its title-cased label");
                 const rows = Probe.rows(table.sourceModel);

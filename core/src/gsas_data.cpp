@@ -407,7 +407,11 @@ struct Steps {
 
     explicit operator bool() const { return step || ratio; }
     // Of the bin with its centre at `x`.
-    double centred(double x) const { return step ? *step : 2. * x * (*ratio - 1.) / (*ratio + 1.); }
+    double centred(double x) const {
+        if (step) return *step;
+        const double r = ratio.value_or(1.);  // set whenever step is not
+        return 2. * x * (r - 1.) / (r + 1.);
+    }
 };
 
 Steps steps_of(const Bank& bank, const std::vector<double>& x, std::size_t from, std::size_t n) {

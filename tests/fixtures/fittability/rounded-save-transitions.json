@@ -3401,6 +3401,22 @@
       "path": "structures/ncaf.edi",
       "before": "da93cf66a299a5a07e6f671651c8248ec72988d78235fe862d17bb9f52607c8d",
       "after": "6ed5f46f72626547b0580664ced24291c26fe4be4394617926eee0202e8fc5ec"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_pbso4-lab/project",
+      "rule": "iucr_19",
+      "path": "analysis/analysis.edi",
+      "before": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
+      "after": "1df01f944664a9578bea66b8a841d4a4823e311ce753610f0c1398ae5c0e6131",
+      "evidence": "37bfe73bc: the saved Auto input uses the current default iteration budget."
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_pbso4-lab/project",
+      "rule": "iucr_99",
+      "path": "analysis/analysis.edi",
+      "before": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
+      "after": "1df01f944664a9578bea66b8a841d4a4823e311ce753610f0c1398ae5c0e6131",
+      "evidence": "37bfe73bc: the saved Auto input uses the current default iteration budget."
     }
   ],
   "retained_path_mismatches": [],

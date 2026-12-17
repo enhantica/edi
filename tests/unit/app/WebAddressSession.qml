@@ -65,7 +65,8 @@ OnlineLoadSession {
         const storage = storageControls(dialog);
         compare(storage.map(item => item.text), kind === "data" ? ["Copy data into the project"] : [],
                 "Only measured data asks where to store the download");
-        verify(dialog.standardButton(Dialog.Cancel)?.visible && dialog.standardButton(Dialog.Ok)?.visible,
+        verify(findChild(dialog.footer, "webAddress.cancel")?.visible &&
+               findChild(dialog.footer, "webAddress.ok")?.visible,
                "The address window offers both Cancel and OK");
         return dialog;
     }
@@ -77,7 +78,7 @@ OnlineLoadSession {
         keyClick(Qt.Key_Backspace);
         verify(SettingsProof.type(field, address), "The web address is entered through the real input");
         compare(field.text, address, "The field preserves the independently authored address");
-        click(dialog.standardButton(Dialog.Ok));
+        click(findChild(dialog.footer, "webAddress.ok"));
     }
 
     function openChoice(name, title) {

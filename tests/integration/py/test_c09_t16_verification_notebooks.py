@@ -16,6 +16,8 @@ import jupytext
 import nbstripout
 import pytest
 
+from tests.fixtures.verification_pages import PROJECT_PAGES
+
 ROOT = Path(__file__).resolve().parents[3]
 VERIFICATION = ROOT / 'docs/dev/verification'
 FULLPROF = ROOT / 'knowledge/verification/fullprof'
@@ -414,6 +416,7 @@ def test_verification_sources_generate_stripped_notebooks_on_demand() -> None:
         | set(RELATION_PAGES)
         | set(EXTENSION_PAGES)
         | {'pd-neut-tof_ferrite-austenite_beer_joint'}
+        | PROJECT_PAGES
     )
     expected_sources = {f'{page}.py' for page in pages}
     expected_notebooks = {f'{page}.ipynb' for page in pages}

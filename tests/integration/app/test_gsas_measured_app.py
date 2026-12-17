@@ -209,7 +209,7 @@ def test_desktop_gsas_load(tmp_path, case):
             assert re.search(r'(?im)^#.*temp.*\b287\.375\b', comments), (
                 'The copied data expose the source temperature to scan metadata readers'
             )
-            assert re.search(r'(?im)^#.*(?:angle|tth|2theta).*\b76\.25\b', comments), (
+            assert re.search(r'(?im)^#.*(?:angle|tth|2theta|twotheta)\W*76\.25(?!\d)', comments), (
                 'The copied data expose the source angle, even with an existing calibration'
             )
             data = [

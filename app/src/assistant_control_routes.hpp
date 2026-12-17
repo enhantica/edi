@@ -40,6 +40,7 @@ inline constexpr ControlRoute kControlRoutes[] = {
     {"excludedRegion.", "experiment", "basic", "group.excluded_region", "excludedRegions.list"},
     {"instrument.", "experiment", "basic", "group.instrument", ""},
     {"peak_profile.", "experiment", "basic", "group.peak_profile", ""},
+    {"peak_profile.cutoff_widths", "experiment", "extras", "group.peak_profile", ""},
     {"instrument_profile.", "experiment", "basic", "group.peak_profile", ""},
     {"background.", "experiment", "basic", "group.background", ""},
     {"extinction.", "experiment", "basic", "group.extinction", ""},

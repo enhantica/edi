@@ -10,10 +10,12 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// `peak` with `microstructure`, the one Peak profile group (owner, 2026-12-06): untitled at its top the profile and its
-// mixing (η, when the profile has it); then Instrument, the instrument's widths and asymmetry in a
-// six-column grid, one row per family (CW U V W X Y, then the asymmetry; TOF σ, then γ, then α β); then Microstructure,
-// a table of the phases and their models, and below it the selected phase's size and strain fields.
+// `peak` with `microstructure`, the one Peak profile group (owner, 2026-12-06): untitled at its top the peak widths
+// (combined or separate, edi ADR-0143), the profile and its mixing (η, when the profile has it); then Instrument,
+// the instrument's widths and asymmetry in a six-column grid, one row per family (CW U V W X Y, then the asymmetry;
+// TOF σ, then γ, then α β); then, with separate widths, Microstructure, a table of the phases and their models, and
+// below it the selected phase's size and strain fields. Combined widths show the same fields without the Instrument
+// title and without Microstructure.
 Column {
     id: group
 
@@ -24,6 +26,9 @@ Column {
     spacing: AppSizes.groupContentSpacing
     readonly property int gridColumns: AppSizes.fieldColumns(6, 6, EaStyle.Sizes.sideBarContentWidth, AppSizes.inputSpacing, "deg\u00b2")
     readonly property bool powder: experiment !== null && experiment.sampleForm === ExperimentViewModel.Powder
+    // One set of widths for the instrument and the sample, without Microstructure (edi ADR-0143).
+    readonly property bool combined: powder && experiment.widthModel === "combined"
+    readonly property real fieldWidth: (EaStyle.Sizes.sideBarContentWidth - (gridColumns - 1) * AppSizes.inputSpacing) / gridColumns
 
     // A section's title inside the group, in PT Sans Bold as the Project page's names (ADR-0015 §10).
     component SectionTitle: EaElements.Label {
@@ -34,25 +39,28 @@ Column {
 
     EaElements.GroupRow {
         spacing: AppSizes.inputSpacing
+        // Function takes the row but one field; Peak widths, one field wide, comes last.
         SelectorField {
             objectName: "peak_profile.function"
+            width: group.powder ? EaStyle.Sizes.sideBarContentWidth - group.fieldWidth - AppSizes.inputSpacing : EaStyle.Sizes.sideBarContentWidth
             uid: "peak_profile.function"
             options: group.experiment ? group.experiment.peakTypeOptions : null
             token: group.experiment ? group.experiment.peakType : ""
             reselect: true
             onSelected: token => group.experiment.peakType = token
             writable: group.experiment === null || (group.experiment.instrumentFile === "" && !group.table)
-            disabledReason: qsTr("The calibrated instrument fixes the peak profile")
+            // The reason names the file; the Experiments table shows it too (ADR-0129).
+            disabledReason: group.experiment && group.experiment.instrumentFile !== "" ? qsTr("The instrument file %1 fixes the peak profile").arg(group.experiment.instrumentFile) : qsTr("The calibrated instrument fixes the peak profile")
         }
-    }
-    // The instrument file the resolution came from, half the row as the Instrument group's paired selectors (ADR-0129).
-    ValueField {
-        width: (EaStyle.Sizes.sideBarContentWidth - AppSizes.inputSpacing) / 2
-        objectName: "peak.instrumentFile"
-        visible: group.experiment !== null && group.experiment.instrumentFile !== ""
-        uid: "instrument_file.name"
-        editable: false
-        fieldValue: group.experiment ? group.experiment.instrumentFile : ""
+        SelectorField {
+            objectName: "peak_profile.width_model"
+            visible: group.powder
+            width: group.fieldWidth
+            uid: "peak_profile.width_model"
+            options: group.experiment ? group.experiment.widthModelOptions : null
+            token: group.experiment ? group.experiment.widthModel : ""
+            onSelected: token => group.experiment.widthModel = token
+        }
     }
     ParameterGrid {
         visible: fieldCount > 0
@@ -75,6 +83,7 @@ Column {
     }
     SectionTitle {
         objectName: "peak_profile.section.instrument"
+        visible: !group.combined
         height: implicitHeight - Math.max(0, Math.round(fieldTitleMetrics.ascent + fieldTitleMetrics.tightBoundingRect("U").y))
         text: Session.categoryTitle("instrument_profile")
     }
@@ -215,13 +224,13 @@ Column {
 
     SectionTitle {
         objectName: "peak_profile.section.microstructure"
-        visible: group.powder
+        visible: group.powder && !group.combined
         text: Session.categoryTitle("microstructure")
     }
     MicrostructureTable {
         id: microstructure
 
-        visible: group.powder
+        visible: group.powder && !group.combined
         experiment: group.experiment
         rows: group.experiment ? group.experiment.microstructureTable : null
         prefix: "microstructure"
@@ -237,7 +246,7 @@ Column {
     // The selected phase's fields (owner, 2026-12-06): its size fields, then its strain fields from a new row, six to a
     // row, a little apart from the size fields so the two read as two sets; the table's selected row says whose they are.
     Repeater {
-        model: group.powder && group.experiment ? group.experiment.microstructureLines.filter(line => line.phase === microstructure.currentPhase) : []
+        model: group.powder && !group.combined && group.experiment ? group.experiment.microstructureLines.filter(line => line.phase === microstructure.currentPhase) : []
         delegate: ParameterGrid {
             required property microstructureLine modelData
 

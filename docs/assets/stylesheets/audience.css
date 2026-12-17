@@ -20,3 +20,39 @@
    wrap at. */
 .md-typeset .md-typeset__scrollwrap,.md-typeset .md-typeset__table{display:block;width:100%}
 .md-typeset table:not([class]){display:table;width:100%}
+
+/* The Examples page's fit-method chips and filter, drawn as the app's (tools/docs/example_chips_hook.py). */
+.ed-tag {
+  display: inline-block;
+  padding: 0 0.5em;
+  border: 1px solid transparent;
+  border-radius: 0.3em;
+  color: var(--ed-tag-light);
+  background: color-mix(in srgb, var(--ed-tag-light) 14%, transparent);
+  white-space: nowrap;
+}
+.ed-tag--outlined {
+  border-color: currentcolor;
+  background: transparent;
+}
+[data-md-color-scheme="slate"] .ed-tag {
+  color: var(--ed-tag-dark);
+}
+[data-md-color-scheme="slate"] .ed-tag:not(.ed-tag--outlined) {
+  background: color-mix(in srgb, var(--ed-tag-dark) 18%, transparent);
+}
+.ed-tag-filter {
+  padding: 0.3em 0.6em;
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: 0.2em;
+  color: inherit;
+  background: var(--md-default-bg-color);
+  font: inherit;
+}
+.md-typeset table.ed-no-rows {
+  display: none;
+}
+.md-typeset tr[hidden],
+.md-typeset h2[hidden] {
+  display: none;
+}

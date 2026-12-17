@@ -37,6 +37,8 @@
 #include <type_traits>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
+#include "edi/constants.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/online_link.hpp"
@@ -798,6 +800,7 @@ std::string mode_amplitude_refusal(const Project* project, const Project& trial)
     }
     // A copy is never calculated, so its save writes no computed column: whether the mode family reopens reads the
     // structure as written, and the calculated patterns made this save seconds long.
+    // NOLINTNEXTLINE(performance-unnecessary-copy-initialization): the copy drops the calculated patterns
     const Project uncalculated(trial);
     BlockTexts trial_texts(uncalculated);
     std::optional<BlockTexts> before_texts;
@@ -1624,6 +1627,7 @@ detail::NativeFree detail::native_free_set(const std::vector<std::vector<double>
         }
         // kept = sum of weights times the chosen coefficients' vectors, by least squares.
         std::vector<std::vector<double>> columns;
+        columns.reserve(chosen.size());
         for (const std::size_t c : chosen) columns.push_back(native[c]);
         const std::vector<double> weights = crysta::least_squares_in_basis(columns, kept);
         std::vector<double> rebuilt(kept.size(), 0.0);
@@ -2809,7 +2813,7 @@ namespace {
 
 struct ModeFamily {
     std::string_view token;
-    const char* type;
+    const char* type = nullptr;
     crysta::ModeType native;
 };
 
@@ -2859,7 +2863,7 @@ bool keep_zero_mode_count(const crysta::KeptDeclaration& declaration, const crys
         return false;
     }
     std::string name = declaration.names.front();
-    std::ranges::transform(name, name.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    name = ascii_lower(std::move(name));
     return std::ranges::any_of(distortion_mode_types(), [&](const std::string& type) {
         if (name != "_iso_" + type + "mode_number" || built.distortion_modes.get().contains(type)) {
             return false;
@@ -2899,7 +2903,7 @@ void adopt_amplitude_rows(Structure& s, const crysta::Structure& built, const st
         added.value.value = from->value();
         added.value.uncertainty = from->uncertainty();
         added.value.free = from->free();
-        s.mode_amplitudes.push_back(std::move(added));
+        s.mode_amplitudes.push_back(added);
     }
 }
 
@@ -3095,9 +3099,7 @@ std::vector<DistortionModeRow> distortion_mode_rows(const Structure& s) {
 namespace {
 bool magnetic_family_declaration(const crysta::KeptDeclaration& declaration) {
     return std::ranges::any_of(declaration.names, [](std::string name) {
-        std::ranges::transform(name, name.begin(), [](unsigned char ch) {
-            return static_cast<char>(std::tolower(ch));
-        });
+        name = ascii_lower(std::move(name));
         for (const std::string_view prefix : {"_iso_magneticmode", "_iso_deltamoment", "_iso_moment"}) {
             if (name.starts_with(prefix)) return true;
         }
@@ -5029,7 +5031,7 @@ std::string carried_project_record(const std::string& text) {
     std::string carried;
     for (const auto& item : crysta::project_record_items(text)) {
         std::string tag = item.tag;
-        std::transform(tag.begin(), tag.end(), tag.begin(), [](unsigned char ch) { return std::tolower(ch); });
+        tag = ascii_lower(std::move(tag));
         if (tag.starts_with("_structure_view.")) continue;
         for (const auto& line : item.lines) carried += line + '\n';
     }
@@ -5080,9 +5082,7 @@ std::string gsas_data_refusal(const std::string& path, const std::string& name) 
 namespace {
 std::string lower_extension(const std::string& name) {
     std::string extension = std::filesystem::path(name).extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return extension;
+    return ascii_lower(std::move(extension));
 }
 }  // namespace
 
@@ -5146,9 +5146,12 @@ std::string scan_folder_refusal(const std::vector<std::string>& paths) {
         if (!gsas || own.empty())
             if (const std::string refusal = scan_file_refusal(path); !refusal.empty()) return refusal;
         if (own.empty()) continue;
-        const std::string why = name + (gsas ? " is a GSAS data file (it has a BANK record) and" : " is") + " not a " + own +
-                                " file like the others, and a scan reads one kind of file. Move it out of the folder, or load "
-                                "the files as separate experiments.";
+        const std::string why = std::string(name)
+                                    .append(gsas ? " is a GSAS data file (it has a BANK record) and" : " is")
+                                    .append(" not a ")
+                                    .append(own)
+                                    .append(" file like the others, and a scan reads one kind of file. Move it out of the "
+                                            "folder, or load the files as separate experiments.");
         if (gsas) return why;
         if (other.empty()) other = why;
     }
@@ -5252,7 +5255,6 @@ InstrumentPreset known_calibration(const nexus::Metadata& file, const Instrument
 void to_experiment_axis(const nexus::Layout& layout, const InstrumentPreset& known, BeamModeEnum beam_mode,
                         nexus::Rows& rows) {
     const bool cw = beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
-    const double pi = std::acos(-1.0);
     using nexus::Axis;
     if (layout.kind == (cw ? Axis::TwoTheta : Axis::TimeOfFlight)) return;
     if (layout.kind == Axis::TwoTheta || layout.kind == Axis::TimeOfFlight)
@@ -5269,19 +5271,19 @@ void to_experiment_axis(const nexus::Layout& layout, const InstrumentPreset& kno
                                     "; turning it into time of flight needs the d-to-TOF conversion, which neither "
                                     "the file nor the experiment gives");
     for (double& x : rows.x) {
-        const double q = layout.kind == Axis::Q ? x : 2.0 * pi / x;
+        const double q = layout.kind == Axis::Q ? x : 2.0 * kPi / x;
         if (cw) {
             const double lambda = *known.wavelength;
-            const double sine = q * lambda / (4.0 * pi);
+            const double sine = q * lambda / (4.0 * kPi);
             if (!(sine <= 1.0 && sine > 0.0)) {
                 std::ostringstream text;
                 text << layout.axis << ": " << what << " = " << x << " " << layout.units
                      << " is unreachable at wavelength " << lambda << " Å (past Bragg's 2θ = 180°)";
                 throw std::invalid_argument(text.str());
             }
-            x = 2.0 * std::asin(sine) * 180.0 / pi;
+            x = 2.0 * std::asin(sine) * 180.0 / kPi;
         } else {
-            const double d = layout.kind == Axis::Q ? 2.0 * pi / x : x;
+            const double d = layout.kind == Axis::Q ? 2.0 * kPi / x : x;
             if (!(d > 0.0)) throw std::invalid_argument(layout.axis + ": a d of zero or below has no time of flight");
             x = known.d_to_tof_offset.value_or(0.0) + *known.d_to_tof_linear * d +
                 known.d_to_tof_quadratic.value_or(0.0) * d * d;
@@ -5665,6 +5667,15 @@ std::string scan_rows_refusal(const std::string& path) {
                   "spaces. Take the file out of the selection or the folder, and load the others.";
 }
 
+void check_paths_of_scan(const std::vector<std::string>& paths, const std::function<bool()>& stop, bool rows) {
+    for (const std::string& path : paths) {
+        if (stop && stop()) return;
+        std::string refusal = scan_file_refusal(path);
+        if (refusal.empty() && rows) refusal = scan_rows_refusal(path);
+        if (!refusal.empty()) throw std::invalid_argument(refusal);
+    }
+}
+
 void check_files_of_scan(const Project& project, const std::function<bool()>& stop, bool rows) {
     if (!project.sequential_fit.declared() || hdf5_series_experiment(project) != nullptr) return;
     // A project not saved yet has no folder, and can still link a scan by its whole path.
@@ -5677,19 +5688,20 @@ void check_files_of_scan(const Project& project, const std::function<bool()>& st
     } catch (const std::exception&) {
         return;  // nothing can be read from it, and the scan's list and its fit say why
     }
-    for (const std::string& file : scan_data_files(*datasets)) {
-        if (stop && stop()) return;
-        const std::string path = (std::filesystem::path(datasets->directory) / file).string();
-        std::string refusal = scan_file_refusal(path);
-        if (refusal.empty() && rows) refusal = scan_rows_refusal(path);
-        if (!refusal.empty()) throw std::invalid_argument(refusal);
-    }
+    std::vector<std::string> paths;
+    for (const std::string& file : scan_data_files(*datasets))
+        paths.push_back((std::filesystem::path(datasets->directory) / file).string());
+    check_paths_of_scan(paths, stop, rows);
 }
 }  // namespace
 
 void check_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, false); }
 
 void check_new_scan_files(const Project& project, const std::function<bool()>& stop) { check_files_of_scan(project, stop, true); }
+
+void check_new_scan_files(const std::vector<std::string>& paths, const std::function<bool()>& stop) {
+    check_paths_of_scan(paths, stop, true);
+}
 
 ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand) {
     return listed_datasets(project, &demand);
@@ -6042,8 +6054,7 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
     }
     const auto fullprof = [](const std::string& path) {
         auto extension = std::filesystem::path(path).extension().string();
-        std::transform(extension.begin(), extension.end(), extension.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        extension = ascii_lower(std::move(extension));
         return extension == ".int";
     };
     if (fullprof(reader_path) != fullprof(source_path))
@@ -6485,6 +6496,31 @@ std::string scan_rows_directory(const Project& project) {
     return (linked ? project.linked_scan_folder : project.sequential_fit.data_dir) + "/";
 }
 
+namespace {
+// A Windows folder is written natively and joined to its file with '/': either separator ends a folder name.
+constexpr std::string_view kPathSeparators = "/\\";
+
+std::string_view last_folder(std::string_view path) {
+    while (!path.empty() && kPathSeparators.find(path.back()) != std::string_view::npos) path.remove_suffix(1);
+    const std::size_t slash = path.find_last_of(kPathSeparators);
+    return slash == std::string_view::npos ? path : path.substr(slash + 1);
+}
+
+// The name a saved row gives one of the scan's files in `directory` (which ends with '/'), or the cell as it is when
+// it names none. A linked scan's folder is named by the digest of its file list, so a row written while that folder
+// lay elsewhere (another cache, a folder per process, `<digest>.demand` while its files were downloading) names the
+// same file. crysta reads its rows by the same rule (current_scan_cell).
+std::string recorded_scan_name(const std::string& cell, const std::string& directory) {
+    if (cell.starts_with(directory)) return cell.substr(directory.size());
+    const std::size_t slash = cell.find_last_of(kPathSeparators);
+    if (slash == std::string::npos) return cell;
+    std::string_view folder = last_folder(std::string_view(cell).substr(0, slash));
+    if (folder.ends_with(".demand")) folder.remove_suffix(std::string_view(".demand").size());
+    const std::string_view current = last_folder(directory);
+    return folder == current && online::is_digest(current) ? cell.substr(slash + 1) : cell;
+}
+}  // namespace
+
 void check_scan_header(const Project& project, ScanResultIndex& index) {
     const auto refuse = [](const std::string& why) {
         throw std::invalid_argument("analysis/results.csv: " + why);
@@ -6629,12 +6665,8 @@ bool scan_derived_column(const std::string& name) {
 }
 
 std::string scan_row_file(const ScanResultIndex& index, const std::vector<std::string>& cells) {
-    const std::string& path = cells.at(index.file);
-    std::string_view name(path);
-    if (!index.directory.empty() && name.starts_with(index.directory)) {
-        name.remove_prefix(index.directory.size());
-    }
-    return name.find('/') == std::string_view::npos ? std::string(name) : std::string();
+    const std::string name = recorded_scan_name(cells.at(index.file), index.directory);
+    return name.find('/') == std::string::npos ? name : std::string();
 }
 
 std::pair<std::size_t, ScanResultIndex::Row> scan_row_facts(const Project& /*project*/, const ScanPlaces& places,
@@ -6804,11 +6836,7 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
         if (cells.size() != 4) {
             refuse("a line has " + std::to_string(cells.size()) + " cells, not 4");
         }
-        std::string_view name(cells[0]);
-        if (name.starts_with(directory)) {
-            name.remove_prefix(directory.size());
-        }
-        const auto found = places.find(std::string(name));
+        const auto found = places.find(recorded_scan_name(cells[0], directory));
         if (found == places.end()) {
             if (joint) {
                 end = input.tellg();
@@ -6907,7 +6935,7 @@ RecordedBanks recorded_banks(const Project& project, const std::vector<std::stri
     RecordedBanks result;
     result.width = stored.size();
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
-        auto names = migrated.empty() ? stored : std::move(migrated[e]);
+        auto names = migrated.empty() ? stored : migrated[e];
         std::set<std::string> seen;
         for (const auto& name : names) {
             if (!name.empty() && !seen.insert(name).second) {
@@ -6922,7 +6950,8 @@ RecordedBanks recorded_banks(const Project& project, const std::vector<std::stri
 std::string recorded_bank_refusal(const std::vector<std::string>& names,
                                   const std::vector<std::string>& cells,
                                   const std::string& file, bool succeeded) {
-    if (cells[2] != file) {
+    const std::size_t slash = file.rfind('/');
+    if (cells[2] != file && recorded_scan_name(cells[2], file.substr(0, slash + 1)) != file.substr(slash + 1)) {
         return "records file '" + cells[2] + "', which is not that point's file of experiment '" + cells[1] + "'";
     }
     const auto number = [](const std::string& token, double& value) {
@@ -7194,9 +7223,9 @@ std::uint64_t scan_row_digest(const std::vector<std::string>& cells) noexcept {
     return hash;
 }
 
-std::vector<std::string> read_scan_row(const Project& project, std::int64_t offset) {
-    std::optional<crysta::PublicationReadLock> reading;
-    lock_results_for_reading(project, reading);
+namespace {
+// read_scan_row's read, the publication lock held by the caller.
+std::vector<std::string> read_scan_row_locked(const Project& project, std::int64_t offset) {
     if (!scan_state_present(scan_results_path(project), "analysis/results.csv")) {
         throw std::invalid_argument("analysis/results.csv is not there; it has no row at byte " +
                                     std::to_string(offset));
@@ -7207,6 +7236,13 @@ std::vector<std::string> read_scan_row(const Project& project, std::int64_t offs
         throw std::invalid_argument("analysis/results.csv has no complete row at byte " + std::to_string(offset));
     }
     return split_scan_row(line);
+}
+}  // namespace
+
+std::vector<std::string> read_scan_row(const Project& project, std::int64_t offset) {
+    std::optional<crysta::PublicationReadLock> reading;
+    lock_results_for_reading(project, reading);
+    return read_scan_row_locked(project, offset);
 }
 
 namespace {
@@ -7464,9 +7500,24 @@ bool point_line_starts(const std::filesystem::path& path, const std::string& poi
 // The rows of `point` in analysis/results_experiments.csv, by experiment key, and the file's header: one row for every
 // experiment of the project, or none. Refuses a malformed, foreign or repeated row, or rows for some experiments only.
 std::map<std::string, std::vector<std::string>> point_experiment_rows(const Project& project, const std::string& point,
-                                                                      std::vector<std::string>& header_out) {
+                                                                      std::vector<std::string>& header_out,
+                                                                      const SeriesPointCheck* accepted = nullptr) {
     std::optional<crysta::PublicationReadLock> reading;
     lock_results_for_reading(project, reading);
+    // The point's results row and its bank rows from one publication: the row the caller's index accepted must still
+    // be the one on disk while the bank rows are read under this lock.
+    if (accepted != nullptr && accepted->offset >= 0) {
+        bool same = false;
+        try {
+            same = scan_row_digest(read_scan_row_locked(project, accepted->offset)) == accepted->digest;
+        } catch (const std::invalid_argument&) {
+            same = false;
+        }
+        if (!same) {
+            throw std::invalid_argument("analysis/results_experiments.csv: point " + point +
+                                        " was published again since its results were read: read them again");
+        }
+    }
     std::map<std::string, std::vector<std::string>> cells_of;
     const std::filesystem::path path = scan_experiments_path(project);
     if (!project.sequential_fit.joint() || !scan_state_present(path, "analysis/results_experiments.csv")) {
@@ -7551,7 +7602,7 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
         refuse("is recorded in results.csv, but the file of its experiments' rows is missing");
     }
     std::vector<std::string> header;
-    const auto rows = point_experiment_rows(project, point, header);
+    const auto rows = point_experiment_rows(project, point, header, &check);
     if (rows.size() != project.experiments.size()) {
         refuse("is recorded in results.csv but has rows for " + std::to_string(rows.size()) + " of its " +
                std::to_string(project.experiments.size()) + " experiments");
@@ -7566,7 +7617,7 @@ std::map<std::string, std::map<std::string, double>> point_experiment_cells(cons
         }
         const auto file = scan_rows_directory(project) + check.files[e];
         if (const std::string why = recorded_bank_refusal(names, cells, file, check.succeeded); !why.empty()) {
-            refuse("'s row for " + bank + " " + why);
+            refuse(std::string("'s row for ").append(bank).append(" ").append(why));
         }
         auto& row = cells_of[bank];
         for (std::size_t c = 5; c < cells.size(); ++c) {
@@ -7606,6 +7657,8 @@ SeriesPointCheck series_point_check(const SeriesBankRule& rule, const ScanDatase
     if (place < index.rows.size() && index.rows[place].offset >= 0) {
         check.recorded = true;
         check.succeeded = index.rows[place].converged;
+        check.offset = index.rows[place].offset;
+        check.digest = index.rows[place].digest;
     }
     return check;
 }
@@ -7931,61 +7984,83 @@ struct ExperimentColumns {
     std::vector<std::vector<std::string>> own;
 };
 
-ExperimentColumns experiment_columns(const Project& project) {
+ExperimentColumns experiment_columns(const Project& project, const ScanResultIndex& index,
+                                     const ScanDatasets& datasets) {
     ExperimentColumns columns;
     if (!project.sequential_fit.joint()) {
         return columns;
     }
+    const std::size_t n = project.experiments.size();
     std::vector<std::string>& names = columns.names;
     names.emplace_back("fit_result.chi_square");
-    columns.own.resize(project.experiments.size());
-    std::set<std::string> seen;
-    std::vector<std::set<std::string>> seen_own(project.experiments.size());
-    const auto add = [&](const std::vector<std::string>& stored) {
-        const auto recorded = recorded_banks(project, stored);
-        for (std::size_t i = RecordedBanks::first_parameter; i < stored.size(); ++i) {
-            if (stored[i].ends_with(".uncertainty")) {
-                continue;
-            }
-            for (std::size_t e = 0; e < project.experiments.size(); ++e) {
-                const auto& header = recorded.names.at(datablock_key(project.experiments[e]->name, "experiment"));
-                const std::string& name = header[i];
-                if (name.empty() || names_hidden_structure(project, name)) continue;
-                if (seen.insert(name).second) names.push_back(name);
-                if (seen_own[e].insert(name).second) columns.own[e].push_back(name);
-            }
-        }
+    columns.own.assign(n, {"fit_result.chi_square"});
+    std::set<std::string> seen{"fit_result.chi_square"};
+    std::vector<std::set<std::string>> seen_own(n, seen);
+    // An experiment lists a column only for a phase its own link enables, as the curve reader draws it.
+    const auto add = [&](std::size_t e, const std::string& name) {
+        if (name.empty() || names_hidden_structure(project, name) ||
+            !bank_enables(project, *project.experiments[e], name)) return;
+        if (seen.insert(name).second) names.push_back(name);
+        if (seen_own[e].insert(name).second) columns.own[e].push_back(name);
     };
     // Every free experiment parameter first, from the columns the series will write, so the list is full before
-    // any point is fitted (as evolution_parameters is); then what the file records that is no longer free.
+    // any point is fitted (as evolution_parameters is); an experiment lists only the columns its rows write a value
+    // in, since another experiment's parameter leaves its cell empty and so has no curve there.
     try {
-        add(SeriesBankRule(project).header());
+        const SeriesBankRule rule(project);
+        const auto owned = rule.owned_columns();
+        for (std::size_t e = 0; e < n && e < owned.size(); ++e) {
+            for (const std::string& name : owned[e]) add(e, name);
+        }
     } catch (const std::exception&) {
         // A project the series cannot run yet lists only what is recorded.
     }
-    std::optional<crysta::PublicationReadLock> reading;
-    lock_results_for_reading(project, reading);
-    const std::filesystem::path path = scan_experiments_path(project);
-    if (!scan_state_present(path, "analysis/results_experiments.csv")) {
+    // Then what is recorded that is no longer free: each point the curve draws (complete, not refused, in the same
+    // index), through the same checked read of its bank rows, so the list and the curve never disagree.
+    if (!index.error.empty()) return columns;
+    std::optional<SeriesBankRule> rule;
+    try {
+        rule.emplace(project);
+    } catch (const std::exception&) {
         return columns;
     }
-    std::ifstream input(path, std::ios::binary);
-    std::string line;
-    if (!std::getline(input, line)) {
+    // A refused read (a point published again elsewhere, a damaged row) leaves the planned list, as the curve reader
+    // then draws nothing of the series.
+    std::vector<std::set<std::string>> recorded(n);
+    try {
+        // Point by point as evolution_experiment_series reads them (the places also name each bank's own file).
+        for (std::size_t place = 0; place < index.rows.size() && place < datasets.files.size(); ++place) {
+            if (index.rows[place].offset < 0 || std::isnan(index.rows[place].reduced_chi_square)) continue;
+            const auto cells_of = point_experiment_cells(project, datasets.files[place],
+                                                         series_point_check(*rule, datasets, index, place));
+            for (std::size_t e = 0; e < n; ++e) {
+                const auto found = cells_of.find(datablock_key(project.experiments[e]->name, "experiment"));
+                if (found == cells_of.end()) continue;
+                for (const auto& [name, value] : found->second) {
+                    if (!name.ends_with(".uncertainty") && std::isfinite(value)) recorded[e].insert(name);
+                }
+            }
+        }
+    } catch (const std::exception&) {
         return columns;
     }
-    add(split_scan_row(line));
+    for (std::size_t e = 0; e < n; ++e) {
+        for (const std::string& name : recorded[e]) add(e, name);
+    }
     return columns;
 }
 
 }  // namespace
 
-std::vector<std::string> evolution_experiment_parameters(const Project& project) {
-    return experiment_columns(project).names;
+std::vector<std::string> evolution_experiment_parameters(const Project& project, const ScanResultIndex& index,
+                                                         const ScanDatasets& datasets) {
+    return experiment_columns(project, index, datasets).names;
 }
 
-std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project) {
-    return experiment_columns(project).own;
+std::vector<std::vector<std::string>> evolution_experiment_parameter_lists(const Project& project,
+                                                                           const ScanResultIndex& index,
+                                                                           const ScanDatasets& datasets) {
+    return experiment_columns(project, index, datasets).own;
 }
 
 void evolution_experiment_series(const Project& project, const ScanPlaces& places, const ScanResultIndex& index,
@@ -8322,7 +8397,21 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     return view.path;
 }
 
-void check_scan_template_file(const Project& project, const std::string& file) {
+std::string missing_scan_folder(const Project& project) {
+    if (!project.sequential_fit.declared() || linked_scan_experiment(project) != nullptr) return {};
+    std::error_code error;
+    if (const BraggPdExperiment* series = hdf5_series_experiment(project); series != nullptr) {
+        // Its points are in one file, its declared folder only a name. From a collection or the web it is downloaded.
+        if (series->data_path.empty()) return {};
+        const std::string file = linked_data_file(project.path.empty() ? project.scan_data_root : project.path, series->data_path);
+        return std::filesystem::is_regular_file(file, error) ? std::string() : file;
+    }
+    const std::string folder = crysta::resolve_sequential_scan_dir(
+        project.scan_data_root.empty() ? project.path : project.scan_data_root, project.sequential_fit.data_dir);
+    return std::filesystem::exists(folder, error) ? std::string() : std::filesystem::path(folder).lexically_normal().string();
+}
+
+void check_scan_template_file(const Project& project, const std::string& file, bool folder_may_be_missing) {
     for (const auto& experiment : project.experiments) {
         if (experiment->data_member.empty()) continue;
         // An HDF5 series: the template is a point key, checked against the points when they are listed. A DanMAX
@@ -8350,8 +8439,14 @@ void check_scan_template_file(const Project& project, const std::string& file) {
     crysta::SequentialFitConfig config;
     fill_crysta_sequential(scan_runtime_config(project), config);
     if (scan_glob_match(config.file_pattern, file)) config.file_pattern = std::string("*");  // whatever the extension's case
-    crysta::check_sequential_template_file(config, project.scan_data_root.empty() ? project.path : project.scan_data_root,
-                                           file);
+    const std::string missing = missing_scan_folder(project);
+    try {
+        crysta::check_sequential_template_file(config, project.scan_data_root.empty() ? project.path : project.scan_data_root,
+                                               file, !folder_may_be_missing || missing.empty());
+    } catch (const std::exception& refusal) {
+        if (missing.empty() || folder_may_be_missing) throw;
+        throw std::invalid_argument(std::string(refusal.what()) + " (data not found: " + missing + ")");
+    }
 }
 
 void set_scan_template_file(Project& project, const std::string& file) {
@@ -8487,7 +8582,7 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted, con
         for (std::size_t m = 1; m < tied.size(); ++m) {
             const std::string alias = fresh("phase_tie_" + std::to_string(group) + "_" + std::to_string(m));
             converted.aliases.push_back({alias, tied[m]});
-            converted.constraints.push_back({alias, alias + " = " + leader, true});
+            converted.constraints.push_back({alias, std::string(alias).append(" = ").append(leader), true});
             try {
                 crysta::resolve_unique_name(converted, tied[m]).set_free(false);
             } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): a name crysta does not hold
@@ -9323,6 +9418,10 @@ std::array<std::pair<std::string, std::string>, 2> legacy_tch_terms() {
     return out;
 }
 
+bool moves_legacy_tch_widths(std::string_view stated_width_model) {
+    return crysta::microstructure::moves_legacy_tch_widths(stated_width_model);
+}
+
 std::optional<std::string> legacy_isotropic_conflict(const std::function<bool(const std::string&)>& in_loop) {
     return crysta::legacy_isotropic_conflict(in_loop);
 }
@@ -9808,6 +9907,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     built.gauss_law = e.peak.gauss_law;
     built.lorentz_law = e.peak.lorentz_law;
     built.resolution_kind = e.peak.resolution_kind;
+    built.width_model = e.peak.width_model;
     built.tof_calibration_law = e.instrument.calib_d_to_tof_law;
     // ADR-0129: the crossover items and the corrections, by their dictionary tags in crysta's order. A correction
     // category crosses as its family's whole list (an item the model never engaged is 0 and fixed) when it holds
@@ -10393,6 +10493,7 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
             omitted.back().id = row->id.value();
         }
         built.excluded_reflections = omitted;
+        built.admission = e.admission;
     }
     // A linked reflection file crosses as a powder's linked file does, so a save writes the link, not the rows.
     built.data_file = e.data_file;
@@ -11079,6 +11180,31 @@ const Structure* linked_structure_of(const LinkedStructure& link) {
         }
     }
     return nullptr;
+}
+
+// The reflections each experiment's fit admits: the engine's admission as the fit starts.
+using Admissions = std::vector<std::shared_ptr<const crysta::SingleCrystalReduction>>;
+
+// The reflections the single-crystal residual just admitted on the engine, one entry per experiment.
+Admissions residual_admissions(const crysta::Project& engine) {
+    Admissions admitted;
+    for (const auto& experiment : engine.experiments) admitted.push_back(experiment.admission.get());
+    return admitted;
+}
+
+// The fit's record counts the reflections the fit admitted, at whatever cell the fit ended on.
+void admit_for_record(crysta::Project& engine, const Admissions& admitted) {
+    for (std::size_t i = 0; i < engine.experiments.size() && i < admitted.size(); ++i)
+        engine.experiments[i].admission = admitted[i];
+}
+
+// After the record is written: each experiment keeps its fit's population with its share of the record.
+void keep_admission(Project& project, const crysta::Project& engine, const Admissions& admitted) {
+    for (const auto& experiment : project.experiments) {
+        for (std::size_t i = 0; i < engine.experiments.size() && i < admitted.size(); ++i) {
+            if (engine.experiments[i].name == experiment->name.value()) experiment->admission = admitted[i];
+        }
+    }
 }
 
 }  // namespace
@@ -12214,6 +12340,10 @@ std::string check_excluded_region_axis(const ExperimentBase& experiment, const s
     return crysta::read_region_axis(axis);
 }
 
+namespace {
+ReflectionAdmission admission_of(const crysta::SingleCrystalReduction& reduced);
+}  // namespace
+
 std::optional<ReflectionAdmission> reflection_admission(const Project& project, std::size_t experiment) {
     if (experiment >= project.experiments.size()) {
         return std::nullopt;
@@ -12225,7 +12355,22 @@ std::optional<ReflectionAdmission> reflection_admission(const Project& project, 
     const BuiltExperiments banks = calculation_banks(project.experiments);
     crysta::Project engine(to_crysta_structures(project), experiment_list(banks));
     engine.refine_ls_threshold_sigma = project.refine_ls_threshold_sigma;
-    const crysta::SingleCrystalReduction reduced = crysta::reduce_reflections(engine, experiment);
+    return admission_of(crysta::reduce_reflections(engine, experiment));
+}
+
+std::optional<ReflectionAdmission> fitted_reflection_admission(const Project& project, std::size_t experiment) {
+    if (experiment < project.experiments.size()) {
+        const ExperimentBase& held = *project.experiments[experiment];
+        if (held.admission != nullptr && held.reflections.has_value() &&
+            held.admission->status.size() == held.reflections->index_h.get().size()) {
+            return admission_of(*held.admission);
+        }
+    }
+    return reflection_admission(project, experiment);
+}
+
+namespace {
+ReflectionAdmission admission_of(const crysta::SingleCrystalReduction& reduced) {
     ReflectionAdmission out;
     out.status.reserve(reduced.status.size());
     for (const crysta::ReflectionStatus status : reduced.status) {
@@ -12247,6 +12392,7 @@ std::optional<ReflectionAdmission> reflection_admission(const Project& project, 
     out.absent_mean_i_over_sigma = reduced.absent_mean_i_over_sigma;
     return out;
 }
+}  // namespace
 
 std::array<int, 3> reflection_class(const Project& project, std::size_t experiment, const std::array<int, 3>& hkl) {
     if (experiment >= project.experiments.size()) {
@@ -12557,6 +12703,17 @@ namespace {
 // size model starts when the phase had no size, so the switch leaves the pattern as it was.
 constexpr double kNoWidthSize = 1.e9;
 
+// The largest size-distribution parameter tau crysta computes a crystallite shape with (its crystallite_shape.hpp
+// tau_max): a sphere's 16/9 is above a cylinder's and a prism's, whose body is a hexagonal prism in the trigonal and
+// hexagonal classes and a box otherwise. A copy of crysta's values until crysta's public interface gives them.
+double shape_tau_limit(const Structure& structure, const std::string& shape) {
+    if (shape == "cylinder") return 1.468168702987;
+    if (shape != "prism") return 16. / 9.;
+    const std::string laue = crysta::native_form(to_crysta_structure(structure), 2, {}).laue_class;
+    const bool hexagonal = laue.starts_with("-3") || laue.starts_with("6/");
+    return hexagonal ? 1.401384083045 : 4. / 3.;
+}
+
 // The beam's scale an isotropic size converts with: DIFC on time of flight, the wavelength on constant wavelength.
 // Empty when it is unknown.
 std::optional<double> isotropic_size_scale(const ExperimentBase& experiment) {
@@ -12772,7 +12929,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
             // The volume-weighted size (nm), 1/βV, admits the start; the same breadths seed it.
             const auto breadths = isotropic_size_breadths(experiment, next);  // 1/Å
             const double lvol = breadths ? 0.1 / (*breadths)[1] : std::numeric_limits<double>::quiet_NaN();
-            if (!(lvol > 0.) || !std::isfinite(lvol)) {
+            if (!breadths || !(lvol > 0.) || !std::isfinite(lvol)) {
                 throw std::invalid_argument("structure '" + structure.name +
                                             "' has an isotropic size with no positive apparent size to start a "
                                             "crystallite shape from; set its terms to 0 and fixed first");
@@ -12818,7 +12975,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
             if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
             const auto widths = isotropic_size_widths(experiment, next);
             const double width = widths ? widths->first + widths->second : 0.;
-            if (!(width > 0.) || !std::isfinite(width)) {
+            if (!widths || !(width > 0.) || !std::isfinite(width)) {
                 throw std::invalid_argument("structure '" + structure.name +
                                             "' has an isotropic size with no positive width to start an "
                                             "ellipsoid from; set its terms to 0 and fixed first");
@@ -12854,7 +13011,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
             angle->value = 0.;
             angle->free = false;
         }
-        next_shape.size_tau.value = *start_tau;
+        next_shape.size_tau.value = start_tau.value_or(1.);  // set with start
         next_shape.size_tau.free = false;
     }
     // The lengths the class shares are one length (crysta ties them the same way): a cubic shape has one, a
@@ -12869,6 +13026,9 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         } else if (count == 2) {
             next_shape.length_2.value = next_shape.length_1.value.get();
         }
+        // A tau the new body cannot take would stop the calculation, so it moves to that body's largest.
+        const double most = shape_tau_limit(structure, next_shape.shape.value());
+        if (next_shape.size_tau.value.get() > most) next_shape.size_tau.value = most;
     }
     // Throws before any change when the structure's class does not offer the choice.
     const auto [size_labels, strain_labels] = broadening_labels_of(structure, next);
@@ -13066,11 +13226,19 @@ void settle_isotropic_models(ExperimentBase& experiment) {
                 model = std::string("isotropic");
                 return;
             }
-            throw std::invalid_argument("structure '" + id + "' sets " + std::string(crysta::microstructure::kLoop) + "." +
-                                        (in_use(gauss) ? gauss_name : lorentz_name) + " beside the " + kind +
-                                        " model '" +
-                                        model.value() + "'; an isotropic and an anisotropic " + kind +
-                                        " model are not set together");
+            throw std::invalid_argument(std::string("structure '")
+                                            .append(id)
+                                            .append("' sets ")
+                                            .append(crysta::microstructure::kLoop)
+                                            .append(".")
+                                            .append(in_use(gauss) ? gauss_name : lorentz_name)
+                                            .append(" beside the ")
+                                            .append(kind)
+                                            .append(" model '")
+                                            .append(model.value())
+                                            .append("'; an isotropic and an anisotropic ")
+                                            .append(kind)
+                                            .append(" model are not set together"));
         };
         settle("size", row->size_model, row->broad_gauss_size, row->broad_lorentz_size, "size_gauss",
                "size_lorentz");
@@ -13390,7 +13558,7 @@ void Project::publish_calculation(DueEstimates due) {
         fill_crysta_relations(*this, *built, aside);
         ++engine_calculations();
     }
-    crysta::Project& engine = reuse ? *kept_engine->engine : *built;
+    crysta::Project& engine = built ? *built : *kept_engine->engine;
 
     std::vector<PdDataBase> data;
     std::vector<PowderReflnDataBase> reflections;
@@ -13604,6 +13772,24 @@ class CalculationTrace {
 };
 }  // namespace
 
+namespace {
+// crysta's refusal of a type symbol no scattering table holds, in the user's words: the symbol and the element a
+// case fix gives. A symbol that names an element keeps crysta's own message.
+std::string type_symbol_refusal(const std::string& refusal) {
+    static const std::string missing = "no neutron scattering length for element '";
+    const std::size_t at = refusal.find(missing);
+    if (at == std::string::npos) return refusal;
+    const std::size_t from = at + missing.size();
+    const std::size_t to = refusal.find('\'', from);
+    if (to == std::string::npos) return refusal;
+    const std::string symbol = refusal.substr(from, to - from);
+    if (symbol.empty() || names_element(symbol)) return refusal;
+    std::string text = "Type symbol " + symbol + " is not an element name";
+    if (const std::string fixed = element_case(symbol); fixed != symbol) text += "; did you mean " + fixed + "?";
+    return text;
+}
+}  // namespace
+
 CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& token) {
     const CalculationTrace traced(snapshot);
     CalculationResult result;
@@ -13628,7 +13814,7 @@ CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& tok
     try {
         snapshot.project.calculate();
     } catch (const std::exception& error) {
-        refusal = error.what();
+        refusal = type_symbol_refusal(error.what());
     } catch (...) {
         refusal = "the calculation failed";
     }
@@ -14382,43 +14568,27 @@ std::optional<double> factor_over(std::size_t points, double value) {
 // each phase's), from what the fit returned — the same numbers the reports print — with the R factors and the
 // parameter correlations crysta computed. The status label is crysta's machine-record spelling; the profile function
 // is the peak type the experiments share (left out when they differ), the background edi's only one.
-// The fit's pooled Rwp and chi-square on the calculation it publishes (`quality`), each bank weighted as the fit
-// weighted it: by its joint weight over the point-weighted average weight (crysta PhaseSumResidual). Every bank at
-// weight one gives the plain pooled factors. Empty when the calculation holds no pattern of the project (a single
-// crystal), so the fit's own figures stay.
+// The fit's pooled Rwp and chi-square on the calculation it publishes (`quality`): crysta's pooled factors, each
+// bank's sums weighted as the fit weighted it (crysta PhaseSumResidual), so a bank that matches exactly still counts
+// its observed intensity. Empty when the calculation holds no pattern of the project (a single crystal), so the fit's
+// own figures stay.
 struct PublishedAgreement {
     double rwp = 0.0;
     double chi_square = 0.0;
     std::size_t n_points = 0;
 };
 std::optional<PublishedAgreement> published_agreement(const Project& project, const crysta::FitQuality& quality) {
-    std::vector<std::pair<const crysta::ProfileFactors*, double>> banks;
+    std::size_t banks = 0;
     for (const crysta::ProfileFactors& bank : quality.experiments) {
         for (const auto& experiment : project.experiments) {
             // A single crystal's fit counts only the reflections it selects (threshold sigma), so its own
             // figures stay.
             if (experiment->name == bank.experiment && experiment->reflections) return std::nullopt;
-            if (experiment->name == bank.experiment && bank.n_points > 0) banks.emplace_back(&bank, experiment->dataset_weight);
+            if (experiment->name == bank.experiment && bank.n_points > 0) ++banks;
         }
     }
-    if (banks.empty() || banks.size() != quality.experiments.size()) return std::nullopt;
-    double weighted = 0.0;
-    double points = 0.0;
-    for (const auto& [bank, weight] : banks) {
-        weighted += weight * static_cast<double>(bank->n_points);
-        points += static_cast<double>(bank->n_points);
-    }
-    const double average = banks.size() > 1 && points > 0.0 ? weighted / points : banks.front().second;
-    PublishedAgreement agreement;
-    double observed = 0.0;  // sum of w yo^2, weighted as chi-square is
-    for (const auto& [bank, weight] : banks) {
-        const double relative = average > 0.0 && banks.size() > 1 ? weight / average : 1.0;
-        agreement.chi_square += relative * bank->chi_square;
-        if (bank->rwp > 0.0) observed += relative * bank->chi_square / (bank->rwp * bank->rwp);
-        agreement.n_points += bank->n_points;
-    }
-    agreement.rwp = observed > 0.0 ? std::sqrt(agreement.chi_square / observed) : 0.0;
-    return agreement;
+    if (banks == 0 || banks != quality.experiments.size()) return std::nullopt;
+    return PublishedAgreement{quality.pooled.rwp, quality.pooled.chi_square, quality.pooled.n_points};
 }
 
 void record_fit_result(Project& project, FitResultBase& outcome, std::size_t considered,
@@ -14762,6 +14932,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
+        Admissions admitted;  // what the single-crystal residual admits, read once it is built
         // The atom-site rule on exactly this fit's participants: the selected bank's enabled phases.
         detail::require_populated_participants(project, "edi fit");
         if (!single_crystal) {
@@ -14967,15 +15138,18 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 // The quality describes the pattern the fit publishes (published_calculation), else a recalculation.
                 if (const crysta::Project* published = published_calculation(fitted_patterns)) {
                     calculated.emplace(*published);
+                    admit_for_record(*calculated, admitted);
                     return std::make_pair(crysta_correlations(project, result),
                                           crysta::fit_quality(*calculated, fitted_columns(outcome)));
                 }
                 crysta::Project& engine_copy = calculated.emplace(project);  // `project` stays as the trial left it
+                admit_for_record(engine_copy, admitted);
                 return std::make_pair(crysta_correlations(project, result),
                                       fitted_quality(engine_copy, fitted_patterns, fitted_columns(outcome)));
             };
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
+            keep_admission(*this, *calculated, admitted);
             name_undefined_su(*this, project);
             write_engine_fit_record(*this, calculated.value(), result);
             return outcome;
@@ -14983,6 +15157,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         if (single_crystal) {
             project.refine_ls_threshold_sigma = refine_ls_threshold_sigma;  // the fit's cutoff (edi ADR-0050)
             crysta::SingleCrystalResidual provider(project, std::move(free));
+            admitted = residual_admissions(project);
             return finish(provider);
         }
         if (phases) {
@@ -15342,6 +15517,10 @@ SeriesBankRule::SeriesBankRule(const Project& project) {
 const std::vector<std::string>& SeriesBankRule::header() const {
     static const std::vector<std::string> none;
     return rule_ ? rule_->rule.header() : none;
+}
+
+std::vector<std::vector<std::string>> SeriesBankRule::owned_columns() const {
+    return rule_ ? rule_->rule.owned_columns() : std::vector<std::vector<std::string>>{};
 }
 
 std::vector<std::vector<std::string>> SeriesBankRule::recorded_columns(
@@ -15948,6 +16127,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
         fill_crysta_relations(*this, project);
+        Admissions admitted;  // what the single-crystal residual admits, read once it is built
         append_shared_ties(*this, project);  // ADR-0116: shared across the experiments, for this fit only
         // The atom-site rule on exactly this fit's participants: every bank's enabled phases.
         detail::require_populated_participants(project, "edi fit_joint");
@@ -16151,15 +16331,18 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 // values, when it holds every pattern the fit read. Otherwise the fitted project is calculated again.
                 if (const crysta::Project* published = published_calculation(fitted_patterns)) {
                     calculated.emplace(*published);
+                    admit_for_record(*calculated, admitted);
                     return std::make_pair(crysta_correlations(project, result),
                                           crysta::fit_quality(*calculated, fitted_columns(outcome)));
                 }
                 crysta::Project& engine_copy = calculated.emplace(project);  // `project` stays as the trial left it
+                admit_for_record(engine_copy, admitted);
                 return std::make_pair(crysta_correlations(project, result),
                                       fitted_quality(engine_copy, fitted_patterns, fitted_columns(outcome)));
             };
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
+            keep_admission(*this, *calculated, admitted);
             name_undefined_su(*this, project);
             write_engine_fit_record(*this, calculated.value(), result);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
@@ -16172,6 +16355,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             project.refine_ls_threshold_sigma = refine_ls_threshold_sigma;  // the fit's cutoff (edi ADR-0050)
             std::vector<crysta::FreeParameter> free = crysta::free_from_model(project);
             crysta::SingleCrystalResidual provider(project, std::move(free));
+            admitted = residual_admissions(project);
             return finish(provider);
         }
         if (phases) {
@@ -16706,8 +16890,12 @@ BackgroundEstimate estimate_background(const ExperimentBase& experiment, const B
         }
         return out;
     }
-    const crysta::BackgroundEstimate estimate =
-        crysta::estimate_background_points(input, engine_estimate_options(options));
+    crysta::BackgroundEstimate estimate = crysta::estimate_background_points(input, engine_estimate_options(options));
+    if (estimate.anchor_x.size() > static_cast<std::size_t>(kMostEstimatedBackgroundPoints) && !options.n_points) {
+        BackgroundEstimateOptions bounded = options;
+        bounded.n_points = kMostEstimatedBackgroundPoints;
+        estimate = crysta::estimate_background_points(input, engine_estimate_options(bounded));
+    }
     BackgroundEstimate out = from_engine(estimate, input.used_model);
     for (std::size_t i = 0; i < estimate.anchor_x.size(); ++i) {
         LineSegment point;
@@ -17125,8 +17313,8 @@ FractionalPoint affine_point(const std::array<Scalar, 9>& basis, FractionalPoint
 
 struct SiteImage {
     std::string species;
-    double occupancy;
-    FractionalPoint position;
+    double occupancy = 0.0;
+    FractionalPoint position{};
 };
 
 constexpr double kLatticeTolerance = 1e-9;
@@ -17684,7 +17872,7 @@ crysta::OrderChoice order_choice(const std::vector<std::vector<crysta::IsotropyE
     if (chosen_order_only) out.admits = "listed";
     return out;
 }
-void check_magnetic_add_stop(std::stop_token stop) {
+void check_magnetic_add_stop(const crysta::SearchStop& stop) {
     if (stop.stop_requested()) throw std::invalid_argument("magnetic candidate preparation cancelled");
 }
 }  // namespace
@@ -17692,7 +17880,7 @@ void check_magnetic_add_stop(std::stop_token stop) {
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent_index, const MagneticCandidateGraph& candidates,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only,
-    const std::vector<std::size_t>& primary_choices, std::stop_token stop,
+    const std::vector<std::size_t>& primary_choices, const crysta::SearchStop& stop,
     const std::function<void(std::size_t)>& progress, MagneticParameters parameters) {
     check_magnetic_add_stop(stop);
     const bool modes = parameters == MagneticParameters::SymmetryModes;
@@ -18186,7 +18374,7 @@ std::vector<MagneticPeak> magnetic_unexplained_peaks(const Project& project, std
 
 std::vector<std::string> magnetic_candidates_without_intensity(const Project& project,
                                                                const PreparedMagneticCandidates& prepared,
-                                                               std::stop_token stop) {
+                                                               const crysta::SearchStop& stop) {
     check_magnetic_add_stop(stop);
     const std::vector<std::shared_ptr<const Structure>> children = prepared.children();
     std::vector<std::size_t> experiments;
@@ -18434,10 +18622,10 @@ MagneticPeak magnetic_peak_near(const Project& project, std::size_t experiment, 
 
 std::vector<MagneticKRow> magnetic_k_search(
     const Project& project, std::size_t experiment, std::size_t parent,
-    const std::vector<MagneticPeak>& peaks, bool multi, std::stop_token stop,
+    const std::vector<MagneticPeak>& peaks, bool multi, crysta::SearchStop stop,
     const std::function<void(MagneticKProgress)>& progress, std::size_t multi_display_limit) {
     crysta::PropagationSearchControl control{
-        .stop = stop,
+        .stop = std::move(stop),
         .progress =
             [&progress](const crysta::PropagationSearchProgress& update) {
                 if (progress) progress({update.considered, update.members, update.sets});

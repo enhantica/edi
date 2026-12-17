@@ -4,7 +4,7 @@ title: Fit a magnetic single crystal
 summary: Fit three temperatures separately and compare cobalt moments
 level: Advanced
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - independent
@@ -30,7 +30,7 @@ interfaces_note: All three interfaces use the same catalogue project. Python and
 learn:
 - Fit one crystal at three temperatures independently.
 - Identify a reflection whose intensity comes from magnetic order.
-- Compare the refined cobalt moments with published single-crystal results.
+- Compare the fitted cobalt moments with published single-crystal results.
 start:
   note: Use the unfitted HEiDi project at 2.5 K, 55 K and 300 K. All three datasets use the same starting model for the atomic
     arrangement, with temperature-specific cell and site values. Only the 2.5 K model has magnetic moments, which start at
@@ -397,20 +397,10 @@ steps:
   action: Inspect the overall agreement of measured and calculated intensities.
   explain: In Meas vs calc, the horizontal axis is calculated and the vertical axis is measured. The App uses F or F²,
     as named on the axes. The notebook and report below use F². Points near the diagonal agree. Use Pattern from step 7
-    to locate individual misfits by Q. In the CLI, open `cosio-report.html` and find the chart for `heidi_2k5`. In
-    JupyterLab or VS Code, install Plotly with `python -m pip install plotly` if needed before drawing the scatter plot below.
+    to locate individual misfits by Q. In the CLI, open `cosio-report.html` and find the chart for `heidi_2k5`. The
+    notebook draws the same chart as the report.
   python: |
-    import plotly.graph_objects as go
-
-    reflections = experiment.refln
-    measured = reflections.intensity_meas
-    calculated = reflections.intensity_calc
-    low = min(min(measured), min(calculated))
-    high = max(max(measured), max(calculated))
-    figure = go.Figure(go.Scatter(x=calculated, y=measured, mode='markers', name='2.5 K reflections'))
-    figure.add_scatter(x=[low, high], y=[low, high], mode='lines', name='Equal F²')
-    figure.update_layout(xaxis_title='Calculated F²', yaxis_title='Measured F²')
-    figure.show()
+    project.display.pattern('heidi_2k5')
   cli: python -m edi report cosio --offline --output cosio-report.html
   callouts:
   - title: Open the measured versus calculated view
@@ -483,8 +473,8 @@ steps:
   - title: Compare the Co2 moment
     text: Read **My** for Co2. The fit gives about 3.31 μB, its s.u. shown when you click the value, and the published value
       is 3.35(2) μB. At 2.5 K, the standard uncertainties of the measured intensities are estimated from higher-temperature
-      data. The standard uncertainties of the fitted moments depend on those estimates. Next is lesson 5.7, Fit by symmetry
-      modes.
+      data. The standard uncertainties of the fitted moments depend on those estimates. Next is lesson 5.9, Fit two arms of
+      the Ho₂BaNiO₅ star.
     page: structure
     target: atomSiteMoment.my.1
     tab: basic
@@ -505,4 +495,4 @@ data:
 - '[Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json)'
 - '[Case inputs and estimated uncertainties](https://github.com/enhantica/edi/blob/main/docs/user/cli/sc-neut-cwl_cosio-heidi/PROVENANCE.md)'
 - '[Case regression pins](https://github.com/enhantica/edi/blob/main/docs/user/cli/sc-neut-cwl_cosio-heidi/expected.json)'
-next: '5.7'
+next: '5.9'

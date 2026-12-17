@@ -26,9 +26,21 @@ Word tags use sentence case; compact technique codes (`pd`, `neut`, `xray`, `cwl
 
 Purpose badges use the owner's selected bundled Font Awesome 5 symbols: `bullseye` for refinement and `wave-square` for simulation. The paired icon roles are selected from stored purpose values, so translation does not change the symbols.
 
-The `refinement` purpose is shown as **Fitting** on every fitted example, powder or single crystal (owner, 2026-10-23): a single-crystal fit is not a Rietveld refinement, and edi says fit, not refine. The stored token stays `refinement`.
+The `refinement` purpose is shown as **Fitting** on every fitted example, powder or single crystal (owner, 2026-10-23): a single-crystal fit is not a Rietveld refinement, and edi says fit, not refine. The stored token stays `refinement`. Lesson records store `fitting` instead (2026-12-16), a purpose value with the same label, colour and icon.
 
 The app's examples are refinement and simulation examples only (owner, 2026-10-10). A CLI project whose model is exactly
 FullProf's, fitted only for its scale or against FullProf's own calculated pattern, records `_metadata.purpose
 verification`; it stays in the CLI registry and its checks, and the app does not bundle it. Configuration refuses any
 other purpose.
+
+### Fit method (amendment, 2026-12-16)
+
+Every example carries one fit-method tag, **Rietveld**, **Le Bail** or **Pawley** (owner, 2026-12-16), read from its
+project's structures and never written by hand. It is the tag registry's `calculation` family, so it looks as the same
+choice does on the Structure page: the default Rietveld tinted, the other two outlined. The app's Examples list has a
+**Fit method** filter beside the others; the Tutorials list, whose lessons name no fit method, keeps its five. The docs'
+Examples page names each example's fit method in a column, which the docs build draws as the same chips with a filter.
+The public site's Examples page lists the app's examples with their chips, a search field and the app's six filters,
+generated from the metadata the app ships (`website/render_experiments.py`).
+`tools/checks/example_catalogue.py` refuses an app example missing from that page, or listed there with another method
+than its project's.

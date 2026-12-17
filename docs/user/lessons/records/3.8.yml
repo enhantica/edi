@@ -4,7 +4,7 @@ title: Time-of-flight data
 summary: Read time-of-flight data, its d spacing and its peak profile
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single
@@ -188,8 +188,7 @@ steps:
     grep ''^_instrument.calib_d_to_tof'' si/experiments/sepd.edi'
   callouts:
   - title: Read the d-to-TOF coefficients
-    text: 'The four fields convert d to time of flight: TOF = **TOF offset** + **TOF linear** · d + **TOF quadratic** · d²
-      + **TOF reciprocal** / d. Here they read 0 µs, 7476.91 µs/Å, −1.54 µs/Å² and 0 µs·Å, so the linear term carries most
+    text: 'The four fields **TOF offset**, **TOF d term**, **TOF d² term** and **TOF d⁻¹ term** convert d to time of flight: TOF = offset + d term · d + d² term · d² + d⁻¹ term / d. Here they read 0 µs, 7476.91 µs/Å, −1.54 µs/Å² and 0 µs·Å, so the linear term carries most
       of it: Si 111 at 3.14 Å lands near 23 400 µs.'
     page: experiment
     tab: basic
@@ -271,8 +270,8 @@ steps:
     page: experiment
     target: instrument.calib_d_to_tof_offset
     tab: basic
-  - title: Read the fixed TOF linear
-    text: '**TOF linear** was held fixed, so it still reads 7476.91 µs/Å. Next: lesson **3.9. Calibrate with a standard**,
+  - title: Read the fixed TOF d term
+    text: '**TOF d term** was held fixed, so it still reads 7476.91 µs/Å. Next: lesson **3.9. Calibrate with a standard**,
       in **Home › Tutorials**.'
     page: experiment
     target: instrument.calib_d_to_tof_linear

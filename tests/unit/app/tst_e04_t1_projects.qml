@@ -6,12 +6,14 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "../../fixtures/e04_t1/oracle.js" as Oracle
+import "../../fixtures/e04_t1/app_selection.js" as Selection
 
 TestCase {
     id: test
     name: "E04T1ExistingProjects"
     when: windowShown
     property var appWindow
+    readonly property var experimentCorpus: Oracle.frozen.corpus.concat(Selection.live.corpus)
     readonly property string typeIvExample: "pd-neut-cwl_nio-d20_synthetic"
     Component {
         id: application
@@ -25,15 +27,24 @@ TestCase {
         verify(waitForRendering(appWindow.contentItem), "I19: the real window is ready for input");
     }
     function appProjects() {
-        // The frozen catalogue and declared app-only list select the expected set.
-        return Oracle.frozen.projects.filter(p => Oracle.frozen.app_ids.includes(p.id));
+        const ids = expectedAppIds();
+        const titles = {
+            "pd-xray-cwl_ceo2-round-robin": "CeO₂ [Fm-3m] · Standard, instrument broadening, laboratory X-ray",
+            "pd-xray-cwl_ceo2-round-robin_sample": "CeO₂ [Fm-3m] · Nanocrystalline, size and strain, laboratory X-ray"
+        };
+        const projects = Oracle.frozen.projects.concat(Selection.live.projects);
+        return ids.map(id => {
+            const project = projects.find(candidate => candidate.id === id);
+            verify(project !== undefined, "Every declared catalogue row has a project population witness: " + id);
+            const title = titles[project.id];
+            if (!title) return project;
+            return Object.assign({}, project, {
+                metadata: Object.assign({}, project.metadata, {"_metadata.title": title})
+            });
+        });
     }
     function expectedAppIds() {
-        // The approved NiO, magnetic and polarized cases follow the CoSiO4 2.3 K case.
-        const ids = Oracle.frozen.app_ids.slice();
-        ids.splice(ids.indexOf("pd-neut-cwl_cosio-d20_2k") + 1, 0, typeIvExample,
-                   "pd-neut-cwl_ceb6-d20", "pd-neut-cwl_ho2banio5-d1b", "pd-neut-cwl_lamn-3t2");
-        return ids;
+        return Selection.live.ids;
     }
     function init() {
         // A partial run can encounter Qt Graphs' first probe in any case.
@@ -129,7 +140,7 @@ TestCase {
         if (datasets.length) {
             verify(project.scan, "Scan examples expose their dataset catalogue");
             same(Probe.rows(project.experiments).map(r => r.file), datasets.map(d => d.file), "Every independently inventoried scan filename appears once in scan order");
-            same(Probe.rows(project.experiments).map(r => r.name), datasets.map(() => expected.experiments[0]), "Every scan dataset retains its declared template experiment identity");
+            same(Probe.rows(project.experiments).map(r => r.name), datasets.map(d => d.file.replace(/\.[^.]+$/, "")), "Every scan row is named after its independently inventoried data file");
         } else if (expected.series) {
             verify(project.series, "The authored per-bank scan opens as a joint series");
             compare(project.seriesPointCount, expected.series.points.length, "Every complete independently declared series point is listed");
@@ -150,6 +161,10 @@ TestCase {
             verify(frozen !== undefined, "I19: selected structure has an independent file oracle");
             compare(Probe.rows(structure.atomSites).length, frozen.atoms, "I19: Structure includes every committed atom");
             compare(structure.cell.lengthA.value, frozen.cellA, "I19: Structure contains the loaded cell");
+            if (frozen.magneticGroup)
+                compare(structure.magneticGroup.number_bns, frozen.magneticGroup, "I19: Structure retains the committed magnetic BNS identity");
+            if (frozen.spaceGroupNumber)
+                compare(structure.spaceGroup.itNumber, frozen.spaceGroupNumber, "I19: Structure retains the committed IT space-group number");
             click("sideBar.tab.text");
             textVisible("_cell.length_a", "I19: Structure Text is populated by the loaded block");
         }
@@ -164,7 +179,7 @@ TestCase {
             }
             tryCompare(project, "calculating", false, 5000, "A selected dataset finishes its lazy read and projection");
             const experiment = project.currentExperiment;
-            const frozen = Oracle.frozen.corpus.find(c => c.project === expected.path && c.experiment === experiment.name);
+            const frozen = experimentCorpus.find(c => c.project === expected.path && c.experiment === experiment.name);
             verify(frozen !== undefined, "I19: selected experiment has an independent file oracle");
             if (frozen.singleCrystal) {
                 const reflections = Probe.rows(experiment.singleCrystalReflections);
@@ -188,7 +203,7 @@ TestCase {
                     });
                 }
             } else {
-                compare(experiment.peakType, frozen.peakType, "I19: loaded powder profile is preserved");
+                compare(experiment.peakType, frozen.peakType.replace(/-/g, "_"), "I19: loaded powder profile is preserved");
                 const pointInput = expected.series ? expected.series.first_point[experiment.name] : (datasets.length ? datasets[i] : null);
                 const range = pointInput ? pointInput.range : frozen.range;
                 tryCompare(experiment.measuredRange, "points", range[3], 5000, "The selected experiment publishes its independently measured point count");
@@ -267,13 +282,18 @@ TestCase {
         };
         const numericText = text.replace(/([-+]?\d+(?:\.\d+)?)×10([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)/g, (_, value, exponent) => value + "e" + Array.from(exponent).map(char => superscripts[char]).join(""));
         const numbers = (numericText.match(/[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?/g) || []).map(Number);
-        expected.structures.forEach(s => {
-            verify(text.includes(s.name) && text.includes(s.spaceGroup), "The preview's crystal identity comes from committed structure files: " + s.name);
+        const reported = expected.structures.filter(s => !expected.hiddenStructures?.includes(s.name));
+        if (expected.hiddenStructures)
+            same(preview.model.structures.map(row => row.id).sort(), reported.map(s => s.name).sort(), "The preview lists only structures with active links");
+        reported.forEach(s => {
+            verify(preview.model.structures.some(row => row.id === s.name), "The preview contains each committed structure: " + s.name);
+            if (s.spaceGroup)
+                verify(text.includes(s.name) && text.includes(s.spaceGroup), "The preview renders the original structure name and space-group text: " + s.name);
             (s.displayCell || s.cell).forEach(value => verify(numbers.some(n => Math.abs(n - value) < 0.00005), "Preview cell lengths and angles agree with independently rounded committed input: " + s.name + " " + value + "; rendered cells=" + JSON.stringify(cellTexts)));
         });
         expected.experiments.forEach(name => {
             verify(text.includes(name), "The preview names every loaded experiment: " + name);
-            const frozen = Oracle.frozen.corpus.find(c => c.project === expected.path && c.experiment === name);
+            const frozen = experimentCorpus.find(c => c.project === expected.path && c.experiment === name);
             if (frozen.singleCrystal && !frozen.loops.refln) {
                 const reportExperiment = preview.model.experiments.find(row => row.id === name);
                 verify(reportExperiment !== undefined, "The simulation has its own report experiment");
@@ -287,7 +307,12 @@ TestCase {
                 const uncertainty = reportNumber(reflection.intensity_meas_su.value, 3);
                 [frozen.loops.refln.length, measured, uncertainty].forEach(value => verify(numbers.some(n => Math.abs(n - value) < 0.00005), "Preview reflection count, measured value and uncertainty agree with committed single-crystal data at report precision: " + name + " " + value));
             } else {
-                const reportRange = datasets.length ? datasets[selected[selected.length - 1]].range : frozen.range;
+                let reportRange = frozen.range;
+                // A series report uses the saved template where it holds measurements.
+                if (expected.series && !reportRange.length)
+                    reportRange = expected.series.first_point[name].range;
+                else if (datasets.length)
+                    reportRange = datasets[selected[selected.length - 1]].range;
                 // The owner’s 2026-11-09 notation rule takes precedence outside [0.001, 1000).
                 // Inside it, the dictionary gives two places for TOF and three for 2θ.
                 const decimals = frozen.mode === "tof" ? 2 : 3;
@@ -325,10 +350,20 @@ TestCase {
         }
         compare(Probe.libraryLoadWarning(Probe.repoUrl(data.expected.path)), diagnostics.map(message => "Warning: " + message).join("\n"), "The library emits exactly the diagnostics implied by the saved project");
         openExample(data.expected.id);
+        if (data.expected.datasets?.length || data.expected.series) {
+            const project = Session.project;
+            tryVerify(() => project.scan && (!data.expected.series || project.series) && !project.calculating &&
+                      project.currentExperiment?.measuredRange.points > 0, 8000,
+                      "I19: the opened scan reads its initial measured pattern before checking calculation notices");
+        }
         const expectedMessages = diagnostics.map(message => ["warning", message]);
         if (["pd-neut-cwl_cosio-d20_2k", "pd-neut-cwl_cosio-d20_scan-213f"].includes(data.expected.id)) {
             // Both saved D20 axes start at 0.0953°, 0.1953°, 0.2953° with a 0.29433° offset.
             expectedMessages.push(["information", "d20: 2 point(s) fall outside 0° to 180° once the 2θ offset of 0.29433° is applied; they take no part in the calculation or the fit."]);
+        }
+        for (const experiment of Selection.live.corpus.filter(row => row.project === data.expected.path && row.angleCorrection)) {
+            const {offset, excluded} = experiment.angleCorrection;
+            expectedMessages.push(["information", experiment.experiment + ": " + excluded + " point(s) fall outside 0° to 180° once the 2θ offset of " + offset + "° is applied; they take no part in the calculation or the fit."]);
         }
         same(Probe.rows(Session.loadWarnings).map(row => [row.severity, row.message]), expectedMessages, "The app lists exactly the saved-project warnings and calculation notices with their severities");
         if (diagnostics.length) {
@@ -362,7 +397,8 @@ TestCase {
         populated(data.expected);
     }
     function test_retained_fixture_directories_keep_their_independent_project_population_data() {
-        return Oracle.frozen.projects.filter(p => !Oracle.frozen.app_ids.includes(p.id) && p.metadata["_metadata.purpose"] !== "verification").map(p => ({
+        const ids = expectedAppIds();
+        return Oracle.frozen.projects.filter(p => !ids.includes(p.id) && p.metadata["_metadata.purpose"] !== "verification").map(p => ({
                     tag: p.id,
                     expected: p
                 }));

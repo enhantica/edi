@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import edi.app
+import edi.app.test
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 
@@ -68,6 +69,9 @@ TestCase {
         });
         return result;
     }
+    function savedPointPrecision(rows) {
+        return rows.map(row => row.map(value => Number(value.toPrecision(6))));
+    }
     function test_guided_preview_uses_the_visible_points() {
         guided();
         const anchors = points();
@@ -81,8 +85,8 @@ TestCase {
         guided();
         const before = points(), destination = Probe.scratchProjectUrl();
         verify(Session.saveAs(destination), "The guided app estimate must save through the real project writer");
-        compare(JSON.stringify(storedPoints(destination)), JSON.stringify(before),
-                "Delegated app saving must retain exactly the visible guided points");
+        compare(JSON.stringify(storedPoints(destination)), JSON.stringify(savedPointPrecision(before)),
+                "Delegated app saving must retain the visible guided points rounded to six significant digits");
     }
     function test_open_unchanged_auto_preserves_saved_model_guided_points() {
         const manifest = JSON.parse(Probe.readFile("tests/fixtures/background_estimate/lifecycle-cases.json"));
@@ -92,8 +96,8 @@ TestCase {
                 "Opening and calculating an unchanged nonzero-model auto project must retain its saved points");
         const destination = Probe.scratchProjectUrl();
         verify(Session.saveAs(destination), "The unchanged auto app project must save");
-        compare(JSON.stringify(storedPoints(destination)), JSON.stringify(before),
-                "Re-saving unchanged automatic points must retain the same persisted rows");
+        compare(JSON.stringify(storedPoints(destination)), JSON.stringify(savedPointPrecision(before)),
+                "Re-saving unchanged automatic points must retain the same rows at six significant digits");
     }
     function firstEdit(name) {
         open(name, false);
@@ -129,7 +133,10 @@ TestCase {
     function test_infinite_smoothness_is_refused_before_defaults() { invalid("backgroundEstimateSmoothness", Infinity); }
     function scan(mode) {
         open("lifecycle-scan-" + mode, true);
-        const before = JSON.stringify(points());
+        const before = TestProject.savedBackground(Session.project);
+        compare(before.mode, "auto", "The saved scan template must start in Auto mode");
+        verify(before.points.length > 0, "The saved scan template must contain background points before fitting");
+
         const fit = Session.project.fit;
         verify(fit.available, "Both lifecycle scan modes must be available through the real app fit action");
         console.log("BACKGROUND_LIFECYCLE_SCAN_ENTER " + mode);
@@ -141,10 +148,20 @@ TestCase {
                "Changing per-file anchor counts must not fail the delegated app scan: " +
                Session.project.lastError + " / " + fit.status);
         compare(fit.scanFitted, 3, "The real app must fit all three distinct measured files");
-        compare(JSON.stringify(points()), before,
-                "An app scan must preserve its template's point positions, heights and layout");
-        compare(Session.project.currentExperiment.backgroundEstimateMode, "auto",
-                "Delegated scan write-back must keep the template in auto mode");
+
+        const after = TestProject.savedBackground(Session.project);
+        compare(after.mode, before.mode, "The saved scan template must stay in Auto mode after fitting");
+        compare(after.points.length, before.points.length, "A scan fit must preserve the saved template's point count");
+        for (let i = 0; i < before.points.length; ++i) {
+            const position = before.points[i][0];
+            const height = before.points[i][1];
+            const actualPosition = after.points[i][0];
+            const actualHeight = after.points[i][1];
+            verify(actualPosition === position, "A scan fit must preserve the saved template's ordered position at row "
+                   + (i + 1) + ": expected " + position + ", got " + actualPosition);
+            verify(actualHeight === height, "A scan fit must preserve the saved template's exact height at row "
+                   + (i + 1) + ": expected " + height + ", got " + actualHeight);
+        }
     }
     function test_independent_scan_preserves_the_template() { scan("independent"); }
     function test_sequential_scan_preserves_the_template() { scan("sequential"); }

@@ -753,8 +753,8 @@ def test_result_row_and_status_summary_share_outcome_presentation():
     require(
         rows,
         r'row\(QString\(\),\s*tr\("Overall status"\),'
-        r'\s*status_text\(status\),\s*outcome_key\(status\)\)',
-        'Outcomes wiring: Overall status carries the same typed outcome key',
+        r'\s*status_text\(recorded\),\s*outcome_key\(recorded\)\)',
+        'Outcomes wiring: Overall status carries the recorded outcome text and key',
     )
 
 

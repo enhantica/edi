@@ -139,10 +139,11 @@ def main() -> None:
             ('Message', shown(by_id['assistant-ask'], 2)),
             ('Approve', shown(by_id['assistant-approve'], 2)),
         ]),
-        '## Answer its question\n',
+        '## Answer its questions\n',
         (
-            'The pattern does not say which radiation or wavelength was used, so the assistant '
-            'asks. Answer, and it fits the structure.\n'
+            'The pattern does not say what sample, radiation or wavelength was used, so the '
+            'assistant asks, one card at a time. Choose an option or write the answer on the '
+            'card, and it fits the structure.\n'
         ),
         viewer([
             ('Question', shown(by_id['assistant-question'], 2)),

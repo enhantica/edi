@@ -419,7 +419,7 @@ std::optional<std::size_t> shared_row(const Project& project, const std::string&
 // The experiment that owns a parameter, by the slot walk, and the rest of its unique name after the experiment's
 // datablock.
 struct ExperimentPart {
-    const ExperimentBase* experiment;
+    const ExperimentBase* experiment = nullptr;
     std::string path;
 };
 
@@ -607,7 +607,7 @@ std::vector<std::string> shared_group_problems(const Project& project) {
         const std::string& name = row->parameter_unique_name.value();
         const SharedAdmission admission = admit_shared(project, named, name);
         std::string reason = admission.held ? admission.refusal : "it is not in the project or is set by a relation";
-        if (!reason.empty()) problems.push_back("Shared '" + name + "': " + reason);
+        if (!reason.empty()) problems.push_back(std::string("Shared '").append(name).append("': ").append(reason));
     }
     return problems;
 }
@@ -738,6 +738,7 @@ std::unordered_map<const Parameter*, std::string> share_refusals(const Project& 
             parts.try_emplace(named.parameter, std::move(part));
         }
     }
+    // NOLINTNEXTLINE(bugprone-nondeterministic-pointer-iteration-order): each parameter is emplaced once, so the order cannot change the result
     for (const auto& [parameter, part] : parts) {
         const std::size_t held = part ? holders[part->path].size() : 0;
         std::string refusal;
@@ -1391,7 +1392,7 @@ void follow_names(Project& project, const Names& before, const std::map<std::str
 
 }  // namespace
 
-void append_phase(Project& project, ExperimentBase& experiment, LinkedStructure link) {
+void append_phase(Project& project, ExperimentBase& experiment, const LinkedStructure& link) {
     const std::string key = phase_key(link.structure_id.value());
     // The groups' values, read before the link is added: a shared term's listed copy in this experiment.
     std::array<std::optional<std::pair<double, bool>>, 4> start;
@@ -1409,14 +1410,15 @@ void append_phase(Project& project, ExperimentBase& experiment, LinkedStructure 
     }
     const bool has_row = std::any_of(experiment.sample_broadening.begin(), experiment.sample_broadening.end(),
                                      [&key](const auto& row) { return phase_key(row->structure_id.value()) == key; });
-    experiment.linked_structures.push_back(std::move(link));
+    experiment.linked_structures.push_back(link);
     if (has_row || std::none_of(start.begin(), start.end(), [](const auto& term) { return term.has_value(); })) return;
     auto row = std::make_shared<SampleBroadening>();
     row->structure_id = experiment.linked_structures.back()->structure_id.value();
     for (std::size_t t = 0; t < kIsotropicTerms.size(); ++t) {
-        if (!start[t]) continue;
-        ((*row).*kIsotropicTerms[t]).value = start[t]->first;
-        ((*row).*kIsotropicTerms[t]).free = start[t]->second;
+        const auto& term = start[t];
+        if (!term) continue;
+        ((*row).*kIsotropicTerms[t]).value = term->first;
+        ((*row).*kIsotropicTerms[t]).free = term->second;
     }
     experiment.sample_broadening.push_back(std::move(row));
 }
@@ -1524,7 +1526,7 @@ void settle_phase_rows(Project& project, ExperimentBase& experiment) {
     const Names before = names_by_parameter(project);
     std::map<std::string, std::string> successor;
     for (const std::string& key : going)
-        for (auto [from, to] : successors(project, experiment, key, before, false)) successor.emplace(from, to);
+        for (const auto& [from, to] : successors(project, experiment, key, before, false)) successor.emplace(from, to);
     for (const std::string& key : going) drop_phase_rows(experiment, key);
     follow_names(project, before, successor);
 }
@@ -1534,7 +1536,7 @@ void remove_structure_phases(Project& project, const std::string& name) {
     const Names before = names_by_parameter(project);
     std::map<std::string, std::string> successor;
     for (const auto& experiment : project.experiments) {
-        for (auto [from, to] : successors(project, *experiment, key, before)) successor.emplace(from, to);
+        for (const auto& [from, to] : successors(project, *experiment, key, before)) successor.emplace(from, to);
     }
     for (const auto& experiment : project.experiments) drop_phase_rows(*experiment, key);
     follow_names(project, before, successor);

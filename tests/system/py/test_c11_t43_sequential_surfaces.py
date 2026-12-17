@@ -13,7 +13,11 @@ from pathlib import Path
 import edi
 import pytest
 
-from tests.fixtures.scan_csv import CONDITION_COLUMNS, COSIO_AGREEMENT_COLUMNS
+from tests.fixtures.scan_csv import (
+    CONDITION_COLUMNS,
+    COSIO_AGREEMENT_COLUMNS,
+    current_cosio_header,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 CORPUS_ROOT = Path(
@@ -149,7 +153,11 @@ def test_cli_fit_and_python_resume_share_crysta_results_writer(tmp_path: Path) -
     csv_path = project_dir / 'analysis' / 'results.csv'
     header, rows = _rows(csv_path)
     reference_header, _ = _rows(CASE / 'diffraction-lib' / 'project' / 'analysis' / 'results.csv')
-    expected_header = [*reference_header, *CONDITION_COLUMNS, *COSIO_AGREEMENT_COLUMNS]
+    expected_header = [
+        *current_cosio_header(reference_header),
+        *CONDITION_COLUMNS,
+        *COSIO_AGREEMENT_COLUMNS,
+    ]
     assert header == expected_header, (
         'The CLI retains the diffraction-lib column order before its conditions and agreement '
         f'factors; missing={sorted(set(expected_header) - set(header))!r}, '

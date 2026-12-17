@@ -89,6 +89,9 @@ void check_essential(ExperimentBase& experiment, const std::string& item, double
     if (!std::isfinite(value)) throw std::invalid_argument("'" + item + "' needs a number");
     check_enterable(parameter->spec, value);
     check_admissible(parameter->spec, value, parameter->spec != nullptr ? parameter->spec->name : "value");
+    // A load needs a DIFC above 0 to know the bank's calibration (known_value). Elsewhere 0 stays a value, which a
+    // positive DIFA can go with.
+    if (item == kDtofLinearItem && !(value > 0.0)) throw std::invalid_argument("A DIFC must be above 0 µs/Å");
     // Either wavelength must be reachable, as the Main tab checks it; an absent second line (0) reaches nothing.
     if (parameter->spec == &spec::instrument_wavelength || (parameter->spec == &spec::instrument_wavelength_2 && value > 0.0)) {
         if (const std::string refusal = reach(*parameter); !refusal.empty())

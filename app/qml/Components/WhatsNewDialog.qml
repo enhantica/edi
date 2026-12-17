@@ -115,7 +115,8 @@ AppDialog {
             fontIcon: dialog.updateMode ? "ed:download" : "ed:magnetic-list"
             enabled: dialog.updateMode ? !DesktopUpdates.toolOpen : !dialog.showAll && dialog.days.length > dialog.newDays.length
             text: dialog.updateMode ? (DesktopUpdates.toolOpen ? qsTr("Updater open") : qsTr("Update")) : qsTr("Show all changes")
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+            // In this layout an apply role comes after Close, so Update is the rightmost; Show all changes stays left.
+            DialogButtonBox.buttonRole: dialog.updateMode ? DialogButtonBox.ApplyRole : DialogButtonBox.ActionRole
             onClicked: {
                 if (dialog.updateMode) {
                     dialog.close();
@@ -164,13 +165,19 @@ AppDialog {
         // The app's scroll bar, as the feedback form's: shown while the list is taller than the window once it has
         // opened, and while scrolling.
         ScrollBar.vertical: EaElements.ScrollBar {
+            id: notesBar
+
+            objectName: "whatsNew.scrollBar"
             policy: dialog.opened && changesView.contentHeight > changesView.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
         }
 
         Column {
             id: column
 
-            width: dialog.contentWidth
+            objectName: "whatsNew.notes"
+            // The scroll bar's room is kept right of the text, shown or not: a line never ends under the bar, and
+            // the text does not rewrap when the bar appears.
+            width: dialog.contentWidth - notesBar.width - EaStyle.Sizes.fontPixelSize * 0.5
             spacing: EaStyle.Sizes.fontPixelSize
 
             Repeater {

@@ -136,6 +136,9 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(edi_app::OptionListModel* polarisationOptions READ polarisationOptions CONSTANT)
     Q_PROPERTY(QString peakType READ peakType WRITE setPeakType NOTIFY peakTypeChanged)
     Q_PROPERTY(edi_app::OptionListModel* peakTypeOptions READ peakTypeOptions CONSTANT)
+    // edi ADR-0143: one set of widths for the instrument and the sample, or the two apart.
+    Q_PROPERTY(QString widthModel READ widthModel WRITE setWidthModel NOTIFY widthModelChanged)
+    Q_PROPERTY(edi_app::OptionListModel* widthModelOptions READ widthModelOptions CONSTANT)
     // ADR-0129: one linked structure's size and strain models (the table in the Peak profile group).
     Q_PROPERTY(edi_app::OptionListModel* broadeningPhaseOptions READ broadeningPhaseOptions CONSTANT)
     Q_PROPERTY(QString broadeningPhase READ broadeningPhase WRITE setBroadeningPhase NOTIFY broadeningPhaseChanged)
@@ -326,6 +329,9 @@ class ExperimentViewModel : public QObject {
     QString peakType() const { return peak_type_; }
     void setPeakType(const QString& token);
     OptionListModel* peakTypeOptions() const { return peak_type_options_; }
+    QString widthModel() const { return width_model_; }
+    void setWidthModel(const QString& token);
+    OptionListModel* widthModelOptions() const { return width_model_options_; }
     OptionListModel* broadeningPhaseOptions() const { return broadening_phase_options_; }
     QString broadeningPhase() const { return broadening_phase_; }
     void setBroadeningPhase(const QString& structure);
@@ -582,6 +588,7 @@ class ExperimentViewModel : public QObject {
     void canLoadDataChanged();
     void fitOutcomeChanged();
     void peakTypeChanged();
+    void widthModelChanged();
     void broadeningPhaseChanged();
     void sizeModelChanged();
     void strainModelChanged();
@@ -668,6 +675,7 @@ class ExperimentViewModel : public QObject {
     ProjectEditor& editor_;
     bool can_load_data_ = false;
     QString instrument_file_;
+    QString width_model_;
     bool holds_instrument_ = false;
     bool can_load_instrument_ = false;
     bool resolution_table_ = false;
@@ -683,6 +691,7 @@ class ExperimentViewModel : public QObject {
     OptionListModel* dimensionality_options_;
     OptionListModel* polarisation_options_;
     OptionListModel* peak_type_options_;
+    OptionListModel* width_model_options_;
     OptionListModel* broadening_phase_options_;
     OptionListModel* size_model_options_;
     OptionListModel* strain_model_options_;

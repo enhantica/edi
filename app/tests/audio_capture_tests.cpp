@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "audio_capture.hpp"
+#include "neutral_formats.hpp"
 
 namespace edi_app {
 namespace {
@@ -87,6 +88,7 @@ class AudioCaptureTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void initTestCase() { edi_app::use_neutral_formats(); }
     void resamplerKeepsPitchLevelAndLength_data() {
         QTest::addColumn<int>("rate");
         QTest::newRow("44.1 kHz") << 44100;

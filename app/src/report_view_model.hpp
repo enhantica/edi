@@ -12,6 +12,7 @@
 #include <QStringList>
 #include <QUrl>
 #include <QVariantMap>
+#include <utility>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -263,6 +264,8 @@ class ReportViewModel : public QObject {
     QString colour_scheme_ = QStringLiteral("main");
     // The model, rebuilt on a read when a change arrived while the page was hidden (`dirty_`).
     mutable bool dirty_ = true;
+    // The project revision and the scan results' end a hidden report last marked itself stale for.
+    std::pair<qint64, qint64> hidden_input_{-1, -1};
     mutable edi::ReportModel report_;
     mutable std::string json_;  // report_'s JSON: a rebuild that writes the same announces nothing
     mutable QVariantMap model_;

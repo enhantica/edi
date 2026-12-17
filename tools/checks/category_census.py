@@ -184,6 +184,7 @@ NOT_STORAGE = {
     'ExperimentBase::carried_calculation': 'whether its file held calculated results',
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',
     'ExperimentBase::pending_axis': "a NeXus axis held until the load's answers convert it",
+    'ExperimentBase::admission': 'the reflections its last fit admitted, never saved',
     'Project::edits_': "the project's editor record",
     'Project::experiment_datasets': (
         'which experiment file holds each dataset block, saved as the file layout (ADR-0134)'

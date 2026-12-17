@@ -145,27 +145,32 @@ Item {
             for (let index = 0; index < 2; ++index) {
                 group.adps.setType(index, kind); wait(0);
                 const row = Probe.rows(group.adps)[index], actual = values(row);
-            const isoCell = control("atomSiteAdp.iso." + index);
-            verify(isoCell !== undefined, "The real equivalent cell is rendered");
-            if (kind === "beta") {
-                compare(String(isoCell.text), "", "A beta label row leaves its equivalent value empty");
-            } else {
-            verify(String(isoCell.ToolTip.text).includes(kind === "Uani" ? "U eq" : "B eq"), "The equivalent tooltip names its exact quantity");
-            verify(String(isoCell.ToolTip.text).includes("Å²"), "The equivalent tooltip gives its square-angstrom unit");
-            verify(String(isoCell.ToolTip.text).includes("_atom_site.adp_iso"), "The equivalent tooltip names the persisted EDI item");
-            }
+                const isoCell = control("atomSiteAdp.iso." + index);
+                verify(isoCell !== undefined, "The real equivalent cell is rendered");
+                if (kind === "beta") {
+                    compare(String(isoCell.text), "", "A beta label row leaves its equivalent value empty");
+                } else {
+                    const tooltip = `Equivalent isotropic displacement ${kind[0]} eq, derived from the anisotropic parameters, Å²`;
+                    compare(String(isoCell.ToolTip.text), tooltip, "The equivalent tooltip gives the full displacement name and square-angstrom unit");
+                    compare(isoCell.item.uid, "atom_site.adp_iso", "The equivalent cell represents the persisted EDI item");
+                }
                 for (let i = 0; i < 6; ++i) {
                     const suffix = ["11", "22", "33", "12", "13", "23"][i];
                     const cell = control("atomSiteAdp.ani" + suffix + "." + index);
                     verify(cell !== undefined, "The full component tooltip is rendered");
-                const tooltip = String(cell.ToolTip.text);
-                verify(tooltip.includes(kind === "beta" ? "β" : kind[0]), "The full component tooltip follows the row type");
-                verify(tooltip.includes(kind === "beta" ? "dimensionless" : "Å²"), "The component tooltip gives its exact unit");
-                if (kind === "beta" && actual[i] !== 0) {
-                    const shown = tensorText(cell, actual[i]);
-                    verify(Math.abs(shown - actual[i]) <= Math.abs(actual[i])*0.01, "Rendered beta follows the live physical tensor");
-
-                }
+                    const tooltip = String(cell.ToolTip.text);
+                    if (kind === "beta") {
+                        verify(tooltip.includes("β"), "The full component tooltip follows the row type");
+                        verify(tooltip.includes("dimensionless"), "The component tooltip gives its exact unit");
+                        if (actual[i] !== 0) {
+                            const shown = tensorText(cell, actual[i]);
+                            verify(Math.abs(shown - actual[i]) <= Math.abs(actual[i])*0.01, "Rendered beta follows the live physical tensor");
+                        }
+                    } else {
+                        const subscript = [...suffix].map(digit => "₀₁₂₃"[Number(digit)]).join("");
+                        compare(tooltip, `Anisotropic displacement parameter ${kind[0]}${subscript}, Å²`,
+                                "The component tooltip gives the exact displacement type, tensor index and square-angstrom unit");
+                    }
                 }
             }
             const table = control("atomSiteAdps.list");

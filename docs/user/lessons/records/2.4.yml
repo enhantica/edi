@@ -4,7 +4,7 @@ title: Displacement parameters
 summary: Read isotropic and anisotropic displacements and their symmetry ties
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single

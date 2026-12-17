@@ -366,11 +366,9 @@ def _assert_cosio_hold_y(case):
     raw = (ROOT / name).read_bytes()
     task_inputs.previous_bytes(name, schema_six_inputs.previous_profile_bytes(name, raw))
     project = edi.Project.load((ROOT / name).parent.parent)
-    experiment = project.experiment
-    phase = experiment.linked_structures[0].structure_id
-    width = experiment.microstructure[phase].size_lorentz
+    width = project.experiment.instrument_profile.broad_lorentz_y
     assert width.value == 0.0114 and not width.free, (
-        'The declared fixed scan width stays fixed as the phase Lorentzian size'
+        'The declared fixed scan Y stays fixed on the instrument'
     )
 
 

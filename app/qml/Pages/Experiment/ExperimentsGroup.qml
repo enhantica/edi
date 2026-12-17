@@ -249,6 +249,8 @@ SideBarGroup {
                 required property int firstDataset
                 required property int fittedCount
                 readonly property bool loadsData: !group.scan && row.experiment !== null && row.experiment.calculationOnly
+                // Without the scan's folder its saved fit cannot be read: the Fitted cell says what the data's status says.
+                readonly property string missingFolder: row.fitOutcome === "" && group.project !== null ? group.project.missingDataFolder : ""
 
                 objectName: `experiments.row.${index}`
                 EaComponents.ListViewLabel {
@@ -279,8 +281,8 @@ SideBarGroup {
                         text: `${row.fittedCount}/${row.datasetCount}`
                     }
                     readonly property bool partial: row.fittedCount > 0 && row.fittedCount < row.datasetCount
-                    copyText: partial ? `${row.fittedCount}/${row.datasetCount}` : FitOutcomes.word(row.fitOutcome)
-                    toolTip: row.loadsData ? qsTr("Load data to include this experiment in the fit") : partial ? qsTr("%1 of %2 datasets fitted").arg(row.fittedCount).arg(row.datasetCount) : FitOutcomes.word(row.fitOutcome)
+                    copyText: partial ? `${row.fittedCount}/${row.datasetCount}` : row.missingFolder ? qsTr("Data not found: %1").arg(row.missingFolder) : FitOutcomes.word(row.fitOutcome)
+                    toolTip: row.loadsData ? qsTr("Load data to include this experiment in the fit") : partial ? qsTr("%1 of %2 datasets fitted").arg(row.fittedCount).arg(row.datasetCount) : row.missingFolder ? qsTr("Data not found: %1").arg(row.missingFolder) : FitOutcomes.word(row.fitOutcome)
                 }
                 // The experiment's name; one dataset's is its block's, and renaming it renames the block. A banked
                 // dataset's name is its file group's, which no bank rename changes, so it is locked as in Datasets.
@@ -969,15 +971,20 @@ SideBarGroup {
             file: file
         };
     }
-    // `copy` is given when copy or link was asked already (From web address…): the dialog leaves its box out.
+    // Whether copy or link is settled before the dialog, which then leaves its box out: `answer` was given in From web
+    // address…, or the files were picked in the browser and can only be copied.
+    function storageSettled(files, answer) {
+        return answer !== null || group.project.filesMustCopy(files);
+    }
     function askFileSeries(experiment, file, patterns, copy = null) {
         const dialog = fileSeriesComponent.createObject(Overlay.overlay, {
             project: group.project,
             experiment: experiment,
             file: file,
             patterns: patterns,
-            copyAsked: copy !== null,
-            copy: copy ?? (group.project.filesBytes([file]) <= 50 * 1024 * 1024)
+            fromAddress: copy !== null,
+            copyAsked: group.storageSettled([file], copy),
+            copy: copy ?? group.project.copiesByDefault([file])
         }) as AppDialog;
         dialog.open();
     }
@@ -1079,8 +1086,9 @@ SideBarGroup {
             asScan: !series && !joins && !banks && files.length > 5,
             asSeries: series || (banks && !joins),
             fromAddress: copy !== null,
+            copyAsked: group.storageSettled(files, copy),
             gsas: gsas,
-            copy: copy ?? (files.length <= 20 && group.project.filesBytes(files) <= 50 * 1024 * 1024)
+            copy: copy ?? group.project.copiesByDefault(files)
         }) as AppDialog;
         dialog.open();
     }
@@ -1119,6 +1127,7 @@ SideBarGroup {
             property int patterns: 0
             property bool copy: true
             property bool copyAsked: false
+            property bool fromAddress: false
             // A scan fits one experiment, so a project of several takes the first pattern only.
             readonly property bool scanPossible: group.scan ? !group.series : group.project !== null && group.project.experiments.count === 1
             property bool firstOnly: false
@@ -1132,7 +1141,7 @@ SideBarGroup {
                 if (fileSeries.project === null || fileSeries.project !== group.project)
                     return;
                 const start = () => fileSeries.asScan ? group.project.loadDatasets(fileSeries.experiment, [fileSeries.file], true, fileSeries.copy) : group.project.loadFirstPattern(fileSeries.experiment, fileSeries.file, fileSeries.copy);
-                if (fileSeries.copyAsked)
+                if (fileSeries.fromAddress)
                     webAddress.loadAsked(start, fileSeries.copy);
                 else
                     start();
@@ -1237,13 +1246,14 @@ SideBarGroup {
             property bool copy: true
             // From web address… asked for these files: it shows why they were refused.
             property bool fromAddress: false
+            property bool copyAsked: false
             property var origins: []
             // A scan's files are read from its folder, so a collection's files are copied for one (edi ADR-0069).
             // Separate experiments may keep their files linked, a powder pattern and a single crystal's reflections
             // alike; a file of several datasets is refused for linking when it is loaded.
             // Files from a web address link their address, digest and size like a collection's files (ADR-0130).
-            // A collection entry of several files (a folder's row) links only whole, as one scan (ADR-0130); so does a
-            // web folder's row, by the folder's address (P4, P5).
+            // A collection entry of several files (a folder's row) links whole as one scan (ADR-0130), as a web folder's
+            // row does by the folder's address (P4, P5). As separate experiments each file is linked by its own name.
             readonly property bool oneEntry: datasetsChoice.origins.length > 1 && (datasetsChoice.origins.every(origin => origin.id !== "" && origin.id === datasetsChoice.origins[0].id && origin.url === "") || datasetsChoice.origins.every(origin => (origin.folder ?? "") !== "" && origin.folder === datasetsChoice.origins[0].folder))
             // GSAS files are converted when they are loaded, so they are always copied (ADR-0136).
             property bool gsas: false
@@ -1331,12 +1341,15 @@ SideBarGroup {
                     text: datasetsChoice.previewText === "" ? qsTr("Grouping the files by name") : datasetsChoice.previewText
                 }
                 Item {
+                    visible: copyBox.visible
                     width: 1
                     height: EaStyle.Sizes.fontPixelSize * 0.5
                 }
                 EaElements.CheckBox {
                     id: copyBox
                     objectName: "datasets.copy"
+                    // Chosen already, it shows only where these files are copied although Link was chosen.
+                    visible: !datasetsChoice.copyAsked || (datasetsChoice.mustCopy && !datasetsChoice.copy)
                     // What the choice means is its tool tip (the owner, 2026-11-04).
                     ToolTip.text: datasetsChoice.asSeries ? (copyBox.checked ? qsTr("The files are copied into the project's folder, a folder of the series' own.") : qsTr("The series reads the files where they are; the project keeps their folder's location.")) : datasetsChoice.asScan ? (copyBox.checked ? qsTr("The files are copied into the project's folder; the project must be saved and hold this one experiment.") : datasetsChoice.oneEntry ? qsTr("The scan keeps its collection entry and the checksum of its file list; the files stay in the data cache and are downloaded again when a fit needs them.") : qsTr("The scan reads the files where they are; the project keeps their folder's location.")) : (copyBox.checked ? qsTr("Each experiment holds its data in the project.") : datasetsChoice.origins.length > 0 ? qsTr("Each experiment keeps its collection entry and downloads the file again when a fit needs it.") : qsTr("Each experiment reads its file where it is; the project keeps the file's location."))
                     // The same spacing as between the two choices.
@@ -1348,10 +1361,11 @@ SideBarGroup {
                 }
                 ChoiceNote {
                     objectName: "datasets.copy.note"
-                    visible: datasetsChoice.gsas
+                    // Why the box cannot be changed, shown only then.
+                    visible: datasetsChoice.mustCopy && copyBox.visible
                     box: copyBox
                     width: datasetsColumn.width - indent
-                    text: qsTr("GSAS data files are converted when they are loaded, so they are always copied.")
+                    text: datasetsChoice.gsas ? qsTr("GSAS data files are converted when they are loaded, so they are always copied.") : datasetsChoice.asScan ? qsTr("Files from several entries or addresses are always copied for a sequential fit.") : datasetsChoice.origins.length > 0 ? qsTr("Online files are always copied for a series of joint fits.") : qsTr("A series is always copied when the project has several experiments.")
                 }
             }
         }

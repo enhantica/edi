@@ -294,7 +294,6 @@ data_source.member	Data member
 data_source.path	Data path		
 data_source.url	Data address		
 datasets.copy	Copy data into the project		
-datasets.copy.note	GSAS data files are converted when they are loaded, so they are always copied.		
 datasets.fileSeries.all	Sequential fit: one experiment for all patterns		
 datasets.fileSeries.copy	Copy data into the project		
 datasets.fileSeries.first	First pattern only		
@@ -516,6 +515,12 @@ geom_bond.expanded_atom_site_id_1	Atom 1
 geom_bond.expanded_atom_site_id_2	Atom 2		
 geom_bond.site_symmetry_1	Symmetry 1	Sym 1	
 geom_bond.site_symmetry_2	Symmetry 2	Sym 2	
+geom_bond_rule	Bond rules		ruler-combined
+geom_bond_rule.element_1	Element 1		
+geom_bond_rule.element_2	Element 2		
+geom_bond_rule.enabled	Bonded		
+geom_bond_rule.max_distance	Max distance		
+geom_bond_rule.min_distance	Min distance		
 group.examples	Examples		database
 group.getStarted	Project		ed:project
 group.magnetic_analysis	Magnetic symmetry analysis		magnet
@@ -564,8 +569,6 @@ header.type	Type
 header.value	Value		
 header.version	Version		
 header.worst_misfit	Worst misfit		
-header.θ	θ		
-header.φ	φ		
 home.changes	What's new		bullhorn
 home.cite	How to cite		quote-right
 home.documentation	Documentation		external-link-alt
@@ -969,6 +972,9 @@ peak_profile.function=tof_jorgensen_von_dreele	Jorgensen-Von Dreele
 peak_profile.function=tof_pseudo_voigt	Pseudo-Voigt		
 peak_profile.mixing_eta_0	Eta0		
 peak_profile.mixing_eta_1	Eta1		
+peak_profile.width_model	Peak widths		
+peak_profile.width_model=combined	Combined		
+peak_profile.width_model=separate	Separate		
 peak_table	Resolution table		table
 performance.preferences	Preferences		cog
 preferences	Preferences		
@@ -1069,8 +1075,8 @@ report_file.format=pdf	PDF
 report_file.name	File		
 report_file.project_last_modified	Project saved		
 report_file.saved	Saved		
-save.dataChoice.cancel	Cancel		
-save.dataChoice.linked	Keep linked		
+save.dataChoice.cancel	Cancel		ed:close
+save.dataChoice.linked	Keep linked		ed:link-or-open-a-url
 save.error	The project was not saved		
 saveAs.choice	Save project as		
 saveAs.copy	Save a copy		
@@ -1158,6 +1164,9 @@ special_reflection.index_h	h
 special_reflection.index_k	k		
 special_reflection.index_l	l		
 special_reflection.structure_id	Structure		
+statusBar.fit.autoDialog	Nothing is selected		
+statusBar.fit.autoDialog.auto	Auto fit		ed:estimate-automatically
+statusBar.fit.autoDialog.cancel	Cancel		ed:close
 structure	Calculation		calculator
 structure.appearance.cell	Cell		
 structure.calc_method	Calculation	Calc.	
@@ -1232,8 +1241,8 @@ tutorials	Tutorials
 warnings	Messages		
 warnings.dismissAll	Dismiss all		eye-slash
 warnings.empty	No messages		
-webAddress.cancel	Cancel		
+webAddress.cancel	Cancel		ed:close
 webAddress.copy	Copy data into the project		
-webAddress.ok	OK		
+webAddress.ok	OK		ed:confirm
 webFiles.error	The browser could not use the file		
 whatsNew.page	The full page on the website		external-link-alt

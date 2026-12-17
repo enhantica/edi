@@ -24,6 +24,7 @@
 
 #include "desktop_updates.hpp"
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "session.hpp"
 #include "project_view_model.hpp"
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
@@ -520,7 +521,8 @@ private slots:
             }
         }
         QVERIFY(close && close->isVisible());
-        const auto gap = close->mapToScene({0, 0}).x() - update->mapToScene({update->width(), 0}).x();
+        // Close, then Update at the right end.
+        const auto gap = update->mapToScene({0, 0}).x() - close->mapToScene({close->width(), 0}).x();
         QVERIFY(gap >= 0);
         QVERIFY(gap <= footer->property("spacing").toReal() + 1);
     }
@@ -574,8 +576,10 @@ private slots:
 };
 
 int main(int argc, char** argv) {
+    edi_app::finish_each_garbage_collection();
     if (argc == 4 && qstrcmp(argv[1], "--launch-tool-fixture") == 0) {
         QCoreApplication app(argc, argv);
+        edi_app::use_neutral_formats();
         edi_app::DesktopUpdates updates("26.18", app.arguments().at(2), {}, false);
         if (app.arguments().at(3) == "interrupt") {
             // This signal used to run after detach and before the PID receipt was written.
@@ -586,6 +590,7 @@ int main(int argc, char** argv) {
 #ifdef Q_OS_WIN
     if (QFileInfo(QString::fromLocal8Bit(argv[0])).baseName() == "MaintenanceToolFixture") {
         QCoreApplication app(argc, argv);
+        edi_app::use_neutral_formats();
         QFile started("started.txt");
         if (!started.open(QIODevice::Append) || started.write("started\n") != 8) return 1;
         started.close();
@@ -599,6 +604,7 @@ int main(int argc, char** argv) {
     }
 #endif
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     edi_app::use_fresh_settings();
     DesktopUpdateTests test;
     return QTest::qExec(&test, argc, argv);

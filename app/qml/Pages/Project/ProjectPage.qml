@@ -50,7 +50,9 @@ WorkflowPage {
         }
     ]
     textEnabled: created
-    extrasEnabled: created
+    // Extra and Info stay loaded while another project replaces this one. Dropped while still being built, they would
+    // be given the new project before they are deleted, and Qt 6.11.2 crashes on that.
+    extrasEnabled: created || letGo
     basicItem: Component {
         EaComponents.SideBarColumn {
             GetStartedGroup {}

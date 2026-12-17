@@ -490,6 +490,7 @@ def test_instrument_cli_lists_only_the_kept_operations():
         'download-tutorial',
         'download-all-tutorials',
         'magnetic',
+        'bonds',
         'report',
     }
     instrument = subcommands.choices['instrument']
@@ -501,8 +502,9 @@ def test_instrument_cli_lists_only_the_kept_operations():
 
 APP_CONTROLS = {
     'Pages/Experiment/ExperimentsGroup.qml': """
-        datasets.choice datasets.copy datasets.fileSeries datasets.fileSeries.all
-        datasets.fileSeries.all.note datasets.fileSeries.copy datasets.fileSeries.first
+        datasets.choice datasets.copy datasets.copy.note datasets.fileSeries
+        datasets.fileSeries.all datasets.fileSeries.all.note datasets.fileSeries.copy
+        datasets.fileSeries.first
         datasets.fileSeries.first.note datasets.replaceScan datasets.scan datasets.scan.note
         datasets.separate datasets.separate.note datasets.series datasets.series.groups
         datasets.series.note experiments.color.${row.index} experiments.create
@@ -530,8 +532,9 @@ APP_CONTROLS = {
         experiments.locateFolder
     """,
     'Pages/Experiment/PeakGroup.qml': """
-        peak.instrumentFile peak.resolutionTable peak_profile.function
+        peak.resolutionTable peak_profile.function
         peak_profile.section.instrument peak_profile.section.microstructure
+        peak_profile.width_model
     """,
     'Pages/Experiment/PeakExtrasGroup.qml': """
         peak_profile.cutoff_widths peak_profile.cutoff_widths.auto
@@ -547,3 +550,12 @@ def test_experiment_app_control_inventory(qml_file):
     source = (ROOT / 'app/qml' / qml_file).read_text()
     controls = set(re.findall(r'objectName:\s*["`]([^"`]+)["`]', source))
     assert controls == set(APP_CONTROLS[qml_file].split())
+
+
+def test_locked_peak_function_names_the_instrument_file():
+    # The Peak profile group no longer repeats the file name in a field of its own: the locked
+    # Function selector's reason names it.
+    source = (ROOT / 'app/qml/Pages/Experiment/PeakGroup.qml').read_text()
+    assert 'qsTr("The instrument file %1 fixes the peak profile")' in source
+    assert '.arg(group.experiment.instrumentFile)' in source
+    assert 'instrument_file.name' not in source

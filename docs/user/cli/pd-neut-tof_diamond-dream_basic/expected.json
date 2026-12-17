@@ -31,13 +31,13 @@
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 18.24025953,
+      "value": 18.22777971,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.169634072,
+      "value": 0.1695760311,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
       "tol_rel": null

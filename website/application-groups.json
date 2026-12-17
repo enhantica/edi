@@ -32,6 +32,9 @@
       "extracted_intensity",
       "fit_parameter_correlation",
       "geom_bond",
+      "geom_bond_rule",
+      "crystal_identity",
+      "datasets",
       "instrument_correction",
       "instrument_file",
       "instrument_file_item",
@@ -415,7 +418,9 @@
         "tab": "Main",
         "icon": "ed:experiment",
         "components": [
-          "ExperimentsGroup"
+          "ExperimentsGroup",
+          "BanksGroup",
+          "DatasetsGroup"
         ],
         "app_group": "experiments"
       },
@@ -663,7 +668,27 @@
         "title": "Reflections",
         "tab": "Extra for single crystals, Info for powders",
         "icon": "ed:parameters-in-this-fit",
-        "category": "refln"
+        "category": "refln",
+        "components": [
+          "ReflectionColumnsGroup"
+        ],
+        "app_group": "reflectionColumns"
+      },
+      {
+        "page": "application/experiment/magnetic-reflections.md",
+        "title": "Magnetic reflections",
+        "tab": "Extra",
+        "icon": "ed:parameters-in-this-fit",
+        "category": "magnetic_reflections",
+        "components": [
+          "MagneticReflectionsGroup"
+        ],
+        "when": "Magnetic structure on a powder pattern",
+        "tags": {
+          "sampleForm": [
+            "powder"
+          ]
+        }
       },
       {
         "page": "application/experiment/performance.md",

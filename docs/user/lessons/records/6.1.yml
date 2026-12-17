@@ -4,7 +4,7 @@ title: Two phases in one pattern
 summary: Fit two phases in one pattern and compare a cylinder absorption correction
 level: Intermediate
 purpose:
-- refinement
+- fitting
 tags:
   fittingMode:
   - single
@@ -208,7 +208,7 @@ steps:
     target: absorption.type
     tab: extras
   - title: Read μR
-    text: '**μR** is fixed at 0.0221. It is the absorption coefficient times the radius of the sample.'
+    text: '**Absorption μR** is fixed at 0.0221. It is the absorption coefficient times the radius of the sample.'
     page: experiment
     target: absorption.mu_r
     tab: extras
@@ -367,7 +367,7 @@ steps:
     target: sideBar.tab.extras
     check: open:sideBar.tab.extras
   - title: Turn off the correction
-    text: Choose **None** as the **Type** under **Absorption**. The **μR** field disappears.
+    text: Choose **None** as the **Type** under **Absorption**. The **Absorption μR** field disappears.
     page: experiment
     target: absorption.type
     tab: extras
@@ -443,8 +443,8 @@ steps:
     target: sideBar.tab.basic
     check: open:sideBar.tab.basic
   - title: Compare the phase scales
-    text: Both **Scale** values fall by about 3.7 %. For YAlO3 the scale goes from about 27.92 to 26.88. For Al2O3 it goes
-      from 0.187 to 0.180.
+    text: Both **Scale** values fall by nearly 4 %. For YAlO3 the scale goes from about 27.92 to 26.88. For Al2O3 it goes
+      from 0.187 to 0.179.
     page: experiment
     target: linkedStructure.list
     tab: basic
@@ -462,8 +462,8 @@ results:
   weight fraction about 0.0078, or 0.78 %.'
 - 'Python prints the weight fractions straight after the fit, from the unrounded scales: 0.9922 and 0.0078, the same to 4
   decimals.'
-- Without the correction, reduced χ² stays near 9.73 (within 0.01). Both scales fall by about 3.7 % (about 27.92 to 26.88
-  and 0.187 to 0.180). The phase fractions agree to four decimal places. On the command line, `yap` holds the Hewat fit and
+- Without the correction, reduced χ² stays near 9.73 (within 0.01). Both scales fall by nearly 4 % (about 27.92 to 26.88
+  and 0.187 to 0.179). The phase fractions agree to four decimal places. On the command line, `yap` holds the Hewat fit and
   `yap-no-absorption` holds the fit without the correction.
 data:
 - Catalogue project `pd-neut-cwl_yalo3-al2o3-spodi` → `projects/pd-neut-cwl_yalo3-al2o3-spodi.zip`. [Published collection

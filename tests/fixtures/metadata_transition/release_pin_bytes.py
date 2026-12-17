@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from tests.fixtures.experiment_blocks import historical_pin_bytes
+from tests.fixtures.metadata_transition import example_starts
 from tests.fixtures.path_keys import repository_key
 
 HERE = Path(__file__).parent
@@ -66,6 +67,7 @@ def before_joint_weight_normalization(name, data):
     if change is None:
         return data
     factor, old_values, digest = change
+    data = example_starts.previous_bytes(path, data)
     prior = data
     for old in old_values:
         current = f'"value": {Decimal(old) * factor},'.encode()

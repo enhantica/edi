@@ -52,6 +52,14 @@ OnlineLoadRefusalSession {
                 "Alternating success and refusal leaves no duplicate completion");
     }
 
+    function prepareTextScan() {
+        prepareMeasured();
+        const wavelength = Session.project.currentExperiment.instrument.parameterNamed("setup_wavelength");
+        verify(wavelength !== null, "The text scan template exposes its required wavelength");
+        wavelength.value = 1.54;
+        compare(wavelength.value, 1.54, "The text scan template supplies the wavelength missing from its files");
+    }
+
     function saveLinkedScan(project, question) {
         chooseOrganization(question, "scan", false);
         tryVerify(() => project.scan && !project.loadingData, 6000,
@@ -67,7 +75,7 @@ OnlineLoadRefusalSession {
     }
 
     function check_save_web_scan(data) {
-        prepareMeasured();
+        prepareTextScan();
         const project = Session.project;
         submitFolder(origin() + "/" + data.tag + "/", false);
         saveLinkedScan(project, openChoice("datasets.choice", "Load 2 datasets as"));
@@ -99,7 +107,10 @@ OnlineLoadRefusalSession {
             verify(Session.openProject(savedProject()), "The authored project opens with its relative scan link");
             return;
         }
-        prepareMeasured();
+        if (tag === "nexus")
+            prepareMeasured();
+        else
+            prepareTextScan();
         const project = Session.project;
         if (tag === "nexus") {
             submitFolder(origin() + "/series_two_theta.h5", false);
@@ -237,6 +248,11 @@ OnlineLoadRefusalSession {
             checkLoadedFolder(project, 0, powderFiles, true);
             return;
         }
+        if (project.hasLinkedData()) {
+            app.showStructures = false;
+            settle();
+            click(pageControl("experiments.downloadData"));
+        }
         const patterns = [
             [[20, 9, 3], [30, 16, 4], [40, 25, 5], [50, 36, 6]],
             [[20, 49, 7], [30, 64, 8], [40, 81, 9], [50, 100, 10]],
@@ -287,7 +303,7 @@ OnlineLoadRefusalSession {
     }
 
     function check_recall_web_scan() {
-        prepareMeasured();
+        prepareTextScan();
         const project = Session.project;
         const first = origin() + "/mixed/";
         searchFolder("data", first);
@@ -326,9 +342,9 @@ OnlineLoadRefusalSession {
     }
 
     function check_existing_structure_data() {
-        return ["address", "database"].flatMap(route => ["same", "different"].map(content => ({
+        return ["address", "database"].map(route => ["same", "different"].map(content => ({
             tag: route + "-" + content, route, different: content === "different"
-        })));
+        }))).reduce((all, part) => all.concat(part), []);
     }
 
     function check_existing_structure(data) {
@@ -337,9 +353,9 @@ OnlineLoadRefusalSession {
         verify(project.loadStructure(SettingsProof.childUrl(mailbox, "held-structure.cif")),
                "The project already contains the structure named in the online experiment");
         const held = project.currentStructure;
-        const expected = 3.880001;
-        tryCompare(held.cell.lengthA, "value", expected, 3000,
-                   "The local structure holds the independently chosen lattice length");
+        const expected = 3.88;
+        tryVerify(() => held.cell.lengthA.value === expected, 3000,
+                  "The local structure holds the independently chosen lattice length");
         const before = held.text.inputText;
         const messages = [];
         const record = text => messages.push(text);
@@ -363,8 +379,8 @@ OnlineLoadRefusalSession {
             tryCompare(project.experiments, "count", 1, 5000, "The requested experiment was added");
             compare(project.structures.count, 1, "The import retains the project's structure exactly once");
             compare(project.currentStructure.text.inputText, before, "The import cannot overwrite the held structure");
-            compare(project.currentStructure.cell.lengthA.value, expected,
-                    "The local lattice length survives the online import");
+            verify(project.currentStructure.cell.lengthA.value === expected,
+                   "The local lattice length survives the online import");
             const links = Probe.rows(project.currentExperiment.linkedStructures);
             verify(links.length === 1 && links[0].structureId === "lbco" && links[0].enabled,
                    "The imported experiment actively uses the existing project structure");
@@ -380,9 +396,9 @@ OnlineLoadRefusalSession {
     }
 
     function check_observe_staged_download_data() {
-        return ["file", "folder"].flatMap(shape => ["finished", "refused", "cancelled"].map(outcome => ({
+        return ["file", "folder"].map(shape => ["finished", "refused", "cancelled"].map(outcome => ({
             tag: shape + "-" + outcome, folder: shape === "folder", outcome
-        })));
+        }))).reduce((all, part) => all.concat(part), []);
     }
 
     function check_observe_staged_download(data) {
@@ -403,10 +419,14 @@ OnlineLoadRefusalSession {
     function check_cancel_staged_download() {
         const address = stagedDownload.address;
         verify(address.opened && Session.onlineSearch.busy, "The address still has a cancellable download");
-        click(address.standardButton(Dialog.Cancel));
-        tryCompare(address, "opened", false, 3000, "Cancel closes the address before the response is released");
+        const cancel = findChild(address.footer, "webAddress.cancel");
+        click(cancel);
         tryCompare(Session.onlineSearch, "busy", false, 3000,
-                   "The closed address cancels the real request before the response is released");
+                   "Cancel stops the real request before the response is released");
+        verify(address.opened, "Cancelling a download keeps the address window open for correction");
+        compare(addressField(address).text, stagedDownload.url, "Cancelling keeps the entered address");
+        click(cancel);
+        tryCompare(address, "opened", false, 3000, "Cancel closes the address when no download is active");
     }
 
     function check_finish_staged_download() {

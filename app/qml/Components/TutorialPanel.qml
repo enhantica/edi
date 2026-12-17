@@ -3811,6 +3811,10 @@ Popup {
         onTriggered: {
             panel.advanceWhenDone();
             panel.updateWait();
+            // A page opened for the first time can still be building when the step's reveal ends: its folded group is
+            // opened once the control exists, until it has been found.
+            if (panel.revealed === null && !panel.revealing && !panel.settling && panel.stepTarget())
+                panel.revealControl();
             panel.place();
         }
     }

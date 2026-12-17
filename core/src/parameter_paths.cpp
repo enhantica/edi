@@ -819,7 +819,7 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                     else if (category.id == names::kSizeCoefficientCategory) find_coefficient(experiment->size_coefficients);
                     else find_coefficient(experiment->strain_coefficients);
                     entry.row_label = structure;
-                    entry.path = prefix + category.id + "[" + structure + "]." + leaf;
+                    entry.path = std::string(prefix).append(category.id).append("[").append(structure).append("].").append(leaf);
                     entries.push_back(entry);
                     continue;
                 } else if (category.id == "linked_structure") {
@@ -1060,7 +1060,10 @@ bool copy_parameter_states(Project& to, Project& from) {
 }
 
 std::string edi_name_of(const ParameterEntry& entry) {
-    return entry.block_name + "." + entry.category + (entry.row_label.empty() ? "" : "." + entry.row_label) + "." + entry.name;
+    // A size or strain coefficient is one of several rows of its structure: its basis label tells them apart, as
+    // the fit's own names do (pattern.microstructure_strain_coefficient.LaMnO3.S040.value).
+    return entry.block_name + "." + entry.category + (entry.row_label.empty() ? "" : "." + entry.row_label) +
+           (entry.coefficient_label.empty() ? "" : "." + entry.coefficient_label) + "." + entry.name;
 }
 
 std::vector<std::string> standing_warnings(Project& project, bool ranges) {

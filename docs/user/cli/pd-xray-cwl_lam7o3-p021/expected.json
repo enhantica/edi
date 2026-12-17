@@ -9,7 +9,12 @@
     },
     "engine": "FullProf 8.40 (references); edi (regression pins)",
     "artifact": "../../../../knowledge/fitting/fullprof/pd-xray-cwl_lam7o3-p021/reference.json",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "combined_widths": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "Refresh the pins after the example start moved its strain Lorentzian width from the sample to the instrument X, the same width."
+    }
   },
   "quantities": {
     "n_free": {
@@ -109,7 +114,7 @@
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 0.1867480157,
+      "value": 0.1867427849,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
@@ -119,13 +124,13 @@
     "ladder": {
       "quantities": {
         "rwp": {
-          "value": 0.01643599302,
+          "value": 0.01643576284,
           "kind": "regression-pin",
           "tol_abs": null,
           "tol_rel": 0.02
         },
         "param.O1.fract_x.value": {
-          "value": 0.5077733775,
+          "value": 0.5077727265,
           "kind": "regression-pin",
           "tol_abs": 0.002004230956,
           "tol_rel": null

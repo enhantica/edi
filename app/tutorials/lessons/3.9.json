@@ -33,7 +33,7 @@
         },
         {
           "title": "Read the fixed cell length",
-          "text": "Cell length **a** reads `5.4105` Å, the known value of the standard. It stays fixed, so the fit moves the calibration instead.",
+          "text": "**Length a** reads `5.4105` Å, the known value of the standard. It stays fixed, so the fit moves the calibration instead.",
           "page": "structure",
           "target": "cell.length_a",
           "tab": "basic"
@@ -55,7 +55,7 @@
         },
         {
           "title": "Check which terms are free",
-          "text": "The example already frees exactly the terms this lesson calibrates: **Free** is ticked for **TOF offset**, **TOF linear** and **TOF quadratic**. **TOF reciprocal** stays fixed, and so does cell length a.",
+          "text": "The example already frees exactly the terms this lesson calibrates: **Free** is ticked for **TOF offset**, **TOF d** and **TOF d²**. **TOF d⁻¹** stays fixed, and so does cell length a.",
           "page": "analysis",
           "target": "parameters.list",
           "tab": "basic"
@@ -91,8 +91,8 @@
           ]
         },
         {
-          "title": "Read the fitted TOF linear",
-          "text": "**TOF linear** now reads about 4677.88 µs/Å, with an s.u. of 0.56 µs/Å. It started at 4680.",
+          "title": "Read the fitted TOF d",
+          "text": "**TOF d** now reads about 4677.88 µs/Å, with an s.u. of 0.56 µs/Å. It started at 4680.",
           "page": "analysis",
           "tab": "basic",
           "target": "parameters.value@experiment.instrument.calib_d_to_tof_linear",
@@ -101,8 +101,8 @@
           ]
         },
         {
-          "title": "Read the fitted TOF quadratic",
-          "text": "**TOF quadratic** now reads about 1.76 µs/Å², with an s.u. of 0.16 µs/Å². It started at 1.7621.",
+          "title": "Read the fitted TOF d²",
+          "text": "**TOF d²** now reads about 1.76 µs/Å², with an s.u. of 0.16 µs/Å². It started at 1.7621.",
           "page": "analysis",
           "tab": "basic",
           "target": "parameters.value@experiment.instrument.calib_d_to_tof_quadratic",

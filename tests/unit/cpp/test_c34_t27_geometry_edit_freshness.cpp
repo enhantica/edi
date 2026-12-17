@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 
@@ -147,13 +148,13 @@ void check_alias_assignment(const std::string& route,
     const auto& experiment = project.experiment();
     const std::string phase = experiment.linked_structure().structure_id.value();
     structure.name = phase;
-    REQUIRE_MESSAGE(experiment.sample_broadening.size() == 1,
-                    "the legacy CW Y must migrate to one phase width row");
-    const auto& width = *experiment.sample_broadening.front();
-    REQUIRE_MESSAGE(width.structure_id.value() == phase,
-                    "the migrated Y must remain on the linked phase");
-    REQUIRE_MESSAGE(width.broad_lorentz_size.value == 0.054515,
-                    "the migrated phase width must retain the authored CW Y value");
+    REQUIRE_MESSAGE(edi::width_model(experiment) == "combined",
+                    "legacy CW widths without a microstructure load as combined");
+    REQUIRE_MESSAGE(experiment.sample_broadening.empty(),
+                    "a combined profile has no separate phase width rows");
+    const auto& lorentz_y = experiment.peak.broad_lorentz_y;
+    REQUIRE_MESSAGE((lorentz_y.has_value() && lorentz_y->value == 0.054515),
+                    "the combined profile retains the authored legacy CW Y value");
     const auto structure_file = std::filesystem::path("structures") / (phase + ".edi");
     auto neighbour = std::make_shared<edi::AtomSite>(*structure.atom_sites[0]);
     neighbour->id = "Si2";

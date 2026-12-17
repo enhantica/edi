@@ -34,6 +34,13 @@
       "status": "implemented"
     },
     {
+      "id": "cwl_pseudo_voigt_fcj",
+      "category": "peak_profile",
+      "scope": "CW powder",
+      "explanation_url": "profiles/cw/#eq-fcj",
+      "status": "implemented"
+    },
+    {
       "id": "cwl_tch_pseudo_voigt",
       "category": "peak_profile",
       "scope": "CW powder",

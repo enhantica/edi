@@ -4,6 +4,7 @@
 // cell's corners, the drawn radius, the shares of a shared site, the home frame and, in the ADP view, each
 // site's displacement turned onto its copies (a draft; crysta is to carry it per row).
 
+#include "edi/ascii_text.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/structure_scene.hpp"
 
@@ -14,6 +15,7 @@
 #include "crysta/tokens.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <limits>
@@ -541,6 +543,41 @@ std::string written_atom(std::string_view type_symbol) {
         }
     }
     return {};
+}
+
+std::string element_case(std::string_view type_symbol) {
+    std::size_t start = 0;
+    while (start < type_symbol.size() && type_symbol[start] >= '0' && type_symbol[start] <= '9') {
+        ++start;
+    }
+    std::size_t end = start;
+    while (end < type_symbol.size() && std::isalpha(static_cast<unsigned char>(type_symbol[end])) != 0) {
+        ++end;
+    }
+    const std::string_view letters = type_symbol.substr(start, end - start);
+    if (letters.empty() || find_element(letters) != nullptr) {
+        return std::string(type_symbol);
+    }
+    std::string fixed(letters);
+    for (std::size_t i = 0; i != fixed.size(); ++i) {
+        fixed[i] = i == 0 ? ascii_upper(fixed[i]) : ascii_lower(fixed[i]);
+    }
+    if (find_element(fixed) == nullptr) {
+        return std::string(type_symbol);
+    }
+    return std::string(type_symbol.substr(0, start)) + fixed + std::string(type_symbol.substr(end));
+}
+
+bool names_element(std::string_view type_symbol) {
+    std::size_t start = 0;
+    while (start < type_symbol.size() && type_symbol[start] >= '0' && type_symbol[start] <= '9') {
+        ++start;
+    }
+    std::size_t end = start;
+    while (end < type_symbol.size() && std::isalpha(static_cast<unsigned char>(type_symbol[end])) != 0) {
+        ++end;
+    }
+    return find_element(type_symbol.substr(start, end - start)) != nullptr;
 }
 
 ElementColor element_color(std::string_view element, ColorScheme scheme) {

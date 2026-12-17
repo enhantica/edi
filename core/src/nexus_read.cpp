@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/hdf5_blocks.hpp"
 #include "edi/nexus.hpp"
 
@@ -34,9 +35,7 @@ namespace edi::nexus {
 namespace {
 
 std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 // The worker's queue and thread. Never destroyed: a job may still be queued while the process
@@ -266,7 +265,7 @@ std::string entry_of(const HighFive::Group& root) {
             if (group.getObjectType(sub) != HighFive::ObjectType::Group) continue;
             const HighFive::Group subentry = group.getGroup(sub);
             if (group_attribute(subentry, "NX_class") == "NXsubentry" && definition_of(subentry) == "nxazint1d")
-                return name + "/" + sub;
+                return std::string(name).append("/").append(sub);
         }
     }
     if (!any && root.exist("entry") && root.getObjectType("entry") == HighFive::ObjectType::Group) {

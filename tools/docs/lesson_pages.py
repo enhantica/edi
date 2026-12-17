@@ -408,7 +408,7 @@ def check_tags(where: str, record: dict) -> list[str]:
         return [f'{where}: no tags (a map of facet to values, from what the lesson teaches)']
     problems = []
     # A fitting lesson names how it fits, so every Fitting entry of the list carries its mode.
-    if 'refinement' in (record.get(PURPOSE) or []) and not own.get(FITTING_MODE):
+    if 'fitting' in (record.get(PURPOSE) or []) and not own.get(FITTING_MODE):
         problems.append(f'{where}: a Fitting lesson without its fittingMode tag')
     for facet, values in own.items():
         if facet == PURPOSE or facet not in facets:
@@ -425,7 +425,12 @@ def check_tags(where: str, record: dict) -> list[str]:
 
 def check_purpose(where: str, record: dict) -> list[str]:
     """A record's `purpose`: a list of the purpose facet's values, empty for neither."""
-    allowed = json.loads(TAGS.read_text(encoding='utf-8'))['tags'][PURPOSE]
+    # The examples say `refinement` for the same thing (ADR-0031); a lesson says `fitting`.
+    allowed = [
+        value
+        for value in json.loads(TAGS.read_text(encoding='utf-8'))['tags'][PURPOSE]
+        if value != 'refinement'
+    ]
     purpose = record.get(PURPOSE)
     if not isinstance(purpose, list):
         return [f'{where}: no purpose list (values {", ".join(allowed)}, or [] for neither)']

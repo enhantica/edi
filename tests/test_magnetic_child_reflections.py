@@ -142,6 +142,7 @@ _peak.broad_gauss_w 0.1
 _peak.broad_lorentz_x 0
 _peak.broad_lorentz_y 0.1
 _peak.cutoff_fwhm 30
+_peak_profile.width_model separate
 _data_range.two_theta_min 5
 _data_range.two_theta_max 100
 _data_range.two_theta_step 0.05

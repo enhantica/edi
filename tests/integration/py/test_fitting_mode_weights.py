@@ -81,21 +81,38 @@ def test_gui_fitting_modes_use_the_owner_descriptions():
         'setItemOptions("fitting_mode.type", modes, '
         'single ? std::string("single") : modes.front())' in source
     ), 'The dictionary selector must prefer Single whenever Single is an applicable mode'
-    assert (
-        'const std::vector<std::string> now = edi::applicable_fitting_modes(project_);' in source
-        and 'if (std::find(now.begin(), now.end(), edi::effective_fitting_mode(project_)) '
-        '== now.end())'
-        in source
-        and 'const bool single = std::find(now.begin(), now.end(), "single") != now.end();'
-        in source
-        and 'editor_.apply_follow_up([this, mode = '
+    analysis = files[0].read_text()
+    settle = analysis.partition('void AnalysisViewModel::settleFittingMode() {')[2].split(
+        '\n}', 1
+    )[0]
+    recheck = 'const std::vector<std::string> now = edi::applicable_fitting_modes(project_);'
+    keep = (
+        'if (std::find(now.begin(), now.end(), edi::effective_fitting_mode(project_)) '
+        '!= now.end()) return;'
+    )
+    default = 'const bool single = std::find(now.begin(), now.end(), "single") != now.end();'
+    follow_up = (
+        'editor_.apply_follow_up([this, mode = '
         'QString::fromStdString(single ? std::string("single") : now.front())] '
         '{ setFittingMode(mode); });'
-        in source
-    ), (
+    )
+    assert recheck in settle and keep in settle and default in settle and follow_up in settle, (
         'Replacing an inapplicable mode rechecks the live choices, uses the same '
         'Single-first default, and retains the original edit through its follow-up'
     )
+    assert (
+        settle.index(recheck)
+        < settle.index(keep)
+        < settle.index(default)
+        < settle.index(follow_up)
+    ), 'A still-applicable mode returns before the default follow-up can replace it'
+    sync = analysis.partition('void AnalysisViewModel::sync() {')[2].split('\n}', 1)[0]
+    assert (
+        'if (std::find(modes.begin(), modes.end(), edi::effective_fitting_mode(project_)) '
+        '== modes.end()) {\n'
+        '        QMetaObject::invokeMethod(this, [this] { settleFittingMode(); }, '
+        'Qt::QueuedConnection);'
+    ) in sync, 'Sync queues the live recheck when the current fitting mode becomes inapplicable'
     assert 'uid: "fitting_mode.type"' in source and 'row.analysis.fittingModeOptions' in source, (
         'The real selector consumes the fitting-mode dictionary and its guarded options'
     )

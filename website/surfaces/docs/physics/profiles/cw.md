@@ -7,6 +7,10 @@ template: physics.html
 
 Use $\Delta=2\theta-2\theta_h$ and FWHM $H$ in degrees. Widths, mixing and the production asymmetry coefficients are evaluated at the reflection's Bragg angle, not independently at every sampled pattern point.
 
+## Combined or separate widths {#width-model}
+
+Each powder experiment states its peak widths in `_peak_profile.width_model`. **Combined** keeps one set of width coefficients (U, V, W, X, Y, Z here; σ and γ in TOF) for the instrument and the sample together, as most fits do. **Separate** keeps those coefficients for the instrument's resolution and adds each phase's microstructure, its size and strain. A file without the item is separate when it has a microstructure or an instrument file, and combined otherwise. Going from separate to combined adds an isotropic size and strain to the widths exactly (U gains the Gaussian size and strain, W the Gaussian size, X the Lorentzian strain, Y the Lorentzian size); an anisotropic model has no combined form.
+
 ## Symmetric primitives {#eq-cwl-pseudovoigt}
 
 $$G(\Delta;H)=\frac{2}{H}\sqrt{\frac{\ln2}{\pi}}\exp[-4\ln2(\Delta/H)^2],\qquad

@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Pinned gui-components copy; no layer with the software painter (ADR-0015).
+import QtQuick
+import QtQuick.Controls
+
+import EasyApplication.Gui.Style as EaStyle
+import EasyApplication.Gui.Elements as EaElements
+
+import edi.app
+
+Flickable {
+
+    default property alias content: column.data
+    readonly property int childrenCount: column.children.length
+
+    //enabled: childrenCount
+
+    contentHeight: column.height
+    contentWidth: column.width
+
+    // Drawn through a layer: in the web build on Windows a clipped item crossing the edge of an enclosing
+    // clip loses its own clip, and inside a layer it does not. The clip stays for input and visibility.
+    clip: true
+    layer.enabled: RenderingInfo.keepsLayers
+    flickableDirection: Flickable.VerticalFlick
+
+    ScrollBar.vertical: EaElements.ScrollBar {
+        policy: ScrollBar.AsNeeded
+        interactive: false
+    }
+
+    Column {
+        id: column
+
+        width: EaStyle.Sizes.sideBarWidth
+    }
+}

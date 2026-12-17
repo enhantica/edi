@@ -15,7 +15,7 @@ CASE = 'pd-xray-cwl_pbso4-lab'
 @pytest.fixture(scope='module')
 def staged_pbso4_lab_fit(tmp_path_factory):
     report, quantities, names, _ = fit_reference_case(tmp_path_factory.mktemp('pbso4-lab'), CASE)
-    objective = catalogue_reference_objective(CASE, report['n_free'])
+    objective = catalogue_reference_objective(CASE, len(names))
     return report, quantities, names, objective
 
 

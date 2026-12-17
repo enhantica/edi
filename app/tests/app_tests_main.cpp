@@ -9,6 +9,7 @@
 
 #include "edi/version.hpp"
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "assistant_test_settings.hpp"
 
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
@@ -19,6 +20,7 @@ class Setup : public QObject {
    public slots:
     // Before any engine exists: the application font the host uses (engine_setup.hpp).
     void applicationAvailable() {
+        edi_app::use_neutral_formats();
         edi_app::use_design_font();
         edi_app::use_fresh_settings();  // never the machine's saved settings
     }
@@ -40,6 +42,7 @@ int main(int argc, char** argv) {
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
     }
+    edi_app::finish_each_garbage_collection();
     QTEST_SET_MAIN_SOURCE_PATH
     Setup setup;
     return quick_test_main_with_setup(argc, argv, "edi_app", QUICK_TEST_SOURCE_DIR, &setup);

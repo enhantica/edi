@@ -98,22 +98,22 @@
           "tab": "basic"
         },
         {
-          "title": "Read U",
-          "text": "**U**, 0.2852 deg², makes the peaks wider as 2θ grows.",
+          "title": "Read Gauss U",
+          "text": "**Gauss U**, 0.2852 deg², makes the peaks wider as 2θ grows.",
           "page": "experiment",
           "target": "instrument_profile.broad_gauss_u",
           "tab": "basic"
         },
         {
-          "title": "Read V",
-          "text": "**V**, −0.269 deg², adjusts the width between low and high 2θ. It is often negative.",
+          "title": "Read Gauss V",
+          "text": "**Gauss V**, −0.269 deg², adjusts the width between low and high 2θ. It is often negative.",
           "page": "experiment",
           "target": "instrument_profile.broad_gauss_v",
           "tab": "basic"
         },
         {
-          "title": "Read W",
-          "text": "**W**, 0.3419 deg², sets the Gaussian peak width at low 2θ.",
+          "title": "Read Gauss W",
+          "text": "**Gauss W**, 0.3419 deg², sets the Gaussian peak width at low 2θ.",
           "page": "experiment",
           "target": "instrument_profile.broad_gauss_w",
           "tab": "basic"

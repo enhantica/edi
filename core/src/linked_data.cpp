@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/linked_data.hpp"
 
 #include <algorithm>
@@ -30,11 +31,6 @@ namespace edi::online {
 namespace {
 // Said before why the source could not be reached when the cache held a copy that failed its check (I3).
 constexpr std::string_view kDamaged = "the data cache's copy does not match its SHA-256 checksum, and ";
-
-std::string lower_ascii(std::string text) {
-    for (char& c : text) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-    return text;
-}
 
 std::string file_bytes(const std::string& path, std::uint64_t first, std::uint64_t count) {
     std::ifstream in(path, std::ios::binary);
@@ -79,10 +75,11 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
                         [copy, table, no_ranges, ranges, to_file, where, locate, label, digest, name,
                          who = experiment.name](std::uint64_t index) -> std::string {
         if (index >= table->blocks.size()) throw std::invalid_argument(label + ": block " + std::to_string(index) + " is past the file");
+        const auto at = static_cast<std::size_t>(index);  // in range, so it fits a 32-bit (WebAssembly) size_t
         const BlockRange asked{index, index * table->block, std::min(index * table->block + table->block, table->bytes) - 1};
         const std::uint64_t count = asked.last - asked.first + 1;
         std::string bytes = file_bytes(copy, asked.first, count);
-        if (bytes.size() == count && sha256_hex(bytes) == table->blocks[index]) return bytes;
+        if (bytes.size() == count && sha256_hex(bytes) == table->blocks[at]) return bytes;
         // No ranges from this host (now, or at any block later than the first): the file whole, once, written to a
         // staging file as it arrives (never more than the link's size) and checked against the link before any of it
         // is used, fills the copy, which serves every block after it.
@@ -153,7 +150,7 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
             // matches its own line of the table as a ranged block does.
             std::string block = file_bytes(staged, asked.first, count);
             drop();
-            if (block.size() != count || sha256_hex(block) != table->blocks[index])
+            if (block.size() != count || sha256_hex(block) != table->blocks[at])
                 throw std::invalid_argument("experiment '" + who + "': block " + std::to_string(index) + " of " + label +
                                             " does not match the SHA-256 checksum of its block table");
             return block;
@@ -170,7 +167,7 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
         }
         if (!serves_range(answer.status, answer.content_range, asked, table->bytes) || answer.reply.bytes.size() != count)
             return whole("did not serve the range asked");
-        if (sha256_hex(answer.reply.bytes) != table->blocks[index])
+        if (sha256_hex(answer.reply.bytes) != table->blocks[at])
             throw std::invalid_argument("experiment '" + who + "': block " + std::to_string(index) + " of " + label +
                                         " does not match the SHA-256 checksum of its block table");
         // Kept in the sparse copy for the next session, which checks it against the table again before using it.
@@ -256,15 +253,18 @@ std::optional<ServedSeries> read_blocks(const BraggPdExperiment& experiment, con
 // The files of the link's entry in a folder that serves an edi index, which lists entries and no plain files: the entry
 // whose file list has the saved digest.
 std::vector<LocatedFile> indexed_files(const Location& located, const DataLink& link) {
+    const std::string unlisted = "the collection at " + located.index_base + " no longer lists the files the project links";
+    if (!located.index) throw std::invalid_argument(unlisted);
     for (const Entry& entry : located.index->entries) {
         if (static_cast<long long>(entry.files.size()) != link.file_count || !link.several()) continue;
-        if (file_list_digest(entry_members(entry)) != lower_ascii(link.digest)) continue;
+        if (file_list_digest(entry_members(entry)) != ascii_lower(link.digest)) continue;
         std::vector<LocatedFile> files;
+        files.reserve(entry.files.size());
         for (const File& file : entry.files)
             files.push_back({file_name(file), location_url(located.index_base, file.path), file.sha256, file.bytes});
         return files;
     }
-    throw std::invalid_argument("the collection at " + located.index_base + " no longer lists the files the project links");
+    throw std::invalid_argument(unlisted);
 }
 
 // A scan linked by a folder's web address (P4, P5: a GitHub folder at its commit, or a folder an HTTP server lists):
@@ -355,7 +355,7 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
                         if (type == MeasuredFileType::Text) patterns.push_back(file);
                     }
                     for (const LocatedFile& file : files)
-                        by_extension[lower_ascii(std::filesystem::path(file.name).extension().string())].push_back(file);
+                        by_extension[ascii_lower(std::filesystem::path(file.name).extension().string())].push_back(file);
                     if (text.size() != patterns.size()) choices.push_back(std::move(text));
                     choices.push_back(std::move(patterns));
                     for (auto& [extension, alike] : by_extension) choices.push_back(std::move(alike));
@@ -371,12 +371,13 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
                         if (!unread) unread = std::current_exception();
                         continue;
                     }
-                    if (file_list_digest(members) == lower_ascii(source->link.digest)) return members;
+                    if (file_list_digest(members) == ascii_lower(source->link.digest)) return members;
                     if (!other) other = std::move(members);
                 }
                 if (unread) std::rethrow_exception(unread);
                 if (other) return *other;  // its checksum is refused by the caller
                 std::vector<ListedFile> members;  // and here the number of files
+                members.reserve(files.size());
                 for (const LocatedFile& file : files) members.push_back({file.name, file.sha256, file.bytes});
                 return members;
             },
@@ -736,7 +737,7 @@ PreparedData prepare_linked_data(Project& project, const CollectionReader& files
                 note(what + ": " + (held_before ? std::string(kDamaged) : std::string()) + reply.error);
                 continue;
             }
-            if (sha256_hex(reply.bytes) != lower_ascii(experiment.data_digest))
+            if (sha256_hex(reply.bytes) != ascii_lower(experiment.data_digest))
                 throw std::invalid_argument("experiment '" + experiment.name + "': the data at " + what +
                                             " no longer matches the SHA-256 checksum the project saved");
             path = publish_file(experiment.data_digest, keep, experiment.data_digest, reply.bytes);

@@ -89,6 +89,11 @@
           "proof": null,
           "overloads": 1
         },
+        "parameterTitle": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "units": {
           "domain": "read-only query",
           "proof": null,
@@ -416,6 +421,16 @@
           "overloads": 1
         },
         "filesBytes": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "filesMustCopy": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "copiesByDefault": {
           "domain": "read-only query",
           "proof": null,
           "overloads": 1
@@ -1157,6 +1172,11 @@
         "start": {
           "domain": "fit-operation",
           "proof": "tests/system/py/test_fetch_operation_ownership.py",
+          "overloads": 1
+        },
+        "startAuto": {
+          "domain": "fit-operation",
+          "proof": "tests/system/py/test_assistant_fit_sequence.py",
           "overloads": 1
         },
         "cancel": {

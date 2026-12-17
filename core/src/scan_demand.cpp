@@ -171,7 +171,7 @@ void ScanDemand::rethrow_refusal(const std::string& name) {
         const std::lock_guard held(lock_);
         const auto asked = asked_.find(name);
         if (asked == asked_.end() || !asked->second) return;
-        refusal = std::move(asked->second);
+        refusal = asked->second;
         asked_.erase(asked);
     }
     std::rethrow_exception(refusal);

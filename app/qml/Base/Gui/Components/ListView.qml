@@ -9,6 +9,8 @@ import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 
+import edi.app
+
 ListView {
     id: listView
 
@@ -59,39 +61,43 @@ ListView {
     // Multi-selection keeps one marker on every selected delegate instead.
     readonly property int markerRow: currentMarkerRow()
     function currentMarkerRow() {
-        if (!selectionActive || count <= 0) return -1
-        let row = currentRow
+        if (!selectionActive || count <= 0)
+            return -1;
+        let row = currentRow;
         if (row < 0 || row >= count) {
-            const selected = selectedIndexes
-            row = selected.length === 1 ? selected[0].row : -1
+            const selected = selectedIndexes;
+            row = selected.length === 1 ? selected[0].row : -1;
         }
-        return selectionActive && row >= 0 && row < count ? row : -1
+        return selectionActive && row >= 0 && row < count ? row : -1;
     }
     property Item markerItem: null
     property bool markerMoves: false
     property int markerModelRevision: 0
     function refreshMarker() {
-        const view = listView
-        if (!Qt.isQtObject(view)) return
-        const revision = view.markerModelRevision, row = view.currentMarkerRow()
-        if (!Qt.isQtObject(view) || view.markerModelRevision !== revision) return
-        const next = row >= 0 && row < view.count ? view.itemAtIndex(row) : null
-        view.markerMoves = view.markerItem !== null && next !== null
-        if (!Qt.isQtObject(view) || view.markerModelRevision !== revision) return
-        const current = view.currentMarkerRow()
-        if (!Qt.isQtObject(view) || view.markerModelRevision !== revision || current !== row
-                || (next !== null && !Qt.isQtObject(next))
-                || (row >= 0 && (row >= view.count || view.itemAtIndex(row) !== next))) return
-        view.markerItem = next
+        const view = listView;
+        if (!Qt.isQtObject(view))
+            return;
+        const revision = view.markerModelRevision, row = view.currentMarkerRow();
+        if (!Qt.isQtObject(view) || view.markerModelRevision !== revision)
+            return;
+        const next = row >= 0 && row < view.count ? view.itemAtIndex(row) : null;
+        view.markerMoves = view.markerItem !== null && next !== null;
+        if (!Qt.isQtObject(view) || view.markerModelRevision !== revision)
+            return;
+        const current = view.currentMarkerRow();
+        if (!Qt.isQtObject(view) || view.markerModelRevision !== revision || current !== row || (next !== null && !Qt.isQtObject(next)) || (row >= 0 && (row >= view.count || view.itemAtIndex(row) !== next)))
+            return;
+        view.markerItem = next;
     }
     onMarkerRowChanged: refreshMarker()
     onCurrentItemChanged: refreshMarker()
     onContentYChanged: refreshMarker()
     onContentHeightChanged: refreshMarker()
     onModelChanged: {
-        const view = listView
-        ++view.markerModelRevision
-        if (Qt.isQtObject(view)) view.markerItem = null
+        const view = listView;
+        ++view.markerModelRevision;
+        if (Qt.isQtObject(view))
+            view.markerItem = null;
     }
 
     // Column widths definition. Each entry is one of:
@@ -116,8 +122,8 @@ ListView {
 
     // Clear all selection and reset anchor.
     function clearSelection() {
-        selectionModel.clearSelection()
-        anchorRow = -1
+        selectionModel.clearSelection();
+        anchorRow = -1;
     }
 
     // Release any cell editor that currently owns focus inside the list.
@@ -125,7 +131,7 @@ ListView {
     // focus chain is broken at the listView level — `forceActiveFocus()`
     // on listView itself would re-confirm the existing chain instead.
     function endEditing() {
-        focusSink.forceActiveFocus()
+        focusSink.forceActiveFocus();
     }
 
     // ── Companion API ───────────────────────────────────────────────────
@@ -135,15 +141,14 @@ ListView {
     // Used by: ListViewDelegate (anchor indicator when row is not selected)
     property int anchorRow: -1
     onCountChanged: {
-        if (anchorRow >= count) anchorRow = -1
-        refreshMarker()
+        if (anchorRow >= count)
+            anchorRow = -1;
+        refreshMarker();
     }
 
     // Row height in px, derived from tallRows.
     // Used by: ListViewDelegate (implicitHeight), ListViewHeader (own height)
-    property int tableRowHeight: tallRows ?
-                                     1.5 * EaStyle.Sizes.tableRowHeight :
-                                     EaStyle.Sizes.tableRowHeight
+    property int tableRowHeight: tallRows ? 1.5 * EaStyle.Sizes.tableRowHeight : EaStyle.Sizes.tableRowHeight
 
     // Current selection state.
     // Used by: ListViewDelegate (binding dependency for row color)
@@ -156,102 +161,101 @@ ListView {
     //   1. tableColumnAuto (0)  → header child implicitWidth + autoColumnPadding.
     //   2. tableColumnFlex (-1) → split leftover row width evenly.
     readonly property var resolvedColumnWidths: {
-        if (!columnWidths.length) return []
+        if (!columnWidths.length)
+            return [];
 
         // Pass 1: resolve auto columns from header implicit widths.
-        const tableHeader = headerItem as EaComponents.ListViewHeader
-        const headerWidths = tableHeader ? tableHeader.implicitColumnWidths : []
+        const tableHeader = headerItem as EaComponents.ListViewHeader;
+        const headerWidths = tableHeader ? tableHeader.implicitColumnWidths : [];
         let widths = columnWidths.map((w, i) => {
             if (w === EaStyle.Sizes.tableColumnAuto && i < headerWidths.length)
-                return headerWidths[i] + autoColumnPadding
-            return w
-        })
+                return headerWidths[i] + autoColumnPadding;
+            return w;
+        });
 
         // Pass 2: distribute remainder among flex columns.
-        let fixed = 0, flexCount = 0
+        let fixed = 0, flexCount = 0;
         for (let w of widths) {
-            if (w > 0) fixed += w
-            else flexCount++
+            if (w > 0)
+                fixed += w;
+            else
+                flexCount++;
         }
-        const spacing = EaStyle.Sizes.tableColumnSpacing * (widths.length - 1)
-        const border = EaStyle.Sizes.borderThickness * 2
-        const fill = flexCount > 0 ? Math.max(0, (width - fixed - spacing - border - rowPadding * 2) / flexCount) : 0
-        return widths.map(w => w > 0 ? w : fill)
+        const spacing = EaStyle.Sizes.tableColumnSpacing * (widths.length - 1);
+        const border = EaStyle.Sizes.borderThickness * 2;
+        const fill = flexCount > 0 ? Math.max(0, (width - fixed - spacing - border - rowPadding * 2) / flexCount) : 0;
+        return widths.map(w => w > 0 ? w : fill);
     }
 
     // Apply resolvedColumnWidths to children of a Row item.
     // Used by: ListViewHeader + ListViewDelegate (onCompleted + onResolvedColumnWidthsChanged)
     function applyWidths(row) {
         for (let i = 0; i < row.children.length && i < resolvedColumnWidths.length; i++)
-            row.children[i].width = resolvedColumnWidths[i]
+            row.children[i].width = resolvedColumnWidths[i];
     }
 
     // Check if given row index is selected.
     // Used by: ListViewDelegate (row background color)
     function isSelected(row) {
-        let idx = _index(row)
-        return idx && idx.valid ? selectionModel.isSelected(idx) : false
+        let idx = _index(row);
+        return idx && idx.valid ? selectionModel.isSelected(idx) : false;
     }
 
     // Select row with ctrl/shift modifier logic.
     // Used by: ListViewDelegate (MouseArea.onClicked)
     function selectWithModifiers(row, modifiers) {
-        if (!selectable) return
-        let idx = _index(row)
-        if (!idx) return
+        if (!selectable)
+            return;
+        let idx = _index(row);
+        if (!idx)
+            return;
 
         // SHIFT: range selection
         if (listView.multiSelection && modifiers & Qt.ShiftModifier) {
             if (anchorRow < 0) {
-                anchorRow = row
+                anchorRow = row;
             }
 
-            let savedAnchor = anchorRow
-            let from = Math.min(anchorRow, row)
-            let to = Math.max(anchorRow, row)
+            let savedAnchor = anchorRow;
+            let from = Math.min(anchorRow, row);
+            let to = Math.max(anchorRow, row);
 
             if (!(modifiers & Qt.ControlModifier)) {
-                selectionModel.clearSelection()
+                selectionModel.clearSelection();
             }
 
             for (let i = from; i <= to; i++) {
-                let rIdx = _index(i)
+                let rIdx = _index(i);
                 if (rIdx) {
-                    selectionModel.select(
-                        rIdx,
-                        ItemSelectionModel.Select | ItemSelectionModel.Rows
-                    )
+                    selectionModel.select(rIdx, ItemSelectionModel.Select | ItemSelectionModel.Rows);
                 }
             }
 
-            anchorRow = savedAnchor
-            return
+            anchorRow = savedAnchor;
+            return;
         }
 
         // CTRL: toggle. Multi mode: add/remove from existing selection.
         // Single mode: deselect same row, or replace selection with new row.
         if (modifiers & Qt.ControlModifier) {
             if (listView.multiSelection) {
-                selectionModel.select(idx, ItemSelectionModel.Toggle | ItemSelectionModel.Rows)
-                anchorRow = row
-                return
+                selectionModel.select(idx, ItemSelectionModel.Toggle | ItemSelectionModel.Rows);
+                anchorRow = row;
+                return;
             }
             if (selectionModel.isSelected(idx)) {
-                selectionModel.clearSelection()
-                anchorRow = -1
+                selectionModel.clearSelection();
+                anchorRow = -1;
             } else {
-                selectionModel.select(idx, ItemSelectionModel.ClearAndSelect | ItemSelectionModel.Rows)
-                anchorRow = row
+                selectionModel.select(idx, ItemSelectionModel.ClearAndSelect | ItemSelectionModel.Rows);
+                anchorRow = row;
             }
-            return
+            return;
         }
 
         // DEFAULT: single selection
-        selectionModel.select(
-            idx,
-            ItemSelectionModel.ClearAndSelect | ItemSelectionModel.Rows
-        )
-        anchorRow = row
+        selectionModel.select(idx, ItemSelectionModel.ClearAndSelect | ItemSelectionModel.Rows);
+        anchorRow = row;
     }
 
     // ── Internals ───────────────────────────────────────────────────────
@@ -259,8 +263,8 @@ ListView {
     // Convert row int to QModelIndex for selectionModel.
     function _index(row) {
         if (!selectionModel.model || row < 0 || row >= count)
-            return null
-        return selectionModel.model.index(row, 0)
+            return null;
+        return selectionModel.model.index(row, 0);
     }
 
     // Fixes clicks not registering right after scroll.
@@ -271,14 +275,12 @@ ListView {
     // headerItem is non-null when a header delegate is set (e.g. ListViewHeader).
     // Uses actual headerItem.height so custom headers with different heights work.
     property real _headerHeight: headerItem ? headerItem.height : 0
-    height: count === 0
-                ? 2 * EaStyle.Sizes.tableRowHeight
-                : tableRowHeight * visibleRowCount + _headerHeight
+    height: count === 0 ? 2 * EaStyle.Sizes.tableRowHeight : tableRowHeight * visibleRowCount + _headerHeight
 
     // Drawn through a layer: in the web build on Windows a clipped item crossing the edge of an enclosing
     // clip loses its own clip, and inside a layer it does not. The clip stays for input and visibility.
     clip: true
-    layer.enabled: true
+    layer.enabled: RenderingInfo.keepsLayers
     headerPositioning: ListView.OverlayHeader
     boundsBehavior: Flickable.StopAtBounds
     enabled: count > 0
@@ -305,9 +307,14 @@ ListView {
         color: EaStyle.Colors.themeAccent
         Behavior on y {
             enabled: listView.markerMoves
-            SmoothedAnimation { duration: 250; velocity: -1 }
+            SmoothedAnimation {
+                duration: 250
+                velocity: -1
+            }
         }
-        Behavior on color { EaAnimations.ThemeChange {} }
+        Behavior on color {
+            EaAnimations.ThemeChange {}
+        }
     }
 
     // Empty-state label.
@@ -318,7 +325,9 @@ ListView {
         height: EaStyle.Sizes.tableRowHeight * 2
         color: EaStyle.Colors.themeBackground
 
-        Behavior on color { EaAnimations.ThemeChange {} }
+        Behavior on color {
+            EaAnimations.ThemeChange {}
+        }
 
         EaElements.Label {
             id: defaultInfoLabel
@@ -339,7 +348,9 @@ ListView {
         // Fixes disappearing border lines
         antialiasing: true
         border.color: EaStyle.Colors.appBarComboBoxBorder
-        Behavior on border.color { EaAnimations.ThemeChange {} }
+        Behavior on border.color {
+            EaAnimations.ThemeChange {}
+        }
     }
 
     ItemSelectionModel {
@@ -348,7 +359,7 @@ ListView {
 
         onSelectionChanged: {
             if (selectedIndexes.length === 0)
-                listView.anchorRow = -1
+                listView.anchorRow = -1;
         }
     }
 

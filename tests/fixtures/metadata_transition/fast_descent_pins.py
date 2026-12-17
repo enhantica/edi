@@ -10,6 +10,10 @@ from tests.fixtures.path_keys import repository_key
 
 RECEIPT = Path(__file__).with_suffix('.json')
 BASE = '9c405aa0c7c3161731ecd774845d5e04d685c6fd'
+LAB6_PIN = 'docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/expected.json'
+LAB6_COMBINED = 'e63f02ec7bed3620361a50f3790166f4f4eb63f6'
+COSIO_PIN = 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/expected.json'
+COSIO_FAST_DESCENT = '07fb53050971ff368de780ec22a602903ed90b0f'
 
 
 @functools.cache
@@ -19,12 +23,17 @@ def rows():
 
 def previous_bytes(name, data):
     row = rows().get(repository_key(name))
-    if row is not None and hashlib.sha256(data).hexdigest() == row['after_sha256']:
-        return restore(data, row)
+    if row is not None:
+        for key in ('fcj_aperture', 'combined_width'):
+            retake = row.get(key)
+            if retake is not None and hashlib.sha256(data).hexdigest() == retake['after_sha256']:
+                data = restore(data, retake)
+        if hashlib.sha256(data).hexdigest() == row['after_sha256']:
+            return restore(data, row)
     return data
 
 
-def generate():
+def generate(*, only=None):
     from tests.fixtures.example_catalogue.capture_retained_stops import (  # noqa: PLC0415
         require_pin_values_only,
     )
@@ -34,18 +43,49 @@ def generate():
         reverse_spans,
     )
 
-    files = {}
-    paths = git('diff', '--name-only', BASE, '--', 'docs/user/cli/**/expected.json')
-    for name in paths.decode().splitlines():
+    if only is None:
+        files = {}
+        names = (
+            git('diff', '--name-only', BASE, '--', 'docs/user/cli/**/expected.json')
+            .decode()
+            .splitlines()
+        )
+    else:
+        files = dict(rows())
+        names = [only]
+    for name in names:
         before = git('show', f'{BASE}:{name}')
         after = (ROOT / name).read_bytes()
+        followup = {}
+        if name == LAB6_PIN:
+            separate, combined = (
+                git('show', f'{rev}:{name}') for rev in (LAB6_COMBINED + '^', LAB6_COMBINED)
+            )
+            previous_key = b'"param.microstructure.size_lorentz.value"'
+            current_key = b'"param.broad_lorentz_y.value"'
+            assert separate.count(previous_key) == 1 and combined == separate.replace(
+                previous_key, current_key
+            ), 'The LaB6 width change retains every FullProf value, tolerance and other byte'
+            assert after == combined, 'The LaB6 receipt binds the entire Combined-width pin'
+            followup['combined_width'] = reverse_spans(separate, combined)
+            after = separate
+        elif name == COSIO_PIN:
+            fast_descent = git('show', f'{COSIO_FAST_DESCENT}:{name}')
+            current = json.loads(after)
+            rerun = current['source'].pop('fcj_aperture')
+            assert rerun['kind'] == 'fit-rerun' and '49634110328' in rerun['reason'], (
+                'The CoSiO aperture receipt must identify the authorized fit rerun'
+            )
+            require_pin_values_only(json.loads(fast_descent), current)
+            followup['fcj_aperture'] = reverse_spans(fast_descent, after)
+            after = fast_descent
         new = json.loads(after)
         provenance = new['source'].pop('fast_descent')
         assert provenance['engine'] == 'edi (fast descent regression pins)', (
             'Only the declared fast descent rerun may replace a receipt'
         )
         require_pin_values_only(json.loads(before), new)
-        files[name] = reverse_spans(before, after)
+        files[name] = {**reverse_spans(before, after), **followup}
     RECEIPT.write_text(json.dumps({'base': BASE, 'files': files}, indent=2) + '\n')
 
 

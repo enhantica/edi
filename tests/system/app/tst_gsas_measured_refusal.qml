@@ -49,9 +49,9 @@ TestCase {
     }
 
     function test_copies_gsas_data() {
-        return Object.keys(fixture().banks).flatMap(name => [false, true].map(multiple => ({
+        return [].concat(...Object.keys(fixture().banks).map(name => [false, true].map(multiple => ({
             tag: name + (multiple ? "-separate" : "-single"), name, multiple
-        })));
+        }))));
     }
 
     function checkPattern(expected) {

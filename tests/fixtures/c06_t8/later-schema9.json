@@ -27,7 +27,8 @@
     "tests/fixtures/e05_t1/pd-neut-cwl_ceb6-d20.record": "743f16923683d2e1c5bfe25d33b57138a71f49a41d1e3e81a4161e0d40734cda",
     "tests/fixtures/e05_t1/pd-neut-cwl_ho2banio5-d1b.record": "aef881c6e580b9520341de730aef5299dc4fc4aecc32aa01a5ff6ba800ce4c3d",
     "tests/fixtures/e05_t1/pd-xray-cwl_ceo2-round-robin.record": "7097df04c430f18c824db13e3cef998330109c27a02998e34e74e3424194f68e",
-    "tests/fixtures/e05_t1/pd-xray-cwl_ceo2-round-robin_sample.record": "71e6a08d0faecc3969d55dd55353c6d60a34d05bd08425425b984205a90f3134"
+    "tests/fixtures/e05_t1/pd-xray-cwl_ceo2-round-robin_sample.record": "71e6a08d0faecc3969d55dd55353c6d60a34d05bd08425425b984205a90f3134",
+    "tests/fixtures/e05_t1/pd-xray-cwl_sucrose-11bm.record": "d2efda600cf22dd61937790959b21ef6c3870a7a9ea3d45e94c658d7abb2670f"
   },
   "appended_cases": {
     "ids": [
@@ -45,6 +46,32 @@
     "sha256": {
       "tests/fixtures/e05_t1/cli.json": "2782e0881a89e134cb483c5a4fc71233b7a91446b006aa1b82d2e1e7080456b0",
       "tests/fixtures/e05_t1/cli.hpp": "e1875d195f87b2a84c3f287aff3c2403989d1c4a37553981caeb96141d7c7d94"
+    }
+  },
+  "ho2banio5_regeneration": {
+    "source_commit": "8db1db016",
+    "sha256": {
+      "tests/fixtures/e05_t1/cli.json": "573cf80dd96100131e131175aecff4e05764c50a1651de7a83e4dfe69b4df988",
+      "tests/fixtures/e05_t1/cli.hpp": "51ecaf49bf99ffbe23e35acb597488f55b7ba17d975e94fcaad1ae83100e4bb7",
+      "tests/fixtures/e05_t1/pd-neut-cwl_ho2banio5-d1b.record": "68b74eeaf7e916d3510aa49498c952b93baf146c34d4a8e7d9470eda41066750"
+    }
+  },
+  "example_start_recapture": {
+    "source_commit": "d6c74befe9bc8ba40a04792eb1fbab23d4b19e4e",
+    "sha256": {
+      "tests/fixtures/e05_t1/cli.hpp": "e43aaf9d46bbc5e79949753f95646b772be7a3aec5c08533427926b4904abcc4",
+      "tests/fixtures/e05_t1/cli.json": "57ba54de42ff6a57968e0730265c6351574e6b9efde1a25c463c06ac647856ff",
+      "tests/fixtures/e05_t1/pd-neut-cwl_ho2banio5-d1b.record": "e60850828f777bca678f90f519a5d61dba357e1e0ec5d2f8a5ce0df50506356d",
+      "tests/fixtures/e05_t1/pd-neut-tof_ho2bacuo5-wish.record": "93f2f07bd2e3de3bd7d6a7fb9ed40bdd22b2041f9ec43e6074ea572571e26b1e"
+    }
+  },
+  "post_recapture_appends": {
+    "ids": [
+      "pd-xray-cwl_sucrose-11bm"
+    ],
+    "sha256": {
+      "tests/fixtures/e05_t1/cli.json": "813b75cfb7e0371137cd82bf453c0dab1d001214465663ca6761ffd33866b42e",
+      "tests/fixtures/e05_t1/cli.hpp": "0b39e4958beed6d81d3dd4f0793ebfb32ab0533a853f7155c527a2f32e56cf38"
     }
   }
 }

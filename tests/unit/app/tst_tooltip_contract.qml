@@ -177,6 +177,7 @@ TestCase {
             },
             {
                 tag: "elided-label-help",
+                dataText: title,
                 kind: "C.ListViewLabel",
                 body: 'text: ' + JSON.stringify(title) + '; ToolTip.text: ' + JSON.stringify(help),
                 width: 36,
@@ -185,6 +186,7 @@ TestCase {
             },
             {
                 tag: "elided-label-deduplicated",
+                dataText: title,
                 kind: "C.ListViewLabel",
                 body: 'text: ' + JSON.stringify(title) + '; ToolTip.text: ' + JSON.stringify(title + ": _test.label"),
                 width: 36,
@@ -193,6 +195,7 @@ TestCase {
             },
             {
                 tag: "elided-label-no-help",
+                dataText: title,
                 kind: "C.ListViewLabel",
                 body: 'text: ' + JSON.stringify(title),
                 width: 36,
@@ -207,6 +210,7 @@ TestCase {
             },
             {
                 tag: "overflow-table-help",
+                dataText: title,
                 kind: "C.ListViewTextInput",
                 body: 'text: ' + JSON.stringify(title) + '; ToolTip.text: ' + JSON.stringify(help),
                 width: 36,
@@ -215,6 +219,7 @@ TestCase {
             },
             {
                 tag: "overflow-table-no-help",
+                dataText: title,
                 kind: "C.ListViewTextInput",
                 body: 'text: ' + JSON.stringify(title),
                 width: 36,
@@ -271,8 +276,8 @@ TestCase {
         if (data.overflow)
             compare(control.overflows, true, "ADR-0076: the input witness really overflows");
         hover(false);
-        if (data.spec === "elided-label-no-help")
-            expectData(data.wanted, data.tag);
+        if (data.dataText && (data.level === "Off" || data.wanted[0] === data.dataText))
+            expectData([data.dataText], data.tag);
         else
             expect(data.level === "Off" ? [] : data.wanted, data.tag);
     }
@@ -286,7 +291,8 @@ TestCase {
         control.ToolTip.text = data.withHelp ? help : "";
         hover(false);
         const text = [data.shortened ? data.fullText : "", data.withHelp ? help : ""].filter(x => x !== "").join("\n");
-        if (data.kind === "C.ListViewLabel" && data.shortened && !data.withHelp)
+        const immediate = ["C.ListViewLabel", "C.ListViewTextInput"].includes(data.kind);
+        if (immediate && data.shortened && !data.withHelp)
             expectData(text === "" ? [] : [text], data.tag);
         else
             expect(text === "" ? [] : [text], data.tag);
@@ -295,12 +301,13 @@ TestCase {
         return Matrix.cases.number_label;
     }
     function test_number_label(data) {
-        make("NumberLabel", 'number: "123456789.123456"; narrow: "1.23e8"; full: "123456789.123456"');
+        make("NumberLabel", 'number: "123456789.123456"');
         control.width = data.width;
         control.enabled = data.enabled;
         Preferences.toolTipLevel = data.level;
         verify(waitForPolish(control), "ADR-0076: the number label completes its actual compaction layout");
-        compare(control.shown !== control.number, data.width < 600, "ADR-0076: compact and unchanged number witnesses are distinguishable");
+        compare(control.font.pixelSize < control.basePixelSize, data.width < 600, "ADR-0017: only the narrow number witness uses a smaller font");
+        compare(control.text, "123456789.123456", "ADR-0017: numeric compaction retains every written digit");
         compare(control.elide, Text.ElideNone, "Numeric labels keep their complete numeric token without an ellipsis");
         hover(false);
         expectData(data.width === 600 ? [] : ["123456789.123456"], data.tag);
@@ -434,7 +441,7 @@ TestCase {
             control.forceActiveFocus();
         if (data.state !== "focus-only")
             hover(data.state === "clean-focused" || ["typed-rule", "refusal-and-rule"].indexOf(data.state) >= 0);
-        const text = ["refusal", "refusal-and-rule", "disabled-refusal"].indexOf(data.state) >= 0 ? refusal : data.state === "typed-rule" ? rule : data.state === "disabled" ? reason : "a: _cell.length_a";
+        const text = ["refusal", "refusal-and-rule", "disabled-refusal"].indexOf(data.state) >= 0 ? refusal : data.state === "typed-rule" ? rule : data.state === "disabled" ? reason : "Cell length a";
         expect(data.level === "Off" || data.state === "focus-only" ? [] : [text], data.tag);
     }
     function test_value_field_clearance_data() {
@@ -465,7 +472,7 @@ TestCase {
         } else
             control.refusal = "";
         wait(0);
-        expect(data.level === "Off" || data.mode === "focus-only" ? [] : [data.mode === "disabled-hover" ? reason : "a: _cell.length_a"], "cleared " + data.tag);
+        expect(data.level === "Off" || data.mode === "focus-only" ? [] : [data.mode === "disabled-hover" ? reason : "Cell length a"], "cleared " + data.tag);
     }
     function selector() {
         ownsProject = true;

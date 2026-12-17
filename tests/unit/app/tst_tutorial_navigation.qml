@@ -2280,7 +2280,7 @@ TestCase {
             previous = at;
         }
         const learningCards = scripts().filter(entry => entry.id.startsWith("lesson-"))
-            .flatMap(entry => entry.steps).filter(step => step.page === "analysis");
+            .map(entry => entry.steps).reduce((all, part) => all.concat(part), []).filter(step => step.page === "analysis");
         verify(controls.length > 2, "The independent filter census includes category choices, not only search and clear");
         for (const control of controls)
             verify(learningCards.some(card => card.target === control.objectName), "Every live parameter filter control has its own numbered lesson step: " + control.objectName);

@@ -410,8 +410,10 @@ def test_import_experiment_keeps_and_discloses_the_existing_structure(
     tmp_path, web_fixture, route, content
 ):
     base, payloads, requests, _ = web_fixture
-    own = cubic_lbco(3.880001)
-    listed_length = 3.880001 if content == 'same' else 3.880002
+    own_length = 3.88
+    own = cubic_lbco(own_length)
+    # This difference survives CIF conversion to the written model.
+    listed_length = own_length if content == 'same' else 3.8802
     listed = cubic_lbco(listed_length)
     collection = tmp_path / 'precision-collection'
     shutil.copytree(COLLECTION, collection)

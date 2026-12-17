@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "unicode_text.hpp"
 
 #include <algorithm>
@@ -29,9 +30,9 @@ constexpr char32_t kVCount = 21, kTCount = 28, kSCount = 11172;
 void decompose(char32_t c, std::u32string& out) {
     if (c >= kSBase && c < kSBase + kSCount) {
         const char32_t s = c - kSBase;
-        out += kLBase + s / (kVCount * kTCount);
-        out += kVBase + (s % (kVCount * kTCount)) / kTCount;
-        if (s % kTCount != 0) out += kTBase + s % kTCount;
+        out += static_cast<char32_t>(kLBase + s / (kVCount * kTCount));
+        out += static_cast<char32_t>(kVBase + (s % (kVCount * kTCount)) / kTCount);
+        if (s % kTCount != 0) out += static_cast<char32_t>(kTBase + s % kTCount);
         return;
     }
     const std::size_t at = find(decomposition_keys, decomposition_count, c);
@@ -127,11 +128,7 @@ bool is_space(char32_t c) { return find(spaces, space_count, c) != space_count; 
 std::string caseless(std::string_view text) {
     const auto decoded = decode_utf8(text);
     if (!decoded) {
-        std::string out(text);
-        for (char& c : out) {
-            if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-        }
-        return out;
+        return ascii_lower(std::string(text));
     }
     return encode_utf8(nfd(casefold(nfd(*decoded))));
 }

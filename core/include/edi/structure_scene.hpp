@@ -67,6 +67,12 @@ std::string element_of(std::string_view type_symbol);
 // the radius note): the element with any mass number before it and without the charge, so `2H` is `2H`, `D` is `D`,
 // `13C` is `13C` and `Co2+` is `Co`. A symbol with no capital letter gives the empty string.
 std::string written_atom(std::string_view type_symbol);
+// The type symbol with its element letters in element case, as a file in capitals writes them: `CO` is `Co`,
+// `SI2+` is `Si2+`; a mass number and a charge stay as written. A symbol that already names an element, or whose
+// letters name none in any case, comes back unchanged.
+std::string element_case(std::string_view type_symbol);
+// Whether the symbol's letters, after any mass number, name an element as written (`Co2+`, `2H`, `D`; not `CO`, `XQ`).
+bool names_element(std::string_view type_symbol);
 struct ElementColor {
     Rgb color;
     bool known = false;  // the element is in the table

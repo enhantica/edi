@@ -17,11 +17,8 @@ T.TextField {
     property bool enterFlash: false
     readonly property real implicitPlaceholderWidth: placeholder.implicitWidth
 
-    implicitWidth: implicitBackgroundWidth + leftInset + rightInset
-                   || Math.max(contentWidth, implicitPlaceholderWidth) + leftPadding + rightPadding
-    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
-                             contentHeight + topPadding + bottomPadding,
-                             placeholder.implicitHeight + topPadding + bottomPadding)
+    implicitWidth: implicitBackgroundWidth + leftInset + rightInset || Math.max(contentWidth, implicitPlaceholderWidth) + leftPadding + rightPadding
+    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, contentHeight + topPadding + bottomPadding, placeholder.implicitHeight + topPadding + bottomPadding)
 
     padding: EaStyle.Sizes.fontPixelSize * 0.5 + 1
     topInset: 0
@@ -37,27 +34,27 @@ T.TextField {
     //font.bold: control.activeFocus ? true : false
 
     // A value shown in a disabled or read-only field is still read: the read-only role, not the disabled one.
-    color: enterFlash ?
-               EaStyle.Colors.textEditable :
-               warned ?
-               EaStyle.Colors.red :
-               !enabled || readOnly ?
-                   EaStyle.Colors.textReadOnly :
-                   mouseHoverHandler.hovered || control.activeFocus ?
-                       EaStyle.Colors.themeForegroundHovered :
-                       EaStyle.Colors.textEditable
-    Behavior on color { EaAnimations.ThemeChange {} }
+    color: enterFlash ? EaStyle.Colors.textEditable : warned ? EaStyle.Colors.red : !enabled || readOnly ? EaStyle.Colors.textReadOnly : mouseHoverHandler.hovered || control.activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.textEditable
+    Behavior on color {
+        EaAnimations.ThemeChange {}
+    }
 
     selectionColor: EaStyle.Colors.themeAccent
-    Behavior on selectionColor { EaAnimations.ThemeChange {} }
+    Behavior on selectionColor {
+        EaAnimations.ThemeChange {}
+    }
 
     selectedTextColor: EaStyle.Colors.themeBackground
-    Behavior on selectedTextColor { EaAnimations.ThemeChange {} }
+    Behavior on selectedTextColor {
+        EaAnimations.ThemeChange {}
+    }
 
     placeholderTextColor: EaStyle.Colors.textPlaceholder
-    Behavior on placeholderTextColor { EaAnimations.ThemeChange {} }
+    Behavior on placeholderTextColor {
+        EaAnimations.ThemeChange {}
+    }
 
-    cursorDelegate: EaElements.CursorDelegate { }
+    cursorDelegate: EaElements.CursorDelegate {}
 
     PlaceholderText {
         id: placeholder
@@ -77,20 +74,20 @@ T.TextField {
     }
 
     background: Rectangle {
-        color: control.enabled && !control.readOnly && (control.activeFocus || control.hovered) ?
-                   EaStyle.Colors.appBarComboBoxBackgroundHovered :
-                   EaStyle.Colors.appBarComboBoxBackground
-        Behavior on color { EaAnimations.ThemeChange {} }
+        color: control.enabled && !control.readOnly && (control.activeFocus || control.hovered) ? EaStyle.Colors.appBarComboBoxBackgroundHovered : EaStyle.Colors.appBarComboBoxBackground
+        Behavior on color {
+            EaAnimations.ThemeChange {}
+        }
 
-        border.color: control.enabled && !control.readOnly && (control.activeFocus || control.hovered) ?
-                          EaStyle.Colors.themeForegroundHovered :
-                          EaStyle.Colors.appBarComboBoxBorder
-        Behavior on border.color { EaAnimations.ThemeChange {} }
+        border.color: control.enabled && !control.readOnly && (control.activeFocus || control.hovered) ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.appBarComboBoxBorder
+        Behavior on border.color {
+            EaAnimations.ThemeChange {}
+        }
     }
 
     onAccepted: {
-        control.enterFlash = true
-        enterFlashTimer.start()
+        control.enterFlash = true;
+        enterFlashTimer.start();
     }
 
     // Visual feedback for the user that editing finish was accepted
@@ -106,7 +103,7 @@ T.TextField {
         anchors.fill: control
         cursorShape: undefined  // prevents changing the cursor
         hoverEnabled: false
-        onPressed: (mouse) => mouse.accepted = false
+        onPressed: mouse => mouse.accepted = false
     }
 
     // What the field would show with room, shown in its tooltip while `shortened` (a caller that shows its value
@@ -116,9 +113,11 @@ T.TextField {
     property bool toolTipSelfExplanatory: false
 
     // The field's one tooltip, asked for from the hover handler, which reports hover on a disabled field too: help
-    // (ToolTip.text) and the full text. While `warned`, the warning of the caller that set it shows instead.
+    // (ToolTip.text) and the full text. While `warned`, the warning of the caller that set it shows instead. Where the
+    // tooltip level hides help, the full text shows alone and at once: it is data.
     EaElements.ToolTip {
-        text: EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
+        text: data ? control.fullText : EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
+        data: control.shortened && !EaGlobals.Vars.toolTipAllowed(control.toolTipSelfExplanatory, !control.enabled)
         requested: mouseHoverHandler.hovered && !control.warned
         selfExplanatory: control.toolTipSelfExplanatory
     }

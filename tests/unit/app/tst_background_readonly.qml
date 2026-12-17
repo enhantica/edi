@@ -12,26 +12,30 @@ TestCase {
     name: "BackgroundReadonly"
     when: windowShown
     property var appWindow
-    property var hostedBackground
     Component { id: application; Main {} }
-    Component { id: manualBackground; BackgroundGroup { width: 650; x: 20; y: 20; z: 1000 } }
     function init() {
         Session.closeProject();
         appWindow = null;
-        hostedBackground = null;
     }
     function cleanup() {
-        if (hostedBackground) hostedBackground.destroy();
-        hostedBackground = null;
         Session.closeProject();
         appWindow.close();
         appWindow.destroy();
         Probe.releaseScratchProjects();
     }
     function control(name) {
-        const result = Ui.find(hostedBackground || Ui.page(appWindow), name, true);
-        verify(result !== null, "The active Main pane must expose stable control " + name);
+        const result = Ui.find(Ui.page(appWindow), name, true);
+        verify(result !== null, "The active Experiment pane must expose stable control " + name);
         return result;
+    }
+    function selectPane(tab, group) {
+        Ui.click(test, Probe, appWindow, "sideBar.tab." + tab);
+        Ui.expandGroup(test, Probe, appWindow, "group." + group);
+    }
+    function chooseMode(auto) {
+        selectPane("tools", "background_estimate");
+        choose(control("background_estimate.mode"), auto);
+        selectPane("basic", "background");
     }
     function choose(selector, auto) {
         Ui.scrollIntoView(selector);
@@ -60,13 +64,14 @@ TestCase {
         verify(appWindow !== null, "Read-only acceptance must use the production app window");
         verify(waitForRendering(appWindow.contentItem), "The read-only table window must render");
         Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
-        Ui.expandGroup(test, Probe, appWindow, "group.background");
+        selectPane("tools", "background_estimate");
         const pointType = kind === "line-segment";
         const selector = control("background_estimate.mode");
         compare(String(selector.label).trim().toLowerCase(), "estimation mode",
                 "Every type must label the manual/auto selector estimation mode");
         verify(/manual/i.test(String(selector.ToolTip.text)) && /auto/i.test(String(selector.ToolTip.text)),
                "The estimation mode tooltip must explain both Manual and Auto");
+        selectPane("basic", "background");
         const table = control(pointType ? "background.list" : "background.terms");
         const model = table.sourceModel;
         const identities = pointType ? ["background.id.0", "background.position.0", "background.intensity.0"] :
@@ -77,18 +82,18 @@ TestCase {
         const fixed = control(pointType ? "background.intensity.1" : "background.coef.1");
         // TextInput colours have the production ThemeChange animation. Wait for
         // their exact semantic targets, rather than snapshotting a transition.
-        tryVerify(() => Qt.colorEqual(cells[2].color, EaStyle.Colors.chartForegroundsExtra[1]) &&
-                       Qt.colorEqual(fixed.color, EaStyle.Colors.themeForeground) &&
+        tryVerify(() => Qt.colorEqual(cells[2].color, EaStyle.Colors.textFitted) &&
+                       Qt.colorEqual(fixed.color, EaStyle.Colors.textEditable) &&
                        cells.slice(0, 2).every(cell => Qt.colorEqual(cell.color, EaStyle.Colors.themeForeground)),
                   EaStyle.Times.themeChange + 500,
                   "The Manual table theme transition must finish at the ordinary id/position/fixed and free colours before capturing them");
         const colours = cells.map(cell => String(cell.color));
         const fixedColour = String(fixed.color);
-        verify(Qt.colorEqual(cells[2].color, EaStyle.Colors.chartForegroundsExtra[1]),
+        verify(Qt.colorEqual(cells[2].color, EaStyle.Colors.textFitted),
                "The free control must start in the normal green parameter colour");
         verify(cells[2].font.bold, "The authored free intensity or coefficient must be visibly bold in Manual");
         const before = state(model, pointType);
-        choose(selector, true);
+        chooseMode(true);
         tryCompare(Session.project.currentExperiment, "backgroundEstimateMode", "auto", 500,
                    "Real selection must enter Auto before testing edit refusal");
         tryVerify(() => cells.every((cell, index) => String(cell.color) === colours[index]) &&
@@ -114,7 +119,7 @@ TestCase {
                "Auto must disable every instantiated row delete, including both free and fixed rows");
         if (contextRow >= 0) {
             const cell = contextRow === 0 ? cells[2] : fixed;
-            const popup = Ui.parameterPopup(test, cell, Qt.RightButton);
+            const popup = Ui.parameterPopup(test, cell);
             const flag = findChild(popup.contentItem, cell.objectName + ".popup.free");
             verify(flag !== null && flag !== undefined && flag.visible && flag.enabled,
                    "The Auto value popup exposes its enabled Free checkbox");
@@ -176,17 +181,9 @@ TestCase {
         appWindow = application.createObject(null);
         verify(appWindow !== null && waitForRendering(appWindow.contentItem),
                "Manual return must use the rendered full production window");
-        // Other cases retain full page/category navigation. This return flow
-        // hosts the identical Main BackgroundGroup in the visible Main page,
-        // avoiding an unrelated pattern chart before scroll/selector/key input.
-        hostedBackground = manualBackground.createObject(Ui.page(appWindow),
-            {experiment: Session.project.currentExperiment});
-        verify(hostedBackground !== null && waitForPolish(hostedBackground),
-               "Manual return must render the actual Main BackgroundGroup");
-        verify(waitForRendering(hostedBackground),
-               "The hosted production table must render before real scrolling or mode input");
+        Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
+        selectPane("basic", "background");
         const pointType = kind === "line-segment";
-        const selector = control("background_estimate.mode");
         compare(Session.project.currentExperiment.backgroundEstimateMode, "auto",
                 "The Manual-return control must begin in Auto before actual selector input");
         const table = control(pointType ? "background.list" : "background.terms");
@@ -201,7 +198,7 @@ TestCase {
                                     ["background.appendTerm", "background.nameTerms", "background.estimate"];
         const identities = pointType ? ["background.id.0", "background.position.0", "background.intensity.0"] :
                                       ["background.termId.0", "background.order.0", "background.coef.0"];
-        choose(selector, false);
+        chooseMode(false);
         tryCompare(Session.project.currentExperiment, "backgroundEstimateMode", "manual", 500,
                    "Real selection must return to Manual before permitting edits");
         buttons.forEach(name => verify(control(name).enabled, "Manual must restore all three below-table actions: " + name));

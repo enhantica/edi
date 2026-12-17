@@ -141,8 +141,8 @@ Native observations must establish the following additional joins:
 * `content-publication` records one GUI-accepted immutable content model with
   `id`, `root`, `source`, `kind`, `mode`, `unit`, `count`, `digest`, `reason`, and
   `thread`. `digest` hashes that actual accepted payload, not request metadata.
-  For Stacked/Map it also records the accepted snapshot's `loaded`, `covered`
-  dataset count and `failed` count. Cached accepted publications may predate the
+  For Stacked/Map it also records the accepted snapshot's `demanded`, `loaded`,
+  `covered` and `failed` dataset counts. Cached accepted publications may predate the
   measured action. Work may finish asynchronously; there is no new worker-model
   or global-frame restriction.
 * Every real `render.contents` lists its actual selected content consumers. Each
@@ -153,8 +153,9 @@ Native observations must establish the following additional joins:
   copying the latest publication into a frame without observing its consumer is
   invalid. Aggregate `loading` and `pending` cover all work/descendant lazy
   loaders of that selected subtree and must be zero. Stacked/Map also report
-  actual applied `loaded`/`covered`/`failed`: the complete supplied dataset set
-  must be covered, including when the representation is downsampled.
+  the applied demand and dataset counts. Both the accepted payload and consuming
+  frame cover every demanded dataset, with no pending or failed reads. ADR-0102
+  rule 6 bounds demand to the drawn Stacked curves or Map pixel rows.
 
 The request's `transition-publication.content_publications` includes all accepted
 models needed by that visit. Its completion frame consumes those exact native
@@ -256,12 +257,13 @@ types are the values in `contract.json`; do not select objects by counter
 registration. Reconcile this enumeration with registered counters and both
 snapshots. Every claimed kind needs a hidden instance; Analysis Pattern and its
 sidebar may be shown. Creation of previously lazy instances precedes the hide
-snapshot; retained instances are included too. Every hidden instance receives
-an `invalidate` for each real `data-change`, carrying the generation and
-`after_hash` of the actual changed model content. Changes record `before_hash`
-and `after_hash`, forming a continuous, nonidentical content history. Counter
-values at show equal their final hidden values; timestamps order hide, changes,
-show and catch-up. The positive catch-up consumes the newest invalidation.
+snapshot; retained instances are included too. Global `data-change` events
+show real fit progress. Each hidden instance has its own `input-change`
+history between the sampled input hashes, with an `invalidate` for each
+change carrying the same view, generation and resulting hash. An unchanged
+input has no invalidations or catch-up work. Counter values at show equal their
+final hidden values. A dirty view catches up once to its latest input and
+reports the consumed input hash.
 
 `contract.json` names the data-sized `builders` from the approved inventory.
 Request/build/completion/delivery/discard/supersede/cancel/result-arrival events

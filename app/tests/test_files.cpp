@@ -34,7 +34,7 @@ class TestFiles : public QObject {
         const QString source = local(from);
         auto scratch = std::make_unique<QTemporaryDir>();
         if (!scratch->isValid() || !QFileInfo(source).isDir()) return {};
-        const QString target = scratch->filePath(QFileInfo(source).fileName());
+        QString target = scratch->filePath(QFileInfo(source).fileName());
         QDirIterator it(source, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
         if (!QDir().mkpath(target)) return {};
         while (it.hasNext()) {
@@ -49,6 +49,12 @@ class TestFiles : public QObject {
 
     // The file URL of a local path, as Session.openProject takes it.
     Q_INVOKABLE QUrl url(const QString& path) const { return QUrl::fromLocalFile(path); }
+
+    // The text of the file at `path`, empty when it cannot be read.
+    Q_INVOKABLE QString readText(const QString& path) const {
+        QFile file(local(path));
+        return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+    }
 
     // Writes `text` to the file at `path`, replacing it; whether it was written.
     Q_INVOKABLE bool writeText(const QString& path, const QString& text) const {

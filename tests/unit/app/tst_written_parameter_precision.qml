@@ -298,11 +298,11 @@ Item {
         }
         function test_noop_and_manual_draft_data() {
             const consumers = [{tag: "cell", component: cellFactory}, {tag: "field", component: fieldFactory}];
-            return ["signed-owner-1", "six-digit-save"].flatMap(witness => consumers.map(consumer => ({
+            return ["signed-owner-1", "six-digit-save"].map(witness => consumers.map(consumer => ({
                 tag: consumer.tag + "-" + witness,
                 component: consumer.component,
                 witness
-            })));
+            }))).reduce((all, part) => all.concat(part), []);
         }
         function test_noop_and_manual_draft(data) {
             const ref = cases().find(row => row.tag === "iucr_99-" + data.witness);

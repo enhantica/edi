@@ -202,7 +202,7 @@ steps:
     EOF'
   callouts:
   - title: Set the cell length a
-    text: Enter `3.88` as the cell length **a**, in Å. In a cubic cell b and c follow it.
+    text: Enter `3.88` as **Length a**, the cell length, in Å. In a cubic cell b and c follow it.
     page: structure
     target: cell.length_a
     tab: basic

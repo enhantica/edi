@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "fullprof_wavelength.hpp"
 
+#include "edi/ascii_text.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/fullprof.hpp"
 #include "edi/fullprof_irf.hpp"
@@ -279,12 +280,12 @@ bool portable_irf_name(std::string_view name) {
     constexpr std::string_view alphanumeric = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     if (name.size() <= 4 || alphanumeric.find(name.front()) == name.npos ||
         name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != name.npos ||
-        !std::equal(name.end() - 4, name.end(), ".irf", [](char a, char b) { return std::tolower(a) == b; })) {
+        !std::equal(name.end() - 4, name.end(), ".irf", [](char a, char b) { return ascii_lower(a) == b; })) {
         return false;
     }
     // Windows reserves device names even when they have an extension.
     std::string stem(name.substr(0, name.find('.')));
-    for (char& c : stem) c = static_cast<char>(std::tolower(c));
+    for (char& c : stem) c = ascii_lower(c);
     return stem != "con" && stem != "prn" && stem != "aux" && stem != "nul" &&
            !(stem.size() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) &&
              stem.back() >= '0' && stem.back() <= '9');
@@ -740,7 +741,7 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
         }
         for (const auto& label : labels) {
             if (std::find(native.begin(), native.end(), label) == native.end()) {
-                unsupported("FullProf's quadratic size has no term " + label + " (" + where + ")");
+                unsupported(std::string("FullProf's quadratic size has no term ").append(label).append(" (").append(where).append(")"));
             }
         }
         std::ostringstream sz;
@@ -789,8 +790,11 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
         Field& minus = values[name.substr(0, name.size() - 1) + "-"];
         const auto ordinal = [](double code) { return std::floor(std::abs(code) / 10.); };
         if ((plus.code == 0.) != (minus.code == 0.) || (plus.code != 0. && ordinal(plus.code) == ordinal(minus.code))) {
-            unsupported("FullProf turns " + name + " and its minus term together; free both independently or neither (" +
-                        where + ")");
+            unsupported(std::string("FullProf turns ")
+                            .append(name)
+                            .append(" and its minus term together; free both independently or neither (")
+                            .append(where)
+                            .append(")"));
         }
         const double angle = (name[2] - '0') * turn;
         const double c = std::cos(angle), s = std::sin(angle);
@@ -1083,7 +1087,7 @@ void require_structure(const Structure& structure, bool atoms_needed = true) {
 struct MagneticAtomLabel {
     std::string pcr;
     std::string element;
-    detail::FullProfIonDeclaration ion_declaration;
+    detail::FullProfIonDeclaration ion_declaration{};
 };
 
 MagneticAtomLabel magnetic_label(const Structure& structure, const AtomSite& site) {
@@ -1118,7 +1122,7 @@ MagneticAtomLabel magnetic_label(const Structure& structure, const AtomSite& sit
                                  : (*factor)->ion.empty() ? detail::FullProfIonDeclaration::Defaulted
                                                           : detail::FullProfIonDeclaration::Explicit;
     for (char& c : ion) {
-        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        c = ascii_upper(c);
     }
     const auto& radial = structure.magnetic->radial_coefficients;
     const auto held = std::find_if(radial.begin(), radial.end(),
@@ -1767,8 +1771,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     // Every resolution file gets its own name before any is written, so no bank's file replaces another's. Names
     // compare without regard to case, as on a case-insensitive file system, and never reuse the PCR's or a data file's.
     const auto lower = [](std::string text) {
-        for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return text;
+        return ascii_lower(std::move(text));
     };
     std::set<std::string> taken{"project.pcr"};
     for (const auto& bank : banks) taken.insert(lower(bank.file));

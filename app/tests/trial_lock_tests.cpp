@@ -3,8 +3,11 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QEvent>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -12,17 +15,22 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <functional>
 #include <optional>
 #include <vector>
 
 #include "analysis_view_model.hpp"
+#include "assistant_native_tools.hpp"
 #include "assistant_view_model.hpp"
+#include "edi/calculation.hpp"
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
+#include "edi/structure_scene.hpp"
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "experiment_models.hpp"
 #include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
@@ -56,6 +64,7 @@ class TrialLockTests : public QObject {
     }
 private slots:
  void initTestCase() {
+     edi_app::use_neutral_formats();
      use_fresh_settings();
      qunsetenv("EDI_ONLINE_SOURCES_FILE");
      const auto root = QString::fromUtf8(EDI_SOURCE_DIR);
@@ -256,11 +265,15 @@ private slots:
         edi::Edit::restore_experiment_controls(model, std::move(before))();
         QCOMPARE(experiment.background.size(), std::size_t(0));
         QCOMPARE(experiment.linked_structures.size(), std::size_t(1));
-        const auto observations = project.assistantProject()->experiments[0]->data->intensity_meas.get();
+        const auto& loaded = project.assistantProject()->experiments[0]->data;
+        if (!loaded) QFAIL("The experiment has no data");
+        const auto observations = loaded->intensity_meas.get();
         // A measured experiment takes another load again (edi 2fe3637f6, 8 Dec 2026); this asserted a refusal before.
         // The same file loaded again leaves the same observations and the level.
         QVERIFY(wait_for_load_answered(project, project.loadData(0, data)));
-        QVERIFY2(project.assistantProject()->experiments[0]->data->intensity_meas.get() == observations,
+        const auto& reloaded = project.assistantProject()->experiments[0]->data;
+        if (!reloaded) QFAIL("The experiment has no data after the reload");
+        QVERIFY2(reloaded->intensity_meas.get() == observations,
                  "The same file loaded again must give the same measured values");
         QVERIFY(std::abs(peakRatioOf(*project.assistantProject()) - 1.0) < 1e-6);
     }
@@ -485,7 +498,7 @@ private slots:
         ParameterItem* item = nullptr;
         for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject()))
             if (slot.unique_name.ends_with("broad_gauss_w")) item = project.parameterNamed(QString::fromStdString(slot.unique_name));
-        QVERIFY(item);
+        if (!item) QFAIL("No broad_gauss_w parameter");
         const double width = item->value();
         const std::size_t steps = project.undo_history_.size();
         QSignalSpy refused(&project, &ProjectViewModel::refused);
@@ -762,7 +775,8 @@ private slots:
     // that stayed empty after switching back).
     void structureShownDuringAFitKeepsItsLastFrame() {
         Session session(nullptr);
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project")),
+        // Two structures, one edited: the Ho2BaNiO5 example kept only its magnetic structure (95928da87).
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_ceb6-d20/project")),
                  qPrintable(session.lastError()));
         ProjectViewModel& project = *session.project();
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
@@ -774,7 +788,7 @@ private slots:
         ParameterItem* item = nullptr;
         for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject()))
             if (!item && slot.unique_name.ends_with("length_a")) item = project.parameterNamed(QString::fromStdString(slot.unique_name));
-        QVERIFY(item);
+        if (!item) QFAIL("No length_a parameter");
         const double length = item->value();
         item->setValue(length * 1.001);
         // The fit's publication of this step: the edited structure's geometry is not computed yet.
@@ -782,8 +796,7 @@ private slots:
         StructureViewModel* other = nullptr;
         for (StructureViewModel* structure : project.structureModels())
             (structure->structure()->geometry_current() ? other : edited) = structure;
-        QVERIFY(edited);
-        QVERIFY(other);
+        if (!edited || !other) QFAIL("Both structure views must be there");
         edited->captureScene();
         QVERIFY(!edited->sceneSource().current);
         view.setStructure(other);
@@ -840,6 +853,7 @@ private slots:
         ExperimentViewModel* model = project.experimentModels().value(0);
         QVERIFY(model);
         const edi::ExperimentBase& experiment = *project.project().experiments[0];
+        if (!experiment.data) QFAIL("The experiment has no data");
         const std::vector<double>& axis = experiment.data->axis();
         const double last = *std::max_element(axis.begin(), axis.end());
         QSignalSpy refused(&project, &ProjectViewModel::refused);
@@ -893,9 +907,12 @@ private slots:
         QVERIFY(file.open(QIODevice::ReadOnly));
         QString text = QString::fromUtf8(file.readAll());
         file.close();
-        const QString line = QStringLiteral("cosio isotropic none 0 0.01()");
+        // The example opens with combined peak widths and no size block (b4c2e477d), so Gs is added free.
+        const QString line = QStringLiteral("cosio 1()\n");
         QVERIFY(text.contains(line));
-        text.replace(line, QStringLiteral("cosio isotropic none 0() 0.01()"));
+        text.replace(line, line + QStringLiteral("\nloop_\n_microstructure.structure_id\n_microstructure.size_model\n"
+                                                 "_microstructure.strain_model\n_microstructure.size_gauss\n"
+                                                 "_microstructure.size_lorentz\ncosio isotropic none 0() 0\n"));
         QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
         file.write(text.toUtf8());
         file.close();
@@ -929,7 +946,7 @@ private slots:
         QString message;
         for (int row = 0; row < fit->results()->rowCount(); ++row)
             if (fit->results()->text(row, QStringLiteral("metric")) == QStringLiteral("Undetermined")) message = fit->results()->text(row, QStringLiteral("value"));
-        QCOMPARE(message, QStringLiteral("U, W, G\u209B: the data cannot separate them, so they have no s.u.; fix one of them"));
+        QCOMPARE(message, QStringLiteral("U, W, Size G: the data cannot separate them, so they have no s.u.; fix one of them"));
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.
@@ -1156,6 +1173,8 @@ private slots:
         QVERIFY(adopted);
         QTemporaryDir output;
         const auto target = output.filePath("saved");
+        // A save waits until the fit's results files are written (e95b3f75e).
+        QTRY_VERIFY_WITH_TIMEOUT(!project.fit()->finishing(), 30000);
         {
             ProjectViewModel::AssistantEditScope edit(&project, 8);
             QVERIFY2(session.saveAs(QUrl::fromLocalFile(target)), qPrintable(session.lastError()));
@@ -1346,6 +1365,175 @@ private slots:
         QVERIFY2(back.reduced_chi_square == first_chi, "the earlier fit's chi-square comes back");
         QCOMPARE(fit->iterations(), QString::number(first_iterations));
         QVERIFY2(!fit->outcome().isEmpty(), "the status bar's fit group must show the earlier fit");
+    }
+    // A guessed parameter path is refused with the tool that lists the exact paths, never a guessed path of its own
+    // (the owner's LBCO run, 2026-12-14): a second wavelength the project lacks must not point at the first one.
+    void unknownParameterPathNamesTheListingTool_data() {
+        QTest::addColumn<QString>("path");
+        QTest::newRow("wavelength") << QStringLiteral("experiment.instrument_radiation.wavelength");
+        QTest::newRow("wavelength_2") << QStringLiteral("experiment.instrument_radiation.wavelength_2");
+    }
+    void unknownParameterPathNamesTheListingTool() {
+        QFETCH(QString, path);
+        edi::Project model = lbcoProject(1.494);
+        std::vector<std::pair<std::string, bool>> before;
+        const QJsonObject args{{"purpose", "Set the wavelength"},
+            {"values", QJsonArray{QJsonObject{{"path", path}, {"value", 1.49}}}}};
+        try {
+            (void)assistant_native_edit(model, QStringLiteral("set_parameters"), args, before);
+            QFAIL("an unknown parameter path was accepted");
+        } catch (const std::exception& error) {
+            const QString text = QString::fromUtf8(error.what());
+            QCOMPARE(text, QStringLiteral("Unknown parameter path: ") + path +
+                QStringLiteral(". Read the exact path with list_parameters before you retry; never guess a path."));
+            QVERIFY2(!text.contains(QStringLiteral("setup_wavelength")), error.what());
+        }
+    }
+    // While the assistant works a turn the user's Fit waits; the assistant's own visible Fit still runs.
+    void userFitWaitsWhileTheAssistantWorks() {
+        ProjectViewModel project(lbcoProject(1.494), nullptr);
+        auto* fit = project.fit();
+        QSignalSpy refused(fit, &FitViewModel::refused);
+        QSignalSpy locked(fit, &FitViewModel::userFitLockedChanged);
+        QVERIFY(!fit->userFitLocked());
+        fit->setAssistantBusy(true);
+        QVERIFY(fit->userFitLocked());
+        QCOMPARE(locked.count(), 1);
+        fit->start();
+        fit->startAuto();
+        QCOMPARE(refused.count(), 2);
+        QVERIFY(refused.at(0).at(0).toString().contains(QStringLiteral("assistant")));
+        QVERIFY(!fit->running());
+        fit->setAssistantFitAllowed(true);
+        QVERIFY(!fit->userFitLocked());
+        fit->setAssistantFitAllowed(false);
+        QVERIFY(fit->userFitLocked());
+        fit->setAssistantBusy(false);
+        QVERIFY(!fit->userFitLocked());
+    }
+    // A CIF in capitals (an online search's Co2SiO4) names Co and Si; its data load must not be undone over them.
+    void capitalTypeSymbolsLoadAsElements() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("capitals.cif"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("data_capitals\n_cell_length_a 4.0\n_cell_length_b 4.0\n_cell_length_c 4.0\n"
+                   "_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\n"
+                   "_symmetry_space_group_name_H-M 'P m -3 m'\n"
+                   "loop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n"
+                   "_atom_site_fract_z\n_atom_site_occupancy\n_atom_site_B_iso_or_equiv\n"
+                   "Co1 CO 0 0 0 1 0.5\nSi1 SI 0.5 0.5 0.5 1 0.5\nO1 O 0 0.5 0.5 1 0.5\n");
+        file.close();
+        const edi::Structure structure = edi::load_structure_file(path.toStdString());
+        QCOMPARE(structure.atom_sites.size(), std::size_t(3));
+        QCOMPARE(structure.atom_sites[0]->type_symbol.value(), std::string("Co"));
+        QCOMPARE(structure.atom_sites[1]->type_symbol.value(), std::string("Si"));
+        QCOMPARE(structure.atom_sites[2]->type_symbol.value(), std::string("O"));
+        QCOMPARE(edi::element_case("CO2+"), std::string("Co2+"));
+        QCOMPARE(edi::element_case("2H"), std::string("2H"));
+        QCOMPARE(edi::element_case("D"), std::string("D"));
+        QCOMPARE(edi::element_case("XX"), std::string("XX"));
+    }
+    // An imported magnetic CIF in capitals keys its radial coefficients by the same symbol as its sites: both are read
+    // in element case, so the coefficients stay attached to Co. A block that also spells Co keeps its CO as written.
+    void capitalMagneticCifKeysFollowTheirSites() {
+        QFile source(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/magnetic_k_set/coupled_p4.mcif");
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        const QString original = QString::fromUtf8(source.readAll());
+        const QString coefficients = QStringLiteral(
+            "loop_\n_atom_type_scat.symbol\n_atom_type_scat.neutron_magnetic_j0_A1\n_atom_type_scat.neutron_magnetic_j0_a2\n"
+            "_atom_type_scat.neutron_magnetic_j0_B1\n_atom_type_scat.neutron_magnetic_j0_b2\n"
+            "_atom_type_scat.neutron_magnetic_j0_C1\n_atom_type_scat.neutron_magnetic_j0_c2\n"
+            "_atom_type_scat.neutron_magnetic_j0_D\nCO 0.4 10 0.6 3 0 1 0.01\n");
+        const auto load = [&](const QString& text) {
+            QTemporaryDir dir;
+            const QString path = dir.filePath(QStringLiteral("capitals.mcif"));
+            QFile file(path);
+            if (!file.open(QIODevice::WriteOnly)) return edi::Structure{};
+            file.write(text.toUtf8());
+            file.close();
+            return edi::load_structure_file(path.toStdString());
+        };
+        QString both = original;
+        both.replace(QStringLiteral("Co1 Co 0 0 0 1"), QStringLiteral("Co1 CO 0 0 0 1"));
+        both.replace(QStringLiteral("Co2 Co 0.5 0 0 1"), QStringLiteral("Co2 CO 0.5 0 0 1"));
+        both.replace(QStringLiteral("loop_\n_atom_site_moment.label"), coefficients + QStringLiteral("loop_\n_atom_site_moment.label"));
+        QCOMPARE(both.count(QStringLiteral(" CO ")), 2);
+        const edi::Structure imported = load(both);
+        QCOMPARE(imported.atom_sites.size(), std::size_t(2));
+        for (const auto& site : imported.atom_sites) QCOMPARE(site->type_symbol.value(), std::string("Co"));
+        QCOMPARE(imported.magnetic->radial_coefficients.size(), std::size_t(1));
+        QCOMPARE(imported.magnetic->radial_coefficients[0].first, std::string("Co"));
+        QString mixed = both;
+        mixed.replace(QStringLiteral("Co2 CO 0.5 0 0 1"), QStringLiteral("Co2 Co 0.5 0 0 1"));
+        const edi::Structure kept = load(mixed);
+        QCOMPARE(kept.atom_sites[0]->type_symbol.value(), std::string("CO"));
+        QCOMPARE(kept.magnetic->radial_coefficients[0].first, std::string("CO"));
+    }
+    // A saved project keeps its type symbols exactly as written, so a saved alias on a form-factor coefficient keyed HO
+    // still resolves when it reopens.
+    void savedProjectKeepsItsTypeSpelling() {
+        QTemporaryDir copy;
+        const QString root = exampleCopy(copy, QStringLiteral("pd-neut-tof_ho2bacuo5-wish"));
+        QVERIFY(!root.isEmpty());
+        const auto edit = [&](const QString& relative, const std::function<void(QString&)>& change) {
+            QFile file(QDir(root).filePath(relative));
+            if (!file.open(QIODevice::ReadOnly)) return false;
+            QString text = QString::fromUtf8(file.readAll());
+            file.close();
+            change(text);
+            if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+            file.write(text.toUtf8());
+            return true;
+        };
+        QVERIFY(edit(QStringLiteral("structures/Ho2BaCuO5.edi"), [](QString& text) {
+            text.replace(QRegularExpression(QStringLiteral("^(Ho\\d_\\d) Ho "), QRegularExpression::MultilineOption),
+                         QStringLiteral("\\1 HO "));
+            text.replace(QStringLiteral("\nHo Ho3+"), QStringLiteral("\nHO Ho3+"));
+            text.replace(QStringLiteral("\nHo 0.0432"), QStringLiteral("\nHO 0.0432"));
+        }));
+        QVERIFY(edit(QStringLiteral("analysis/analysis.edi"), [](QString& text) {
+            text.replace(QStringLiteral("fp248_3 Ho2BaCuO5.atom_site.O1_4.adp_iso"),
+                         QStringLiteral("fp248_3 Ho2BaCuO5.atom_site.O1_4.adp_iso\n"
+                                        "fpho Ho2BaCuO5.magnetic_form_factor.HO.j2_coefficient"));
+        }));
+        const edi::Project project = edi::load_project((root + "/project.edi").toStdString());
+        const edi::Structure* structure = nullptr;
+        for (const auto& candidate : project.structures)
+            if (candidate->name.value() == "Ho2BaCuO5") structure = candidate.get();
+        QVERIFY(structure);
+        int written = 0;
+        for (const auto& site : structure->atom_sites) written += site->type_symbol.value() == "HO" ? 1 : 0;
+        QCOMPARE(written, 4);
+        QCOMPARE(structure->magnetic->radial_coefficients[0].first, std::string("HO"));
+        QCOMPARE(structure->magnetic_form_factors[0]->id.value(), std::string("HO"));
+        bool aliased = false;
+        for (const auto& alias : project.aliases)
+            aliased = aliased || alias->parameter_unique_name.value() == "Ho2BaCuO5.magnetic_form_factor.HO.j2_coefficient";
+        QVERIFY(aliased);
+    }
+    // A site whose type names no element is refused in plain words, with the element a case fix gives.
+    void unknownTypeSymbolIsRefusedInPlainWords_data() {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<QString>("refusal");
+        QTest::newRow("CO") << QStringLiteral("CO")
+                            << QStringLiteral("Type symbol CO is not an element name; did you mean Co?");
+        QTest::newRow("XQ") << QStringLiteral("XQ") << QStringLiteral("Type symbol XQ is not an element name");
+    }
+    void unknownTypeSymbolIsRefusedInPlainWords() {
+        QFETCH(QString, type);
+        QFETCH(QString, refusal);
+        edi::WorkSnapshot snapshot{lbcoProject(1.494), {}};
+        bool typed = false;
+        for (auto& site : snapshot.project.structures[0]->atom_sites) {
+            if (site->id.value() != "Co") continue;
+            site->type_symbol = type.toStdString();
+            typed = true;
+        }
+        QVERIFY(typed);
+        const edi::work::CancelToken token;
+        const edi::CalculationResult result = edi::calculate(snapshot, token);
+        QCOMPARE(QString::fromStdString(result.refusal), refusal);
     }
 };
 }
