@@ -1,5 +1,8 @@
 """Included scan bytes are sealed before folder, archive or browser publication."""
 
+import shutil
+import struct
+
 import pytest
 
 from tests.system.py import test_save_policy_continuations as policy
@@ -60,3 +63,26 @@ def test_every_save_validates_linked_raw_bytes_before_any_user_publication(
         assert not row['refused'] and not row['replanned'], (
             'An unchanged legal linked folder remains savable, including separator spellings'
         )
+
+
+def test_folder_copy_rejects_replaced_series_with_same_size_and_mtime(tutorial_observer, tmp_path):
+    fixtures = policy.ROOT / 'tests/fixtures'
+    project = tmp_path / 'project'
+    shutil.copytree(fixtures / 'loop_parameter_ids/line-segment', project)
+    original = (fixtures / 'table_widths/series/seven-series.h5').read_bytes()
+    measured = struct.pack('<4f', 500, 501, 502, 503)
+    assert original.count(measured) == 1, 'The replacement changes just the authored count row'
+    replacement = original.replace(measured, struct.pack('<4f', 900, 901, 902, 903))
+    (tmp_path / 'linked-series.h5').write_bytes(original)
+    (tmp_path / 'replacement.h5').write_bytes(replacement)
+
+    row = policy.observe(tutorial_observer, tmp_path, 'sealed-series-copy', source=project)
+    assert row['boundaries'] == ['actual planned payload transfer'], (
+        'The equal-size equal-time replacement lands inside the actual series copy'
+    )
+    assert 'linked-series.h5' in row['error'] and 'changed' in row['error'], (
+        'Folder copy reports the exact series that changed during staging'
+    )
+    assert not row['saved'] and not row['destinationExists'], (
+        'A changed series cannot publish a folder or leave a partial destination'
+    )

@@ -10,41 +10,42 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T04:41:51Z
+# measured_utc = 2026-12-17T15:22:28Z
 #
+# Recorded from: focused linked measurement gates
 # Recorded from: measured test run (11 node(s) measured once, 222504 banked, 0 stale row(s) dropped)
 # Collected tests: 316059; with a reported duration: 117159
 # Module-scoped fixture costs recorded: 260
-#
+# #
 # Previous measurement receipts
 # Recorded from: measured test run (2 node(s) measured once, 222510 banked, 0 stale row(s) dropped)
 # Collected tests: 316057; with a reported duration: 117156
 # Module-scoped fixture costs recorded: 260
-#
+# #
 # Recorded from: measured test run (27 node(s) measured once, 222485 banked, 2 stale row(s) dropped)
 # Collected tests: 316057; with a reported duration: 117155
 # Module-scoped fixture costs recorded: 260
-#
+# #
 # Recorded from: measured test run (5 node(s) measured once, 222492 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117154
 # Module-scoped fixture costs recorded: 260
-#
+# #
 # Recorded from: measured test run (11 node(s) measured once, 222486 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117154
 # Module-scoped fixture costs recorded: 260
-#
+# #
 # Recorded from: measured test run (13 node(s) measured once, 222483 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117153
 # Module-scoped fixture costs recorded: 260
-#
+# #
 # Recorded from: measured test run (9 node(s) measured once, 222482 banked, 11 stale row(s) dropped)
 # Collected tests: 316040; with a reported duration: 117150
 # Module-scoped fixture costs recorded: 259
-#
+# #
 # Recorded from: measured test run (48 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
 # Collected tests: 316043; with a reported duration: 117146
 # Module-scoped fixture costs recorded: 258
-#
+# #
 # Recorded from: seq5-final.log on edi 883aad2c0 (three scoped cases, four OpenMP threads)
 # Recorded from: seq4-verified.log on edi 9c80a9ea9 (11 scoped cases, four OpenMP threads)
 # Recorded from: BEER serial durations on edi 4b92adaee with the live-path repairs (one OpenMP thread)
@@ -155,12 +156,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316059
+# inventory_python = 316060
 # inventory_cpp = 78
 # inventory_measured = 222515
-# inventory_unmeasured = 93622
+# inventory_unmeasured = 93623
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119988
+# inventory_pr_python = 119989
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -302613,6 +302614,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_cont
 1.390	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[web-zip-pre-core-unchanged-plain]
 1.780	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[web-zip-pre-core-unchanged-unicode]
 0.910	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[web-zip-pre-core-unreadable-plain]
+UNMEASURED:pending-runtime-replay	tests/system/py/test_linked_input_publication_contract.py::test_folder_copy_rejects_replaced_series_with_same_size_and_mtime
 UNMEASURED:failed-in-this-run	tests/system/py/test_linked_save_inventory.py::test_one_linked_inventory_controls_save_default_and_plan[existing-all-bytes-above-mixed]
 0.270	tests/system/py/test_linked_save_inventory.py::test_one_linked_inventory_controls_save_default_and_plan[existing-all-bytes-above-scan]
 UNMEASURED:failed-in-this-run	tests/system/py/test_linked_save_inventory.py::test_one_linked_inventory_controls_save_default_and_plan[existing-all-bytes-above-separate-powder]

@@ -32,14 +32,13 @@ ROUTES = (
 )
 
 
-def observe(binary, tmp_path, group):
+def observe(binary, tmp_path, group, *, source=None):
     corpus = Path(
         os.environ.get('EDI_CRYSTA_CORPUS_ROOT', ROOT / 'build/crysta-src/tests/fitting')
     )
-    source = corpus / 'cosio-d20-scan-3f/project'
-    assert source.is_dir(), (
-        'The save observer uses the independently retained three-frame scan input'
-    )
+    if source is None:
+        source = corpus / 'cosio-d20-scan-3f/project'
+    assert source.is_dir(), 'The save observer uses its independently authored project input'
     result = subprocess.run(
         [binary, str(source), group],
         text=True,

@@ -31,7 +31,7 @@ Image sealTree(const QString& folder) {
     return out;
 }
 struct SealProbe {
-    QString source, live, relative, phase, mutation, victim, outside;
+    QString source, live, relative, phase, mutation, victim, outside, replacement;
     Image expected, baseline, changedSource;
     QMap<QString, QByteArray> directEntries;
     bool scanPayload = false, ownerNeighbors = false, recordPayload = false, committed = false;
@@ -80,8 +80,21 @@ void sealMutate(const QString& at) {
              "The independent filesystem accident reaches its authored file");
         need(file.write(bytes) == bytes.size(), "The authored accident writes every byte");
     };
-    if (p->mutation == "same-size") {
+    if (p->mutation == "replace-series") {
+        const auto physical = std::filesystem::path(path.toStdString());
+        const auto modified = std::filesystem::last_write_time(physical);
+        const auto length = std::filesystem::file_size(physical);
+        need(sealTree(path) != sealTree(p->replacement),
+             "The replacement contains different measured values");
+        const auto replacement = std::filesystem::path(p->replacement.toStdString());
+        std::filesystem::last_write_time(replacement, modified);
+        std::filesystem::rename(replacement, physical);
+        need(std::filesystem::last_write_time(physical) == modified &&
+                 std::filesystem::file_size(physical) == length,
+             "The replacement retains the exact original file size and modification time");
+    } else if (p->mutation == "same-size") {
         const auto before = std::filesystem::last_write_time(path.toStdString());
+        const auto length = std::filesystem::file_size(path.toStdString());
         QFile file(path);
         need(file.open(QIODevice::ReadOnly),
              "The equal-size stimulus reads its actual authored bytes");
@@ -92,6 +105,9 @@ void sealMutate(const QString& at) {
         bytes.replace("independent content A", "independent content B");
         write(path, bytes);
         std::filesystem::last_write_time(path.toStdString(), before);
+        need(std::filesystem::last_write_time(path.toStdString()) == before &&
+                 std::filesystem::file_size(path.toStdString()) == length,
+             "The edited frame retains the exact original file size and modification time");
     } else if (p->mutation == "remove")
         need(QFile::remove(path), "The planned file is actually removed");
     else if (p->mutation == "add" || p->mutation == "hidden")
@@ -363,6 +379,44 @@ bool locateSealedFolder(Project* project, const QUrl& url, const QString& missin
     else
         return project->locateDataFolder(url);
 }
+QJsonObject sealedSeriesCopy(const QString& source) {
+    browser = false;
+    Session session(nullptr);
+    need(session.openProject(QUrl::fromLocalFile(source)),
+         "The public Session opens the independent working project");
+    settle(session);
+
+    const auto parent = QFileInfo(source).absolutePath();
+    const auto linked = QDir(parent).filePath("linked-series.h5");
+    auto* project = session.project();
+    project->setAskDataLoadOptions(false);
+    const bool load =
+        project->loadDatasets(project->currentExperiment(), {QUrl::fromLocalFile(linked)}, true, false);
+    need(edi_app::wait_for_load(*project, load, 6500),
+         "The recorded link loads as a seven-pattern HDF5 series");
+    settle(session);
+    need(project->datasets()->rowCount() == 7, "The original measurement exposes all seven patterns");
+
+    SealProbe probe;
+    probe.source = parent;
+    probe.victim = QFileInfo(linked).fileName();
+    probe.replacement = QDir(parent).filePath("replacement.h5");
+    probe.live = QDir(parent).filePath("destination");
+    probe.phase = "copy";
+    probe.mutation = "replace-series";
+    session.setNextSaveData("copy");
+    sealProbe = &probe;
+    struct ResetSeal {
+        ~ResetSeal() { sealProbe = nullptr; }
+    } resetSeal;
+    probe.armed = true;
+    const bool saved = session.saveProjectAs(QUrl::fromLocalFile(probe.live), false, true);
+    return {{"saved", saved},
+            {"boundaries", QJsonArray::fromStringList(probe.boundaries)},
+            {"destinationExists", QFileInfo::exists(probe.live)},
+            {"error", session.lastError()}};
+}
+
 QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
     need(
         spec.size() == 5 || spec.size() == 6,

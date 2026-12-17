@@ -2069,6 +2069,8 @@ int main(int argc, char** argv) {
             rows.append(snapshotSave(source, group.split('/')));
         else if (group.startsWith("sealed-publication/"))
             rows.append(sealedPublication(source, group.split('/')));
+        else if (group == "sealed-series-copy")
+            rows.append(sealedSeriesCopy(source));
         else if (group.startsWith("sealed-linked/")) {
             auto spec = group.split('/');
             spec.append("scan");
