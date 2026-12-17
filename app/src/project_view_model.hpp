@@ -994,7 +994,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The inputs a save reads from disk as found now, to tell whether they changed: the linked files and, for a save
     /// writing the whole project, every file it carries over; each by its physical place, size and SHA-256. A scan's
     /// files are not read: the one HDF5 file of a series counts by its place, size and modification time.
-    QString linkedInputsKey(bool wholeTree = false) const;
+    // `frames`, when given, takes each carried scan frame's state by its place: its size and times from one stat, and
+    // its number of links.
+    QString linkedInputsKey(bool wholeTree = false, QJsonObject* frames = nullptr) const;
     /// Why the bytes a save copied are not the ones its receipt (`linkedInputsKey`) planned, else empty: each carried
     /// file under `stagedFolder` (the regenerated ones excepted) against the hash recorded for it.
     // `copiedTree`: the stage is a plain copy of the project's folder (no writer ran), so nothing in it is exempt.
@@ -1003,6 +1005,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// Why a series' HDF5 file is not the one the receipt planned (moved, resized or changed since), else empty; with
     /// `copiedOnly`, only a file inside the project, which every save copies.
     QString seriesFileChanged(const QString& receipt, bool copiedOnly) const;
+    /// Why a scan frame is not as `frames` (linkedInputsKey) found it, else empty: its size, modification time or
+    /// change time moved, so it was rewritten, even to the same size and time. A change time moved with its number of
+    /// links (a link made or removed) is not a change.
+    QString framesChanged(const QJsonObject& frames) const;
+    /// The frames of `frames` as they are now, taken once the save's writer has copied or linked them into its stage.
+    QJsonObject framesNow(const QJsonObject& frames) const;
     void setIncludeDataOnSave(const QString& mode);
     /// What a save of the project writes (edi ADR-0069): `linked` (a scan or an experiment reads files outside the
     /// project), their `linkedFiles` and `linkedBytes`, the save's `files` and `bytes` (its generated texts, every file

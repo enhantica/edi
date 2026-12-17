@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <map>
 #include <numbers>
 #include <functional>
@@ -2926,6 +2927,105 @@ private slots:
         QVERIFY(carried.setFileTime(later, QFileDevice::FileModificationTime));
         carried.close();
         QVERIFY(project->carriedBytesDiffer(receipt, stage, {}, true).contains(QStringLiteral("run.h5 changed")));
+    }
+
+    // Rewrites one byte of `path` with the same size and puts its modification time back: only the change time moves.
+    static bool rewriteKeepingTime(const QString& path) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadWrite)) return false;
+        const QDateTime written = QFileInfo(path).lastModified();
+        const qint64 at = file.size() / 2;
+        if (!file.seek(at)) return false;
+        const char byte = file.read(1).at(0);
+        if (!file.seek(at) || file.write(QByteArray(1, byte == '1' ? '2' : '1')) != 1) return false;
+        file.close();
+        return file.open(QIODevice::ReadWrite) && file.setFileTime(written, QFileDevice::FileModificationTime);
+    }
+
+    // A series file rewritten to the same size and modification time while it is copied is noticed by its change time.
+    void saveRefusesASeriesFileRewrittenWithTheSameTime() {
+#if defined(_WIN32)
+        QSKIP("Windows reads no change time (ADR-0069)");
+#endif
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("run.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
+        QFile::setPermissions(source, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        session.project()->setIncludeDataOnSave(QStringLiteral("all"));
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const QString receipt = project->linkedInputsKey(true);
+        const QString stage = root.filePath(QStringLiteral("stage"));
+        QCOMPARE(project->copyFolderAs(saved, stage), QString());
+        QCOMPARE(project->carriedBytesDiffer(receipt, stage, {}, true), QString());
+        QDirIterator files(saved, {QStringLiteral("*.h5")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(files.hasNext());
+        const QString carried = files.next();
+        const qint64 size = QFileInfo(carried).size();
+        const QDateTime written = QFileInfo(carried).lastModified();
+        QVERIFY(rewriteKeepingTime(carried));
+        QCOMPARE(QFileInfo(carried).size(), size);
+        QCOMPARE(QFileInfo(carried).lastModified(), written);
+        QVERIFY(project->carriedBytesDiffer(receipt, stage, {}, true).contains(QStringLiteral("run.h5 changed")));
+    }
+
+    // A plain scan's frame inside the project, rewritten to the same size and modification time while the project is
+    // copied, is noticed by its change time.
+    void saveRefusesAScanFrameRewrittenWithTheSameTime() {
+#if defined(_WIN32)
+        QSKIP("Windows reads no change time (ADR-0069)");
+#endif
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("frames"));
+        QVERIFY(QDir().mkpath(source));
+        for (const char* name : {"a.xye", "b.xye", "c.xye"}) {
+            QFile file(source + u'/' + QString::fromLatin1(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("20 10 1\n30 12 1\n40 11 1\n50 10 1\n");
+        }
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(source));
+        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 60000);
+        QSignalSpy settled(project, &edi_app::ProjectViewModel::dataLoadSettled);
+        QVERIFY(project->applyDataLoad({}, false, false, false, true));
+        QTRY_COMPARE_WITH_TIMEOUT(settled.size(), 1, 60000);
+        QVERIFY2(settled.constFirst().at(1).toBool(), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QString copied;
+        for (QDirIterator it(saved, {QStringLiteral("b.xye")}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();)
+            copied = it.next();
+        QVERIFY2(!copied.isEmpty(), "the copied frame b.xye");
+        QJsonObject frames;
+        const QString receipt = project->linkedInputsKey(true, &frames);
+        QVERIFY(frames.contains(QDir::cleanPath(copied)));
+        const QString stage = root.filePath(QStringLiteral("stage"));
+        QCOMPARE(project->copyFolderAs(saved, stage), QString());
+        QCOMPARE(project->carriedBytesDiffer(receipt, stage, {}, true), QString());
+        QCOMPARE(project->framesChanged(frames), QString());
+        // A link the writer makes moves the change time with the number of links: not a change.
+        std::error_code linking;
+        std::filesystem::create_hard_link(copied.toStdString(), root.filePath(QStringLiteral("hard.xye")).toStdString(),
+                                          linking);
+        QVERIFY(!linking);
+        QCOMPARE(project->framesChanged(frames), QString());
+        const QJsonObject staged = project->framesNow(frames);
+        QVERIFY(rewriteKeepingTime(copied));
+        QVERIFY(project->framesChanged(staged).contains(QStringLiteral("b.xye changed")));
     }
 
     // Two files of one name in two folders, and one file that grew, each list their own datasets.
