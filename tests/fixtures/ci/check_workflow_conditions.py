@@ -76,9 +76,9 @@ def test_focused_app_qualification_reuses_linux_replay_only():
         )
     ), 'Protected qualification alone restores native inputs and runs strict cases'
     assert not active(CI['replay-app'], event, **route)
-    for job in ('crysta-sdk', 'sdk-linux', 'cli-native', 'fast-gate'):
+    for job in ('crysta-sdk', 'cli-native', 'fast-gate'):
         assert not active(CI[job], event, **route)
-    assert not active(CI['build-linux'], event, states={'sdk-linux': 'skipped'}, **route)
+    assert not active(CI['build-linux'], event, states={'crysta-sdk': 'skipped'}, **route)
     assert not active(CI['test-linux'], event, states={'build-linux': 'skipped'}, **route)
     assert 'qualify-app-linux' in CI['report']['needs']
     assert not active(focused, event, **ci_route(CI, event, bindings={'inputs.scheduled': True}))
@@ -89,10 +89,9 @@ def test_changes_publishes_cadence_and_fast_groups():
     assert outputs['mode'] == '${{ steps.cadence.outputs.mode }}'
     for group in ('core', 'cli', 'app', 'lessons'):
         assert outputs[f'fast_{group}'] == '${{ steps.fast-inputs.outputs.' + group + ' }}'
-    assert outputs['fast_crysta'] == '${{ steps.fast-crysta.outputs.run }}'
 
 
-@pytest.mark.parametrize('job', ['sdk-macos', 'static-macos', 'report-macos'])
+@pytest.mark.parametrize('job', ['build-macos', 'static-macos', 'report-macos'])
 def test_macos_reachable_only_on_full_native_routes(job):
     assert active(CI[job], 'push', **ci_route(CI, 'push'))
     assert not active(CI[job], 'push', **ci_route(CI, 'push', ref='refs/heads/dev'))
@@ -119,11 +118,10 @@ def test_fast_checks_use_the_declared_predecessor_receipts(selected):
         ('cadence', 'mode'): 'fast',
         ('fast-inputs', 'core'): str(selected).lower(),
         ('fast-inputs', 'cli'): 'false',
-        ('fast-crysta', 'run'): str(selected).lower(),
     }
     assert active(CI['lint'], event, ref, outputs=outputs)
     assert active(CI['test-linux'], event, ref, outputs=outputs) is selected
-    assert active(CI['crysta'], event, ref, outputs=outputs) is selected
+    assert active(CI['crysta-sdk'], event, ref, outputs=outputs)
     assert not active(CI['build-webassembly'], event, ref, outputs=outputs)
     assert not active(CI['notebooks'], event, ref, outputs=outputs)
 

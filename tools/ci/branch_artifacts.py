@@ -20,8 +20,8 @@ head is the run's head repository and branch. So a run belongs to this pull requ
 A run that fails any of these, or whose record does not show it, keeps its artifacts. Nothing is
 deleted while another open pull request uses the branch, and a run whose commit is still another
 open pull request's head is kept; an open pull request without a readable head refuses. An artifact
-is deleted only when its own record names the run and its commit. Release inputs and the crysta SDK
-artifacts are always kept.
+is deleted only when its own record names the run and its commit. Release inputs, the crysta SDK
+artifacts and the record that a crysta commit passed are always kept.
 
 Every listing is read in full before anything is deleted: each entry once, as many as GitHub
 reports. A listing that cannot be proven whole refuses with exit 2 and deletes nothing.
@@ -45,8 +45,9 @@ API = (os.environ.get('GITHUB_API_URL') or 'https://api.github.com').rstrip('/')
 KEEP = re.compile(
     r'^(release-plan-|qualified-release-plan-|offsite-|smartscreen-submission$|installer-)'
 )
-# edi's crysta SDK artifact is the build its pin needs (named crysta-sdk- in older runs).
-SDK = re.compile(r'^(?:edi-)?crysta-sdk-')
+# edi's crysta SDK artifact is the build its pin needs (named crysta-sdk- in older runs), and the
+# qualification beside it saves testing the commit again (ADR-0145).
+SDK = re.compile(r'^(?:edi-)?crysta-(?:sdk|qualification)-')
 # GitHub lists at most this many of a pull request's commits, and this many filtered runs.
 PR_COMMITS_CAP = 250
 RUNS_CAP = 1000

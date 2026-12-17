@@ -441,9 +441,6 @@ def crysta_macos_host(runner):
     trusted = {
         'vars.EDI_MAC_MINI_ENABLED': 'true',
         'matrix.check': 'cpp',
-        'inputs.diagnostic': False,
-        'needs.plan.outputs.probe': 'false',
-        'needs.plan.outputs.skip': 'false',
     }
     events = ('push', 'schedule', 'workflow_dispatch')
     branch_refs = ('refs/heads/dev', 'refs/heads/main')
@@ -461,12 +458,9 @@ def crysta_macos_host(runner):
         ('matrix.check', 'lto'),
         ('matrix.check', ''),
         ('matrix.check', 'seeded'),
-        ('inputs.diagnostic', True),
-        ('needs.plan.outputs.probe', 'true'),
-        ('needs.plan.outputs.skip', 'true'),
     ):
         assert not expression_value(route[1], 'push', bindings={**trusted, key: refused}), (
-            'Every opt-in, check and execution guard retains the hosted fallback'
+            'Every opt-in and check guard retains the hosted fallback'
         )
     assert not expression_value(route[1], 'push', repository='outside/edi', bindings=trusted), (
         'Only the edi repository may use the Mac mini'

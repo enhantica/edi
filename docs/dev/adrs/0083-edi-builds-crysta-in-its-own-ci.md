@@ -4,6 +4,8 @@
 - **Date:** 2026-11-10
 - **Implementation:** 🟡 Shared production and native consumers implemented; Windows and final consumer qualification pending
 - **Priority:** High
+- **Amended by:** [ADR-0145](0145-ci-routes-and-required-steps.md). Only `crysta-pin.yml` calls the SDK workflow,
+  also by hand for any crysta commit; every other workflow takes the archives it made.
 - **Supersedes:** ADR-0017 (edi consumes crysta as a pinned, prebuilt C++ SDK)
 - **Forward constraint (binding on new features):** an edi job or product that needs crysta takes the SDK and
   source of the pinned commit from the crysta-sdk workflow; it neither downloads crysta builds nor clones crysta.
@@ -116,7 +118,7 @@ can restore a cache of main. CI therefore keeps built crysta only.
 ## Shared production and exact artifact transfer
 
 The producer is only called, with the crysta commit as its input; a person runs it by hand through
-`crysta-diagnostic.yml`, for any crysta commit, and such a run saves no cache. Its resolving job records the engine pin and hashes the workflow, SDK record and packing helpers, source checkout
+`crysta-pin.yml`, for any crysta commit. Its resolving job records the engine pin and hashes the workflow, SDK record and packing helpers, source checkout
 action and Pixi launcher before the platform jobs queue. Identical platform, pin and recipe requests serialize, then
 look for a qualified archive. The pin identifies Crysta's source tree, pack options, Pixi launcher version, frozen
 package lock and qualification code. Each platform job adds its runner image revision to the recipe, including the

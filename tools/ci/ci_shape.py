@@ -135,12 +135,67 @@ def system_app_handoff(jobs: dict) -> list[str]:
 
 
 def sdk_build(spec: dict, platform: str) -> list[str]:
-    """Native builds only start after the SDK for their platform is ready."""
-    sdk = f'sdk-{platform}'
-    success = f"&& needs.{sdk}.result == 'success' &&"
-    if sdk not in needs(spec) or success not in spec.get('if', ''):
-        return [f'build-{platform} must require a successful {sdk}']
+    """Native builds only start once the run holds crysta's archives."""
+    success = "&& needs.crysta-sdk.result == 'success' &&"
+    if 'crysta-sdk' not in needs(spec) or success not in spec.get('if', ''):
+        return [f'build-{platform} must require a successful crysta-sdk']
     return []
+
+
+# What compiles or tests crysta, by the text that starts it.
+CRYSTA_PRODUCERS = re.compile(
+    r'workflows/crysta(?:-sdk)?\.yml|crysta-compile(?!\.sh"? --key)|crysta-browser-observers'
+    r'|crysta_tasks\.py|pack-sdk\.sh|web_(?:parallel|simd)/build\.py'
+)
+CRYSTA_WORKFLOWS = {'crysta-pin.yml', 'crysta-sdk.yml', 'crysta.yml', 'isodistort.yml'}
+
+
+def crysta_path_problems(workflows: dict[str, dict]) -> list[str]:
+    """Only crysta-pin.yml reaches what builds or tests crysta (ADR-0145)."""
+    found = []
+    for script in sorted((ROOT / 'tools/ci').glob('*.sh')):
+        lines = script.read_text(encoding='utf-8').splitlines()
+        code = '\n'.join(line for line in lines if not line.lstrip().startswith(('#', 'echo ')))
+        if not script.name.startswith('crysta-') and (match := CRYSTA_PRODUCERS.search(code)):
+            found.append(f'{script.name}: {match[0]} builds or tests crysta')
+    for filename, workflow in sorted(workflows.items()):
+        called = {'uses': [], 'run': []}
+        for job in (workflow.get('jobs') or {}).values():
+            for node in [job, *(job.get('steps') or [])]:
+                for key in called:
+                    called[key] += str(node.get(key) or '').splitlines()
+        code = [line for line in called['run'] if not line.lstrip().startswith('#')]
+        text = '\n'.join([*called['uses'], *code])
+        if filename not in CRYSTA_WORKFLOWS and (match := CRYSTA_PRODUCERS.search(text)):
+            found.append(f'{filename}: {match[0]} builds or tests crysta; only crysta-pin.yml may')
+        if filename != 'crysta-pin.yml':
+            found += [
+                f'{filename}: only crysta-pin.yml may call {name}'
+                for name in sorted(CRYSTA_WORKFLOWS - {'crysta-pin.yml'})
+                if f'workflows/{name}' in text and filename in CRYSTA_WORKFLOWS
+            ]
+        jobs = workflow.get('jobs') or {}
+        for key, job in jobs.items():
+            takes = any('actions/crysta-sdk' in s.get('uses', '') for s in job.get('steps') or [])
+            if filename in CRYSTA_WORKFLOWS or not takes:
+                continue
+            if 'crysta-archives.yml' not in jobs.get('crysta-sdk', {}).get('uses', ''):
+                found.append(f'{filename}: {key} takes a crysta archive the run never fetched')
+            elif 'crysta-sdk' not in before(jobs, key):
+                found.append(f'{filename}: {key} must start after crysta-sdk')
+    return found
+
+
+def before(jobs: dict, key: str) -> set[str]:
+    """Every job that has ended before this one starts."""
+    found: set[str] = set()
+    waiting = list(needs(jobs[key]))
+    while waiting:
+        name = waiting.pop()
+        if name not in found:
+            found.add(name)
+            waiting += needs(jobs.get(name, {}))
+    return found
 
 
 def desktop_reuse(spec: dict, platform: str) -> list[str]:
@@ -577,14 +632,14 @@ def crysta_python_cache_shape(jobs: dict) -> list[str]:
     ):
         found.append('Crysta Linux Python must hand on only the checked exact-key compiler cache')
     timeout = shards.get('timeout-minutes')
-    if type(timeout) is not int or not 0 < timeout <= 30:
-        found.append('Crysta Linux Python shards must finish within 30 minutes including setup')
+    if type(timeout) is not int or not 0 < timeout <= 60:
+        found.append('Crysta Linux Python shards must finish within an hour including setup')
     suite = consumed.get('Hidden numerical suite with coverage (Python tiers)', {})
     if (
         '--dependencies-only'
         not in produced.get('Prepare the numerical suite dependencies once', {}).get('run', '')
         or type(suite.get('timeout-minutes')) is not int
-        or not 0 < suite['timeout-minutes'] <= 30
+        or not 0 < suite['timeout-minutes'] < timeout
         or 'cpp-ci suite-coverage' not in suite.get('run', '')
     ):
         found.append('Crysta Linux Python needs shared preparation and a bounded coverage step')
@@ -595,12 +650,11 @@ def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
     """The full Crysta cohorts read their own matrices and select runtime shards."""
     found = []
     counts = table['crysta_python_full']
-    if set(counts) != {'Linux', 'macOS'} or any(
-        set(groups) != {'others', 'nightly'}
-        or any(type(n) is not int or n < 1 for n in groups.values())
-        for groups in counts.values()
+    groups = {platform: set(parts) for platform, parts in counts.items()}
+    if groups != {'Linux': {'others', 'nightly'}, 'macOS': {'others'}} or any(
+        type(n) is not int or n < 1 for parts in counts.values() for n in parts.values()
     ):
-        found.append('the Crysta Python shard table needs positive counts per platform and group')
+        found.append('the Crysta Python shard table needs both Linux groups and one for macOS')
     python_jobs = (
         (
             'python-full',
@@ -654,21 +708,16 @@ def cadence_problems(workflow: dict, schedule: dict) -> list[str]:
     found = []
     fast = jobs.get('fast-gate', {})
     if (
-        needs(fast) != {'changes', 'lint', 'build-linux', 'test-linux', 'crysta'}
+        needs(fast) != {'changes', 'lint', 'build-linux', 'test-linux'}
         or fast.get('runs-on') != jobs['build-linux']['runs-on']
         or "needs.changes.outputs.mode == 'fast'" not in fast.get('if', '')
     ):
         found.append('Fast gate must check the Linux build, lint and selected test jobs')
     found += report_needs(jobs, ['fast-gate'])
-    absent = [
-        key
-        for key in ('crysta-sdk', 'crysta')
-        if jobs.get(key, {}).get('with', {}).get('linux-only')
-        != "${{ needs.changes.outputs.mode == 'fast' }}"
-    ]
-    if absent:
-        found.append(f'fast mode must keep {", ".join(absent)} on Linux')
-    for key in ('sdk-macos', 'sdk-windows', 'build-webassembly'):
+    taken = jobs.get('crysta-sdk', {}).get('with', {}).get('platforms', '')
+    if "needs.changes.outputs.mode == 'fast' && 'linux-64' ||" not in taken:
+        found.append('fast mode must take the Linux archive alone')
+    for key in ('build-macos', 'build-windows', 'build-webassembly'):
         if "needs.changes.outputs.mode == 'full'" not in jobs.get(key, {}).get('if', ''):
             found.append(f'{key} must stay off the fast route')
     events = schedule.get('on', schedule.get(True, {}))
@@ -677,6 +726,8 @@ def cadence_problems(workflow: dict, schedule: dict) -> list[str]:
     steps = schedule.get('jobs', {}).get('dispatch', {}).get('steps', [])
     if not any('--ref dev -f scheduled=true' in step.get('run', '') for step in steps):
         found.append('the schedule must dispatch the full workflow on dev')
+    if not any('crysta-pin.yml' in step.get('run', '') for step in steps):
+        found.append('the weekly schedule must dispatch crysta-pin.yml on dev')
     return found
 
 
@@ -695,6 +746,7 @@ def main(argv: list[str]) -> int:
         workflow = yaml.safe_load(publisher.read_text(encoding='utf-8')) or {}
         found += publication_problems(publisher.name, workflow)
         found += runner_timeouts(publisher.name, workflow)
+    found += crysta_path_problems(read_workflows(WORKFLOWS))
     crysta = ROOT / '.github/workflows/crysta.yml'
     found += crysta_full_shape(yaml.safe_load(crysta.read_text(encoding='utf-8')), table)
     tasks = tomllib.loads((ROOT / 'pixi.toml').read_text(encoding='utf-8'))['tasks']

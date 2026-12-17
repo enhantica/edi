@@ -87,8 +87,6 @@ def test_dev_gate_uses_linux_only(event):
     assert ran == {
         'changes',
         'crysta-sdk',
-        'crysta',
-        'sdk-linux',
         'lint',
         'build-linux',
         'test-linux',
@@ -96,8 +94,8 @@ def test_dev_gate_uses_linux_only(event):
         'report',
         *({'prune-caches'} if event == 'push' else ()),
     }
-    for key in ('crysta', 'crysta-sdk'):
-        assert expression_value(jobs[key]['with']['linux-only'], event, **route) is True
+    taken = jobs['crysta-sdk']['with']['platforms']
+    assert expression_value(taken, event, **route) == 'linux-64'
 
 
 @pytest.mark.parametrize(

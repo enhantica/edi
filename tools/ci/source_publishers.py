@@ -47,6 +47,18 @@ PUBLISHERS = {
             'build/test-durations.json',
         )
     },
+    # The archives as a crysta-pin run stored them, where the store action checked each one.
+    'crysta-archives.yml/resolve': {
+        ('artifact', f'edi-crysta-sdk-{platform}', f'archives/{platform}')
+        for platform in ('linux-64', 'osx-arm64', 'win-64', 'wasm32', 'linux-64-tsan')
+    },
+    'crysta-pin.yml/pin': {
+        (
+            'artifact',
+            'crysta-testing-${{ steps.commit.outputs.set }}-${{ steps.commit.outputs.sha }}',
+            'testing.txt',
+        )
+    },
     'installer-accessibility.yml/macos': {
         (
             'artifact',
@@ -147,7 +159,6 @@ CACHES = {
     **dict.fromkeys(('ci.yml/build-webassembly', 'ci.yml/test-webassembly'), WASM),
     'pages.yml/wasm': WASM,
     'crysta-sdk.yml/build': {
-        'crysta-sdk-archives': 'crysta-sdk-v5-',
         '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-sdk-',
     },
     'installers.yml/installers': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
@@ -157,7 +168,6 @@ CACHES = {
             for job in (
                 'checks',
                 'tidy',
-                'python',
                 'edi-verification',
                 'cpp-full',
                 'full-macos',
@@ -168,7 +178,7 @@ CACHES = {
         ],
         CRYSTA,
     ),
-    'crysta.yml/python-full-cache': CRYSTA_PYTHON_FULL,
+    **dict.fromkeys(('crysta.yml/python-full-cache', 'crysta.yml/avx512'), CRYSTA_PYTHON_FULL),
 }
 USES = {
     'actions/upload-artifact': 'artifact',

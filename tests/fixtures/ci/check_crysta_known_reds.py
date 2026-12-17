@@ -20,7 +20,7 @@ def run_checks(
     tmp_path,
     source,
     *pytest_args,
-    runner=('Linux', 'Tests'),
+    runner=('Linux', 'Crysta pin'),
     setup_error=None,
     node=KNOWN,
     expires='2099-12-13',
@@ -106,10 +106,10 @@ def run_checks(
 @pytest.mark.parametrize(
     ('platform', 'workflow', 'select', 'status', 'known'),
     [
-        ('Linux', 'Tests', 'test_known', 0, True),
-        ('Linux', 'Tests', '', 1, True),
+        ('Linux', 'Crysta pin', 'test_known', 0, True),
+        ('Linux', 'Crysta pin', '', 1, True),
         ('Linux', 'crysta diagnostic', 'test_known', 1, False),
-        ('macOS', 'Tests', 'test_known', 1, False),
+        ('macOS', 'Crysta pin', 'test_known', 1, False),
     ],
 )
 def test_crysta_records_known_calls_without_hiding_new_reds(
@@ -247,8 +247,8 @@ def test_crysta_known_red_does_not_hide_signal_before_summary(tmp_path, when):
 @pytest.mark.parametrize(
     ('workflow', 'body', 'expected_exit', 'shutdown_called'),
     [
-        ('Tests', 'pass', 0, False),
-        ('Tests', 'assert False', 1, False),
+        ('Crysta pin', 'pass', 0, False),
+        ('Crysta pin', 'assert False', 1, False),
         ('crysta diagnostic', 'pass', -11, True),
     ],
 )

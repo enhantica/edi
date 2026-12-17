@@ -362,7 +362,9 @@ def prepare(temp: Path, args: argparse.Namespace) -> int:
     if args.site:
         pins |= deployed(args.site)
         (args.site / SITE_PINS).write_text(json.dumps(sorted(pins)) + '\n', encoding='utf-8')
-    base = branch_head(temp, args.base, os.environ['TOKEN']) if args.base else None
+    base = args.base or None
+    if base and not re.fullmatch(r'[0-9a-f]{40}', base):
+        base = branch_head(temp, base, os.environ['TOKEN'])
     if base:
         pins.add(base)
     home = temp / 'crysta'

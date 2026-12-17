@@ -2,11 +2,11 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-17
-- **Implementation:** 🟡 The list, its check and the outcome of every test are in place, and only `dev` saves caches.
-  The shorter routes follow.
+- **Implementation:** 🟡 The list, its check, the outcome of every test and the single crysta run are in place, and
+  only `dev` saves caches. The shorter routes follow.
 - **Priority:** High
 
-This extends [ADR-0121](0121-ci-builds-once-then-balanced-shards.md) and [ADR-0128](0128-fast-dev-checks-and-full-ci.md).
+This extends [ADR-0083](0083-edi-builds-crysta-in-its-own-ci.md), [ADR-0112](0112-crysta-checks-run-in-edi-ci.md), [ADR-0121](0121-ci-builds-once-then-balanced-shards.md) and [ADR-0128](0128-fast-dev-checks-and-full-ci.md).
 
 ## Context
 
@@ -16,6 +16,9 @@ check still asked for the old name.
 
 A job that reached its time limit also lost the results of all its tests, so one slow part hid hundreds of
 outcomes, and a part that never ran left nothing that said so.
+
+crysta was compiled and tested again in many runs of the same pinned commit: for each platform's archive, for the
+browser, for ThreadSanitizer, and in the checks of every full run.
 
 ## Decision
 
@@ -59,13 +62,36 @@ saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches 
 - The build job of each desktop platform also hands on the moc sources the static parts read. It has most of them
   already, and the separate moc jobs took 35 to 53 minutes.
 
+### crysta is built and tested once per commit
+
+`.github/workflows/crysta-pin.yml` is the only workflow that compiles or tests crysta. It runs for a pull request
+and for a push to `dev`, and by hand for any crysta commit.
+
+- It builds the pinned commit for Linux, macOS, Windows, the browser and ThreadSanitizer, and runs crysta's whole
+  suite. A pull request into `dev` builds and tests Linux, the browser and ThreadSanitizer; every other run takes all
+  platforms.
+- A commit that passed is not run again. Its qualification is stored for 90 days, and a later run names the run
+  that made it. The commit is built and tested again when an archive is gone or the way it is built changed, so the
+  results always belong to the archives edi uses. One run a week repeats the whole set.
+- Every other workflow takes the archives (`.github/workflows/crysta-archives.yml`) and waits while they are being
+  made. `tools/ci/ci_shape.py` refuses a workflow that starts a crysta build or test elsewhere.
+- A commit is qualified only when every collected test has an outcome (`tools/ci/qualification.py` in crysta).
+- Some crysta tests need a processor with AVX-512, which hosted machines have only sometimes. They carry the mark
+  `avx512` and may skip elsewhere. A separate job tries up to six machines for one that has it. If none has, the
+  qualification says that these tests are not covered.
+
 ## Consequences
 
 A renamed job fails in the pull request that renames it, and nowhere else. A wanted change to a required step
 costs one small extra pull request.
 
+A pull request that does not move the pin spends no time on crysta. A changed recipe or an expired archive costs one
+full crysta run.
+
 ## Alternatives considered
 
 - **Save a cache per pull request and delete it when the pull request closes:** a few open ones already fill the space.
 - **Compare with the list in the same pull request:** the job and its entry can disappear together.
+- **Test crysta again in every full run:** the same commit gave the same answers for hours of machine time.
+- **Reserve a machine with AVX-512:** hosted machines cannot be chosen by processor.
 - **Keep the list where merges are checked:** it fell behind the workflows twice in one day and stopped all merges.

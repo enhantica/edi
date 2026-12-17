@@ -7,8 +7,8 @@
     "WebAssembly": 1
   },
   "crysta_python_full": {
-    "Linux": {"others": 4, "nightly": 24},
-    "macOS": {"others": 6, "nightly": 12}
+    "Linux": {"others": 2, "nightly": 6},
+    "macOS": {"others": 6}
   },
   "static": ["Linux", "macOS", "Windows", "WebAssembly"],
   "static_shards": {"macOS": 2},

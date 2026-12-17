@@ -4,6 +4,9 @@
 - **Date:** 2026-11-29
 - **Implementation:** 🟡 The jobs run on every round; crysta's own workflows are retired when this work merges
 - **Priority:** High
+- **Amended by:** [ADR-0145](0145-ci-routes-and-required-steps.md). The checks run once per crysta commit, in
+  `crysta-pin.yml`. Item 2 below is replaced, and `crysta-diagnostic.yml`, `crysta_final_round.py` and
+  `crysta-inputs.txt` are gone.
 - **Forward constraint (binding on new features):** a crysta check is added to `.github/workflows/crysta.yml`, never to
   a workflow in crysta, and a crysta commit counts as tested only through an edi run that pins it.
 

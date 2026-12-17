@@ -9,11 +9,14 @@ CRYSTA_PYTEST_PART=k/n then keeps every n-th test file of the sorted collection,
 k-th, so the parts share no file and together hold all of it. CRYSTA_PYTEST_SHARD=k/n instead
 splits by test, balanced by the seconds in crysta's committed tests/per-pr-runtimes.tsv: the
 longest tests first, each to the shard with the least time so far, a test the table lacks counted
-as its mean, so the shards take about equal time. CRYSTA_PYTEST_RECORD names a
-file that gets one JSON line per test phase: node id, file, line, phase, outcome and seconds. It
-never holds a test's message or traceback, which can quote crysta's source (ADR-0083), only the
-class of a failure's exception. After the summary, a completed run records the pytest status
-if coverage has been saved. The wrapper can use that receipt if finalization segfaults.
+as its mean, so the shards take about equal time. CRYSTA_PYTEST_MARK=avx512 instead keeps every
+test with that mark, whatever its group. CRYSTA_PYTEST_RECORD names a
+file that gets one JSON line per test phase: node id, file, line, phase, outcome and seconds. Its
+first line counts the tests collected and kept, and lists those marked `avx512`; a test skipped
+because the machine has no AVX-512 says so (ADR-0145). It never holds a test's message or
+traceback, which can quote crysta's source (ADR-0083), only the class of a failure's exception.
+After the summary, a completed run records the pytest status if coverage has been saved. The
+wrapper can use that receipt if finalization segfaults.
 """
 
 from __future__ import annotations
@@ -29,6 +32,8 @@ from typing import Any
 import known_reds
 import pytest
 
+AVX512 = 'avx512'  # the mark of crysta's tests that need it
+AVX512_REASON = re.compile(r'avx-?512', re.IGNORECASE)
 PART = re.compile(r'^([1-9][0-9]*)/([1-9][0-9]*)$')
 HERE = pathlib.Path(__file__).resolve().parent
 KNOWN_REDS = HERE / 'crysta-known-reds.toml'
@@ -47,6 +52,7 @@ ASKED = {
     name: os.environ.pop(name, '')
     for name in (
         'CRYSTA_PYTEST_GROUP',
+        'CRYSTA_PYTEST_MARK',
         'CRYSTA_PYTEST_PART',
         'CRYSTA_PYTEST_SHARD',
         'CRYSTA_PYTEST_RECORD',
@@ -60,7 +66,7 @@ sys.path[:] = [entry for entry in sys.path if not entry or _elsewhere(entry)]
 os.environ['GITHUB_REPOSITORY'] = 'enhantica/crysta'
 EDI_LINUX_TESTS = (os.environ.get('RUNNER_OS'), os.environ.get('GITHUB_WORKFLOW')) == (
     'Linux',
-    'Tests',
+    'Crysta pin',
 )
 
 
@@ -150,7 +156,9 @@ def in_group(file: str, asked: tuple[list[str], bool] | None) -> bool:
 
 
 def pytest_collection_modifyitems(config, items) -> None:
-    """Keep this group's and this part's files only."""
+    """Keep this group's and this part's files only, or the tests of one mark."""
+    marked = [item.nodeid for item in items if item.get_closest_marker(AVX512)]
+    collected = len(items)
     asked = part()
     kept_group = group(config.rootpath)
     files = sorted({item.nodeid.split('::', 1)[0] for item in items})
@@ -161,11 +169,19 @@ def pytest_collection_modifyitems(config, items) -> None:
     if sharded := part('CRYSTA_PYTEST_SHARD'):
         chosen = shard([item.nodeid for item in kept], *sharded, runtimes(config.rootpath))
         kept = [item for item in kept if item.nodeid in chosen]
+    if mark := ASKED['CRYSTA_PYTEST_MARK']:
+        kept = [item for item in items if item.get_closest_marker(mark)]
     chosen_ids = {id(item) for item in kept}
     gone = [item for item in items if id(item) not in chosen_ids]
     if gone:
         config.hook.pytest_deselected(items=gone)
     items[:] = kept
+    append_record({
+        'session': 'collected',
+        'collected': collected,
+        'kept': len(kept),
+        AVX512: sorted(marked),
+    })
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
@@ -270,4 +286,7 @@ def pytest_runtest_logreport(report) -> None:
         'error': getattr(report, 'crysta_error', None) if report.failed else None,
         'missing': getattr(report, 'crysta_missing', None) if report.failed else None,
     }
+    # A skip's reason is (file, line, text); the text can quote crysta, so only this one is named.
+    if report.skipped and AVX512_REASON.search(str(report.longrepr)):
+        row['reason'] = AVX512
     append_record(row)

@@ -58,7 +58,7 @@ def new_job_condition(w, _own):
 
 
 def new_caller_condition(w, _own):
-    w['ci.yml']['jobs']['crysta']['if'] = "github.event_name == 'push'"
+    w['crysta-pin.yml']['jobs']['crysta']['if'] = "github.event_name == 'push'"
 
 
 def new_step_condition(w, _own):

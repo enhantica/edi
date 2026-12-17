@@ -1,33 +1,31 @@
 name: crysta SDK
 description: >-
-  Wait for and download this run's qualified SDK of one platform from .github/workflows/crysta-sdk.yml
-  (edi ADR-0083), and point the build at it. A job using it needs `actions: read`, not the crysta-sdk job.
+  Wait for and download this run's crysta archive of one platform, from .github/workflows/crysta-archives.yml
+  or, in crysta-pin.yml, crysta-sdk.yml (edi ADR-0083, ADR-0145), and point the build at it. A job using it
+  needs `actions: read`, not the crysta-sdk job.
 inputs:
   platform:
-    description: linux-64, osx-arm64 or win-64
+    description: linux-64, osx-arm64, win-64, wasm32 or linux-64-tsan
     required: true
-  diagnostic:
-    description: Take the SDK of a manual run of another commit (crysta-diagnostic.yml), named so
-    default: 'false'
   already-ready:
     description: A prerequisite job has already used this run's SDK for this platform
     default: 'false'
 runs:
   using: composite
   steps:
-    # Only this platform's SDK. The Tests jobs start once it is ready (ci.yml `sdk-*`), so there this finds it at once.
+    # In every workflow but crysta-pin.yml the archives are there before a job that takes one starts.
     - name: Wait for this platform's crysta SDK
       if: inputs.already-ready != 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: python3 tools/ci/crysta_sdk_wait.py "edi-crysta-sdk-${{ inputs.platform }}${{ inputs.diagnostic == 'true' && '-diagnostic' || '' }}" "${{ inputs.platform }}"
+      run: python3 tools/ci/crysta_sdk_wait.py "edi-crysta-sdk-${{ inputs.platform }}" "${{ inputs.platform }}"
     # A just-finished upload can still be out of the download's reach for a few seconds: try twice more.
     - id: first
       uses: actions/download-artifact@v4
       continue-on-error: true
       with:
-        name: edi-crysta-sdk-${{ inputs.platform }}${{ inputs.diagnostic == 'true' && '-diagnostic' || '' }}
+        name: edi-crysta-sdk-${{ inputs.platform }}
         path: crysta-sdk-archives
     - if: steps.first.outcome == 'failure'
       shell: bash
@@ -37,7 +35,7 @@ runs:
       uses: actions/download-artifact@v4
       continue-on-error: true
       with:
-        name: edi-crysta-sdk-${{ inputs.platform }}${{ inputs.diagnostic == 'true' && '-diagnostic' || '' }}
+        name: edi-crysta-sdk-${{ inputs.platform }}
         path: crysta-sdk-archives
     - if: steps.first.outcome == 'failure' && steps.second.outcome == 'failure'
       shell: bash
@@ -45,7 +43,7 @@ runs:
     - if: steps.first.outcome == 'failure' && steps.second.outcome == 'failure'
       uses: actions/download-artifact@v4
       with:
-        name: edi-crysta-sdk-${{ inputs.platform }}${{ inputs.diagnostic == 'true' && '-diagnostic' || '' }}
+        name: edi-crysta-sdk-${{ inputs.platform }}
         path: crysta-sdk-archives
     - shell: bash
       run: echo "CRYSTA_SDK_ARCHIVES=$GITHUB_WORKSPACE/crysta-sdk-archives" >>"$GITHUB_ENV"
