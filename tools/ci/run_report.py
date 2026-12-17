@@ -33,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import known_reds
 import outcomes
 
 RED = {'failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'}
@@ -323,8 +324,16 @@ def report_outcomes(args: argparse.Namespace, found: list[dict]) -> int:
         for part in newest(parts)[0]
         for row in part['outcomes']
     ]
-    if args.save:
-        Path(args.save).write_text(json.dumps(rows, ensure_ascii=False), encoding='utf-8')
+    if args.save:  # the release check tells a listed red from any other
+        listed = known_reds.read()
+        saved = [
+            {**row, 'outcome': 'known-red'}
+            if row['outcome'] == 'failed'
+            and row['platform'] in getattr(listed.get(row['id']), 'platforms', ())
+            else row
+            for row in rows
+        ]
+        Path(args.save).write_text(json.dumps(saved, ensure_ascii=False), encoding='utf-8')
     counts: dict[tuple[str, str], dict] = {}
     for row in rows:
         held = counts.setdefault((row['platform'], row['part']), dict.fromkeys(FINAL, 0))
