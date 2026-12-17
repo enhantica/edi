@@ -6334,7 +6334,18 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             // (declaring both already refused inside the parser). A linked data file is read here; a missing one leaves
             // the experiment without data and the project still opens.
             if (!experiment.data_path.empty()) {
-                const std::string linked = linked_data_file(directory, experiment.data_path);
+                std::string linked = linked_data_file(directory, experiment.data_path);
+                // An outside file an archive recorded is read as its checked copy, and only while it is the recorded
+                // one (ADR-0069).
+                if (!experiment.data_digest.empty() && experiment.collection_id.empty() && experiment.data_url.empty() &&
+                    experiment.data_member.empty()) {
+                    try {
+                        linked = checked_linked_file(linked, experiment.data_digest);
+                    } catch (const std::exception& refusal) {
+                        warn("experiment '" + experiment.name + "': its data was not read: " + refusal.what());
+                        linked.clear();
+                    }
+                }
                 std::string refusal;
                 if (std::filesystem::is_regular_file(linked)) refusal = linked_data_refusal(experiment, linked);
                 if (!refusal.empty()) {

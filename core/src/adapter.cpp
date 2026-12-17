@@ -5054,19 +5054,109 @@ void record_linked_file_digests(Project& project) {
     }
 }
 
-void require_recorded_series_file(const Project& project) {
-    const BraggPdExperiment* series = hdf5_series_experiment(project);
-    if (series == nullptr || series->data_digest.empty()) return;
-    // A link marked not found is checked too: a file put at its place later is not the recorded one by default.
-    std::filesystem::path file;
-    const bool marked = series->collection_id.empty() && series->data_url.empty() &&
-                        series->data_path.starts_with(".edi-link-not-found/");
-    if (marked) file = linked_data_file(project, series->data_path);
-    else if (!outside_link(project, *series, file)) return;
+namespace {
+// Size, modification time and change time from one stat: what a checked file must keep to stay proven. Windows reads
+// no change time (ADR-0069).
+std::string checked_file_state(const std::string& path) {
+#ifndef _WIN32
+    struct stat status {};
+    if (::stat(path.c_str(), &status) != 0 || !S_ISREG(status.st_mode)) return {};
+#if defined(__APPLE__)
+    const timespec written = status.st_mtimespec, changed = status.st_ctimespec;
+#else
+    const timespec written = status.st_mtim, changed = status.st_ctim;
+#endif
+    const auto time = [](const timespec& at) { return std::to_string(at.tv_sec) + '.' + std::to_string(at.tv_nsec); };
+    return std::to_string(status.st_size) + ' ' + time(written) + ' ' + time(changed);
+#else
     std::error_code error;
-    if (!std::filesystem::is_regular_file(file, error) || online::file_sha256(file.string()) != series->data_digest)
-        throw std::invalid_argument("Data not found: " + file.string() + " is not the series file experiment '" +
-                                    series->name + "' was saved with; locate it again");
+    if (!std::filesystem::is_regular_file(path, error)) return {};
+    const auto size = std::filesystem::file_size(path, error);
+    if (error) return {};
+    const auto written = std::filesystem::last_write_time(path, error);
+    if (error) return {};
+    return std::to_string(size) + ' ' + std::to_string(written.time_since_epoch().count());
+#endif
+}
+
+// What each check found, by file: a file whose state has not moved since is not hashed again, whether it proved to
+// be the recorded file or not.
+struct CheckedFile {
+    std::string digest;
+    std::string state;
+    std::optional<online::VerifiedView> view;  // empty: the file was not the recorded one
+};
+std::mutex& checked_files_lock() {
+    static std::mutex lock;
+    return lock;
+}
+std::map<std::string, CheckedFile>& checked_files() {
+    static std::map<std::string, CheckedFile> files;
+    return files;
+}
+
+// The outside local link of `experiment` that a recorded SHA-256 governs, a link marked not found included (a file put
+// at its place later is not the recorded one by default). Empty for any other link.
+std::string recorded_link_file(const Project& project, const BraggPdExperiment& experiment) {
+    if (experiment.data_digest.empty() || !experiment.collection_id.empty() || !experiment.data_url.empty() ||
+        experiment.data_path.empty())
+        return {};
+    if (experiment.data_path.starts_with(".edi-link-not-found/")) return linked_data_file(project, experiment.data_path);
+    std::filesystem::path file;
+    return outside_link(project, experiment, file) ? file.string() : std::string();
+}
+}  // namespace
+
+std::string checked_linked_file(const std::string& file, const std::string& digest) {
+    const auto not_found = [&file] {
+        return IoError("Data not found: " + file + " is not the file the project recorded; locate it again");
+    };
+    const std::string state = checked_file_state(file);
+    if (state.empty()) throw not_found();
+    {
+        const std::lock_guard held(checked_files_lock());
+        const auto found = checked_files().find(file);
+        if (found != checked_files().end() && found->second.digest == digest && found->second.state == state) {
+            if (!found->second.view) throw not_found();
+            return found->second.view->path;
+        }
+    }
+    CheckedFile checked{digest, state, std::nullopt};
+    // The copy is checked against the digest as it is made; one made earlier is the same bytes, so the source is
+    // hashed here as well. A file that moved while it was read is checked again on the next call.
+    if (online::file_sha256(file) == digest) {
+        try {
+            checked.view = online::verified_file_view(digest, file);
+        } catch (const std::invalid_argument&) {
+            checked.view.reset();
+        }
+    }
+    if (checked_file_state(file) != state) throw not_found();
+    const std::lock_guard held(checked_files_lock());
+    // A reader holds only the copy's path (a fit, for its whole run): the copy stays while this process runs, also
+    // after a later check of its source fails.
+    static std::vector<std::shared_ptr<const void>> leases;
+    if (checked.view) leases.push_back(checked.view->lease);
+    const auto& kept = checked_files()[file] = std::move(checked);
+    if (!kept.view) throw not_found();
+    return kept.view->path;
+}
+
+void require_recorded_series_file(const Project& project) { (void)recorded_series_view(project); }
+
+std::string recorded_series_view(const Project& project) {
+    const BraggPdExperiment* series = hdf5_series_experiment(project);
+    if (series == nullptr) return {};
+    const std::string file = recorded_link_file(project, *series);
+    return file.empty() ? std::string() : checked_linked_file(file, series->data_digest);
+}
+
+std::pair<std::string, std::string> recorded_series_link(const Project& project) {
+    const BraggPdExperiment* series = hdf5_series_experiment(project);
+    if (series == nullptr) return {};
+    std::string file = recorded_link_file(project, *series);
+    if (file.empty()) return {};
+    return {std::move(file), series->data_digest};
 }
 
 bool save_regenerates(const std::string& relative) { return crysta::save_regenerates(relative); }
@@ -5372,7 +5462,9 @@ SeriesFile series_file(const Project& project) {
                                         " has not been downloaded");
         found.path = project.linked_series_file;
     } else {
-        found.path = linked_data_file(project, series->data_path);
+        // An outside file an archive recorded is read only as the checked copy (ADR-0069).
+        found.path = recorded_series_view(project);
+        if (found.path.empty()) found.path = linked_data_file(project, series->data_path);
     }
     if (!std::filesystem::is_regular_file(found.path))
         throw std::invalid_argument("experiment '" + series->name + "' reads its series from " + found.path +
@@ -5517,7 +5609,9 @@ std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& proj
     points->keys = series_keys(project, source.layout);
     const BeamModeEnum mode = hdf5_series_experiment(project)->effective_beam_mode();
     points->read = [path = std::move(source.path), layout = std::move(source.layout), known = source.known,
-                    serving = source.serving, mode](const std::string& key) {
+                    serving = source.serving, mode, recorded = recorded_series_link(project)](const std::string& key) {
+        // Every block comes from the copy checked when the fit began; a recorded file changed since stops the fit.
+        if (!recorded.first.empty()) (void)checked_linked_file(recorded.first, recorded.second);
         const nexus::ServingScope pin(path, serving);  // on whichever thread the fit asks from
         nexus::Rows rows = nexus::read_rows(path, layout, nexus::point_index(layout, key));
         to_experiment_axis(layout, known, mode, rows);
@@ -8442,7 +8536,13 @@ std::string missing_scan_folder(const Project& project) {
     if (const BraggPdExperiment* series = hdf5_series_experiment(project); series != nullptr) {
         // Its points are in one file, its declared folder only a name. From a collection or the web it is downloaded.
         if (series->data_path.empty()) return {};
-        const std::string file = linked_data_file(project, series->data_path);
+        std::string file = linked_data_file(project, series->data_path);
+        // An outside file an archive recorded is found only while it is the recorded one (ADR-0069).
+        try {
+            (void)recorded_series_view(project);
+        } catch (const std::exception&) {
+            return file;
+        }
         return std::filesystem::is_regular_file(file, error) ? std::string() : file;
     }
     const std::string folder = crysta::resolve_sequential_scan_dir(

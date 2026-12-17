@@ -7206,7 +7206,8 @@ NB_MODULE(_edi, m) {
                     folder = edi::fresh_archive_directory("export");
                     edi::save_project(self, folder);
                 }
-                edi::write_project_archive(folder, core_path(archive));
+                // The open project's checksums of its outside files too: its folder's text keeps none (ADR-0069).
+                edi::write_project_archive(folder, core_path(archive), self);
             },
             "archive"_a,
             "Write the project's folder, as last saved and with its reports, as one .zip archive at `archive` "

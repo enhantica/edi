@@ -52,7 +52,14 @@ load several files at once and to keep large data where it is. crysta now lets a
    the project too, so a later Save or report in the same session keeps them (the project's own text holds a checksum
    only for a collection's file, so the open project takes the checksums its save recorded and each archive write
    takes them from it), and a fit of an HDF5 series checks its
-   file against the recorded checksum once when it starts: a file replaced since stops the fit with Data not found. Up to 26.20 an archive's links named places seen
+   file against the recorded checksum once when it starts: a file replaced since stops the fit with Data not found.
+   After opening, such a file is read in one way only: as a read-only copy of the bytes its checksum proved, made
+   once. Every reader goes through it: each block of the series a fit reads, dataset views, reports, Use as
+   template, Copy data into the project, Python's export_zip and the read at opening. The file's size,
+   modification time and change time are kept from that check and compared at each later read; when any moved, it
+   is hashed again, and a file that is no longer the recorded one is not found until Locate, a listed scan
+   included. A fit reads every block from the one copy and checks the file before each block, so a file changed
+   during a fit stops it with Data not found and the fit never reads two versions. Up to 26.20 an archive's links named places seen
    from a temporary folder and carry no mark: their links that leave the project are not followed. All of these open,
    say "Data not found", and Locate repairs them; data the archive holds is used as before. A link to a place where
    nothing is keeps its path, so the message names what is missing.

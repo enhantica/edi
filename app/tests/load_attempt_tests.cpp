@@ -2,6 +2,9 @@
 // Which file an error report attaches (ADR-0063): every load route, each failure carrying only the file its own attempt
 // failed on. Each route is tried against an earlier attempt's file (a later refusal that read nothing), an attempt
 // started while another is being reported, and an example whose download answers after another open failed.
+// Before Qt, which defines slots as a macro.
+#include "crysta/analysis.hpp"
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QScopeGuard>
@@ -2692,6 +2695,51 @@ private slots:
                 refusal = QString::fromUtf8(error.what());
             }
             QVERIFY2(refusal.contains(QStringLiteral("Data not found")), qPrintable(refusal));
+            QVERIFY(place(source, false));
+        }
+
+        // While the archive is open the series is read only as the copy that was checked. Replaced afterwards: a
+        // fit's point reader stops at its next block, the listing that reports, dataset views and Use as
+        // template read refuses it, the app shows it not found, Save with Copy data into the project refuses it, and
+        // Locate takes a file that is the recorded one again.
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(beside)), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QCOMPARE(project->missingDataFile(), QString());
+            const auto points = edi::hdf5_series_points(project->project());
+            QVERIFY(points->keys.size() > 1);
+            QVERIFY(!points->read(points->keys.back()).y.empty());
+            QVERIFY(place(source, true));
+            QVERIFY(edi::online::file_sha256(source.toStdString()) != project->project().experiments.front()->data_digest);
+            // A fit that began before the change stops at its next block, never reading the replacement.
+            QString stopped;
+            try {
+                (void)points->read(points->keys.back());
+            } catch (const std::exception& error) {
+                stopped = QString::fromUtf8(error.what());
+            }
+            QVERIFY2(stopped.contains(QStringLiteral("Data not found")), qPrintable(stopped));
+            QString refusal;
+            try {
+                (void)edi::scan_datasets(project->project());
+            } catch (const std::exception& error) {
+                refusal = QString::fromUtf8(error.what());
+            }
+            QVERIFY2(refusal.contains(QStringLiteral("Data not found")), qPrintable(refusal));
+            QVERIFY(!project->missingDataFile().isEmpty());
+            project->setIncludeDataOnSave(QStringLiteral("all"));
+            session.setNextSaveData(QStringLiteral("all"));
+            QVERIFY(!session.save());
+            QVERIFY2(session.lastError().contains(QStringLiteral("Data not found")), qPrintable(session.lastError()));
+            const QString back = root.filePath(QStringLiteral("back/")) + name;
+            QVERIFY(QDir().mkpath(QFileInfo(back).path()) && place(back, false));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QVERIFY2(project->locateDataFile(project->experimentModels().constFirst(), QUrl::fromLocalFile(back)),
+                     qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->missingDataFile().isEmpty(), 15000);
+            QCOMPARE(edi::scan_datasets(project->project()).files.size(), points->keys.size());
             QVERIFY(place(source, false));
         }
 
