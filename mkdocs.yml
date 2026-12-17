@@ -179,6 +179,7 @@ nav:
           - "ADR-0139 Parameter names": dev/adrs/0139-parameter-names.md
           - "ADR-0140 Text roles": dev/adrs/0140-text-roles.md
           - "ADR-0143 Peak width model: combined or separate": dev/adrs/0143-peak-width-model.md
+          - "ADR-0146 crysta built in its own public repository": dev/adrs/0146-crysta-built-in-its-own-public-repository.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
