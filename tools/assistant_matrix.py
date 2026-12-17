@@ -49,6 +49,8 @@ sys.path.insert(0, str(ROOT / 'tools/dev'))
 sys.path.append(str(ROOT))
 from example_metadata import experiment_blocks  # noqa: E402
 
+from tools.cli_projects.catalogue_expected import label as structure_label  # noqa: E402
+
 CASES = ROOT / 'docs/user/cli'
 FIXTURES = ROOT / 'tests/fixtures/assistant_matrix'
 CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
@@ -173,16 +175,6 @@ def tool_calls(report: dict) -> list[dict]:
     return calls
 
 
-def label(name: str, structures: int, experiments: int) -> str:
-    """The label edi's machine report gives a parameter, from its edi name."""
-    parts = name.split('.')
-    if len(parts) >= 3 and parts[1] == 'cell':
-        return (f'{parts[0]}.' if structures > 1 else '') + 'cell_' + parts[2]
-    if len(parts) >= 4 and parts[1] in {'atom_site', 'atom_site_aniso'}:
-        return (f'{parts[0]}.' if structures > 1 else '') + f'{parts[2]}.{parts[-1]}'
-    return (f'{parts[0]}.' if experiments > 1 else '') + parts[-1]
-
-
 def within(value: float, spec: dict) -> bool:
     expected = spec['value']
     bound = max(spec.get('tol_abs') or 0.0, (spec.get('tol_rel') or 0.0) * abs(expected))
@@ -235,13 +227,53 @@ def lower_objective_limit(
     return None
 
 
+def free_parameter_count(report: dict) -> object:
+    """The free parameters the sequence set out to fit.
+
+    A parameter it holds by a named rule (a physical check such as a Biso below zero, a term
+    without an anchor) is counted with them: the report names it, and the hold is the rule, not
+    a missing parameter.
+    """
+    n_free = report.get('n_free')
+    held = [row for row in report.get('held', []) if row.get('rule')]
+    return n_free + len(held) if finite(n_free) and held else n_free
+
+
+def one_fit_problem(report: dict) -> str | None:
+    """The one fit that replaced the stages' result must be a valid accepted fit (ADR-0124)."""
+    one_fit = report.get('one_fit') if isinstance(report.get('one_fit'), dict) else {}
+    accepted = set(one_fit.get('accepted') or [])
+    pair = one_fit.get('pair')
+    coefficient = pair.get('r') if isinstance(pair, dict) else None
+    valid = (
+        one_fit.get('status') == 'accepted'
+        and accepted
+        and accepted <= set(one_fit.get('tried', []))
+        and one_fit.get('stopping_rule')
+        and finite(one_fit.get('chi_square'))
+        and one_fit.get('chi_square') == report.get('reduced_chi_square')
+    )
+    if not valid:
+        return 'the one fit that replaced the stages is not a valid accepted fit'
+    if coefficient is not None and (not finite(coefficient) or abs(coefficient) > 1):
+        return 'the one fit has an invalid correlation'
+    return None
+
+
 def report_parameters(case: str, report: dict) -> dict:
+    # The report labels each parameter as the machine record keys it (param.<label>), the grammar
+    # expected.json uses. A row without a label (an older report) is keyed from its edi name by the
+    # catalogue's own grammar for structure parameters, and by its last part for the rest.
     project = CASES / case / 'project'
     structures = len(list((project / 'structures').glob('*.edi'))) or 1
     experiments = len(experiment_names(case)) or 1
     parameters = {}
     for parameter in report.get('parameters', []):
-        mapped = label(parameter['name'], structures, experiments)
+        name = parameter['name']
+        mapped = parameter.get('label') or structure_label(name, structures)
+        if not mapped:
+            prefix = f'{name.split(".")[0]}.' if experiments > 1 else ''
+            mapped = prefix + name.rsplit('.', 1)[-1]
         for field, value in (('value', parameter['value']), ('uncertainty', parameter.get('su'))):
             key = f'param.{mapped}.{field}'
             # An ambiguous short name cannot establish a reference match.
@@ -317,7 +349,7 @@ def compare(case: str, report: dict) -> dict:
         **parameters,
         'reduced_chi_square': report.get('reduced_chi_square'),
         'rwp': report.get('rwp'),
-        'n_free': report.get('n_free'),
+        'n_free': free_parameter_count(report),
         'n_points_fitted': report.get('n_points'),
         **{f'bank.{bank["name"]}.rwp': bank.get('rwp') for bank in report.get('banks', [])},
     }
@@ -546,7 +578,14 @@ def sequence_problems(case: str, report: dict) -> list[str]:
     reason = report.get('reason')
     planned, terminal = report.get('stages', []), report.get('terminal_trials', [])
     states = [stage.get('status') for stage in planned]
-    completed = status == 'completed' and reason in {'plateau', 'pass_limit'}
+    # The one fit of everything the stages set out to free replaces their result when it is lower
+    # (ADR-0124): the stages before it read as the completed sequence or the hand-back they were.
+    lower = status == 'completed' and reason == 'one_fit_lower'
+    stages_handed_back = bool(planned) and states[-1] == 'handed_back'
+    stage_reason = planned[-1].get('reason') if lower and stages_handed_back else reason
+    completed = status == 'completed' and (
+        reason in {'plateau', 'pass_limit'} or (lower and not stages_handed_back)
+    )
     hand_back_reasons = {
         'missing_covariance',
         'correlated_accepted_parameters',
@@ -562,15 +601,16 @@ def sequence_problems(case: str, report: dict) -> list[str]:
         'check_unavailable',
     }
     handed_back = (
-        status == 'handed_back'
-        and isinstance(reason, str)
-        and reason.split(':', 1)[0] in hand_back_reasons
-        and bool(planned)
-        and states[-1] == 'handed_back'
-        and reason == planned[-1].get('reason')
+        (status == 'handed_back' or lower)
+        and isinstance(stage_reason, str)
+        and stage_reason.split(':', 1)[0] in hand_back_reasons
+        and stages_handed_back
+        and stage_reason == planned[-1].get('reason')
     )
     if report.get('project_restored') is not False or not (completed or handed_back):
         problems.append('no completed fit or validated hand-back')
+    if lower and (problem := one_fit_problem(report)):
+        problems.append(problem)
     if not stage_schedule_matches(case, report, planned, completed=completed):
         problems.append('the standard fit did not follow its stage plan')
     if not terminal_trials_match(planned, terminal, completed=completed) or (
@@ -578,7 +618,7 @@ def sequence_problems(case: str, report: dict) -> list[str]:
     ):
         problems.append('the standard fit did not report its final trials')
     accepted_states = {'accepted', 'reduced'}
-    if not accepted_states.intersection(states):
+    if not accepted_states.intersection(states) and not lower:
         problems.append('the standard fit has no accepted stage')
     if any(
         state not in accepted_states | {'skipped', 'undone', 'rejected'}
@@ -1162,16 +1202,20 @@ def agreement(rows: list[dict], cases: list[str], modes: list[str], *, release: 
             pairs[case] = '—'
         else:
             on, off = results
+            if calculation_only(case):
+                # Nothing to fit: both runs leave the fit alone.
+                same_fit = not on['fit_report'] and not off['fit_report']
+            elif 'scan' in on or 'scan' in off:
+                # A scan has no fit report: the two runs agree on the scan's own counts.
+                same_fit = bool(on.get('scan')) and on.get('scan') == off.get('scan')
+            else:
+                same_fit = bool(on['fit_report']) and same_report(
+                    on['fit_report'], off['fit_report']
+                )
             same = (
                 on['outcome'] == off['outcome'] == 'ended'
                 and on['fit_inputs'] == off['fit_inputs']
-                and (
-                    # Nothing to fit: both runs leave the fit alone.
-                    not on['fit_report'] and not off['fit_report']
-                    if calculation_only(case)
-                    else bool(on['fit_report'])
-                    and same_report(on['fit_report'], off['fit_report'])
-                )
+                and same_fit
             )
             pairs[case] = 'yes' if same else 'no'
     return pairs
