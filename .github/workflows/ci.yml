@@ -1327,7 +1327,7 @@ jobs:
     timeout-minutes: 120
     name: system · Linux · ${{ matrix.part }}/16
     # System shards run at night and for releases (ADR-0121).
-    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    if: ${{ !cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
     # System shards can wait hours for a runner. Keep their inputs in the producer's run artifact (ADR-0121).
     needs: [changes, build-linux]
@@ -1429,7 +1429,7 @@ jobs:
   cif:
     timeout-minutes: 90
     name: CIF · Linux · ${{ matrix.part }}/8
-    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.cif == 'true' && github.repository == 'enhantica/edi' }}
+    if: ${{ !cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.cif == 'true' && github.repository == 'enhantica/edi' }}
     environment: crysta-sdk
     needs: [changes, build-linux]
     env:
@@ -1454,7 +1454,7 @@ jobs:
   system-macos:
     timeout-minutes: 359
     name: system · macOS · ${{ matrix.part }}/5
-    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi' }}
+    if: ${{ !cancelled() && needs.build-macos.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi' }}
     environment: crysta-sdk
     needs: [changes, build-macos]
     env:
