@@ -55,6 +55,7 @@ struct FitSequenceStage {
 struct FitSequenceHeld {
     std::string path;
     std::string rule;  ///< `<stage>:<skip reason>`, such as calibration:no_anchor
+    double value = std::numeric_limits<double>::quiet_NaN();  ///< the value it was held at
 };
 
 struct FitSequencePlan {

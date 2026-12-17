@@ -489,7 +489,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         if (walk.category == "instrument" && walk.name == "setup_wavelength" &&
             (bank == experiments.end() || !calibration_anchor(**bank))) {
             // The wavelength scales the whole axis with the cell: it needs a fixed cell or another dataset as the anchor.
-            plan.held.push_back({walk.path, "wavelength:no_anchor"});
+            plan.held.push_back({walk.path, "wavelength:no_anchor", walk.parameter->value.get()});
         } else if (!stage.empty()) {
             // Its own stage left it out: the stage's skip reason is the rule.
             std::string reason = "not_planned";
@@ -500,7 +500,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
             std::string why = stage;
             why += ':';
             why += reason;
-            plan.held.push_back({walk.path, std::move(why)});
+            plan.held.push_back({walk.path, std::move(why), walk.parameter->value.get()});
         } else {
             closing.paths.push_back(walk.path);
         }
@@ -1203,9 +1203,14 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (!any_accepted && status != "completed") return restore(status, reason);
         // A parameter a stage held out of range or for a correlation and the end did not free again is listed with
         // that rule, as a parameter a skipped stage left is.
-        if (status == "completed")
+        if (status == "completed") {
+            const auto held_values = values_of(*accepted);
             for (const auto& [path, rule] : hold_rule)
-                if (!accepted_free.contains(path)) report.held.push_back({path, rule});
+                if (!accepted_free.contains(path)) {
+                    const auto value = held_values.find(path);
+                    report.held.push_back({path, rule, value == held_values.end() ? std::numeric_limits<double>::quiet_NaN() : value->second});
+                }
+        }
         report.result = accepted_result;
         report.status = status;
         report.reason = reason;
@@ -1863,7 +1868,8 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         parameters.emplace_back(std::move(item));
     }
     json::Array held;
-    for (const auto& row : report.held) held.emplace_back(json::Object{{"path", row.path}, {"rule", row.rule}});
+    for (const auto& row : report.held)
+        held.emplace_back(json::Object{{"path", row.path}, {"rule", row.rule}, {"value", number_or_null(row.value)}});
     json::Array moments;
     json::Value one_fit_row = nullptr;
     if (const auto& one = report.one_fit)
@@ -2006,7 +2012,7 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     }
     if (!report.held.empty()) {
         out << "\nHeld by a rule | Rule\n";
-        for (const auto& row : report.held) out << row.path << " | " << row.rule << "\n";
+        for (const auto& row : report.held) out << row.path << " | " << row.rule << " | " << number(row.value) << "\n";
     }
     if (!report.moments.empty()) {
         out << "\nMoment set by the magnetic modes | Value | Unit\n";

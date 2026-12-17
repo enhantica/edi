@@ -139,7 +139,7 @@ the pooled result is the stage's objective.
 - **Result.** One structured report: the summary (scope, stop reason, N, P, N − P, χ²ᵣ, Rp, Rwp and Rexp for powder,
   R(F²) and wR(F²) for single crystal, pooled and per dataset for joint fits), the free parameters with s.u. or the
   reason one is missing, the moment components the fitted magnetic modes set, the free parameters a rule held with
-  their rules, the relations, and every stage. The desktop panel shows it as its own card, the same for every
+  their rules and the values they were held at, the relations, and every stage. The desktop panel shows it as its own card, the same for every
   provider; numbers come from the fit records, never from model text.
 - **Effect on the project.** A completed sequence or a hand-back publishes the last accepted state as one Undo step.
   The values, relations, pooled fit record, dataset and phase shares, and computed curves belong to that same fit.

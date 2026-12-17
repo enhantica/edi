@@ -260,6 +260,40 @@ def one_fit_problem(report: dict) -> str | None:
     return None
 
 
+def held_label(path: str, structures: int, experiments: int) -> str | None:
+    """The machine record's label for a held parameter's path, by the report's own grammar."""
+    match = re.match(r'^structures\[([^\]]+)\]\.atom_sites\[([^\]]+)\]\.(\w+)$', path)
+    if match:
+        prefix = f'{match[1]}.' if structures > 1 else ''
+        return f'{prefix}{match[2]}.{match[3]}'
+    match = re.match(r'^structures\[([^\]]+)\]\.cell\.(\w+)$', path)
+    if match:
+        prefix = f'{match[1]}.' if structures > 1 else ''
+        return f'{prefix}cell_{match[2]}'
+    match = re.match(r'^experiments\[([^\]]+)\]\.\w+\.(\w+)$', path)
+    if match:
+        prefix = f'{match[1]}.' if experiments > 1 else ''
+        return f'{prefix}{match[2]}'
+    return None
+
+
+def held_values(case: str, report: dict) -> dict:
+    """A parameter the sequence held by a named rule, at its input value.
+
+    The reference is compared with the value the project gave it: the hold is the rule, not a
+    missing value.
+    """
+    project = CASES / case / 'project'
+    structures = len(list((project / 'structures').glob('*.edi'))) or 1
+    experiments = len(experiment_names(case)) or 1
+    values = {}
+    for row in report.get('held', []):
+        label = held_label(str(row.get('path', '')), structures, experiments)
+        if label and row.get('rule') and finite(row.get('value')):
+            values[f'param.{label}.value'] = row['value']
+    return values
+
+
 def report_parameters(case: str, report: dict) -> dict:
     # The report labels each parameter as the machine record keys it (param.<label>), the grammar
     # expected.json uses. A row without a label (an older report) is keyed from its edi name by the
@@ -346,6 +380,7 @@ def compare(case: str, report: dict) -> dict:
     quantities = expected.get('quantities', {})
     parameters = report_parameters(case, report)
     values = {
+        **held_values(case, report),
         **parameters,
         'reduced_chi_square': report.get('reduced_chi_square'),
         'rwp': report.get('rwp'),
