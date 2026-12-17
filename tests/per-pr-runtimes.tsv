@@ -10,8 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T02:43:27Z
+# measured_utc = 2026-12-17T07:42:18Z
 #
+# Recorded from: A-python-focused.log on edi e879df27a
+# Collected tests: 316146; with a reported duration: 117146
+# Module-scoped fixture costs recorded: 259
 # Recorded from: save-seq83-desktop-base, save-seq83-assistant-final, save-seq83-late-base
 # Collected tests: 316144; with a reported duration: 117145
 # Module-scoped fixture costs recorded: 259
@@ -128,12 +131,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316066
+# inventory_python = 316068
 # inventory_cpp = 78
-# inventory_measured = 222471
-# inventory_unmeasured = 93673
+# inventory_measured = 222472
+# inventory_unmeasured = 93674
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119985
+# inventory_pr_python = 119987
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -306173,6 +306176,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_published_same_star.py::test_
 0.000	tests/system/py/test_pytest_child_environment.py::test_parent_options_do_not_reach_nested_pytest[basetemp]
 0.000	tests/system/py/test_pytest_child_environment.py::test_parent_options_do_not_reach_nested_pytest[keyword]
 0.000	tests/system/py/test_pytest_child_environment.py::test_parent_options_do_not_reach_nested_pytest[marker]
+1.040	tests/system/py/test_python_save_destination.py::test_cli_output_refuses_a_late_stopped_save_and_open_recovers_it
+UNMEASURED:failed-in-this-run	tests/system/py/test_python_save_destination.py::test_save_as_refuses_a_different_project_and_keeps_its_bytes
 0.200	tests/system/py/test_query_operation_ownership.py::test_cancelled_query_cannot_publish_from_its_index_continuation[failure-cancel-prepare]
 0.180	tests/system/py/test_query_operation_ownership.py::test_cancelled_query_cannot_publish_from_its_index_continuation[failure-cancel-search]
 0.200	tests/system/py/test_query_operation_ownership.py::test_cancelled_query_cannot_publish_from_its_index_continuation[failure-reset-prepare]
