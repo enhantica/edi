@@ -12,7 +12,8 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import STORE_ACTION, active
+from tests.fixtures.e09_t75_workflow import STORE_ACTION, active, ci_route
+from tools.ci import qt_tier
 
 ROOT = Path(__file__).resolve().parents[3]
 CI = ROOT / 'tools/ci'
@@ -324,10 +325,39 @@ def test_base_contract_detects_an_unexecuted_candidate_route(monkeypatch, change
     )
 
 
-def test_candidate_does_not_inherit_the_full_nightly_workflow_schedule():
-    groups = json.loads((ROOT / 'tests/test-groups.json').read_text(encoding='utf-8'))
-    assert 'macos-platform' in groups['groups'], (
-        'The candidate needs a named macOS platform group with its own inventory'
+def test_candidate_does_not_inherit_the_full_nightly_workflow_schedule(monkeypatch):
+    platform = 'macos-platform'
+    groups = json.loads((ROOT / 'tests/test-groups.json').read_text(encoding='utf-8'))['groups']
+    cohort = groups[platform]['paths']
+    assert len(set(cohort)) == len(cohort) and all((ROOT / name).is_file() for name in cohort), (
+        'The candidate names each existing macOS platform file exactly once'
+    )
+    monkeypatch.delenv('EDI_APP_GROUP', raising=False)
+    full_qt = {path.relative_to(ROOT).as_posix() for path in qt_tier.cases()}
+    monkeypatch.setenv('EDI_APP_GROUP', platform)
+    candidate_qt = {path.relative_to(ROOT).as_posix() for path in qt_tier.cases()}
+    assert candidate_qt == {path for path in cohort if path.endswith('.qml')} < full_qt, (
+        'Candidate Qt uses the named cohort and full macOS includes the remaining Qt files'
+    )
+    full_python = {
+        path.relative_to(ROOT).as_posix()
+        for tier in ('integration', 'system')
+        for path in (ROOT / 'tests' / tier / 'app').glob('test_*.py')
+    }
+    candidate_python = {path for path in qt_tier.group_paths() if path.endswith('.py')}
+    assert candidate_python == {path for path in cohort if path.endswith('.py')} < full_python, (
+        'Candidate pytest uses the named cohort and full macOS includes the remaining app files'
+    )
+    workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
+    jobs = workflow['jobs']
+    event = 'workflow_dispatch'
+    candidate = ci_route(jobs, event, bindings={'inputs.release': True})
+    full = ci_route(jobs, event, bindings={'inputs.macos_full': True})
+    assert not active(jobs['system-macos'], event, **candidate), (
+        'Candidate macOS delegates its system tests'
+    )
+    assert active(jobs['system-macos'], event, **full), (
+        'The macOS full dispatch runs the delegated system tests'
     )
 
 

@@ -23,6 +23,28 @@
       "task": "group-app",
       "gap_to_merge": "none: app-verify and both app CI jobs run this group after app-build in the app environment"
     },
+    "macos-platform": {
+      "tiers": ["unit/app", "integration/app", "system/app"],
+      "paths": [
+        "tests/integration/app/test_assistant_startup_reopen.py",
+        "tests/integration/app/test_desktop_save_collision.py",
+        "tests/integration/app/test_display_fonts.py",
+        "tests/integration/app/test_e04_t1_projects.py",
+        "tests/integration/app/test_e04_t1_runtime_escapes.py",
+        "tests/integration/app/test_phase_scan_state.py",
+        "tests/integration/app/test_report_deferred_save.py",
+        "tests/integration/app/test_scan_axis_sync.py",
+        "tests/system/app/test_large_collection_open.py",
+        "tests/system/app/test_rendered_caption_capitalisation.py",
+        "tests/system/app/test_untitled_work.py",
+        "tests/unit/app/tst_data_file_open.qml",
+        "tests/unit/app/tst_display_fonts.qml",
+        "tests/unit/app/tst_load_menu_accessibility.qml",
+        "tests/unit/app/tst_report_deferred_save.qml",
+        "tests/unit/app/tst_scan_axis_sync.qml"
+      ],
+      "gap_to_merge": "The release candidate runs these macOS app cases. The macOS full run at the candidate commit runs the entire app tier."
+    },
     "full": {
       "tiers": [
         "unit/py",
