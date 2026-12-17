@@ -236,14 +236,19 @@ def compiler_save_inputs(workflow, job, family, path):
         ('inputs', 'run'): 'true',
         ('wasm-cache', 'outcome'): 'success',
     }
-    assert active(store, 'pull_request', bindings=bindings, outputs=outputs), (
-        'The actual workflow reaches the checked save on its declared build route'
+    assert active(store, 'push', 'refs/heads/dev', bindings=bindings, outputs=outputs), (
+        'The dev build reaches the checked compiler-cache save'
     )
+    for event, ref in [('pull_request', 'refs/pull/42/merge'), ('push', 'refs/heads/main')]:
+        assert not active(store, event, ref, bindings=bindings, outputs=outputs), (
+            'Only dev runs may save the shared compiler cache'
+        )
     if workflow == 'ci.yml' and family == 'app':
         for outcome in ('failure', 'skipped', 'cancelled'):
             assert not active(
                 store,
-                'pull_request',
+                'push',
+                'refs/heads/dev',
                 bindings=bindings,
                 outputs={**outputs, ('build', 'outcome'): outcome},
             ), 'The reusable desktop compiler cache is saved only after a successful build'

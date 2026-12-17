@@ -376,7 +376,8 @@ def timing_evidence(workflow, root, *, slow=False, mutation=None):  # noqa: PLR0
         for row in workflow['jobs'][name]['strategy']['matrix']['include']
     ]
     inventory = collections.Counter(row['platform'] for row in matrix)
-    history = nightly_history()
+    dev = 'inputs.scheduled' in str(job.get('if', ''))
+    history = nightly_history(dev=dev)
     history['shards'] = {sha: dict(inventory) for sha in history['shards']}
     if slow is None:
         history['list'] = [page('workflow_runs', [history['runs']['31']])]

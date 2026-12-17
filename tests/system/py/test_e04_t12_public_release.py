@@ -789,24 +789,34 @@ def test_public_artifacts_exclude_engine_object_code_and_runner_names():
 
 
 def required_artifact_programs(job):
-    outcomes, programs = {}, []
-    resolved = True
-    for candidate in job.get('steps', []):
-        try:
-            enabled = active(
-                candidate,
-                'pull_request',
-                outputs=outcomes,
-                bindings={'steps.wasm-cache.outputs.toolchain-hit': 'false'},
-            )
-        except AssertionError:
-            resolved = False
-            enabled = False
-        if enabled and not candidate.get('continue-on-error'):
-            programs.append(candidate.get('run', ''))
-        if 'id' in candidate:
-            outcomes[candidate['id'], 'outcome'] = 'success' if enabled else 'skipped'
-    return '\n'.join(programs), resolved
+    builds = [
+        step
+        for step in job['steps']
+        if step.get('id') == 'site'
+        and 'wasm-build' in step.get('run', '')
+        and not step.get('continue-on-error')
+        and active(step, 'workflow_dispatch', outputs={('toolchain', 'outcome'): 'success'})
+    ]
+    return '\n'.join(step['run'] for step in builds), True
+
+
+def browser_artifact_programs(job):
+    steps = [
+        step
+        for step in job['steps']
+        if 'wasm-check' in step.get('run', '') or 'e04_t11_wasm_delivery.py' in step.get('run', '')
+    ]
+    outputs = {(name, 'outcome'): 'success' for name in ('site', 'toolchain', 'stage-web')}
+    bindings = {'needs.changes.outputs.test_cadence': 'night'}
+    return (
+        '\n'.join(
+            step['run']
+            for step in steps
+            if not step.get('continue-on-error')
+            and active(step, 'workflow_dispatch', outputs=outputs, bindings=bindings)
+        ),
+        'build-webassembly' in job.get('needs', ()),
+    )
 
 
 WASM_ARTIFACTS = {
@@ -819,6 +829,12 @@ WASM_ARTIFACTS = {
     },
 }
 
+BROWSER_BUNDLE = '${{ steps.browser-bundle.outputs.name }}'
+WASM_ARTIFACTS[BROWSER_BUNDLE] = WASM_ARTIFACTS['edi-wasm-cli'] | {
+    'build/wasm/edi-webapp.zip',
+    'build/wasm/browser-inputs.*',
+}
+
 
 def public_artifact_findings(documents):
     from tests.fixtures.public_artifact_contract import reviewed_delivery  # noqa: PLC0415
@@ -827,10 +843,12 @@ def public_artifact_findings(documents):
     for filename, doc in documents:
         for name, job in doc.get('jobs', {}).items():
             required_programs = ''
-            if name == 'app-wasm':
+            if name == 'build-webassembly':
                 required_programs, resolved = required_artifact_programs(job)
-                if not resolved:
-                    findings.append(filename + ':' + name + ':unresolved producer condition')
+            if name == 'test-webassembly':
+                required_programs, resolved = browser_artifact_programs(job)
+            if name in {'build-webassembly', 'test-webassembly'} and not resolved:
+                findings.append(filename + ':' + name + ':unresolved producer condition')
             for step in job.get('steps', []):
                 options = artifact_options(step)
                 if not options:
@@ -841,19 +859,28 @@ def public_artifact_findings(documents):
                     findings.append(filename + ':' + name + ':private artifact identity')
                 webapp = (
                     filename == 'ci.yml'
-                    and name == 'app-wasm'
                     and artifact in WASM_ARTIFACTS
                     and set(paths.splitlines()) == WASM_ARTIFACTS[artifact]
-                    and 'wasm-build' in required_programs
-                    and 'wasm-check' in required_programs
-                    and 'e04_t11_wasm_delivery.py' in required_programs
+                    and (
+                        (
+                            name == 'build-webassembly'
+                            and artifact in {'edi-webapp', 'edi-wasm-cli', BROWSER_BUNDLE}
+                            and 'wasm-build' in required_programs
+                        )
+                        or (
+                            name == 'test-webassembly'
+                            and artifact == 'edi-webapp-checks'
+                            and 'wasm-check' in required_programs
+                            and 'e04_t11_wasm_delivery.py' in required_programs
+                        )
+                    )
                 )
                 for path in paths.splitlines():
                     if path.startswith('!'):
                         continue
                     if path and not (
                         Path(path).suffix
-                        in {'.json', '.log', '.txt', '.csv', '.tsv', '.png', '.svg'}
+                        in {'.json', '.jsonl', '.log', '.txt', '.csv', '.tsv', '.png', '.svg'}
                         or path in {'build/app/ui-actual', 'build/app/ui-diff'}
                         or webapp
                         or reviewed
@@ -879,12 +906,17 @@ def test_webapp_artifact_allowance_refuses_native_object_escapes(defect):
     import copy  # noqa: PLC0415
 
     original = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
-    doc = {'jobs': {'app-wasm': original['jobs']['app-wasm']}}
+    doc = {
+        'jobs': {
+            name: original['jobs'][name] for name in ('build-webassembly', 'test-webassembly')
+        }
+    }
     assert not public_artifact_findings([('ci.yml', doc)]), (
         'The real dedicated WebAssembly uploads pass before each native escape'
     )
     damaged = copy.deepcopy(doc)
-    job = damaged['jobs']['app-wasm']
+    job = damaged['jobs']['build-webassembly']
+    browser = damaged['jobs']['test-webassembly']
     upload = next(s for s in job['steps'] if artifact_options(s).get('name') == 'edi-webapp')
     assert upload.get('uses') == STORE_ACTION, 'The control targets the checked app artifact'
     if defect == 'native-path':
@@ -896,15 +928,17 @@ def test_webapp_artifact_allowance_refuses_native_object_escapes(defect):
     elif defect == 'other-job':
         damaged['jobs']['other'] = {'steps': [copy.deepcopy(upload)]}
     elif defect in {'disabled-check', 'optional-check'}:
-        check = next(s for s in job['steps'] if 'wasm-check' in s.get('run', ''))
-        check['if' if defect == 'disabled-check' else 'continue-on-error'] = (
-            defect != 'disabled-check'
-        )
+        for check in browser['steps']:
+            if 'wasm-check' in check.get('run', ''):
+                check['if' if defect == 'disabled-check' else 'continue-on-error'] = (
+                    defect != 'disabled-check'
+                )
+    elif defect == 'no-check':
+        browser['steps'] = [s for s in browser['steps'] if 'wasm-check' not in s.get('run', '')]
     else:
-        token = 'wasm-build' if defect == 'no-build' else 'wasm-check'
-        job['steps'] = [s for s in job['steps'] if token not in s.get('run', '')]
+        job['steps'] = [s for s in job['steps'] if 'wasm-build' not in s.get('run', '')]
     assert public_artifact_findings([('ci.yml', damaged)]), (
-        'the webapp allowance must refuse native identity, objects and missing packaging checks'
+        'The webapp allowance requires the exact builds and the separate browser checks'
     )
 
 

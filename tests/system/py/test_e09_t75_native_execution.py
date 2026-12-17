@@ -56,13 +56,6 @@ def restore(  # noqa: PLR0912, PLR0913, PLR0914, PLR0915
     if entry_override is not None:
         (repo / 'tools/ci/core-build.sh').write_text(entry_override)
     (repo / 'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.28)\n')
-    pin = {'CRYSTA_SDK_TAG': 'build-' + 'a7' * 20, 'CRYSTA_SDK_SHA256': '7' * 64}
-    (repo / 'pixi.toml').write_text(
-        '[target.'
-        + platform
-        + '.activation.env]\n'
-        + ''.join(key + '="' + value + '"\n' for key, value in pin.items())
-    )
     # Supply the real SDK check with an independently qualified downloadable asset;
     # no compiler or SDK checker is replaced by this transport preparation.
 
@@ -76,10 +69,12 @@ def restore(  # noqa: PLR0912, PLR0913, PLR0914, PLR0915
     if defect == 'single-quoted-pin':
         pin_path = repo / 'pixi.toml'
         pin_path.write_text(pin_path.read_text().replace(chr(34), chr(39)))
-    pin = __import__('tomllib').loads((repo / 'pixi.toml').read_text())['target'][platform][
-        'activation'
-    ]['env']
-    pin = {k: pin[k] for k in ('CRYSTA_SDK_TAG', 'CRYSTA_SDK_SHA256')}
+    release = json.loads((sdk_home / 'download.json').read_text())['metadata']
+    pin = {
+        'CRYSTA_SDK_TAG': release['tag_name'],
+        'CRYSTA_SDK_SHA256': release['assets'][0]['digest'].removeprefix('sha256:'),
+    }
+    (repo / 'native-control-pin.json').write_text(json.dumps(pin))
     if pin_transform is not None:
         pin_path = repo / 'pixi.toml'
         pin_path.write_text(pin_transform(pin_path.read_text()))
@@ -434,7 +429,7 @@ def test_native_every_consumer_restores_imports_and_refuses_each_bound_escape(
 CONTROL_ENTRY = """#!/bin/bash
 set -euo pipefail
 python3 - <<'CONTROL'
-import hashlib,json,os,pathlib,subprocess,tarfile,sys,tomllib,importlib
+import hashlib,json,os,pathlib,subprocess,tarfile,sys,importlib
 root=pathlib.Path.cwd()
 asset=root/'edi-native.tar';meta=root/'edi-native.json'
 if not asset.is_file() or not meta.is_file():sys.exit('missing tar or manifest')
@@ -443,9 +438,7 @@ def git(ref):return subprocess.check_output(['git','rev-parse',ref],text=True).s
 platform=os.environ['PIXI_PLATFORM']
 expected={'source_sha':git('HEAD'),'source_tree':git('HEAD^{tree}'),
     'run_id':os.environ['GITHUB_RUN_ID'],'platform':platform,'workspace':os.environ['GITHUB_WORKSPACE'],
-    **{k:v for k,v in tomllib.loads((root/'pixi.toml').read_text())
-       ['target'][platform]['activation']['env'].items()
-       if k in ('CRYSTA_SDK_TAG','CRYSTA_SDK_SHA256')},
+    **json.loads((root/'native-control-pin.json').read_text()),
     'sha256':hashlib.sha256(asset.read_bytes()).hexdigest()}
 for key,value in expected.items():
     if d.get(key)!=value:sys.exit('mismatch '+key)
