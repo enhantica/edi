@@ -21,7 +21,7 @@ from tests.fixtures.e09_t75_workflow import (
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.test_e09_t75_native_workflow import (
     APP_JOBS,
-    SDK_JOBS,
+    SDK_JOB,
     SYSTEM_JOBS,
     TEST_JOBS,
     public_build_boundary,
@@ -89,7 +89,7 @@ def test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs(tm
                     jobs[key],
                     'workflow_dispatch',
                     **repair,
-                    states={**states, 'sdk-linux': 'success'},
+                    states={**states, 'crysta-sdk': 'success'},
                 ) == (key not in SYSTEM_JOBS.values()), (
                     'Core-only keeps the core jobs and includes system on nightly or release'
                 )
@@ -157,12 +157,12 @@ def test_pages_visibility_and_webapp_default_retention_follow_the_public_profile
             'publish-wasm',
         }, 'Public Pages retains both component build and publication routes'
         assert all(
-            job.get('steps') or job.get('uses') == './.github/workflows/crysta-sdk.yml'
+            job.get('steps') or job.get('uses') == './.github/workflows/crysta-archives.yml'
             for job in pages.values()
         ), 'Every Pages route must do real work'
         assert pages['crysta-sdk']['needs'] == 'pin' and (
             pages['crysta-sdk']['with']['crysta-sha'] == '${{ needs.pin.outputs.sha }}'
-        ), 'Pages passes its selected source commit to the common SDK producer'
+        ), 'Pages passes its selected source commit to the archive handoff'
         for event in ('push', 'workflow_dispatch'):
             for component in ('docs', 'wasm', 'all'):
                 for kind in ('docs', 'wasm'):
@@ -307,11 +307,7 @@ def test_later_jobs_report_after_core_and_native_results(event, upstream):
             states = {
                 'changes': 'success',
                 **dict.fromkeys(APP_JOBS.values(), upstream),
-                **dict.fromkeys(SDK_JOBS.values(), 'success'),
-                **dict.fromkeys(
-                    (SDK_JOBS['osx-arm64'], SDK_JOBS['win-64']),
-                    'skipped' if base == 'dev' or event == 'schedule' else 'success',
-                ),
+                SDK_JOB: 'success',
             }
             for name in (
                 'audit',
@@ -592,12 +588,9 @@ def test_crysta_python_cache_restores_before_install_and_build():
     steps.insert(index + 1, download)
     with pytest.raises(AssertionError, match='restore precedes editable installation'):
         assert_crysta_python_cache_order(producer, broken)
-    for skip in ('true', 'false'):
-        assert active(
-            download, 'workflow_dispatch', bindings={'needs.plan.outputs.skip': skip}
-        ) is (skip == 'false'), (
-            'Only a plan that executes its suite needs a run-local cache download'
-        )
+    assert not download.get('if') and not download.get('continue-on-error'), (
+        'Every allocated pin qualification shard must restore the prepared cache'
+    )
 
 
 def test_fast_assistant_witness_follows_the_current_app_build():

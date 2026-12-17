@@ -617,27 +617,44 @@ def focused_replay_ownership(filename, name, job, target):
     )
 
 
+def guarded_pin_qualification(filename, name, job, jobs):
+    if (filename, name) != ('crysta-pin.yml', 'qualification'):
+        return False
+    from tests.fixtures.e09_t75_workflow import active  # noqa: PLC0415
+
+    pin = jobs['pin']
+    return (
+        'pin' in job.get('needs', [])
+        and nonfork(pin.get('if', ''))
+        and not pin.get('continue-on-error')
+        and "needs.pin.outputs.run == 'true'" in str(job.get('if', ''))
+        and not active(
+            job,
+            'pull_request',
+            fork=True,
+            states={'pin': 'skipped'},
+            bindings={'needs.pin.outputs.run': ''},
+        )
+    )
+
+
 def public_token_findings(documents):
     from tests.fixtures.e09_t75_workflow import ci_route, resolve_runner_matrix  # noqa: PLC0415
 
     targets = dict(documents)
     allowed = {
-        'crysta-sdk.yml': {
-            'ci.yml',
-            'crysta-diagnostic.yml',
-            'coverage.yml',
-            'installers.yml',
-            'pages.yml',
-            'release-publish.yml',
-        },
-        'crysta.yml': {'ci.yml', 'crysta-diagnostic.yml'},
+        'crysta-sdk.yml': {'crysta-pin.yml'},
+        'crysta.yml': {'crysta-pin.yml'},
+        'crysta-archives.yml': {'ci.yml', 'coverage.yml', 'installers.yml', 'pages.yml'},
         'focused-replay.yml': {'dev-nightly.yml'},
+        'isodistort.yml': {'crysta-pin.yml'},
     }
     publisher_environments = {
         ('pages.yml', 'publish-docs'): 'public-site',
         ('pages.yml', 'publish-wasm'): 'public-site',
         ('installers.yml', 'publish-installers'): 'testing-feed',
         ('release-publish.yml', 'publish-downloads'): 'public-site',
+        ('release-publish.yml', 'publish-webapp'): 'public-site',
     }
     findings = []
     for filename, doc in documents:
@@ -655,6 +672,13 @@ def public_token_findings(documents):
                         producer != 'focused-replay.yml'
                         or focused_replay_ownership(filename, name, job, target)
                     )
+                    and (
+                        producer != 'isodistort.yml'
+                        or (
+                            name == 'isodistort'
+                            and job.get('if') == "github.event_name == 'schedule'"
+                        )
+                    )
                 ):
                     findings.append(filename + ':' + name + ':unreviewed reusable workflow')
                 continue
@@ -664,7 +688,7 @@ def public_token_findings(documents):
                     job,
                     doc['jobs'].get('plan'),
                     resolver=doc['jobs'].get('resolve'),
-                    bindings={**outputs, 'inputs.linux-only': False},
+                    bindings={**outputs, 'inputs.linux-only': False, 'inputs.macos': True},
                 )
             )
             hosted = all(
@@ -679,7 +703,10 @@ def public_token_findings(documents):
                 private = private_credential_step(step)
                 disabled = job.get('if') is False or job.get('if') == 'false'
                 if private and not (
-                    disabled or nonfork(job.get('if', '')) or nonfork(step.get('if', ''))
+                    disabled
+                    or nonfork(job.get('if', ''))
+                    or nonfork(step.get('if', ''))
+                    or guarded_pin_qualification(filename, name, job, doc['jobs'])
                 ):
                     findings.append(filename + ':' + name + ':unguarded private token')
                 environment = job.get('environment')
@@ -1103,9 +1130,8 @@ def pages_component_boundary(doc, component, producer, artifact, incoming):
     public_site_boundary(publish, component, incoming, download_index)
 
 
-def installers_publication_boundary(doc):
-    publish = doc['jobs']['publish-installers']
-    assert publish['needs'] in ('installers', ['installers']), (
+def installers_publication_boundary(publish):
+    assert set(publish['needs']) == {'installers', 'macos-test-build-assessment'}, (
         'Public installer publication waits for actual installer qualification'
     )
     steps = publish['steps']
@@ -1134,21 +1160,41 @@ def installers_publication_boundary(doc):
         and '--run "$PREVIEW_RUN"' in recovery['run']
         and 'mv preview/components components' in recovery['run']
     ), 'Recovered qualified preview components feed the same public-site assembly'
-    qualification = next(
-        (
-            index
-            for index, step in enumerate(steps)
-            if 'components/testing' in step.get('run', '') and 'Updates.xml' in step.get('run', '')
-        ),
-        None,
+    identities = [
+        (index, step)
+        for index, step in enumerate(steps)
+        if step.get('uses', '').startswith('actions/download-artifact@')
+        and step.get('with', {}).get('path') == 'preview-delivery'
+    ]
+    assert len(identities) == 1, 'Fresh installer identities come from one selected attempt'
+    identity_index, identity = identities[0]
+    assert (
+        identity['with']
+        == {
+            'pattern': 'installer-{Linux,macOS,Windows}-${{ github.run_attempt }}',
+            'path': 'preview-delivery',
+        }
+        and identity.get('if') == "inputs.preview_run == ''"
+        and not identity.get('continue-on-error')
+        and 'mv preview/deliveries preview-delivery' in recovery['run']
+    ), 'Fresh and recovered components retain the identities of their qualified installers'
+    stage_index, stage = pages_operation(steps, '--deliveries preview-delivery')
+    _, check_index, _ = checked_publication_source(
+        publish,
+        ['test-build/release'],
+        receipt='source-checks',
+    )
+    release_index, release = pages_operation(
+        steps, 'gh release create', condition="steps.existing.outputs.published == 'false'"
     )
     assert (
-        qualification is not None
-        and artifact_index < qualification
-        and steps[qualification].get('if') == "inputs.preview_run == ''"
-        and not steps[qualification].get('continue-on-error')
-    ), 'Fresh installer components retain their selected-platform metadata qualification'
-    public_site_boundary(publish, 'installers', 'components', max(recovery_index, qualification))
+        max(artifact_index, identity_index, recovery_index)
+        < stage_index
+        < check_index
+        < release_index
+        and '--components components' in stage['run']
+        and release.get('env', {}).get('VERSION') == '${{ steps.stage.outputs.version }}'
+    ), 'The testing feed publishes the checked build assembled from the matching deliveries'
 
 
 def released_publication_boundary(doc):
@@ -1161,23 +1207,16 @@ def released_publication_boundary(doc):
     assert 'tools/release/publish_assets.py' in finalize['run'], (
         'The published tag follows actual verified release finalization'
     )
-    push_position, push, command = publication_shell_operation(
-        steps, 'tools/ci/push_deploy_branch.sh'
-    )
-    assert command[2:] == ['released-webapp/webapp', 'deploy-app'], (
-        'The released web app reaches the released-app public branch, separate from main previews'
-    )
     web_check, _, _ = publication_shell_operation(
         steps, 'tools/ci/stored_source.py', arguments=('released-webapp',)
     )
-    assert check_index < finalize_index < web_check[0] < push_position[0], (
-        'The reviewed releases and extracted web app are checked before the public app push'
+    assert max(check_index, web_check[0]) < finalize_index, (
+        'Release finalization must follow both package and unpacked-webapp source checks'
     )
-    assert all(
-        'shell' not in step
-        and not active(step, 'workflow_dispatch', states={'source-check': 'failure'})
-        for step in (finalize, push)
-    ), 'Release and app publishers stay under the filter and stop if their prior checks fail'
+    assert 'shell' not in finalize and not active(
+        finalize, 'workflow_dispatch', states={'source-check': 'failure'}
+    ), 'Release finalization stays under the source filter and stops after a failed check'
+    released_sites_boundary(doc['jobs'])
     downloads = doc['jobs']['publish-downloads']
     assert downloads['needs'] in ('publish', ['publish']), (
         'Download repositories are requested only after successful release publication'
@@ -1203,6 +1242,30 @@ def released_publication_boundary(doc):
         and dispatch.get('env', {}).get('TAG') == '${{ needs.publish.outputs.tag }}'
     ), 'The download dispatch consumes its own narrow token and the completed release tag'
     published_tag_boundary(publish, finalize_index)
+
+
+def released_sites_boundary(jobs):
+    docs, webapp = (jobs[name] for name in ('publish-docs', 'publish-webapp'))
+    assert docs['needs'] == webapp['needs'] == 'publish', (
+        'Both independent site jobs consume a successfully published release'
+    )
+    _, dispatch_docs = pages_operation(docs['steps'], 'gh workflow run pages.yml')
+    assert (
+        active(dispatch_docs, 'workflow_dispatch')
+        and dispatch_docs['env']['TAG'] == '${{ needs.publish.outputs.tag }}'
+        and ('--ref "$TAG" -f component=docs' in dispatch_docs['run'])
+    ), 'Docs are dispatched at the published tag with the exact documentation component'
+    unpack_index, unpack = pages_operation(webapp['steps'], 'gh release download "$TAG"')
+    push_position, push, command = publication_shell_operation(
+        webapp['steps'], 'tools/ci/push_deploy_branch.sh'
+    )
+    assert (
+        unpack['env']['TAG'] == '${{ needs.publish.outputs.tag }}'
+        and 'sha256sum --check --strict' in unpack['run']
+        and unpack_index < push_position[0]
+        and command[2:] == ['released-webapp/webapp', 'deploy-app']
+        and not push.get('continue-on-error')
+    ), 'The released app is verified against the tagged checksum before its own site is updated'
 
 
 def published_tag_boundary(publish, finalize_index):
@@ -1338,7 +1401,7 @@ def test_pages_builds_docs_and_publishes_the_linked_webapp():
     pages_component_boundary(doc, 'docs', 'docs', 'pages-docs', 'documentation')
     pages_component_boundary(doc, 'wasm', 'wasm', 'pages-webapp', 'webapp')
     public_main_destinations(documents)
-    installers_publication_boundary(documents['installers.yml'])
+    installers_publication_boundary(documents['installers.yml']['jobs']['publish-installers'])
     released_publication_boundary(documents['release-publish.yml'])
     config = yaml.load((ROOT / 'mkdocs.yml').read_text(), Loader=yaml.BaseLoader)
     address = 'https://app.easydiffraction.org/'
@@ -1354,142 +1417,61 @@ def test_pages_builds_docs_and_publishes_the_linked_webapp():
     assert 'site_url' in config, 'The public documentation declares its canonical published URL'
 
 
-def selected_pages_ref(expression, *, prerelease, preview_ref):
-    """Resolve the bounded Actions selector without assuming which ref it selects."""
-    value = expression.strip().removeprefix('${{').removesuffix('}}').strip()
-    for atom, replacement in {
-        'github.event.release.prerelease': prerelease,
-        'vars.EDI_PREVIEW_PAGES_REF': preview_ref,
-        'github.event.repository.default_branch': 'main',
-    }.items():
-        value = value.replace(atom, repr(replacement))
-    tree = ast.parse(value.replace('&&', ' and ').replace('||', ' or '), mode='eval')
-    assert all(
-        isinstance(node, (ast.Expression, ast.BoolOp, ast.And, ast.Or, ast.Constant))
-        for node in ast.walk(tree)
-    ), 'The release refresh ref must resolve from its declared release and repository inputs'
-    return eval(compile(tree, '<pages-ref>', 'eval'), {'__builtins__': {}})  # noqa: S307
-
-
-def dispatched_pages_ref(doc, route, tmp_path):
+def pages_route_boundary(doc, route):
     triggers = doc.get('on', doc.get(True, {}))
-    jobs = doc['jobs']
-    assert 'workflow_dispatch' in triggers, (
-        'Release-note refreshes can dispatch the actual Pages workflow'
-    )
-    refresh = jobs['refresh-release-notes']
-    prerelease = route != 'stable-notes'
-    assert active(refresh, 'release', 'refs/tags/v2026.11.22', prerelease=prerelease), (
-        'Both stable releases and prereleases reach the release-note dispatch job'
-    )
-    preview_ref = 'dev' if route == 'preview-ref' else 'main'
-    selected = selected_pages_ref(
-        refresh['env']['PAGES_REF'], prerelease=prerelease, preview_ref=preview_ref
-    )
-    assert selected == 'main', (
-        'Stable and prerelease notes rebuild public main even with a configured preview ref'
-    )
-    _position, step = pages_operation(refresh['steps'], 'gh workflow run pages.yml')
-    assert active(step, 'release', prerelease=prerelease), (
-        'The release-note dispatch step executes on the actual release event'
-    )
-    executable = tmp_path / 'gh'
-    executable.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> "$CAPTURE"\n')
-    executable.chmod(0o755)
-    capture = tmp_path / 'dispatch-arguments'
-    result = run(
-        'bash',
-        '-e',
-        '-c',
-        step['run'],
-        env={
-            **os.environ,
-            'PATH': str(tmp_path) + os.pathsep + os.environ['PATH'],
-            'CAPTURE': str(capture),
-            'GITHUB_REPOSITORY': 'enhantica/edi',
-            'PAGES_REF': selected,
-        },
-    )
-    require_success(result, 'the actual release-note shell dispatch must complete')
-    assert capture.is_file(), 'Release-note refresh executes the workflow dispatch command'
-    arguments = capture.read_text().splitlines()
-    assert arguments[:3] == ['workflow', 'run', 'pages.yml'], (
-        'Release-note refresh invokes the actual Pages workflow'
-    )
-    assert (
-        publication_option(arguments, '--repo') == 'enhantica/edi'
-        and publication_option(arguments, '--ref') == selected
-        and publication_option(arguments, '-f') == 'component=docs'
-    ), 'The actual dispatch preserves its configured ref and selects documentation only'
-    return selected
-
-
-def pages_route_boundary(doc, route, tmp_path):
-    # The reviewed public-site policy admits main branches and v* tags. These are
-    # independent event inputs, not a claim to observe GitHub's live settings.
-    triggers = doc.get('on', doc.get(True, {}))
-    assert 'published' in triggers.get('release', {}).get('types', []), (
-        'Published releases retain the tag build and release-note refresh routes'
-    )
-    jobs = doc['jobs']
     if route == 'stable-tag':
-        event, ref, component = 'release', 'refs/tags/v2026.11.22', 'wasm'
-        assert active(jobs['crysta-sdk'], event, ref, prerelease=False), (
-            'A stable release tag reaches its pinned SDK before building its own web app'
+        assert 'published' in triggers.get('release', {}).get('types', []), (
+            'Stable tags retain the documentation publication route'
         )
+        event, ref, component = 'release', 'refs/tags/v2026.11.22', 'docs'
+    elif route == 'stable-notes':
+        assert 'workflow_dispatch' in triggers, (
+            'The release publisher can dispatch documentation at the tagged build'
+        )
+        event, ref, component = 'workflow_dispatch', 'refs/tags/v2026.11.22', 'docs'
+    elif route == 'preview-main':
+        assert 'main' in triggers.get('push', {}).get('branches', []), (
+            'Main pushes retain the WebAssembly preview route'
+        )
+        event, ref, component = 'push', 'refs/heads/main', 'wasm'
     else:
-        selected = dispatched_pages_ref(doc, route, tmp_path)
-        event, component = 'workflow_dispatch', 'docs'
-        ref = ('refs/tags/' if selected.startswith('v') else 'refs/heads/') + selected
+        assert 'workflow_dispatch' in triggers, (
+            'A branch preview requires a manual build entry point'
+        )
+        event, ref, component = 'workflow_dispatch', 'refs/heads/dev', 'wasm'
 
+    jobs = doc['jobs']
     build, publish = jobs[component], jobs['publish-' + component]
     assert set(build.get('needs', ())) == {'pin', 'crysta-sdk'} and active(
         jobs['crysta-sdk'], event, ref, states={'pin': 'success'}
-    ), 'Each real publication route waits for resolution and its pinned SDK producer'
-    assert active(
-        build, event, ref, states={'pin': 'success', 'crysta-sdk': 'success'}, component=component
-    ), 'The real stable-tag or configured-preview event reaches its component producer'
-    assert not active(
-        build, event, ref, states={'pin': 'success', 'crysta-sdk': 'failure'}, component=component
-    ), 'The publishing route cannot build a component after SDK production fails'
-    assert publish['needs'] in (component, [component]) and active(
-        publish, event, ref, states={component: 'success'}, component=component
-    ), 'The real publication route waits for and reaches its own successful component artifact'
-    environment = publish.get('environment')
-    if isinstance(environment, dict):
-        environment = environment.get('name')
-    assert environment == 'public-site', (
-        'Stable-tag and configured-preview routes reach the reviewed public-site environment'
+    ), 'Each Pages route waits for resolution and its qualified SDK'
+    prerequisites = {'pin': 'success', 'crysta-sdk': 'success'}
+    assert active(build, event, ref, states=prerequisites, component=component), (
+        'The intended event reaches its component build'
     )
-    for toolchain_hit, native_run in (
-        (('false', ''), ('true', '')) if component == 'wasm' else (('false', ''), ('false', '412'))
-    ):
-        results = {}
-        for step in [*build['steps'], *publish['steps']]:
-            is_toolchain_save = (
-                step.get('uses') == 'actions/cache/save@v4'
-                and step.get('with', {}).get('key') == '${{ steps.wasm-cache.outputs.toolchain }}'
-            )
-            is_native_restore = step.get('uses') == './.github/actions/edi-native'
-            enabled = active(
-                step,
-                event,
-                ref,
-                outputs=results,
-                component=component,
-                bindings={
-                    'steps.wasm-cache.outputs.toolchain-hit': toolchain_hit,
-                    'steps.native.outputs.run-id': native_run,
-                },
-            )
-            expected = (not is_toolchain_save or toolchain_hit == 'false') and (
-                not is_native_restore or bool(native_run)
-            )
-            assert enabled == expected and not step.get('continue-on-error'), (
-                'Publication requires all steps except the toolchain save and native restore'
-            )
-            if 'id' in step:
-                results[step['id'], 'outcome'] = 'success'
+    assert not active(
+        build, event, ref, states={**prerequisites, 'crysta-sdk': 'failure'}, component=component
+    ), 'The Pages build cannot start with a failed archive handoff'
+    publish_expected = route != 'preview-ref'
+    assert (
+        publish['needs'] in (component, [component])
+        and active(publish, event, ref, states={component: 'success'}, component=component)
+        is publish_expected
+    ), 'Only the published tag or main preview can update its public site'
+    assert publish.get('environment') == 'public-site', (
+        'The site publisher retains the reviewed credential environment'
+    )
+    _, step = pages_operation(
+        build['steps'], 'wasm-build' if component == 'wasm' else 'site-build'
+    )
+    assert active(step, event, ref, component=component), (
+        'The selected route really builds the addressed artifact'
+    )
+    if publish_expected:
+        _, push = pages_operation(publish['steps'], 'tools/ci/push_deploy_branch.sh')
+        assert active(push, event, ref, component=component), (
+            'The selected publisher reaches the actual site update'
+        )
     pages_component_boundary(
         doc,
         component,
@@ -1500,28 +1482,33 @@ def pages_route_boundary(doc, route, tmp_path):
 
 
 @pytest.mark.parametrize('route', ['stable-tag', 'stable-notes', 'preview-main', 'preview-ref'])
-def test_public_site_publication_routes_reach_reviewed_environment(route, tmp_path):
-    pages_route_boundary(dict(workflows())['pages.yml'], route, tmp_path)
+def test_public_site_publication_routes_reach_reviewed_environment(route):
+    pages_route_boundary(dict(workflows())['pages.yml'], route)
 
 
 @pytest.mark.parametrize('component', ['docs', 'wasm'])
 @pytest.mark.parametrize('ref', ['refs/heads/dev', 'refs/tags/v2026.11.21'])
 def test_public_site_preview_dispatch_builds_without_publication(component, ref):
     jobs = dict(workflows())['pages.yml']['jobs']
+    docs_tag = component == 'docs' and ref.startswith('refs/tags/')
+    blocked_build = component == 'wasm' and ref.startswith('refs/tags/')
     assert active(
         jobs[component],
         'workflow_dispatch',
         ref,
-        states={'crysta-sdk': 'success'},
+        states={'pin': 'success', 'crysta-sdk': 'success'},
         component=component,
-    ), 'A non-main preview dispatch keeps its component build available for checking'
-    assert not active(
-        jobs['publish-' + component],
-        'workflow_dispatch',
-        ref,
-        states={component: 'success'},
-        component=component,
-    ), 'Preview branches and dispatched tags cannot mint or push a public-site credential'
+    ) is (not blocked_build), 'Branch previews and tagged docs build on their assigned routes'
+    assert (
+        active(
+            jobs['publish-' + component],
+            'workflow_dispatch',
+            ref,
+            states={component: 'success'},
+            component=component,
+        )
+        is docs_tag
+    ), 'Only tagged release docs can publish outside main'
 
 
 @pytest.mark.parametrize(
@@ -1544,18 +1531,14 @@ def test_public_site_preview_dispatch_builds_without_publication(component, ref)
         ('preview-ref', 'wrong-environment'),
     ],
 )
-def test_public_site_publication_routes_reject_ref_bypasses(route, defect, tmp_path):
+def test_public_site_publication_routes_reject_ref_bypasses(route, defect):
     import copy  # noqa: PLC0415
 
-    document = dict(workflows())['pages.yml']
-    pages_route_boundary(document, route, tmp_path)
-    # Each mutation replays independently, so a prior captured dispatch cannot
-    # make a removed or disabled command appear to have executed.
-    for path in tmp_path.iterdir():
-        path.unlink()
+    documents = dict(workflows())
+    document = documents['pages.yml']
+    pages_route_boundary(document, route)
     damaged = copy.deepcopy(document)
     jobs = damaged['jobs']
-    component = 'wasm' if route == 'stable-tag' else 'docs'
     main_only = "github.ref == 'refs/heads/main'"
     triggers = damaged.get('on', damaged.get(True, {}))
     if defect == 'missing-release-trigger':
@@ -1563,34 +1546,45 @@ def test_public_site_publication_routes_reject_ref_bypasses(route, defect, tmp_p
     elif defect == 'missing-dispatch-trigger':
         triggers.pop('workflow_dispatch')
     elif defect in {'sdk-main-only', 'build-main-only'}:
-        jobs['crysta-sdk' if defect == 'sdk-main-only' else component]['if'] = main_only
+        jobs['crysta-sdk' if defect == 'sdk-main-only' else 'docs']['if'] = main_only
     elif defect == 'build-step-main-only':
-        _index, step = pages_operation(jobs[component]['steps'], 'wasm-build')
+        _index, step = pages_operation(jobs['docs']['steps'], 'site-build')
         step['if'] = main_only
     elif defect == 'missing-sdk-dependency':
-        jobs[component].pop('needs')
-    elif defect in {'publish-main-only', 'publish-preview-only'}:
-        jobs['publish-' + component]['if'] = (
-            main_only if defect == 'publish-main-only' else "github.ref == 'refs/heads/dev'"
-        )
+        jobs['docs'].pop('needs')
+    elif defect == 'publish-main-only':
+        jobs['publish-docs']['if'] = main_only
+    elif defect == 'publish-preview-only':
+        jobs['publish-wasm']['if'] = "github.ref == 'refs/heads/dev'"
     elif defect == 'step-main-only':
-        jobs['publish-' + component]['steps'][-1]['if'] = main_only
-    elif defect == 'wrong-environment':
-        jobs['publish-' + component]['environment'] = 'github-pages'
-    elif defect == 'disabled-refresh':
-        jobs['refresh-release-notes']['if'] = 'false'
-    elif defect == 'publish-preview-ref':
-        jobs['refresh-release-notes']['env']['PAGES_REF'] = '${{ vars.EDI_PREVIEW_PAGES_REF }}'
-    else:
         _index, step = pages_operation(
-            jobs['refresh-release-notes']['steps'], 'gh workflow run pages.yml'
+            jobs['publish-docs']['steps'], 'tools/ci/push_deploy_branch.sh'
         )
-        step['run'] = step['run'].replace(
-            '"$PAGES_REF"' if defect == 'wrong-dispatch-ref' else 'component=docs',
-            'dev' if defect == 'wrong-dispatch-ref' else 'component=wasm',
+        step['if'] = main_only
+    elif defect == 'wrong-environment':
+        jobs['publish-docs' if route == 'stable-tag' else 'publish-wasm']['environment'] = (
+            'github-pages'
         )
+    else:
+        damage_docs_dispatch(documents['release-publish.yml'], defect)
+        return
     with pytest.raises(AssertionError):
-        pages_route_boundary(damaged, route, tmp_path)
+        pages_route_boundary(damaged, route)
+
+
+def damage_docs_dispatch(release, defect):
+    released_publication_boundary(release)
+    step = release['jobs']['publish-docs']['steps'][0]
+    if defect == 'disabled-refresh':
+        step['if'] = 'false'
+    elif defect == 'publish-preview-ref':
+        step['env']['TAG'] = '${{ vars.EDI_PREVIEW_PAGES_REF }}'
+    elif defect == 'wrong-dispatch-ref':
+        step['run'] = step['run'].replace('"$TAG"', 'dev')
+    else:
+        step['run'] = step['run'].replace('component=docs', 'component=wasm')
+    with pytest.raises(AssertionError):
+        released_publication_boundary(release)
 
 
 def damage_component_artifact(steps, defect):

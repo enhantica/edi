@@ -22,9 +22,29 @@ def build_namespace(tmp_path):
     scripts.mkdir(parents=True)
     for name in ('wasm-build.sh', 'wasm-env.sh', 'wasm-assistant-check.sh'):
         shutil.copy2(ROOT / 'tools/ci' / name, scripts / name)
-    source = root / 'build/crysta-src'
-    source.mkdir(parents=True)
-    (source / 'CRYSTA_SOURCE_SHA').write_text('a' * 40)
+    (root / 'build').mkdir()
+    sdk = root / 'qualified-sdk'
+    (sdk / 'lib/cmake/crysta').mkdir(parents=True)
+    (sdk / 'lib/cmake/crysta/crystaConfig.cmake').write_text('archive fixture\n')
+    (scripts / 'crysta-compile.sh').write_text(
+        'test "$*" = "--key wasm32" || exit 72\nprintf "qualified-wasm-recipe\\n"\n'
+    )
+    (scripts / 'crysta_sdk.py').write_text(
+        'import json, os, sys\n'
+        'from pathlib import Path\n'
+        'args = sys.argv[1:]\n'
+        'with open(os.environ["BUILD_CALLS"], "a") as log:\n'
+        '    print(json.dumps({"name": "sdk", "args": args}), file=log)\n'
+        'if args == ["pins", str(Path.cwd() / "pixi.toml")]:\n'
+        '    print("a" * 40)\n'
+        'elif args == ["fetch", "--platform", "wasm32", "--key", "qualified-wasm-recipe"]:\n'
+        '    sdk = Path.cwd() / "qualified-sdk"\n'
+        '    if not sdk.is_dir():\n'
+        '        sys.exit("transport: missing qualified archive")\n'
+        '    print("qualified archive", sdk, sep="\\n")\n'
+        'else:\n'
+        '    sys.exit(72)\n'
+    )
     tools = tmp_path / 'toolchain'
     emsdk = tools / 'emsdk-4.0.7'
     bin_dir = emsdk / 'bin'
@@ -133,21 +153,16 @@ def build_calls(tmp_path_factory):
 
 
 def test_each_kit_selects_its_own_engine_backend_and_simd(build_calls):
-    core = [call['args'] for call in build_calls if call['name'] == 'emcmake']
-    assert len(core) == 1, 'The web build configures exactly its sole multithread engine kit'
-    for flags in core:
-        threaded = any('/multithread/' in flag for flag in flags)
-        assert '-DCRYSTA_OPENMP=OFF' in flags, (
-            'The shipped web kit must keep native OpenMP disabled'
-        )
-        assert '-DCRYSTA_SLEEF=ON' in flags, 'Every shipped web kit must select vector maths'
-        assert '-DCRYSTA_WASM_THREADS=' + ('ON' if threaded else 'OFF') in flags, (
-            'Only the multithread kit may require pthreads and shared memory'
-        )
-        assert '-DCRYSTA_WASM_SIMD=ON' in flags, 'Every shipped web kit must enable wasm SIMD'
-        assert '-DCRYSTA_REQUIRE_SIMD=ON' in flags, (
-            'The shipped web kit must refuse configuration without their required SIMD backend'
-        )
+    assert [
+        call['args']
+        for call in build_calls
+        if call['name'] == 'sdk' and call['args'][0] == 'fetch'
+    ] == [['fetch', '--platform', 'wasm32', '--key', 'qualified-wasm-recipe']], (
+        'The shipped kit fetches exactly one qualified WebAssembly archive'
+    )
+    assert all(call['name'] != 'emcmake' for call in build_calls), (
+        'Web assembly must not configure an engine on the app runner'
+    )
 
 
 def test_app_pthread_pool_is_preallocated_and_sized_for_the_engine(build_calls):
@@ -165,19 +180,17 @@ def test_app_pthread_pool_is_preallocated_and_sized_for_the_engine(build_calls):
     )
 
 
-def require_physical_build_calls(calls, namespace, physical, *, cached, modes=('multithread',)):
+def require_physical_build_calls(calls, namespace, physical, *, modes=('multithread',)):
     root, _scripts, env, _log = namespace
     build_events = [c for c in calls if c['name'] in {'emcmake', 'qt-cmake.py', 'cmake'}]
-    expected = []
-    for mode in modes:
-        out = physical / mode
-        if not cached:
-            expected += [
-                ('emcmake', '-B', out / 'crysta'),
-                ('cmake', '--build', out / 'crysta'),
-                ('cmake', '--install', out / 'crysta'),
-            ]
-        expected += [('qt-cmake.py', '-B', out / 'app'), ('cmake', '--build', out / 'app')]
+    expected = [
+        (launcher, operation, physical / mode / 'app')
+        for mode in modes
+        for launcher, operation in (('qt-cmake.py', '-B'), ('cmake', '--build'))
+    ]
+    assert len([c for c in calls if c['name'] == 'sdk' and c['args'][0] == 'fetch']) == len(
+        modes
+    ), 'Both cold and cached app graphs bind the qualified archive'
     assert len(build_events) == len(expected), (
         'No configured/build/installed graph step is omitted or duplicated'
     )
@@ -204,29 +217,7 @@ def require_physical_build_calls(calls, namespace, physical, *, cached, modes=('
         )
         mode = graph.parent.name
         prefix = graph.parent / 'crysta-prefix'
-        if name == 'emcmake':
-            assert args[0] == 'cmake', 'The native engine still configures through emcmake/cmake'
-            assert '-DCMAKE_INSTALL_PREFIX=' + str(prefix) in args, (
-                'The install destination is the same physical kit prefix'
-            )
-            assert '-S' in args and args[args.index('-S') + 1] == str(root / 'build/crysta-src'), (
-                'Required: require physical build calls.'
-            )
-            required = {
-                '-DCMAKE_BUILD_TYPE=Release',
-                '-DCRYSTA_CXX_PACKAGE=ON',
-                '-DCRYSTA_EIGEN_FETCH=ON',
-                '-DCMAKE_DISABLE_FIND_PACKAGE_doctest=ON',
-                '-DCRYSTA_OPENMP=OFF',
-                '-DCRYSTA_SLEEF=ON',
-                '-DCRYSTA_WASM_SIMD=ON',
-                '-DCRYSTA_REQUIRE_SIMD=ON',
-                '-DCRYSTA_WASM_THREADS=' + ('ON' if mode == 'multithread' else 'OFF'),
-            }
-            assert required <= set(args), (
-                'Physical routing preserves native package/backend/ABI flags'
-            )
-        elif name == 'qt-cmake.py':
+        if name == 'qt-cmake.py':
             assert {
                 '-DCMAKE_BUILD_TYPE=Release',
                 '-DEDI_BUILD_APP=ON',
@@ -261,7 +252,9 @@ def require_physical_build_calls(calls, namespace, physical, *, cached, modes=('
                 'A build/install graph cannot be routed through another operation'
             )
             if operation == '--build' and graph.name == 'app':
-                assert args[2:] == ['--target', 'edi_app'], 'The actual target app is built'
+                assert args[2:] == ['--target', 'edi_app', '-j', '2'], (
+                    'The actual target app is built'
+                )
 
 
 @pytest.fixture(scope='module', params=['direct', 'symlink-parent'])
@@ -314,7 +307,7 @@ def physical_build_runs(request, tmp_path_factory):
 def test_normal_wasm_graph_arguments_are_physical_for_both_kits(physical_build_runs, cached):
     namespace, physical, cold, warm, keys = physical_build_runs
     calls = warm if cached else cold
-    require_physical_build_calls(calls, namespace, physical, cached=cached)
+    require_physical_build_calls(calls, namespace, physical)
     pack = [i for i, call in enumerate(calls) if call['name'] == 'pack']
     assert pack == ([len(calls) - 1] if cached else []), (
         'Default invocation packs once after completion; explicit multithread does not pack'
@@ -324,13 +317,10 @@ def test_normal_wasm_graph_arguments_are_physical_for_both_kits(physical_build_r
         assert (path / 'crysta-prefix/.edi-wasm-key').read_bytes() == key, (
             'Cached graphs retain their exact engine key'
         )
-        expected = (
-            'crysta ' + 'a' * 40 + ' kit 6.11.2/' + mode + ' emsdk 4.0.7 eigen '
-            '8586084f71f9bde545ee7fa6d00288b264a2b7ac3607b974e54d13e7162c1c72'
-            ' fetched threads '
-            + ('ON' if mode == 'multithread' else 'OFF')
-            + ' simd ON sleef ON require-simd ON\n'
-        )
+        expected = 'crysta ' + 'a' * 40 + ' qualified-wasm-recipe\n'
+        assert (path / 'crysta-prefix/lib/cmake/crysta/crystaConfig.cmake').read_text() == (
+            'archive fixture\n'
+        ), 'The physical prefix must contain the files delivered by the qualified archive'
         assert key == expected.encode(), (
             'Physical addressing does not change source/kit/Emscripten/Eigen/backend identity'
         )
@@ -353,65 +343,51 @@ def test_normal_wasm_graph_arguments_are_physical_for_both_kits(physical_build_r
 )
 def test_physical_graph_gate_refuses_each_logical_argument_escape(physical_build_runs, seam):
     namespace, physical, cold, _warm, _keys = physical_build_runs
-    require_physical_build_calls(cold, namespace, physical, cached=False)
+    require_physical_build_calls(cold, namespace, physical)
     changed = copy.deepcopy(cold)
     root = namespace[0]
-    for call in changed:
+    physical_mode = str(physical / 'multithread')
+    logical = str(root / 'build/wasm/../wasm/multithread')
+    if seam in {'core-configure', 'core-build', 'core-install', 'install-prefix'}:
+        launcher, args = {
+            'core-configure': ('emcmake', ['cmake', '-B', logical + '/crysta']),
+            'core-build': ('cmake', ['--build', logical + '/crysta']),
+            'core-install': ('cmake', ['--install', logical + '/crysta']),
+            'install-prefix': ('emcmake', ['cmake', '-DCMAKE_INSTALL_PREFIX=' + logical]),
+        }[seam]
+        changed.insert(2, {'name': launcher, 'args': args})
+    else:
+        launcher = 'cmake' if seam == 'app-build' else 'qt-cmake.py'
+        call = next(row for row in changed if row['name'] == launcher)
         args = call['args']
-        operation = (
-            'emcmake'
-            if seam in {'core-configure', 'install-prefix'}
-            else 'qt-cmake.py'
-            if seam in {'app-configure', 'package-prefix'}
-            else 'cmake'
+        index = (
+            next(i for i, arg in enumerate(args) if arg.startswith('-Dcrysta_DIR='))
+            if seam == 'package-prefix'
+            else args.index('-B') + 1
+            if seam == 'app-configure'
+            else 1
         )
-        if call['name'] != operation:
-            continue
-        if operation == 'cmake' and (
-            not args or args[0] != ('--install' if seam == 'core-install' else '--build')
-        ):
-            continue
-        if seam == 'app-build' and Path(args[1]).name != 'app':
-            continue
-        if seam == 'core-build' and Path(args[1]).name != 'crysta':
-            continue
-        physical_mode = str(physical / 'multithread')
-        logical_mode = str(root / 'build/wasm/multithread')
-        if not (root / 'build/wasm').is_symlink():
-            logical_mode = str(root / 'build/wasm/..' / 'wasm/multithread')
-        # Even the direct layout gets a noncanonical lexical parent escape;
-        # linked layout additionally crosses the real symlink boundary.
-        if any(physical_mode in arg for arg in args):
-            if seam == 'install-prefix':
-                indexes = [
-                    i for i, a in enumerate(args) if a.startswith('-DCMAKE_INSTALL_PREFIX=')
-                ]
-            elif seam == 'package-prefix':
-                indexes = [i for i, a in enumerate(args) if a.startswith('-Dcrysta_DIR=')]
-            else:
-                indexes = [args.index('-B') + 1] if '-B' in args else [1]
-            for index in indexes:
-                args[index] = args[index].replace(physical_mode, logical_mode, 1)
-            break
+        args[index] = args[index].replace(physical_mode, logical, 1)
     assert changed != cold, 'Each argument counterfeit really reaches its actual command slot'
     with pytest.raises(AssertionError):
-        require_physical_build_calls(changed, namespace, physical, cached=False)
+        require_physical_build_calls(changed, namespace, physical)
 
 
 @pytest.mark.parametrize('drop', ['core', 'app'])
 def test_missing_actual_configuration_cannot_publish_an_app_or_pack(tmp_path, drop):
     namespace = build_namespace(tmp_path)
-    namespace[2]['EDI_TEST_WASM_DROP_GRAPH'] = drop
+    if drop == 'core':
+        shutil.rmtree(namespace[0] / 'qualified-sdk')
+    else:
+        namespace[2]['EDI_TEST_WASM_DROP_GRAPH'] = 'app'
     result, calls = run_build(namespace, [])
-    assert result.returncode == 71, (
-        'The actual attempted build refuses the missing graph at its transport boundary'
+    expected = 'missing qualified archive' if drop == 'core' else 'missing configured graph'
+    assert result.returncode == (1 if drop == 'core' else 71) and expected in result.stderr, (
+        'The actual invocation must fail at the missing archive or app graph'
     )
-    assert 'transport: missing configured graph' in result.stderr, (
-        'The failure is the intended missing graph, not setup'
-    )
-    assert any(c['name'] == 'cmake' and c['args'][0] == '--build' for c in calls), (
-        'The refusing build was actually attempted'
-    )
+    assert any(c['name'] == 'cmake' and c['args'][0] == '--build' for c in calls) is (
+        drop == 'app'
+    ), 'A missing archive blocks the app build before any compiler work'
     assert not any(c['name'] == 'pack' for c in calls), (
         'A missing graph never reaches normal publication'
     )
@@ -447,7 +423,7 @@ def test_explicit_individual_kit_keeps_its_own_physical_graph_and_no_pack(tmp_pa
     (root / 'build/wasm').symlink_to(physical, target_is_directory=True)
     result, calls = run_build(namespace, [mode])
     assert result.returncode == 0, 'The individual public kit mode completes: ' + result.stderr
-    require_physical_build_calls(calls, namespace, physical.resolve(), cached=False, modes=[mode])
+    require_physical_build_calls(calls, namespace, physical.resolve(), modes=[mode])
     assert not any(c['name'] == 'pack' for c in calls), 'An explicit kit does not publish the site'
     other = 'singlethread'
     assert not (physical / other).exists(), (

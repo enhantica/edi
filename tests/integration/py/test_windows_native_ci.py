@@ -8,11 +8,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import CI_ROUTES, active, ci_jobs, ci_route
-from tests.integration.py.ci_runner_contract import self_hosted_runners
+from tests.fixtures.e09_t75_workflow import CI_ROUTES, active, ci_jobs, ci_route, expression_value
 from tests.integration.py.test_e09_t75_native_workflow import (
     APP_JOBS,
-    SDK_JOBS,
+    SDK_JOB,
     TEST_JOBS,
     public_build_boundary,
     selects_sdk,
@@ -66,7 +65,7 @@ def qualification_steps(job, shard, platform):
         'Windows core uses its own SDK, native shell and completed build.'
     )
     assert all(
-        step.get('id') in {'previous-app', 'previous-app-fetch', 'previous-app-verify'}
+        step.get('id') in {'previous-app', 'previous-app-fetch', 'previous-app-verify', 'tests'}
         or (
             platform != 'win-64'
             and (
@@ -77,6 +76,9 @@ def qualification_steps(job, shard, platform):
         for step in steps
         if step.get('continue-on-error')
     ), 'Native SDK, compilation and artifact qualification remain mandatory'
+    assert any(step.get('with', {}).get('artifact', '').startswith('tests-') for step in steps), (
+        'The platform test inventory must be handed to the report for the same platform'
+    )
     assert any(s.get('run') == 'pixi run --skip-deps cpp-test' for s in shard['steps']), (
         'Windows core uses its own SDK, native shell and completed build.'
     )
@@ -108,36 +110,27 @@ def test_all_three_hosts_share_the_native_qualification_path():
     for event, base in CI_ROUTES:
         fast = base == 'dev' or event == 'schedule'
         selected = ci_jobs(raw, event, base)
-        expected = {'Linux': PLATFORMS['Linux']} if fast else PLATFORMS
         app_boundary(selected)
         route = ci_route(raw, event, base)
-        runners = self_hosted_runners(selected['crysta-sdk'])
-        assert {runner[1] for runner in runners} == set(expected), (
-            'The SDK producer follows the consumer platform set on each CI route'
+        archives = expression_value(selected[SDK_JOB]['with']['platforms'], event, **route).split()
+        expected = (
+            {'linux-64'}
+            if fast
+            else {'linux-64', 'osx-arm64', 'win-64', 'wasm32', 'linux-64-tsan'}
         )
-        for name in ('crysta-sdk', 'crysta'):
-            assert selected[name]['with']['linux-only'] is fast, (
-                'Both reusable workflows receive the route scope selected at the caller'
-            )
-        for sdk in ('osx-arm64', 'win-64'):
-            os_key = 'macos' if sdk == 'osx-arm64' else 'windows'
+        assert set(archives) == expected and len(archives) == len(expected), (
+            'The shared handoff selects each archive required by the route once'
+        )
+        for os_key in ('macos', 'windows'):
             states = {
                 'changes': 'success',
-                f'sdk-{os_key}': 'skipped' if fast else 'success',
+                SDK_JOB: 'success',
                 f'build-{os_key}': 'skipped' if fast else 'success',
-                f'moc-{os_key}': 'skipped' if fast else 'success',
             }
-            for key in (f'sdk-{os_key}', f'build-{os_key}', f'test-{os_key}', f'static-{os_key}'):
+            for key in (f'build-{os_key}', f'test-{os_key}', f'static-{os_key}'):
                 assert active(selected[key], event, states=states, **route) is (not fast), (
                     f'{key} remains exclusive to the full platform routes'
                 )
-    for key in ('sdk-macos', 'sdk-windows'):
-        assert not active(
-            raw[key],
-            'push',
-            states={'changes': 'success'},
-            **ci_route(raw, 'push', ref='refs/heads/dev'),
-        ), 'Dev pushes cannot release macOS or Windows native prerequisites'
 
 
 def app_boundary(document):
@@ -190,7 +183,7 @@ def test_native_platform_omission_or_sibling_sdk_cannot_pass(name, damage):
         public_build_boundary(changed, name, 'win-64')
     if damage == 'foreign-sdk':
         changed = copy.deepcopy(data)
-        changed[key]['needs'] = ['changes', SDK_JOBS['linux-64'], 'lint']
+        changed[key]['needs'] = ['changes', 'build-linux', 'lint']
         with pytest.raises(
             AssertionError,
             match='Native jobs require their own producer and declared source and lint checks',

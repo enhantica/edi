@@ -6,7 +6,6 @@ import math
 import os
 import re
 import subprocess
-import sys
 import tempfile
 from functools import lru_cache
 from pathlib import Path
@@ -375,39 +374,29 @@ def workflow_env(job, step, base, resolve):
 
 
 @lru_cache(maxsize=32)
-def sdk_platform_plan(script, environment):
-    """Reuse a planner replay only when its script and inputs match."""
+def sdk_platform_plan(script, linux_only):
+    """Reuse the checked platform plan for the same script and inputs."""
     with tempfile.TemporaryDirectory() as directory:
         output = Path(directory) / 'outputs'
         subprocess.run(
-            [sys.executable, '-c', script],
-            cwd=directory,
-            env={**dict(environment), 'GITHUB_OUTPUT': str(output)},
+            [environment_bash(), '-e', '-c', script],
+            env={
+                **os.environ,
+                'LINUX_ONLY': str(linux_only).lower(),
+                'GITHUB_OUTPUT': str(output),
+            },
             check=True,
             capture_output=True,
             timeout=5,
         )
-        key, _, content = output.read_text().strip().partition('=')
-    assert key == 'build', 'The SDK planner publishes the matrix consumed by the build'
-    return content
+        selected = dict(line.split('=', 1) for line in output.read_text().splitlines())
+    return json.loads(selected['build'])
 
 
 def crysta_plan(producer, root, *, event, ref, inputs=None):
     """Run the actual Crysta planner with the supplied caller and event context."""
     step = next(step for step in producer['steps'] if step.get('id') == 'plan')
-    defaults = {
-        '${{ inputs.crysta-sha }}': 'a' * 40,
-        '${{ inputs.set }}': '',
-        '${{ github.event_name }}': event,
-        '${{ github.event.pull_request.head.sha || github.sha }}': 'b' * 40,
-        '${{ github.event.pull_request.number }}': '',
-        '${{ steps.final.outputs.final }}': '',
-        '${{ github.base_ref }}': '',
-        '${{ steps.inputs.outputs.run }}': 'true',
-        '${{ github.event.schedule }}': '',
-        '${{ inputs.linux-only }}': 'false',
-        **(inputs or {}),
-    }
+    defaults = {'${{ inputs.crysta-sha }}': 'a' * 40, **(inputs or {})}
     with tempfile.TemporaryDirectory() as directory:
         output = Path(directory) / 'outputs'
         subprocess.run(
@@ -480,7 +469,7 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
     if not isinstance(include, str):
         return job
     expression = re.fullmatch(
-        r'fromJSON\((needs\.changes\.outputs\.[\w-]+|inputs\.linux-only .+)\)',
+        r'fromJSON\((needs\.changes\.outputs\.[\w-]+|inputs\.(?:linux-only|macos) .+)\)',
         unwrap_expression(include),
     )
     if expression:
@@ -492,28 +481,11 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
             'SDK runner rows must come from the requested platform planner'
         )
         step = next(step for step in resolver['steps'] if step.get('id') == 'build')
-        script = re.fullmatch(r"python3 - <<'PYTHON'\n(.*)\nPYTHON\s*", step['run'], re.DOTALL)
-        assert script, 'SDK matrix resolution runs the bounded local Python planner'
-        inputs = {
-            'LINUX_ONLY': '${{ inputs.linux-only }}',
-            'SKIP_MACOS': '${{ inputs.skip-macos }}',
-            'ONLY': '${{ inputs.only }}',
-        }
-        assert step['env'] == inputs, 'SDK resolver uses only the requested platform inputs'
-        values = {
-            'inputs.linux-only': False,
-            'inputs.skip-macos': False,
-            'inputs.only': '',
-            **(bindings or {}),
-        }
-        env = {
-            key: str(item).lower() if isinstance(item, bool) else str(item)
-            for key, expression in inputs.items()
-            if (item := values.get(unwrap_expression(expression))) is not None
-        }
-        if os.name == 'nt':
-            env['SYSTEMROOT'] = os.environ['SYSTEMROOT']
-        rows = json.loads(sdk_platform_plan(script[1], tuple(env.items())))
+        assert step['env'] == {'LINUX_ONLY': '${{ inputs.linux-only }}'}, (
+            'The pin owner controls the SDK build matrix'
+        )
+        only_linux = (bindings or {}).get('inputs.linux-only', False)
+        rows = sdk_platform_plan(step['run'], only_linux)
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
     shard_matrix = re.fullmatch(
         r'fromJSON\(needs\.plan\.outputs\.(python_full|macos_full|asan)\)',
