@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T12:54:03Z
+# measured_utc = 2026-12-17T21:07:49Z
 #
 # Recorded from: identity-final.log over b7965cd57 (36 focused nodes)
 # Recorded from: cli-path-geometry.log over b7965cd57 (1 focused nodes)
@@ -155,6 +155,7 @@
 # Recorded from: one serial pytest --durations=0 run of each renderer of the table values after a fit
 # Recorded from: CoSiO expected-red release Qt host; no pytest duration credited
 #
+# Recorded from: focused offline checker baseline pytest at ca6532ae9
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -169,12 +170,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316140
+# inventory_python = 316142
 # inventory_cpp = 78
 # inventory_measured = 222577
-# inventory_unmeasured = 93641
+# inventory_unmeasured = 93643
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120059
+# inventory_pr_python = 120061
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -2113,10 +2114,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_anisotropic_shipment.py:
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra2-pass-True-1]
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra3-not run-False-0]
 0.000	tests/integration/py/test_assistant_matrix.py::test_objective_change_uses_the_reported_destination
+UNMEASURED:failed-in-this-run	tests/integration/py/test_assistant_matrix.py::test_one_fit_can_replace_a_validated_hand_back
 0.000	tests/integration/py/test_assistant_matrix.py::test_pair_requires_both_modes_and_canonical_parity
 0.000	tests/integration/py/test_assistant_matrix.py::test_process_exit_is_part_of_each_row_verdict
 0.000	tests/integration/py/test_assistant_matrix.py::test_recordings_require_the_approved_model
 0.000	tests/integration/py/test_assistant_matrix.py::test_release_cannot_request_only_one_mode
+UNMEASURED:failed-in-this-run	tests/integration/py/test_assistant_matrix.py::test_scan_pair_compares_the_published_file_counts
 0.000	tests/integration/py/test_assistant_matrix.py::test_stale_app_is_refused_before_capture
 0.010	tests/integration/py/test_assistant_matrix.py::test_standard_fit_requires_order_and_a_real_correlation_retry
 0.010	tests/integration/py/test_assistant_voice_installer.py::test_core_installer_prepares_without_a_voice_model[linux]

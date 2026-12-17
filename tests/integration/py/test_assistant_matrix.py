@@ -137,6 +137,37 @@ def test_hand_back_requires_a_matching_terminal_reason(fit):
     )
 
 
+def test_one_fit_can_replace_a_validated_hand_back(fit):
+    # ADR-0124 allows the same-start fit to win after the staged fit hands back.
+    fit.update(
+        reason='one_fit_lower',
+        weighted_sum_of_squares=293.0,
+        stages=fit['stages'][:2],
+        terminal_trials=[],
+        one_fit={
+            'tried': ['a', 'c'],
+            'accepted': ['a', 'c'],
+            'status': 'accepted',
+            'chi_square_sequence': 3.2,
+            'chi_square': fit['reduced_chi_square'],
+            'weighted_sum_of_squares': 293.0,
+            'stopping_rule': 'chi_square_change',
+        },
+    )
+    fit['stages'][-1].update(status='handed_back', reason='missing_covariance')
+    assert matrix.sequence_problems(CASE, fit) == [], (
+        'ADR-0124: a reported lower same-start fit may replace a validated staged hand-back'
+    )
+    fit['one_fit']['status'] = 'rejected'
+    assert matrix.sequence_problems(CASE, fit), (
+        'ADR-0124: a rejected same-start fit cannot supply the adopted result'
+    )
+    fit['one_fit'] = None
+    assert matrix.sequence_problems(CASE, fit), (
+        'ADR-0124: completion by same-start fit requires its final trial to be reported'
+    )
+
+
 def test_closing_message_must_give_the_result_and_tools_must_complete(fit):
     call = {
         'tool': 'run_fit_sequence',
@@ -486,6 +517,24 @@ def test_pair_requires_both_modes_and_canonical_parity():
     )
     assert matrix.agreement([on], [CASE], ['on'], release=True) == {CASE: 'incomplete'}, (
         'A release without the opposite mode must remain incomplete'
+    )
+
+
+def test_scan_pair_compares_the_published_file_counts():
+    case = 'pd-neut-cwl_cosio-d20_scan-3f'
+    scan = {'outcome': 'success', 'files': 3, 'fitted': 3, 'converged': 3, 'failed': 0}
+    on = {**row(case, 'on'), 'sequence': '—', 'fit_report': {}, 'scan': scan}
+    off = {**on, 'mode': 'off', 'scan': dict(scan)}
+    assert matrix.agreement([on, off], [case], ['on', 'off'], release=True) == {case: 'yes'}, (
+        'ADR-0124: scan mode parity compares the reported counts without a staged fit report'
+    )
+    off['scan'].update(converged=2)
+    assert matrix.agreement([on, off], [case], ['on', 'off'], release=True) == {case: 'no'}, (
+        'ADR-0124: scan mode parity must reject different convergence counts'
+    )
+    del off['scan']
+    assert matrix.agreement([on, off], [case], ['on', 'off'], release=True) == {case: 'no'}, (
+        'ADR-0124: a missing scan report cannot count as a matching result'
     )
 
 
