@@ -1195,7 +1195,8 @@ def _check_output(output: str, source: str) -> None:
             )
     if target.exists() or target.is_symlink():
         raise ValueError(_EXISTS.format(output=output))
-    # A stopped save leaves its path empty, the earlier project beside it: not a free name (ADR-0137).
+    # A stopped save leaves its path empty, the earlier project beside it: not a free name
+    # (ADR-0137).
     if _native._stopped_save_beside(str(target)):
         raise ValueError(
             f'--output {output}: a save was stopped there; open that project to get it back, '
