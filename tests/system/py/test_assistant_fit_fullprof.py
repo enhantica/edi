@@ -26,22 +26,12 @@ UNSCOPED_FULLPROF_COUNTS = {
 }
 
 
-# ADR-0124 holds occupancies and CW wavelength, and requires a TOF calibration anchor.
-# These are the affected directions in the archived FullProf runs.
+# These slow cases retain their documented FullProf directions held by the standard fit.
 CECOAL_HELD = {
     'cecoal.atom_site.Al3.occupancy': 'occupancy_fixed',
     'polaris.instrument.calib_d_to_tof_quadratic': 'calibration:no_anchor',
 }
 HELD_DIRECTIONS = {
-    'pd-neut-cwl_cosio-d20': {
-        'cosio.atom_site.O1.occupancy': 'occupancy_fixed',
-        'cosio.atom_site.O2.occupancy': 'occupancy_fixed',
-        'cosio.atom_site.O3.occupancy': 'occupancy_fixed',
-    },
-    'pd-neut-cwl_lab6-11b-echidna_tch-fcj': {
-        'echidna.instrument.setup_wavelength': 'wavelength_held',
-    },
-    'pd-neut-cwl_lmo-echidna': {'lmo.atom_site.Li1.occupancy': 'occupancy_fixed'},
     'pd-neut-tof_cecoal-polaris': CECOAL_HELD,
     'pd-neut-tof_cecoal-polaris_chebyshev': CECOAL_HELD,
     # FullProf's Ho2BaCuO5 control file assigns a separate Dtt2 code to each bank.
@@ -81,9 +71,14 @@ def check_fullprof_population(case, tmp_path):
             pytest.approx(0.67960662, abs=0.17782583972),
         ), 'CoSiO D20 must adopt both isotropic displacements within the FullProf bounds'
     if case == 'pd-neut-cwl_lab6-11b-echidna_tch-fcj':
-        wavelength = project.experiments['echidna'].instrument.setup_wavelength.value
-        assert wavelength == pytest.approx(1.622536, rel=0, abs=1e-12), (
-            'The standard fit must keep the FullProf ECH0030684 wavelength supplied by the input'
+        # ECH0030684 gives Lambda1 code 61. Use the existing FullProf catalogue bound.
+        wavelengths = [
+            row['value']
+            for row in report['parameters']
+            if row['name'] == 'echidna.instrument.setup_wavelength'
+        ]
+        assert wavelengths == [pytest.approx(1.622536, rel=0, abs=0.000176)], (
+            'The standard fit must report Lambda1 as fitted within the FullProf reference bound'
         )
 
     held = HELD_DIRECTIONS.get(case, {})

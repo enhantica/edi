@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T21:24:35Z
+# measured_utc = 2026-12-17T23:37:38Z
 #
 # Recorded from: identity-final.log over b7965cd57 (36 focused nodes)
 # Recorded from: cli-path-geometry.log over b7965cd57 (1 focused nodes)
@@ -159,6 +159,7 @@
 # Recorded from: focused collection of new FullProf and chart tests, baseline runtime pending
 # Recorded from: focused Lab6 checker baseline pytest at ca6532ae9
 # Recorded from: isolated FullProf baseline replay and slow cadence selection
+# Recorded from: e04t106-tests-seq2-bank.log at 3cfc56ece
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -175,8 +176,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 316148
 # inventory_cpp = 78
-# inventory_measured = 222577
-# inventory_unmeasured = 93649
+# inventory_measured = 222581
+# inventory_unmeasured = 93645
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 120067
 
@@ -2111,7 +2112,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_anisotropic_shipment.py:
 0.000	tests/integration/py/test_assistant_matrix.py::test_judge_requires_a_successful_process_and_boolean[0-{"pass": false}-fail]
 0.000	tests/integration/py/test_assistant_matrix.py::test_judge_requires_a_successful_process_and_boolean[0-{"pass": true}-pass]
 0.000	tests/integration/py/test_assistant_matrix.py::test_judge_requires_a_successful_process_and_boolean[1-{"pass": true}-unavailable]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_assistant_matrix.py::test_lab6_reference_accounts_for_the_held_wavelength
+0.010	tests/integration/py/test_assistant_matrix.py::test_lab6_reference_accounts_for_the_held_wavelength
 0.280	tests/integration/py/test_assistant_matrix.py::test_lower_comparable_objective_waives_only_present_fitted_values
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra0-pass-False-0]
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra1-not run-False-1]
@@ -211933,9 +211934,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_app_collection_referen
 0.010	tests/system/py/test_approved_palettes.py::test_actual_role_colours_match_approved_light_and_dark[Main]
 0.011	tests/system/py/test_approved_palettes.py::test_exact_catalogue_order_and_natural_default
 0.000	tests/system/py/test_approved_palettes.py::test_independent_oklab_observer_reaches_neutral_and_nonidentity_controls
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_cosio-d20]
-UNMEASURED:baseline-native-replay-pending	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lab6-11b-echidna_tch-fcj]
-UNMEASURED:baseline-native-replay-pending	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lmo-echidna]
+3.120	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_cosio-d20]
+2.280	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lab6-11b-echidna_tch-fcj]
+2.810	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lmo-echidna]
 0.700	tests/system/py/test_assistant_fit_sequence.py::test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation
 0.270	tests/system/py/test_assistant_fit_sequence.py::test_invalid_scope_leaves_the_project_untouched
 4.940	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written

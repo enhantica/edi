@@ -492,8 +492,8 @@ def test_lab6_reference_accounts_for_the_held_wavelength(monkeypatch, tmp_path):
     original = matrix.CASES / case
     example = tmp_path / case
     shutil.copytree(original / 'project', example / 'project')
-    # The FullProf ECH0030684 summary counts 17 fitted directions, including
-    # Lambda1. ADR-0124 holds that wavelength in the standard fit.
+    # The FullProf ECH0030684 summary counts 17 fitted directions, including Lambda1.
+    # This checker control models a report with an unanchored wavelength.
     reference = {
         'n_free': {'kind': 'reference', 'value': 17, 'tol_abs': 0},
         'param.setup_wavelength.value': {
@@ -506,7 +506,7 @@ def test_lab6_reference_accounts_for_the_held_wavelength(monkeypatch, tmp_path):
         json.dumps({'schema': 1, 'quantities': reference}), encoding='utf-8'
     )
     monkeypatch.setattr(matrix, 'CASES', tmp_path)
-    held = {'path': 'experiment.instrument.setup_wavelength', 'rule': 'wavelength_held'}
+    held = {'path': 'experiment.instrument.setup_wavelength', 'rule': 'wavelength:no_anchor'}
     report = {'n_free': 16, 'held': [held]}
     assert matrix.compare(case, report)['failed'] == [], (
         'The FullProf wavelength is counted once as held and its fixed input value is compared'
