@@ -30,7 +30,8 @@ std::vector<std::string> project_archive_members(const std::string& directory);
 // The archive of the project folder `directory`, as bytes. Each member is deflated and carries its
 // file's modification time. Throws IoError when a file cannot be read.
 // A member in `replaced` is stored as the text given there.
-std::string project_archive_bytes(const std::string& directory, const std::map<std::string, std::string>& replaced = {});
+std::string project_archive_bytes(const std::string& directory);
+std::string project_archive_bytes(const std::string& directory, const std::map<std::string, std::string>& replaced);
 
 // An archive of the given members (name, bytes), in that order, each deflated: what the browser
 // downloads when it hands over several files at once. Throws IoError.
@@ -57,6 +58,10 @@ bool is_project_archive(const std::string& path);
 // Unpack the project archive at `path` into `target` as unpack_project_archive does, under the project grammar: a
 // `.zip`'s members, or the files an HDF5 project holds in `/entry/edi_project`. Throws IoError.
 std::string unpack_project_file(const std::string& path, const std::string& target);
+
+// The links of the copied project folder `folder`, which still read as they did in the folder `from`, made to read
+// the same from `folder`. Throws IoError.
+void relink_project_folder(const std::string& folder, const std::string& from);
 
 // A new, empty directory under the system's temporary directory for an unpacked archive; `kind`
 // starts its name, which also carries this process's id. Each one this process makes is removed

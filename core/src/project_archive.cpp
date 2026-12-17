@@ -17,6 +17,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <system_error>
@@ -26,6 +27,7 @@
 #include "edi/io.hpp"
 #include "edi/scan.hpp"
 #include "edi/nexus.hpp"
+#include "edi/online_link.hpp"
 #include "edi/safe_names.hpp"
 #include "miniz.h"
 
@@ -254,43 +256,159 @@ std::string archive_of(const std::vector<std::string>& members, const Body& body
 }
 
 namespace {
-// The text files of `folder` that link measured data outside the project, with each link as the same project at `to`
-// needs it when it stood at `from`. An archive counts as a project folder at its own path, so `../data` in it is the
-// folder beside it (ADR-0069).
+// What a link rewrite does: write an archive (the links move from the stage to the archive's own path, and each
+// linked file is recorded), open a marked archive (the links move to the unpacked folder, and a file that is not the
+// one recorded is not used), open an archive written before the mark (a link leaving the project is not followed),
+// or move a copy of a project folder (the links move, nothing else).
+enum class LinkRule { write, open, open_old, move };
+
+// A relative path every system reads alike: '/'-separated, with no root, no drive and no '\'. Anything else (a
+// Windows path read on Linux, D:run.xye, a share) is left as written, for Locate.
+bool portable_relative(const std::string& link) {
+    if (link.empty() || link.front() == '/' || link.find('\\') != std::string::npos) return false;
+    const std::size_t colon = link.find(':');
+    return colon == std::string::npos || colon > link.find('/');
+}
+
+bool leaves_folder(const std::string& link) {
+    if (!portable_relative(link)) return true;
+    const fs::path normal = fs::path(link).lexically_normal();
+    return !normal.empty() && *normal.begin() == "..";
+}
+
+// Where a link that may not be followed points instead: a place inside the project nothing ever makes, so the
+// experiment opens as Data not found and Locate repairs it.
+std::string unfollowed(const std::string& link) {
+    std::string name = link;
+    if (const std::size_t cut = name.find_last_of("/\\:"); cut != std::string::npos) name = name.substr(cut + 1);
+    return ".edi-link-not-found/" + (name.empty() || name == ".." ? std::string("data") : name);
+}
+
+// The value of a one-line item `_<category>.<item> value`, or none.
+std::optional<std::string> item_value(const std::string& line, std::string_view category, std::string_view item) {
+    const std::string tag = "_" + std::string(category) + "." + std::string(item);
+    if (!line.starts_with(tag) || (line.size() > tag.size() && line[tag.size()] != ' ' && line[tag.size()] != '\t'))
+        return std::nullopt;
+    const TextCategory read = text_category("data_x\n" + line + '\n', category);
+    if (read.names != std::vector<std::string>{std::string(item)} || read.rows.empty() || read.rows.front().empty())
+        return std::nullopt;
+    return read.rows.front().front();
+}
+
+std::string item_line(std::string_view category, std::string_view item, const std::string& value) {
+    const std::string tag = "_" + std::string(category) + "." + std::string(item);
+    std::string written = with_text_value("data_x\n" + tag + " x\n", category, 0, item, value);
+    written = written.substr(written.find(tag));
+    while (!written.empty() && written.back() == '\n') written.pop_back();
+    return written;
+}
+
+// The text files of `folder` whose links `rule` changes, each with its new text. Only items declared on a line of
+// their own are read, never a line inside a ';' text field such as a description (ADR-0069).
 std::map<std::string, std::string> relinked_members(const fs::path& folder, const std::vector<std::string>& members,
-                                                    const std::string& from, const std::string& to) {
-    constexpr std::array<std::pair<std::string_view, std::string_view>, 4> links{{{"data_source", "path"},
-                                                                                  {"edi_data_source", "path"},
-                                                                                  {"sequential_fit", "data_dir"},
-                                                                                  {"edi_sequential_fit", "data_dir"}}};
+                                                    const std::string& from, const std::string& to, LinkRule rule) {
     std::map<std::string, std::string> changed;
     for (const std::string& name : members) {
         if (!name.ends_with(".edi")) continue;
-        std::string text = read_bytes(folder / fs::path(name));
+        const std::string text = read_bytes(folder / fs::path(name));
+        std::vector<std::string> lines;
+        for (std::size_t at = 0; at <= text.size();) {
+            const std::size_t end = std::min(text.find('\n', at), text.size());
+            lines.push_back(text.substr(at, end - at));
+            at = end + 1;
+        }
+        std::vector<bool> dropped(lines.size(), false);
         bool moved = false;
-        for (const auto& [category, item] : links) {
-            const std::string tag = "_" + std::string(category) + "." + std::string(item);
-            for (std::size_t at = text.find(tag); at != std::string::npos; at = text.find(tag, at + 1)) {
-                if (at != 0 && text[at - 1] != '\n') continue;
-                const std::size_t end = std::min(text.find('\n', at), text.size());
-                const std::string line = text.substr(at, end - at) + '\n';
-                const TextCategory read = text_category("data_x\n" + line, category);
-                if (read.names != std::vector<std::string>{std::string(item)} || read.rows.empty()) continue;
-                const std::string& link = read.rows.front().front();
-                const std::string place = crysta::relink_sequential_data_dir(from, link, to);
-                if (place == link) continue;
-                std::string written = with_text_value("data_x\n" + line, category, 0, item, place);
-                written = written.substr(written.find(tag));
-                while (!written.empty() && written.back() == '\n') written.pop_back();
-                text.replace(at, end - at, written);
-                moved = true;
+        bool field = false;
+        std::size_t block = 0;
+        const auto finish = [&](std::size_t end) {
+            // One data block: its link items, by line.
+            for (const std::string_view category : {std::string_view("data_source"), std::string_view("edi_data_source"),
+                                                    std::string_view("sequential_fit"), std::string_view("edi_sequential_fit")}) {
+                const bool file = category.ends_with("data_source");
+                const std::string_view key = file ? "path" : "data_dir";
+                std::optional<std::size_t> link, digest, bytes;
+                bool remote = false, series = false;
+                bool inside = false;
+                for (std::size_t k = block; k < end; ++k) {
+                    if (lines[k].starts_with(';')) inside = !inside;
+                    if (inside || !lines[k].starts_with('_')) continue;
+                    if (item_value(lines[k], category, key)) link = k;
+                    if (item_value(lines[k], category, "digest")) digest = k;
+                    if (item_value(lines[k], category, "bytes")) bytes = k;
+                    if (item_value(lines[k], category, "member")) series = true;
+                    for (const char* other : {"collection_id", "url"})
+                        if (const auto value = item_value(lines[k], category, other); value && !value->empty()) remote = true;
+                }
+                if (!link || remote) continue;
+                const std::string written = *item_value(lines[*link], category, key);
+                std::string place = written;
+                if (rule == LinkRule::open_old) {
+                    if (leaves_folder(written)) place = unfollowed(written);
+                } else if (portable_relative(written)) {
+                    place = crysta::relink_sequential_data_dir(from, written, to);
+                }
+                if (file && rule == LinkRule::write) {
+                    // The file as it is now, so an archive opened later uses it only while it is the same.
+                    const std::string reached = linked_data_file(from, written);
+                    std::error_code error;
+                    const bool there = fs::is_regular_file(reached, error);
+                    std::string value;
+                    if (there && series) value = std::to_string(fs::file_size(reached, error));
+                    else if (there) value = online::file_sha256(reached);
+                    const std::string_view item = series ? "bytes" : "digest";
+                    std::optional<std::size_t>& recorded = series ? bytes : digest;
+                    if (recorded && value.empty()) {
+                        dropped[*recorded] = true;
+                    } else if (recorded) {
+                        lines[*recorded] = item_line(category, item, value);
+                    } else if (!value.empty()) {
+                        lines[*link] += '\n' + item_line(category, item, value);
+                    }
+                    moved = true;
+                }
+                const std::optional<std::size_t> recorded = series ? bytes : digest;
+                if (file && rule == LinkRule::open && recorded) {
+                    // A file at the place that is not the one written down is not used: Data not found, Locate.
+                    const std::string reached = linked_data_file(to, place);
+                    std::error_code error;
+                    if (fs::is_regular_file(reached, error)) {
+                        const std::string now =
+                            series ? std::to_string(fs::file_size(reached, error)) : online::file_sha256(reached);
+                        if (now != *item_value(lines[*recorded], category, series ? "bytes" : "digest"))
+                            place = unfollowed(written);
+                    }
+                }
+                if (place != written) {
+                    const std::size_t cut = lines[*link].find('\n');
+                    lines[*link] = item_line(category, key, place) +
+                                   (cut == std::string::npos ? std::string() : lines[*link].substr(cut));
+                    moved = true;
+                }
+            }
+        };
+        for (std::size_t k = 0; k < lines.size(); ++k) {
+            if (lines[k].starts_with(';')) field = !field;
+            if (!field && lines[k].starts_with("data_")) {
+                finish(k);
+                block = k;
             }
         }
-        if (moved) changed.emplace(name, std::move(text));
+        finish(lines.size());
+        if (!moved) continue;
+        std::string out;
+        for (std::size_t k = 0; k < lines.size(); ++k) {
+            if (dropped[k]) continue;
+            out += lines[k];
+            if (k + 1 < lines.size()) out += '\n';
+        }
+        if (out != text) changed.emplace(name, std::move(out));
     }
     return changed;
 }
 }  // namespace
+
+std::string project_archive_bytes(const std::string& directory) { return project_archive_bytes(directory, {}); }
 
 std::string project_archive_bytes(const std::string& directory, const std::map<std::string, std::string>& replaced) {
     const std::vector<std::string> members = project_archive_members(directory);
@@ -340,6 +458,30 @@ static fs::path made_parent(const fs::path& parent) {
     throw IoError("cannot make the folder " + parent.string() + ": " + error.message());
 }
 
+namespace {
+// The mark of an archive whose links are read from where the archive lies (ADR-0069): a .zip's comment; an HDF5
+// project carries it as an attribute of its file collection (nexus::project_h5_links_marked).
+constexpr std::string_view kLinksMark = "edi links: archive";
+
+std::string marked_zip(std::string bytes) {
+    // The end record is the last 22 bytes while the archive has no comment; its last two give the comment's length.
+    if (bytes.size() < 22 || bytes.compare(bytes.size() - 22, 4, "PK\x05\x06") != 0) return bytes;
+    bytes[bytes.size() - 2] = static_cast<char>(kLinksMark.size() & 0xffU);
+    bytes[bytes.size() - 1] = static_cast<char>(kLinksMark.size() >> 8U);
+    return bytes.append(kLinksMark);
+}
+
+bool links_marked(const std::string& path) {
+    if (h5_name(path)) return nexus::project_h5_links_marked(path);
+    std::ifstream in(path, std::ios::binary);
+    const auto tail = static_cast<std::streamoff>(22 + kLinksMark.size());
+    std::string end(static_cast<std::size_t>(tail), '\0');
+    if (!in.seekg(-tail, std::ios::end) || !in.read(end.data(), tail)) return false;
+    return end.starts_with("PK\x05\x06") && static_cast<unsigned char>(end[20]) == kLinksMark.size() && end[21] == 0 &&
+           end.ends_with(kLinksMark);
+}
+}  // namespace
+
 static void write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace) {
     const fs::path folder = fs::weakly_canonical(fs::path(directory));
     const fs::path requested=fs::path(archive);
@@ -358,8 +500,8 @@ static void write_project_archive_impl(const std::string& directory, const std::
     recover_project_writes(directory);
     recover_scan_publication(directory);  // a stopped results publication too, so the archive holds whole results
     const std::vector<std::string> members = project_archive_members(directory);
-    const auto links = relinked_members(fs::path(directory), members, directory, target.string());
-    const std::string bytes = h5 ? std::string() : project_archive_bytes(directory, links);
+    const auto links = relinked_members(fs::path(directory), members, directory, target.string(), LinkRule::write);
+    const std::string bytes = h5 ? std::string() : marked_zip(project_archive_bytes(directory, links));
     // Every save writes its draft in a folder of its own beside the archive (ADR-0137): a draft two saves of the
     // same archive shared could be renamed into place while the other still writes it. Replacing or fresh, only
     // the last rename differs.
@@ -617,9 +759,19 @@ std::string unpack_project_members(const std::string& path, const std::string& t
 }
 }  // namespace
 
+void relink_project_folder(const std::string& folder, const std::string& from) {
+    for (const auto& [name, text] :
+         relinked_members(fs::path(folder), project_archive_members(folder), from, folder, LinkRule::move)) {
+        const fs::path file = fs::path(folder) / fs::path(name);
+        fs::remove(file);
+        write_member(file, text.data(), text.size(), name.c_str());
+    }
+}
+
 std::string unpack_project_file(const std::string& path, const std::string& target) {
     const std::string folder = unpack_project_members(path, target);
-    for (const auto& [name, text] : relinked_members(fs::path(folder), project_archive_members(folder), path, folder)) {
+    const LinkRule rule = links_marked(path) ? LinkRule::open : LinkRule::open_old;
+    for (const auto& [name, text] : relinked_members(fs::path(folder), project_archive_members(folder), path, folder, rule)) {
         const fs::path file = fs::path(folder) / fs::path(name);
         fs::remove(file);
         write_member(file, text.data(), text.size(), name.c_str());

@@ -1109,6 +1109,8 @@ QString Session::writeBackReports() {
             return failed.arg(archive_location_, changed);
         if (const QString refused = project_->freezeLinks(receipt, folder); !refused.isEmpty())
             return failed.arg(archive_location_, refused);
+        // The copy's links still read from the project's own folder; read from the copy, they lead to the same files.
+        edi::relink_project_folder(folder.toStdString(), project_->path().toStdString());
         edi::write_project_archive(folder.toStdString(), archive_location_.toStdString());
     } catch (const std::exception& refusal) {
         return failed.arg(archive_location_, QString::fromUtf8(refusal.what()));

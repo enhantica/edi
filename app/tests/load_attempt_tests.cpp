@@ -2414,6 +2414,146 @@ private slots:
         QCOMPARE(found(alone), all);
     }
 
+    // An archive uses a linked file only while it is the one it was written with: a file of the same name, size and
+    // number of points but other intensities opens as Data not found, as does any outside link of an archive written
+    // before the archive marked its links. A report written back and a description quoting a link keep it all as it was.
+    void anArchiveUsesOnlyItsOwnLinkedData_data() {
+        QTest::addColumn<QString>("format");
+        QTest::newRow("zip") << QStringLiteral("zip");
+        QTest::newRow("h5") << QStringLiteral("h5");
+    }
+    void anArchiveUsesOnlyItsOwnLinkedData() {
+        QFETCH(QString, format);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString tree = root.filePath(QStringLiteral("tree"));
+        const QString data = tree + QStringLiteral("/measured data/a.xye");
+        QVERIFY(QDir().mkpath(QFileInfo(data).path()));
+        QVERIFY(write(data, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        const std::vector<double> authored{10, 12, 11, 10};
+        const QString description = QStringLiteral("Notes\n_data_source.path ../elsewhere/run.xye\nend of notes");
+        const QString beside = tree + QStringLiteral("/beside.") + format;
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     qPrintable(session.lastError()));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(tree + QStringLiteral("/project")), false, false),
+                     qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QVERIFY(project->loadDataStored(project->experimentModels().constFirst(), QUrl::fromLocalFile(data), {}, false));
+            QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+            const int load = project->startedDataLoad();
+            QVERIFY(project->applyDataLoad({}, false, false, false, false));
+            QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            project->setDescription(description);
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            project->setIncludeDataOnSave(QStringLiteral("linked"));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(beside), true, true), qPrintable(session.lastError()));
+        }
+        // What an archive opens with: the measured intensities, or the place it misses.
+        const auto opened = [&](const QString& archive, QString* text = nullptr) {
+            Session session(nullptr);
+            if (!session.openProject(QUrl::fromLocalFile(archive))) return QStringLiteral("refused ") + session.lastError();
+            ProjectViewModel* project = session.project();
+            if (text) *text = project->description();
+            if (const QString missing = project->missingDataFile(); !missing.isEmpty()) return QStringLiteral("missing");
+            const auto& experiment = *project->project().experiments[0];
+            if (!experiment.data) return QStringLiteral("no data");
+            const std::vector<double>& read = experiment.data->intensity_meas;
+            return read == authored ? QStringLiteral("authored") : QStringLiteral("other intensities");
+        };
+        QString text;
+        QCOMPARE(opened(beside, &text), QStringLiteral("authored"));
+        QCOMPARE(text, description);
+
+        // A report written back into the archive keeps its link and its description.
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(beside)), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+            QCOMPARE(session.writeBackReports(), QString());
+        }
+        QCOMPARE(opened(beside, &text), QStringLiteral("authored"));
+        QCOMPARE(text, description);
+
+        // Moved alone beside a file of the same name and size with other intensities: that file is not used.
+        const QString alone = root.filePath(QStringLiteral("a/b/alone.") + format);
+        QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("a/measured data"))));
+        QVERIFY(write(root.filePath(QStringLiteral("a/measured data/a.xye")), "20 90 1\n30 92 1\n40 91 1\n50 90 1\n"));
+        QCOMPARE(QFileInfo(root.filePath(QStringLiteral("a/measured data/a.xye"))).size(), QFileInfo(data).size());
+        QVERIFY(QDir().mkpath(QFileInfo(alone).path()) && QFile::copy(beside, alone));
+        QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("a/b/measured data"))));
+        QVERIFY(QFile::copy(root.filePath(QStringLiteral("a/measured data/a.xye")), root.filePath(QStringLiteral("a/b/measured data/a.xye"))));
+        QCOMPARE(opened(alone), QStringLiteral("missing"));
+        // Located again, it is used and the archive records it.
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(alone)), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QVERIFY2(project->locateDataFile(project->experimentModels().constFirst(), QUrl::fromLocalFile(data)),
+                     qPrintable(project->lastError()));
+            QTRY_VERIFY2_WITH_TIMEOUT(project->missingDataFile().isEmpty(), qPrintable(project->lastError()), 15000);
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            project->setIncludeDataOnSave(QStringLiteral("linked"));
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+        }
+        QCOMPARE(opened(alone), QStringLiteral("authored"));
+
+        if (format != QLatin1String("zip")) return;
+        // The same archive as an older edi wrote it, without the mark: its outside link is not followed, though the
+        // authored file is where the link leads.
+        QFile in(beside);
+        QVERIFY(in.open(QIODevice::ReadOnly));
+        QByteArray bytes = in.readAll();
+        in.close();
+        const QByteArray mark("edi links: archive");
+        QVERIFY(bytes.endsWith(mark));
+        bytes.chop(mark.size());
+        bytes[bytes.size() - 2] = 0;
+        bytes[bytes.size() - 1] = 0;
+        const QString old = tree + QStringLiteral("/old.zip");
+        QVERIFY(write(old, bytes));
+        QCOMPARE(opened(old, &text), QStringLiteral("missing"));
+        QCOMPARE(text, description);
+    }
+
+    // A link no system reads alike, or an absolute one, is kept in an archive exactly as written, for Locate.
+    void foreignLinksStayAsWrittenInAnArchive() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QStringList links{QStringLiteral("D:run.xye"), QStringLiteral("D:/data/run.xye"), QStringLiteral("C:\\data\\run.xye"),
+                                QStringLiteral("\\\\server\\share\\run.xye"), QStringLiteral("//server/share/run.xye"),
+                                QStringLiteral("/elsewhere/run.xye")};
+        for (const QString& link : links) {
+            const QString folder = root.filePath(QStringLiteral("project"));
+            QDir(folder).removeRecursively();
+            const QDir example(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"));
+            QDirIterator files(example.path(), QDir::Files, QDirIterator::Subdirectories);
+            while (files.hasNext()) {
+                const QString file = files.next();
+                const QString copy = folder + u'/' + example.relativeFilePath(file);
+                QVERIFY(QDir().mkpath(QFileInfo(copy).path()) && QFile::copy(file, copy));
+            }
+            const QByteArray line = "_data_source.path " + link.toUtf8() + '\n';
+            QVERIFY(write(folder + QStringLiteral("/experiments/linked.edi"), "data_linked\n" + line));
+            for (const char* format : {"zip", "h5"}) {
+                const QString archive = root.filePath(QStringLiteral("linked.") + QString::fromLatin1(format));
+                QFile::remove(archive);
+                edi::write_project_archive(folder.toStdString(), archive.toStdString());
+                const QString unpacked = root.filePath(QStringLiteral("unpacked-") + QString::fromLatin1(format));
+                QDir(unpacked).removeRecursively();
+                const QString opened = QString::fromStdString(edi::unpack_project_file(archive.toStdString(), unpacked.toStdString()));
+                QFile back(opened + QStringLiteral("/experiments/linked.edi"));
+                QVERIFY(back.open(QIODevice::ReadOnly));
+                QCOMPARE(back.readAll(), "data_linked\n" + line);
+            }
+        }
+    }
+
     // A project opened without its measured data says once which experiments lack it, and Fit says the same; loaded data
     // takes the message away. A saved simulation has a range to calculate over, and gets none.
     void experimentsWithoutMeasuredDataAreNamed() {
