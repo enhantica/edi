@@ -28,6 +28,8 @@ class WebFiles : public QObject {
     explicit WebFiles(QObject* parent = nullptr) : QObject(parent) {}
 
     static bool available();
+    /// Whether `path` is a file the user picked in the browser: gone with its tab, so never to be linked.
+    static bool holds(const QString& path);
 
     // A request (openProject, openFiles) returns its id, and its one answer carries it: projectOpened or
     // filesOpened, failed, or cancelled. One request is active at a time, as the browser shows one file chooser:

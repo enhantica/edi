@@ -6,7 +6,6 @@
 #include <QSet>
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
@@ -23,6 +22,7 @@
 #include "crysta/magnetic.hpp"
 #include "crysta/magnetic_type_iv.hpp"
 #include "crysta/symmetry.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
@@ -930,8 +930,7 @@ namespace {
 // label matching no site exactly is matched without case.
 const edi::AtomSite* mode_site(const edi::Structure& structure, const std::string& label) {
     const auto lower = [](std::string text) {
-        for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return text;
+        return edi::ascii_lower(std::move(text));
     };
     const edi::AtomSite* caseless = nullptr;
     for (const auto& site : structure.atom_sites) {
@@ -952,7 +951,7 @@ std::string mode_site_label(const edi::Structure& structure, const std::string& 
     const std::string element = mode_species(structure, label);
     if (element.empty() || label.size() < element.size()) return label;
     for (std::size_t i = 0; i < element.size(); ++i) {
-        if (std::tolower(static_cast<unsigned char>(label[i])) != std::tolower(static_cast<unsigned char>(element[i])))
+        if (edi::ascii_lower(label[i]) != edi::ascii_lower(element[i]))
             return label;
     }
     return element + label.substr(element.size());

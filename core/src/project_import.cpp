@@ -2,6 +2,7 @@
 // The shared part of importing another program's project (ADR-0098): the importer list, finding the importer for a
 // file, and the steps every conversion goes through.
 
+#include "edi/ascii_text.hpp"
 #include "edi/project_import.hpp"
 
 #include <algorithm>
@@ -30,9 +31,7 @@ namespace fs = std::filesystem;
 namespace {
 
 std::string lowercase(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 std::mutex& importers_mutex() {

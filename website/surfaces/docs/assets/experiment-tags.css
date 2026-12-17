@@ -6,8 +6,11 @@
 .ed-example-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-block:.7rem}
 .ed-example-filters input,.ed-example-filters select,.ed-example-filters button {font:inherit;box-sizing:border-box;height:2.4em;width:100%;min-width:0;padding:.4em .6em;border:1px solid var(--md-default-fg-color--lightest);border-radius:5px;background:var(--md-default-bg-color);color:var(--md-default-fg-color)}
 .ed-example-search {display:flex;gap:.5rem;min-width:0}
+.ed-example-search:nth-child(odd) {grid-column:1/-1}
 .ed-example-search button {flex:none;width:2.4em;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .ed-example-search button svg {width:1em;height:1em;fill:currentColor}
+.ed-example-name {display:block}
+.ed-example-tags {display:block;margin-top:.25em}
 .md-typeset [data-example-catalogue] table:not([class]) {border:none}
 .md-typeset [data-example-catalogue] tr > :first-child {border-left:.05rem solid var(--md-typeset-table-color)}
 .md-typeset [data-example-catalogue] tr > :last-child {border-right:.05rem solid var(--md-typeset-table-color)}

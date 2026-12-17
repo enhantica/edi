@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parent
 DOCS = ROOT / 'surfaces/docs'
 REGISTRY = ROOT.parent / 'app/examples/tags.json'
 CHIP = ROOT.parent / 'app/qml/Components/TagChip.qml'
+APP_EXAMPLES = ROOT.parent / 'app/examples/metadata.json'
+PROJECTS = ROOT.parent / 'docs/user/cli/projects.yml'
 
 
 def tag_registry() -> dict:
@@ -117,11 +119,16 @@ def _write_tag_css(registry: dict) -> None:
             'color:var(--md-default-fg-color)}'
         ),
         '.ed-example-search {display:flex;gap:.5rem;min-width:0}',
+        # After an even number of selectors the search field has a line of its own, as in the app.
+        '.ed-example-search:nth-child(odd) {grid-column:1/-1}',
         (
             '.ed-example-search button {flex:none;width:2.4em;padding:0;display:inline-flex;'
             'align-items:center;justify-content:center;cursor:pointer}'
         ),
         '.ed-example-search button svg {width:1em;height:1em;fill:currentColor}',
+        # An example's name, its chips and its description stand one under the other.
+        '.ed-example-name {display:block}',
+        '.ed-example-tags {display:block;margin-top:.25em}',
         # The table spans the content at every filter state.
         '.md-typeset [data-example-catalogue] table:not([class]) {border:none}',
         (
@@ -472,7 +479,7 @@ def _write_page_labels(registry: dict) -> None:
 
 
 def filter_bar(selects: list, kind: str, label: str, placeholder: str) -> list[str]:
-    """One filter bar, the lesson table's and the Features page's alike.
+    """One filter bar for the lesson table, the examples table and the Features page.
 
     Its selectors two to a line, then the search field and a square reset (the owner, 2026-11-08),
     sized by the same styles. `kind` names the data attributes the page's script reads
@@ -501,11 +508,94 @@ def filter_bar(selects: list, kind: str, label: str, placeholder: str) -> list[s
     return controls
 
 
+# The app's Examples filters, in its order, and the chips of a row, in page order.
+EXAMPLE_FILTERS = [
+    ('purpose', 'Purpose'),
+    ('calculation', 'Fit method'),
+    ('fittingMode', 'Fitting mode'),
+    ('sampleForm', 'Sample form'),
+    ('probe', 'Probe'),
+    ('beamMode', 'Beam mode'),
+]
+EXAMPLE_TAGS = [
+    'structure',
+    'calculation',
+    'sampleForm',
+    'probe',
+    'beamMode',
+    'scatteringType',
+    'purpose',
+    'fittingMode',
+]
+
+
+def example_catalogue(registry: dict) -> str:
+    """Every example of the app's list, with its chips, a search field and the app's filters.
+
+    The rows come from the metadata the app itself ships, so the two lists cannot differ.
+    """
+    examples = json.loads(APP_EXAMPLES.read_text(encoding='utf-8'))['examples']
+    projects = yaml.safe_load(PROJECTS.read_text(encoding='utf-8'))['projects']
+    listed = [row['id'] for row in projects if row['id'] in examples]
+    if len(listed) != len(examples):
+        raise SystemExit('An app example is not in docs/user/cli/projects.yml')
+    selects = []
+    for family, title in EXAMPLE_FILTERS:
+        used = {token for name in listed for token in examples[name]['values'][family]}
+        labels = [
+            (token, item['label'] if family == 'calculation' else item['meaning'])
+            for token, item in registry['tags'][family].items()
+            if token in used
+        ]
+        selects.append((family, title, labels))
+    out = [
+        '<div data-example-catalogue data-example-noun="examples">',
+        *filter_bar(selects, 'example', 'Search examples', 'Search examples'),
+        '</div>',
+        '<p data-example-count aria-live="polite"></p>',
+        '<table><thead><tr><th>Example</th></tr></thead><tbody>',
+    ]
+    for name in listed:
+        example = examples[name]
+        values = example['values']
+        title = ' · '.join(filter(None, [' / '.join(example['samples']), example['origin']]))
+        chips = [
+            (family, token)
+            for family in EXAMPLE_TAGS
+            for token in values[family]
+            if token in registry['tags'][family]
+        ]
+        words = [
+            title,
+            example['detail'],
+            *example['searchAliases'],
+            *(registry['tags'][family][token]['label'] for family, token in chips),
+        ]
+        tokens = ' '.join(
+            f'data-{family.lower()}="{html.escape(json.dumps(values[family]), quote=True)}"'
+            for family, _ in EXAMPLE_FILTERS
+        )
+        out.append(
+            f'<tr data-example-row data-example-id="{name}" {tokens} '
+            f'data-search="{html.escape(" ".join(words).lower(), quote=True)}"><td>'
+            f'<span class="ed-example-name">{html.escape(title)}</span>'
+            f'<span class="ed-example-tags">'
+            f'{" ".join(badge(family, token, prefix="../../") for family, token in chips)}</span>'
+            f'{html.escape(example["detail"])}</td></tr>'
+        )
+    return '\n'.join([*out, '</tbody></table>', '</div>'])
+
+
 def render() -> None:
     registry = tag_registry()
     _write_tag_css(registry)
     _write_experiment_types(registry)
     _write_page_labels(registry)
+    replace(
+        DOCS / 'application/project/examples.md',
+        'example-catalogue',
+        example_catalogue(registry),
+    )
     replace(
         DOCS / 'user-guide/features.md', 'features-filter', '\n'.join(_features_filter(registry))
     )

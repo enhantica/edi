@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "desktop_updates.hpp"
+#include "neutral_formats.hpp"
 
 #include <QCoreApplication>
 #include <cstdio>
@@ -11,6 +12,7 @@ const char* app_date() noexcept { return ""; }
 
 int main(int argc, char** argv) {
     QCoreApplication application(argc, argv);
+    edi_app::use_neutral_formats();
     if (argc != 2) return 2;
     edi_app::DesktopUpdates updates("26.18", QString::fromUtf8(argv[1]), {}, false);
     const bool managed = updates.managed();

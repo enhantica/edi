@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/hdf5_blocks.hpp"
 #include "edi/nexus.hpp"
 
@@ -34,9 +35,7 @@ namespace edi::nexus {
 namespace {
 
 std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 // The worker's queue and thread. Never destroyed: a job may still be queued while the process

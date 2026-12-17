@@ -385,7 +385,7 @@ def _lesson_table(sections: list[dict], records: dict, interface: str | None) ->
         ('topic', 'Topic', [(topic, topic) for topic, lessons in topics.items() if lessons]),
     ]
     return '\n'.join([
-        '<div data-example-catalogue>',
+        '<div data-example-catalogue data-example-noun="lessons">',
         *filter_bar(selects, 'example', 'Search lessons', 'Search lessons'),
         '</div><p data-example-count aria-live="polite"></p>',
         '<table><thead><tr><th>Lesson</th><th>Level</th><th>Open in</th><th>Topic</th></tr>',

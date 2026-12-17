@@ -26,6 +26,7 @@
 #include "edi/selectors.hpp"
 #include "edi/version.hpp"
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "experiment_models.hpp"
 #include "experiment_view_model.hpp"
 #include "parameter_item.hpp"
@@ -1062,6 +1063,7 @@ int main(int argc, char** argv) {
     std::printf("edi_chart_area_tests: built at %s\n", edi::build_commit());
     std::fflush(stdout);
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     edi_app::use_design_font();
     edi_app::use_fresh_settings();
     ChartAreaTests tests;

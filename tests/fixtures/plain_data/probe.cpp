@@ -22,6 +22,7 @@
 #include "load_wait.hpp"
 #include "project_view_model.hpp"
 #include "session.hpp"
+#include "neutral_formats.hpp"
 #include "structure_view_model.hpp"
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
 
@@ -893,6 +894,7 @@ void configure(edi_app::ProjectViewModel& view, const QString& beam, bool rename
 }  // namespace
 int main(int argc, char** argv) {
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     if (argc < 2) return 2;
     const std::string mode = argv[1];
     if (argc != (mode == "identity" ? 8 : 7)) return 2;

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/project_archive.hpp"
 #include "atomic_publish.hpp"
 
 #include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -275,8 +275,7 @@ namespace {
 // A project saved as HDF5 (ADR-0130) rather than as a .zip: by its name's extension, `.h5` in any case.
 bool h5_name(const fs::path& path) {
     std::string extension = path.extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    extension = ascii_lower(std::move(extension));
     return extension == ".h5";
 }
 }  // namespace
@@ -539,8 +538,7 @@ std::string unpack_project_archive(std::string_view bytes, const std::string& ta
 
 bool is_project_archive(const std::string& path) {
     std::string extension = fs::path(path).extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    extension = ascii_lower(std::move(extension));
     std::error_code error;
     return (extension == ".zip" || extension == ".h5") && fs::is_regular_file(fs::path(path), error);
 }

@@ -336,6 +336,7 @@ exclude_docs: |
 hooks:
   - tools/docs/features_projection_hook.py
   - tools/docs/notebook_frames_hook.py
+  - tools/docs/example_chips_hook.py
 
 plugins:
   - search
@@ -371,6 +372,7 @@ validation:
 
 extra_javascript:
   - assets/javascripts/audience.js
+  - assets/javascripts/example-filter.js
 
 extra_css:
   - assets/stylesheets/audience.css

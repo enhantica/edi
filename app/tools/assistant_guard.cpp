@@ -14,6 +14,8 @@
 #include <cstring>
 #include <mutex>
 #include <thread>
+
+#include "../src/neutral_formats.hpp"
 #ifdef Q_OS_WIN
 #include "../../core/src/windows_sdk.hpp"
 #include <tlhelp32.h>
@@ -66,6 +68,7 @@ int runToolBridge(int argc, char** argv) {
     keyFile.close();
     if (key.isEmpty() || key.contains('\n')) return fail("the key file holds no key");
     QCoreApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     QLocalSocket socket;
     socket.connectToServer(QString::fromLocal8Bit(name));
     if (!socket.waitForConnected(10000)) return fail("cannot connect to edi");
@@ -138,6 +141,7 @@ int main(int argc, char** argv) {
     _setmode(_fileno(stderr), _O_BINARY);
 #endif
     QCoreApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     const auto arguments = app.arguments();
     bool valid = false;
     const auto parent = arguments.value(1).toLongLong(&valid);
