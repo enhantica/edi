@@ -154,7 +154,7 @@ def test_a_new_workflow_is_placed():
             'workflow_dispatch',
             '',
             'refs/heads/dev',
-            planned(release=True, cif=True, static=False),
+            planned(release=True, cif=True),
         ),
         ('nightly', 'workflow_dispatch', '', 'refs/heads/dev', planned(scheduled=True)),
         (

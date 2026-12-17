@@ -99,22 +99,22 @@ def test_dev_gate_uses_linux_only(event):
     assert expression_value(taken, event, **route) == 'linux-64'
 
 
+NO_NATIVE_STATIC = {'static-macos', 'static-windows'}
 EVERYWHERE = {
     f'{role}-{platform}'
     for platform in ('linux', 'macos', 'windows', 'webassembly')
     for role in ('build', 'test', 'static', 'report')
-}
+} - NO_NATIVE_STATIC
 SINGLE = {'lint', 'motif-check', 'audit', 'docs', 'notebooks', 'system'}
 
 
-def planned(*, macos_only: bool = False, cif: bool = False, static: bool = True, **inputs) -> dict:
+def planned(*, macos_only: bool = False, cif: bool = False, **inputs) -> dict:
     """The inputs of a dispatch, and what the changes job decides from them."""
     given = {'release': False, 'scheduled': False, 'macos_full': False} | inputs
     return {
         **{f'inputs.{name}': value for name, value in given.items()},
         'needs.changes.outputs.macos_only': str(macos_only).lower(),
         'needs.changes.outputs.cif': str(cif).lower(),
-        'needs.changes.outputs.static_macos': '2' if static else '0',
     }
 
 
@@ -122,15 +122,15 @@ def planned(*, macos_only: bool = False, cif: bool = False, static: bool = True,
     ('options', 'expected', 'left_out'),
     [
         (
-            planned(release=True, cif=True, static=False),
-            (EVERYWHERE - {'static-macos'}) | SINGLE | {'cif'},
-            {'static-macos', 'system-macos', 'fast-gate'},
+            planned(release=True, cif=True),
+            EVERYWHERE | SINGLE | {'cif'},
+            {'system-macos', 'fast-gate'},
         ),
         (planned(scheduled=True), EVERYWHERE | SINGLE, {'cif', 'system-macos', 'fast-gate'}),
         (planned(), EVERYWHERE | SINGLE, {'cif', 'system-macos', 'fast-gate'}),
         (
             planned(macos_full=True, macos_only=True),
-            {'build-macos', 'test-macos', 'static-macos', 'report-macos', 'system-macos'},
+            {'build-macos', 'test-macos', 'report-macos', 'system-macos'},
             {name for name in EVERYWHERE if not name.endswith('macos')}
             | {'audit', 'docs', 'notebooks', 'system', 'cif', 'motif-check', 'fast-gate'},
         ),
@@ -142,7 +142,9 @@ def test_each_full_route_runs_its_own_jobs(options, expected, left_out):
     route = ci_route(workflow['jobs'], 'workflow_dispatch', ref='refs/heads/dev', bindings=options)
     ran = reach(workflow['jobs'], 'workflow_dispatch', route)
     assert expected | {'changes', 'crysta-sdk', 'report'} <= ran
-    assert not ran & left_out
+    assert not ran & (left_out | NO_NATIVE_STATIC), (
+        'Full routes omit their out-of-scope jobs and never run macOS or Windows static analysis'
+    )
     plugins = workflow['env']['PYTEST_PLUGINS']
     assert expression_value(plugins, 'workflow_dispatch', **route) == 'tools.ci.known_reds'
 

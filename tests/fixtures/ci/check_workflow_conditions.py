@@ -105,10 +105,13 @@ def test_changes_publishes_cadence_and_fast_groups():
 @pytest.mark.parametrize('job', ['build-macos', 'static-macos', 'report-macos'])
 def test_macos_reachable_only_on_full_native_routes(job):
     event = 'workflow_dispatch'
-    assert active(CI[job], event, **ci_route(CI, event)), 'Full dev dispatch reaches macOS'
+    expected = job != 'static-macos'
+    assert active(CI[job], event, **ci_route(CI, event)) is expected, (
+        'Full dev dispatch builds and reports on macOS, with static analysis disabled'
+    )
     candidate = ci_route(CI, event, bindings={'inputs.release': True})
-    assert active(CI[job], event, **candidate) is (job != 'static-macos'), (
-        'The candidate retains macOS build and report but delegates static checks'
+    assert active(CI[job], event, **candidate) is expected, (
+        'The candidate builds and reports on macOS, with static analysis disabled'
     )
     assert not active(CI[job], 'push', **ci_route(CI, 'push', ref='refs/heads/dev'))
     assert not active(
@@ -189,23 +192,31 @@ def test_native_report_checks_only_the_planned_app_and_static_work(platform, cor
     event = 'workflow_dispatch'
     route = ci_route(CI, event, bindings={'inputs.core_only': core_only})
     report = CI[f'report-{platform.lower()}']
+    static = platform == 'Linux' and not core_only
     assert active(report, event, **route)
-    assert active(CI[f'static-{platform.lower()}'], event, **route) is not core_only
-    bindings = {**route['bindings'], 'env.APP_PLATFORM': platform, 'env.STATIC_PARTS': '3'}
+    assert active(CI[f'static-{platform.lower()}'], event, **route) is static, (
+        'The full native route runs static analysis only on Linux'
+    )
+    bindings = {
+        **route['bindings'],
+        'env.APP_PLATFORM': platform,
+        'env.STATIC_PARTS': '3' if platform == 'Linux' else '0',
+    }
     outputs = {('inputs', 'run'): str(not core_only).lower()}
+    report_route = {**route, 'outputs': outputs, 'bindings': bindings}
     steps = {step.get('name'): step for step in report['steps']}
     app = (
         'App cases on Windows'
         if platform == 'Windows'
         else "qmllint over edi's QML (zero warnings)"
     )
-    for name in (
-        app,
-        'The static parts processed every unit of the full build with zero findings',
-    ):
-        assert active(
-            steps[name], event, **{**route, 'outputs': outputs, 'bindings': bindings}
-        ) is (not core_only)
+    for name, expected in {
+        app: not core_only,
+        'The static parts processed every unit of the full build with zero findings': static,
+    }.items():
+        assert active(steps[name], event, **report_route) is expected, (
+            'The platform report checks only the work selected for the route'
+        )
     assert active(steps['C++ unit tests'], event, **route)
 
 

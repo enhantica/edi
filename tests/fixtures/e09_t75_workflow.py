@@ -166,6 +166,7 @@ CADENCE_PLAN = {
     'macos_only': ('cadence', 'macos_only'),
     'cif': ('cadence', 'cif'),
     'static_macos': ('shards', 'static_macOS'),
+    'static_windows': ('shards', 'static_Windows'),
     'fast_crysta': ('fast-crysta', 'run'),
     **{f'fast_{group}': ('fast-inputs', group) for group in ('core', 'cli', 'app', 'lessons')},
 }
@@ -607,7 +608,8 @@ def ci_route(jobs, event, base_ref='', *, ref=None, bindings=None):
                 cadence['run'], context.get('ref', event_ref(event)), tuple(inputs)
             )
             outputs.update({('cadence', key): value for key, value in receipt.items()})
-            outputs['shards', 'static_macOS'] = '0' if receipt['macos_cadence'] == 'push' else '2'
+            outputs['shards', 'static_macOS'] = '0'
+            outputs['shards', 'static_Windows'] = '0'
         else:
             mode = expression_value(cadence['env']['MODE'], event, **context, bindings=bindings)
             outputs['cadence', 'mode'] = mode
@@ -616,8 +618,8 @@ def ci_route(jobs, event, base_ref='', *, ref=None, bindings=None):
                 if mode == 'full' and not (bindings or {}).get('inputs.pr_cadence', False)
                 else 'pr'
             )
-        for name in ('mode', 'test_cadence', 'macos_cadence', 'macos_only', 'cif', 'static_macos'):
-            if name in declared:
+        for name, key in CADENCE_PLAN.items():
+            if name in declared and key in outputs:
                 values[f'needs.changes.outputs.{name}'] = expression_value(
                     declared[name], event, outputs=outputs, **context
                 )
