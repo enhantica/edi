@@ -297,19 +297,27 @@ def _tree_bytes(root: Path) -> dict[str, bytes]:
     }
 
 
-def test_e02_t2_save_as_replaces_the_complete_destination_without_stale_files(
+def test_e02_t2_save_as_preserves_an_occupied_project_and_writes_a_complete_copy(
     tmp_path: Path,
 ) -> None:
-    destination = tmp_path / 'saved-project'
-    shutil.copytree(PROJECT, destination)
-    stale = destination / 'experiments/stale-bank.edi'
-    stale.write_text('data_stale\n')
+    occupied = tmp_path / 'occupied-project'
+    shutil.copytree(PROJECT, occupied)
+    (occupied / 'experiments/stale-bank.edi').write_text('data_stale\n')
+    retained = _tree_bytes(occupied)
 
     project = edi.Project.load(PROJECT)
+    for experiment in list(project.experiments)[2:]:
+        project.experiments.remove(experiment.name)
     expected = _saved_snapshot(project)
-    project.save_as(destination)
+    with pytest.raises(edi.IoError, match='choose a new name'):
+        project.save_as(occupied)
+    assert _tree_bytes(occupied) == retained, 'Save as preserves the complete occupied project'
 
-    assert not stale.exists()
+    destination = tmp_path / 'saved-project'
+    project.save_as(destination)
+    assert not (destination / 'experiments/stale-bank.edi').exists(), (
+        'Only the source project supplies files for the new copy'
+    )
     assert _project_snapshot(edi.Project.load(destination)) == expected, (
         'Save/reload retains every semantic field under the independent save rounding rule'
     )

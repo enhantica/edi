@@ -954,6 +954,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void noteDownloaded(const QUrl& file, const edi_app::CollectionOrigin& origin);
     /// The files' total size in bytes, for the Copy data into the project default (20 files, 50 MB).
     Q_INVOKABLE qint64 filesBytes(const QList<QUrl>& files) const;
+    /// Whether some of `files` can only be copied, as they were picked in the browser: copy or link is not asked.
+    Q_INVOKABLE bool filesMustCopy(const QList<QUrl>& files) const;
+    /// What Copy data into the project starts as for `files`: ticked up to 20 files and 50 MB (ADR-0069).
+    Q_INVOKABLE bool copiesByDefault(const QList<QUrl>& files) const;
     // Asked while `refused` is announced: the file the load making that refusal failed on, for the error popup to
     // attach when the user sends the problem (edi ADR-0062), or empty (a refusal after the file was read, such as a
     // name clash, or one no load makes). `message` is not read.
@@ -2178,6 +2182,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         quint64 revision = 0;
         std::string path;  // the project's save location the plan was built against
         GsasNotes gsas;
+        bool linked = false;  // the user chose to link the files: the next save keeps them so (publishPlan)
         std::function<bool(const LoadPlan&, const LoadNotes&)> publish;
     };
     struct PreparedScan {  // a copied scan's folder, made by the first phase and filled by the job
@@ -2210,8 +2215,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // and whether the popup offers that (ADR-0069's preset over every file).
         std::function<bool()> copied;
         bool copy_preset = false;
-        // Load datasets asked copy or link already (an HDF5 series): the popup does not ask it again.
-        bool storage_chosen = false;
+        // Copy or link, when it was chosen already: the popup does not ask it again.
+        std::optional<bool> stored_copy;
+        bool links = false;  // the route links the files itself
+        // The files are a new scan's: each is checked before the popup asks anything.
+        bool new_scan = false;
         // A downloaded series linked to where it came from: the job hashes the file and keeps it in the data cache.
         std::optional<CollectionOrigin> link;
     };
@@ -2278,11 +2286,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // size of the bytes received.
         CollectionOrigin origin;
         qint64 origin_bytes = -1;
-        bool storage_chosen = false;  // DataLoadOrder::storage_chosen
         std::function<bool()> copied;        // DataLoadOrder::copied
         bool copy_preset = false;            // DataLoadOrder::copy_preset
         std::optional<LoadAnswer> answered;  // the popup was answered before this read: it is not asked again
-        std::optional<bool> stored_copy;  // copy or link, chosen before the read (loadFirstPattern)
+        std::optional<bool> stored_copy;     // DataLoadOrder::stored_copy, or stored_copy_
+        bool links = false;                  // DataLoadOrder::links
     };
     // The popup's choices, parsed, for the options job.
     struct LoadChoices {
@@ -2319,8 +2327,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The route's first phase on the reads (which stages its plan), then the options job on the plan.
     void proceedDataLoad(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes,
                          std::optional<LoadChoices> choices);
-    // The options applied to the plan's detached project in a background job, then publishLoadPlan.
+    // Publishes a load's plan, every route's, so that the next save keeps what the user chose to link.
+    bool publishPlan(const LoadPlan& plan, const LoadNotes& notes);
     void keepLinkedOnSave();
+    // The options applied to the plan's detached project in a background job, then publishLoadPlan.
     void prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::optional<LoadChoices> choices);
     // The one live edit, on the GUI thread, once the plan is prepared: refused when the project moved meanwhile.
     void publishLoadPlan(int id, const LoadNotes& notes, const QString& error);
@@ -2350,13 +2360,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QHash<QUrl, CollectionOrigin> downloaded_;  // noteDownloaded
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
-    // Whether a folder's files are copied or linked: asked in the popup, or settled before the load (a forced copy).
-    enum class FolderStorage { NotAFolder, Ask, Chosen };
     // `joining`: the files are added to `experiment` as datasets of it (ADR-0134), decided when the request arrived;
-    // `firstPattern` takes a series file's first pattern as one dataset instead of the series.
+    // `firstPattern` takes a series file's first pattern as one dataset instead of the series; `stored` is the
+    // user's answer to copy or link, if given already.
     bool startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                        const QList<CollectionOrigin>& origins, bool joining, bool firstPattern,
-                       FolderStorage folder = FolderStorage::NotAFolder);
+                       std::optional<bool> stored);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                          const QList<CollectionOrigin>& origins, bool joining, bool firstPattern = false);
     // The layout of the series `path` holds, from the read being published or, outside one, the file; none when it

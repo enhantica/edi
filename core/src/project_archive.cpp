@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/project_archive.hpp"
 #include "atomic_publish.hpp"
 
 #include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -275,8 +275,7 @@ namespace {
 // A project saved as HDF5 (ADR-0130) rather than as a .zip: by its name's extension, `.h5` in any case.
 bool h5_name(const fs::path& path) {
     std::string extension = path.extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    extension = ascii_lower(std::move(extension));
     return extension == ".h5";
 }
 }  // namespace
@@ -539,8 +538,7 @@ std::string unpack_project_archive(std::string_view bytes, const std::string& ta
 
 bool is_project_archive(const std::string& path) {
     std::string extension = fs::path(path).extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    extension = ascii_lower(std::move(extension));
     std::error_code error;
     return (extension == ".zip" || extension == ".h5") && fs::is_regular_file(fs::path(path), error);
 }
@@ -661,6 +659,35 @@ std::string detail::fresh_archive_directory_at(const std::string& kind,const std
 }
 
 namespace detail {
+namespace {
+// The one move of a stage to its final name, refusing a name that exists.
+void move_to_new_name(const fs::path& from,const fs::path& to) {
+#if defined(_WIN32)
+    if(!::MoveFileW(from.c_str(),to.c_str())) {
+        const DWORD code=::GetLastError();
+        if(code==ERROR_ALREADY_EXISTS || code==ERROR_FILE_EXISTS)
+            throw NameTakenError("cannot publish "+to.string()+" without replacing an existing entry");
+        throw IoError("cannot publish "+to.string()+": "+std::system_category().message(static_cast<int>(code)));
+    }
+#elif !defined(__EMSCRIPTEN__)
+    struct Directory {int fd;explicit Directory(const fs::path& path):fd(::open(path.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC)){}
+        ~Directory(){if(fd>=0)::close(fd);}} source(from.parent_path()),output(to.parent_path());
+    const bool open=source.fd>=0 && output.fd>=0;
+    if(!open || atomic_publish(source.fd,from.filename().c_str(),output.fd,to.filename().c_str(),false)) {
+        const int code=errno;
+        // The reason, so a folder made read-only is not reported as another writer.
+        if(open && (code==EEXIST || code==ENOTEMPTY || code==ENOTDIR))
+            throw NameTakenError("cannot publish "+to.string()+" without replacing an existing entry");
+        if(open && code==ENOTSUP)
+            throw IoError("this drive cannot add a folder without the risk of replacing one; save as a .zip or .h5 file "
+                          "there, or to a folder on this computer");
+        throw IoError("cannot publish "+to.string()+": "+std::generic_category().message(code));
+    }
+#else
+    throw IoError("atomic folder publication is unavailable on this platform");
+#endif
+}
+}  // namespace
 void publish_fresh_project_path(const std::string& staged,const std::string& destination) {
     const fs::path from=fs::absolute(fs::path(staged)).lexically_normal();
     const auto owner=archive_directory_root(from.string());
@@ -672,41 +699,14 @@ void publish_fresh_project_path(const std::string& staged,const std::string& des
     target=parent/target.filename();
     std::error_code error;const auto status=fs::symlink_status(from,error);
     if(error || (!fs::is_regular_file(status) && !fs::is_directory(status)))throw IoError("native fresh staging entry is unavailable");
-#if defined(_WIN32)
-    if(!::MoveFileW(from.c_str(),target.c_str()))throw IoError("cannot publish fresh project destination without replacing an existing entry");
-#elif !defined(__EMSCRIPTEN__)
-    struct Directory {int fd;explicit Directory(const fs::path& path):fd(::open(path.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC)){}
-        ~Directory(){if(fd>=0)::close(fd);}} source(from.parent_path()),output(parent);
-    if(source.fd<0 || output.fd<0 || atomic_publish(source.fd,from.filename().c_str(),output.fd,target.filename().c_str(),false))
-        throw IoError("cannot publish fresh project destination without replacing an existing entry");
-#else
-    throw IoError("atomic fresh project publication is unavailable on this platform");
-#endif
+    if(stopped_save_beside(target.string()))throw NameTakenError("a stopped save keeps its project beside "+target.string());
+    move_to_new_name(from,target);
 }
 void rename_directory_no_replace(const std::string& from_path,const std::string& to_path) {
     const fs::path from=fs::absolute(fs::path(from_path)).lexically_normal();
     const fs::path to=fs::absolute(fs::path(to_path)).lexically_normal();
     if(from.filename().empty() || to.filename().empty())throw IoError("invalid folder to publish");
-#if defined(_WIN32)
-    if(!::MoveFileW(from.c_str(),to.c_str())) {
-        const DWORD code=::GetLastError();
-        throw IoError(code==ERROR_ALREADY_EXISTS||code==ERROR_FILE_EXISTS
-                          ?"cannot publish "+to.string()+" without replacing an existing entry"
-                          :"cannot publish "+to.string()+": "+std::system_category().message(static_cast<int>(code)));
-    }
-#elif !defined(__EMSCRIPTEN__)
-    struct Directory {int fd;explicit Directory(const fs::path& path):fd(::open(path.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC)){}
-        ~Directory(){if(fd>=0)::close(fd);}} source(from.parent_path()),output(to.parent_path());
-    if(source.fd<0 || output.fd<0 || atomic_publish(source.fd,from.filename().c_str(),output.fd,to.filename().c_str(),false)) {
-        const int code=errno;
-        // The reason, so a folder made read-only is not reported as another writer.
-        throw IoError(code==EEXIST||code==ENOTEMPTY
-                          ?"cannot publish "+to.string()+" without replacing an existing entry"
-                          :"cannot publish "+to.string()+": "+std::generic_category().message(code));
-    }
-#else
-    throw IoError("atomic folder publication is unavailable on this platform");
-#endif
+    move_to_new_name(from,to);
 }
 std::string archive_directory_root(const std::string& path) {
     const fs::path given=fs::path(path).lexically_normal();

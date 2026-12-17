@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/io.hpp"
 #include "edi/safe_names.hpp"
 
 // A project's `.zip` archive (edi ADR-0052): one archive of the whole project folder, its members
@@ -74,8 +75,13 @@ void write_project_archive_fresh(const std::string& directory, const std::string
 /// Publish a child of an existing recorded temporary root atomically to a fresh
 /// final name. Refuses any final collision; owns no user destination reservation.
 void publish_fresh_project_path(const std::string& staged, const std::string& target);
-/// Rename the folder `from` to `to` atomically, refusing (IoError) when anything already exists at `to`: a folder
-/// a save publishes never replaces one made meanwhile.
+/// Something has the name a new project folder or archive was to get.
+class NameTakenError : public IoError {
+public:
+    using IoError::IoError;
+};
+/// Rename `from` to `to`, refusing (NameTakenError) when anything already exists at `to`: what a save publishes never
+/// replaces something made meanwhile.
 void rename_directory_no_replace(const std::string& from, const std::string& to);
 /// App cleanup needs the actual recorded ancestor remove_archive_directory would
 /// remove, not merely the supplied descendant. Read-only; no new cleanup owner.

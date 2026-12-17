@@ -8,6 +8,7 @@
 #include "load_attempt.hpp"
 #include "file_places.hpp"
 
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/correlation_matrix.hpp"
@@ -55,7 +56,6 @@
 #include <iterator>
 #include <numeric>
 #include <memory>
-#include <cctype>
 #include <sstream>
 #include <cmath>
 #include <map>
@@ -97,6 +97,7 @@
 #include "parameter_registry.hpp"
 #include "report_view_model.hpp"
 #include "ui_probe.hpp"
+#include "web_files.hpp"
 
 namespace edi_app {
 
@@ -126,9 +127,7 @@ bool assistant_result_experiment(const edi::BraggPdExperiment& experiment) noexc
 // A name as a save tells names apart: saved files are compared without letter case (crysta refuses
 // two datablock names that differ only by case, as one file on a case-insensitive filesystem).
 std::string folded_name(std::string name) {
-    std::transform(name.begin(), name.end(), name.begin(),
-                   [](unsigned char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : static_cast<char>(c); });
-    return name;
+    return edi::ascii_lower(std::move(name));
 }
 
 std::string reserve_experiment_name(std::set<std::string>& taken, const std::string& stem) {
@@ -2194,10 +2193,19 @@ QString declared_folder(const std::string& projectPath, const QString& folder) {
 namespace {
 // What a save above this writes is asked about first (the owner, 2026-11-04).
 constexpr qint64 kLargeSaveBytes = 100LL * 1024 * 1024;
-// Linked data copied by default up to these (the dataset dialog's Copy data rule).
-constexpr int kCopyFiles = 20;
-constexpr qint64 kCopyBytes = 50LL * 1024 * 1024;
+// Whether data of this many files and bytes is copied by default (ADR-0069); a size not known (negative) is not small.
+bool copied_by_default(qint64 files, qint64 bytes) {
+    return files <= 20 && bytes >= 0 && bytes <= 50LL * 1024 * 1024;
+}
 }  // namespace
+
+bool ProjectViewModel::filesMustCopy(const QList<QUrl>& files) const {
+    return std::ranges::any_of(files, [](const QUrl& file) { return WebFiles::holds(file.toLocalFile()); });
+}
+
+bool ProjectViewModel::copiesByDefault(const QList<QUrl>& files) const {
+    return filesMustCopy(files) || copied_by_default(files.size(), filesBytes(files));
+}
 
 namespace {
 // Whether `file` (absolute) lies outside the project folder `projectPath`, as the file system reaches both.
@@ -2230,7 +2238,7 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
             inventory.linked = true;
             inventory.missing = !QFileInfo::exists(folder);  // an HDF5 series is a file
             if (scan_ && scan_session_ != nullptr) {
-                for (const std::string& file : scan_session_->datasets().files) {
+                for (const std::string& file : edi::scan_data_files(scan_session_->datasets())) {
                     inventory.bytes += QFileInfo(QDir(folder).filePath(QString::fromStdString(file))).size();
                     ++inventory.files;
                 }
@@ -2720,8 +2728,7 @@ QString ProjectViewModel::presetSaveData() const {
     if (mode == QLatin1String("all")) return QStringLiteral("copy");
     if (mode == QLatin1String("linked")) return QStringLiteral("linked");
     const LinkedInventory inventory = linkedInventory();
-    return inventory.files <= 20 && inventory.bytes <= 50LL * 1024 * 1024 ? QStringLiteral("copy")
-                                                                          : QStringLiteral("linked");
+    return copied_by_default(inventory.files, inventory.bytes) ? QStringLiteral("copy") : QStringLiteral("linked");
 }
 
 QString ProjectViewModel::includeDataOnSave() const {
@@ -2738,8 +2745,7 @@ QString ProjectViewModel::includeDataOnSave() const {
     // here keeps its link, so a project opened offline saves back as it was (I4).
     const LinkedInventory inventory = linkedInventory();
     if (inventory.missing) return QStringLiteral("linked");
-    return inventory.files <= kCopyFiles && inventory.bytes <= kCopyBytes ? QStringLiteral("all")
-                                                                          : QStringLiteral("linked");
+    return copied_by_default(inventory.files, inventory.bytes) ? QStringLiteral("all") : QStringLiteral("linked");
 }
 
 void ProjectViewModel::setIncludeDataOnSave(const QString& mode) {
@@ -2887,7 +2893,8 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
         }
         target = QDir::cleanPath(root.filePath(folder));
         std::vector<edi::online::ListedFile> copied;
-        for (const std::string& file : scan_session_->datasets().files) {
+        // Every file of every point: a series of joint fits has one per experiment.
+        for (const std::string& file : edi::scan_data_files(scan_session_->datasets())) {
             const QString each = QString::fromStdString(file);
             const QString to = QDir(target).filePath(each);
             if (!QFile::copy(QDir(source).filePath(each), to)) {
@@ -3930,7 +3937,7 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
                 return;
             }
             self->startDatasets(target, files, true, copied, {}, false, false,
-                                copied ? FolderStorage::Chosen : FolderStorage::Ask);
+                                copied ? std::optional(true) : std::nullopt);
         }, Qt::QueuedConnection);
     });
 }
@@ -4139,6 +4146,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         if (info.absolutePath() != folder) return refuse(tr("The files of a series of joint fits come from one folder"));
         names.push_back(info.fileName().toStdString());
     }
+    if (filesMustCopy(files)) copy = true;
     // A linked series would hand the fit a GSAS file's raw records, so its files are converted into the project (ADR-0136).
     if (std::ranges::any_of(paths, [](const QString& path) { return edi::is_gsas_data_file(path.toStdString()); })) copy = true;
     // Grouping, copying every file and reading each experiment's first pattern take as long as the series is large:
@@ -4408,6 +4416,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     plan.produced = produced;
                     plan.files = firsts;
                     plan.gsas = gsas;
+                    plan.linked = !copy;
                     plan.publish = [self, base, left_out](const LoadPlan& done, const LoadNotes& notes) {
                         if (!self || self->retired_) return false;
                         const PublicationScope publication(*self);
@@ -4435,6 +4444,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         self->proceedDataLoad(std::move(series), {}, std::move(choices));
                         return;
                     }
+                    series.stored_copy = copy;
                     series.previews = std::move(previews);
                     self->askOrProceed(std::move(series), {});
                     return;
@@ -4494,7 +4504,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     }
     const edi::BraggPdExperiment& source = *base.experiments[static_cast<std::size_t>(index)];
     const auto fileName = [](const QUrl& url) { return QFileInfo(url.toLocalFile()).fileName(); };
-    // Every file from one collection entry of several files (a folder's row): linked, they are one scan.
+    // Every file from one collection entry of several files (a folder's row): a linked scan of them keeps the whole entry.
     const QString entry = origins.isEmpty() ? QString() : origins.front().id;
     const bool oneEntry = files.size() > 1 && origins.size() == files.size() && !entry.isEmpty() &&
                           std::all_of(origins.begin(), origins.end(), [&entry](const CollectionOrigin& origin) {
@@ -4511,18 +4521,17 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     // `after` runs once it is published; `on_refused` when it is not (a copied scan's folder goes).
     GsasNotes gsas;  // of the files read so far
     gsas.experiment = QString::fromStdString(source.name.value());
-    // The data kept at its online source by the user's choice: a save keeps it there too.
-    const bool chosen_linked = !copy && !origins.isEmpty();
-    const auto stage = [this, self, refuse, &gsas, chosen_linked](edi::Project next, std::vector<std::size_t> produced,
-                                                                  std::vector<std::string> sources, std::function<void()> after,
-                                                                  std::function<void()> on_refused) {
+    const auto stage = [this, self, refuse, &gsas, copy](edi::Project next, std::vector<std::size_t> produced,
+                                                         std::vector<std::string> sources, std::function<void()> after,
+                                                         std::function<void()> on_refused) {
         LoadPlan plan;
         plan.revision = revision_;
         plan.next = std::make_shared<edi::Project>(std::move(next));
         plan.produced = std::move(produced);
         plan.files = std::move(sources);
         plan.gsas = gsas;
-        plan.publish = [this, self, refuse, chosen_linked, after = std::move(after), on_refused = std::move(on_refused)](
+        plan.linked = !copy;
+        plan.publish = [this, self, refuse, after = std::move(after), on_refused = std::move(on_refused)](
                            const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
             auto before = std::make_shared<const edi::Project>(live);
@@ -4537,7 +4546,6 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             if (!self || retired_) return true;
             syncLoadState();
             noteLoaded(notes, done.gsas);
-            if (self && !retired_ && chosen_linked) keepLinkedOnSave();
             if (self && !retired_ && after) after();
             return true;
         };
@@ -4584,9 +4592,6 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         if (!read.more.empty())
             return tr("%1 holds several datasets: choose Copy data into the project to load them")
                 .arg(QFileInfo(file.toLocalFile()).fileName());
-        if (oneEntry)
-            return tr("%1 is one of the files of %2, which links only as a whole scan: choose Copy data into the project")
-                .arg(QFileInfo(file.toLocalFile()).fileName(), entry);
         if (const std::string refusal = edi::linked_data_refusal(read.experiment, file.toLocalFile().toStdString()); !refusal.empty())
             return QString::fromStdString(refusal);
         const qsizetype at = files.indexOf(file);
@@ -4843,6 +4848,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         }
         plan.files = std::move(sources);
         plan.gsas = gsas;
+        plan.linked = !copy;
         plan.publish = [this, self, refuse, count, members = std::move(members)](const LoadPlan& done, const LoadNotes& notes) {
             edi::Project& live = *project_;
             std::vector<edi::BraggPdExperiment> prepared;
@@ -5835,7 +5841,7 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
         origin.id.isEmpty() && origin.url.isEmpty() ? QList<CollectionOrigin>{} : QList<CollectionOrigin>{origin};
     if (widget_file_input_) return scan || joining ? loadDatasetsNow(experiment, {file}, false, true, origins, joining) : loadDataNow(index, file);
     // One file added to the experiment, as a dataset of its own (ADR-0134).
-    if (scan || joining) return startDatasets(experiment, {file}, false, true, origins, joining, false);
+    if (scan || joining) return startDatasets(experiment, {file}, false, true, origins, joining, false, stored_copy_);
     return loadData(index, file);
 }
 
@@ -5850,7 +5856,7 @@ bool ProjectViewModel::loadFirstPattern(ExperimentViewModel* experiment, const Q
     stored_copy_ = copy;
     rememberLoadOrigin(downloaded_.value(file), file);
     if (experiment_models_.contains(experiment) && project_->sequential_fit.declared())
-        return startDatasets(experiment, {file}, false, true, {}, false, true);
+        return startDatasets(experiment, {file}, false, true, {}, false, true, stored_copy_);
     return loadDataInto(experiment, file, downloaded_.value(file));
 }
 
@@ -6014,14 +6020,18 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
     const bool joining = experiment != nullptr && data_join_ == experiment;
     data_join_.clear();
     if (origins.isEmpty() && files.size() == 1 && downloaded_.contains(files.front()))
-        return startDatasets(experiment, files, asScan, copy, {downloaded_.value(files.front())}, joining, false);
-    return startDatasets(experiment, files, asScan, copy, origins, joining, false);
+        return startDatasets(experiment, files, asScan, copy, {downloaded_.value(files.front())}, joining, false, copy);
+    return startDatasets(experiment, files, asScan, copy, origins, joining, false, copy);
 }
 
 bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                                      const QList<CollectionOrigin>& origins, bool joining, bool firstPattern,
-                                     FolderStorage folder) {
+                                     std::optional<bool> stored) {
     started_load_ = 0;
+    if (filesMustCopy(files)) {
+        copy = true;
+        stored = true;
+    }
     const int index = static_cast<int>(experiment_models_.indexOf(experiment));
     const auto now = [&] { return loadDatasetsNow(experiment, files, asScan, copy, origins, joining, firstPattern); };
     // Refusals the route makes before reading stay in this call, and so does the assistant's pre-armed input.
@@ -6044,6 +6054,7 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
     const edi::DataKind kind = edi::data_kind(source);
     DataLoadOrder order;
     order.target = experiment;
+    order.new_scan = asScan && files.size() > 1;
     for (const QUrl& file : files) order.files.append(file.toLocalFile());
     const bool replacing = project.sequential_fit.declared();
     // The experiment each file lands on, as the route's first phase makes it: the selected one for a scan or a scan's
@@ -6069,7 +6080,6 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
         for (const QUrl& file : files) read(file.toLocalFile(), true);
     } else if (series && project.experiments.size() == 1) {
         read(files.front().toLocalFile(), false);
-        order.storage_chosen = true;
         if (!copy && !origins.isEmpty()) order.link = origins.front();
     } else if (project.experiments.size() != 1 || (!copy && !origins.isEmpty()) ||
                (copy && files.size() == 1 && edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))) {
@@ -6112,12 +6122,11 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
         order.scan = scan;
     }
     const QPointer<ExperimentViewModel> target(experiment);
-    if (folder == FolderStorage::Chosen) order.storage_chosen = true;
-    if (folder == FolderStorage::Ask) {
-        order.copied = [this, target, files] {
-            return startDatasets(target, files, true, true, {}, false, false, FolderStorage::Chosen);
-        };
-        order.copy_preset = files.size() <= kCopyFiles && filesBytes(files) <= kCopyBytes;
+    order.stored_copy = stored;
+    order.links = !copy;
+    if (!copy && !stored) {  // a folder
+        order.copied = [this, target, files] { return startDatasets(target, files, true, true, {}, false, false, true); };
+        order.copy_preset = copiesByDefault(files);
     }
     order.second = [this, target, files, asScan, copy, origins, joining, firstPattern] {
         if (!target || !experiment_models_.contains(target)) {
@@ -6147,10 +6156,11 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     pending.copy.scan = order.scan;  // the job writes it: owned once the job is done (finishDataLoad)
     pending.job_copies = order.scan.has_value();
     pending.second = std::move(order.second);
-    pending.storage_chosen = order.storage_chosen;
     pending.copied = std::move(order.copied);
     pending.copy_preset = order.copy_preset;
-    pending.stored_copy = stored_copy_;
+    pending.stored_copy = order.stored_copy ? order.stored_copy : stored_copy_;
+    if (std::ranges::any_of(order.files, &WebFiles::holds)) pending.stored_copy = true;
+    pending.links = order.links;
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     // A file from a collection or a web address may be linked; a load of several files decides in Load N datasets as.
     if (order.files.size() == 1) {
@@ -6170,13 +6180,15 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     load_timer_.start();
     emit loadingDataChanged();
     QStringList copies;
+    QStringList linked;
     QString into;
+    if (order.new_scan && !order.scan) linked = order.files;
     if (order.scan) {
         copies = order.files;
         into = QDir(order.scan->directory).filePath(order.scan->folder);
     }
     const QPointer<ProjectViewModel> self(this);
-    run_in_background([self, id, cancelled, reads = std::move(order.reads), copies, into, link = order.link,
+    run_in_background([self, id, cancelled, reads = std::move(order.reads), copies, linked, into, link = order.link,
                        scan = order.scan]() mutable {
         std::map<std::string, ReadOutcome> outcomes;
         QString copy_error;
@@ -6191,6 +6203,19 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
             } catch (const std::exception& problem) {
                 copy_error = QString::fromUtf8(problem.what());
                 break;
+            }
+        }
+        // A file the scan cannot read is named before the popup asks anything.
+        if (copy_error.isEmpty()) {
+            try {
+                std::vector<std::string> scan_files;
+                for (const QString& file : linked) scan_files.push_back(file.toStdString());
+                if (scan)
+                    for (const QString& name : scan->names)
+                        scan_files.push_back(QDir(into).filePath(name).toStdString());
+                edi::check_new_scan_files(scan_files, [cancelled] { return cancelled->load(); });
+            } catch (const std::exception& problem) {
+                copy_error = QString::fromUtf8(problem.what());
             }
         }
         // The template is read from its copy, so it holds what the project keeps. A GSAS file's copy is converted, so the
@@ -6289,7 +6314,7 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
         for (ReadPreview& preview : outcome.previews) pending.previews.push_back(preview);
     QString refusal = copy_error;
     // A link names a whole file, so one that gives several experiments has to be copied, as in Load N datasets as.
-    if (refusal.isEmpty() && pending.stored_copy == false && pending.previews.size() > 1) {
+    if (refusal.isEmpty() && pending.stored_copy == false && !pending.links && pending.previews.size() > 1) {
         const QString file = QString::fromStdString(pending.previews.front().pattern.file);
         refusal = (edi::nexus::has_hdf5_extension(file.toStdString())
                        ? tr("%1 holds several detector banks: choose Copy data into the project to load them")
@@ -6456,9 +6481,10 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     pending.preparing = true;
     pending.preparing_text = tr("Preparing %1").arg(plan.files.empty() ? QString() : QFileInfo(QString::fromStdString(plan.files.front())).fileName());
     const auto cancelled = pending.cancelled;
-    // Chosen before the read for a series' first pattern, else in the popup.
-    const bool chosen_linked = pending.stored_copy == false;
-    const bool linked = chosen_linked || (!pending.stored_copy && choices && !choices->copy);
+    // Chosen before the read, else in the popup; a route that linked the files itself leaves nothing to link here.
+    const bool linked = !plan.linked && plan.produced.size() == 1 &&
+                        (pending.stored_copy ? !*pending.stored_copy : choices && !choices->copy);
+    plan.linked = plan.linked || linked;
     const CollectionOrigin origin = pending.origin;
     std::shared_ptr<edi::Project> next = plan.next;
     std::vector<std::size_t> produced = plan.produced;
@@ -6468,8 +6494,6 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     // Preparing is named after a second of its own; reading, when named, stays until then.
     load_timer_.start();
     const QPointer<ProjectViewModel> self(this);
-    if (chosen_linked) keepLinkedOnSave();
-    if (!self || retired_) return;
     run_in_background([self, id, cancelled, next, produced = std::move(produced), patterns = std::move(patterns),
                        choices = std::move(choices), linked, origin] {
         LoadNotes notes;
@@ -6487,7 +6511,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 // ADR-0130: the storage choice. Linked, the experiment keeps its data in this session and saves the
                 // collection entry or web address with the digest of the bytes received.
                 // A local file is linked by its path, as Load N datasets as links a folder's files.
-                if (linked && produced.size() == 1) {
+                if (linked) {
                     if (const std::string refusal = edi::linked_data_refusal(*next->experiments[at], file); !refusal.empty())
                         throw std::invalid_argument(refusal);
                     if (origin.id.isEmpty() && origin.url.isEmpty()) {
@@ -6542,7 +6566,7 @@ void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QSt
             const auto done = qScopeGuard([self, outer] { if (self) self->publishing_load_ = outer; });
             // One action: the load, the switch to Joint it makes and its folder are undone together on a refusal.
             const PublicationScope publication(*this);
-            if (plan.publish) (void)plan.publish(plan, notes);
+            (void)publishPlan(plan, notes);
         } catch (const std::exception& problem) {
             releaseLoadCopy(id);  // nothing if the publication had applied: the project holds it then
             if (self && !retired_) {
@@ -6599,7 +6623,14 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
     }
     if (!self || retired_) return false;
     const PublicationScope publication(*this);  // one action with what it switches, as a staged load
-    return plan.publish && plan.publish(plan, notes);
+    return publishPlan(plan, notes);
+}
+
+bool ProjectViewModel::publishPlan(const LoadPlan& plan, const LoadNotes& notes) {
+    const QPointer<ProjectViewModel> self(this);
+    if (!plan.publish || !plan.publish(plan, notes)) return false;
+    if (self && !retired_ && plan.linked) keepLinkedOnSave();
+    return true;
 }
 
 // A file the user chose to link stays linked when the project is saved: the save's copy rule would otherwise copy small
@@ -6617,12 +6648,10 @@ bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bo
     pending_load_.reset();
     const QPointer<ProjectViewModel> self(this);
     const bool linkable = data_load_question_.linkable;
-    if (!copy && linkable) keepLinkedOnSave();
-    if (!self || retired_) return false;
     data_load_question_ = {};
     emit dataLoadQuestionChanged();
     if (!self || retired_) return false;
-    const LoadAnswer answer{essentials, excludedRegions, background, scale, copy};
+    const LoadAnswer answer{essentials, excludedRegions, background, scale, copy || !linkable};
     if (copy && linkable && pending.copied) {
         restartCopied(pending, answer);
         return true;
@@ -6642,8 +6671,7 @@ ProjectViewModel::LoadChoices ProjectViewModel::choicesFrom(const PendingLoad& p
     parsed.excluded_regions = answer.excluded_regions;
     parsed.background = answer.background;
     parsed.scale = answer.scale;
-    // A series' route already made what Load datasets chose: the popup's default never re-links it.
-    parsed.copy = answer.copy || pending.storage_chosen;
+    parsed.copy = answer.copy;
     return parsed;
 }
 
@@ -6755,14 +6783,15 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
     }
     // ADR-0130 and I9: one measured-data file, local or from a collection or a web address, always shows its storage
     // choice, preset by ADR-0069's rule, and so does a folder. An HDF5 series keeps its own Keep linked choice.
-    if (!pending.storage_chosen && !pending.stored_copy && previews.size() == 1 && previews.front().experiment->data_member.empty() &&
+    if (!pending.stored_copy && previews.size() == 1 && previews.front().experiment->data_member.empty() &&
         !previews.front().copy_only) {
         const bool online = !pending.origin.id.isEmpty() || !pending.origin.url.isEmpty();
         const qint64 bytes =
             online ? pending.origin_bytes : QFileInfo(QString::fromStdString(previews.front().pattern.file)).size();
         question.linkable = true;
         question.online = online;
-        question.copy = pending.copied ? pending.copy_preset : bytes >= 0 && bytes <= kCopyBytes;
+        question.copy = pending.copied ? pending.copy_preset : copied_by_default(1, bytes);
+        question.folder = pending.copied != nullptr;
     }
     if (!ask_data_load_options_ && question.essentials.isEmpty() && !question.linkable) return {};
     question.active = true;
@@ -13238,11 +13267,13 @@ void ProjectViewModel::syncParameterTable(bool refresh_report) {
     // rows (edi ADR-0114 §5).
     const edi::IntensityCounts intensities = edi::extracted_intensity_counts(*project_, scope.toStdString());
     parameters_->setIntensityCounts(intensities.pawley, intensities.le_bail);
-    // In that experiment's view, the structures it does not enable are not shown, even when another enables them.
+    // In that experiment's view, the structures it does not enable are not shown, even when another enables them. The
+    // structure rows follow the same experiments as the experiment rows: a series' point lists every bank, so a structure
+    // any of them enables is shown.
     QSet<QString> unscoped;
-    if (scan && selected != nullptr) {
+    if (!scope.isEmpty()) {
         for (const auto& experiment : project_->experiments) {
-            if (QString::fromStdString(experiment->name.value()) != selected->name()) continue;
+            if (QString::fromStdString(experiment->name.value()) != scope) continue;
             for (const auto& structure : project_->structures) {
                 const bool enabled = std::any_of(experiment->linked_structures.begin(), experiment->linked_structures.end(),
                                                  [&structure, this](const auto& link) {

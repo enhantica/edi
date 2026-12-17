@@ -2,7 +2,6 @@
 
 import math
 import re
-import shutil
 from decimal import Decimal
 
 import edi as engine
@@ -94,10 +93,6 @@ def test_rounded_cell_must_remain_readable_or_refuse_before_publication(
         getattr(loaded.structures[0].cell, name).uncertainty = su
     before = inventory(path)
     destination = path if operation == 'save' else tmp_path / 'destination'
-    if operation == 'save-as':
-        shutil.copytree(path, destination)
-        (destination / 'retained.txt').write_bytes(b'independent destination bytes')
-    previous = inventory(destination)
     try:
         loaded.save() if operation == 'save' else loaded.save_as(destination)
     except (OSError, ValueError, RuntimeError):
@@ -105,9 +100,8 @@ def test_rounded_cell_must_remain_readable_or_refuse_before_publication(
             'Fixed and ordinarily rounded cells inside the reader domain must save successfully'
         )
         assert inventory(path) == before, 'A physical-domain refusal preserves all source bytes'
-        assert inventory(destination) == previous, (
-            'A physical-domain refusal preserves the pre-existing destination bytes'
-        )
+        if operation == 'save-as':
+            assert not destination.exists(), 'A physical-domain refusal cannot publish a copy'
         return
     if operation == 'save-as':
         assert inventory(path) == before, 'Successful Save as retains every source byte'
@@ -162,9 +156,6 @@ def test_rounded_line_shift_pair_stays_inside_the_loader_joint_domain(
         getattr(loaded.experiments['bank'].instrument, term).uncertainty = 3e307
     before = inventory(path)
     destination = path if operation == 'save' else tmp_path / 'destination'
-    if operation == 'save-as':
-        shutil.copytree(path, destination)
-    original = inventory(destination)
     rounded = [rounded_pair(v, 3e307, rule)[0] if state != 'fixed' else v for v in values]
     try:
         loaded.save() if operation == 'save' else loaded.save_as(destination)
@@ -173,10 +164,11 @@ def test_rounded_line_shift_pair_stays_inside_the_loader_joint_domain(
             'Representable ordinary or fixed line-shift pairs must still save successfully'
         )
         assert inventory(path) == before, 'A joint-domain refusal preserves all source bytes'
-        assert inventory(destination) == original, (
-            'A joint-domain refusal preserves all destination bytes'
-        )
+        if operation == 'save-as':
+            assert not destination.exists(), 'A joint-domain refusal cannot publish a copy'
         return
+    if operation == 'save-as':
+        assert inventory(path) == before, 'Successful Save as retains every source byte'
     try:
         restored = engine.Project.load(destination)
     except (OSError, ValueError, RuntimeError) as error:

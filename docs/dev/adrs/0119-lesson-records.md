@@ -80,6 +80,12 @@ and checks its build commit. An already installed version is kept. If it differs
 a fresh kernel. The execution metadata records whether the run used a source build, the candidate wheel
 or the released wheel. Public Pages require the released-wheel receipt.
 
+The docs list the lessons in one table, written from the records by `website/render_lessons.py`: the lesson, its level,
+the interfaces that open it and its topic, which is its section's title. The table has filters for level, interface and
+topic and a text search, and shows every row without JavaScript. The Application, Python and Command line pages show
+the same table with only their own lessons. Its chips are tags of `app/examples/tags.json`, so a new section or level
+needs its tag there, and the site build refuses one without.
+
 ## Consequences
 
 - The Tutorials list in the app and the docs index come from the same sections file (ADR-0064).

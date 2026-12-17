@@ -592,6 +592,7 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
         'linked-fit',
         'linked-save',
         'current-public-workflows',
+        'save-as-new-name',
     ],
 )
 def test_inventory_migration_refuses_every_dropped_successor(retired):

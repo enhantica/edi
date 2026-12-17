@@ -47,7 +47,14 @@ Rectangle {
             tryCompare(Session.project, "calculating", false, 10000, "The actual initial projection settles before Save");
             Session.project.title = "Scientific publication domain witness";
             const before = BoundaryProof.inventory(location);
-            const destination = data.saveAs ? SettingsProof.copyProject(location) : location;
+            if (data.saveAs) {
+                const occupied = SettingsProof.copyProject(location);
+                const occupiedBefore = BoundaryProof.inventory(occupied);
+                verify(!Session.saveAs(occupied), "Save as refuses a populated destination before publishing");
+                compare(JSON.stringify(BoundaryProof.inventory(occupied)), JSON.stringify(occupiedBefore),
+                        "Refusal preserves the populated destination byte for byte");
+            }
+            const destination = data.saveAs ? SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project") : location;
             const previous = BoundaryProof.inventory(destination);
             const saved = data.saveAs ? Session.saveAs(destination) : Session.save();
             if (!saved) {

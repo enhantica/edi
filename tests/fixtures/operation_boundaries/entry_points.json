@@ -425,6 +425,16 @@
           "proof": null,
           "overloads": 1
         },
+        "filesMustCopy": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "copiesByDefault": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "takeRefusedFile": {
           "domain": "read-only query",
           "proof": null,

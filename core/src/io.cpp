@@ -7,6 +7,7 @@
 // entity-path rule are crysta's, reached through the adapter — one decision for both products rather
 // than a parity to prove.
 
+#include "edi/ascii_text.hpp"
 #include "edi/io.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/calculation.hpp"
@@ -304,7 +305,7 @@ namespace {
 // Whether a bare word is one of CIF's reserved words (any case), which is never a value.
 bool reserved_word(std::string_view word) {
     std::string lowered;
-    for (char c : word) lowered += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (char c : word) lowered += ascii_lower(c);
     return lowered.starts_with("data_") || lowered.starts_with("save_") || lowered == "loop_" || lowered == "global_" ||
            lowered == "stop_";
 }
@@ -589,7 +590,7 @@ using cif_lexer::tokenize;
 bool starts_with_word(const std::string& text, std::string_view word) {
     if (text.size() < word.size()) return false;
     for (std::size_t i = 0; i < word.size(); ++i) {
-        if (std::tolower(static_cast<unsigned char>(text[i])) != word[i]) return false;
+        if (ascii_lower(text[i]) != word[i]) return false;
     }
     return true;
 }
@@ -624,9 +625,7 @@ bool is_tag(const Token& token) {
 
 bool keeps_structure_declaration(const std::string& tag) {
     std::string prefix = tag.substr(0, 5);
-    std::ranges::transform(prefix, prefix.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::tolower(ch));
-    });
+    prefix = ascii_lower(std::move(prefix));
     return prefix == "_iso_" || tag == detail::kModeReferenceKey;
 }
 
@@ -658,7 +657,7 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
                         tag + " is not a name in experiment schema " + std::to_string(version));
         }
         std::string key = name;
-        std::ranges::transform(key, key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        key = ascii_lower(std::move(key));
         const auto [first, added] = given.emplace(std::move(key), std::pair{tag, value});
         const bool other_value = !value.has_value() || first->second.second != value;
         if (!added && first->first != "_edi.schema_version" && (first->second.first != tag || (every_name && other_value))) {
@@ -1569,8 +1568,7 @@ void refuse_superspace(const Block& block, const std::string& where) {
     static constexpr std::array<std::string_view, 4> kParts{"wave_vector", "modulation_dimension", "ssg", "fourier"};
     const auto check = [&where](const std::string& tag) {
         std::string lowered = tag;
-        std::transform(lowered.begin(), lowered.end(), lowered.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        lowered = ascii_lower(std::move(lowered));
         if (lowered.starts_with("_iso_")) {
             return;
         }
@@ -2820,9 +2818,7 @@ void read_data_source(const Block& block, ExperimentBase& experiment, const std:
     // A SHA-256 is hexadecimal in any case on file and kept, and so written again, in lowercase.
     const auto digest = [&](const char* tag) {
         std::string value = text(tag);
-        std::transform(value.begin(), value.end(), value.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return value;
+        return ascii_lower(std::move(value));
     };
     experiment.data_digest = digest("_data_source.digest");
     experiment.data_url = text("_data_source.url");
@@ -4973,9 +4969,7 @@ static void refuse_adp_spellings(const Block& written, const std::string& where)
         return -1;
     };
     const auto lower = [](std::string text) {
-        std::transform(text.begin(), text.end(), text.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return text;
+        return ascii_lower(std::move(text));
     };
     // Each site's type as the site reader reads it: Biso when the file declares none or gives `.`, a
     // type it does not read left to its own refusal. Site ids are exact.
@@ -5064,7 +5058,7 @@ static std::vector<std::size_t> data_block_starts(const std::string& text) {
             while (first < end && (text[first] == ' ' || text[first] == '\t')) ++first;
             if (end - first >= 5 && std::equal(text.begin() + static_cast<std::ptrdiff_t>(first),
                                                text.begin() + static_cast<std::ptrdiff_t>(first) + 5, "data_",
-                                               [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == b; })) {
+                                               [](char a, char b) { return ascii_lower(a) == b; })) {
                 starts.push_back(at);
             }
         }
@@ -6001,9 +5995,7 @@ namespace {
 // The first `<name>_copy`, `<name>_copy2`, … that `held` (lower case) does not contain.
 std::string copy_name(const std::string& name, const std::set<std::string>& held) {
     const auto lower = [](std::string text) {
-        std::transform(text.begin(), text.end(), text.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return text;
+        return ascii_lower(std::move(text));
     };
     for (int n = 1;; ++n) {
         std::string candidate = name + '_' + "copy" + (n == 1 ? std::string() : std::to_string(n));
@@ -6016,8 +6008,7 @@ std::string copy_name(const std::string& name, const std::set<std::string>& held
 std::set<std::string> lower_names(const std::vector<std::string>& names) {
     std::set<std::string> out;
     for (std::string name : names) {
-        std::transform(name.begin(), name.end(), name.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        name = ascii_lower(std::move(name));
         out.insert(std::move(name));
     }
     return out;
@@ -7087,7 +7078,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         const auto tag_is = [](const ProjectRecordItem& item, const std::string& tag) {
             return item.tag.size() == tag.size() &&
                    std::equal(tag.begin(), tag.end(), item.tag.begin(), [](char a, char b) {
-                       return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+                       return ascii_lower(a) == ascii_lower(b);
                    });
         };
         static const char* const kMetadataFields[7] = {
@@ -8786,8 +8777,7 @@ std::vector<std::string> given_item_names(const std::string& text, bool every_na
     for (const Token& token : tokenize(text, "text")) {
         if (is_tag(token)) {
             std::string name = detail::current_edi_name(token.text, every_name);
-            std::ranges::transform(name, name.begin(),
-                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            name = ascii_lower(std::move(name));
             names.push_back(std::move(name));
         }
     }

@@ -7,8 +7,12 @@
 #include <QTimer>
 #include <iostream>
 #include <thread>
+
+#include "../../src/neutral_formats.hpp"
+
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     const auto args = app.arguments();
     const auto role = args.contains("--grandchild") ? "grandchild" : args.contains("--child") ? "child" : "server";
     QFile pids(qEnvironmentVariable("EDI_LIFETIME_PID_FILE"));

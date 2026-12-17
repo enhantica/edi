@@ -72,18 +72,23 @@ file is written, and follows crysta's results publication, which already writes 
    record never reaches a project it was not written in. Load, Save As and reopen all settle first, so none of them
    reads an unfinished write.
 8. **A folder swap keeps the earlier project under a journal.** A save that puts a whole new folder at a project's
-   path (crysta `save_project`, the app's Save over an existing folder) builds it in a holder of its own beside the
+   path (crysta `save_project`, the app's Save into the project's own folder) builds it in a holder of its own beside the
    project (`.<name>.crysta-save-<random>`) whose journal names the project and says `staging`, then `swapping`.
    The swap moves the earlier folder into the holder and the new one to the path; until the new one is in place
    the earlier one stays in the holder. The next lock holder (a load, a save, a calc) settles holders first, the
    path empty included: when the journal says `swapping` and the path is empty, the earlier folder goes back; when
    the new folder is in place, or nothing was swapped, the holder goes. A holder is removed only when its journal
    names this project, never by its name alone, and one it cannot settle is kept and named. Every command looks
-   at a project folder, whether it exists included, only under its lock, after settling: every Save, Save As,
-   Create over a folder and command `--output` settles its destination before it decides the destination is free,
-   so a retry never places a second project beside a kept one. A caller that places the new folder itself (Create
+   at a project folder, whether it exists included, only under its lock, after settling: every Save and
+   Create over a folder settles its destination before it decides the destination is free. Save project as, Save a
+   copy, Create and command `--output` write to a new name and settle nothing there: a name beside which a holder keeps
+   a project is refused (`stopped_save_beside`), so a retry never places a second project beside a kept one. A caller that places the new folder itself (Create
    over a folder) moves the earlier one aside under the same journal in an `aside` state; a stop with nothing at
-   the path puts it back, and a stop with a folder there keeps both and names them.
+   the path puts it back, and a stop with a folder there keeps both and names them. Python follows the same rule:
+   `Project.save_as` (a folder, a .zip or an .h5) and `export_zip` write only to a name nothing holds, checked again under
+   the name's lock and published with the rename that refuses an existing name; any existing entry, an empty folder or
+   the project's own earlier place included, is refused with words that point to `save()`, which keeps writing the open
+   project to its own place. There is no flag to replace.
 9. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
    place; only the last rename differs between replacing an archive and making a new one.
 

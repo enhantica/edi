@@ -69,12 +69,15 @@ def assert_case_tags(rows, expected):
             )
 
 
-def assert_provenance_is_not_a_tag(rows, painted, expected):
+def assert_provenance_is_not_a_tag(rows, painted, expected, *, calculation_labels=()):
     allowed = {label for row in expected.values() for label in row['tagLabels']}
+    allowed.update(calculation_labels)
     labels = [label for row in rows for label in row['tagLabels']]
     labels += [label for row in painted for label in row['labels']]
-    assert set(labels) <= allowed and not set(labels).intersection(PROVENANCE), (
-        'Examples contract: source, facility and instrument never become tag chips'
+    unexpected = (set(labels) - allowed) | set(labels).intersection(PROVENANCE)
+    assert not unexpected, (
+        'Examples contract: source, facility and instrument never become tag chips: '
+        f'{sorted(unexpected)}'
     )
 
 

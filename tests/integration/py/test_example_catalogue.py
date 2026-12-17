@@ -49,7 +49,7 @@ def selected(root=ROOT):
 def app_cases(root=ROOT):
     declared = [row['id'] for row in registry(root) if 'app-only' in row]
     assert declared == list(APP_ONLY_IDS), (
-        'Only the declared Le Bail, Pawley and measured WISH cases may appear as app-only examples'
+        'Only sucrose and the measured WISH series may appear as app-only examples'
     )
     actual = selected(root)
     assert actual == public_case_ids(), (
@@ -83,6 +83,7 @@ def test_selected_cases_and_order_match_the_independent_owner_selection(surface)
         actual = page_cases((CLI if surface == 'cli-page' else TUTORIALS) / 'index.md')
     expected = {
         'metadata': app_cases,
+        'cli-page': app_cases,
         'tutorial-page': tutorial_case_ids,
     }.get(surface, public_case_ids)()
     assert actual == expected, (
