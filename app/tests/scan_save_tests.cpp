@@ -128,7 +128,7 @@ private slots:
             {"late", files, folder},  {"late-in-empty", files, {}}};
         for (const auto& [there, intoFolder, intoFile] : places) {
             const bool late = QByteArray(there).startsWith("late");
-            for (const QString format : {QStringLiteral("folder"), QStringLiteral("zip"), QStringLiteral("h5")}) {
+            for (const QString& format : {QStringLiteral("folder"), QStringLiteral("zip"), QStringLiteral("h5")}) {
                 if (format != QLatin1String("folder") && (QByteArray(there) == "own" || QByteArray(there) == "late-in-empty")) continue;
                 for (const bool copy : {false, true}) {
                     if (late && copy) continue;  // a copy tells nobody of itself before it writes

@@ -1681,7 +1681,9 @@ bool Session::publishStaged(const QString& stage, const QString& destination, bo
     try {
         return publishStagedOrThrow(stage, destination, replace, approved);
     } catch (const std::exception& refusal) {
-        setLastError(tr("%1 could not be written: %2").arg(destination, QString::fromUtf8(refusal.what())));
+        const QString taken = replace ? QString() : takenPlace(destination, false);
+        setLastError(taken.isEmpty() ? tr("%1 could not be written: %2").arg(destination, QString::fromUtf8(refusal.what()))
+                                     : taken);
         return false;
     }
 }
