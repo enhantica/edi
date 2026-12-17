@@ -343,6 +343,8 @@ void adopt_save_location(Project& project, const std::string& directory);
 
 /// The file a linked experiment reads (`_data_source.path`) in a project at `project_root`.
 std::string linked_data_file(const std::string& project_root, const std::string& data_path);
+/// The same for `project`: from its folder, or from where it was unpacked while it has none.
+std::string linked_data_file(const Project& project, const std::string& data_path);
 
 /// Whether the experiment holds its measured data now: a powder its pattern, a single crystal reflection rows (its
 /// list is there even when empty). A linked experiment that does not is waiting for its file.

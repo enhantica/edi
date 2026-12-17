@@ -5024,6 +5024,10 @@ std::string linked_data_file(const std::string& project_root, const std::string&
         .string();
 }
 
+std::string linked_data_file(const Project& project, const std::string& data_path) {
+    return linked_data_file(project.path.empty() ? project.scan_data_root : project.path, data_path);
+}
+
 bool save_regenerates(const std::string& relative) { return crysta::save_regenerates(relative); }
 
 std::string carried_project_record(const std::string& text) {
@@ -5327,7 +5331,7 @@ SeriesFile series_file(const Project& project) {
                                         " has not been downloaded");
         found.path = project.linked_series_file;
     } else {
-        found.path = linked_data_file(project.path.empty() ? project.scan_data_root : project.path, series->data_path);
+        found.path = linked_data_file(project, series->data_path);
     }
     if (!std::filesystem::is_regular_file(found.path))
         throw std::invalid_argument("experiment '" + series->name + "' reads its series from " + found.path +
@@ -8397,7 +8401,7 @@ std::string missing_scan_folder(const Project& project) {
     if (const BraggPdExperiment* series = hdf5_series_experiment(project); series != nullptr) {
         // Its points are in one file, its declared folder only a name. From a collection or the web it is downloaded.
         if (series->data_path.empty()) return {};
-        const std::string file = linked_data_file(project.path.empty() ? project.scan_data_root : project.path, series->data_path);
+        const std::string file = linked_data_file(project, series->data_path);
         return std::filesystem::is_regular_file(file, error) ? std::string() : file;
     }
     const std::string folder = crysta::resolve_sequential_scan_dir(

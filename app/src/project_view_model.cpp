@@ -3171,7 +3171,7 @@ QString ProjectViewModel::missingDataFile() const {
         return {};
     const edi::BraggPdExperiment& experiment = *project_->experiments[static_cast<std::size_t>(current_experiment_)];
     if (edi::holds_measured_data(experiment) || experiment.data_path.empty()) return {};
-    return QString::fromStdString(edi::linked_data_file(project_->path, experiment.data_path));
+    return QString::fromStdString(edi::linked_data_file(*project_, experiment.data_path));
 }
 
 QString ProjectViewModel::missingDataReason(const edi::ExperimentBase& experiment) const {
@@ -3181,7 +3181,7 @@ QString ProjectViewModel::missingDataReason(const edi::ExperimentBase& experimen
     if (!folder.isEmpty()) return tr("Data not found: %1").arg(folder);
     if (!experiment.data_path.empty())
         return tr("Data not found: %1")
-            .arg(QString::fromStdString(edi::linked_data_file(project_->path, experiment.data_path)));
+            .arg(QString::fromStdString(edi::linked_data_file(*project_, experiment.data_path)));
     return tr("no measured data is loaded");
 }
 

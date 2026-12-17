@@ -3,6 +3,7 @@
 #include "atomic_publish.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -13,12 +14,15 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <random>
 #include <sstream>
 #include <system_error>
 
+#include "crysta/model.hpp"
+#include "edi/display.hpp"
 #include "edi/io.hpp"
 #include "edi/scan.hpp"
 #include "edi/nexus.hpp"
@@ -249,13 +253,56 @@ std::string archive_of(const std::vector<std::string>& members, const Body& body
     return archive;
 }
 
-std::string project_archive_bytes(const std::string& directory) {
+namespace {
+// The text files of `folder` that link measured data outside the project, with each link as the same project at `to`
+// needs it when it stood at `from`. An archive counts as a project folder at its own path, so `../data` in it is the
+// folder beside it (ADR-0069).
+std::map<std::string, std::string> relinked_members(const fs::path& folder, const std::vector<std::string>& members,
+                                                    const std::string& from, const std::string& to) {
+    constexpr std::array<std::pair<std::string_view, std::string_view>, 4> links{{{"data_source", "path"},
+                                                                                  {"edi_data_source", "path"},
+                                                                                  {"sequential_fit", "data_dir"},
+                                                                                  {"edi_sequential_fit", "data_dir"}}};
+    std::map<std::string, std::string> changed;
+    for (const std::string& name : members) {
+        if (!name.ends_with(".edi")) continue;
+        std::string text = read_bytes(folder / fs::path(name));
+        bool moved = false;
+        for (const auto& [category, item] : links) {
+            const std::string tag = "_" + std::string(category) + "." + std::string(item);
+            for (std::size_t at = text.find(tag); at != std::string::npos; at = text.find(tag, at + 1)) {
+                if (at != 0 && text[at - 1] != '\n') continue;
+                const std::size_t end = std::min(text.find('\n', at), text.size());
+                const std::string line = text.substr(at, end - at) + '\n';
+                const TextCategory read = text_category("data_x\n" + line, category);
+                if (read.names != std::vector<std::string>{std::string(item)} || read.rows.empty()) continue;
+                const std::string& link = read.rows.front().front();
+                const std::string place = crysta::relink_sequential_data_dir(from, link, to);
+                if (place == link) continue;
+                std::string written = with_text_value("data_x\n" + line, category, 0, item, place);
+                written = written.substr(written.find(tag));
+                while (!written.empty() && written.back() == '\n') written.pop_back();
+                text.replace(at, end - at, written);
+                moved = true;
+            }
+        }
+        if (moved) changed.emplace(name, std::move(text));
+    }
+    return changed;
+}
+}  // namespace
+
+std::string project_archive_bytes(const std::string& directory, const std::map<std::string, std::string>& replaced) {
     const std::vector<std::string> members = project_archive_members(directory);
     const auto path = [&](std::size_t index) {
         return fs::path(directory) / fs::path(members[index]);
     };
     return archive_of(
-        members, [&](std::size_t index) { return read_bytes(path(index)); },
+        members,
+        [&](std::size_t index) {
+            const auto found = replaced.find(members[index]);
+            return found == replaced.end() ? read_bytes(path(index)) : found->second;
+        },
         [&](std::size_t index) { return modification_time(path(index)); });
 }
 
@@ -310,7 +357,9 @@ static void write_project_archive_impl(const std::string& directory, const std::
     const std::shared_ptr<void> project_lock = lock_project(directory);
     recover_project_writes(directory);
     recover_scan_publication(directory);  // a stopped results publication too, so the archive holds whole results
-    const std::string bytes = h5 ? std::string() : project_archive_bytes(directory);
+    const std::vector<std::string> members = project_archive_members(directory);
+    const auto links = relinked_members(fs::path(directory), members, directory, target.string());
+    const std::string bytes = h5 ? std::string() : project_archive_bytes(directory, links);
     // Every save writes its draft in a folder of its own beside the archive (ADR-0137): a draft two saves of the
     // same archive shared could be renamed into place while the other still writes it. Replacing or fresh, only
     // the last rename differs.
@@ -320,7 +369,7 @@ static void write_project_archive_impl(const std::string& directory, const std::
     if (h5) {
         // The same members a .zip holds, each a dataset of the HDF5 project.
         try {
-            nexus::write_project_h5(directory, project_archive_members(directory), staged.string());
+            nexus::write_project_h5(directory, members, staged.string(), links);
         } catch (const std::invalid_argument& error) {
             std::error_code ignored;
             fs::remove(staged, ignored);
@@ -545,7 +594,8 @@ bool is_project_archive(const std::string& path) {
     return (extension == ".zip" || extension == ".h5") && fs::is_regular_file(fs::path(path), error);
 }
 
-std::string unpack_project_file(const std::string& path, const std::string& target) {
+namespace {
+std::string unpack_project_members(const std::string& path, const std::string& target) {
     if (h5_name(path)) {
         // The HDF5 project's members, through the archive's own checks: the same names admitted, the same folder
         // left, or nothing. Each is streamed to its file, never held whole.
@@ -564,6 +614,17 @@ std::string unpack_project_file(const std::string& path, const std::string& targ
     bytes << in.rdbuf();
     if (in.bad()) throw IoError("cannot read " + path);
     return unpack_project_archive(std::move(bytes).str(), target);
+}
+}  // namespace
+
+std::string unpack_project_file(const std::string& path, const std::string& target) {
+    const std::string folder = unpack_project_members(path, target);
+    for (const auto& [name, text] : relinked_members(fs::path(folder), project_archive_members(folder), path, folder)) {
+        const fs::path file = fs::path(folder) / fs::path(name);
+        fs::remove(file);
+        write_member(file, text.data(), text.size(), name.c_str());
+    }
+    return folder;
 }
 
 namespace {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#include <map>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -28,7 +29,8 @@ std::vector<std::string> project_archive_members(const std::string& directory);
 
 // The archive of the project folder `directory`, as bytes. Each member is deflated and carries its
 // file's modification time. Throws IoError when a file cannot be read.
-std::string project_archive_bytes(const std::string& directory);
+// A member in `replaced` is stored as the text given there.
+std::string project_archive_bytes(const std::string& directory, const std::map<std::string, std::string>& replaced = {});
 
 // An archive of the given members (name, bytes), in that order, each deflated: what the browser
 // downloads when it hands over several files at once. Throws IoError.
