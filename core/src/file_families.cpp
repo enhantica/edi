@@ -5,6 +5,7 @@
 #include <filesystem>
 
 #include "edi/ascii_text.hpp"
+#include "edi/display.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/nexus.hpp"
 
@@ -20,7 +21,7 @@ const std::vector<FileFamily>& measured_file_families(SampleFormEnum sample) {
         {"nexus", "NeXus / HDF5", {".nxs", ".nx5", ".h5", ".hdf5", ".hdf"}, nexus::available()},
     };
     static const std::vector<FileFamily> single_crystal{
-        {"reflections", "Reflections", {".int", ".hkl", ".dat", ".txt"}},
+        {"reflections", category_label("refln"), {".int", ".hkl", ".dat", ".txt"}},
     };
     return sample == SampleFormEnum::SINGLE_CRYSTAL ? single_crystal : powder;
 }

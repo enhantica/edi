@@ -60,6 +60,7 @@ TestCase {
         compare(chosen.nameFilter, "GSAS (*" + chosen.extensions.join(" *") + ")");
         data.sampleForm = "single crystal";
         compare(names(data)[0], ".reflections");
+        compare(line(data, "probe.data.reflections").text, Session.categoryTitle("refln") + "…");
     }
 
     function test_series_offers_every_family() {

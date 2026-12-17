@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parents[2]
 MENU = 'app/qml/Components/LoadFileMenu.qml'
 DATA_TABLES = 'core/src/file_families.cpp'
 INSTRUMENT_TABLE = 'core/src/instrument_file.cpp'
-FAMILY = re.compile(r'\{"([\w-]+)", "([^"]+)", \{((?:"\.\w+"(?:, )?)+)\}')
+# A family's name is written out, or is the dictionary's title of a category.
+FAMILY = re.compile(r'\{"([\w-]+)", ("[^"]+"|category_label\("\w+"\)), \{((?:"\.\w+"(?:, )?)+)\}')
 OTHER_ROUTES = {
     'app/qml/Main.qml': {
         'edi project archives (*.zip *.h5)',
