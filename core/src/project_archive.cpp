@@ -698,6 +698,7 @@ void publish_fresh_project_path(const std::string& staged,const std::string& des
     target=parent/target.filename();
     std::error_code error;const auto status=fs::symlink_status(from,error);
     if(error || (!fs::is_regular_file(status) && !fs::is_directory(status)))throw IoError("native fresh staging entry is unavailable");
+    if(stopped_save_beside(target.string()))throw NameTakenError("a stopped save keeps its project beside "+target.string());
     move_to_new_name(from,target);
 }
 void rename_directory_no_replace(const std::string& from_path,const std::string& to_path) {

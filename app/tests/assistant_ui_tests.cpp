@@ -38,6 +38,7 @@
 #include <map>
 #include <memory>
 #include "edi/display.hpp"
+#include "edi/project_archive.hpp"
 #ifndef __EMSCRIPTEN__
 #include "codex_agent.hpp"
 #include "claude_session.hpp"
@@ -2070,12 +2071,8 @@ private slots:
             {"tool", "save_project"}, {"arguments", QJsonObject{{"destination", "fresh"}, {"name", name}}}}}, receipt);
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unrecorded = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
-        const QByteArray previousHome = qgetenv("HOME");
-        qputenv("HOME", home.path().toUtf8());
-        const auto restoreHome = qScopeGuard([&] { qputenv("HOME", previousHome); });
-        const QDir documents(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
-        QVERIFY2(documents.path().startsWith(home.path()) && QDir().mkpath(documents.path()), qPrintable(documents.path()));
-        const QString target = documents.filePath(name), notes = target + QStringLiteral("/notes.txt");
+        const QDir places(QFileInfo(home.path()).canonicalFilePath());
+        const QString target = places.filePath(name), notes = target + QStringLiteral("/notes.txt");
         if (there == QLatin1String("notes")) {
             QFile file(notes);
             QVERIFY(QDir().mkpath(target) && file.open(QIODevice::WriteOnly) && file.write("the only copy\n") > 0);
@@ -2094,14 +2091,18 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
-        // The Report page needs data; a project opened from a folder that cannot be written asks for a place, as a new one does.
-        const QString readOnly = home.filePath(QStringLiteral("read-only"));
-        const auto writable = qScopeGuard([&] { QFile::setPermissions(readOnly, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner); });
-        if (route == QLatin1String("report")) {
-            QVERIFY(copyEditableProject(QDir(readOnly)) && QFile::setPermissions(readOnly, QFile::ReadOwner | QFile::ExeOwner));
-            QVERIFY(session->openProject(QUrl::fromLocalFile(readOnly)));
-        } else QVERIFY(session->createProject(name, {}));
-        QTRY_VERIFY2_WITH_TIMEOUT(session->project() && session->needsSaveAs(), qPrintable(session->lastError()), 15000);
+        // The assistant suggests a place beside the open archive. The report's first save needs a project with data and no
+        // place of its own: an example of this build opens as a copy.
+        const bool first = route == QLatin1String("report");
+        QString open = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project");
+        if (!first) {
+            const QString folder = places.filePath(QStringLiteral("folder"));
+            open = places.filePath(QStringLiteral("open.zip"));
+            QVERIFY(copyEditableProject(QDir(folder)));
+            edi::write_project_archive(folder.toStdString(), open.toStdString());
+        }
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(open)), qPrintable(session->lastError()));
+        QTRY_VERIFY2_WITH_TIMEOUT(session->project() && session->needsSaveAs() == first, qPrintable(session->lastError()), 15000);
         QTRY_VERIFY(session->project()->readyForEdit());
 
         // The folder window the report's save opens; the assistant's OK saves to its own suggestion without one.
@@ -2149,7 +2150,7 @@ private slots:
             return;
         }
         QTest::qWait(300);
-        QVERIFY(session->needsSaveAs());
+        QCOMPARE(session->needsSaveAs(), first);
         QCOMPARE(QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), QStringList{QStringLiteral("notes.txt")});
         QFile file(notes);
         QVERIFY(file.open(QIODevice::ReadOnly));

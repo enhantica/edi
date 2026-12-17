@@ -2975,6 +2975,9 @@ NB_MODULE(_edi, m) {
     m.def("_entity_path", &edi::entity_path, "directory"_a, "kind"_a, "name"_a);
     m.def("_experiment_file", &edi::experiment_file, "project"_a, "block"_a);
     m.def(
+        "_stopped_save_beside",
+        [](const std::filesystem::path& path) { return edi::stopped_save_beside(path.string()); }, "path"_a);
+    m.def(
         "_recover_project_writes",
         [](const std::filesystem::path& root) {
             const nb::gil_scoped_release unlocked;  // no callback: the lock wait holds no other thread

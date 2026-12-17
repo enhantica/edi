@@ -79,9 +79,10 @@ file is written, and follows crysta's results publication, which already writes 
    path empty included: when the journal says `swapping` and the path is empty, the earlier folder goes back; when
    the new folder is in place, or nothing was swapped, the holder goes. A holder is removed only when its journal
    names this project, never by its name alone, and one it cannot settle is kept and named. Every command looks
-   at a project folder, whether it exists included, only under its lock, after settling: every Save, Save As,
-   Create over a folder and command `--output` settles its destination before it decides the destination is free,
-   so a retry never places a second project beside a kept one. A caller that places the new folder itself (Create
+   at a project folder, whether it exists included, only under its lock, after settling: every Save and
+   Create over a folder settles its destination before it decides the destination is free. Save project as, Save a
+   copy, Create and command `--output` write to a new name and settle nothing there: a name beside which a holder keeps
+   a project is refused (`stopped_save_beside`), so a retry never places a second project beside a kept one. A caller that places the new folder itself (Create
    over a folder) moves the earlier one aside under the same journal in an `aside` state; a stop with nothing at
    the path puts it back, and a stop with a folder there keeps both and names them.
 9. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into

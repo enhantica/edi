@@ -26,10 +26,17 @@ inline int publish_by_claim(int sourceParent,const char* source,int targetParent
         (void)::unlinkat(sourceParent,source,0);  // the file has its name; a first link left behind goes with the stage
         return 0;
     }
-    if(::mkdirat(targetParent,target,S_IRWXU)!=0)return -1;
-    if(::renameat(sourceParent,source,targetParent,target)==0)return 0;
-    const int why=errno;
-    (void)::unlinkat(targetParent,target,AT_REMOVEDIR);  // removes the claimed folder only while it is empty
+    struct stat claim{};
+    if(::mkdirat(targetParent,target,S_IRWXU)!=0 || ::fstatat(targetParent,target,&claim,AT_SYMLINK_NOFOLLOW)!=0)return -1;
+    // The name may have gone to another program's folder meanwhile: only the claimed one is replaced or removed.
+    const auto ours=[&] {
+        struct stat now{};
+        return ::fstatat(targetParent,target,&now,AT_SYMLINK_NOFOLLOW)==0 && now.st_dev==claim.st_dev && now.st_ino==claim.st_ino;
+    };
+    const bool held=ours();
+    if(held && ::renameat(sourceParent,source,targetParent,target)==0)return 0;
+    const int why=held?errno:EEXIST;
+    if(ours())(void)::unlinkat(targetParent,target,AT_REMOVEDIR);  // only while it is empty
     errno=why;
     return -1;
 }

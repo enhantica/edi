@@ -155,13 +155,15 @@ private slots:
         const QString folder = QStringLiteral("This folder already exists. Choose a new name.");
         const QString file = QStringLiteral("This file already exists. Choose a new name.");
         const QString link = QStringLiteral("This name belongs to a link. Choose a new name.");
+        const QString stopped = QStringLiteral("A save was stopped here. Open this project to get it back, or choose a new name.");
         const QList<std::pair<QString, QString>> places{{"notes", folder}, {"empty", folder}, {"project", folder},
                                                         {"unfinished", folder}, {"file", file}, {"link", link}, {"own", folder},
-                                                        {"swap", folder}, {"new", {}}, {"late", folder}, {"late-empty", folder}};
+                                                        {"swap", stopped}, {"new", {}}, {"late", folder}, {"late-empty", folder},
+                                                        {"late-swap", stopped}};
         for (const auto& [there, why] : places) {
             const bool late = there.startsWith(QLatin1String("late"));
             for (const QString& format : {QStringLiteral("folder"), QStringLiteral("zip"), QStringLiteral("h5")}) {
-                if (format != QLatin1String("folder") && (there == QLatin1String("own") || there == QLatin1String("swap"))) continue;
+                if (format != QLatin1String("folder") && there == QLatin1String("own")) continue;
                 for (const bool copy : {false, true}) {
                     if (late && copy) continue;  // a copy tells nobody of itself before it writes
                     QTest::addRow("%s-%s-%s", qPrintable(there), qPrintable(format), copy ? "copy" : "move")
@@ -222,9 +224,12 @@ private slots:
             QVERIFY(seed(target) && fill() && put(target + QStringLiteral("/.crysta-write-1/journal"), "prepared\nfile\t0\t1\tnotes.txt\n") &&
                     put(target + QStringLiteral("/.crysta-write-1/old-0"), "before the edit\n"));
         // A save that stopped while it swapped folders: the name is free and its project is beside it.
-        const QString beside = places.filePath(QStringLiteral(".target.crysta-save-1"));
-        if (there == QLatin1String("swap"))
-            QVERIFY(seed(beside + QStringLiteral("/previous")) && put(beside + QStringLiteral("/journal"), "crysta-folder-swap\nswapping\ntarget\n"));
+        const QString beside = places.filePath('.' + QFileInfo(target).fileName() + QStringLiteral(".crysta-save-1"));
+        const auto stop = [&] {
+            return seed(beside + QStringLiteral("/previous")) &&
+                   put(beside + QStringLiteral("/journal"), "crysta-folder-swap\nswapping\n" + QFileInfo(target).fileName().toUtf8() + '\n');
+        };
+        if (there == QLatin1String("swap")) QVERIFY(stop());
         if (there == QLatin1String("project")) QVERIFY(seed(target) && fill());
         if (there == QLatin1String("file")) {
             if (zip) edi::write_project_archive(source.toStdString(), target.toStdString());
@@ -253,22 +258,34 @@ private slots:
         const QString place = session->project()->path();
         QMap<QString, QByteArray> before = contents(target);
         const QMap<QString, QByteArray> sourceBefore = contents(source);
+        QMap<QString, QByteArray> besideBefore = contents(beside);
         if (there.startsWith(QLatin1String("late")))
             connect(session->project(), &edi_app::ProjectViewModel::projectEdited, this, [&] {
-                if (QFileInfo::exists(target)) return;
-                QVERIFY(there == QLatin1String("late-empty") ? QDir().mkpath(target) : fill());
+                if (QFileInfo::exists(target) || QFileInfo::exists(beside)) return;
+                QVERIFY(there == QLatin1String("late-empty") ? QDir().mkpath(target) : there == QLatin1String("late-swap") ? stop() : fill());
                 before = contents(target);
+                besideBefore = contents(beside);
             });
         const bool saved = session->saveProjectAs(QUrl::fromLocalFile(target), zip, copy);
         QCOMPARE(contents(source), sourceBefore);
         // No stage or folder moved aside is left beside the place.
         for (const QString& name : places.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot))
-            QVERIFY2(name == QLatin1String("source") || name == QLatin1String("linked") || name == QFileInfo(target).fileName(), qPrintable(name));
+            QVERIFY2(name == QLatin1String("source") || name == QLatin1String("linked") || name == QFileInfo(target).fileName() ||
+                         name == QFileInfo(beside).fileName(), qPrintable(name));
         if (!refusal.isEmpty()) {
             QVERIFY(!saved);
-            QVERIFY(there == QLatin1String("new") || QFileInfo(target).exists() || QFileInfo(target).isSymLink());
-            QCOMPARE(contents(target), there == QLatin1String("swap") ? sourceBefore : before);
+            const bool swap = there.endsWith(QLatin1String("swap"));
+            QCOMPARE(QFileInfo(target).exists() || QFileInfo(target).isSymLink(), !swap);
+            QCOMPARE(contents(target), before);
+            QCOMPARE(contents(beside), besideBefore);
             QCOMPARE(session->lastError(), refusal);
+            if (swap) QVERIFY(session->projectDirectoryExists(target));  // so Recent lists it
+            if (swap && !zip) {
+                // Opened by that name, the project is back.
+                edi_app::Session opener(nullptr);
+                QVERIFY2(opener.openProject(QUrl::fromLocalFile(target)), qPrintable(opener.lastError()));
+                QVERIFY(QFileInfo::exists(target + QStringLiteral("/project.edi")) && !QFileInfo::exists(beside));
+            }
             QCOMPARE(session->project()->path(), place);
             QCOMPARE(session->untitled(), untitled);
             return;

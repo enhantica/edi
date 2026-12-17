@@ -1189,11 +1189,16 @@ bool Session::exportProjectCopy(const QString& program, const QUrl& parentDirect
 bool Session::saveAs(const QUrl& directory) { return saveProjectAs(directory, false, false); }
 
 namespace {
-// Why Save project as may not write to `path`: something is there already. Empty when nothing is (ADR-0052).
+// Why a new project may not be saved at `path`: something is there already, or a stopped save keeps its project beside
+// that name. Empty when neither is. It only looks (ADR-0052).
 QString taken_place(const QString& path) {
     const QFileInfo place(path);
     if (place.isSymLink() || place.isJunction()) return Session::tr("This name belongs to a link. Choose a new name.");
-    if (!place.exists()) return {};
+    if (!place.exists()) {
+        return edi::stopped_save_beside(path.toStdString())
+                   ? Session::tr("A save was stopped here. Open this project to get it back, or choose a new name.")
+                   : QString();
+    }
     return place.isDir() ? Session::tr("This folder already exists. Choose a new name.")
                          : Session::tr("This file already exists. Choose a new name.");
 }
@@ -1212,17 +1217,6 @@ bool Session::settleDestination(const QString& path) {
         setLastError(tr("%1 could not be written: %2").arg(path, QString::fromUtf8(refusal.what())));
         return false;
     }
-}
-
-// Whether a new project may take `path`. Nothing that exists there is opened or repaired. A stopped save can leave the
-// name free with its project beside it: that project gets its name back first, and the name is taken.
-bool Session::freeDestination(const QString& path) {
-    const auto taken = [&] {
-        const QString why = taken_place(path);
-        if (!why.isEmpty()) setLastError(why);
-        return !why.isEmpty();
-    };
-    return !taken() && settleDestination(path) && !taken();
 }
 
 bool Session::saveOwnFolder(const SaveOperation& operation, const QUrl& directory) {
@@ -1334,7 +1328,11 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     }
     const QFileInfo requested(QDir::cleanPath(destination.toLocalFile()));
     const bool replacing=(untitled && untitled->destination.replace) || (replace && !zip && !copy);
-    if(!(replacing?settleDestination(requested.absoluteFilePath()):freeDestination(requested.absoluteFilePath())))return false;
+    if(replacing) {
+        if(!settleDestination(requested.absoluteFilePath()))return false;
+    } else if(const auto taken=taken_place(requested.absoluteFilePath());!taken.isEmpty()) {
+        setLastError(taken);return false;
+    }
     if(const auto refusal=target->criticalEditRefusal(false,false,true);!refusal.isEmpty()){setLastError(refusal);return false;}
     bool editingSet=false;
     const auto editing=qScopeGuard([target,&editingSet]{if(editingSet && target) {
@@ -1707,10 +1705,14 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
     const fs::path to(destination.toStdString());
     // ADR-0137: the swap runs under the destination's lock, after any write left part way there is settled.
     // Settled whether or not the destination is there: a stopped swap leaves its path empty with the earlier
-    // project kept beside it, and that project comes back before this one is placed.
+    // project kept beside it, and that project comes back before this one is placed. A new name settles nothing.
     const std::shared_ptr<void> project_lock = edi::lock_project(destination.toStdString());
-    if (!replace && !freeDestination(destination)) return false;
-    if (replace) edi::recover_project_writes(destination.toStdString());
+    if (replace) {
+        edi::recover_project_writes(destination.toStdString());
+    } else if (const QString taken = taken_place(destination); !taken.isEmpty()) {
+        setLastError(taken);
+        return false;
+    }
     const fs::file_status status = fs::symlink_status(to, error);
     // The folder keeps the permissions of the one it replaces, and a fresh one gets the usual ones, not the stage's
     // private ones.
@@ -2219,7 +2221,7 @@ bool Session::acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, 
                 return refuse(tr("%1 changed after you chose to replace it; nothing was replaced.").arg(path));
         } else {
             const QString taken = taken_place(path);
-            if (!taken.isEmpty() && (!replace || zip)) return refuse(taken);
+            if (!taken.isEmpty() && (!replace || zip || !existing.exists())) return refuse(taken);
             if (!taken.isEmpty() && (!existing.isDir() || existing.isSymLink() ||
                           !QFileInfo::exists(path + QStringLiteral("/project.edi"))))
                 return refuse(tr("%1 exists and is not a project folder; nothing was replaced.").arg(path));
@@ -2513,7 +2515,7 @@ bool Session::createProjectImpl(const QString& name, const QString& description,
     }
     // Over a project folder already at the location, once the user chose Replace: the ordinary save writes into
     // it, so a refused write leaves the old project as it was (the owner, 2026-11-04).
-    if (!settleDestination(location)) return false;
+    if (replace && !settleDestination(location)) return false;
     const QFileInfo existing(location);
     const bool replacing = replace && (existing.exists() || existing.isSymLink());
     bool saved = false;
@@ -2754,11 +2756,7 @@ bool Session::projectDirectoryExists(const QString& path) const {
         if (!path.isEmpty() && !location.exists() && !location.isSymLink()) {
             // A save stopped between its two moves leaves the folder absent and the project in its holder beside it
             // (ADR-0137), where opening it puts it back.
-            const QString name = QFileInfo(QDir::cleanPath(path)).fileName();
-            return !name.isEmpty() && !location.absoluteDir()
-                                           .entryList({QLatin1Char('.') + name + QStringLiteral(".crysta-save-*")},
-                                                      QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot)
-                                           .isEmpty();
+            return edi::stopped_save_beside(source);
         }
         return !path.isEmpty() && (location.isDir() || edi::is_project_archive(source) ||
                                    (location.isFile() && edi::is_imported_project_path(source)));

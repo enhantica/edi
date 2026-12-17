@@ -9120,6 +9120,20 @@ void recover_project_writes(const std::string& root) {
     crysta::output::recover_project_writes(std::filesystem::path(root));
 }
 
+bool stopped_save_beside(const std::string& path) {
+    std::filesystem::path folder = std::filesystem::absolute(std::filesystem::path(path)).lexically_normal();
+    if (folder.filename().empty()) folder = folder.parent_path();
+    // The holders crysta's folder swap makes, the earlier project in `previous`.
+    const std::string prefix = "." + folder.filename().string() + ".crysta-save-";
+    std::error_code error;
+    for (std::filesystem::directory_iterator at(folder.parent_path(), error), end; !error && at != end; at.increment(error)) {
+        std::error_code ignored;
+        if (at->path().filename().string().starts_with(prefix) && std::filesystem::is_directory(at->path() / "previous", ignored))
+            return true;
+    }
+    return false;
+}
+
 void settle_project(const std::string& root) {
     const std::filesystem::path folder(root);
     const crysta::output::ProjectLock lock{folder};
