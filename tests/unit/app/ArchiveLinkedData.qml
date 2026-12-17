@@ -75,6 +75,10 @@ TestCase {
         const buttonName = entry.scan ? "experiments.locateFolder" : "experiments.locateFile";
         const missing = entry.scan ? Session.project.missingDataFolder : Session.project.missingDataFile;
         verify(Boolean(missing), "The open project must identify its missing linked data");
+        if (entry.unrelated) {
+            verify(JSON.stringify(measured()) !== JSON.stringify(entry.unrelated),
+                   "A moved release archive must leave unrelated observations with the same filename unloaded");
+        }
         let button = control(buttonName);
         if (!button) {
             const component = Qt.createComponent(Probe.repoUrl("app/qml/Pages/Experiment/DataStatusRows.qml"));

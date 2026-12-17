@@ -153,3 +153,28 @@ def test_release_linked_archive_open_and_locate(tmp_path, release, suffix):
     qt_phase(
         tmp_path, 'repair', archive=archive.as_uri(), data=data.as_uri(), points=points, scan=False
     )
+
+
+def test_moved_26_20_archive_ignores_different_data_with_the_same_name(tmp_path):
+    _, data, points, _ = inputs(tmp_path, 'powder')
+    relocated = tmp_path / 'relocated'
+    archive = relocated / 'one/two/copy.zip'
+    archive.parent.mkdir(parents=True)
+    shutil.copyfile(FIXTURES / 'linked_archive_releases/26.20.zip', archive)
+
+    unrelated = [[40, 83, 1], [44, 71, 2], [48, 62, 3]]
+    payload = ''.join(f'{x} {y} {su}\n' for x, y, su in unrelated)
+    # Guard both a basename fallback and the relative path stored by 26.20.
+    for candidate in (archive.with_name(data.name), relocated / 'links' / data.name):
+        candidate.parent.mkdir(parents=True, exist_ok=True)
+        candidate.write_text(payload)
+
+    qt_phase(
+        tmp_path,
+        'repair',
+        archive=archive.as_uri(),
+        data=data.as_uri(),
+        points=points,
+        scan=False,
+        unrelated=unrelated,
+    )
