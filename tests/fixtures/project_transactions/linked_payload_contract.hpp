@@ -275,14 +275,10 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
             preserveLinkWhenClearingLocation(*experiment, root);
         project->project_->path.clear();
     }
-    const auto destination = temp.filePath(route.contains("zip") ? "output.zip" : "output");
-    if (route.startsWith("existing-")) {
-        if (route.contains("zip"))
-            edi::write_project_archive(project->path().toStdString(), destination.toStdString());
-        else
-            need(QDir().mkpath(destination),
-                 "The linked save reaches an existing actual destination");
-    }
+    const auto choice = policyDestination(
+        route, temp.filePath(route.contains("zip") ? "output.zip" : "output"),
+        project->path());
+    const auto& destination = choice.path;
     jobs.clear();
     PolicyQuestions questions(session);
     requestPolicySave(session, route, destination);
@@ -340,6 +336,7 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
         }
     }
     browser = false;
+    choice.verifyOccupied();
     return result;
 }
 }  // namespace

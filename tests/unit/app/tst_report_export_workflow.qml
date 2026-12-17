@@ -768,7 +768,7 @@ Rectangle {
             verify(SettingsProof.text(location, "reports/report.edi").includes(pdfName.split('/').pop()), "I36 the unticked PDF retains its saved-file row");
             const oldRecord = SettingsProof.text(location, "reports/report.edi");
             const oldHtml = SettingsProof.fileFacts(location, htmlName);
-            const destination = SettingsProof.emptyDirectory();
+            const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project");
             verify(String(destination) !== "", "I35 Save as uses a genuinely empty independent destination folder");
             verify(Session.saveAs(destination), "I35 the app Save as publishes a different project folder");
             compare(SettingsProof.text(destination, "reports/report.edi"), oldRecord, "I35 Save as copies report settings and both saved-file rows byte for byte");

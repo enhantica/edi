@@ -57,7 +57,7 @@ load several files at once and to keep large data where it is. crysta now lets a
    selection is (ADR-0031), not in the project's files; until chosen it includes the data up to 20 files and 50 MB
    and keeps it linked above. Choosing to link when loading keeps linked data linked until the app closes the
    project, unless the project has a choice of its own. Each save is an operation made at its start (Save, Save as to
-   a new or an existing folder or a .zip, Save a copy, the browser's Save, Save as and Download): it carries this decision, the plan it
+   a new folder or a .zip, Save a copy, the browser's Save, Save as and Download): it carries this decision, the plan it
    was made from and the state it read (the model, its revision, and a receipt of every input file's content; a
    scan's files by their folder, number and size, unread, ADR-0026; the one HDF5 file that holds them all by its place,
    size and modification time, also unread), and a save started meanwhile makes its own. An HDF5 file the save copies
@@ -78,7 +78,7 @@ load several files at once and to keep large data where it is. crysta now lets a
    link, to a file or a folder, by the text it writes, with the bytes it reaches when it reaches a file.
    Every save is staged whole beside its destination, the project's own folder included, and checked in full. The
    check runs again right before the last writer. A folder is published by renaming the checked stage into place;
-   no rename replaces anything, so a fresh destination that appeared meanwhile is refused, and an existing folder is
+   no rename replaces anything, so a fresh destination that appeared meanwhile is refused, and the project's own folder is
    moved aside first and put back if the stage cannot take its name. A .zip, a browser place or a download stores
    what a link to a file reaches: the stage's links are replaced by those bytes, checked against the receipt as
    they are written, before that writer reads it, and a link to a folder or to nothing is refused. Those three
