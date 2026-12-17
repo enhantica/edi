@@ -45,6 +45,16 @@
       ],
       "gap_to_merge": "The release candidate runs these macOS app cases. The macOS full run at the candidate commit runs the entire app tier."
     },
+    "windows-platform": {
+      "tiers": ["integration/py", "unit/app"],
+      "paths": [
+        "tests/integration/py/test_python_path_roundtrip.py",
+        "tests/integration/py/test_windows_ninja_packaging.py",
+        "tests/integration/py/test_windows_sdk_consumer.py",
+        "tests/unit/app/tst_data_file_open.qml"
+      ],
+      "gap_to_merge": "The Windows platform selection covers native path handling, MSVC installer configuration, SDK layout and loading, and opening, saving and reopening projects in Qt."
+    },
     "full": {
       "tiers": [
         "unit/py",
