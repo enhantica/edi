@@ -2638,6 +2638,25 @@ private slots:
         QVERIFY(loaded(alone).contains(QStringLiteral(".edi-link-not-found")));
         if (folder) return;
 
+        // A fit of an archive's series checks the file first: one replaced after opening is not fitted.
+        {
+            const QString fresh = root.filePath(QStringLiteral("fit2-") + format);
+            edi::Project project = edi::load_project(
+                edi::unpack_project_file(beside.toStdString(), fresh.toStdString()), edi::ProjectLoadMode::Construction);
+            QVERIFY(!project.experiments.front()->data_digest.empty());
+            QVERIFY(!project.experiments.front()->data_path.starts_with(".edi-link-not-found"));
+            QVERIFY(place(source, true));
+            project.minimizer_max_iterations = 1;
+            QString refusal;
+            try {
+                project.fit_sequential();
+            } catch (const std::exception& error) {
+                refusal = QString::fromUtf8(error.what());
+            }
+            QVERIFY2(refusal.contains(QStringLiteral("Data not found")), qPrintable(refusal));
+            QVERIFY(place(source, false));
+        }
+
         // The series changes while the archive is open and a report is written back: the recorded checksum stays and
         // the link is written as not found, which it stays when the file is put back.
         const auto digest_line = [&](const QString& archive) {
@@ -2664,6 +2683,35 @@ private slots:
         QCOMPARE(opened(beside), QStringLiteral("not found"));
         QVERIFY(place(source, false));
         QCOMPARE(opened(beside), QStringLiteral("not found"));
+
+        // In one session: Save As moves the project into an archive, the series changes, then a Save, or reports
+        // written back, record nothing new: reopened, the archive does not read the changed file.
+        for (const bool reports : {false, true}) {
+            const QString own = tree + (reports ? QStringLiteral("/reports.") : QStringLiteral("/own.")) + format;
+            QVERIFY(place(source, false));
+            {
+                Session session(nullptr);
+                QVERIFY2(session.openProject(QUrl::fromLocalFile(tree + QStringLiteral("/project"))),
+                         qPrintable(session.lastError()));
+                ProjectViewModel* project = session.project();
+                QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+                project->setIncludeDataOnSave(QStringLiteral("linked"));
+                session.setNextSaveData(QStringLiteral("linked"));
+                QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(own), true, false), qPrintable(session.lastError()));
+                QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+                QVERIFY(place(source, true));
+                if (reports) {
+                    QCOMPARE(session.writeBackReports(), QString());
+                } else {
+                    session.project()->setName(QStringLiteral("saved again"));
+                    session.project()->setIncludeDataOnSave(QStringLiteral("linked"));
+                    session.setNextSaveData(QStringLiteral("linked"));
+                    QVERIFY2(session.save(), qPrintable(session.lastError()));
+                }
+            }
+            QCOMPARE(opened(own), QStringLiteral("not found"));
+        }
+        QVERIFY(place(source, false));
     }
 
     // A link no system reads alike, or an absolute one, is kept in an archive exactly as written, for Locate.

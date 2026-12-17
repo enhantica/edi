@@ -1259,6 +1259,8 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
         candidate.metadata.update_last_modified();
         // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
         const nb::gil_scoped_release unlocked;
+        // The project keeps the checksum of each outside file the archive links, so later saves keep that file.
+        edi::record_linked_file_digests(candidate);
         edi::save_project(candidate, stage);
         edi::adopt_saved_project(candidate, stage);
         modified = candidate.metadata.last_modified;

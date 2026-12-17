@@ -5028,6 +5028,47 @@ std::string linked_data_file(const Project& project, const std::string& data_pat
     return linked_data_file(project.path.empty() ? project.scan_data_root : project.path, data_path);
 }
 
+namespace {
+// A local link to a file outside the project's folder: the files an archive's checksum rule covers (ADR-0069).
+bool outside_link(const Project& project, const BraggPdExperiment& experiment, std::filesystem::path& file) {
+    if (!experiment.collection_id.empty() || !experiment.data_url.empty() || experiment.data_path.empty() ||
+        experiment.data_path.starts_with(".edi-link-not-found/"))
+        return false;
+    file = linked_data_file(project, experiment.data_path);
+    const std::string& root = project.path.empty() ? project.scan_data_root : project.path;
+    if (root.empty()) return true;
+    const std::filesystem::path inside =
+        file.lexically_relative(std::filesystem::absolute(std::filesystem::path(root)).lexically_normal());
+    return inside.empty() || *inside.begin() == "..";
+}
+}  // namespace
+
+void record_linked_file_digests(Project& project) {
+    for (const auto& experiment : project.experiments) {
+        std::filesystem::path file;
+        std::error_code error;
+        if (!experiment->data_digest.empty() || !outside_link(project, *experiment, file) ||
+            !std::filesystem::is_regular_file(file, error))
+            continue;
+        experiment->data_digest = online::file_sha256(file.string());
+    }
+}
+
+void require_recorded_series_file(const Project& project) {
+    const BraggPdExperiment* series = hdf5_series_experiment(project);
+    if (series == nullptr || series->data_digest.empty()) return;
+    // A link marked not found is checked too: a file put at its place later is not the recorded one by default.
+    std::filesystem::path file;
+    const bool marked = series->collection_id.empty() && series->data_url.empty() &&
+                        series->data_path.starts_with(".edi-link-not-found/");
+    if (marked) file = linked_data_file(project, series->data_path);
+    else if (!outside_link(project, *series, file)) return;
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(file, error) || online::file_sha256(file.string()) != series->data_digest)
+        throw std::invalid_argument("Data not found: " + file.string() + " is not the series file experiment '" +
+                                    series->name + "' was saved with; locate it again");
+}
+
 bool save_regenerates(const std::string& relative) { return crysta::save_regenerates(relative); }
 
 std::string carried_project_record(const std::string& text) {
@@ -15652,8 +15693,12 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         if (const int budget = crysta::threading::thread_count_setting(); budget > 0)
             cproject.sequential_fit.parallel_fits = std::min(cproject.sequential_fit.parallel_fits.get(), budget);
         cproject.path = working_root;
-        // An HDF5 series is read point by point through the HDF5 reader, in place of the folder listing.
-        if (hdf5_series_experiment(*this) != nullptr) cproject.scan_points = hdf5_series_points(*this);
+        // An HDF5 series is read point by point through the HDF5 reader, in place of the folder listing, once its
+        // file outside the project is proven the one the project recorded.
+        if (hdf5_series_experiment(*this) != nullptr) {
+            require_recorded_series_file(*this);
+            cproject.scan_points = hdf5_series_points(*this);
+        }
         // A linked scan read on demand fetches each file as the fit reaches it.
         if (linked_scan_demand) cproject.scan_points = demand_scan_points(*this, should_cancel);
         else if (hdf5_series_experiment(*this) == nullptr) {

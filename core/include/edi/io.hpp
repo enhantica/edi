@@ -345,6 +345,11 @@ void adopt_save_location(Project& project, const std::string& directory);
 std::string linked_data_file(const std::string& project_root, const std::string& data_path);
 /// The same for `project`: from its folder, or from where it was unpacked while it has none.
 std::string linked_data_file(const Project& project, const std::string& data_path);
+/// Records the SHA-256 of each linked file outside the project's folder that has none recorded yet, a series' HDF5
+/// file too, so every later archive write of the project keeps the file it was first written with (ADR-0069).
+void record_linked_file_digests(Project& project);
+/// Refuses a fit of an HDF5 series whose file outside the project is not the one its recorded SHA-256 names.
+void require_recorded_series_file(const Project& project);
 
 /// Whether the experiment holds its measured data now: a powder its pattern, a single crystal reflection rows (its
 /// list is there even when empty). A linked experiment that does not is waiting for its file.
