@@ -37,18 +37,21 @@ security warning.
 
 === "Windows"
 
-    1. Download the installer `.exe`. Microsoft Edge may hold it and say that it
+    1. Download the installer `.exe` from this page. Microsoft Edge may hold it and say that it
        **isn't commonly downloaded**. Point at the file in the downloads list, choose **…** and **Keep**,
        then **Show more** and **Keep anyway**.
-    2. Open the installer. Windows may show **Windows protected your PC**: choose **More info**, check that
-       the publisher reads **European Spallation Source ERIC**, then choose **Run anyway**.
+    2. Open the installer. Windows may show **Windows protected your PC** and call it an unrecognized app.
+       Choose **More info** and read the publisher. Only if it is **European Spallation Source ERIC**, choose
+       **Run anyway**.
     3. Follow the installer. The suggested folder is `%LOCALAPPDATA%\Programs\EasyDiffraction`, which needs no
        administrator rights; run the installer as administrator to install into
        `C:\Program Files\EasyDiffraction` for every user.
 
-    Both messages mean that few people have downloaded this file yet, not that something was found in it.
-    Every new release starts that way, and the messages stop as more people install it. If the publisher is
-    missing or different, delete the file and download it again from this page.
+    These two messages say that Windows does not know the file or its publisher well enough yet. They do not
+    say that the file is safe, which is why the download page and the publisher matter.
+
+    Stop if a message says that the file is unsafe, harmful or blocked, or if the publisher is missing or
+    different. Do not run the file: delete it and [tell us](https://github.com/enhantica/edi/issues).
 
 === "Linux"
 
