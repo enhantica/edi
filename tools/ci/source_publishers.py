@@ -99,6 +99,8 @@ PUBLISHERS = {
     'installers.yml/qualify-release': {
         ('artifact', 'qualified-release-plan-${{ github.run_attempt }}', 'release-plan')
     },
+    # The released archive, which the publish job checked before the release carried it.
+    'release-publish.yml/publish-webapp': {('site', 'released-webapp/webapp', '')},
     'release-plan.yml/plan': {
         ('artifact', 'release-plan-${{ github.run_attempt }}', 'release-plan')
     },

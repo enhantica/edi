@@ -1,4 +1,6 @@
 name: Desktop installers
+# The release command finds its run by this title; every other run keeps GitHub's own.
+run-name: ${{ inputs.release_plan_run && format('Release installers · plan {0}', inputs.release_plan_run) || '' }}
 
 on:
   workflow_dispatch:

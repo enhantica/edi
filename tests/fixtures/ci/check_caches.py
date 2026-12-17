@@ -25,7 +25,10 @@ def entry(number: int, key: str, ref: str = 'refs/heads/dev') -> dict:
             f'ccache2-app-Linux-X64-crysta-{PIN}-lock-{LOCK}-dev-50075159515-1',
             'ccache2-app-Linux-X64-crysta-lock-dev',
         ),
-        (f'ccache2-app-windows-{SHA}-50042950625-2', 'ccache2-app-windows'),
+        (
+            f'ccache2-app-windows-Windows-X64-crysta-{PIN}-lock-{LOCK}-{SHA}-50042950625-2',
+            'ccache2-app-windows-Windows-X64-crysta-lock',
+        ),
         (
             f'ccache2-wasm-Linux-X64-crysta-{PIN}-lock-{LOCK}-{SHA}-50042950625-1-build-webassembly',
             'ccache2-wasm-Linux-X64-crysta-lock-build-webassembly',

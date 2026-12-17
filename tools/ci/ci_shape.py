@@ -30,7 +30,7 @@ WORKFLOWS = ROOT / '.github/workflows'
 PUBLICATION_ENVIRONMENTS = {
     'installers.yml': {'publish-installers': 'testing-feed'},
     'pages.yml': {'publish-docs': 'public-site', 'publish-wasm': 'public-site'},
-    'release-publish.yml': {'publish-downloads': 'public-site'},
+    'release-publish.yml': {'publish-webapp': 'public-site', 'publish-downloads': 'public-site'},
 }
 
 

@@ -128,6 +128,8 @@
    "jobs": [],
    "selected": [
     "publish",
+    "publish-docs",
+    "publish-webapp",
     "publish-downloads"
    ]
   },
@@ -1303,7 +1305,6 @@
      "Prepare the release draft and verify its assets": {},
      "Publish the verified download assets": {},
      "The published release tag": {},
-     "Publish the release documentation": {},
      "Check the released web app": {}
     }
    },
@@ -1315,6 +1316,27 @@
     ],
     "steps": {
      "Publish this release's download repositories": {}
+    }
+   },
+   "publish-docs": {
+    "if": [
+     [
+      "github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false"
+     ]
+    ],
+    "steps": {
+     "Publish the release documentation": {}
+    }
+   },
+   "publish-webapp": {
+    "if": [
+     [
+      "github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false"
+     ]
+    ],
+    "steps": {
+     "Unpack the released web app": {},
+     "Put the released web app on app.easydiffraction.org": {}
     }
    }
   },

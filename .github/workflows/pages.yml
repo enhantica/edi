@@ -1,6 +1,7 @@
 # Stable release tags publish the public docs. Main builds the browser preview and release archive.
 # The two publishers update edi-sites' deploy-docs branch for easydiffraction.org (ADR-0065).
 name: Docs site
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Docs site · {0} · {1}', inputs.component, github.ref_name) || '' }}
 
 on:
   push:
