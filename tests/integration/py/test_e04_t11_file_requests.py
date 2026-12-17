@@ -229,7 +229,7 @@ def native_project_checks(text, code, owners, needs, problems):
         needs(
             open_handler, operation, 'The window guard preserves the native and Web Open choices'
         )
-    import_project_checks(window, text['session'], needs)
+    import_project_checks(window, text['session'], text['source'], needs)
     needs(code['session'], 'fresh_archive_directory("web")', 'fresh root per read')
     needs(
         code['session'],
@@ -282,7 +282,7 @@ def native_project_checks(text, code, owners, needs, problems):
         needs(request, fragment, 'current refusal cleans only its copy and explains the loss')
 
 
-def import_project_checks(window, session, needs):
+def import_project_checks(window, session, web_files, needs):
     import_handler = connection_handler(
         window, 'function onImportProjectRequested(importer)', 'AppState'
     )
@@ -329,14 +329,10 @@ def import_project_checks(window, session, needs):
         ),
         (
             (
-                'import.open == open_request_ && import.project == project_ && '
-                '!openImport(import, files)'
+                'if (import.open == open_request_ && import.project == project_) '
+                '(void)openImport(import, files);'
             ),
             'The upload may replace only the same project in the same open generation',
-        ),
-        (
-            'WebFiles::release(files, reported);',
-            'A matched upload is released with its reported failure file retained',
         ),
     ):
         needs(completed_import, operation, requirement)
@@ -344,6 +340,29 @@ def import_project_checks(window, session, needs):
         open_import,
         'project_->modified() && project_->revision() != import.revision',
         'A changed project keeps its new edits when the selected upload arrives',
+    )
+    needs(
+        compact_block(web_files, 'int WebFiles::openFiles('),
+        'if (batch->written.size() == batch->expected && self->finish(request)) { '
+        'self->deliverFiles(request, std::move(batch->upload), batch->written);',
+        'The terminal chooser answer transfers the upload owner with the selected files',
+    )
+    needs(
+        compact_block(web_files, 'void WebFiles::deliverFiles('),
+        'const auto held = std::move(upload); emit filesOpened(request, files);',
+        'WebFiles holds the copied files through delivery and lets go when the answer returns',
+    )
+    released = compact_block(web_files, 'WebUpload::~WebUpload()')
+    needs(
+        released,
+        'if (!within(all.reported, folder_) || !QFileInfo(all.reported).isFile()) { '
+        'QDir(folder_).removeRecursively(); return; }',
+        'The final upload owner removes the directory when there is no reported file to retain',
+    )
+    needs(
+        released,
+        'if (clean_path(file) != all.reported) QFile::remove(file);',
+        'A report retains only its selected failure file from the released upload',
     )
 
 
@@ -579,8 +598,18 @@ def test_every_browser_file_receiver_preserves_request_ownership(case):
                 'request != awaited_import_.request',
                 'false',
             ),
+            ('session', 'std::exchange(awaited_import_, {})', 'awaited_import_'),
             ('session', 'import.open == open_request_', 'true'),
-            ('session', 'WebFiles::release(files, reported);', ''),
+            ('session', 'import.project == project_', 'true'),
+            ('session', 'project_->revision() != import.revision', 'false'),
+            ('source', 'std::move(batch->upload)', 'batch->upload'),
+            (
+                'source',
+                'const auto held = std::move(upload);\n    emit filesOpened(request, files);',
+                'upload.reset();\n    emit filesOpened(request, files);',
+            ),
+            ('source', 'QDir(folder_).removeRecursively();', ''),
+            ('source', 'if (clean_path(file) != all.reported) QFile::remove(file);', ''),
             ('storage', 'jobs_.take(job)', 'jobs_.value(job)'),
             (
                 'storage',
