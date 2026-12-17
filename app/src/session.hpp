@@ -337,8 +337,8 @@ class Session : public QObject {
     Q_INVOKABLE bool saveAs(const QUrl& directory);
     // Save as (edi ADR-0052): into the folder or the .zip `target` (a `file:` URL), as `zip` says. A project saved as a
     // .zip keeps the archive as its location and every later Save rewrites it. With `copy` the project is written
-    // there as it stands and stays where it is: a copy. Nothing that exists is replaced: `target` is a new name or an
-    // empty folder. False, with `lastError` saying why, when it cannot be written.
+    // there as it stands and stays where it is: a copy. `target` is a name
+    // nothing has yet (ADR-0052). False, with `lastError` saying why, when it cannot be written.
     Q_INVOKABLE bool saveProjectAs(const QUrl& target, bool zip, bool copy);
     // A project opened from or saved as a .zip keeps its reports inside it: after Save report wrote them into the folder
     // the project works in, the archive is rewritten from that folder (the owner, 2026-10-27). Nothing to do for a
@@ -666,12 +666,10 @@ class Session : public QObject {
     bool saveWith(const SaveOperation& operation);
     // Save into the folder the project already works in, the one save that replaces a folder's files.
     bool saveOwnFolder(const SaveOperation& operation, const QUrl& directory);
-    // Why Save project as may not write to `path`: something is there already, other than an empty folder for a project
-    // folder. Empty when it may (ADR-0052).
-    static QString takenPlace(const QString& path, bool zip);
     // ADR-0137: settles what a stopped save of `path` left (its earlier project comes back) before a save decides
     // whether the destination is fresh; false with the error set when it cannot.
     bool settleDestination(const QString& path);
+    bool freeDestination(const QString& path);
     void noteLocalProjectSaved(const QString& path);
     // `untitled`: an untitled operation's write (ADR-0100), which may replace the folder it approved and leaves naming
     // the project to the operation.

@@ -64,17 +64,18 @@ not the project being read (measured with the app's software renderer, as on the
 
 1. **Save as, and export.** The desktop app has one *Save project as…* (owner, 2026-10-25). A small dialog first asks
    for the format, a folder or a zip archive, and whether to save a copy, keeping the project where it is; then the
-   system's dialog asks where (a folder accepts with *Choose*, a `.zip` with *Save*). A project saved as a zip keeps
+   system's dialog asks where (the button is *Save*). A project saved as a zip keeps
    the archive as its location: it works in a folder of its own and every later Save rewrites the archive from it. A
    copy is the project as it stands, written there, its values and location unchanged.
 
    *Save project as* and *Save a copy* never replace anything in the desktop app (2026-12-17). They write to a name that
-   does not exist yet or into an empty folder, whoever asks: the menu, a question about unsaved changes, untitled work,
-   Save report, a tutorial or the assistant. Anything else is refused, the project's own place included: "This folder
-   already has files. Choose a new name." The reason: the system's question before a save does not say that a whole
-   folder goes, and measured data or notes in it would be lost. The last check and the write are one step: a folder
-   is renamed and an archive published without replacing, and an empty folder is removed first, which fails when
-   something was put in it. Only *Save* updates files, at the project's own place. *Create* keeps its own Replace question
+   does not exist yet, whoever asks: the menu, a question about unsaved changes, untitled work, Save report, a tutorial
+   or the assistant. Anything that exists there is refused, an empty folder, a link and the project's own place
+   included: "This folder already exists. Choose a new name." Nothing in it is opened, repaired or removed. The reason:
+   the system's question before a save does not say that a whole folder goes, and measured data or notes in it would
+   be lost. The last check and the write are one step, a rename that refuses an existing name. Where the file system
+   has no such rename (NFS), a folder first takes the name as an empty folder, which a rename replaces only while it is
+   empty, and an archive gets the name as a second link. Only *Save* updates files, at the project's own place. *Create* keeps its own Replace question
    (owner, 2026-11-04). The web app's places still follow their own rule; it changes separately.
 
    `edi export <project> -o <file>.zip` and `Project.export_zip(path)` write the project's folder as last saved, as one archive; a project

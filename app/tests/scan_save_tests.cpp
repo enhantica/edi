@@ -6,6 +6,18 @@
 #include <functional>
 #include <limits>
 #include <utility>
+#if defined(__linux__)
+#include <array>
+#include <cerrno>
+#include <cstddef>
+#include <fcntl.h>
+#include <linux/filter.h>
+#include <linux/fs.h>
+#include <linux/seccomp.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
@@ -13,6 +25,8 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlExpression>
@@ -36,6 +50,7 @@
 #include "edi/linked_data.hpp"
 #include "edi/online_link.hpp"
 #include "edi/scan_demand.hpp"
+#include "edi/project_archive.hpp"
 #include "edi/report.hpp"
 #include "pattern_chart_controller.hpp"
 #include "analysis_view_model.hpp"
@@ -54,6 +69,25 @@ bool take(T*& slot, U* found) {
     return found != nullptr;
 }
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
+
+#if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__))
+#define EDI_REFUSES_EXCLUSIVE_RENAME
+constexpr const char* kNoExclusiveRename = "EDI_TEST_NO_EXCLUSIVE_RENAME";
+// The kernel answers this process's exclusive renames as an NFS folder does: EINVAL. Whether it does.
+bool refuse_exclusive_rename() {
+    std::array<sock_filter, 6> steps{{
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_renameat2, 0, 3),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args[4])),
+        BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, RENAME_NOREPLACE, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EINVAL),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    }};
+    const sock_fprog program{static_cast<unsigned short>(steps.size()), steps.data()};
+    return prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 && prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) == 0 &&
+           syscall(SYS_renameat2, AT_FDCWD, "no-such-file", AT_FDCWD, "no-such-name", RENAME_NOREPLACE) == -1 && errno == EINVAL;
+}
+#endif
 
 class ScanSaveTests : public QObject {
     Q_OBJECT
@@ -110,35 +144,32 @@ private slots:
         QCOMPARE(tokens(session->project()->structureAt(0)->text()->text()), expected);
     }
 
-    // Save project as and Save a copy (ADR-0052) write to a new name or into an empty folder. Everything else stays byte
-    // for byte as it was, and the project stays where it is.
+    // Save project as and Save a copy (ADR-0052) write to a new name only. What exists stays byte for byte as it was, and
+    // the project stays where it is.
     void saveAsNeverReplaces_data() {
         QTest::addColumn<QString>("there");
         QTest::addColumn<QString>("format");
         QTest::addColumn<bool>("copy");
         QTest::addColumn<bool>("untitled");
         QTest::addColumn<QString>("refusal");
-        const QString files = QStringLiteral("This folder already has files. Choose a new name.");
         const QString folder = QStringLiteral("This folder already exists. Choose a new name.");
         const QString file = QStringLiteral("This file already exists. Choose a new name.");
         const QString link = QStringLiteral("This name belongs to a link. Choose a new name.");
-        const QList<std::tuple<const char*, QString, QString>> places{
-            {"notes", files, folder}, {"hidden", files, folder},  {"project", files, folder}, {"file", file, file},
-            {"link", link, link},     {"own", files, files},      {"empty", {}, folder},      {"new", {}, {}},
-            {"late", files, folder},  {"late-in-empty", files, {}}};
-        for (const auto& [there, intoFolder, intoFile] : places) {
-            const bool late = QByteArray(there).startsWith("late");
+        const QList<std::pair<QString, QString>> places{{"notes", folder}, {"empty", folder}, {"project", folder},
+                                                        {"unfinished", folder}, {"file", file}, {"link", link}, {"own", folder},
+                                                        {"swap", folder}, {"new", {}}, {"late", folder}, {"late-empty", folder}};
+        for (const auto& [there, why] : places) {
+            const bool late = there.startsWith(QLatin1String("late"));
             for (const QString& format : {QStringLiteral("folder"), QStringLiteral("zip"), QStringLiteral("h5")}) {
-                if (format != QLatin1String("folder") && (QByteArray(there) == "own" || QByteArray(there) == "late-in-empty")) continue;
+                if (format != QLatin1String("folder") && (there == QLatin1String("own") || there == QLatin1String("swap"))) continue;
                 for (const bool copy : {false, true}) {
                     if (late && copy) continue;  // a copy tells nobody of itself before it writes
-                    QTest::addRow("%s-%s-%s", there, qPrintable(format), copy ? "copy" : "move")
-                        << QString::fromLatin1(there) << format << copy << false
-                        << (format == QLatin1String("folder") ? intoFolder : intoFile);
+                    QTest::addRow("%s-%s-%s", qPrintable(there), qPrintable(format), copy ? "copy" : "move")
+                        << there << format << copy << false << why;
                 }
             }
-            if (QByteArray(there) != "own" && !late)
-                QTest::addRow("%s-folder-untitled", there) << QString::fromLatin1(there) << QStringLiteral("folder") << false << true << intoFolder;
+            if (there != QLatin1String("own") && !late)
+                QTest::addRow("%s-folder-untitled", qPrintable(there)) << there << QStringLiteral("folder") << false << true << why;
         }
         QTest::addRow("file-zip-untitled") << QStringLiteral("file") << QStringLiteral("zip") << false << true << file;
     }
@@ -186,14 +217,24 @@ private slots:
         QString target = places.filePath(QStringLiteral("target") + (zip ? '.' + format : QString()));
         const auto fill = [&] { return put(target + QStringLiteral("/notes.txt"), "the only copy\n") && put(target + QStringLiteral("/raw/run1.xye"), "1 2 3\n"); };
         if (there == QLatin1String("notes")) QVERIFY(fill());
-        if (there == QLatin1String("hidden")) QVERIFY(put(target + QStringLiteral("/.notes"), "hidden\n"));
+        // A save of this project stopped part way, and the user edited the file since: its repair would undo the edit.
+        if (there == QLatin1String("unfinished"))
+            QVERIFY(seed(target) && fill() && put(target + QStringLiteral("/.crysta-write-1/journal"), "prepared\nfile\t0\t1\tnotes.txt\n") &&
+                    put(target + QStringLiteral("/.crysta-write-1/old-0"), "before the edit\n"));
+        // A save that stopped while it swapped folders: the name is free and its project is beside it.
+        const QString beside = places.filePath(QStringLiteral(".target.crysta-save-1"));
+        if (there == QLatin1String("swap"))
+            QVERIFY(seed(beside + QStringLiteral("/previous")) && put(beside + QStringLiteral("/journal"), "crysta-folder-swap\nswapping\ntarget\n"));
         if (there == QLatin1String("project")) QVERIFY(seed(target) && fill());
-        if (there == QLatin1String("file")) QVERIFY(put(target, "an older archive\n"));
+        if (there == QLatin1String("file")) {
+            if (zip) edi::write_project_archive(source.toStdString(), target.toStdString());
+            else QVERIFY(put(target, "a file\n"));
+        }
         if (there == QLatin1String("link")) {
             QVERIFY(QDir().mkpath(places.filePath(QStringLiteral("linked"))));
             QVERIFY(QFile::link(places.filePath(QStringLiteral("linked")), target));
         }
-        if (there == QLatin1String("empty") || there == QLatin1String("late-in-empty")) QVERIFY(QDir().mkpath(target));
+        if (there == QLatin1String("empty")) QVERIFY(QDir().mkpath(target));
         if (there == QLatin1String("own")) target = source;
 
         QQmlApplicationEngine engine;
@@ -206,13 +247,16 @@ private slots:
             QVERIFY2(session->openProject(QUrl::fromLocalFile(source)), qPrintable(session->lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 15000);
         }
+        const QString title = QStringLiteral("Title 4711 set before saving");
+        session->project()->setTitle(title);
+        QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 15000);
         const QString place = session->project()->path();
         QMap<QString, QByteArray> before = contents(target);
         const QMap<QString, QByteArray> sourceBefore = contents(source);
         if (there.startsWith(QLatin1String("late")))
             connect(session->project(), &edi_app::ProjectViewModel::projectEdited, this, [&] {
-                if (QFileInfo::exists(target + QStringLiteral("/notes.txt"))) return;
-                QVERIFY(fill());
+                if (QFileInfo::exists(target)) return;
+                QVERIFY(there == QLatin1String("late-empty") ? QDir().mkpath(target) : fill());
                 before = contents(target);
             });
         const bool saved = session->saveProjectAs(QUrl::fromLocalFile(target), zip, copy);
@@ -222,7 +266,8 @@ private slots:
             QVERIFY2(name == QLatin1String("source") || name == QLatin1String("linked") || name == QFileInfo(target).fileName(), qPrintable(name));
         if (!refusal.isEmpty()) {
             QVERIFY(!saved);
-            QCOMPARE(contents(target), before);
+            QVERIFY(there == QLatin1String("new") || QFileInfo(target).exists() || QFileInfo(target).isSymLink());
+            QCOMPARE(contents(target), there == QLatin1String("swap") ? sourceBefore : before);
             QCOMPARE(session->lastError(), refusal);
             QCOMPARE(session->project()->path(), place);
             QCOMPARE(session->untitled(), untitled);
@@ -234,11 +279,11 @@ private slots:
         else QCOMPARE(QFileInfo(session->projectLocation()).canonicalFilePath(), QFileInfo(target).canonicalFilePath());
         edi_app::Session reopened(nullptr);
         QVERIFY2(reopened.openProject(QUrl::fromLocalFile(target)), qPrintable(reopened.lastError()));
-        QCOMPARE(reopened.project()->name(), session->project()->name());
+        QCOMPARE(reopened.project()->title(), title);
         if (copy || untitled) return;
         // The project's own place takes ordinary Saves, again and again.
-        for (const char* title : {"first", "second"}) {
-            session->project()->setTitle(QString::fromLatin1(title));
+        for (const char* later : {"first", "second"}) {
+            session->project()->setTitle(QString::fromLatin1(later));
             QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 15000);
             QVERIFY2(session->save(), qPrintable(session->lastError()));
         }
@@ -246,6 +291,21 @@ private slots:
         QVERIFY2(again.openProject(QUrl::fromLocalFile(target)), qPrintable(again.lastError()));
         QCOMPARE(again.project()->title(), QStringLiteral("second"));
     }
+
+#if defined(EDI_REFUSES_EXCLUSIVE_RENAME)
+    // The same saves where the system refuses a rename that replaces nothing, as a network share does.
+    void saveAsNeverReplacesWithoutAnExclusiveRename() {
+        if (qEnvironmentVariableIsSet(kNoExclusiveRename)) QSKIP("this is that process");
+        QProcess process;
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QString::fromLatin1(kNoExclusiveRename), QStringLiteral("1"));
+        process.setProcessEnvironment(environment);
+        process.setProcessChannelMode(QProcess::MergedChannels);
+        process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("saveAsNeverReplaces")});
+        QVERIFY(process.waitForFinished(240000));
+        QVERIFY2(process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0, process.readAll().constData());
+    }
+#endif
 
     // The time shown is the wait from Start until the results arrive; the results' Fitting time is the solver's own.
     void fitShowsTheWaitAndResultsTheSolverTime() {
@@ -3843,6 +3903,9 @@ private slots:
     }
 };
 int main(int argc, char** argv) {
+#if defined(EDI_REFUSES_EXCLUSIVE_RENAME)
+    if (qEnvironmentVariableIsSet(kNoExclusiveRename) && !refuse_exclusive_rename()) return 3;
+#endif
     edi_app::finish_each_garbage_collection();
     edi_app::select_freetype_engine(argc, argv);
     QGuiApplication app(argc, argv);

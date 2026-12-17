@@ -12070,7 +12070,8 @@ struct AssistantViewModel::State {
             native_save_refused(task,"The normal suggested Save As target is not a local file or folder.");return false;
         }
         if(!task->ordinary_current) {
-            if(!Session::takenPlace(destination.toLocalFile(),zip).isEmpty()) {
+            const QFileInfo target(destination.toLocalFile());
+            if(target.exists() || target.isSymLink()) {
                 native_save_refused(task,"The suggested Save As destination already exists; it was not overwritten. Supply a fresh name through save_project.");return false;
             }
         }

@@ -1188,16 +1188,21 @@ bool Session::exportProjectCopy(const QString& program, const QUrl& parentDirect
 
 bool Session::saveAs(const QUrl& directory) { return saveProjectAs(directory, false, false); }
 
-QString Session::takenPlace(const QString& path, bool zip) {
+namespace {
+// Why Save project as may not write to `path`: something is there already. Empty when nothing is (ADR-0052).
+QString taken_place(const QString& path) {
     const QFileInfo place(path);
-    if (place.isSymLink()) return tr("This name belongs to a link. Choose a new name.");
+    if (place.isSymLink() || place.isJunction()) return Session::tr("This name belongs to a link. Choose a new name.");
     if (!place.exists()) return {};
-    if (!place.isDir()) return tr("This file already exists. Choose a new name.");
-    if (zip) return tr("This folder already exists. Choose a new name.");
-    if (!QDir(path).isEmpty(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot))
-        return tr("This folder already has files. Choose a new name.");
-    return {};
+    return place.isDir() ? Session::tr("This folder already exists. Choose a new name.")
+                         : Session::tr("This file already exists. Choose a new name.");
 }
+// What a write says when something took its name at the last step, also when that is gone again.
+QString name_taken(const QString& path) {
+    const QString there = taken_place(path);
+    return there.isEmpty() ? Session::tr("Something else took this name. Choose a new name.") : there;
+}
+}  // namespace
 
 bool Session::settleDestination(const QString& path) {
     try {
@@ -1207,6 +1212,17 @@ bool Session::settleDestination(const QString& path) {
         setLastError(tr("%1 could not be written: %2").arg(path, QString::fromUtf8(refusal.what())));
         return false;
     }
+}
+
+// Whether a new project may take `path`. Nothing that exists there is opened or repaired. A stopped save can leave the
+// name free with its project beside it: that project gets its name back first, and the name is taken.
+bool Session::freeDestination(const QString& path) {
+    const auto taken = [&] {
+        const QString why = taken_place(path);
+        if (!why.isEmpty()) setLastError(why);
+        return !why.isEmpty();
+    };
+    return !taken() && settleDestination(path) && !taken();
 }
 
 bool Session::saveOwnFolder(const SaveOperation& operation, const QUrl& directory) {
@@ -1316,12 +1332,9 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     if(!destination.isLocalFile() || destination.toLocalFile().isEmpty()) {
         setLastError(tr("A fresh project destination must be a local file or folder."));return false;
     }
-    if (!settleDestination(QDir::cleanPath(destination.toLocalFile()))) return false;
     const QFileInfo requested(QDir::cleanPath(destination.toLocalFile()));
     const bool replacing=(untitled && untitled->destination.replace) || (replace && !zip && !copy);
-    if(const auto taken=takenPlace(requested.absoluteFilePath(),zip);!taken.isEmpty() && !replacing) {
-        setLastError(taken);return false;
-    }
+    if(!(replacing?settleDestination(requested.absoluteFilePath()):freeDestination(requested.absoluteFilePath())))return false;
     if(const auto refusal=target->criticalEditRefusal(false,false,true);!refusal.isEmpty()){setLastError(refusal);return false;}
     bool editingSet=false;
     const auto editing=qScopeGuard([target,&editingSet]{if(editingSet && target) {
@@ -1388,12 +1401,10 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
             staged.project->path=where.toStdString();staged.project->metadata.path=staged.project->path;
             if(staged.scan.listing)staged.scan.listing->relocate(staged.project,staged.folder,where);
         }
-    }catch(const std::exception& refusal) {
-        // Something that took the name while the save was written is named as it is before one.
-        const auto taken=takenPlace(where,zip);
-        if(current())setLastError(taken.isEmpty()?QString::fromUtf8(refusal.what()):taken);
+    }catch(const edi::detail::NameTakenError&) {
+        if(current())setLastError(name_taken(where));
         return false;
-    }
+    }catch(const std::exception& refusal) {if(current())setLastError(QString::fromUtf8(refusal.what()));return false;}
     if(!current())return false; // The file commit is real; never decorate a successor.
     if(copy){setLastError({});return current();}
     target->takeStaged(zip?staged.folder:where,*staged.project,staged.scan);
@@ -1419,7 +1430,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     return current();
 }
 
-// Save project as and Save a copy write to a new name or into an empty folder only (ADR-0052).
+// Save project as and Save a copy write to a new name only (ADR-0052).
 bool Session::saveProjectAs(const QUrl& target, bool zip, bool copy) { return saveProjectAsFresh(target, zip, copy); }
 
 void Session::noteLocalProjectSaved(const QString& path) {
@@ -1680,10 +1691,11 @@ bool Session::publishStaged(const QString& stage, const QString& destination, bo
     // Two of the callers have no try of their own, so a filesystem error is reported here as the save's refusal.
     try {
         return publishStagedOrThrow(stage, destination, replace, approved);
+    } catch (const edi::detail::NameTakenError&) {
+        setLastError(name_taken(destination));
+        return false;
     } catch (const std::exception& refusal) {
-        const QString taken = replace ? QString() : takenPlace(destination, false);
-        setLastError(taken.isEmpty() ? tr("%1 could not be written: %2").arg(destination, QString::fromUtf8(refusal.what()))
-                                     : taken);
+        setLastError(tr("%1 could not be written: %2").arg(destination, QString::fromUtf8(refusal.what())));
         return false;
     }
 }
@@ -1697,8 +1709,8 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
     // Settled whether or not the destination is there: a stopped swap leaves its path empty with the earlier
     // project kept beside it, and that project comes back before this one is placed.
     const std::shared_ptr<void> project_lock = edi::lock_project(destination.toStdString());
-    edi::recover_project_writes(destination.toStdString());
-    error.clear();
+    if (!replace && !freeDestination(destination)) return false;
+    if (replace) edi::recover_project_writes(destination.toStdString());
     const fs::file_status status = fs::symlink_status(to, error);
     // The folder keeps the permissions of the one it replaces, and a fresh one gets the usual ones, not the stage's
     // private ones.
@@ -1710,16 +1722,6 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
 #endif
     if (fs::is_directory(status)) wanted = status.permissions();
     fs::permissions(stage.toStdString(), wanted, fs::perm_options::replace, error);
-    // Every rename refuses to replace what is there, so nothing made at the destination meanwhile is lost: a fresh
-    // destination refuses anything existing, and an existing folder is moved aside, then the stage takes its name.
-    const auto move = [](const std::string& from, const std::string& into) -> QString {
-        try {
-            edi::detail::rename_directory_no_replace(from, into);
-        } catch (const std::exception& refusal) {
-            return QString::fromUtf8(refusal.what());
-        }
-        return {};
-    };
     const bool there = fs::exists(status) || fs::is_symlink(status);
     // An approved folder that is gone is not a fresh destination: what the user agreed to replace is no longer there.
     if (approved != nullptr && !there) {
@@ -1727,14 +1729,8 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
         return false;
     }
     if (!replace || !there) {
-        // An empty folder gives its name up: only an empty one can be removed, so whatever was put in it is kept.
-        const bool emptied = !replace && fs::is_directory(status) && QDir().rmdir(destination);
-        if (const QString refused = move(stage.toStdString(), to.string()); !refused.isEmpty()) {
-            const QString taken = replace ? QString() : takenPlace(destination, false);
-            setLastError(taken.isEmpty() ? tr("%1 could not be written: %2").arg(destination, refused) : taken);
-            if (emptied && QDir().mkdir(destination)) fs::permissions(to, wanted, fs::perm_options::replace, error);
-            return false;
-        }
+        // Refuses to replace what is there, so nothing made at the destination meanwhile is lost.
+        edi::detail::rename_directory_no_replace(stage.toStdString(), to.string());
         return true;
     }
     if (!fs::is_directory(status)) {
@@ -2222,7 +2218,7 @@ bool Session::acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, 
                 file != op->destination.file)
                 return refuse(tr("%1 changed after you chose to replace it; nothing was replaced.").arg(path));
         } else {
-            const QString taken = takenPlace(path, zip);
+            const QString taken = taken_place(path);
             if (!taken.isEmpty() && (!replace || zip)) return refuse(taken);
             if (!taken.isEmpty() && (!existing.isDir() || existing.isSymLink() ||
                           !QFileInfo::exists(path + QStringLiteral("/project.edi"))))
