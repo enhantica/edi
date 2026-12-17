@@ -10,8 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T05:46:41Z
+# measured_utc = 2026-12-17T08:37:11Z
 #
+# Recorded from: C-scan-decoy-repeat.log on edi d6424ac0f
+# Collected tests: 316091; with a reported duration: 117145
+# Module-scoped fixture costs recorded: 258
 # Recorded from: B-legacy-baseline-final.log on edi 3fb445061
 # Collected tests: 316090; with a reported duration: 117144
 # Module-scoped fixture costs recorded: 258
@@ -131,12 +134,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316012
+# inventory_python = 316013
 # inventory_cpp = 78
-# inventory_measured = 222450
+# inventory_measured = 222451
 # inventory_unmeasured = 93640
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119941
+# inventory_pr_python = 119942
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -210900,6 +210903,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test
 UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[moved-zip-powder]
 4.960	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[moved-zip-scan]
 UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_moved_26_20_archive_ignores_different_data_with_the_same_name
+4.990	tests/system/app/test_archive_linked_data.py::test_moved_26_20_scan_archive_ignores_a_same_inventory_decoy
 UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_release_linked_archive_open_and_locate[h5-26.19]
 UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_release_linked_archive_open_and_locate[h5-26.20]
 UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_release_linked_archive_open_and_locate[zip-26.19]

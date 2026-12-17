@@ -74,6 +74,7 @@ def qt_phase(path, phase, **entry):
         + run.stdout
         + run.stderr
     )
+    return run.stdout
 
 
 def archive_entry(project, data, points, datasets, specimen, suffix):
@@ -179,3 +180,42 @@ def test_moved_26_20_archive_ignores_different_data_with_the_same_name(tmp_path)
         scan=False,
         unrelated=unrelated,
     )
+
+
+def test_moved_26_20_scan_archive_ignores_a_same_inventory_decoy(tmp_path):
+    project, data, points, datasets = inputs(tmp_path, 'scan')
+    archive = tmp_path / 'relocated/one/two/copy.zip'
+    archive.parent.mkdir(parents=True)
+    shutil.copyfile(FIXTURES / 'linked_archive_releases/26.20-scan.zip', archive)
+
+    decoys = {}
+    intensities = []
+    for original in data.glob('*.xy'):
+        header, *rows = original.read_text().splitlines()
+        shifted = []
+        for row in rows:
+            axis, intensity, uncertainty = row.split()
+            measured = float(intensity) + 1000
+            intensities.append(measured)
+            shifted.append(f'{axis} {measured} {uncertainty}')
+        decoys[original.name] = '\n'.join([header, *shifted]) + '\n'
+    assert len(decoys) == datasets, 'The decoy folder has the original scan inventory'
+
+    # The archive stores ../../links. Cover both archive-relative readings and a sibling fallback.
+    for folder in (
+        archive.parents[2] / 'links',
+        archive.parents[1] / 'links',
+        archive.parent / 'links',
+    ):
+        folder.mkdir(parents=True)
+        for name, payload in decoys.items():
+            (folder / name).write_text(payload)
+
+    output = qt_phase(
+        tmp_path,
+        'repair',
+        archive=archive.as_uri(),
+        decoyMinimum=min(intensities),
+        **archive_entry(project, data, points, datasets, 'scan', 'zip'),
+    )
+    (tmp_path / 'archive-open.log').write_text(output)

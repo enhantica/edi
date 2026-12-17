@@ -46,7 +46,10 @@ TestCase {
     }
 
     function measured() {
-        const pattern = Session.project.currentExperiment.pattern;
+        const experiment = Session.project.currentExperiment;
+        const pattern = experiment ? experiment.pattern : null;
+        if (!pattern)
+            return [];
         return Probe.rows(pattern).filter(row => Number.isFinite(row.intensityMeas))
                      .slice(0, 3).map(row => [row.x, row.intensityMeas, row.intensityMeasSu]);
     }
@@ -74,6 +77,15 @@ TestCase {
         settlePage();
         const buttonName = entry.scan ? "experiments.locateFolder" : "experiments.locateFile";
         const missing = entry.scan ? Session.project.missingDataFolder : Session.project.missingDataFile;
+        if (entry.decoyMinimum !== undefined) {
+            const observations = measured();
+            console.info("LEGACY_SCAN_OPEN " + JSON.stringify({
+                missing: Boolean(missing), datasets: Session.project.datasets.count,
+                measured: observations
+            }));
+            verify(observations.every(row => row[1] < entry.decoyMinimum),
+                   "Opening the moved archive must keep the decoy scan intensities unloaded");
+        }
         verify(Boolean(missing), "The open project must identify its missing linked data");
         if (entry.unrelated) {
             verify(JSON.stringify(measured()) !== JSON.stringify(entry.unrelated),
