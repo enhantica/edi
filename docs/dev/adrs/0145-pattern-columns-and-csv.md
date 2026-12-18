@@ -21,7 +21,9 @@ join three places to know what a number is.
 
 1. The experiment file's `_data` loop holds `_data.intensity_calc_nuclear` and `_data.intensity_calc_magnetic` beside
    `_data.intensity_calc`. Each value is a list, one number per structure in the order of the `_linked_structure` rows,
-   the background not included. Only enabled links take part. A structure without a magnetic part has `.` in the
+   the background not included. Only enabled links take part. A structure has a magnetic part when it is magnetic and
+   fitted by Rietveld, seen by neutrons; its magnetic value is written even when it is zero. A Le Bail or Pawley
+   structure has one undivided curve, written as its nuclear part. A structure without a magnetic part has `.` in the
    magnetic list. A project without a magnetic structure has no magnetic column. With a single structure that is not
    magnetic neither column is written, its curve being `_data.intensity_calc` less `_data.intensity_bkg`.
 
@@ -38,7 +40,8 @@ join three places to know what a number is.
 2. They replace `_pd_calc.component_intensities_net` and `_pd_calc_overall.component_presentation_order` in `.edi`
    files. A project with the old names still loads, and its next save writes the new ones. CIF files keep the pdCIF names.
 3. A pattern's CSV has the same columns without `_data.`, and one column per structure in place of each list, named
-   after the structure. A structure without a magnetic part has no magnetic column.
+   after the structure. A structure without a magnetic part has no magnetic column. A single structure that is not
+   magnetic has one column, `intensity_calc` less `intensity_bkg`.
 
    ```text
    two_theta,intensity_meas,intensity_meas_su,intensity_calc,intensity_bkg,intensity_calc_nuclear[cosio],intensity_calc_nuclear[si],intensity_calc_magnetic[cosio]
@@ -53,7 +56,14 @@ join three places to know what a number is.
 5. `_sequential_fit.save_patterns`, off by default, saves each pattern as its fit ends, in `analysis/patterns`, from
    the app, Python and the command line. The pattern is the one the fit left, not calculated again. When the fit ends,
    datasets that were fitted before the setting was on, and have no file, are calculated from their stored parameters.
-   Files are replaced and never deleted. A file that cannot be written does not stop the fit; the fit says why.
+   Files are replaced and never deleted. A file that cannot be written does not stop the fit; the fit says why. A
+   parametric fit publishes its results together when it ends, so its patterns are written then too, and a cancelled
+   or refused one leaves the files that were there. The setting is an output choice: changing it does not make the
+   fitted rows out of date.
+7. Saving all datasets refuses the scan's own data folder, and asks before replacing files already in the chosen one.
+   Saving the shown dataset saves the one shown when asked, under its name.
+8. Changing the scan's Files to a group that leaves out the template's file makes the group's first file the
+   template, as building a scan does; one Undo brings back both.
 6. A calculation or a fit that would write more than 500 files or about 100 MB asks first in the app.
 
 ## Alternatives
