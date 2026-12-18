@@ -36,9 +36,11 @@ RESERVE = 5
 GRACE = 3
 # One test's limit in a job with a time limit (EDI_TEST_MINUTES overrides it), or twice its
 # recorded time when that is longer: a test past it fails with its stack, and the part goes on with
-# the next test. It starts once the test's setup is done, since a fixture shared by many tests is
-# charged to the first; a setup that hangs is left to the job's own deadline.
+# the next test. It starts once the test's setup is done. The setup has a limit of its own
+# (EDI_SETUP_MINUTES), so a fixture that hangs fails its test by name instead of holding the job to
+# its deadline; a shared fixture that failed fails the later tests that use it at once.
 TEST_MINUTES = 10
+SETUP_MINUTES = 10
 CHECKS = Path(__file__).with_name('browser-checks.json')
 DURATIONS = Path(__file__).with_name('app-durations.json')
 RUNTIMES = Path(__file__).resolve().parents[2] / 'tests/per-pr-runtimes.tsv'
@@ -196,19 +198,24 @@ def test_minutes(nodeid: str) -> float:
     return max(minutes, 2 * recorded().get(nodeid, 0.0) / 60)
 
 
-def limit(nodeid: str) -> None:
-    """Fail a test that runs past its limit; only POSIX's main thread can take the alarm."""
+def setup_minutes(nodeid: str) -> float:
+    """How long one test's setup may run."""
+    minutes = float(os.environ.get('EDI_SETUP_MINUTES', SETUP_MINUTES))
+    return max(minutes, 2 * recorded().get(nodeid, 0.0) / 60)
+
+
+def limit(minutes: float, what: str) -> None:
+    """Fail a test or its setup past its limit; only POSIX's main thread can take the alarm."""
     left = seconds_left()
     if left is None or not hasattr(signal, 'SIGALRM'):
         return
     if threading.current_thread() is not threading.main_thread():
         return
-    minutes = test_minutes(nodeid)
 
     def over(_signum, _frame) -> None:
         import pytest  # noqa: PLC0415
 
-        pytest.fail(f'outcomes: {nodeid} ran past its {minutes:g}-minute limit')
+        pytest.fail(f'outcomes: {what} ran past its {minutes:g}-minute limit')
 
     signal.signal(signal.SIGALRM, over)
     signal.setitimer(signal.ITIMER_REAL, max(min(minutes * 60, left + GRACE * 60), 1))
@@ -276,11 +283,12 @@ class Recorder:
     def pytest_runtest_logstart(self, nodeid: str) -> None:
         self.reports[nodeid] = []
         self.target.start(nodeid)
+        limit(setup_minutes(nodeid), f'the setup of {nodeid}')
 
     def pytest_runtest_logreport(self, report) -> None:
         self.reports.setdefault(report.nodeid, []).append(report)
         if report.when == 'setup' and report.passed:
-            limit(report.nodeid)
+            limit(test_minutes(report.nodeid), report.nodeid)
         terminal = self.config.pluginmanager.get_plugin('terminalreporter')
         if report.failed and terminal is not None:
             text = '\n'.join(report.longreprtext.splitlines()[-30:])
