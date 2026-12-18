@@ -15,6 +15,8 @@ LIST = Path(__file__).with_name('known-reds.toml')
 LONGEST = timedelta(days=30)
 NODE = re.compile(r'(?:tests|docs)/[^:\r\n]+::[^\r\n]+')
 ISSUE = re.compile(r'https?://|\b[A-Z]+\d*-T\d+\b|#\d+|\bI-\d+\b', re.IGNORECASE)
+# The edi issue that owns a red: its number, or a placeholder until the issue is filed.
+ISSUE_KEY = re.compile(r'[1-9]\d*|pending-[a-z0-9-]+')
 PLATFORMS = ('Linux', 'macOS', 'Windows', 'WebAssembly')
 # The CI checks a [[check]] entry may name, each read by its own check.
 CHECKS = ('per-pr-audit',)
@@ -46,7 +48,7 @@ def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
     found = {}
     for row in rows:
         fields = ('nodeid', 'owner', 'reason', 'expires', 'platforms')
-        if not isinstance(row, dict) or set(row) - {'setup_error'} != set(fields):
+        if not isinstance(row, dict) or set(row) - {'setup_error', 'issue'} != set(fields):
             raise ValueError('each test needs nodeid, owner, reason, expires and platforms')
         nodeid, owner, reason, expires, platforms = (row[key] for key in fields)
         if not isinstance(nodeid, str) or not NODE.fullmatch(nodeid) or nodeid in found:
@@ -68,6 +70,9 @@ def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
             or len(platforms) != len(set(platforms))
         ):
             raise ValueError(f'{nodeid}: give distinct platforms from {", ".join(PLATFORMS)}')
+        issue = row.get('issue')
+        if issue is not None and not (isinstance(issue, str) and ISSUE_KEY.fullmatch(issue)):
+            raise ValueError(f'{nodeid}: issue must be an edi issue number or pending-<name>')
         setup_error = row.get('setup_error')
         if setup_error is not None and (
             not isinstance(setup_error, str) or not setup_error.isidentifier()
