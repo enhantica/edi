@@ -18,6 +18,8 @@ RECIPE = 'd5' * 32
 PLATFORM = 'linux-64'
 NAME = f'crysta-sdk-{PIN}-{PLATFORM}.tar.gz'
 INDEX = f'edi-crysta-sdk-index-{PLATFORM}-{PIN}-{RECIPE}'
+PRODUCER_RUN = 23
+INDEX_RUN = 17
 
 
 def archive_take(path):
@@ -44,7 +46,7 @@ def archive_take(path):
             'cpp_tests': '7/7',
             'corpus_cases': '3/3',
             'recipe': RECIPE,
-            'run': 17,
+            'run': PRODUCER_RUN,
             'attempt': 2,
             'job': f'crysta-sdk / crysta SDK · {PLATFORM}',
         })
@@ -54,7 +56,7 @@ def archive_take(path):
     python_program(
         bin_dir / 'gh',
         f"""
-import json, os, shutil, sys
+import io, json, os, shutil, sys, zipfile
 from pathlib import Path
 
 root = Path(os.environ['ARCHIVE_FIXTURE'])
@@ -69,11 +71,26 @@ elif args == ['api', 'repos/example/edi/actions/artifacts?name={INDEX}&per_page=
     if mode == 'unreadable':
         sys.exit('index unavailable')
     name = 'another-recipe' if mode == 'wrong-index' else {INDEX!r}
-    run = {{'id': 17, 'repository_id': 9, 'head_repository_id': 9}}
+    run = {{'id': {INDEX_RUN}, 'repository_id': 9, 'head_repository_id': 9}}
     print(json.dumps({{'artifacts': [
-        {{'name': name, 'expired': False, 'workflow_run': run}}
+        {{'id': 81, 'name': name, 'expired': False, 'workflow_run': run}}
     ]}}))
-elif args[:7] == ['run', 'download', '17', '--repo', 'example/edi', '--name',
+elif args in [['api', f'repos/example/edi/actions/runs/{{run}}']
+              for run in ({INDEX_RUN}, {PRODUCER_RUN})]:
+    repo = {{'full_name': 'example/edi'}}
+    print(json.dumps({{'repository': repo, 'head_repository': repo,
+                       'path': '.github/workflows/crysta-pin.yml'}}))
+elif args in [['api', f'repos/example/edi/actions/runs/{{run}}/jobs?filter=latest&per_page=100']
+              for run in ({INDEX_RUN}, {PRODUCER_RUN})]:
+    print(json.dumps({{'jobs': [{{'name': 'crysta-sdk / crysta SDK · {PLATFORM}',
+                                  'conclusion': 'success'}}]}}))
+elif args == ['api', 'repos/example/edi/actions/artifacts/81/zip']:
+    data = io.BytesIO()
+    record = f'crysta-sdk-{PLATFORM}.json'
+    with zipfile.ZipFile(data, 'w') as archive:
+        archive.write(root / 'producer' / record, record)
+    sys.stdout.buffer.write(data.getvalue())
+elif args[:7] == ['run', 'download', '{INDEX_RUN}', '--repo', 'example/edi', '--name',
                   'edi-crysta-sdk-{PLATFORM}'] and len(args) == 9 and args[7] == '--dir':
     Path(args[8]).mkdir(parents=True, exist_ok=True)
     if mode in ('interrupted-once', 'interrupted'):
