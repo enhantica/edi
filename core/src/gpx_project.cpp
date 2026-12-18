@@ -549,11 +549,21 @@ bool in_use(const Records& record, Id phase, const std::string& name) {
 // selected model has it (GSASIIstrIO.GetHistogramPhaseData); a pattern's sample value only for its own geometry
 // (GSASIIstrIO.GetSampleParms). Everything else is kept in the file but not in the fit.
 bool in_fit(const Records& record, Id phase, const std::string& pattern, const std::string& geometry,
-            const std::string& name) {
+            const std::set<std::string>& instrument, const std::string& name) {
     if (phase == 0) {
         static const std::set<std::string> debye{"Absorption", "DisplaceX", "DisplaceY"};
         static const std::set<std::string> bragg{"Shift", "Transparency", "SurfRoughA", "SurfRoughB"};
-        return geometry == "Debye-Scherrer" ? !bragg.contains(name) : !debye.contains(name);
+        if (name == "Scale" || debye.contains(name) || bragg.contains(name)) {
+            return geometry == "Debye-Scherrer" ? !bragg.contains(name) : !debye.contains(name);
+        }
+        // An instrument value is in the fit under its own name only: a profile loaded over the old one replaces the
+        // instrument record and keeps the constraints, so a saved Lam names nothing once a doublet's Lam1 is there
+        // (GSASIIstrIO.GetHistogramData).
+        static const std::set<std::string> instrument_keys{
+            "Lam",   "Lam1",  "Lam2",    "I(L2)/I(L1)", "Zero",   "Polariz.", "U",      "V",      "W",
+            "X",     "Y",     "Z",       "SH/L",        "difC",   "difA",     "difB",   "alpha",  "alpha-0",
+            "alpha-1", "beta-0", "beta-1", "beta-q",    "sig-0",  "sig-1",    "sig-2",  "sig-q",  "Azimuth"};
+        return !instrument_keys.contains(name) || instrument.contains(name);
     }
     if (!in_use(record, phase, pattern)) return false;
     for (const char* kind : {"Size", "Mustrain"}) {
@@ -583,6 +593,7 @@ struct Term {
     double multiplier = 0.;
     Object variable;
     std::string key;
+    std::string raw;  // the GSAS-II value itself: a magnetic copy apart from its nuclear value
     bool moment = false;
     // The magnetic phase of a copy or a moment, else none.
     const MagneticPhase* magnetic = nullptr;
@@ -605,7 +616,8 @@ struct ReadConstraints {
 ReadConstraints read_constraints(const Records& record, Id input, const std::vector<Id>& phases,
                                  const std::vector<MagneticPhase>& magnetics, const std::vector<Id>& histograms,
                                  const std::vector<std::string>& histogram_names,
-                                 const std::vector<std::string>& geometries) {
+                                 const std::vector<std::string>& geometries,
+                                 const std::vector<std::set<std::string>>& instruments) {
     const auto random_id = [&](Id object) {
         const auto* value = std::get_if<std::int64_t>(&record.value(record.field(object, "ranId")));
         require(value != nullptr, "invalid GSAS-II random identifier");
@@ -688,11 +700,12 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
             require(found != histogram_ids.end(), "GSAS-II constraint names an unknown histogram");
             const auto h = static_cast<std::size_t>(found - histogram_ids.begin());
             histogram_index = static_cast<double>(h);
-            out.active = in_fit(record, phase_record, histogram_names[h], geometries[h], name);
+            out.active = in_fit(record, phase_record, histogram_names[h], geometries[h], instruments[h], name);
         }
         out.variable = Object{{"name", name}, {"phase", phase_index}, {"histogram", histogram_index},
                               {"atom", label}};
         out.key = json::write(out.variable);
+        out.raw = out.key + (out.magnetic != nullptr && !out.moment ? " magnetic" : "");
         return out;
     };
     // Records that a magnetic copy refines as its nuclear value.
@@ -829,7 +842,7 @@ std::optional<Flag> flag_of(const Term& term, json::Array& phases, json::Array& 
         if (std::find(cell.begin(), cell.end(), name) == cell.end()) return std::nullopt;
         auto* flag = &member(structure, "cell_refine");
         return Flag{[flag] { return flag->boolean("cell refine flag"); }, [flag] { *flag = false; },
-                    json::write(phase), cell};
+                    json::write(phase) + "cell", {}};
     }
     const auto& label = atom.string("constraint site");
     if (marked < 0) {
@@ -867,6 +880,20 @@ std::optional<Flag> flag_of(const Term& term, json::Array& phases, json::Array& 
     return std::nullopt;
 }
 
+// The cell terms GSAS-II varies for a Laue class, in the groups its own equivalences join (GSASIIstrIO.cellVary):
+// holding one term of a group holds the group.
+std::vector<std::vector<std::string>> cell_groups(const std::string& laue, const std::string& axis) {
+    if (laue == "-1") return {{"A0"}, {"A1"}, {"A2"}, {"A3"}, {"A4"}, {"A5"}};
+    if (laue == "2/m") return {{"A0"}, {"A1"}, {"A2"}, {axis == "a" ? "A5" : axis == "b" ? "A4" : "A3"}};
+    if (laue == "mmm") return {{"A0"}, {"A1"}, {"A2"}};
+    if (laue == "4/m" || laue == "4/mmm") return {{"A0", "A1"}, {"A2"}};
+    if (laue == "6/m" || laue == "6/mmm" || laue == "3m1" || laue == "31m" || laue == "3")
+        return {{"A0", "A1", "A3"}, {"A2"}};
+    if (laue == "3R" || laue == "3mR") return {{"A0", "A1", "A2"}, {"A3", "A4", "A5"}};
+    if (laue == "m3m" || laue == "m3") return {{"A0", "A1", "A2"}};
+    refuse("unsupported GSAS-II Laue class " + laue);
+}
+
 // GSAS-II's equivalences and holds, decided as GSASIImapvars.CheckEquivalences decides them before its fit, in its
 // order: an equivalence naming a held value holds the rest; one naming a value GSAS-II does not vary (not in the fit,
 // or its flag off) holds the varied rest; neither is applied. Each held value's refine flag is then cleared in the
@@ -874,6 +901,40 @@ std::optional<Flag> flag_of(const Term& term, json::Array& phases, json::Array& 
 // the values sharing a flag) refuses the import by name.
 Object settle_constraints(const ReadConstraints& read, json::Array& phases, json::Array& histograms,
                           bool magnetic) {
+    // GSAS-II recasts equivalences that share a dependent, or use one equivalence's dependent as another's source,
+    // as linear constraints solved together with the holds (GSASIImapvars.CheckEquivalences); edi has no exact
+    // form for that, so such a set is refused by the value it shares.
+    {
+        std::map<std::string, int> dependents;
+        std::set<std::string> sources;
+        for (const auto& row : read.rows) {
+            sources.insert(row.terms.front().raw);
+            for (std::size_t k = 1; k < row.terms.size(); ++k) ++dependents[row.terms[k].raw];
+        }
+        for (const auto& row : read.rows) {
+            for (std::size_t k = 1; k < row.terms.size(); ++k) {
+                const auto& t = row.terms[k];
+                if (dependents[t.raw] > 1 || sources.contains(t.raw)) {
+                    refuse("GSAS-II equivalences overlap on " + t.variable[0].second.string("name") +
+                           " (it follows two values, or follows one and leads another), which GSAS-II solves as "
+                           "linear constraints that EasyDiffraction does not read; join them into one equivalence");
+                }
+            }
+        }
+    }
+    // A cell term is in the fit only when the Laue class varies it.
+    const auto in_cell = [&](const Term& t) {
+        const auto& name = t.variable[0].second.string("name");
+        if (!t.variable[3].second.is_null() || !t.variable[2].second.is_null()) return true;
+        if (name.size() != 2 || name[0] != 'A' || name[1] < '0' || name[1] > '5') return true;
+        const auto& structure = phases.at(static_cast<std::size_t>(t.variable[1].second.number("phase")));
+        const auto& unique = structure.get("unique_axis");
+        for (const auto& group : cell_groups(structure.at("laue").string("Laue class"),
+                                             unique.is_null() ? std::string() : unique.string("unique axis"))) {
+            if (std::find(group.begin(), group.end(), name) != group.end()) return true;
+        }
+        return false;
+    };
     std::map<std::string, std::pair<Term, Flag>> held;
     const auto place = [&](const Term& term) -> Flag {
         auto flag = flag_of(term, phases, histograms);
@@ -887,21 +948,21 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         if (!held.contains(term.key)) held.emplace(term.key, std::pair{term, place(term)});
     };
     for (const auto& term : read.holds) {
-        if (term.active) hold(term);  // a hold on a value outside the fit holds nothing
+        if (term.active && in_cell(term)) hold(term);  // a hold on a value outside the fit holds nothing
     }
     Array adp_ties, relations;
     std::vector<std::string> written;
     for (const auto& row : read.rows) {
         if (std::ranges::any_of(row.terms, [&](const Term& t) { return held.contains(t.key); })) {
             for (const auto& t : row.terms) {
-                if (t.active) hold(t);
+                if (t.active && in_cell(t)) hold(t);
             }
             continue;
         }
         std::vector<const Term*> varied;
         bool unvaried = false;
         for (const auto& t : row.terms) {
-            if (t.active && place(t).refined()) {
+            if (t.active && in_cell(t) && place(t).refined()) {
                 varied.push_back(&t);
             } else {
                 unvaried = true;
@@ -933,24 +994,49 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         written.push_back(text);
         relations.emplace_back(Object{{"group", row.scope}, {"terms", std::move(relation)}});
     }
-    // A flag several values share is cleared only when GSAS-II holds every one of them it varies.
+    // A flag several values share is cleared only when GSAS-II's hold reaches every value it varies. For the cell
+    // that is every Laue-class group; for a site's coordinates or anisotropic terms it turns on the site's symmetry,
+    // which the conversion checks once edi has worked it out (the site holds returned below).
+    std::map<std::string, std::pair<std::size_t, std::set<std::string>>> cells;
+    std::map<std::string, std::pair<Term, std::set<std::string>>> sites;
     for (const auto& [key, item] : held) {
         const auto& [term, flag] = item;
         if (flag.shared.empty()) continue;
-        for (const auto& name : flag.sharing) {
-            Term other = term;
-            std::get<std::string>(other.variable[0].second.data) = name;
-            other.key = json::write(other.variable);
-            if (held.contains(other.key)) continue;
-            const auto sibling = flag_of(other, phases, histograms);
-            if (sibling && sibling->refined()) {
-                refuse("GSAS-II holds " + term.variable[0].second.string("name") + " but refines " + name +
-                       ", which EasyDiffraction refines together with it");
+        const auto& name = term.variable[0].second.string("name");
+        if (flag.sharing.empty()) {
+            const auto p = static_cast<std::size_t>(term.variable[1].second.number("phase"));
+            cells.try_emplace(flag.shared, p, std::set<std::string>{}).first->second.second.insert(name);
+        } else {
+            sites.try_emplace(flag.shared, term, std::set<std::string>{}).first->second.second.insert(name);
+        }
+    }
+    for (const auto& [key, item] : cells) {
+        const auto& [p, names] = item;
+        const auto& structure = phases.at(p);
+        const auto& unique = structure.get("unique_axis");
+        for (const auto& group : cell_groups(structure.at("laue").string("Laue class"),
+                                             unique.is_null() ? std::string() : unique.string("unique axis"))) {
+            if (std::ranges::none_of(group, [&](const std::string& n) { return names.contains(n); })) {
+                refuse("GSAS-II holds the cell term " + *names.begin() + " but refines " + group.front() +
+                       ", which EasyDiffraction refines with the same cell flag");
             }
         }
     }
+    Array site_holds;
+    for (const auto& [key, item] : sites) {
+        const auto& [term, names] = item;
+        Array held_names;
+        for (const auto& n : names) held_names.emplace_back(n);
+        const auto p = static_cast<std::size_t>(term.variable[1].second.number("phase"));
+        site_holds.emplace_back(Object{{"phase", term.variable[1].second},
+                                       {"name", phases.at(p).at("name")},
+                                       {"atom", term.variable[3].second},
+                                       {"names", std::move(held_names)}});
+    }
     for (const auto& [key, item] : held) item.second.clear();
-    return Object{{"adp_ties", std::move(adp_ties)}, {"relations", std::move(relations)}};
+    return Object{{"adp_ties", std::move(adp_ties)},
+                  {"relations", std::move(relations)},
+                  {"site_holds", std::move(site_holds)}};
 }
 
 // The independent cell terms GSAS-II refines for a Laue class: A0..A5 are a*², b*², c*², 2a*b*, 2a*c*, 2b*c*.
@@ -1153,13 +1239,19 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
     }
     ReadConstraints read;
     std::vector<std::string> histogram_names, geometries;
+    std::vector<std::set<std::string>> instruments;
     for (const auto& [name, members] : powders) {
         histogram_names.push_back(name);
         geometries.emplace_back(record.text(record.field(entry(record, *members, "Sample Parameters"), "Type")));
+        auto& keys = instruments.emplace_back();
+        const auto& parts = record.sequence(entry(record, *members, "Instrument Parameters"));
+        require(!parts.empty(), "missing GPX instrument parameters");
+        const auto& settings = record.dictionary(parts[0]).pairs;
+        for (std::size_t k = 0; k < settings.size(); k += 2) keys.emplace(record.text(settings[k]));
     }
     if (constraints) {
         read = read_constraints(record, *constraints, phase_ids, magnetics, histogram_ids, histogram_names,
-                                geometries);
+                                geometries, instruments);
     }
     for (const auto& magnetic : magnetics) {
         check_paired_phase(record, magnetic, std::get<Object>(structures[magnetic.nuclear].data), powders);
