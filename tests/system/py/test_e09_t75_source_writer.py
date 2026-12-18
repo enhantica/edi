@@ -28,10 +28,11 @@ def source_world(base, monkeypatch):
     tree = remote._git('rev-parse', pin + '^{tree}').strip()
     remote._git('checkout', '--detach', remote.second)
     monkeypatch.setattr(sdk, 'SHA', pin)
-    monkeypatch.setattr(sdk, 'TREE', tree)
     workspace = base / 'caller'
     workspace.mkdir()
-    env, repo, _ = sdk.consumer(workspace, platform='linux-64', download=True, prepare_only=True)
+    env, repo, _ = sdk.consumer(
+        workspace, platform='linux-64', download=True, prepare_only=True, source_tree=tree
+    )
     (workspace / 'bin/git').unlink()
     env.update(CRYSTA_SRC=str(remote.sibling), EDI_CORE_BUILD_LOCK_WAIT_S='0')
     env.pop('PYTEST_XDIST_WORKER', None)
