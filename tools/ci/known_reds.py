@@ -112,6 +112,7 @@ class Reporter:
         self.adjust_exit = adjust_exit
         self.known = {}
         self.new = False
+        self.unlisted: list[str] = []
         self.finished = 0
         self.called = False
 
@@ -139,11 +140,13 @@ class Reporter:
             self.known[report.nodeid] = self.entries[report.nodeid]
         else:
             self.new = True
+            self.unlisted.append(f'{report.nodeid} ({report.when})')
 
     def pytest_collectreport(self, report) -> None:
         """Collection errors are always red."""
         if report.failed:
             self.new = True
+            self.unlisted.append(f'{report.nodeid} (collection)')
 
     def known_only(self) -> bool:
         """A session with a recorded failure, a test body, and no unknown failure."""
@@ -159,6 +162,13 @@ class Reporter:
             lines.append(
                 f'{label}: {nodeid} — {entry.owner}, expires {entry.expires}: {entry.reason}'
             )
+        if self.new:
+            # Listed failures stay red here: the part also failed where nothing is listed.
+            lines.append(
+                f'KNOWN RED does not turn this part green: {len(self.known)} listed, '
+                f'{len(self.unlisted)} not listed'
+            )
+            lines.extend(f'NOT LISTED: {failure}' for failure in self.unlisted)
         for line in lines:
             print(line)
         summary = os.environ.get('GITHUB_STEP_SUMMARY')
