@@ -2452,7 +2452,7 @@ jobs:
         shell: bash
         run: pixi run -e app wasm-toolchain
       - name: Save the WebAssembly toolchain
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && steps.wasm-cache.outputs.toolchain-hit != 'true' }}
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && steps.wasm-cache.outputs.toolchain-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/edi-wasm
@@ -2501,7 +2501,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: pixi run --skip-deps ccache --show-stats --verbose
       - name: Save the WebAssembly compiler cache
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.wasm-cache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.wasm-cache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --skip-deps python
