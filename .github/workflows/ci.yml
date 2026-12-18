@@ -1631,9 +1631,7 @@ jobs:
         shell: bash
         run: echo "Notebooks run at night and in the release run; this $GITHUB_EVENT_NAME run does not."
       - uses: actions/checkout@v5
-        if: env.NIGHTLY == 'true'
       - uses: ./.github/actions/setup-pixi
-        if: env.NIGHTLY == 'true'
       # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
       - id: ccache
         if: env.NIGHTLY == 'true'
@@ -1716,9 +1714,7 @@ jobs:
         shell: bash
         run: echo "The docs build runs at night and in the release run; this $GITHUB_EVENT_NAME run does not."
       - uses: actions/checkout@v5
-        if: env.NIGHTLY == 'true'
       - uses: ./.github/actions/setup-pixi
-        if: env.NIGHTLY == 'true'
       # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
       - id: ccache
         if: env.NIGHTLY == 'true'

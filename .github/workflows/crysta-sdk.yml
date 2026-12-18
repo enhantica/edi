@@ -200,7 +200,6 @@ jobs:
             ccache2-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-
             ccache2-crysta-sdk-${{ matrix.platform }}-
       - name: Set up pixi for crysta
-        if: steps.have.outputs.sdk != 'true'
         uses: ./.github/actions/setup-pixi
         with:
           manifest-path: ${{ runner.temp }}/crysta/pixi.toml
@@ -350,9 +349,9 @@ jobs:
           run-id: ${{ steps.earlier.outputs.run }}
           github-token: ${{ github.token }}
       - uses: ./.github/actions/setup-pixi
-        if: steps.reuse.outcome != 'success'
         with:
           environments: app
+          install: ${{ steps.reuse.outcome != 'success' }}
       # Installed before crysta's source is on the runner.
       - name: Install the WebAssembly toolchain
         if: steps.reuse.outcome != 'success' && matrix.platform == 'wasm32'

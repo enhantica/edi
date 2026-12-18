@@ -603,11 +603,11 @@ jobs:
         if: steps.machine.outputs.run == 'true'
         run: |
           if grep -q "'avx512:" "$RUNNER_TEMP/crysta/pyproject.toml"; then echo "run=true" >> "$GITHUB_OUTPUT"; fi
+      # On every machine; where the tests do not run, crysta's manifest is absent and edi's pin is read.
       - name: Set up pixi for crysta
-        if: steps.machine.outputs.run == 'true' && steps.marked.outputs.run == 'true'
         uses: ./.github/actions/setup-pixi
         with:
-          manifest-path: ${{ runner.temp }}/crysta/pixi.toml
+          manifest-path: ${{ steps.marked.outputs.run == 'true' && format('{0}/crysta/pixi.toml', runner.temp) || 'pixi.toml' }}
           environments: cpp-ci
           cache: false
           install: false
@@ -1035,6 +1035,8 @@ jobs:
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
           base: 529a7f3c82dffac07bfd57a11b08dc0cadff924f
       - *subject
+      # The pinned setup every job starts with; the launcher then serves crysta main's manifest too.
+      - *pixi-cpp
       - *launcher
       - *install-cpp
       - *ccache-env
