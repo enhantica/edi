@@ -32,7 +32,6 @@ config = build._config_text('surfaces', (root / 'website/surfaces/mkdocs.yml').r
 @pytest.fixture(scope='module')
 def built_site(tmp_path_factory):
     root = stage(tmp_path_factory.mktemp('built-tutorial-tables') / 'source')
-    shutil.copytree(ROOT / 'data', root / 'data')
     for path in (ROOT / 'docs/user/tutorials').glob('*.py'):
         shutil.copy2(path, root / 'docs/user/tutorials' / path.name)
     # Authored conversion-protocol fixtures isolate layout from expensive scientific runs.
