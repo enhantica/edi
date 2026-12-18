@@ -38,6 +38,32 @@ load several files at once and to keep large data where it is. crysta now lets a
    off above.
 3. A linked folder is stored relative to the project when it can be and absolute otherwise; crysta re-expresses it
    when the project is saved elsewhere.
+   A .zip or .h5 counts as a project folder at its own path: `../data` in it is the folder beside it, so a link holds
+   when the archive and its data move together. Writing an archive and opening one convert the links, and the folder an
+   open archive works in has its own; a report written back into the archive converts its copy's links the same way.
+   Only link items on a line of their own are read, never a line inside a text field such as a description, and only a
+   relative '/'-separated link moves: an absolute one, a drive path such as `D:run.xye` or a share stays as written.
+   The archive marks this rule (a .zip's comment, an attribute of an HDF5 project's file collection) and records the
+   SHA-256 of each linked file, a single file or an HDF5 series' file, in `_data_source.digest`. Data outside the
+   archive is used only while that checksum proves it is the file that was linked; a scan's folder records no checksum
+   per file, so it opens as not found until Locate confirms the folder. A recorded checksum is never replaced by a save
+   or a report written back: a file that no longer matches it is written as not found, and a link marked so stays
+   marked until Locate, which records the located file's checksum. A save into an archive records the checksums in
+   the project too, so a later Save or report in the same session keeps them (the project's own text holds a checksum
+   only for a collection's file, so the open project takes the checksums its save recorded and each archive write
+   takes them from it), and a fit of an HDF5 series checks its
+   file against the recorded checksum once when it starts: a file replaced since stops the fit with Data not found.
+   After opening, such a file is read in one way only: as a read-only copy of the bytes its checksum proved, made
+   once, under the file's own name, whatever name the system allows (a space or an accent). Every reader goes
+   through it: each block of the series a fit reads, dataset views, reports, Use as
+   template, Copy data into the project, Python's export_zip and the read at opening. The file's size,
+   modification time and change time are kept from that check and compared at each later read; when any moved, it
+   is hashed again, and a file that is no longer the recorded one is not found until Locate, a listed scan
+   included. A fit reads every block from the one copy and checks the file before each block, so a file changed
+   during a fit stops it with Data not found and the fit never reads two versions. Up to 26.20 an archive's links named places seen
+   from a temporary folder and carry no mark: their links that leave the project are not followed. All of these open,
+   say "Data not found", and Locate repairs them; data the archive holds is used as before. A link to a place where
+   nothing is keeps its path, so the message names what is missing.
    An experiment can load a measurement in the App or receive an embedded powder pattern from Python.
    Writing measured intensities through Python changes a calculation grid into observations for Save.
    Editing a linked powder pattern's axis, intensities or uncertainties in Python embeds the edited observations

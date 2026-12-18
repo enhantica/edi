@@ -1078,13 +1078,14 @@ VerifiedView verified_view(const DataLink& link, const std::string& folder) {
     return view;
 }
 
-VerifiedView verified_file_view(const std::string& digest, const std::string& path) {
+VerifiedView verified_file_view(const std::string& digest, const std::string& path, NameRule names) {
     const std::string wanted = lower(digest);
     if (!is_digest(wanted)) throw std::invalid_argument("not a SHA-256 digest: " + shown_name(digest));
     // The file keeps its own name: a reader names points by it (a DanMAX key), so two links to the same bytes under
     // different names each read their own.
     const std::string name = fs::path(path).filename().string();
-    if (!admitted_name(name)) throw std::invalid_argument("'" + name + "' is not a file name the cache keeps");
+    if (!admitted_name(name, false, names))
+        throw std::invalid_argument("'" + name + "' is not a file name the cache keeps");
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): MSVC's shared_ptr owns the lease's control block
     return make_view(wanted, name, [&](const fs::path&, const fs::path& part) {
         if (!checked_copy(path, part, wanted))

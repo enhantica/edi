@@ -1109,7 +1109,9 @@ QString Session::writeBackReports() {
             return failed.arg(archive_location_, changed);
         if (const QString refused = project_->freezeLinks(receipt, folder); !refused.isEmpty())
             return failed.arg(archive_location_, refused);
-        edi::write_project_archive(folder.toStdString(), archive_location_.toStdString());
+        // The copy's links still read from the project's own folder; read from the copy, they lead to the same files.
+        edi::relink_project_folder(folder.toStdString(), project_->path().toStdString());
+        edi::write_project_archive(folder.toStdString(), archive_location_.toStdString(), project_->project());
     } catch (const std::exception& refusal) {
         return failed.arg(archive_location_, QString::fromUtf8(refusal.what()));
     }
@@ -1393,7 +1395,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     Staged staged;
     // A folder is staged beside the destination at its own depth, so a linked folder declared relative to the stage is
     // declared the same for the destination; a .zip is archived from a folder inside its stage.
-    if(!stageCopy(operation,copy?"copy":"saved",zip?QStringLiteral("project"):QString(),staged,requested.absolutePath(),true))return false;
+    if(!stageCopy(operation,copy?"copy":"saved",zip?QStringLiteral("project"):QString(),staged,requested.absolutePath(),true,zip))return false;
     const auto release=qScopeGuard([receiver,root=staged.root]{if(receiver)receiver->releaseTemporaryRoots({root});});
     if(!current() || target->revision()!=revision)return false;
     const auto parent=QDir(requested.absolutePath()).canonicalPath();
@@ -1405,7 +1407,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     try {
         if(zip) {
             if(!readyToWrite(operation,staged))return false;
-            edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString());
+            edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString(),*staged.project);
             if(!copy)moveZipStageToTemporary(staged);
         } else {
             // What the stage declares must read the same from the destination, before anything is published: nothing
@@ -1474,7 +1476,7 @@ void Session::noteLocalProjectSaved(const QString& path) {
 
 bool Session::publishArchive(const Staged& staged, const QString& archive) {
     try {
-        edi::write_project_archive(staged.folder.toStdString(), archive.toStdString());
+        edi::write_project_archive(staged.folder.toStdString(), archive.toStdString(), *staged.project);
     } catch (const std::exception& refusal) {
         edi::remove_archive_directory(staged.root.toStdString());
         setLastError(QString::fromUtf8(refusal.what()));
@@ -1518,7 +1520,7 @@ Session::WebTake Session::takeWebSave(const Staged& staged, quint64 revision) {
 }
 
 bool Session::stageCopy(const SaveOperation& operation, const char* purpose, const QString& name, Staged& staged,
-                        const QString& parent, bool admitted) {
+                        const QString& parent, bool admitted, bool archive) {
     if (!owns(operation)) return false;
     // The snapshot the save planned is what it writes; linked inputs changed since cannot be the ones it planned.
     if (!sameInputs(operation)) {
@@ -1585,6 +1587,9 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
                     copiedScratch=QDir(staged.folder).filePath(relative);
             }
         }
+        // An archive keeps the checksum of each outside file it links, here in the project too, so a later Save or
+        // report written back keeps the file first written rather than what is there then (edi ADR-0069).
+        if (archive) edi::record_linked_file_digests(*copy);
         edi::save_project_as(*copy, staged.folder.toStdString(), migratedResults);
         if(!copiedScratch.isEmpty() && QFileInfo::exists(copiedScratch) && !QDir().rmdir(copiedScratch))
             throw edi::IoError("cannot remove the native save's copied empty staging directory");

@@ -2612,6 +2612,11 @@ QString ProjectViewModel::freezeLinks(const QString& receipt, const QString& sta
 QString ProjectViewModel::linkedDataUnavailable() const {
     const edi::Project& project = scan_template_ ? *scan_template_ : *project_;
     const std::string& base = project.scan_data_root.empty() ? project.path : project.scan_data_root;
+    try {
+        edi::require_recorded_series_file(project);
+    } catch (const std::exception& refusal) {
+        return QString::fromUtf8(refusal.what());
+    }
     if (project.sequential_fit.declared() && !missingDataFolder().isEmpty() && outside_project(base, missingDataFolder()))
         return tr("The scan's data folder %1 is not there: locate it before a save includes it").arg(missingDataFolder());
     if (!served_series_.empty() && project.linked_series_file == served_series_)
@@ -2816,7 +2821,17 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
             const QString local = online ? QString()
                                          : QString::fromStdString(edi::linked_data_file(where, experiment.data_path));
             if (!online && (experiment.data_path.empty() || !outside_project(where, local))) continue;
-            const QString file = online ? QString::fromStdString(written.linked_series_file) : local;
+            // A file an archive recorded is copied from its checked copy (ADR-0069), and must match that checksum.
+            const bool recorded = !online && !experiment.data_digest.empty();
+            QString file = online ? QString::fromStdString(written.linked_series_file) : local;
+            if (recorded) {
+                try {
+                    file = QString::fromStdString(edi::checked_linked_file(local.toStdString(), experiment.data_digest));
+                } catch (const std::exception& refusal) {
+                    restore();
+                    return QString::fromUtf8(refusal.what());
+                }
+            }
             if (file.isEmpty() || !QFileInfo(file).isFile()) {
                 restore();
                 return tr("%1's data is not here (not downloaded, or not found): download or locate it before a save "
@@ -2833,20 +2848,22 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
             QString folder = QStringLiteral("scans/") + name;
             for (int n = 2; root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
             std::string leaf = QFileInfo(file).fileName().toStdString();
-            if (!edi::admitted_name(leaf)) leaf = experiment.name.value() + ".h5";
+            // The file keeps its own name, which names a DanMAX series' points (the template's and the fitted rows').
+            if (!edi::admitted_name(leaf, false, edi::NameRule::project)) leaf = experiment.name.value() + ".h5";
             const QString target = root.filePath(folder + QLatin1Char('/') + QString::fromStdString(leaf));
             if (!root.mkpath(folder) || !QFile::copy(file, target)) {
                 restore();
                 return tr("%1 could not be copied into the saved project").arg(QString::fromStdString(leaf));
             }
             const std::string copied = hash_or_empty(target.toStdString());
-            const std::string expected = online ? QString::fromStdString(experiment.data_digest).toLower().toStdString()
-                                                : hash_or_empty(file.toStdString());
+            const std::string expected = online || recorded
+                                             ? QString::fromStdString(experiment.data_digest).toLower().toStdString()
+                                             : hash_or_empty(file.toStdString());
             if (copied.empty() || copied != expected) {
                 QFile::remove(target);
                 restore();
                 return tr("The copy of %1 does not match the SHA-256 checksum %2 saved: it was not included")
-                    .arg(QString::fromStdString(leaf), online ? tr("the project") : tr("of its file"));
+                    .arg(QString::fromStdString(leaf), online || recorded ? tr("the project") : tr("of its file"));
             }
             embedded.push_back({i, experiment.data_path, experiment.collection_id, experiment.data_digest,
                                 experiment.data_url, experiment.data_blocks_digest, experiment.data_blocks, experiment.data_member,
@@ -3176,11 +3193,21 @@ QString ProjectViewModel::declareDataFolder(const QString& folder, bool located)
 }
 
 QString ProjectViewModel::missingDataFile() const {
+    // A series whose outside file is no longer the one its archive recorded is not found, a listed scan too, until
+    // Locate (ADR-0069).
+    if (const edi::BraggPdExperiment* series = edi::hdf5_series_experiment(*project_);
+        series != nullptr && !series->data_path.empty()) {
+        try {
+            (void)edi::recorded_series_view(*project_);
+        } catch (const std::exception&) {
+            return QString::fromStdString(edi::linked_data_file(*project_, series->data_path));
+        }
+    }
     if (scan_ || current_experiment_ < 0 || static_cast<std::size_t>(current_experiment_) >= project_->experiments.size())
         return {};
     const edi::BraggPdExperiment& experiment = *project_->experiments[static_cast<std::size_t>(current_experiment_)];
     if (edi::holds_measured_data(experiment) || experiment.data_path.empty()) return {};
-    return QString::fromStdString(edi::linked_data_file(project_->path, experiment.data_path));
+    return QString::fromStdString(edi::linked_data_file(*project_, experiment.data_path));
 }
 
 QString ProjectViewModel::missingDataReason(const edi::ExperimentBase& experiment) const {
@@ -3190,7 +3217,7 @@ QString ProjectViewModel::missingDataReason(const edi::ExperimentBase& experimen
     if (!folder.isEmpty()) return tr("Data not found: %1").arg(folder);
     if (!experiment.data_path.empty())
         return tr("Data not found: %1")
-            .arg(QString::fromStdString(edi::linked_data_file(project_->path, experiment.data_path)));
+            .arg(QString::fromStdString(edi::linked_data_file(*project_, experiment.data_path)));
     return tr("no measured data is loaded");
 }
 
@@ -3207,10 +3234,22 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
         if (self && !retired_) announceRefused(message);
         return false;
     };
-    if (const QString refusal = editReadinessRefusal(false); !refusal.isEmpty()) return refuse(refusal);
     const auto at = static_cast<std::size_t>(index);
     const edi::BraggPdExperiment& original = *project_->experiments[at];
-    if (scan_ || original.data_path.empty() || edi::holds_measured_data(original)) {
+    // A series whose outside file is no longer the recorded one is located again, listed as a scan or not.
+    bool unproven = false;
+    if (&original == edi::hdf5_series_experiment(*project_) && !original.data_path.empty()) {
+        try {
+            (void)edi::recorded_series_view(*project_);
+        } catch (const std::exception&) {
+            unproven = true;
+        }
+    }
+    // Locating it again is the repair for a dataset read that failed on it, so that failure does not hold it back.
+    if (const QString refusal = unproven ? criticalEditRefusal(false, false) : editReadinessRefusal(false);
+        !refusal.isEmpty())
+        return refuse(refusal);
+    if (!unproven && (scan_ || original.data_path.empty() || edi::holds_measured_data(original))) {
         return refuse(tr("Experiment '%1' has no missing data file to locate")
                           .arg(QString::fromStdString(original.name)));
     }
@@ -3224,6 +3263,9 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
         attempt.read();
         located->data_path = declared_folder(project_->path, path).toStdString();
         located->data_file = QFileInfo(path).fileName().toStdString();
+        // The located file is the one the user confirms: a link that records its file's SHA-256 records this one's.
+        if (located->collection_id.empty() && !located->data_digest.empty())
+            located->data_digest = edi::online::file_sha256(path.toStdString());
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
         held.reserve(next.experiments.size());
         for (std::size_t i = 0; i < next.experiments.size(); ++i) held.push_back(i == at ? located : next.experiments[i]);
@@ -3233,7 +3275,12 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
         return refuse(tr("%1 could not be read: %2").arg(path, QString::fromUtf8(problem.what())));
     }
     auto before = std::make_shared<const edi::Project>(*project_);
-    const QString error = apply(edi::Edit::replace_project(*project_, std::move(next)), true);
+    QString error;
+    {
+        const bool was = std::exchange(locating_missing_, unproven);
+        error = apply(edi::Edit::replace_project(*project_, std::move(next)), true);
+        if (self) locating_missing_ = was;
+    }
     if (!self || retired_) return false;
     if (!error.isEmpty()) return refuse(error);
     undo_history_.emplace_back(AppliedText{std::move(before), {}});
@@ -9563,8 +9610,11 @@ void ProjectViewModel::scanFilesArrived() {
 
 void ProjectViewModel::readDataset(DatasetView& view, const edi::ScanDatasets& datasets, int index,
                                    const std::vector<edi::BeamModeEnum>& modes, const edi::InstrumentPreset& known,
-                                   const std::pair<std::string, std::uint64_t>& serving) {
+                                   const std::pair<std::string, std::uint64_t>& serving,
+                                   const std::pair<std::string, std::string>& recorded) {
     const auto at = static_cast<std::size_t>(index);
+    // A series an archive recorded is read only while its file is still the recorded one (ADR-0069).
+    if (!recorded.first.empty()) (void)edi::checked_linked_file(recorded.first, recorded.second);
     // A series read in blocks is read through this project's own registration.
     const edi::nexus::ServingScope pin(serving.first, serving.second);
     if (!datasets.joint()) {
@@ -9828,7 +9878,8 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
         view.intensities = pointIntensities(scanTemplateOrModel(), scan_session_->row(*project_, index));
         const auto& held = project_->experiment().data;
         if (reread || !held || scan_session_->datasets().joint()) {
-            readDataset(view, scan_session_->datasets(), index, beamModes(), templateCalibration(), seriesServing());
+            readDataset(view, scan_session_->datasets(), index, beamModes(), templateCalibration(), seriesServing(),
+                        edi::recorded_series_link(*project_));
         } else {
             view.data = *held;
         }
@@ -9910,6 +9961,7 @@ void ProjectViewModel::startViewRead() {
     const std::vector<edi::BeamModeEnum> modes = beamModes();
     const edi::InstrumentPreset known = templateCalibration();
     const std::pair<std::string, std::uint64_t> serving = seriesServing();
+    const std::pair<std::string, std::string> recorded = edi::recorded_series_link(*project_);
     // The checked view the serving path names, kept until the queued read below has finished or been dropped.
     const std::shared_ptr<const void> serving_hold = project_->linked_series_file_hold;
     // A chart on d draws the shown dataset's d-spacing capture too.
@@ -9928,7 +9980,7 @@ void ProjectViewModel::startViewRead() {
             overlaySeriesPoint(view.values, *project_, datasets, index, start, own_check, from_check);
             overlay_starts(view.values, *project_, datasets.files, index);
             view.intensities = pointIntensities(scanTemplateOrModel(), own_row);
-            readDataset(view, datasets, index, modes, known, serving);
+            readDataset(view, datasets, index, modes, known, serving, recorded);
         } catch (const std::exception& refusal) {
             view.error = QString::fromUtf8(refusal.what());
         }
@@ -9952,7 +10004,7 @@ void ProjectViewModel::startViewRead() {
         overlaid || extracting ? (scan_template_ ? templateSnapshot() : std::make_shared<const edi::Project>(*project_))
                                : nullptr;
     // The listing shared, not copied: 43 802 file names were copied on the GUI thread at every view read.
-    run_in_background([self, request, index, start, own_check, from_check, live_values, live_point = std::move(live_point), shared = scan_session_->sharedDatasets(), modes = modes, known = known, serving = serving, serving_hold, d_spacing,
+    run_in_background([self, request, index, start, own_check, from_check, live_values, live_point = std::move(live_point), shared = scan_session_->sharedDatasets(), modes = modes, known = known, serving = serving, recorded = recorded, serving_hold, d_spacing,
                        values = std::move(values), own_row = std::move(own_row), overlaid,
                        shown_from = std::move(shown_from), source = std::move(source)
 #if EDI_UI_INSTRUMENTATION
@@ -9976,7 +10028,7 @@ void ProjectViewModel::startViewRead() {
                 }
                 view.intensities = pointIntensities(*source, own_row);
             }
-            readDataset(view, datasets, index, modes, known, serving);
+            readDataset(view, datasets, index, modes, known, serving, recorded);
             if (shown) {
 #if EDI_UI_INSTRUMENTATION
                 view.trace_capture_work = capture_work;
@@ -11513,7 +11565,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     // recover the publication fence; dataset readiness remains authoritative.
     if (const QString critical = criticalEditRefusal(restoring, scan_projection); !critical.isEmpty())
         return refuse(critical);
-    if (const QString pending = editReadinessRefusal(restoring); !applying_view_ && !pending.isEmpty())
+    if (const QString pending = editReadinessRefusal(restoring);
+        !applying_view_ && !locating_missing_ && !pending.isEmpty())
         return refuse(pending);
     const QPointer<ProjectViewModel> self(this);
     editing_ = true;
