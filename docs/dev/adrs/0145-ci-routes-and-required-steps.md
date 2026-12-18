@@ -98,8 +98,16 @@ GitHub keeps 10 GB of caches for the whole repository and drops the least recent
 saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches that only the night builds renew.
 
 - Only a run on `dev` or a `next-*` branch saves a cache, and a short job at its end deletes the one it replaces
-  (`tools/ci/prune_caches.py`). A pull request reads the caches of `dev` and saves none. The caches stay under 9 GB:
-  above that the `next-*` caches go first, oldest first, so `dev` keeps its own.
+  (`tools/ci/prune_caches.py`). A pull request reads the caches of `dev` and saves none. Until every pull request
+  runs this workflow, the job also keeps only the newest cache of each kind for each pull request. The caches stay
+  under 9 GB: above that the pull requests' caches go first, then those of `next-*`, oldest first, so `dev` keeps its
+  own.
+- The budget, at each cache's size limit: `dev` holds the Linux and macOS app caches (1 GB each), the Windows app cache
+  (0.4 GB), the three native caches (0.4 GB each), the browser compiler cache (2 GB), the browser toolchain and
+  crysta's own caches (about 0.4 GB on 2026-12-18): 6.0 GB, and the browser toolchain, not measured yet. `main`'s Pixi
+  cache takes 0.75 GB. That leaves under 3.25 GB, so one `next-*` branch at a time fits with its native and Linux app
+  caches, and a second one pushes the oldest out. On 2026-12-18 eleven superseded pull-request caches held 5.1 GB of 10.4 GB,
+  and GitHub dropped a `next-*` branch's caches between its cold and its warm run.
 - A run of another branch can read only its own caches and those of `main`. A `next-*` branch keeps its own, so its
   second run builds warm and measures the build time `dev` will see; any other branch builds cold.
 - The build job of each desktop platform also hands on the moc sources the static parts read. It has most of them

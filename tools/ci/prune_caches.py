@@ -20,6 +20,8 @@ from operator import itemgetter
 
 REF = 'refs/heads/dev'
 NEXT = 'refs/heads/next-'
+# A pull request run saved under the workflow dev had before it saved nothing on pull requests.
+PULL = 'refs/pull/'
 LIMIT = 9_000_000_000
 # A run's id with its attempt, then a commit or content id.
 RUN = re.compile(r'-\d{9,}(?:-\d+)?(?=-|$)')
@@ -32,11 +34,11 @@ def kind(key: str) -> str:
 
 
 def superseded(caches: list[dict]) -> list[dict]:
-    """The caches of dev or a next-* branch that a newer one of that kind and branch replaces."""
+    """The caches that a newer one of the same kind and branch, or pull request, replaces."""
     newest: dict[tuple[str, str], dict] = {}
     older = []
     for cache in sorted(caches, key=itemgetter('created_at', 'id')):
-        if cache['ref'] != REF and not cache['ref'].startswith(NEXT):
+        if cache['ref'] != REF and not cache['ref'].startswith((NEXT, PULL)):
             continue
         if before := newest.get((cache['ref'], kind(cache['key']))):
             older.append(before)
@@ -45,15 +47,16 @@ def superseded(caches: list[dict]) -> list[dict]:
 
 
 def over_limit(caches: list[dict]) -> list[dict]:
-    """The next-* branches' caches to drop, oldest first, until the rest fit under the limit."""
+    """The caches to drop until the rest fit: pull requests', then next-*'s, oldest first."""
     total = sum(cache['size_in_bytes'] for cache in caches)
     drop = []
-    for cache in sorted(caches, key=itemgetter('last_accessed_at', 'id')):
-        if total <= LIMIT:
-            break
-        if cache['ref'].startswith(NEXT):
-            drop.append(cache)
-            total -= cache['size_in_bytes']
+    for prefix in (PULL, NEXT):
+        for cache in sorted(caches, key=itemgetter('last_accessed_at', 'id')):
+            if total <= LIMIT:
+                return drop
+            if cache['ref'].startswith(prefix):
+                drop.append(cache)
+                total -= cache['size_in_bytes']
     return drop
 
 
