@@ -85,6 +85,12 @@ int PatternExport::planAll() {
     plan.directory = plan.listing->directory;
     plan.datasets = plan.listing->files.size();
     plan.names = planned_names(*plan.listing, *plan.scan);
+    try {
+        plan.patterns = std::make_shared<const edi::ScanPatterns>(*plan.scan, *plan.listing);
+    } catch (const std::exception& refusal) {
+        emit failed(QString::fromUtf8(refusal.what()));
+        return 0;
+    }
     plan_ = std::move(plan);
     return plan_->id;
 }
@@ -212,10 +218,10 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
     done_ = 0;
     // The project as it was planned; the export never touches the open one.
     const std::shared_ptr<const edi::Project> scan = plan.scan;
-    const std::shared_ptr<const edi::ScanDatasets> listing = plan.listing;
+    const std::shared_ptr<const edi::ScanPatterns> planned_patterns = plan.patterns;
     const QString target = folder.toLocalFile();
     const QString zip = QString::fromStdString(scan->metadata.name) + QStringLiteral("-patterns.zip");
-    ticket_ = worker_->submit("patterns", [this, scan, listing, target, zip, replace = std::move(plan.replace)](
+    ticket_ = worker_->submit("patterns", [this, planned_patterns, target, zip, replace = std::move(plan.replace)](
                                               const edi::work::CancelToken& token,
                                               const edi::work::Emit& emit_delivery) -> edi::work::Delivery {
         edi::PatternsWritten result;
@@ -224,7 +230,7 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
         bool unpacked = false;  // the browser's zip could not be made
         std::vector<std::string> kept;  // files already in the folder that the user was not asked about
         try {
-            const edi::ScanPatterns patterns(*scan, *listing);
+            const edi::ScanPatterns& patterns = *planned_patterns;
             QList<QPair<QString, QByteArray>> entries;
             result = edi::export_scan_patterns(
                 patterns,

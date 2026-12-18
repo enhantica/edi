@@ -351,8 +351,8 @@ ScanPatterns::ScanPatterns(const Project& scan, ScanDatasets listing)
     names_ = pattern_file_names(listing_.files, experiment_names(scan_, listing_));
 }
 
-std::uint64_t ScanPatterns::row_digest(std::size_t place) const {
-    return place < index_.rows.size() && index_.rows[place].offset >= 0 ? index_.rows[place].digest : 0;
+const ScanResultIndex::Row* ScanPatterns::row(std::size_t place) const {
+    return place < index_.rows.size() && index_.rows[place].offset >= 0 ? &index_.rows[place] : nullptr;
 }
 
 bool ScanPatterns::fitted(std::size_t place) const {
@@ -442,6 +442,16 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
     }
 }
 
+namespace {
+// A name no other writer uses, for a staging folder or a file written before it takes its place.
+std::string unique_token() {
+    std::random_device device;
+    const std::uint64_t token = (static_cast<std::uint64_t>(device()) << 32U) ^ device() ^
+                                static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    return std::format("{:016x}", token);
+}
+}  // namespace
+
 bool create_pattern_file(const std::string& root, const std::string& folder, const std::string& name,
                          const std::string& text) {
     const fs::path directory = folder.empty() ? fs::path(root) : fs::path(root) / folder;
@@ -449,14 +459,32 @@ bool create_pattern_file(const std::string& root, const std::string& folder, con
     fs::create_directories(directory, error);
     if (error) throw std::runtime_error("cannot make " + directory.string() + " (" + error.message() + ")");
     const fs::path path = directory / name;
-    // Created exclusively: the open itself fails when anything has the name, so no check can go stale before it.
+    // Written whole under a name of its own, then linked to its own name, which fails when anything has it: the file
+    // appears complete or not at all, and one another writer made meanwhile is kept.
+    const fs::path part = directory / ("." + name + "." + unique_token() + ".part");
+    if (!crysta::output::write_temporary_file(part, text)) throw std::runtime_error("cannot write " + path.string());
+    fs::create_hard_link(part, path, error);
+    std::error_code ignored;
+    if (!error) {
+        fs::remove(part, ignored);
+        return true;
+    }
+    if (error == std::errc::file_exists) {
+        fs::remove(part, ignored);
+        return false;
+    }
+    // A file system without hard links (the browser's): created exclusively and written in place.
+    fs::remove(part, ignored);
+    if (error != std::errc::operation_not_supported && error != std::errc::function_not_supported &&
+        error != std::errc::operation_not_permitted)
+        throw std::runtime_error("cannot write " + path.string() + " (" + error.message() + ")");
     const int fd = crysta::output::open_new_file(path);
     if (fd < 0) {
         if (errno == EEXIST) return false;
         throw std::runtime_error("cannot write " + path.string());
     }
     if (!crysta::output::write_and_close(fd, text)) {
-        fs::remove(path, error);
+        fs::remove(path, ignored);
         throw std::runtime_error("cannot write " + path.string());
     }
     return true;
@@ -465,12 +493,7 @@ bool create_pattern_file(const std::string& root, const std::string& folder, con
 namespace {
 // A staging folder no other writer uses, so a fit that is refused, or one that starts while another runs, cannot
 // remove or promote the other's files.
-std::string staging_folder() {
-    std::random_device device;
-    const std::uint64_t token = (static_cast<std::uint64_t>(device()) << 32U) ^ device() ^
-                                static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
-    return std::format("{}/.staging-{:016x}", kPatternsFolder, token);
-}
+std::string staging_folder() { return std::format("{}/.staging-{}", kPatternsFolder, unique_token()); }
 }  // namespace
 
 FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root, bool staged)
@@ -482,15 +505,18 @@ FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root, bo
     for (const auto& experiment : scan.experiments) axes_.push_back(axis_name(*experiment));
     // The rows a later backfill may write files for: those there now. A row that changes during or after the fit
     // belongs to another result set, whose own fit writes its files.
-    // Results that cannot be read now give no backfill; the fit itself reports why.
-    start_rows_.assign(listing_.files.size(), 0);
+    // Results that cannot be read now give no backfill; the fit itself reports why. A row is known by its fit, not
+    // by its cells: the engine rewrites retained rows of an older results file in its newer form before it appends,
+    // keeping their values.
+    start_rows_.assign(listing_.files.size(), std::nullopt);
     try {
         const ScanResultIndex index = index_scan_results(scan, listing_);
         if (index.error.empty())
             for (std::size_t place = 0; place < index.rows.size() && place < start_rows_.size(); ++place)
-                if (index.rows[place].offset >= 0) start_rows_[place] = index.rows[place].digest;
+                if (const ScanResultIndex::Row& row = index.rows[place]; row.offset >= 0)
+                    start_rows_[place] = RowFit{row.reduced_chi_square, row.iterations, row.converged};
     } catch (const std::exception&) {
-        start_rows_.assign(listing_.files.size(), 0);
+        start_rows_.assign(listing_.files.size(), std::nullopt);
     }
 }
 
@@ -553,10 +579,13 @@ void FittedPatternFiles::finish(const Project& scan, const std::function<bool()>
     std::optional<ScanPatterns> patterns;
     for (std::size_t place = 0; place < names_.size() && problem_.empty(); ++place) {
         if (cancelled && cancelled()) return;
-        if (place >= start_rows_.size() || start_rows_[place] == 0 || !missing(place)) continue;
+        if (place >= start_rows_.size() || !start_rows_[place] || !missing(place)) continue;
         try {
             if (!patterns) patterns.emplace(scan, listing_);
-            if (!patterns->fitted(place) || patterns->row_digest(place) != start_rows_[place]) continue;
+            const ScanResultIndex::Row* row = patterns->row(place);
+            if (!patterns->fitted(place) || row == nullptr ||
+                RowFit{row->reduced_chi_square, row->iterations, row->converged} != *start_rows_[place])
+                continue;
             // Only the missing files, each created only when no file has its name by then: a bank whose file is
             // there, or that another fit writes meanwhile, keeps it.
             const std::vector<std::string> texts = patterns->csv(place);

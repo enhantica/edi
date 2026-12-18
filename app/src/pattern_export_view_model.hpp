@@ -20,6 +20,7 @@
 
 namespace edi {
 class Project;
+class ScanPatterns;
 struct ScanDatasets;
 }
 
@@ -106,6 +107,9 @@ class PatternExport : public QObject {
         int id = 0;
         std::shared_ptr<const edi::Project> scan;
         std::shared_ptr<const edi::ScanDatasets> listing;  // the datasets the plan writes, as listed when it was made
+        // Their results as indexed when the plan was made: a row a later fit appends is not written, and one it
+        // rewrites is refused as changed when it is read.
+        std::shared_ptr<const edi::ScanPatterns> patterns;
         const ScanSession* session = nullptr;
         std::string directory;  // the scan's data folder, which tells a later session at the same address apart
         std::size_t datasets = 0;

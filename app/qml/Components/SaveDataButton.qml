@@ -22,9 +22,10 @@ Row {
     property bool structure: false
     readonly property bool scan: project !== null && project.scan
     // The export every dataset's answers are about: the project's exporter and its plan when Save was chosen. Each
-    // dialog acts on this one, never on whichever project is open when it is answered.
+    // dialog acts on this one, and only while its project is still the open one.
     property PatternExport planned: null
     property int plan: 0
+    readonly property bool planOpen: planned !== null && planned === patterns
 
     spacing: AppSizes.toolbarSpacing
 
@@ -50,7 +51,7 @@ Row {
             save.chooseFolder();
     }
     function chooseFolder(): void {
-        if (save.planned === null)
+        if (!save.planOpen)
             return;
         if (WebFiles.available)
             save.planned.saveAll("", save.plan);
@@ -159,7 +160,7 @@ Row {
         currentFolder: DialogFolders.folder("saveData", "")
         onAccepted: {
             DialogFolders.store.setValue("saveData", selectedFolder.toString());
-            if (save.planned === null)
+            if (!save.planOpen)
                 return;
             // Files of the same names already there are replaced only when the user says so; a refused plan
             // (-1) is refused again, with its reason, by saveAll.
@@ -188,7 +189,7 @@ Row {
         contentHeight: replaceText.implicitHeight
         onAboutToShow: standardButton(Dialog.Yes).text = qsTr("Replace")
         onAccepted: {
-            if (save.planned !== null)
+            if (save.planOpen)
                 save.planned.saveAll(replaceDialog.folder, save.plan);
         }
         EaElements.Label {
