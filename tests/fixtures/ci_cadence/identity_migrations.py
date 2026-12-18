@@ -8,8 +8,7 @@ ROUTES = 'tests/system/py/test_c13_t14_fast_ci_routes.py::'
 MIGRATIONS = {
     **{
         BUILD + f'test_desktop_ci_sequence_builds_once_before_checks[{platform}]': [
-            BUILD
-            + f'test_desktop_ci_sequence_builds_once_before_checks[{route}-{platform}]'
+            BUILD + f'test_desktop_ci_sequence_builds_once_before_checks[{route}-{platform}]'
             for route in (
                 'main-push',
                 'scheduled-dev',
