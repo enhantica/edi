@@ -360,8 +360,11 @@ def run_check(check: str, command: list[str]) -> int:
 def main(argv: list[str]) -> int:
     """The steps that are no test program of their own."""
     if len(argv) == 2 and argv[0] == 'clock' and argv[1].isdigit() and int(argv[1]) > RESERVE:
-        # GitHub's clock started a little earlier, when the machine took the job.
-        print(f'EDI_JOB_DEADLINE={int(time.time()) + (int(argv[1]) - RESERVE) * 60}')
+        # From the job's first step when it noted the time: GitHub's clock started then, or a
+        # little earlier, when the machine took the job.
+        start = os.environ.get('EDI_JOB_START', '')
+        began = int(start) if start.isdigit() else int(time.time())
+        print(f'EDI_JOB_DEADLINE={began + (int(argv[1]) - RESERVE) * 60}')
         return 0
     if len(argv) == 3 and argv[0] == 'checks' and argv[1] in {'pr', 'night'}:
         checks = json.loads(CHECKS.read_text(encoding='utf-8'))
