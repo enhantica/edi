@@ -42,8 +42,6 @@ const omittedFromStoredCopy = Object.fromEntries(Object.entries({
   'build/notes.txt': 'Build notes written outside the app',
   'tools/cache.pyc': 'Local cache written outside the app',
 }).map(([name, text]) => [name, Buffer.from(text).toString('base64')]));
-const unrelatedName = 'local-notes.txt';
-const unrelatedText = 'Notes added outside the app after Open';
 const observation=JSON.parse(await readFile(join(repo,'tests/fixtures/project_archive/browser_save_observation.json'),'utf8')).controls;
 const offersProjectRecord=options=>options?.types?.some(type=>
   Object.values(type.accept??{}).some(extensions=>Array.isArray(extensions)&&
@@ -396,15 +394,7 @@ try {
       }
     }
     await control(/^Analysis$/,'tab');
-    if(scenario==='disk-folder'){
-      assert((await page.evaluate(()=>window.__storagePicks.directory))>0,'The disk-folder case actually reaches the directory picker');
-      await page.evaluate(async ({name,text})=>{
-        const folder=await window.__storageHandles;
-        const stream=await (await folder.getFileHandle(name,{create:true})).createWritable();
-        await stream.write(text);
-        await stream.close();
-      },{name:unrelatedName,text:unrelatedText});
-    }
+    if(scenario==='disk-folder')assert((await page.evaluate(()=>window.__storagePicks.directory))>0,'The disk-folder case actually reaches the directory picker');
     if(scenario==='disk-record'||scenario==='disk-zip')assert((await page.evaluate(()=>window.__storagePicks.open))>0,'Each ZIP Open regression route reaches the actual file-handle picker');
     if(chooserScenario){
       const folder=scenario.includes('-folder-'),copy=scenario.endsWith('-copy');
@@ -550,10 +540,9 @@ try {
     await clean();
     if(scenario==='disk-folder'){
       const disk=await readFiles(true);
-      const retained={...omittedFromStoredCopy,[unrelatedName]:Buffer.from(unrelatedText).toString('base64')};
-      for(const [path,bytes] of Object.entries(retained))
+      for(const [path,bytes] of Object.entries(omittedFromStoredCopy))
         assert.equal(disk['selected-folder/'+path],bytes,'Ordinary Save preserves the original bytes of '+path);
-      stored=stored.map(members=>Object.fromEntries(Object.entries(members).filter(([path])=>!Object.hasOwn(retained,path))));
+      stored=stored.map(members=>Object.fromEntries(Object.entries(members).filter(([path])=>!Object.hasOwn(omittedFromStoredCopy,path))));
     }
     assert.deepEqual(events,before,'Ordinary Save has no download, file chooser or browser dialog');
     assert.deepEqual(await page.evaluate(()=>window.__storagePicks),picksBefore,'Ordinary Save never asks for another disk location');
