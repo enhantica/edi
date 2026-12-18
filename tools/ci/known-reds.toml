@@ -23,3 +23,24 @@ owner = "slot B"
 reason = "The native trace fails the responsiveness event or state checks; moved to the task after 26.19 by the owner's decision of 2026-12-11."
 expires = 2027-01-15
 
+
+[[test]]
+nodeid = "tests/system/py/test_e04_t11_wasm_fit.py::test_catalogue_wasm_continuation_matches_current_native_work[lbco]"
+platforms = ["WebAssembly"]
+owner = "crysta"
+reason = "The browser build of crysta's CLI runs under Node, where the user id is 0 but /tmp/crysta-locks-0 belongs to the runner's user, so the project lock refuses its folder; dev's run of 2026-12-17 fails the same way."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e04_t11_wasm_fit.py::test_catalogue_wasm_continuation_matches_current_native_work[ncaf]"
+platforms = ["WebAssembly"]
+owner = "crysta"
+reason = "The browser build of crysta's CLI runs under Node, where the user id is 0 but /tmp/crysta-locks-0 belongs to the runner's user, so the project lock refuses its folder; dev's run of 2026-12-17 fails the same way."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e04_t11_wasm_fit.py::test_wasm_cli_fit_matches_the_native_cli[multithread]"
+platforms = ["WebAssembly"]
+owner = "crysta"
+reason = "The browser build of crysta's CLI runs under Node, where the user id is 0 but /tmp/crysta-locks-0 belongs to the runner's user, so the project lock refuses its folder; dev's run of 2026-12-17 fails the same way."
+expires = 2027-01-15
