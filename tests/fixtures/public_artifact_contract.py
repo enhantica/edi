@@ -17,8 +17,27 @@ ROUTES = {
     },
     ('crysta-sdk.yml', 'build', CRYSTA_SDK_ARTIFACT): (
         {'crysta-sdk-archives'},
-        ('cpp-ci sdk-pack', 'SDK checksum does not bind the requested archive'),
+        ('crysta_sdk_record.py show --archives crysta-sdk-archives',),
     ),
+    ('crysta-sdk.yml', 'compiled', CRYSTA_SDK_ARTIFACT): (
+        {'crysta-sdk-archives'},
+        ('crysta_sdk_record.py show --archives crysta-sdk-archives',),
+    ),
+    ('ci.yml', 'docs', 'docs-site-${{ github.run_attempt }}'): (
+        {'website/_build'},
+        ('pixi run site-build --require-outputs',),
+    ),
+    ('ci.yml', 'wheel-linux', 'tutorial-wheel-${{ github.run_attempt }}'): (
+        {'build/tutorial-wheel'},
+        ('tools/installer/build.py --cli-only', '--dest build/tutorial-wheel/wheelhouse'),
+    ),
+    **{
+        ('crysta-archives.yml', 'resolve', f'edi-crysta-sdk-{platform}'): (
+            {f'archives/{platform}'},
+            ('crysta_archives.py take --sha "$SHA" --archives archives',),
+        )
+        for platform in ('linux-64', 'osx-arm64', 'win-64', 'wasm32', 'linux-64-tsan')
+    },
     ('installers.yml', 'installers', 'installer-${{ runner.os }}-${{ github.run_attempt }}'): (
         {'build/installer/delivery'},
         (
@@ -78,13 +97,14 @@ ROUTES = {
         {'release-plan'},
         ('tools/release/prepare.py --repo "$GITHUB_REPOSITORY" --output release-plan',),
     ),
-    ('pages.yml', 'docs', 'pages-docs'): (
-        {'site'},
+    ('pages.yml', 'docs', 'pages-docs-${{ github.run_attempt }}'): (
+        {'website/_build'},
         (
             'pixi run pages-check',
-            'pixi run notebooks-run',
+            'pixi run notebook-prepare',
+            'pixi run --skip-deps notebooks-run',
             'pixi run site-build --require-outputs',
-            'cp -R website/_build/. site/',
+            'tools/ci/docs_release.py stamp website/_build',
         ),
     ),
     ('pages.yml', 'wasm', 'pages-webapp'): (
@@ -117,18 +137,16 @@ def reviewed_delivery(filename, name, job, upload):
     if key not in ROUTES:
         return False
     paths, proofs = ROUTES[key]
-    if key == ('pages.yml', 'docs', 'pages-docs') and upload.get('uses') == STORE_ACTION:
-        # The checked route prepares explicitly, then runs the same notebooks without deps.
-        index = proofs.index('pixi run notebooks-run')
-        proofs = (
-            *proofs[:index],
-            'pixi run notebook-prepare',
-            'pixi run --skip-deps notebooks-run',
-            *proofs[index + 1 :],
-        )
     if set(options.get('path', '').splitlines()) != paths:
         return False
-    ordinary = upload.get('if') in {None, 'success()', '${{ success() }}'}
+    condition = upload.get('if')
+    ordinary = condition in {None, 'success()', '${{ success() }}'}
+    if filename == 'crysta-archives.yml':
+        platform = options['name'].removeprefix('edi-crysta-sdk-')
+        ordinary = condition == f"contains(format(' {{0}} ', inputs.platforms), ' {platform} ')"
+    docs_handoff = key == ('ci.yml', 'docs', 'docs-site-${{ github.run_attempt }}')
+    if docs_handoff:
+        ordinary = condition == "${{ !cancelled() && steps.site.outcome == 'success' }}"
     diagnostic = upload.get('if') == 'always()' and options['name'].startswith('installer-check-')
     if (
         not (ordinary or diagnostic)
@@ -143,7 +161,19 @@ def reviewed_delivery(filename, name, job, upload):
             line for line in step.get('run', '').splitlines() if not line.lstrip().startswith('#')
         )
         for step in before
-        if enabled(step)
+        if (
+            enabled(step)
+            or (
+                docs_handoff
+                and step.get('id') == 'site'
+                and not step.get('continue-on-error')
+                and step.get('if')
+                == (
+                    "${{ env.NIGHTLY == 'true' && "
+                    "(!cancelled() && steps.tutorials.outcome == 'success') }}"
+                )
+            )
+        )
         and (filename == 'crysta-sdk.yml' or 'cache-hit' not in step.get('if', ''))
     ]
     return all(

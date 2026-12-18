@@ -478,6 +478,7 @@ def require_nightly_work(job, marker_name):
                 outputs={
                     **outcomes,
                     ('notebook-collection', 'outcome'): 'success' if enabled else 'skipped',
+                    ('site', 'outcome'): 'success' if enabled else 'skipped',
                 },
                 bindings={
                     'env.NIGHTLY': str(enabled).lower(),

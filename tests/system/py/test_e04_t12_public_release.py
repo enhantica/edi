@@ -1408,6 +1408,14 @@ def test_docs_publish_retains_deployed_crysta_pins(tmp_path, publication_engine)
         'portable_paths.py',
     ):
         shutil.copyfile(ROOT / 'tools/ci' / name, scripts / name)
+    release_tools = root / 'tools/release'
+    release_tools.mkdir()
+    for name in ('assistants.py', 'legacy_feed.py', 'note_sections.py', 'versions.py'):
+        shutil.copyfile(ROOT / 'tools/release' / name, release_tools / name)
+    (root / 'data').mkdir()
+    shutil.copyfile(ROOT / 'data/distribution.json', root / 'data/distribution.json')
+    (root / 'cmake').mkdir()
+    shutil.copyfile(ROOT / 'cmake/EdiGuiBase.cmake', root / 'cmake/EdiGuiBase.cmake')
     (root / 'pixi.toml').write_text(f'CRYSTA_COMMIT = "{current}"\n', encoding='utf-8')
     git(root, 'init', '-q')
     git(root, 'add', '--', 'pixi.toml')
@@ -1740,8 +1748,7 @@ def test_public_site_tokens_require_the_reviewed_environment(workflow, job, defe
         'missing-components',
         'foreign-run',
         'missing-recovery',
-        'wrong-base',
-        'wrong-target-branch',
+        'wrong-release-operation',
         'developer-pages',
     ],
 )
@@ -1769,19 +1776,10 @@ def test_public_installer_destination_rejects_bypasses(defect, monkeypatch):
     elif defect == 'developer-pages':
         steps.append({'uses': 'actions/deploy-pages@v4'})
     else:
-        script = (
-            'tools/ci/push_deploy_branch.sh'
-            if defect == 'wrong-target-branch'
-            else 'tools/ci/pages_update.py'
+        _index, release = pages_operation(
+            steps, 'gh release create', condition="steps.existing.outputs.published == 'false'"
         )
-        _index, step = pages_operation(steps, script)
-        step['run'] = (
-            step['run'].replace('deploy-docs', 'deploy-app')
-            if defect == 'wrong-target-branch'
-            else step['run'].replace(
-                '--base "$RUNNER_TEMP/deployed"', '--base "$RUNNER_TEMP/unrelated"'
-            )
-        )
+        release['run'] = release['run'].replace('gh release create', 'gh release edit')
     monkeypatch.setattr(sys.modules[__name__], 'workflows', lambda: damaged)
     with pytest.raises(AssertionError):
         test_pages_builds_docs_and_publishes_the_linked_webapp()
@@ -1832,7 +1830,7 @@ def test_released_public_destinations_reject_bypasses(defect, monkeypatch):
             steps.insert(0, steps.pop(index))
     elif defect == 'wrong-app-branch':
         _index, push = pages_operation(
-            release['jobs']['publish']['steps'], 'tools/ci/push_deploy_branch.sh'
+            release['jobs']['publish-webapp']['steps'], 'tools/ci/push_deploy_branch.sh'
         )
         push['run'] = push['run'].replace('deploy-app', 'deploy-docs')
     else:
