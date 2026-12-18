@@ -178,6 +178,8 @@ nav:
           - "ADR-0138 Magnetic reflections group": dev/adrs/0138-magnetic-reflections-group.md
           - "ADR-0139 Parameter names": dev/adrs/0139-parameter-names.md
           - "ADR-0140 Text roles": dev/adrs/0140-text-roles.md
+          - "ADR-0141 Bruker measured data files": dev/adrs/0141-bruker-measured-data-files.md
+          - "ADR-0142 Projects from GSAS, MAUD, TOPAS and Jana2020": dev/adrs/0142-projects-from-gsas-maud-topas-jana.md
           - "ADR-0143 Peak width model: combined or separate": dev/adrs/0143-peak-width-model.md
           - dev/adrs/template.md
       - Design:

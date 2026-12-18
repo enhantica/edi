@@ -1137,6 +1137,7 @@ namespace {
 QString programKey(const std::string& program) {
     if (program == "FullProf") return QStringLiteral("fullProf");
     if (program == "GSAS-II") return QStringLiteral("gsas");
+    if (program == "GSAS") return QStringLiteral("gsasExp");  // apart from GSAS-II's key
     QString key;
     for (const QChar c : QString::fromStdString(program)) {
         if (c.isLetterOrNumber()) key += c.toLower();

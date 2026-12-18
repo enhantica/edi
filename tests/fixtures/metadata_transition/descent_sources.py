@@ -3,6 +3,7 @@
 import functools
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from tests.fixtures.metadata_transition.microstructure_inputs import restore
@@ -38,6 +39,14 @@ def by_content():
 def previous_content(data):
     row = by_content().get(hashlib.sha256(data).hexdigest())
     return restore(data, row) if row is not None else data
+
+
+def saved_analysis(name, data):
+    if repository_key(name) not in rows():
+        return data
+    declarations = re.findall(rb'(?m)^_minimizer\.descent[ \t]+[^\n]*\n', data)
+    assert declarations == [AUTO_LINE], 'The saved analysis retains one explicit Auto descent'
+    return data.replace(AUTO_LINE, b'', 1)
 
 
 def check_current(case, root):

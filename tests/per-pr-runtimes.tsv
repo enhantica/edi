@@ -75,6 +75,13 @@
 # Recorded from: focused fast-descent release gates (tests-seq75-measure.log, seq75-schema-measure.log)
 # Collected tests: 316047; with a reported duration: 117118
 # Module-scoped fixture costs recorded: 255
+# Recorded from: tests-seq17-measured.log, MAUD project masks and joint fit
+# Recorded from: tests-seq16-red.log, review-five project import gates
+# Recorded from: tests-seq15-after.log, renamed MAUD mask case
+# Recorded from: tests-seq14-final-measured.log, powder project regression cases
+# Recorded from: tests-seq13-py.log, focused Jana polarization refusal replay
+# Recorded from: tests-seq12-py.log, isolated project-import replay at edi 8fd25e362
+# Recorded from: tests-seq11-codex-red.log, scoped project-import red-first replay
 # Recorded from: seq73-evidence/scoped.log on edi 2fe74aa16 with crysta 47566c4b
 # Recorded from: tests-seq70/final.log on edi daed2fcb5 and crysta 375eebde (publication witnesses and controls)
 # Recorded from: tests-seq70/interruption.log on edi daed2fcb5 and crysta 375eebde (interrupted folder Save)
@@ -204509,6 +204516,51 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 0.000	tests/integration/py/test_latp_reference.py::test_latp_reference_quantities_are_fullprof_values_not_scan_regression_pins
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_notebook_execution_is_a_required_step_of_notebook_ci
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_sidebar_tab_order_in_the_workflow_page
+0.050	tests/integration/py/test_legacy_powder_projects.py::test_equal_fixed_second_phase_width_does_not_follow_first_phase[gsas]
+0.030	tests/integration/py/test_legacy_powder_projects.py::test_equal_fixed_second_phase_width_does_not_follow_first_phase[topas]
+0.010	tests/integration/py/test_legacy_powder_projects.py::test_equal_phase_widths_do_not_share_independent_fit_variables[gsas]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_equal_phase_widths_do_not_share_independent_fit_variables[topas]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_gsas_end_exclusion_keeps_last_fitted_source_index
+0.180	tests/integration/py/test_legacy_powder_projects.py::test_jana_nonconstant_legendre_background_after_import_and_reopen
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_jana_project_names_unsupported_polarization_setting
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_instrument_controls_have_nonzero_gaussian_u[gsas-prm-0.0011090354888959124]
+0.200	tests/integration/py/test_legacy_powder_projects.py::test_legacy_instrument_controls_have_nonzero_gaussian_u[maud-par-0.002312246]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[gsas]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[jana]
+0.020	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[maud]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_keeps_instrument_values[topas]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_matches_paired_instrument_reader[gsas-prm]
+0.200	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_matches_paired_instrument_reader[maud-par]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_missing_observations[gsas-observed.fxye]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_missing_observations[jana-one.m90]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_missing_observations[topas-observed.xye]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[gsas]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[jana]
+0.020	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[maud]
+0.000	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_names_unrepresentable_feature[topas]
+0.240	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[gsas]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[jana]
+0.310	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[maud]
+0.180	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_preserves_the_constraint[topas]
+0.140	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[gsas]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[jana]
+0.330	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[maud]
+0.130	tests/integration/py/test_legacy_powder_projects.py::test_legacy_powder_project_values_and_measured_rows[topas]
+0.020	tests/integration/py/test_legacy_powder_projects.py::test_maud_datafile_shift_is_applied_to_mask_or_named
+0.190	tests/integration/py/test_legacy_powder_projects.py::test_maud_dataset_range_and_region_limit_calculated_residuals
+0.570	tests/integration/py/test_legacy_powder_projects.py::test_maud_delft_term_is_one_variable_for_one_phase[size]
+0.420	tests/integration/py/test_legacy_powder_projects.py::test_maud_delft_term_is_one_variable_for_one_phase[strain]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_mask_preserves_source_index_boundaries[range-on-lower-row]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_mask_preserves_source_index_boundaries[region-on-rows]
+0.600	tests/integration/py/test_legacy_powder_projects.py::test_maud_no_ang_masks_on_instrument_corrected_axis
+0.740	tests/integration/py/test_legacy_powder_projects.py::test_maud_phase_scale_tie_has_one_fit_variable_across_datasets
+0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_equality_tracks_bound_factor_or_names_it[incident]
+0.040	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_equality_tracks_bound_factor_or_names_it[quantity]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_maud_scale_tie_names_or_preserves_a_moving_cell_factor
+0.370	tests/integration/py/test_legacy_powder_projects.py::test_maud_ties_preserve_chemical_occupancy_and_phase_scale
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_topas_mask_preserves_source_index_boundaries[limits-on-rows]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_legacy_powder_projects.py::test_topas_mask_preserves_source_index_boundaries[single-row-end-exclusion]
+0.340	tests/integration/py/test_legacy_powder_projects.py::test_topas_repeated_names_keep_one_parameter_in_source_units
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[chebyshev]
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[line-segment]
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[polynomial]
@@ -302969,6 +303021,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inven
 0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[protected-current]
 0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[writable-2026.11.27]
 0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[writable-current]
+1.370	tests/system/py/test_maud_joint_fit.py::test_maud_normal_fit_includes_both_datasets_after_reopen[native-cli]
+2.280	tests/system/py/test_maud_joint_fit.py::test_maud_normal_fit_includes_both_datasets_after_reopen[python-cli]
+1.860	tests/system/py/test_maud_joint_fit.py::test_maud_normal_fit_includes_both_datasets_after_reopen[python]
 0.030	tests/system/py/test_metadata_build_policy.py::test_an_innocently_named_target_cannot_hide_app_compilation[cmake]
 0.020	tests/system/py/test_metadata_build_policy.py::test_an_innocently_named_target_cannot_hide_app_compilation[ninja]
 0.090	tests/system/py/test_metadata_build_policy.py::test_metadata_permission_follows_commands_even_with_an_app_target_name[cmake-edi_app]
