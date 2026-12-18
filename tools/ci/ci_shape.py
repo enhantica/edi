@@ -231,12 +231,27 @@ def source_key_problems(filename: str, workflow: dict) -> list[str]:
     return found
 
 
+def conjuncts(condition: str) -> list[str]:
+    """The top-level && terms of a workflow condition; one top-level || makes it a single term."""
+    terms, depth, start, quoted = [], 0, 0, False
+    text = ' '.join(condition.split())
+    for i, char in enumerate(text):
+        quoted ^= char == "'"
+        depth += 0 if quoted else (char == '(') - (char == ')')
+        if not quoted and depth == 0 and text.startswith('||', i):
+            return [text]
+        if not quoted and depth == 0 and text.startswith('&&', i):
+            terms.append(text[start:i].strip())
+            start = i + 2
+    return [*terms, text[start:].strip()]
+
+
 def preview_problems(filename: str, workflow: dict) -> list[str]:
     """The draft reservation, the preview's first release write, waits for the credentials."""
     if filename != 'installers.yml':
         return []
     job = (workflow.get('jobs') or {}).get('preview-version') or {}
-    proven = "needs.credentials.result == 'success'" in str(job.get('if'))
+    proven = "needs.credentials.result == 'success'" in conjuncts(str(job.get('if') or ''))
     if 'credentials' not in needs(job) or not proven:
         return [f'{filename}: preview-version must wait for a successful credentials job']
     return []
