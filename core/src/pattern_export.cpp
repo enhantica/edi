@@ -354,9 +354,25 @@ std::shared_ptr<const std::string> snapshot_results(const Project& scan) {
         throw std::invalid_argument(std::string("the scan's results cannot be read while they may be published: ") +
                                     failure.what());
     }
+    // A publication a stopped fit left half done is copied by no one: which set it ends as is decided when the project
+    // is opened again.
+    for (const char* left : {".publishing", ".publish-old"}) {
+        const fs::file_type type = fs::symlink_status(folder / left, error).type();
+        if (type != fs::file_type::not_found)
+            throw std::invalid_argument("a fit that stopped while publishing its results left them unsettled: open the "
+                                        "project again, then save");
+    }
+    // Every results file is copied; a results file name that is there but not a file is refused, as a read of the
+    // results refuses it, never copied as absent.
     std::vector<std::string> names;
-    for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
-        if (it->is_regular_file()) names.push_back(it->path().filename().string());
+    for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+        const std::string name = it->path().filename().string();
+        if (name.starts_with(".")) continue;
+        std::error_code type;
+        if (it->is_regular_file(type)) names.push_back(name);
+        else if (type || name.ends_with(".csv"))
+            throw std::invalid_argument("analysis/" + name + ": it is there but is not a regular file");
+    }
     if (error) throw std::invalid_argument("the scan's results cannot be listed: " + error.message());
     std::stable_partition(names.begin(), names.end(), [](const std::string& name) { return name == "results.csv"; });
     for (const std::string& name : names) {

@@ -195,7 +195,8 @@ Row {
         visible: save.patterns !== null && save.patterns.saving
         closePolicy: Popup.NoAutoClose
         title: qsTr("Saving patterns")
-        standardButtons: Dialog.Cancel
+        // Once the files are being put in place the save can no longer be stopped.
+        standardButtons: save.patterns !== null && save.patterns.finishing ? Dialog.NoButton : Dialog.Cancel
         contentWidth: AppSizes.messagesDialogContentWidth
         contentHeight: progressText.implicitHeight
         onRejected: save.patterns.cancel()
@@ -203,7 +204,7 @@ Row {
             id: progressText
             objectName: "mainArea.saveData.progress.text"
             width: progressDialog.contentWidth
-            text: save.patterns ? qsTr("%1 of %2 datasets").arg(save.patterns.done).arg(save.patterns.total) : ""
+            text: !save.patterns ? "" : save.patterns.finishing ? qsTr("Saving…") : qsTr("%1 of %2 datasets").arg(save.patterns.done).arg(save.patterns.total)
         }
     }
 }

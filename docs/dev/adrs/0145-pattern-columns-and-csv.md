@@ -67,9 +67,11 @@ join three places to know what a number is.
    refuses the scan's own data folder. The size and folder answers are about the scan as it was when Save was chosen,
    its datasets as listed then, and the files written are those. The results files are copied once when the save
    starts, under the lock a publication takes, and every file is calculated from that copy; a fit, Reset or Undo
-   meanwhile changes nothing the save writes. The files are written into a hidden folder of the save's own, which takes
-   the new folder's name, never replacing anything, once every file is there. Cancel is final up to that rename, or up
-   to the download in the browser: nothing is kept. The folder's name follows the files' naming rule, so any project
+   meanwhile changes nothing the save writes. A publication a stopped fit left unsettled, or a results file name that
+   is there but is not a file, refuses the save and says why. The files are written into a hidden folder of the save's own, which takes
+   the new folder's name, never replacing anything, once every file is there. Cancel is offered and accepted up to
+   that rename, or up to the download in the browser, and then nothing is kept; from there the dialog says Saving and
+   offers no Cancel. The folder's name follows the files' naming rule, so any project
    name gives one. Saving the shown dataset saves the one shown when asked, under its name, as
    the chart shows it: a single crystal's calculated F² of a running fit's shown iteration included.
 8. Changing the scan's Files to a group that leaves out the template's file makes the group's first file the

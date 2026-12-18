@@ -7,6 +7,7 @@
 #include <QSaveFile>
 #include <QUuid>
 #include <algorithm>
+#include <atomic>
 #include <filesystem>
 #include <stdexcept>
 
@@ -200,7 +201,11 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
             QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
         });
     }
-    cancelRequested_ = false;
+    // One commit point, shared with cancel(): whichever comes first wins, so an accepted Cancel is never followed by
+    // the folder's rename or the download.
+    const auto outcome = std::make_shared<std::atomic<int>>(kOpen);
+    outcome_ = outcome;
+    finishing_ = false;
     total_ = static_cast<int>(plan.datasets);
     done_ = 0;
     // The project as it was planned; the export never touches the open one.
@@ -211,7 +216,7 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
     const std::string stem = edi::export_file_stem(scan->metadata.name);
     const QString base = QString::fromStdString(stem.empty() ? std::string("scan") : stem) + QStringLiteral("-patterns");
     const QString zip = base + QStringLiteral(".zip");
-    ticket_ = worker_->submit("patterns", [this, scan, listing, parent, base, zip](
+    ticket_ = worker_->submit("patterns", [this, scan, listing, parent, base, zip, outcome](
                                               const edi::work::CancelToken& token,
                                               const edi::work::Emit& emit_delivery) -> edi::work::Delivery {
         edi::PatternsWritten result;
@@ -256,8 +261,16 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
                         emit doneChanged();
                     });
                 });
-            // Cancel stays final up to the folder's rename or the download.
-            result.cancelled = result.cancelled || token.cancelled();
+            // The commit point: from here Cancel is no longer offered (`finishing`) nor accepted.
+            int open = kOpen;
+            if (!result.cancelled && outcome->compare_exchange_strong(open, kCommitted)) {
+                emit_delivery([this] {
+                    finishing_ = true;
+                    emit finishingChanged();
+                });
+            } else {
+                result.cancelled = true;
+            }
             if (!staging.isEmpty() && !result.cancelled && result.files > 0) {
                 // Refuses a name taken meanwhile, of any kind, rather than replace it.
                 const QString name = QDir(parent).filePath(base);
@@ -268,8 +281,6 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
                 archive = WebFiles::packFiles(entries);
                 unpacked = archive.isEmpty();
             }
-            result.cancelled = result.cancelled || (target.isEmpty() && token.cancelled());
-            if (result.cancelled) archive.clear();
         } catch (const std::exception& refusal) {
             error = QString::fromUtf8(refusal.what());
         }
@@ -279,13 +290,15 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
         }
         return [this, result = std::move(result), error, archive, unpacked, parent, target, zip] {
             ticket_ = 0;
+            finishing_ = false;
+            outcome_.reset();
             emit savingChanged();
+            emit finishingChanged();
             if (!error.isEmpty()) {
                 emit failed(error);
                 return;
             }
-            // A Cancel that came after the worker's last look still stops the download.
-            if (result.cancelled || (parent.isEmpty() && cancelRequested_)) return;
+            if (result.cancelled) return;
             if (unpacked) {
                 emit failed(tr("%1 could not be made").arg(zip));
                 return;
@@ -317,8 +330,9 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
 }
 
 void PatternExport::cancel() {
-    if (ticket_ == 0) return;
-    cancelRequested_ = true;
+    // Refused once the save has passed its commit point: it then finishes and says where it saved.
+    int open = kOpen;
+    if (ticket_ == 0 || !outcome_ || !outcome_->compare_exchange_strong(open, kCancelled)) return;
     worker_->cancel(ticket_);
 }
 

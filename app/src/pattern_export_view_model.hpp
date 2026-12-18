@@ -9,6 +9,7 @@
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -38,6 +39,8 @@ class PatternExport : public QObject {
     Q_PROPERTY(bool saving READ saving NOTIFY savingChanged)
     Q_PROPERTY(int done READ done NOTIFY doneChanged)
     Q_PROPERTY(int total READ total NOTIFY totalChanged)
+    // Past the point where the files are put in place: Cancel is no longer accepted.
+    Q_PROPERTY(bool finishing READ finishing NOTIFY finishingChanged)
 
    public:
     explicit PatternExport(ProjectViewModel& project);
@@ -46,6 +49,7 @@ class PatternExport : public QObject {
     bool saving() const { return ticket_ != 0; }
     int done() const { return done_; }
     int total() const { return total_; }
+    bool finishing() const { return finishing_; }
 
     // The shown pattern's file name, with its .csv.
     Q_INVOKABLE QString shownName() const;
@@ -82,6 +86,7 @@ class PatternExport : public QObject {
     void savingChanged();
     void totalChanged();
     void doneChanged();
+    void finishingChanged();
     // Written: what, and where.
     void saved(const QString& message);
     void failed(const QString& message);
@@ -92,7 +97,9 @@ class PatternExport : public QObject {
     ProjectViewModel& project_;
     std::unique_ptr<edi::work::Worker> worker_;
     edi::work::Ticket ticket_ = 0;
-    bool cancelRequested_ = false;  // Cancel was pressed during this save
+    static constexpr int kOpen = 0, kCancelled = 1, kCommitted = 2;
+    std::shared_ptr<std::atomic<int>> outcome_;  // this save's commit point (kOpen until Cancel or the commit)
+    bool finishing_ = false;
     struct Captured {
         QString name;
         QByteArray bytes;
