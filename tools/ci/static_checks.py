@@ -18,6 +18,9 @@ its files are one line, made relative the same way:
         the files cppcheck takes: a --file-filter glob, whose * and ? match / too
     static_checks.py part <k>/<n> <offset>
         the stdin lines whose index plus <offset> is k-1 modulo n
+    static_checks.py part <k>/<n> <root> <earlier-file>
+        the stdin files part k takes when each file, the earlier file's first, goes to the part
+        with the least clang-tidy time so far by static-costs.tsv
     static_checks.py regexes
         each stdin file as a regex that matches only it
     static_checks.py units <root> <tool> <call> <database>
@@ -116,6 +119,46 @@ def part(spec: str, offset: int, lines: list[str]) -> list[str]:
     return [line for i, line in enumerate(lines) if (i + offset) % n == k - 1]
 
 
+def costs() -> tuple[dict[str, float], float, float]:
+    """Each file's clang-tidy seconds, an unlisted file's cost and cppcheck's wall seconds."""
+    table: dict[str, float] = {}
+    for line in (
+        Path(__file__).with_name('static-costs.tsv').read_text(encoding='utf-8').splitlines()
+    ):
+        if line and not line.startswith('#'):
+            name, seconds = line.split('\t')
+            table[name] = float(seconds)
+    cppcheck = table.pop('cppcheck', 0.0)
+    known = sorted(table.values())
+    return table, known[len(known) // 2] if known else 1.0, cppcheck
+
+
+def balance(spec: str, root: str, earlier: list[str], lines: list[str]) -> list[str]:
+    """The lines part k of n takes when each file goes to the part with the least work so far.
+
+    The earlier calls' files are placed first, the same way in every part, so the parts agree.
+    Within a call the costliest files go first. Part 1 starts with cppcheck's time, counted
+    across the clang-tidy threads it would use.
+    """
+    part(spec, 0, [])
+    k, n = (int(x) for x in spec.split('/'))
+    table, unknown, cppcheck = costs()
+    threads = int(os.environ.get('EDI_TIDY_JOBS') or 4)
+    loads = [cppcheck * threads] + [0.0] * (n - 1)
+
+    def cost(name: str) -> float:
+        return table.get(name.removeprefix(root.rstrip('/') + '/'), unknown)
+
+    taken: set[str] = set()
+    for batch, mine in ((earlier, False), (lines, True)):
+        for name in sorted(batch, key=lambda x: (-cost(x), x)):
+            index = min(range(n), key=lambda i: (loads[i], i))
+            loads[index] += cost(name)
+            if mine and index == k - 1:
+                taken.add(name)
+    return [line for line in lines if line in taken]
+
+
 def units(root: str, tool: str, call: str, database: str, files: list[str]) -> list[str]:
     """One unit line per database entry of each file."""
     entries = database_entries(root, database)
@@ -201,22 +244,31 @@ def stdin_lines() -> list[str]:
     return [line for line in sys.stdin.read().splitlines() if line]
 
 
+def read_lines(path: str) -> list[str]:
+    """The non-empty lines of a file."""
+    return [line for line in Path(path).read_text(encoding='utf-8').splitlines() if line]
+
+
 def run(args: list[str]) -> list[str]:
     """The output lines of one command."""
     match args:
         case ['select', root, database, tool, *patterns] if tool in TOOLS:
-            return select(root, database, tool, patterns)
+            lines = select(root, database, tool, patterns)
         case ['part', spec, offset] if offset.isdigit():
-            return part(spec, int(offset), stdin_lines())
+            lines = part(spec, int(offset), stdin_lines())
+        case ['part', spec, root, earlier]:
+            lines = balance(spec, root, read_lines(earlier), stdin_lines())
         case ['regexes']:
-            return [f'^{re.escape(name)}$' for name in stdin_lines()]
+            lines = [f'^{re.escape(name)}$' for name in stdin_lines()]
         case ['units', root, tool, call, database] if tool in TOOLS:
-            return units(root, tool, call, database, stdin_lines())
+            lines = units(root, tool, call, database, stdin_lines())
         case ['processed', root, tool, call, database, log, *given] if tool in TOOLS:
-            return processed(root, tool, call, database, log, given)
+            lines = processed(root, tool, call, database, log, given)
         case ['tidy-warnings', root, log]:
-            return tidy_warnings(root, log)
-    raise RefusedError(f'usage: see {Path(__file__).name}; got {" ".join(args)!r}')
+            lines = tidy_warnings(root, log)
+        case _:
+            raise RefusedError(f'usage: see {Path(__file__).name}; got {" ".join(args)!r}')
+    return lines
 
 
 def main() -> int:

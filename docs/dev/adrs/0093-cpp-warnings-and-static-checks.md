@@ -90,6 +90,10 @@ formatting & static analysis (Python + C++)". The owner asked for the same check
     the two halves as the file's one unit of the committed baseline. The `apart` shard runs in the nightly and the
     release run only (`scheduled`, `release`), the one known exception to the 30-minute job limit, until the file is split into smaller ones;
     other runs leave its analyzer half out and say so in the report.
+11. **Shards take an even share of the analysis time.** `tools/ci/static-costs.tsv` records each file's clang-tidy
+    seconds from a full run's Linux shards. Each file goes, costliest first, to the shard with the least time so far;
+    shard 1 starts with cppcheck's time, since it runs cppcheck whole. A file not in the table counts as the median.
+    `tools/ci/static_costs.py` rewrites the table from a full run's shard logs when a shard nears the job limit.
 
 ## Consequences
 
