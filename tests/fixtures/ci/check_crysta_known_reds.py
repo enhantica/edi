@@ -81,6 +81,8 @@ def run_checks(
             'COVERAGE_FILE': str(tmp_path / 'coverage.data'),
             'RUNNER_TEMP': str(tmp_path),
             'GITHUB_STEP_SUMMARY': str(tmp_path / 'summary'),
+            'GITHUB_REPOSITORY_OWNER': 'fixture-owner',
+            'CRYSTA_SOURCE': 'fixture-source',
         },
         check=False,
         text=True,
