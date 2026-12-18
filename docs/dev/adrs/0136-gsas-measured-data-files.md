@@ -37,8 +37,9 @@ multiplied by the bin width and mixes its banks into one pattern. The sources fo
    is compared with the start and first width in the `BANK` record, within their rounding. Mantid writes centres. A file
    that fits neither reading, or both without Mantid's mark, is refused.
 5. **Bin widths.** The step for `CONS`. Starts are taken as written: a width is the distance to the next start, and the last
-   record only closes the bin before it. A first width that contradicts the `BANK` record by more than their rounding is
-   refused. From centres the bins must touch, and the first edge and width come from the `BANK` record. A section of
+   record only closes the bin before it. The `BANK` record's first width is a summary of the data, and the x are the data
+   (GSAS-II reads the x alone): a first width that contradicts the record by more than their rounding and 5 % of the
+   width is refused, because such a record describes other bins than the file holds. From centres the bins must touch, and the first edge and width come from the `BANK` record. A section of
    three or more bins with a constant step or ratio `r` takes the step, or `2x(r-1)/(r+1)`, when its first width agrees
    with the edge before it. Any other bin ends as far after its centre as it starts before it. Rounding adds up from one
    such bin to the next, so the file is refused once it could change a width by more than 5 %.
