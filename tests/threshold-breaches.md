@@ -57,11 +57,13 @@ the exact-archive exception below.
 
 - none
 
-### `integration` — bound 1.0 s, 1 breach(es)
+### `integration` — bound 1.0 s, 2 breach(es)
 
 - 21.630 s — `tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-progress]`
   - Focused Linux Qt replay with pytest `--durations=0`. The case opens the production
     app and fits two verified members over the held transport.
+
+- 1.518 s — `tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_writer_emits_calculator_on_each_experiment` (recorded in `tests/per-pr-runtimes.tsv`).
 
 ### `system` — bound 5.0 s, 6 breach(es)
 

@@ -675,7 +675,7 @@ def test_owner_declared_app_cli_and_installer_signatures(member, tmp_path, monke
         if member == 'macos-online':
             from tests.system.py.maintenance_consumers import observe_consumers  # noqa: PLC0415
 
-            metadata = source / 'packages/org.easyscience.edi.maintenancetool/meta/package.xml'
+            metadata = source / 'packages/org.easydiffraction.app.maintenancetool/meta/package.xml'
             maintenance_version = ET.parse(metadata).getroot().findtext('Version')  # noqa: S314 - generated metadata
             observe_consumers(ROOT, tmp_path / 'consumers', maintenance_version, monkeypatch)
     sources = {
@@ -986,6 +986,10 @@ def observe_installed_maintenance(directory, monkeypatch, failure=None):
                 json.dumps({
                     'passed': True,
                     'assistant_available': False,
+                    'claude_available': False,
+                    'copilot_available': False,
+                    'voice_available': False,
+                    'voice_recognition': False,
                     'svg_images': ['image.svg'],
                 })
             )
