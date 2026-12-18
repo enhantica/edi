@@ -119,10 +119,12 @@ try {
         const pickerFacts=async options=>({suggestedName:options?.suggestedName??null,startIn:typeof options?.startIn==='string'?options.startIn:null,
         sameWorkingDirectory:options?.startIn?.kind==='directory'?await options.startIn.isSameEntry(await window.__storageHandles):false});
         window.showDirectoryPicker=async options=>{
-          ++window.__storagePicks.directory;
-          if(scenario==='unavailable-create-parent')
+          if(scenario==='unavailable-create-parent'){
+            ++window.__storagePicks.directory;
             throw new DOMException('The selected folder is no longer available','NotFoundError');
+          }
           window.__storageDirectoryOptions=await pickerFacts(options);
+          ++window.__storagePicks.directory;
           if(scenario==='create-in-picked-parent' && window.__storagePicks.directory>1)
             return await window.__storageExportHandles;
           return await window.__storageHandles;

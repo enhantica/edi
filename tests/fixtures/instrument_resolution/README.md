@@ -107,8 +107,8 @@ The additional CW inputs are authored variants of the CeO₂ control.
 Res=1 width law. FullProf records that it selects profile 7 for the
 resolution law. `cw-phase-pv` keeps profile 7 in the job header and uses
 profile 5 and mixing 0.42 for the phase. The numbered controls use 225
-for fluorite and 62 for an authored orthorhombic cell with atoms on general
-positions. FullProf reports those group numbers in its calculation output.
+for fluorite and 62 for an authored orthorhombic cell with one atom on
+a general position. FullProf reports those group numbers in its calculation output.
 The comparisons use the existing 1% relative L2 limit after one global scale.
 
 The two Res=5 reference calculations extend through 18475 µs so fp2k
