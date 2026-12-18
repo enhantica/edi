@@ -316,9 +316,9 @@
    "reason": "the agreement factors in the plain-text fit summary beside a FullProf project; a file writer"
   },
   {
-   "file": "core/src/fullprof_import.cpp",
+   "file": "core/src/project_import.cpp",
    "match": "text << std::setprecision(std::numeric_limits<double>::max_digits10) << value;",
-   "reason": "a number read from a FullProf file turned into project text at full precision, so nothing is lost; not a displayed value"
+   "reason": "a number read from an imported project turned into project text at full precision, so nothing is lost; not a displayed value"
   },
   {
    "file": "app/qml/Pages/Analysis/ParametersGroup.qml",
@@ -724,6 +724,26 @@
   },
   {
    "file": "core/src/gsas_project.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/gsas_exp_project.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/gsas_exp_project.cpp",
+   "literal": "S/L",
+   "reason": "GSAS's name for a profile coefficient in an EXP file, matched while reading, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_exp_project.cpp",
+   "literal": "Pawley",
+   "reason": "GSAS's name for an EXP phase type that a read error gives, not the refinement method label"
+  },
+  {
+   "file": "core/src/jana_project.cpp",
    "literal": "Uiso",
    "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
   },
