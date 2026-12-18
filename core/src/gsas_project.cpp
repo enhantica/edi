@@ -995,9 +995,9 @@ void apply_adp_ties(Project& project, const Value& ties) {
 // GSAS-II's equivalences as edi constraints (edi ADR-0146). An equivalence sets each dependent from the first
 // value: dependent = m0 / m * first, in GSAS-II's units. Each GSAS-II value is edi's times a factor, the inverse of
 // what this import converts, so the edi relation has the slope m0 / m * f0 / f. GSAS-II refines a position as a
-// shift, so a position keeps its own start value and follows only the change of its source.
-void apply_relations(Project& project, const Value& relations, const json::Array& histograms) {
-    if (relations.is_null()) return;
+// shift, so a position keeps its own start value and follows only the change of its source. A value whose
+// equivalence has its source outside the fit is held, as GSAS-II holds it.
+void apply_relations(Project& project, const Value& relations, const Value& holds, const json::Array& histograms) {
     struct Resolved {
         Parameter* parameter = nullptr;
         double factor = 1.;
@@ -1155,6 +1155,10 @@ void apply_relations(Project& project, const Value& relations, const json::Array
         return row.id.value();
     };
     const auto number = [](double v) { return std::format("{:.17g}", v); };
+    if (!holds.is_null()) {
+        for (const auto& variable : holds.array("GSAS-II holds")) resolve(variable).parameter->free = false;
+    }
+    if (relations.is_null()) return;
     for (const auto& relation : relations.array("GSAS-II relations")) {
         const auto& terms = relation.at("terms").array("GSAS-II relation terms");
         require(terms.size() >= 2, "invalid GSAS-II relation");
@@ -1256,7 +1260,7 @@ Project convert(const Value& bundle) {
         shape(bundle, {"format", "source", "phase", "histogram"}, {"reference"});
     } else {
         require(format == "gsas-ii-powder-v2", "unsupported GSAS-II bundle format");
-        shape(bundle, {"format", "source", "phases", "histograms"}, {"reference", "adp_ties", "relations"});
+        shape(bundle, {"format", "source", "phases", "histograms"}, {"reference", "adp_ties", "relations", "holds"});
     }
     const auto& phases = legacy ? one_phase : bundle.at("phases").array("phases");
     const auto& histograms = legacy ? one_histogram : bundle.at("histograms").array("histograms");
@@ -1289,7 +1293,7 @@ Project convert(const Value& bundle) {
         add_loaded_experiment(project, std::move(experiment));
     }
     apply_adp_ties(project, bundle.get("adp_ties"));
-    apply_relations(project, bundle.get("relations"), histograms);
+    apply_relations(project, bundle.get("relations"), bundle.get("holds"), histograms);
     // Symmetry's ties and the relations above, as every other import ends.
     refresh_relations(project);
     check_magnetic_pairs(project, phases);
