@@ -59,6 +59,14 @@ int term_order(const std::string& path) {
     return 0;
 }
 
+std::vector<std::string> tried_directions(const std::vector<std::string>& initial,
+                                          const std::vector<std::string>& independents) {
+    std::vector<std::string> tried;
+    for (const auto& path : initial)
+        if (std::find(independents.begin(), independents.end(), path) != independents.end()) tried.push_back(path);
+    return tried;
+}
+
 std::vector<std::string> correlation_drops(const std::vector<std::string>& accepted,
                                            const std::vector<std::string>& added, std::vector<Pair> pairs,
                                            const std::vector<std::string>& anchors, double limit) {
@@ -1187,6 +1195,9 @@ struct FitSequenceRun::State {
     std::map<std::string, std::string> hold_rule;  // a parameter a stage held out of range or for a correlation -> why
     std::map<std::string, double> starts;
     std::set<std::string> accepted_free;
+    // The stage's tried list before any tie, and the directions its attempts so far freed as their own
+    // parameters: a retry may make the other member of a mixed site the independent one.
+    std::vector<std::string> stage_tried_initial, stage_independents;
     std::optional<FitResultBase> accepted_result;
     std::set<std::string> accepted_population;
     double accepted_wss = std::numeric_limits<double>::infinity();
@@ -1206,6 +1217,8 @@ struct FitSequenceRun::State {
     std::function<std::string(const FitSequenceStage&, const std::vector<std::string>&, FitOutcome&, Covariance&,
                               std::unique_ptr<Project>&, FitSequenceStageOutcome&, std::vector<std::string>&)>
         attempt;
+    std::function<void(const std::vector<std::string>&, const std::vector<std::string>&, FitSequenceStageOutcome&)>
+        tried_independents;
     std::function<double()> prior_chi_square;
     std::function<bool(const Covariance&)> strong_pair;
     std::function<FitSequenceStageOutcome(const std::string&, const std::vector<std::string>&)> final_attempt;
@@ -1398,6 +1411,14 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         return finish("handed_back", outcome.reason);
     };
     cancelled = [this] { return callbacks->should_cancel && callbacks->should_cancel(); };
+    // Tried keeps every direction an attempt of this stage freed as its own parameter, in the stage's order; a
+    // tied peer that a later attempt makes independent joins it, one dropped earlier stays in it.
+    tried_independents = [this](const std::vector<std::string>& group, const std::vector<std::string>& tied,
+                                FitSequenceStageOutcome& outcome) {
+        for (const auto& path : group)
+            if (!contains(tied, path) && !contains(stage_independents, path)) stage_independents.push_back(path);
+        outcome.tried = fit_sequence_rules::tried_directions(stage_tried_initial, stage_independents);
+    };
     attempt = [this](const FitSequenceStage& stage, const std::vector<std::string>& group,
                              FitOutcome& fitted, Covariance& covariance, std::unique_ptr<Project>& candidate,
                              FitSequenceStageOutcome& outcome, std::vector<std::string>& ties) -> std::string {
@@ -1411,7 +1432,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 // A tied peer follows its owner: the fit does not try it as a parameter of its own.
                 std::vector<std::string> tied;
                 ties = tie_mixed_sites(*candidate, options, group, &tied);
-                std::erase_if(outcome.tried, [&](const std::string& path) { return contains(tied, path); });
+                tried_independents(group, tied, outcome);
             } catch (const std::exception&) {
                 return "mixed_site_relation_refused";
             }
@@ -1541,6 +1562,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         outcome.name = stage.name;
         outcome.scope = stage.scope;
         outcome.tried = stage.paths;
+        stage_tried_initial = outcome.tried;
+        stage_independents.clear();
         outcome.chi_square_before = prior_chi_square();
         if (!stage.skipped.empty()) {
             outcome.status = "skipped";
@@ -1662,6 +1685,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         FitSequenceStageOutcome outcome;
         outcome.name = name;
         outcome.tried = group;
+        stage_tried_initial = outcome.tried;
+        stage_independents.clear();
         outcome.chi_square_before = prior_chi_square();
         FitOutcome fitted;
         Covariance covariance;
@@ -1716,6 +1741,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         for (const auto& stage : plan.stages)
             if (stage.skipped.empty()) free.insert(stage.paths.begin(), stage.paths.end());
         outcome.tried.assign(free.begin(), free.end());
+        stage_tried_initial = outcome.tried;
+        stage_independents.clear();
         outcome.chi_square_before = prior_chi_square();  // where the stages ended
         std::string failure = free.empty() ? "nothing_to_fit" : cancelled() ? "cancelled" : "";
         auto candidate = std::make_unique<Project>(*origin);
@@ -1731,7 +1758,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 try {
                     std::vector<std::string> tied;
                     ties = tie_mixed_sites(*candidate, options, adp->paths, &tied);
-                    std::erase_if(outcome.tried, [&](const std::string& path) { return contains(tied, path); });
+                    tried_independents(stage_tried_initial, tied, outcome);
                 } catch (const std::exception&) {
                     failure = "mixed_site_relation_refused";
                 }

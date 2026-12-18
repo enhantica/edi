@@ -134,7 +134,9 @@ the pooled result is the stage's objective.
   kept whichever result is published.)
 - **Mixed sites.** Before the ADP stage, atoms sharing a site in one phase get one shared isotropic displacement
   relation, reusing a matching one. Only the selected independent direction is freed. The peer follows as a dependent
-  parameter unless explicitly fixed, and neither the stage's nor the one fit's `tried` list names it (2026-12-18). The sequence frees no occupancy itself (one the project frees goes to the
+  parameter unless explicitly fixed. A stage's `tried` list names the directions its attempts freed as parameters of
+  their own: the following peer is left out until a retry makes it the independent one, and a direction a retry
+  dropped stays listed, so `accepted` and `retry_removed` are always subsets of `tried` (2026-12-18). The sequence frees no occupancy itself (one the project frees goes to the
   closing stage) and a request to keep distinct ADPs wins.
 - **Result.** One structured report: the summary (scope, stop reason, N, P, N − P, χ²ᵣ, Rp, Rwp and Rexp for powder,
   R(F²) and wR(F²) for single crystal, pooled and per dataset for joint fits), the free parameters with s.u. or the

@@ -213,6 +213,12 @@ std::vector<std::string> correlation_drops(const std::vector<std::string>& accep
 /// The order of a term within its family: lower terms are kept first (X before Y, W before V before U).
 int term_order(const std::string& path);
 
+/// The directions a stage tried, in the order of `initial`: those any of its attempts freed as a parameter of its
+/// own (`independents`, accumulated over the attempts). A mixed-site peer that follows its owner is left out until
+/// a retry makes it the independent one; a direction a retry dropped stays, since an attempt tried it.
+std::vector<std::string> tried_directions(const std::vector<std::string>& initial,
+                                          const std::vector<std::string>& independents);
+
 /// Whether a refit of the same free set has reached the plateau.
 bool plateau(double previous, double current, double relative = 1e-3);
 
