@@ -566,16 +566,25 @@ try {
     assert(Buffer.from(recovered['project.edi'],'base64').toString().includes(unsaved),'Continue where you left off recovers the actual unsaved name after a page reload');
     for(const [member,body] of Object.entries(snapshot))if(member!=='project.edi')assert.equal(recovered[member],body,'Recovery retains every unchanged scientific and report member: '+member);
     if(scenario==='example-folder'||scenario==='example-zip') {
+      let destinationPrefix='';
       if(scenario==='example-folder'){
+        const suggested=await evaluate(()=>window.__storageSaveOptions.suggestedName);
+        assert(suggested?.endsWith('.zip'),'The earlier ZIP copy offers the working project name');
+        const folder=suggested.slice(0,-4);
+        destinationPrefix='selected-folder/'+folder+'/';
         await click(/^Save project as/);await chooseDestination(true);
-        await location(/^test-picked-output$/);
+        await location(new RegExp('^'+folder.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$'));
       } else {await exportZip('becomes-working-place',false);await location(/^destination\.zip$/);}
       const external='external-next-save-'+scenario;
       await edit('project.name',external);
       const picks=await page.evaluate(()=>({...window.__storagePicks})),counts={...events};
       await click(/^Save the project$/,'button');
       const deadline=Date.now()+30000;let written=[];
-      while(Date.now()<deadline){try{written=pythonStore(await readFiles(true),external);break;}catch(error){if(!/requested saved or recovery state/.test(error.message))throw error;}await frame();}
+      while(Date.now()<deadline){try{
+        const files=await readFiles(true);
+        const destination=Object.fromEntries(Object.entries(files).filter(([path])=>path.startsWith(destinationPrefix)));
+        written=pythonStore(destination,external);break;
+      }catch(error){if(!/requested saved or recovery state/.test(error.message))throw error;}await frame();}
       assert(written.length>0,'After Save as the picked folder or ZIP becomes the real working place');
       assert.deepEqual(await page.evaluate(()=>window.__storagePicks),picks,'Later Save writes the chosen disk place without another picker');
       assert.deepEqual(events,counts,'Later Save to a writable chosen disk place has no download or dialog');
