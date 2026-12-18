@@ -159,6 +159,8 @@ CACHES = {
         '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-sdk-',
     },
     'installers.yml/installers': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
+    # The Tests nightly's wheel job reads the installers' cache; it never saves one.
+    'ci.yml/wheel-linux': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
     **dict.fromkeys(
         [
             f'crysta.yml/{job}'
