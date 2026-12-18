@@ -194,7 +194,7 @@ EM_JS(int, edi_storage_install, (), {
         for (const [path, handle] of files) {
             const file = await handle.getFile();
             const data = new Uint8Array(await file.arrayBuffer());
-            if (seen) seen.set(path, await S.observed(file, data));
+            if (seen) seen.set(path, await S.digest(data));
             const full = root + "/" + path;
             FS.mkdirTree(full.substring(0, full.lastIndexOf("/")));
             FS.writeFile(full, data);
@@ -234,12 +234,11 @@ EM_JS(int, edi_storage_install, (), {
         }
     };
     // What this tab last read or wrote of each place on the disk (ADR-0052 decision 9): by the place's key, each file's
-    // size, time and digest by its path, an archive's under "". A Save changes a file only while it is still that.
+    // SHA-256 by its path, an archive's under "". A Save changes a file only while it still holds that: an equal size and
+    // time do not say so.
     S.seen = new Map();
     S.digest = async data => new Uint8Array(await crypto.subtle.digest("SHA-256", data)).join();
-    S.observed = async (file, data) => ({size : file.size, time : file.lastModified, digest : await S.digest(data)});
-    S.unchanged = async (file, seen) => !!seen && file.size === seen.size &&
-        (file.lastModified === seen.time || await S.digest(await file.arrayBuffer()) === seen.digest);
+    S.digestOf = async file => S.digest(await file.arrayBuffer());
     S.fileAt = async (folder, path) => {
         const names = path.split("/");
         try {
@@ -255,43 +254,67 @@ EM_JS(int, edi_storage_install, (), {
         (paths.length ? " (" + paths.slice(0, 3).join(", ") + (paths.length > 3 ? " and " + (paths.length - 3) + " more" : "") + ")" : "") +
         ". The version on the disk was kept" + (begun ? ", but some other files were already saved." : " and nothing was saved.") +
         " Use Save project as to keep your version under another name, or open the project again to continue from the one on the disk.");
+    // Whether the project surely never reads a file, as notes beside it: it is outside the project's own folders, no
+    // project text names it, and no scan folder is set, which reads files by a pattern.
+    S.neverRead = (path, files) => {
+        const plain = text => text.normalize("NFC").toLowerCase();
+        const text = name => name.endsWith(".edi") || name.endsWith(".cif");
+        const name = plain(path);
+        if (text(name) || ["structures", "experiments", "analysis"].includes(name.split("/")[0])) return false;
+        const leaf = name.split("/").pop();
+        return files.every(([other, data]) => {
+            if (!text(plain(other))) return true;
+            const body = plain(new TextDecoder().decode(data));
+            return !body.includes(leaf) && !body.includes("data_dir");
+        });
+    };
     // Saves into the project's own folder. Every file is checked before the first is changed and again at its turn: one
-    // another tab or program changed meanwhile refuses the save. A file that is not the project's own text (a report,
-    // notes) and that this save would only put back as it was read stays as the disk has it. Returns those files.
+    // another tab or program changed or removed meanwhile refuses the save. So does a structure or an experiment added there,
+    // which the next Open would read. Only a file the project never reads (S.neverRead), and that this save would put back
+    // as it was read, stays as the disk has it. Returns those files.
     S.saveInto = async (folder, key, files) => {
         const seen = S.seen.get(key) || new Map();
         S.seen.set(key, seen);
         const written = new Map(files);
-        const removed = S.policy(3, {key : key, paths : files.map(file => file[0])});
-        const state = async path => {
+        const paths = [...written.keys(), ...S.policy(3, {key : key, paths : files.map(file => file[0])})];
+        // What is left to do for a file: "write", "remove" or "none"; "stale" when the disk has another version, "kept" when that stays.
+        const step = async path => {
             const file = await S.fileAt(folder, path);
-            if (!file || await S.unchanged(file, seen.get(path))) return "ours";
-            if (!written.has(path)) return "stale";
-            const digest = await S.digest(written.get(path));
-            if (await S.digest(await file.arrayBuffer()) === digest) return "ours";
-            return !path.endsWith(".edi") && seen.has(path) && seen.get(path).digest === digest ? "kept" : "stale";
+            const now = file ? await S.digestOf(file) : undefined;
+            if (written.has(path) && now !== undefined && now === await S.digest(written.get(path))) return "none";
+            if (!written.has(path) && now === undefined) return "none";
+            if (now === seen.get(path)) return written.has(path) ? "write" : "remove";
+            const carried = written.has(path) && seen.get(path) === await S.digest(written.get(path));
+            return carried && S.neverRead(path, files) ? "kept" : "stale";
         };
         const stale = [];
-        for (const path of [...written.keys(), ...removed]) {
-            if (await state(path) === "stale") stale.push(path);
+        for (const path of paths) {
+            if (await step(path) === "stale") stale.push(path);
+        }
+        for (const [path] of await S.walk(folder, "", [])) {
+            const lower = path.toLowerCase();
+            const read = (lower.startsWith("structures/") || lower.startsWith("experiments/")) && (lower.endsWith(".edi") || lower.endsWith(".cif"));
+            if (read && !seen.has(path) && !written.has(path)) stale.push(path);
         }
         if (stale.length) throw S.stale(folder.name, stale, false);
         const kept = [];
         let begun = false;
-        for (const path of [...written.keys(), ...removed]) {
-            const found = await state(path);
-            if (found === "stale") throw S.stale(folder.name, [path], begun);
-            if (found === "kept") {
-                kept.push(path);
-            } else if (written.has(path)) {
-                await S.writeTo(folder, [[path, written.get(path)]]);
-                seen.set(path, await S.observed(await S.fileAt(folder, path), written.get(path)));
-                begun = true;
-            } else {
-                await S.removePath(folder, path);
-                seen.delete(path);
-                begun = true;
+        try {
+            for (const path of paths) {
+                const next = await step(path);
+                if (next === "kept") {
+                    kept.push(path);
+                    continue;
+                }
+                if (next === "stale") throw S.stale(folder.name, [path], begun);
+                if (next === "write") await S.writeTo(folder, [[path, written.get(path)]]);
+                if (next === "remove") await S.removePath(folder, path);
+                begun = begun || next !== "none";
+                if (written.has(path)) seen.set(path, await S.digest(written.get(path)));
+                else seen.delete(path);
             }
+        } finally {
+            S.policy(2, {key : key, paths : [...seen.keys()]});
         }
         return kept;
     };
@@ -384,10 +407,7 @@ EM_JS(int, edi_storage_install, (), {
         }
         S.policy(2, {key : key, paths : files.map(file => file[0])});
         const seen = new Map();
-        for (const [path, data] of files) {
-            const file = await S.fileAt(folder, path);
-            if (file) seen.set(path, await S.observed(file, data));
-        }
+        for (const [path, data] of files) seen.set(path, await S.digest(data));
         S.seen.set(key, seen);
         return {folder : folder, left : left, failed : failed};
     };
@@ -592,7 +612,7 @@ EM_JS(void, edi_storage_pick_open, (int job, const char* kind_utf8, const char* 
         }
         const key = S.key();
         S.handles.set(key, handle);
-        S.seen.set(key, new Map([[ "", await S.observed(file, data) ]]));
+        S.seen.set(key, new Map([[ "", await S.digest(data) ]]));
         await S.put(S.policy(12, {key : key, kind : "zip", name : file.name, handle : handle}));
         return {ok : true, key : key, kind : "zip", name : file.name, path : path};
     })().then(value => S.answer(job, value), error => S.fail(job, error));
@@ -629,7 +649,7 @@ EM_JS(void, edi_storage_pick_file, (int job, const char* suggested_utf8, const c
         S.handles.set(key, handle);
         // The browser asked about replacing the file as it is now.
         const file = await handle.getFile();
-        S.seen.set(key, new Map([[ "", await S.observed(file, await file.arrayBuffer()) ]]));
+        S.seen.set(key, new Map([[ "", await S.digestOf(file) ]]));
         return {ok : true, key : key, kind : "zip", name : handle.name};
     })().then(value => S.answer(job, value), error => S.fail(job, error));
 });
@@ -659,7 +679,6 @@ EM_JS(void, edi_storage_write, (int job, const char* key_utf8, const char* kind_
             await S.onFolder(handle.name, () => S.requirePermission(handle));
             // One folder can be open in several tabs, each under its own key.
             keptOnDisk = await S.onFolder(handle.name, () => S.diskTurn(() => S.saveInto(handle, key, files)));
-            S.policy(2, {key : key, paths : files.map(file => file[0])});
         } else {
             handle = await S.handle(key);
             if (!(await S.permitted(handle))) {
@@ -674,11 +693,12 @@ EM_JS(void, edi_storage_write, (int job, const char* key_utf8, const char* kind_
                 } catch (error) {
                     if (!S.missing(error)) throw error;
                 }
-                if (file && !(await S.unchanged(file, seen.get("")))) throw S.stale(handle.name, [], false);
+                // Moved or deleted since, it is not made again.
+                if ((file ? await S.digestOf(file) : undefined) !== seen.get("")) throw S.stale(handle.name, [], false);
                 const writable = await handle.createWritable();
                 await writable.write(data);
                 await writable.close();
-                S.seen.set(key, seen.set("", await S.observed(await handle.getFile(), data)));
+                S.seen.set(key, seen.set("", await S.digest(data)));
             });
         }
         // The record is read and put in one transaction that sees whether the place was published meanwhile; if it
@@ -836,7 +856,11 @@ EM_JS(void, edi_storage_load, (int job, const char* key_utf8, int recovery, cons
         if (S.policy(6, {record : record, recovery : recovery})) {
             const folder = await S.opfs(S.policy(7, {key : key, recovery : recovery}), false);
             await S.copyIn(folder, S.policy(8, {root : root, name : record.name}));
-            if (record.kind !== "browser") S.seen.set(key, new Map(record.seen || []));
+            if (record.kind !== "browser") {
+                // What the disk held, files removed since included, so the next Save removes them there.
+                S.seen.set(key, new Map(record.seen || []));
+                S.policy(2, {key : key, paths : [...S.seen.get(key).keys()]});
+            }
             return S.policy(17, {key : key, record : record, root : root});
         }
         const handle = await S.handle(key);
@@ -854,7 +878,7 @@ EM_JS(void, edi_storage_load, (int job, const char* key_utf8, int recovery, cons
         const data = new Uint8Array(await file.arrayBuffer());
         FS.mkdirTree(root);
         FS.writeFile(S.policy(8, {root : root, name : file.name}), data);
-        S.seen.set(key, new Map([[ "", await S.observed(file, data) ]]));
+        S.seen.set(key, new Map([[ "", await S.digest(data) ]]));
         return S.policy(18, {key : key, kind : "zip", handle : file, root : root});
     })().then(value => S.answer(job, value), error => S.fail(job, error));
 });
