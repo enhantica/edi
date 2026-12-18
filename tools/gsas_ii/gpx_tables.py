@@ -1,8 +1,9 @@
 """Write the GSAS-II tables edi's .gpx export needs, from GSAS-II itself.
 
 A .gpx file holds what GSAS-II derives from a phase: the space group's own record
-(SpcGroup), each site's symmetry code (SytSym) and the element data GSAS-II's SetupGeneral
-fills in. GSAS-II's scripts read these as written and do not derive them again, so the
+(SpcGroup) and, for a magnetic phase, its generators, spin flips and names (GetGenSym,
+GenMagOps, MagSGSym), each site's symmetry code (SytSym) and the element data GSAS-II's
+SetupGeneral fills in. GSAS-II's scripts read these as written and do not derive them again, so the
 export writes GSAS-II's values. This script, run in the pinned GSAS-II environment
 (tools/deps/gsas-ii), takes them from that revision:
 
@@ -12,7 +13,9 @@ export writes GSAS-II's values. This script, run in the pinned GSAS-II environme
 """
 
 import argparse
+import copy
 import gzip
+import itertools
 import json
 from fractions import Fraction
 from pathlib import Path
@@ -79,6 +82,35 @@ def _json(value):
     return value
 
 
+def magnetic_records(data: dict) -> dict:
+    """GSAS-II's records of the setting's magnetic groups without anti-translations.
+
+    One per choice of spins on the generators other than the identity: the spins, the spin flip
+    of each operator of the first centring (GenMagOps), and GSAS-II's names of the group and its
+    point group (MagSGSym).
+    """
+    generators, flags, _ = GSASIIspc.GetGenSym(copy.deepcopy(data))
+    centrings = len(data['SGCen'])
+    choices = []
+    seen = set()
+    for spins in itertools.product([1, -1], repeat=len(flags) - 1):
+        magnetic = copy.deepcopy(data)
+        magnetic['GenSym'], magnetic['GenFlg'] = generators, flags
+        magnetic['SGSpin'] = [1, *spins] + [1] * (centrings - 1)
+        flips = [int(f) for f in GSASIIspc.GenMagOps(magnetic)[1]]
+        flips = flips[: len(flips) // centrings]
+        if tuple(flips) in seen:
+            continue
+        seen.add(tuple(flips))
+        choices.append({
+            'spins': magnetic['SGSpin'],
+            'flips': flips,
+            'name': GSASIIspc.MagSGSym(magnetic),
+            'point_group': magnetic.get('MagPtGp', ''),
+        })
+    return {'generators': generators, 'generator_flags': flags, 'choices': choices}
+
+
 def space_groups(crysta_groups: Path | None) -> list[dict]:
     """GSAS-II's record of each setting, keyed by its operators.
 
@@ -118,6 +150,7 @@ def space_groups(crysta_groups: Path | None) -> list[dict]:
             'sgdata': _json(data),
             'mustrain_names': GSASIIspc.MustrainNames(data),
             'hstrain_names': GSASIIspc.HStrainNames(data),
+            'magnetic': _json(magnetic_records(data)),
         }
     return list(seen.values())
 
@@ -149,6 +182,8 @@ def main() -> None:
         'site_symmetries': {k: v.strip() for k, v in GSASIIspc.KNsym.items()},
         'space_groups': space_groups(args.crysta_groups),
         'elements': elements(),
+        # The ions GSAS-II has a magnetic form factor for, in its spelling (GetMFtable).
+        'magnetic_ions': sorted(atmdata.MagFF),
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     text = (json.dumps(tables, indent=None) + '\n').encode('utf-8')

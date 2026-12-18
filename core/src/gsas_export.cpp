@@ -3,12 +3,14 @@
 
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
+#include "edi/symmetry.hpp"
 #include "fullprof_project_io.hpp"
 #include "gpx_writer.hpp"
 #include "json.hpp"
 #include "program_export.hpp"
 #include "crysta/broadening_bases.hpp"
 #include "crysta/cell_symmetry.hpp"
+#include "crysta/magnetic.hpp"
 #include "crysta/symmetry.hpp"
 #include "crysta/tokens.hpp"
 #include "miniz.h"
@@ -289,14 +291,13 @@ struct PhaseTables {
     std::size_t mustrain_terms = 0;
     std::size_t hstrain_terms = 0;
     crysta::CellFreedom cell;
-    std::int64_t id = 0;  // the phase's random id
+    const json::Value* entry = nullptr;  // the setting's table entry
+    std::int64_t id = 0;                 // the phase's random id
+    std::vector<std::int64_t> atom_ids;  // each site's random id
 };
 
 PhaseTables gsas_tables(const Structure& structure) {
     const auto name = structure.name.value() + ": ";
-    if (!structure.atom_site_moment.empty()) {
-        unsupported(name + "a magnetic structure is not written to GSAS-II yet");
-    }
     crysta::SpaceGroup group;
     try {
         const std::string& code = structure.space_group.coord_system_code;
@@ -324,6 +325,7 @@ PhaseTables gsas_tables(const Structure& structure) {
     const auto& entry = tables.at("space_groups").array("space_groups")[found->second];
     const auto& data = entry.at("sgdata");
     PhaseTables out;
+    out.entry = &entry;
     out.space_group = space_group_record(data);
     out.mustrain_terms = entry.at("mustrain_names").array("mustrain_names").size();
     out.hstrain_terms = entry.at("hstrain_names").array("hstrain_names").size();
@@ -392,6 +394,18 @@ public:
     // A tie held inside one GSAS-II value, as SH/L holds S/L = D/L.
     void held(const Parameter& target) { held_.insert(&target); }
     void add(const std::string& group, List row) { rows_[group].items.emplace_back(std::move(row)); }
+    // Two values GSAS-II keeps apart and edi holds as one: an equivalence with factor 1.
+    void same(const std::string& group, Object phase_a, Object phase_b, Object histogram, const std::string& name,
+              Object atom_a, Object atom_b) {
+        add(group, List{{List{{1., variable_of({phase_a, histogram, name, atom_a, 1., false, ""})}},
+                         List{{1., variable_of({phase_b, histogram, name, atom_b, 1., false, ""})}}, nullptr, nullptr,
+                         "e"}});
+    }
+    // A value GSAS-II would refine and edi holds fixed.
+    void hold(Object phase, const std::string& name, Object atom) {
+        add("Phase",
+            List{{List{{1., variable_of({phase, nullptr, name, atom, 1., false, ""})}}, nullptr, nullptr, "h"}});
+    }
 
     // GSAS-II's Constraints record. A tie is an equivalence, which sets the follower from its source without an
     // offset (GSASIImapvars.Dict2Map); on positions it ties the shifts, so the start values keep the offset.
@@ -752,7 +766,8 @@ Isotropic isotropic_part(crysta::IsotropicPart part, const Parameter& gauss, con
 
 // GSAS-II's per phase and histogram record. A phase without sample broadening has a size of 10⁶ µm and no strain.
 Dict phase_histogram(const BraggPdExperiment& experiment, const Structure& structure, const Pattern& pattern,
-                     const PhaseTables& tables, double scale, bool scale_free, const Relations& relations) {
+                     const PhaseTables& tables, double scale, bool scale_free, const Relations& relations,
+                     std::array<Isotropic, 2>* widths = nullptr) {
     const auto where = experiment.name.value() + ": " + structure.name.value() + ": ";
     Isotropic size{1.e6, 1., false, false}, strain;
     for (const auto& row : experiment.sample_broadening) {
@@ -772,6 +787,7 @@ Dict phase_histogram(const BraggPdExperiment& experiment, const Structure& struc
         strain = isotropic_part(crysta::IsotropicPart::Strain, row->broad_gauss_strain, row->broad_lorentz_strain,
                                 experiment, pattern, relations, where);
     }
+    if (widths != nullptr) *widths = {size, strain};
     List mustrain_values, mustrain_flags, strain_values, strain_flags;
     for (std::size_t i = 0; i < tables.mustrain_terms; ++i) {
         mustrain_values.items.emplace_back(0.01);
@@ -890,15 +906,16 @@ List atom_row(const Structure& structure, const AtomSite& site, const Site& symm
 
 // The entries GSAS-II's SetupGeneral adds to a phase's General record from its atoms and the element table, in its
 // order and with its sums (F000X uses the atomic number of the last new element, as GSAS-II does).
-void add_element_records(Dict& general, const Structure& structure, const PhaseTables& tables) {
+// `members`: the phase's sites, by index into atom_sites, each with its GSAS-II atom type.
+void add_element_records(Dict& general, const Structure& structure, const PhaseTables& tables,
+                         const std::vector<std::pair<std::size_t, std::string>>& members) {
     const auto& elements = gsas_ii_tables().at("elements");
     List types, bond, angle, vdw, mass, colour;
     Dict isotopes, isotope;
     std::vector<std::string> order;
     std::map<std::string, double> counts;
     double z = 0.;
-    for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
-        const auto& symbol = tables.symbols[i];
+    for (const auto& [i, symbol] : members) {
         const double n = structure.atom_sites[i]->occupancy.value.get() * tables.sites[i].multiplicity;
         if (counts.contains(symbol)) {
             counts[symbol] += n;
@@ -1013,19 +1030,251 @@ bool cell_refined(const Structure& structure, const PhaseTables& tables, const R
     return moving != 0;
 }
 
-Dict phase_record(const Structure& structure, const PhaseTables& tables, Dict histograms, std::int64_t id,
-                  Ids& ids, Relations& relations) {
+// The magnetic half of a paired GSAS-II phase (S22): GSAS-II's own record of the magnetic group, and the sites with a
+// moment, each with its ion in GSAS-II's spelling.
+struct MagneticTables {
+    Object space_group;
+    std::string name;
+    std::vector<std::pair<std::size_t, std::string>> sites;
+    std::vector<std::int64_t> atom_ids;
+    std::int64_t id = 0;
+};
+
+bool whole(const std::array<double, 3>& t) {
+    return std::ranges::all_of(t, [](double v) { return std::abs(v - std::nearbyint(v)) < 1e-6; });
+}
+
+std::optional<MagneticTables> magnetic_tables(const Structure& structure, const PhaseTables& tables, Ids& ids) {
+    if (!structure_magnetic(structure)) return std::nullopt;
+    const auto name = structure.name.value() + ": ";
+    const auto& magnetic = structure.magnetic.get();
+    std::vector<crysta::MagneticOperation> operations, centrings;
+    try {
+        for (const auto& row : magnetic.operations) operations.push_back(crysta::parse_magnetic_operation(row.second));
+        for (const auto& row : magnetic.centerings) centrings.push_back(crysta::parse_magnetic_operation(row.second));
+    } catch (const std::exception& error) {
+        unsupported(name + error.what());
+    }
+    const std::array<int, 9> identity{1, 0, 0, 0, 1, 0, 0, 0, 1};
+    if (centrings.empty()) centrings.push_back({identity, {0., 0., 0.}, 1});
+    for (const auto& centring : centrings) {
+        if (centring.theta < 0) {
+            unsupported(name + "the magnetic group has an anti-translation (a black-white lattice), which is not "
+                               "written to GSAS-II");
+        }
+    }
+    for (const auto& operation : operations) {
+        if (operation.theta < 0 && operation.rotation == identity && whole(operation.translation)) {
+            unsupported(name + "a grey magnetic group (with 1') is not written to GSAS-II");
+        }
+    }
+    // Each GSAS-II operator of the setting in GSAS-II's order, centrings outermost, then the operators and their
+    // inverses, with its time reversal from the structure's own operations.
+    const auto& data = tables.entry->at("sgdata");
+    const auto& centres = data.at("SGCen").array("SGCen");
+    const auto& ops = data.at("SGOps").array("SGOps");
+    const bool inversion = data.at("SGInv").boolean("SGInv");
+    std::vector<int> flips;
+    std::vector<double> moments;
+    for (const auto& centre : centres) {
+        for (const double sign : {1., -1.}) {
+            if (sign < 0 && !inversion) break;
+            for (const auto& op : ops) {
+                const auto& parts = op.array("SGOps entry");
+                std::array<int, 9> rotation{};
+                std::array<double, 3> shift{};
+                for (std::size_t i = 0; i < 3; ++i) {
+                    const auto& row = parts[0].array("SGOps matrix").at(i).array("SGOps row");
+                    for (std::size_t j = 0; j < 3; ++j) {
+                        rotation[3 * i + j] = static_cast<int>(std::lround(sign * row.at(j).number("SGOps value")));
+                    }
+                    shift[i] = sign * parts[1].array("SGOps shift").at(i).number("SGOps shift") +
+                               centre.array("SGCen row").at(i).number("SGCen value");
+                }
+                std::optional<int> theta;
+                for (const auto& operation : operations) {
+                    if (operation.rotation != rotation) continue;
+                    for (const auto& centring : centrings) {
+                        std::array<double, 3> rest{};
+                        for (std::size_t i = 0; i < 3; ++i) {
+                            rest[i] = shift[i] - operation.translation[i] - centring.translation[i];
+                        }
+                        if (whole(rest)) theta = operation.theta;
+                    }
+                }
+                if (!theta) {
+                    unsupported(name + "the magnetic operations are not those of " +
+                                structure.space_group.name_h_m.value() + " as GSAS-II sets it");
+                }
+                const auto& r = rotation;
+                const int det = r[0] * (r[4] * r[8] - r[5] * r[7]) - r[1] * (r[3] * r[8] - r[5] * r[6]) +
+                                r[2] * (r[3] * r[7] - r[4] * r[6]);
+                flips.push_back(*theta);
+                moments.push_back(static_cast<double>(*theta * det));
+            }
+        }
+    }
+    if (operations.size() * centrings.size() != flips.size()) {
+        unsupported(name + "the magnetic group has " + std::to_string(operations.size() * centrings.size()) +
+                    " operations and GSAS-II's setting of " + structure.space_group.name_h_m.value() + " " +
+                    std::to_string(flips.size()));
+    }
+    // GSAS-II's group with these spin flips, as GSAS-II names it.
+    const std::size_t per_centre = flips.size() / centres.size();
+    const auto& records = tables.entry->at("magnetic");
+    const json::Value* chosen = nullptr;
+    for (const auto& choice : records.at("choices").array("magnetic choices")) {
+        const auto& listed = choice.at("flips").array("flips");
+        bool same = listed.size() == per_centre;
+        for (std::size_t k = 0; same && k < flips.size(); ++k) {
+            same = static_cast<int>(listed[k % per_centre].number("flip")) == flips[k];
+        }
+        if (same) chosen = &choice;
+    }
+    if (chosen == nullptr) unsupported(name + "GSAS-II has no magnetic group of this setting with these spins");
+    MagneticTables out;
+    Dict record;
+    for (auto& item : std::get<Dict>(tables.space_group.value).items) {
+        if (std::get<std::string>(item.first.value) != "SGSpin") record.items.push_back(item);
+    }
+    std::vector<double> flip_values(flips.begin(), flips.end());
+    record.items.emplace_back("SGSpin", pickled(chosen->at("spins")));
+    record.items.emplace_back("GenSym", pickled(records.at("generators")));
+    record.items.emplace_back("GenFlg", pickled(records.at("generator_flags")));
+    record.items.emplace_back("SpnFlp", Array{"i4", {flip_values.size()}, flip_values, std::nullopt});
+    record.items.emplace_back("MagMom", Array{"f8", {moments.size()}, moments, std::nullopt});
+    record.items.emplace_back("MagSpGrp", chosen->at("name").string("magnetic group name"));
+    record.items.emplace_back("MagPtGp", chosen->at("point_group").string("magnetic point group"));
+    out.space_group = std::move(record);
+    out.name = structure.name.value() + " magnetic";
+
+    // The sites with a moment, each under its magnetic ion, which GSAS-II takes the form factor of (GetMFtable).
+    const auto& table = gsas_ii_tables();
+    const auto& ions = table.at("magnetic_ions").array("magnetic ions");
+    for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
+        const auto& site = *structure.atom_sites[i];
+        const auto moment = std::find_if(structure.atom_site_moment.begin(), structure.atom_site_moment.end(),
+                                         [&](const auto& row) { return row->id.value() == site.id.value(); });
+        if (moment == structure.atom_site_moment.end()) continue;
+        const auto where = name + site.id.value() + ": ";
+        if (site.adp_type.value() != "Uiso" && site.adp_type.value() != "Biso") {
+            unsupported(where + "GSAS-II's magnetic phase holds isotropic sites only");
+        }
+        const auto& type = site.type_symbol.value();
+        std::string ion = crysta::magnetic_type_ion(type);
+        for (const auto& factor : structure.magnetic_form_factors) {
+            if (factor->id.value() != type) continue;
+            if (factor->approximation.value() != "j0") unsupported(where + "GSAS-II's magnetic form factor is <j0>");
+            if (!factor->ion.empty()) ion = factor->ion.value();
+        }
+        for (const auto& [held, coefficients] : magnetic.radial_coefficients) {
+            if (held == type) unsupported(where + "GSAS-II uses its own magnetic form factors, not the structure's");
+        }
+        std::string symbol = program_export::ion_name(ion);
+        for (std::size_t k = 0; k < symbol.size(); ++k) {
+            symbol[k] = static_cast<char>(k == 0 ? std::toupper(static_cast<unsigned char>(symbol[k]))
+                                                 : std::tolower(static_cast<unsigned char>(symbol[k])));
+        }
+        const bool known = std::ranges::any_of(ions, [&](const auto& v) { return v.string("ion") == symbol; });
+        if (ion.empty() || !known || table.at("elements").get(symbol).is_null()) {
+            unsupported(where + "GSAS-II has no magnetic form factor for " + (ion.empty() ? type : symbol));
+        }
+        out.sites.emplace_back(i, symbol);
+    }
+    out.id = ids.take();
+    for (std::size_t i = 0; i < out.sites.size(); ++i) out.atom_ids.push_back(ids.take());
+    return out;
+}
+
+// One magnetic site as GSAS-II's row: name, type, flags, x y z, occupancy, Mx My Mz in μB along the cell axes, site
+// symmetry, multiplicity, I, Uiso, six zeros and the random id. Its position, occupancy and Uiso follow the nuclear
+// site's (S22), and GSAS-II refines every moment direction the site allows, so the ones that stay fixed are held.
+// Ties to a nuclear value that does not move are left out: GSAS-II drops an equivalence with an unvaried member.
+List magnetic_atom_row(const Structure& structure, std::size_t index, const PhaseTables& tables,
+                       const MagneticTables& magnetic, std::size_t k, Relations& relations) {
+    const auto& site = *structure.atom_sites[index];
+    const auto name = structure.name.value() + ": " + site.id.value() + ": ";
+    const auto& moment = **std::find_if(structure.atom_site_moment.begin(), structure.atom_site_moment.end(),
+                                        [&](const auto& row) { return row->id.value() == site.id.value(); });
+    if (moment.spherical_form.get()) {
+        for (const auto* p : {&moment.spherical_modulus, &moment.spherical_polar, &moment.spherical_azimuthal}) {
+            if (relations.moves(*p)) unsupported(name + "a moment fitted in spherical form is not written to GSAS-II");
+        }
+    }
+    const std::int64_t atom = magnetic.atom_ids[k];
+    const std::int64_t nuclear = tables.atom_ids[index];
+    const double to_u = site.adp_type.value().front() == 'B' ? 1. / (8 * std::numbers::pi * std::numbers::pi) : 1.;
+    // An equivalence with factor 1 from the nuclear site's value, which both refine.
+    const auto pair_with = [&](const char* key) {
+        relations.same("Phase", tables.id, magnetic.id, nullptr, key, nuclear, atom);
+    };
+    std::string flags;
+    // GSAS-II refines the shift of each position the site allows, and the nuclear row already refuses a site with
+    // only some of them free, so the moving ones tie to the nuclear site's.
+    const std::array<const Parameter*, 3> position{&site.fract_x, &site.fract_y, &site.fract_z};
+    static const std::array<const char*, 3> shifts{"dAx", "dAy", "dAz"};
+    for (std::size_t i = 0; i < 3; ++i) {
+        const bool own = position[i]->dependence != Dependence::SymmetryFixed &&
+                         position[i]->dependence != Dependence::SymmetryTied;
+        if (own && relations.moves(*position[i])) {
+            if (flags.empty()) flags += 'X';
+            pair_with(shifts[i]);
+        }
+    }
+    if (relations.moves(site.occupancy)) {
+        flags += 'F';
+        pair_with("Afrac");
+    }
+    if (relations.moves(site.adp_iso)) {
+        flags += 'U';
+        pair_with("AUiso");
+    }
+    const std::array<const Parameter*, 3> components{&moment.crystalaxis_x, &moment.crystalaxis_y,
+                                                     &moment.crystalaxis_z};
+    static const std::array<const char*, 3> keys{"AMx", "AMy", "AMz"};
+    const bool moving = std::ranges::any_of(components, [&](const Parameter* p) { return relations.moves(*p); });
+    for (std::size_t i = 0; i < 3; ++i) {
+        relations.name(*components[i], Variable{magnetic.id, nullptr, keys[i], atom, 1., false, "Phase"});
+        const bool own = components[i]->dependence != Dependence::SymmetryFixed &&
+                         components[i]->dependence != Dependence::SymmetryTied;
+        if (moving && own && !relations.moves(*components[i])) {
+            relations.hold(magnetic.id, keys[i], atom);
+        }
+    }
+    if (moving) flags += 'M';
+    List row{{site.id.value(), magnetic.sites[k].second, flags, site.fract_x.value.get(), site.fract_y.value.get(),
+              site.fract_z.value.get(), site.occupancy.value.get(), components[0]->value.get(),
+              components[1]->value.get(), components[2]->value.get(), tables.sites[index].code,
+              tables.sites[index].multiplicity, "I", site.adp_iso.value.get() * to_u}};
+    for (int i = 0; i < 6; ++i) row.items.emplace_back(0.);
+    row.items.emplace_back(atom);
+    return row;
+}
+
+// A phase record: the structure's nuclear phase, or with `magnetic` its paired magnetic phase.
+Dict phase_record(const Structure& structure, const PhaseTables& tables, Dict histograms, Relations& relations,
+                  const MagneticTables* magnetic = nullptr, double magnetic_d_min = 0.) {
     const auto& cell = structure.cell;
     List atoms;
-    for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
-        atoms.items.emplace_back(atom_row(structure, *structure.atom_sites[i], tables.sites.at(i),
-                                          tables.symbols.at(i), id, ids.take(), relations));
+    std::vector<std::pair<std::size_t, std::string>> members;
+    if (magnetic != nullptr) {
+        for (std::size_t k = 0; k < magnetic->sites.size(); ++k) {
+            atoms.items.emplace_back(
+                magnetic_atom_row(structure, magnetic->sites[k].first, tables, *magnetic, k, relations));
+        }
+        members = magnetic->sites;
+    } else {
+        for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
+            atoms.items.emplace_back(atom_row(structure, *structure.atom_sites[i], tables.sites.at(i),
+                                              tables.symbols.at(i), tables.id, tables.atom_ids.at(i), relations));
+            members.emplace_back(i, tables.symbols[i]);
+        }
     }
-    Dict general{{{"Name", structure.name.value()},
-                  {"Type", "nuclear"},
+    Dict general{{{"Name", magnetic != nullptr ? magnetic->name : structure.name.value()},
+                  {"Type", magnetic != nullptr ? "magnetic" : "nuclear"},
                   {"Modulated", false},
-                  {"AtomPtrs", List{{3, 1, 7, 9}}},
-                  {"SGData", tables.space_group},
+                  {"AtomPtrs", magnetic != nullptr ? List{{3, 1, 10, 12}} : List{{3, 1, 7, 9}}},
+                  {"SGData", magnetic != nullptr ? magnetic->space_group : tables.space_group},
                   {"Cell", List{{cell_refined(structure, tables, relations), cell.length_a.value.get(),
                                  cell.length_b.value.get(), cell.length_c.value.get(), cell.angle_alpha.value.get(),
                                  cell.angle_beta.value.get(), cell.angle_gamma.value.get(), cell_volume(cell)}}},
@@ -1042,8 +1291,17 @@ Dict phase_record(const Structure& structure, const PhaseTables& tables, Dict hi
                                        {"PFxyz", List{{0, 0, 1}}},
                                        {"PlotType", "Pole figure"},
                                        {"Penalty", List{{List{{""}}, 0.1, false, 1.0}}}}}}}};
-    add_element_records(general, structure, tables);
-    return Dict{{{"ranId", id},
+    add_element_records(general, structure, tables, members);
+    if (magnetic != nullptr) {
+        List lande;
+        std::set<std::string> seen;
+        for (const auto& [i, symbol] : members) {
+            if (seen.insert(symbol).second) lande.items.emplace_back(2.);
+        }
+        general.items.emplace_back("Lande g", std::move(lande));
+        general.items.emplace_back("MagDmin", magnetic_d_min);
+    }
+    return Dict{{{"ranId", magnetic != nullptr ? magnetic->id : tables.id},
                  {"General", std::move(general)},
                  {"Atoms", std::move(atoms)},
                  {"Drawing", Dict{}},
@@ -1120,6 +1378,8 @@ std::vector<TreeItem> project_tree(Project& project, program_export::Notes& note
     }
 
     std::vector<PhaseTables> tables;
+    std::vector<std::optional<MagneticTables>> magnetics;
+    std::vector<std::optional<double>> magnetic_d_min(project.structures.size());
     const bool neutrons = std::any_of(patterns.begin(), patterns.end(), [](const Pattern& p) { return !p.xray; });
     for (const auto& structure : project.structures) {
         if (extracts_intensities(*structure)) {
@@ -1133,9 +1393,18 @@ std::vector<TreeItem> project_tree(Project& project, program_export::Notes& note
         }
         tables.push_back(gsas_tables(*structure));
         tables.back().id = ids.take();
+        for (std::size_t i = 0; i < structure->atom_sites.size(); ++i) tables.back().atom_ids.push_back(ids.take());
+        magnetics.push_back(magnetic_tables(*structure, tables.back(), ids));
+        if (magnetics.back()) {
+            for (const auto& other : project.structures) {
+                if (other->name.value() == magnetics.back()->name) {
+                    unsupported(other->name.value() + ": the name GSAS-II gives another structure's magnetic phase");
+                }
+            }
+        }
     }
 
-    std::vector<Dict> phase_histograms(project.structures.size());
+    std::vector<Dict> phase_histograms(project.structures.size()), magnetic_histograms(project.structures.size());
     for (std::size_t n = 0; n < patterns.size(); ++n) {
         auto& pattern = patterns[n];
         const auto& experiment = *pattern.model;
@@ -1199,15 +1468,47 @@ std::vector<TreeItem> project_tree(Project& project, program_export::Notes& note
                 relations.name(link->scale,
                                Variable{tables[p].id, pattern.id, "Scale", nullptr, factor, false, "HAP"});
             }
+            std::array<Isotropic, 2> widths;
             phase_histograms[p].items.emplace_back(
-                pattern.name,
-                phase_histogram(experiment, structure, pattern, tables[p], phase_scale, phase_free, relations));
+                pattern.name, phase_histogram(experiment, structure, pattern, tables[p], phase_scale, phase_free,
+                                              relations, &widths));
+            if (const auto& magnetic = magnetics[p]) {
+                // The magnetic phase shares the pattern's scale and the phase's widths (S22).
+                if (pattern.tof || pattern.xray) {
+                    unsupported(name + structure.name.value() + ": GSAS-II's paired magnetic phase is written for "
+                                                                "constant-wavelength neutron patterns");
+                }
+                magnetic_histograms[p].items.emplace_back(pattern.name, phase_histograms[p].items.back().second);
+                const auto tie = [&](const char* key) {
+                    relations.same("HAP", tables[p].id, magnetic->id, pattern.id, key, nullptr, nullptr);
+                };
+                if (phase_free) tie("Scale");
+                if (widths[0].value_free) tie("Size;i");
+                if (widths[0].mx_free) tie("Size;mx");
+                if (widths[1].value_free) tie("Mustrain;i");
+                if (widths[1].mx_free) tie("Mustrain;mx");
+                // GSAS-II's MagDmin, one per phase: the d below which the magnetic reflections stop.
+                const bool full = link->magnetic_d_min_mode.value() == "full";
+                const auto limit = full ? std::optional<double>(0.) : magnetic_d_min_in_use(*link);
+                if (!limit) {
+                    unsupported(name + structure.name.value() + ": edi cannot work out the magnetic d limit; set "
+                                                                "it by hand to export");
+                }
+                if (magnetic_d_min[p] && *magnetic_d_min[p] != *limit) {
+                    unsupported(structure.name.value() + ": GSAS-II has one magnetic d limit per phase, and the "
+                                                         "patterns use different ones");
+                }
+                magnetic_d_min[p] = limit;
+            }
         }
 
         List limits{{List{{x.front(), x.back()}}, List{{range.low, range.high}}}};
         for (const auto& [a, b] : range.excluded) limits.items.emplace_back(List{{a, b}});
         Dict reflections;
-        for (const auto& [p, link] : links) reflections.items.emplace_back(project.structures[p]->name.value(), Dict{});
+        for (const auto& [p, link] : links) {
+            reflections.items.emplace_back(project.structures[p]->name.value(), Dict{});
+            if (magnetics[p]) reflections.items.emplace_back(magnetics[p]->name, Dict{});
+        }
         const double ymin = *std::min_element(y.begin(), y.end());
         const double ymax = *std::max_element(y.begin(), y.end());
         Dict values{{{"wtFactor", experiment.dataset_weight},
@@ -1277,8 +1578,36 @@ std::vector<TreeItem> project_tree(Project& project, program_export::Notes& note
     for (std::size_t p = 0; p < project.structures.size(); ++p) {
         const auto& structure = *project.structures[p];
         phases.children.emplace_back(structure.name.value(),
-                                     phase_record(structure, tables[p], std::move(phase_histograms[p]), tables[p].id,
-                                                  ids, relations));
+                                     phase_record(structure, tables[p], std::move(phase_histograms[p]), relations));
+        if (const auto& magnetic = magnetics[p]) {
+            phases.children.emplace_back(magnetic->name,
+                                         phase_record(structure, tables[p], std::move(magnetic_histograms[p]),
+                                                      relations, &*magnetic, magnetic_d_min[p].value_or(0.)));
+            // The two cells are one: GSAS-II's independent A terms of the Laue class tie (cellVary).
+            const auto& cell = structure.cell;
+            const bool cell_moves = std::ranges::any_of(
+                std::array{&cell.length_a, &cell.length_b, &cell.length_c, &cell.angle_alpha, &cell.angle_beta,
+                           &cell.angle_gamma},
+                [&](const Parameter* value) { return relations.moves(*value); });
+            if (cell_moves) {
+                const auto& data = tables[p].entry->at("sgdata");
+                const auto laue = data.at("SGLaue").string("SGLaue");
+                const auto unique = data.at("SGUniq").string("SGUniq");
+                std::vector<int> terms{0};
+                if (laue == "-1") terms = {0, 1, 2, 3, 4, 5};
+                if (laue == "2/m") terms = {0, 1, 2, unique == "a" ? 5 : unique == "b" ? 4 : 3};
+                if (laue == "mmm") terms = {0, 1, 2};
+                if (laue == "4/m" || laue == "4/mmm" || laue == "6/m" || laue == "6/mmm" || laue == "3m1" ||
+                    laue == "31m" || laue == "3") {
+                    terms = {0, 2};
+                }
+                if (laue == "3R" || laue == "3mR") terms = {0, 3};
+                for (const int a : terms) {
+                    const std::string key = "A" + std::to_string(a);
+                    relations.same("Phase", tables[p].id, magnetic->id, nullptr, key, nullptr, nullptr);
+                }
+            }
+        }
     }
     tree.push_back(std::move(phases));
     tree[constraints_at].data = relations.constraints();
@@ -1291,6 +1620,12 @@ std::vector<TreeItem> project_tree(Project& project, program_export::Notes& note
     notes.differences.push_back("Zero shift and sample displacement: GSAS-II applies them at a different stage, so "
                                 "intensities and widths are taken at slightly different angles.");
     notes.differences.push_back("GSAS-II uses its own scattering factors and neutron scattering lengths.");
+    if (std::ranges::any_of(magnetics, [](const auto& m) { return m.has_value(); })) {
+        notes.converted.push_back("Each magnetic structure is two GSAS-II phases on one cell: the nuclear phase and a "
+                                  "magnetic phase holding the sites with a moment. Their cell, positions, occupancies, "
+                                  "Uiso, scale and widths are tied with equivalences.");
+        notes.differences.push_back("GSAS-II uses its own <j0> magnetic form factors with a Landé g of 2.");
+    }
     notes.unchecked.push_back("The file was checked against GSAS-II revision 46b3d7b5 only; another GSAS-II may "
                               "read it differently.");
     notes.unchecked.push_back("GSAS-II was not run on this file when it was written: open it and calculate once "

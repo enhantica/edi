@@ -33,6 +33,10 @@ is a run of Python pickles, but edi already reads those records as plain data, s
   own values. The table carries GSAS-II's licence (`data/gsas-ii/LICENSE`, listed in `DEPENDENCIES.md` and
   `THIRD-PARTY-NOTICES` with its acknowledgment of UChicago Argonne, LLC). The writer is checked against that revision
   only.
+  A magnetic structure becomes two phases on one cell, as GSAS-II pairs them: the nuclear phase and a magnetic phase
+  with the sites that carry a moment. Equivalences tie the cell, positions, occupancies, Uiso, scale and widths of the
+  two. The table also holds GSAS-II's magnetic groups of each setting (spin flips and names) and the ions it has a
+  magnetic form factor for. A group GSAS-II cannot write, such as a grey group or a black-white lattice, is refused.
 - **TOPAS** (`project.inp` and one `.xye` per pattern). Every value has a TOPAS name, and a value that follows another
   is an equation of that name. The peak is TOPAS's `pv` with the TCH widths written as `pv_fwhm` and `pv_lor`
   equations; the instrument's terms and each phase's size and strain keep their own names. The profile is checked with
