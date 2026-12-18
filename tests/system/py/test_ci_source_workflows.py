@@ -80,7 +80,7 @@ def compile_warning(scratch, cache, runner, name, *, reveal):
 
 CACHE_ROUTES = [
     ('crysta-sdk.yml', 'build', 'crysta-sdk', '${{ runner.temp }}/crysta-ccache'),
-    ('ci.yml', 'build-windows', 'core', '~/.cache/edi-ccache'),
+    ('ci.yml', 'native-linux', 'core', '~/.cache/edi-ccache'),
     ('ci.yml', 'build-linux', 'app', '~/.cache/edi-ccache'),
     ('ci.yml', 'build-macos', 'app', '~/.cache/edi-ccache'),
     ('ci.yml', 'build-windows', 'app-windows', '${{ runner.temp }}/edi-ccache'),
@@ -239,11 +239,19 @@ def compiler_save_inputs(workflow, job, family, path):
     assert active(store, 'push', 'refs/heads/dev', bindings=bindings, outputs=outputs), (
         'The dev build reaches the checked compiler-cache save'
     )
-    for event, ref in [('pull_request', 'refs/pull/42/merge'), ('push', 'refs/heads/main')]:
+    next_ref = 'refs/heads/next-cache-check'
+    assert active(store, 'push', next_ref, bindings=bindings, outputs=outputs) is (
+        workflow == 'ci.yml'
+    ), 'Only the CI compiler caches can save their own next-branch entries'
+    for event, ref in [
+        ('pull_request', 'refs/pull/42/merge'),
+        ('push', 'refs/heads/main'),
+        ('push', 'refs/heads/task-cache-check'),
+    ]:
         assert not active(store, event, ref, bindings=bindings, outputs=outputs), (
-            'Only dev runs may save the shared compiler cache'
+            'Compiler cache saves refuse PRs, main and ordinary task branches'
         )
-    if workflow == 'ci.yml' and family == 'app':
+    if workflow == 'ci.yml' and family in {'app', 'core'}:
         for outcome in ('failure', 'skipped', 'cancelled'):
             assert not active(
                 store,
@@ -299,7 +307,7 @@ def test_full_cache_save_omits_source_diagnostics_in_new_and_untouched_restored_
         expected_handoff = {
             'key': inputs['key'],
             'path': str(cache),
-            'enableCrossOsArchive': family == 'crysta-sdk',
+            'enableCrossOsArchive': False,
         }
         assert checked.returncode == 0 and handoff == expected_handoff, (
             'The live cache action hands off the exact directory and key after checking'

@@ -254,6 +254,19 @@ def assert_docs_collection_uses_the_candidate_checkout(job):
         'Docs checks out the candidate repository and ref into the job workspace'
     )
     collection = next(step for step in steps if step.get('id') == 'notebook-collection')
+    site = next(step for step in steps if step.get('id') == 'site')
+    upload = next(
+        step
+        for step in steps
+        if step.get('with', {}).get('artifact') == 'docs-site-${{ github.run_attempt }}'
+    )
+    assert steps.index(collection) < steps.index(site) < steps.index(upload), (
+        'Docs builds and publishes the site after preparing the candidate collection'
+    )
+    for outcome in ('success', 'failure', 'skipped'):
+        assert active(upload, 'workflow_dispatch', outputs={('site', 'outcome'): outcome}) is (
+            outcome == 'success'
+        ), 'System parts receive the site only when its build succeeds'
     assert steps.index(checkout) < steps.index(collection), (
         'The candidate workspace exists before its collection is populated'
     )

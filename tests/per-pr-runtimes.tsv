@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T16:02:12Z
+# measured_utc = 2026-12-18T17:54:43Z
 #
+# Recorded from: scoped serial Actions-context replay for five replacement nodes.
 # Recorded from: standalone serial Actions-context lesson replay for four replacement nodes.
 # Recorded from: standalone serial Actions-context replay of 13 SDK nodes, replacing 14 retired identities.
 # Recorded from: focused serial pytest replay for 18 added identities, 12 retired.
@@ -162,12 +163,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316145
+# inventory_python = 316144
 # inventory_cpp = 78
-# inventory_measured = 222584
+# inventory_measured = 222583
 # inventory_unmeasured = 93639
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 39254
+# inventory_pr_python = 39253
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -299195,8 +299196,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::te
 0.400	tests/system/py/test_e04_t12_public_release.py::test_public_installer_destination_rejects_bypasses[foreign-run]
 0.390	tests/system/py/test_e04_t12_public_release.py::test_public_installer_destination_rejects_bypasses[missing-components]
 0.390	tests/system/py/test_e04_t12_public_release.py::test_public_installer_destination_rejects_bypasses[missing-recovery]
-0.380	tests/system/py/test_e04_t12_public_release.py::test_public_installer_destination_rejects_bypasses[wrong-base]
-0.390	tests/system/py/test_e04_t12_public_release.py::test_public_installer_destination_rejects_bypasses[wrong-target-branch]
+1.690	tests/system/py/test_e04_t12_public_release.py::test_public_installer_destination_rejects_bypasses[wrong-release-operation]
 0.190	tests/system/py/test_e04_t12_public_release.py::test_public_site_preview_dispatch_builds_without_publication[refs/heads/dev-docs]
 0.180	tests/system/py/test_e04_t12_public_release.py::test_public_site_preview_dispatch_builds_without_publication[refs/heads/dev-wasm]
 0.190	tests/system/py/test_e04_t12_public_release.py::test_public_site_preview_dispatch_builds_without_publication[refs/tags/v2026.11.21-docs]
@@ -299441,7 +299441,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::te
 2.290	tests/system/py/test_e09_t58_cli_persistence.py::test_local_fit_dry_and_undo_are_one_reversible_unit
 3.260	tests/system/py/test_e09_t58_cli_persistence.py::test_positional_basic_fit_reaches_model_file_and_undo
 0.570	tests/system/py/test_e09_t58_fit_result_writeback.py::test_fit_result_uncertainty_replaces_stale_model_and_serialized_state
-1.520	tests/system/py/test_e09_t58_float_build_protocol.py::test_ci_token_authenticates_both_remote_operations_and_clears_checkout_header
 0.980	tests/system/py/test_e09_t58_float_build_protocol.py::test_consumer_gate_does_not_treat_source_path_as_a_runtime_selector
 0.710	tests/system/py/test_e09_t58_float_build_protocol.py::test_consumer_gate_retains_the_literal_hidden_control_on_an_explicit_selector
 0.280	tests/system/py/test_e09_t58_float_build_protocol.py::test_failed_remote_has_a_validated_fallback_or_named_refusal[fallback]
@@ -299453,6 +299452,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::te
 1.360	tests/system/py/test_e09_t58_float_build_protocol.py::test_selected_artifact_controls_verification_provenance[extension-dir]
 1.390	tests/system/py/test_e09_t58_float_build_protocol.py::test_selected_artifact_controls_verification_provenance[extension-precedence]
 1.300	tests/system/py/test_e09_t58_float_build_protocol.py::test_stale_consumer_artifact_cannot_follow_a_changed_live_source
+1.280	tests/system/py/test_e09_t58_float_build_protocol.py::test_worker_uses_the_producer_archive_and_exports_the_pinned_local_tree
 1.000	tests/system/py/test_e09_t58_project_model_operations.py::test_declared_iteration_budget_is_authoritative
 1.220	tests/system/py/test_e09_t58_project_model_operations.py::test_declared_tof_bank_angle_reaches_calculation
 0.370	tests/system/py/test_e09_t58_start_tied_numeric.py::test_edi_start_tied_is_locale_independent_and_preserves_optional_zero[absent-zero-classic]
@@ -299856,8 +299856,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e09_t75_native_executi
 0.530	tests/system/py/test_e09_t75_pin_currency.py::test_public_currency_boundary_and_pin_reader_have_distinct_obligations[unpaired-squashed]
 0.640	tests/system/py/test_e09_t75_pin_currency.py::test_public_currency_boundary_and_pin_reader_have_distinct_obligations[unpaired-unlanded]
 0.050	tests/system/py/test_e09_t75_pin_currency.py::test_workflow_keeps_currency_required_without_blocking_build_selection
-0.000	tests/system/py/test_e09_t75_public_pin.py::test_pin_tag_accepts_effective_results_and_refuses_caller_selected_raw_tables[copied-table]
-0.000	tests/system/py/test_e09_t75_public_pin.py::test_pin_tag_accepts_effective_results_and_refuses_caller_selected_raw_tables[parsed-table]
+0.080	tests/system/py/test_e09_t75_public_pin.py::test_public_pin_command_uses_only_the_repository_activation_pin[platform-only]
+0.090	tests/system/py/test_e09_t75_public_pin.py::test_public_pin_command_uses_only_the_repository_activation_pin[root-and-platform]
 0.100	tests/system/py/test_e09_t75_relocated_cli.py::test_consumed_sdk_cli_runs_from_a_foreign_prefix_without_producer_libraries
 1.630	tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_restoration_reproves_runnable_permissions[cli-linux-64]
 1.820	tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_restoration_reproves_runnable_permissions[cli-osx-arm64]
@@ -299890,7 +299890,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e09_t75_native_executi
 2.800	tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[native]
 0.780	tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[pairing]
 2.100	tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[updater]
-3.190	tests/system/py/test_e09_t75_round2_updater.py::test_failed_push_retry_publishes_local_proposal_without_deleting_local_work
+0.000	tests/system/py/test_e09_t75_round2_updater.py::test_pin_qualification_builds_only_when_needed_and_hands_on_the_same_commit
 0.300	tests/system/py/test_e09_t75_round2_writers.py::test_all_prefix_writers_respect_an_existing_producer[app]
 0.290	tests/system/py/test_e09_t75_round2_writers.py::test_all_prefix_writers_respect_an_existing_producer[core]
 0.280	tests/system/py/test_e09_t75_round2_writers.py::test_all_prefix_writers_respect_an_existing_producer[coverage]

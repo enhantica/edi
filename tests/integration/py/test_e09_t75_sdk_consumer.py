@@ -87,7 +87,7 @@ def producer_archive(tmp_path, sdk, manifest, platform, defect):
     return asset, digest, name, archives
 
 
-def consumer(  # noqa: PLR0914, PLR0915
+def consumer(  # noqa: PLR0913, PLR0914, PLR0915
     tmp_path,
     defect=None,
     platform='osx-arm64',
@@ -96,6 +96,7 @@ def consumer(  # noqa: PLR0914, PLR0915
     retained_tags=None,
     command_override=None,
     prepare_only=False,
+    source_tree=TREE,
 ):
     source = (ROOT / 'tools/ci/build-crysta.sh').read_text()
     assert command_override is not None or 'CRYSTA_SDK_DIR' in source, (
@@ -131,7 +132,7 @@ def consumer(  # noqa: PLR0914, PLR0915
     manifest = {
         'schema': 1,
         'source_sha': SHA,
-        'source_tree': TREE,
+        'source_tree': source_tree,
         'platform': platform,
         'identity': 'git:' + SHA,
         'fingerprint': fp,
