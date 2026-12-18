@@ -40,6 +40,10 @@ PUBLISHERS = {
     # Failure texts. Each test job took crysta's lines out before it stored them (outcomes.py).
     'ci.yml/report': {('artifact', 'run-outcomes', 'outcomes.json')},
     'ci.yml/system-time': {('artifact', 'system-time', '${{ runner.temp }}/system-time/')},
+    # Third-party wheels from the package index, fetched where crysta's source never is.
+    'ci.yml/wheelhouse-linux': {
+        ('artifact', 'tutorial-wheelhouse-${{ github.run_attempt }}', 'wheelhouse')
+    },
     'ci.yml/system-durations': {
         (
             'cache',
