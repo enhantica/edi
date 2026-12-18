@@ -4029,9 +4029,12 @@ void ProjectViewModel::downloadCollectionData() {
         if (!self || self->retired_) return;
         if (!error.isEmpty()) return announce(error);
         self->completeServedSeries([self, announce](const QString& failed) {
-            // The whole series, now in the cache, is kept for the next page load in the browser.
-            if (self && !self->retired_ && failed.isEmpty()) self->keepCacheEntries();
-            announce(failed);
+            if (!self || self->retired_) return;
+            if (!failed.isEmpty()) return announce(failed);
+            // The whole series, now in the cache, is kept for the next page load in the browser, and the scan's
+            // datasets are listed from it: the sparse copy they were read from in blocks is no longer served.
+            self->keepCacheEntries();
+            if (self && !self->retired_) self->publishPreparedScan();
         });
     });
 }
@@ -8636,11 +8639,12 @@ std::string ProjectViewModel::seriesFile(const edi::Project& project) {
 
 std::string ProjectViewModel::scanDeclaration(const edi::Project& project) {
     const edi::SequentialFitConfig& scan = project.sequential_fit;
-    // The prepared folder of a linked scan too, and whether a linked series' file is ready: the datasets are listed once
-    // their files are in the cache (ADR-0130).
+    // The prepared folder of a linked scan too, and the file a linked series is read from: the datasets are listed once
+    // their files are in the cache (ADR-0130), and again when a Download replaces the sparse copy a series was read
+    // from in blocks with the whole file.
     std::string declared = scan.data_dir + '\x1f' + scan.file_pattern + '\x1f' + (scan.reverse ? "1" : "0") + '\x1f' +
                            scan.template_file + '\x1f' + project.linked_scan_folder + '\x1f' +
-                           (project.linked_series_file.empty() ? "" : "series") + '\x1f' + seriesFile(project);
+                           project.linked_series_file + '\x1f' + seriesFile(project);
     for (const auto& bank : scan.experiments) {
         declared += '\x1e' + bank->experiment_id.value() + '\x1f' + bank->file_pattern.value();
     }
