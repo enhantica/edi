@@ -6,6 +6,12 @@
     "macOS": 4,
     "WebAssembly": 1
   },
+  "platform_shards": {
+    "macOS": 2
+  },
+  "platform_units": {
+    "macOS": ["cpp_unit", "consumer", "surface_checks"]
+  },
   "full_shards": {"Linux": 24},
   "system_together": [
     [
