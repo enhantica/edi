@@ -2930,7 +2930,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate]
+    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:
@@ -2940,8 +2940,8 @@ jobs:
       - name: Every job's and step's result
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        # The night's shard-time comparison only reports a slow night.
-        run: python3 tools/ci/run_report.py --advisory 'system time'
+        # The night's shard-time comparison only reports a slow night, and a failed cache prune fails no run.
+        run: python3 tools/ci/run_report.py --advisory 'system time' 'older caches'
       # The tests every build job listed against what the parts recorded: 3 of 4 parts, a test that started and never
       # ended, or a skip nothing else covers is a red here (ADR-0145).
       - name: Fetch the test lists and outcomes
