@@ -15858,11 +15858,9 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                     on_file_complete(*record);
                 }
             };
-        // ADR-0145: each fitted pattern saved as CSV, here, so the app, Python and the command line save the same files.
-        // A parametric fit publishes its results as one set at its end: its files wait in a staging folder of their
-        // own until then, so a refused or cancelled fit leaves the earlier ones. They move into place at the first
-        // event crysta sends after publishing, while the fit still holds the project's results, so no other fit can
-        // write patterns between the publication and the move.
+        // ADR-0145: each fitted pattern saved as CSV, here, so the app, Python and the command line save the same files,
+        // each from the fit's own result. A parametric fit publishes its results as one set at its end: its patterns
+        // wait in memory until then, so a refused or cancelled fit leaves the earlier files.
         const bool parametric = fit_kind(*this) == "parametric";
         std::optional<FittedPatternFiles> pattern_files;
         if (sequential_fit.save_patterns) pattern_files.emplace(*this, working_root, parametric);
@@ -15932,10 +15930,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - fit_start)
                                       .count();
-        // A stopped run keeps the files it wrote; a finished one has a file for every dataset with a result.
-        // A parametric fit's staged files were moved at its publication; any left staged (no point was published)
-        // go with the staging folder.
-        if (pattern_files && !result.cancelled) pattern_files->finish(*this, should_cancel);
+        // A stopped run keeps the files it wrote. A parametric fit's held patterns were written at its publication;
+        // any still held (nothing was published) are dropped.
         // crysta has committed the run by now: its rows are on disk and are the fit's. The outcome's own transfer
         // below (labels, history, the record) never turns that into a failed fit: if it fails, the outcome says what
         // crysta's result says, and the values are read from the results files.

@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -56,11 +55,11 @@ struct PatternOutput {
     bool large() const { return files > 500 || bytes > 100'000'000; }
 };
 PatternOutput estimate_scan_patterns(const Project& scan, std::size_t datasets);
-/// The same for a fit of the scan: every dataset of a `fresh` one, else those without a file yet. A run the fit may
-/// make a new pass over every file counts as fresh: a parametric one (Joint over a scan too), which always is, and one
-/// with pending start values, which is when a start is on a fitted point or needs a new input column. Throws as
-/// scan_datasets does.
-PatternOutput estimate_fit_patterns(const Project& scan, bool fresh);
+/// The same for a fit of the scan, from counts the caller holds: `datasets` of a `fresh` one, else those not yet
+/// `processed`. A run the fit may make a new pass over every file counts as fresh: a parametric one (Joint over a scan
+/// too), which always is, and one with pending start values, which is when a start is on a fitted point or needs a new
+/// input column.
+PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, std::size_t processed, bool fresh);
 
 /// A scan dataset's parameter values as its results row records them, over the template's: a parameter the results do
 /// not record keeps the template's value, or the fixed input the dataset's fit used. `start_row` is the row its fit
@@ -87,10 +86,10 @@ class ScanPatterns {
     const std::vector<std::string>& names(std::size_t place) const { return names_.at(place); }
     /// Whether the dataset's fit stored values: not one never fitted, skipped or refused.
     bool fitted(std::size_t place) const;
-    /// The dataset's results row as indexed; null without one.
-    const ScanResultIndex::Row* row(std::size_t place) const;
     /// One CSV text per experiment; throws when the dataset cannot be read or calculated.
     std::vector<std::string> csv(std::size_t place) const;
+    /// Whether the results still hold the rows read when this was made: false once a fit has published others.
+    bool unchanged() const;
 
    private:
     Project scan_;
@@ -117,56 +116,29 @@ PatternsWritten export_scan_patterns(const ScanPatterns& patterns,
 /// Throws std::runtime_error.
 void write_pattern_file(const std::string& root, const std::string& folder, const std::string& name,
                         const std::string& text);
-/// The same for a file that must not replace one: creates it only when nothing has that name, in one step, so a file
-/// another writer makes meanwhile is kept, and complete or not at all, so a stopped write leaves no short file under
-/// the name. False when one is there. Throws std::runtime_error.
-bool create_pattern_file(const std::string& root, const std::string& folder, const std::string& name,
-                         const std::string& text);
 
 /// Saves the patterns of a running scan fit into `analysis/patterns` of the project at `root`, as each file's fit left
-/// them. After the fit `finish` adds the files of datasets an earlier run fitted that have none yet: only of results
-/// rows the fit found when it began and that still hold the same fit (its χ², iterations and convergence, which the
-/// engine keeps when it rewrites retained rows in a newer form), and only where no file is there. A file that cannot be
-/// written never stops the fit: the first reason is kept in `problem`.
+/// them, each file replaced whole. A file that cannot be written never stops the fit: the first reason is kept in
+/// `problem`.
 ///
-/// A `staged` one (a parametric fit, whose results are published as one set at its end) writes into a staging folder
-/// of its own, `analysis/patterns/.staging-<token>`, and moves its files into place only on `commit`, which the fit
-/// calls once its set is published and while it still holds the project's results. A refused or cancelled fit leaves
-/// the earlier files, another fit's staging folder is never touched, and this one's is removed when this ends.
+/// A `held` one (a parametric fit, whose results are published as one set at its end) keeps its patterns in memory and
+/// writes them on `commit`, which the fit calls once its set is published, so a refused or cancelled fit leaves the
+/// earlier files.
 class FittedPatternFiles {
    public:
-    FittedPatternFiles(const Project& scan, std::string root, bool staged = false);
-    ~FittedPatternFiles();
-    FittedPatternFiles(const FittedPatternFiles&) = delete;
-    FittedPatternFiles& operator=(const FittedPatternFiles&) = delete;
-    FittedPatternFiles(FittedPatternFiles&&) = delete;
-    FittedPatternFiles& operator=(FittedPatternFiles&&) = delete;
+    FittedPatternFiles(const Project& scan, std::string root, bool held = false);
     void fitted(const std::string& dataset, const std::vector<PatternSource>& patterns);
-    /// Moves the staged files into `analysis/patterns`. Nothing for one that is not staged, or already committed.
+    /// Writes the held patterns. Nothing for one that holds none.
     void commit();
-    /// Writes the missing files of datasets fitted before this run whose rows are unchanged; never replaces a file.
-    void finish(const Project& scan, const std::function<bool()>& cancelled);
     std::size_t files() const { return written_.size(); }
     const std::string& problem() const { return problem_; }
 
    private:
     void write(const std::string& name, const std::string& text);
-    void remove_staging() noexcept;
     std::string root_;
-    std::string staging_;  // the folder this writer stages into, inside root_
-    bool staged_ = false;
-    std::vector<std::string> staged_names_;
+    bool held_ = false;
+    std::vector<std::pair<std::string, std::string>> held_texts_;  // (file name, text) until the set is published
     std::vector<std::string> axes_;
-    ScanDatasets listing_;
-    // Each dataset's fit as its results row held it when the fit began; empty: no row.
-    struct RowFit {
-        double reduced_chi_square = 0.0;
-        int iterations = 0;
-        bool converged = false;
-        bool operator==(const RowFit&) const = default;
-    };
-    std::vector<std::optional<RowFit>> start_rows_;
-    std::vector<std::string> datasets_;
     std::vector<std::vector<std::string>> names_;
     std::unordered_map<std::string, std::size_t> places_;
     std::set<std::string> written_;

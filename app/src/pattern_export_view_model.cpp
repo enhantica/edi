@@ -12,6 +12,7 @@
 #include "edi/report_save.hpp"
 #include "experiment_models.hpp"
 #include "experiment_view_model.hpp"
+#include "fit_view_model.hpp"
 #include "project_view_model.hpp"
 #include "scan_session.hpp"
 #include "web_files.hpp"
@@ -85,12 +86,6 @@ int PatternExport::planAll() {
     plan.directory = plan.listing->directory;
     plan.datasets = plan.listing->files.size();
     plan.names = planned_names(*plan.listing, *plan.scan);
-    try {
-        plan.patterns = std::make_shared<const edi::ScanPatterns>(*plan.scan, *plan.listing);
-    } catch (const std::exception& refusal) {
-        emit failed(QString::fromUtf8(refusal.what()));
-        return 0;
-    }
     plan_ = std::move(plan);
     return plan_->id;
 }
@@ -198,6 +193,19 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
     }
     Plan plan = std::move(*plan_);
     plan_.reset();
+    // A running fit rewrites the rows and intensities being read: they are saved from the results it leaves.
+    FitViewModel* fit = project_.fit();
+    if (fit != nullptr && fit->running()) {
+        emit failed(tr("A fit is running: save the patterns when it ends"));
+        return;
+    }
+    if (fit != nullptr && !watching_fit_) {
+        watching_fit_ = true;
+        connect(fit, &FitViewModel::runningChanged, this, [this, fit] {
+            if (saving() && fit->running()) fit_ran_ = true;
+        });
+    }
+    fit_ran_ = false;
     const ScanSession* session = project_.scanSession();
     if (session != plan.session || session->datasets().directory != plan.directory) {
         emit failed(tr("The scan changed since you chose to save it: choose Save again"));
@@ -218,29 +226,31 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
     done_ = 0;
     // The project as it was planned; the export never touches the open one.
     const std::shared_ptr<const edi::Project> scan = plan.scan;
-    const std::shared_ptr<const edi::ScanPatterns> planned_patterns = plan.patterns;
+    const std::shared_ptr<const edi::ScanDatasets> listing = plan.listing;
     const QString target = folder.toLocalFile();
     const QString zip = QString::fromStdString(scan->metadata.name) + QStringLiteral("-patterns.zip");
-    ticket_ = worker_->submit("patterns", [this, planned_patterns, target, zip, replace = std::move(plan.replace)](
+    ticket_ = worker_->submit("patterns", [this, scan, listing, target, zip, replace = std::move(plan.replace)](
                                               const edi::work::CancelToken& token,
                                               const edi::work::Emit& emit_delivery) -> edi::work::Delivery {
         edi::PatternsWritten result;
         QString error;
         QByteArray archive;
         bool unpacked = false;  // the browser's zip could not be made
+        bool changed = false;   // a fit published other results while they were read
         std::vector<std::string> kept;  // files already in the folder that the user was not asked about
         try {
-            const edi::ScanPatterns& patterns = *planned_patterns;
+            const edi::ScanPatterns patterns(*scan, *listing);
             QList<QPair<QString, QByteArray>> entries;
             result = edi::export_scan_patterns(
                 patterns,
                 [&](const std::string& name, const std::string& text) {
                     if (target.isEmpty()) {
                         entries.append({QString::fromStdString(name), QByteArray::fromStdString(text)});
-                    } else if (replace.contains(name)) {
-                        edi::write_pattern_file(target.toStdString(), {}, name, text);
-                    } else if (!edi::create_pattern_file(target.toStdString(), {}, name, text)) {
+                    } else if (!replace.contains(name) &&
+                               QFileInfo::exists(QDir(target).filePath(QString::fromStdString(name)))) {
                         kept.push_back(name);  // made by someone else since the question: not the user's to lose
+                    } else {
+                        edi::write_pattern_file(target.toStdString(), {}, name, text);
                     }
                 },
                 [&token] { return token.cancelled(); },
@@ -250,7 +260,8 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
                         emit doneChanged();
                     });
                 });
-            if (target.isEmpty() && !result.cancelled && !entries.isEmpty()) {
+            changed = !result.cancelled && !patterns.unchanged();
+            if (target.isEmpty() && !changed && !result.cancelled && !entries.isEmpty()) {
                 archive = WebFiles::packFiles(entries);
                 unpacked = archive.isEmpty();
             }
@@ -258,7 +269,8 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
             error = QString::fromUtf8(refusal.what());
         }
         result.files -= std::min(result.files, kept.size());
-        return [this, result = std::move(result), error, archive, unpacked, target, zip, kept = std::move(kept)] {
+        return [this, result = std::move(result), error, archive, unpacked, changed, target, zip,
+                kept = std::move(kept)] {
             ticket_ = 0;
             emit savingChanged();
             if (!error.isEmpty()) {
@@ -266,6 +278,10 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
                 return;
             }
             if (result.cancelled) return;
+            if (changed || fit_ran_) {
+                emit failed(tr("A fit changed the results while the patterns were saved: save again"));
+                return;
+            }
             if (unpacked) {
                 emit failed(tr("%1 could not be made").arg(zip));
                 return;

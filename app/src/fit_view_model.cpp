@@ -750,8 +750,10 @@ bool FitViewModel::askPatternOutput() {
     if (!scan.sequential_fit.save_patterns) return false;
     edi::PatternOutput output;
     try {
-        output = edi::estimate_fit_patterns(scan,
-                                            scan_.processed() == 0 || out_of_date_ || scan_.processed() >= scan_.files);
+        // Counts the scan view already holds: nothing is listed or read here, on the GUI thread.
+        const std::size_t files = static_cast<std::size_t>(std::max(0, scan_.files));
+        const std::size_t processed = static_cast<std::size_t>(std::max(0, scan_.processed()));
+        output = edi::estimate_fit_patterns(scan, files, processed, processed == 0 || out_of_date_ || processed >= files);
     } catch (const std::exception&) {
         // Linked data not downloaded yet: asked once it is (startWithData). Any other scan that cannot be listed is
         // refused, with its reason, as the fit starts.
