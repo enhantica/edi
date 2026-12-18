@@ -1,50 +1,29 @@
-"""Review18 F03: an unreadable landed proof cannot admit the main-pin fallback.
+"""The SDK consumer cannot substitute an archive when its index is unknown."""
 
-Accident: clone and tag fetch work, but rev-parse/log cannot read retained data.
-A successfully read nonmatching history remains the legitimate negative control.
-"""
-
-from __future__ import annotations
-
-import os
-import sys
+import subprocess
 
 import pytest
 
-from tests.system.py.test_e09_t75_pin_currency import currency_world
+from tests.fixtures.e09_t75_archive_take import archive_take, calls, take_command
 
 
-@pytest.mark.parametrize('failure', ['tree', 'history'])
-def test_required_currency_refuses_unknown_before_main_pin_fallback(tmp_path, failure):
-    build, _ = currency_world(tmp_path, 'unpaired-main-pin')
-    control = build.run('crysta-source.sh', '--currency')
-    assert control.returncode == 0, (
-        ' review18 F03 a readable unlanded build may use the equal edi-main pin'
+@pytest.mark.parametrize('mode', ['wrong-index', 'unreadable'])
+def test_archive_take_refuses_an_unproven_index(tmp_path, mode):
+    _, env = archive_take(tmp_path)
+    destination = tmp_path / 'archives'
+    command = take_command(destination)
+    control = subprocess.run(command, env=env, capture_output=True, check=False, timeout=8)
+    assert control.returncode == 0, 'An exact producer index must be admissible'
+    (tmp_path / 'calls').unlink()
+    (tmp_path / 'mode').write_text(mode)
+    result = subprocess.run(command, env=env, capture_output=True, check=False, timeout=8)
+    queries = [call for call in calls(tmp_path) if '/actions/artifacts?' in call[1]]
+    assert len(queries) == (3 if mode == 'unreadable' else 1), (
+        'The consumer must reach the index and bound unreadable-index retries'
     )
-    assert "edi main's" in control.stdout, (
-        ' review18 F03 the control must reach the main-pin fallback'
+    assert result.returncode != 0 and b'from run' not in result.stdout, (
+        'An unreadable or mismatching index cannot credit an archive already on disk'
     )
-    bin_dir = tmp_path / 'fault-bin'
-    bin_dir.mkdir()
-    marker = tmp_path / 'failed-local-observation'
-    proxy = bin_dir / 'git'
-    proxy.write_text(
-        f'#!{sys.executable}\nimport os,sys\nfrom pathlib import Path\n'
-        f'a=sys.argv[1:]; failure={failure!r}\n'
-        'tree="rev-parse" in a and any(v.endswith("^{tree}") for v in a)\n'
-        'history="log" in a and "--format=%T" in a and "main" in a\n'
-        'if (failure=="tree" and tree) or (failure=="history" and history):\n'
-        f' Path({str(marker)!r}).write_text("attempted and unreadable")\n'
-        ' sys.exit(73)\n'
-        f'os.execv({build.git!r},[{build.git!r},*a])\n'
-    )
-    proxy.chmod(0o755)
-    build.env['PATH'] = str(bin_dir) + os.pathsep + build.env['PATH']
-    result = build.run('crysta-source.sh', '--currency')
-    assert marker.exists(), ' review18 F03 the actual retained tree/history lookup must fail'
-    assert result.returncode != 0, (
-        ' review18 F03 unknown landed status cannot be converted to a matching fallback'
-    )
-    assert "edi main's" not in result.stdout, (
-        ' review18 F03 a failed authority cannot receive currency credit'
+    assert all(call[0] == 'api' for call in calls(tmp_path)), (
+        'An unproven index cannot issue a download or a fallback request'
     )
