@@ -40,9 +40,9 @@ then meets the 5 s bound. The runtimes were measured serially by
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `unit/py` | 117 | 0.1 s | **0** | 0.0% | — | 0 |
 | `unit/cpp` | 45 | 0.1 s | **0** | 0.0% | 0.096 s | 0 |
-| `integration` | 103 | 1.0 s | **1** | 1.0% | 21.630 s | 0 |
+| `integration` | 103 | 1.0 s | **2** | — | 21.630 s | 0 |
 | `system` | 77 | 5.0 s | **6** | — | 110.450 s | 0 |
-| **total** | **342** | | **7** | | | **0** |
+| **total** | **342** | | **8** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -63,7 +63,8 @@ the exact-archive exception below.
   - Focused Linux Qt replay with pytest `--durations=0`. The case opens the production
     app and fits two verified members over the held transport.
 
-- 1.518 s — `tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_writer_emits_calculator_on_each_experiment` (recorded in `tests/per-pr-runtimes.tsv`).
+- 1.518 s — `tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_writer_emits_calculator_on_each_experiment`
+  - Recorded in `tests/per-pr-runtimes.tsv`.
 
 ### `system` — bound 5.0 s, 6 breach(es)
 
