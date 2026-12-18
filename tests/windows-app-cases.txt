@@ -8,3 +8,4 @@
 
 -input tests/unit/app/tst_data_file_open.qml DataFileOpen::test_create_save_and_reopen_zns_cus
 -input tests/unit/app/tst_data_file_open.qml DataFileOpen::test_recent_paths_at_start
+-input tests/unit/app/tst_data_file_open.qml DataFileOpen::test_save_as_keeps_carried_scan_frame

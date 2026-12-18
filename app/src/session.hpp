@@ -527,6 +527,7 @@ class Session : public QObject {
         std::shared_ptr<const edi::Project> snapshot;
         quint64 revision = 0;
         QString inputs;
+        QJsonObject frames;  // the scan frames as the save started, by place (linkedInputsKey)
         bool wholeTree = false;
         // The receipt covers every carried file (every save is staged whole).
         bool treeReceipt = true;
@@ -772,8 +773,9 @@ class Session : public QObject {
                               const UntitledOperation::Destination* approved);
     // What a Save writes (round, adopt, recalculate, write), done on a copy in `name` inside a new folder (the folder
     // itself for an empty name), once the project may be saved; the open project is left as it is.
+    // `archive`: the copy is written into a .zip or .h5, so it records its outside linked files' checksums first.
     bool stageCopy(const SaveOperation& operation, const char* purpose, const QString& name, Staged& staged,
-                   const QString& parent = {}, bool admitted = false);
+                   const QString& parent = {}, bool admitted = false, bool archive = false);
     // Writes the staged snapshot into the .zip `archive`, then the project takes it and works in its folder.
     bool publishArchive(const Staged& staged, const QString& archive);
     // The browser's place holds the staged snapshot: the project takes it and works in its folder, unless it was

@@ -1,0 +1,21 @@
+iters 0
+xdd "observed.xye"
+    lam
+        la 1 lo 1.5405981
+        la 0.5 lo 1.544497
+    LP_Factor(!mono, 26.6)
+    Zero_Error(zero, -0.035)
+    bkg 12.5 -1.7
+    str
+        phase_name Silicon
+        space_group "P 1"
+        a @ 5.4
+        b 6.1
+        c 7.2
+        al 86
+        be 92
+        ga 95
+        site Si1 x shared_x 0.19 y 0.27 z 0.31 occ Si .71 beq 0.24
+        scale 0.008
+        TCHZ_Peak_Type(!u_Si1, 0.012, !v_Si1, -0.003, !w_Si1, 0.006, !z_Si1, 0, !x_Si1, 0.02, !y_Si1, 0.03)
+        Out_CIF_STR(Silicon.cif)
