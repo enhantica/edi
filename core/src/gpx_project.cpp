@@ -728,9 +728,21 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
             // GSAS-II's own flag, for a value edi may leave out once it is fixed (a zero instrument, sample or
             // phase-link term): whether GSAS-II varies it does not depend on edi keeping it.
             if (phase_record == 0 && name.starts_with("Back;")) {
-                // One flag for every background coefficient, the second entry of the background's term list.
+                // One flag for every background coefficient, the second entry of the background's term list. A
+                // coefficient past the background's count, which a shortened background leaves its constraints
+                // naming, is not in the fit (GSASIIstrIO.GetBackgroundParms).
                 const auto& terms = record.sequence(record.sequence(backgrounds[h]).at(0));
-                out.refined = terms.size() > 1 && record.truth(terms[1]);
+                const auto index = name.substr(5);
+                const bool exists = !index.empty() && index.size() < 6 &&
+                                    std::ranges::all_of(index, [](char c) { return c >= '0' && c <= '9'; }) &&
+                                    std::stoul(index) + 3 < terms.size();
+                out.active = out.active && exists;
+                out.refined = exists && terms.size() > 1 && record.truth(terms[1]);
+            } else if (phase_record == 0 && name == "BF mult") {
+                // The background pattern's multiplier, varied only with a pattern named and its own flag on.
+                const auto linked = record.find(record.sequence(backgrounds[h]).at(1), "background PWDR");
+                const auto& values = linked ? record.sequence(*linked) : std::vector<Id>{};
+                out.refined = values.size() > 2 && record.truth(values[0]) && record.truth(values[2]);
             } else if (phase_record == 0) {
                 out.refined = instruments[h].contains(name) ? std::optional(instruments[h].at(name))
                                                             : raw_flag(record, samples[h], name, 1);
@@ -969,8 +981,19 @@ enum class SiteKind { coordinates, tensor, moment };
 
 // The same worked out from the operators that keep the site in place, within GSAS-II's tolerance (GSASIIspc.SytSym):
 // what GSAS-II does when a site has no stored code it knows, and always for a moment (GSASIIstrIO.GetPhaseData).
-// A moment turns with the operator's determinant and its spin flip.
-SiteTies site_ties(const json::Array& operators, const std::array<double, 3>& xyz, SiteKind kind) {
+// A moment turns with the operator's determinant and its spin flip. In a trigonal or hexagonal group a site within
+// the tolerance of (1/3, 2/3) or (2/3, 1/3) is first moved onto it, as GSAS-II does (GSASIIspc.GenAtom).
+SiteTies site_ties(const json::Array& operators, std::array<double, 3> xyz, SiteKind kind, const std::string& laue) {
+    for (auto& x : xyz) x -= std::floor(x);
+    if (laue.starts_with('3') || laue.starts_with('6')) {
+        const double a = std::nearbyint(3. * xyz[0]), b = std::nearbyint(3. * xyz[1]);
+        const bool third = (a == 1. && b == 2.) || (a == 2. && b == 1.);
+        if (third && std::abs(xyz[0] - a / 3.) <= 2.e-4 + 1.e-5 * a / 3. &&
+            std::abs(xyz[1] - b / 3.) <= 2.e-4 + 1.e-5 * b / 3.) {
+            xyz[0] = a / 3.;
+            xyz[1] = b / 3.;
+        }
+    }
     static const std::array<std::pair<std::size_t, std::size_t>, 6> pairs{
         {{0, 0}, {1, 1}, {2, 2}, {0, 1}, {0, 2}, {1, 2}}};
     const bool tensor = kind == SiteKind::tensor;
@@ -1111,7 +1134,8 @@ SymmetryState symmetry_state(const json::Array& phases) {
                 // GSAS-II reads the stored code, and works the symmetry out again only when it does not know it.
                 const auto ties = stored_ties(code, anisotropic)
                                       .value_or(site_ties(operators, xyz,
-                                                          anisotropic ? SiteKind::tensor : SiteKind::coordinates));
+                                                          anisotropic ? SiteKind::tensor : SiteKind::coordinates,
+                                                          phase.at("laue").string("Laue class")));
                 const auto name = [&](std::size_t i) { return std::string(anisotropic ? tensor[i] : coordinates[i]); };
                 auto& free = out.shared[site + (anisotropic ? "U" : "X")];
                 for (const auto i : ties.fixed) out.fixed.insert(term(index, label, name(i)).key);
@@ -1140,7 +1164,8 @@ SymmetryState symmetry_state(const json::Array& phases) {
             require(atom != atoms.end(), "a magnetic site has no nuclear site");
             const auto& a = atom->array("atom");
             const auto ties =
-                site_ties(operations, {a[2].number("x"), a[3].number("y"), a[4].number("z")}, SiteKind::moment);
+                site_ties(operations, {a[2].number("x"), a[3].number("y"), a[4].number("z")}, SiteKind::moment,
+                          phase.at("laue").string("Laue class"));
             static const std::array<const char*, 3> axes{"AMx", "AMy", "AMz"};
             const double moment_phase = -index - 1.;
             for (const auto i : ties.fixed) out.fixed.insert(term(moment_phase, json::Value(name), axes[i]).key);

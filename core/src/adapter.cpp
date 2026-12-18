@@ -12331,6 +12331,15 @@ std::vector<detail::RelationDirection> detail::relation_directions(Project& mode
     for (const auto* seed : seeds) {
         known.emplace(seed, Order::Linear);
     }
+    // An anisotropic site's isotropic value is its tensor's equivalent, worked out from the tensor: no tie for a
+    // program to hold, as every program works it out itself.
+    std::set<const Parameter*> equivalent_iso;
+    for (const auto& structure : model.structures) {
+        for (const auto& site : structure->atom_sites) {
+            const auto kind = site->adp_type.value();
+            if (kind == "Uani" || kind == "Bani") equivalent_iso.insert(&site->adp_iso);
+        }
+    }
     const auto derivatives = graph.derivatives(seeds);
     std::vector<RelationDirection> result;
     for (std::size_t r = 0; r < graph.relations().size(); ++r) {
@@ -12377,6 +12386,10 @@ std::vector<detail::RelationDirection> detail::relation_directions(Project& mode
         }
         const auto order = nodes.at(nodes.size() - 1);
         known.emplace(relation.target, order);
+        if (const auto target = native.find(relation.target_name);
+            target != native.end() && equivalent_iso.contains(target->second)) {
+            continue;
+        }
         const bool tie = relation.source == crysta::Dependence::Constrained ||
                          (symmetry && relation.source == crysta::Dependence::SymmetryTied);
         if (!tie || order == Order::Constant) {
