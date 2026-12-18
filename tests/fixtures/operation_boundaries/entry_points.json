@@ -219,6 +219,11 @@
           "proof": "tests/system/py/test_held_edit_loss_guards.py",
           "overloads": 1
         },
+        "pickWebFolder": {
+          "domain": "untitled-operation",
+          "proof": "tests/system/manual/project_browser_storage.mjs",
+          "overloads": 1
+        },
         "createProjectWithOutcome": {
           "domain": "project-replacement",
           "proof": "tests/system/py/test_held_edit_loss_guards.py",
