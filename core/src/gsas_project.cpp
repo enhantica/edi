@@ -995,17 +995,13 @@ void apply_adp_ties(Project& project, const Value& ties) {
 // GSAS-II's equivalences as edi constraints (edi ADR-0146). An equivalence sets each dependent from the first
 // value: dependent = m0 / m * first, in GSAS-II's units. Each GSAS-II value is edi's times a factor, the inverse of
 // what this import converts, so the edi relation has the slope m0 / m * f0 / f. GSAS-II refines a position as a
-// shift, so a position keeps its own start value and follows only the change of its source. A value whose
-// equivalence has its source outside the fit is held, as GSAS-II holds it.
-void apply_relations(Project& project, const Value& relations, const Value& holds, const json::Array& histograms) {
+// shift, so a position keeps its own start value and follows only the change of its source. The reader has already
+// decided which equivalences GSAS-II applies and cleared the flags of the values it holds.
+void apply_relations(Project& project, const Value& relations, const json::Array& histograms) {
     struct Resolved {
         Parameter* parameter = nullptr;
         double factor = 1.;
         bool shift = false;
-        // Whether GSAS-II refines the value named, when it is not the parameter's own flag: edi's one scale per
-        // link is free when either GSAS-II scale is refined.
-        std::optional<bool> refined;
-        bool varied() const { return refined.value_or(parameter->free.get()); }
     };
     const auto resolve = [&](const Value& variable) {
         const auto& name = variable.at("name").string("constraint variable");
@@ -1080,14 +1076,9 @@ void apply_relations(Project& project, const Value& relations, const Value& hold
                 require(links.size() == 1, "a GSAS-II histogram scale tie with several phases is not read");
                 p = static_cast<std::size_t>(finite(links.front().at("phase_index"), "phase index"));
                 other = parameter(links.front().at("phase_scale"), "phase scale").value.get();
-                out.refined = parameter(source.at("sample").at("scale"), "scale").free.get();
             } else {
                 p = index(phase, project.structures.size(), "phase");
                 other = parameter(source.at("sample").at("scale"), "scale").value.get();
-                const auto own = std::find_if(links.begin(), links.end(), [&](const Value& l) {
-                    return static_cast<std::size_t>(finite(l.at("phase_index"), "phase index")) == p;
-                });
-                if (own != links.end()) out.refined = parameter(own->at("phase_scale"), "phase scale").free.get();
             }
             const auto link = std::find_if(experiment.linked_structures.begin(), experiment.linked_structures.end(),
                                            [&](const auto& l) {
@@ -1164,48 +1155,18 @@ void apply_relations(Project& project, const Value& relations, const Value& hold
         return row.id.value();
     };
     const auto number = [](double v) { return std::format("{:.17g}", v); };
-    if (!holds.is_null()) {
-        for (const auto& variable : holds.array("GSAS-II holds")) resolve(variable).parameter->free = false;
-    }
     if (relations.is_null()) return;
-    const auto& rows = relations.array("GSAS-II relations");
-    std::vector<std::vector<std::pair<double, Resolved>>> resolved;
-    for (const auto& relation : rows) {
-        const auto& terms = relation.at("terms").array("GSAS-II relation terms");
-        require(terms.size() >= 2, "invalid GSAS-II relation");
-        auto& row = resolved.emplace_back();
-        for (const auto& item : terms) {
+    for (const auto& relation : relations.array("GSAS-II relations")) {
+        const auto& items = relation.at("terms").array("GSAS-II relation terms");
+        require(items.size() >= 2, "invalid GSAS-II relation");
+        std::vector<std::pair<double, Resolved>> resolved;
+        for (const auto& item : items) {
             const auto& pair = item.array("GSAS-II relation term");
             require(pair.size() == 2, "invalid GSAS-II relation term");
-            row.emplace_back(finite(pair[0], "constraint multiplier"), resolve(pair[1]));
+            resolved.emplace_back(finite(pair[0], "constraint multiplier"), resolve(pair[1]));
         }
-    }
-    // GSAS-II applies an equivalence only when it refines every value in it; with some refined it holds those, and
-    // a value held that way holds the other equivalences naming it (GSASIImapvars.CheckEquivalences). With none
-    // refined the values stay as stored.
-    std::vector<bool> applied(resolved.size(), true);
-    std::set<const Parameter*> held;
-    for (bool changed = true; changed;) {
-        changed = false;
-        for (std::size_t r = 0; r < resolved.size(); ++r) {
-            if (!applied[r]) continue;
-            auto& row = resolved[r];
-            if (std::ranges::all_of(row, [&](const auto& t) {
-                    return t.second.varied() && !held.contains(t.second.parameter);
-                }))
-                continue;
-            applied[r] = false;
-            changed = true;
-            for (auto& t : row) {
-                t.second.parameter->free = false;
-                held.insert(t.second.parameter);
-            }
-        }
-    }
-    for (std::size_t r = 0; r < resolved.size(); ++r) {
-        if (!applied[r]) continue;
-        const auto term = [&](std::size_t i) { return resolved[r][i]; };
-        const auto terms_size = resolved[r].size();
+        const auto term = [&](std::size_t i) { return resolved[i]; };
+        const auto terms_size = resolved.size();
         const auto [first_multiplier, first] = term(0);
         const auto source = alias(first.parameter);
         for (std::size_t i = 1; i < terms_size; ++i) {
@@ -1223,7 +1184,6 @@ void apply_relations(Project& project, const Value& relations, const Value& hold
                 row.expression = target + " = " + number(slope) + " * " + source;
                 follower.parameter->value = slope * first.parameter->value.get();
             }
-            first.parameter->free = first.parameter->free.get() || follower.parameter->free.get();
             follower.parameter->free = false;
             project.constraints.push_back(row);
         }
@@ -1299,7 +1259,7 @@ Project convert(const Value& bundle) {
         shape(bundle, {"format", "source", "phase", "histogram"}, {"reference"});
     } else {
         require(format == "gsas-ii-powder-v2", "unsupported GSAS-II bundle format");
-        shape(bundle, {"format", "source", "phases", "histograms"}, {"reference", "adp_ties", "relations", "holds"});
+        shape(bundle, {"format", "source", "phases", "histograms"}, {"reference", "adp_ties", "relations"});
     }
     const auto& phases = legacy ? one_phase : bundle.at("phases").array("phases");
     const auto& histograms = legacy ? one_histogram : bundle.at("histograms").array("histograms");
@@ -1332,7 +1292,7 @@ Project convert(const Value& bundle) {
         add_loaded_experiment(project, std::move(experiment));
     }
     apply_adp_ties(project, bundle.get("adp_ties"));
-    apply_relations(project, bundle.get("relations"), bundle.get("holds"), histograms);
+    apply_relations(project, bundle.get("relations"), histograms);
     // Symmetry's ties and the relations above, as every other import ends.
     refresh_relations(project);
     check_magnetic_pairs(project, phases);
