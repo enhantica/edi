@@ -2425,6 +2425,50 @@ private slots:
         QCOMPARE(found(alone), all);
     }
 
+    // A linked file named as a user names one, with a space and an accent, opens with its own data from an archive.
+    void anArchiveKeepsALinkedFileOfAnyName_data() {
+        QTest::addColumn<QString>("format");
+        QTest::newRow("zip") << QStringLiteral("zip");
+        QTest::newRow("h5") << QStringLiteral("h5");
+    }
+    void anArchiveKeepsALinkedFileOfAnyName() {
+        QFETCH(QString, format);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString tree = root.filePath(QStringLiteral("tree"));
+        const QString data = tree + QStringLiteral("/Sample \u00e9 1.xye");
+        QVERIFY(QDir().mkpath(tree));
+        QVERIFY(write(data, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        const std::vector<double> authored{10, 12, 11, 10};
+        const QString beside = tree + QStringLiteral("/beside.") + format;
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     qPrintable(session.lastError()));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(tree + QStringLiteral("/project")), false, false),
+                     qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QVERIFY(project->loadDataStored(project->experimentModels().constFirst(), QUrl::fromLocalFile(data), {}, false));
+            QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+            const int load = project->startedDataLoad();
+            QVERIFY(project->applyDataLoad({}, false, false, false, false));
+            QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            project->setIncludeDataOnSave(QStringLiteral("linked"));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(beside), true, true), qPrintable(session.lastError()));
+        }
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(beside)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QCOMPARE(project->missingDataFile(), QString());
+        const auto& experiment = *project->project().experiments[0];
+        QVERIFY(!experiment.data_digest.empty());
+        if (!experiment.data) QFAIL("no measured data");
+        else QCOMPARE(experiment.data->intensity_meas, authored);
+    }
+
     // An archive uses a linked file only while it is the one it was written with: a file of the same name, size and
     // number of points but other intensities opens as Data not found, as does any outside link of an archive written
     // before the archive marked its links. A report written back and a description quoting a link keep it all as it was.
@@ -2585,7 +2629,8 @@ private slots:
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString tree = root.filePath(QStringLiteral("tree"));
-        const QString name = folder ? QStringLiteral("measured data") : QStringLiteral("series.h5");
+        // A series file with a space and an accent in its name, as a user names one.
+        const QString name = folder ? QStringLiteral("measured data") : QStringLiteral("s\u00e9ries 1.h5");
         const QString source = tree + u'/' + name;
         const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5");
         // The scan's files, or the series, as authored; `other` gives the same names and sizes with other content.

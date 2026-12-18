@@ -5126,7 +5126,8 @@ std::string checked_linked_file(const std::string& file, const std::string& dige
     // hashed here as well. A file that moved while it was read is checked again on the next call.
     if (online::file_sha256(file) == digest) {
         try {
-            checked.view = online::verified_file_view(digest, file);
+            // The user's own file: any name the system allows (a space or an accent), not the cache's names.
+            checked.view = online::verified_file_view(digest, file, NameRule::project);
         } catch (const std::invalid_argument&) {
             checked.view.reset();
         }

@@ -3224,7 +3224,6 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
         if (self && !retired_) announceRefused(message);
         return false;
     };
-    if (const QString refusal = editReadinessRefusal(false); !refusal.isEmpty()) return refuse(refusal);
     const auto at = static_cast<std::size_t>(index);
     const edi::BraggPdExperiment& original = *project_->experiments[at];
     // A series whose outside file is no longer the recorded one is located again, listed as a scan or not.
@@ -3236,6 +3235,10 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
             unproven = true;
         }
     }
+    // Locating it again is the repair for a dataset read that failed on it, so that failure does not hold it back.
+    if (const QString refusal = unproven ? criticalEditRefusal(false, false) : editReadinessRefusal(false);
+        !refusal.isEmpty())
+        return refuse(refusal);
     if (!unproven && (scan_ || original.data_path.empty() || edi::holds_measured_data(original))) {
         return refuse(tr("Experiment '%1' has no missing data file to locate")
                           .arg(QString::fromStdString(original.name)));

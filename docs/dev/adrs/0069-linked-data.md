@@ -54,7 +54,8 @@ load several files at once and to keep large data where it is. crysta now lets a
    takes them from it), and a fit of an HDF5 series checks its
    file against the recorded checksum once when it starts: a file replaced since stops the fit with Data not found.
    After opening, such a file is read in one way only: as a read-only copy of the bytes its checksum proved, made
-   once. Every reader goes through it: each block of the series a fit reads, dataset views, reports, Use as
+   once, under the file's own name, whatever name the system allows (a space or an accent). Every reader goes
+   through it: each block of the series a fit reads, dataset views, reports, Use as
    template, Copy data into the project, Python's export_zip and the read at opening. The file's size,
    modification time and change time are kept from that check and compared at each later read; when any moved, it
    is hashed again, and a file that is no longer the recorded one is not found until Locate, a listed scan
