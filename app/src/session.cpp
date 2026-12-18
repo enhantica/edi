@@ -1131,7 +1131,7 @@ bool Session::exportFullProf(const QUrl& parentDirectory, bool fixed) {
     const auto directory = QDir(parentDirectory.toLocalFile()).filePath(folderNameFor(project_->name()) +
                                                                         QStringLiteral("-fullprof"));
     try {
-        const auto written = edi::export_fullprof_project(project_->project(), directory.toStdString(), fixed);
+        const auto written = edi::export_project("FullProf", project_->project(), directory.toStdString(), fixed);
         qCInfo(lcApp, "FullProf project exported: %s", written.c_str());
     } catch (const std::exception& error) {
         emit refused(QString::fromUtf8(error.what()));

@@ -456,8 +456,8 @@ int main(int argc, char** argv) {
                 if (!unpacked.empty() && edi::is_project_archive(source)) edi::remove_archive_directory(unpacked);
             };
             try {
-                std::cout << (named ? edi::export_project(program, project, argv[first + 1], fixed)
-                                    : edi::export_fullprof_project(project, argv[first + 1], fixed))
+                // export-fullprof is FullProf through the same route as every other program.
+                std::cout << edi::export_project(named ? program : "FullProf", project, argv[first + 1], fixed)
                           << '\n';
             } catch (...) {
                 clean();

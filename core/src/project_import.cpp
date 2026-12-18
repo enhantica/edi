@@ -3,6 +3,7 @@
 // file, and the steps every conversion goes through.
 
 #include "edi/ascii_text.hpp"
+#include "edi/background_estimate.hpp"
 #include "edi/project_import.hpp"
 
 #include <algorithm>
@@ -210,7 +211,18 @@ std::vector<ProjectExporter> project_exporters() {
 std::string export_project(const std::string& program, const Project& project, const std::string& directory,
                            bool fixed) {
     for (const auto& exporter : project_exporters()) {
-        if (ascii_lower(exporter.program) == ascii_lower(program)) return exporter.write(project, directory, fixed);
+        if (ascii_lower(exporter.program) != ascii_lower(program)) continue;
+        if (!background_estimates_due(project)) return exporter.write(project, directory, fixed);
+        // An automatic background whose data or settings changed is estimated again before a calculation
+        // (ADR-0040); the copy for the other program gets the same curve.
+        Project current = project;
+        try {
+            refresh_background_estimates(current);
+        } catch (const std::exception& error) {
+            throw IoError(program + " export: the automatic background could not be estimated again (" +
+                          error.what() + "); set it to manual or calculate the project first");
+        }
+        return exporter.write(current, directory, fixed);
     }
     throw IoError("No exporter writes " + program + " projects");
 }
