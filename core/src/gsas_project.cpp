@@ -1024,6 +1024,11 @@ void apply_relations(Project& project, const Value& relations, const json::Array
             auto& structure = *project.structures[moment ? index(json::Value(-marked - 1), project.structures.size(),
                                                                  "phase")
                                                          : index(phase, project.structures.size(), "phase")];
+            // A cell term: edi ties a cell only to its magnetic phase's copy, which the reader joins to one value.
+            if (atom.is_null()) {
+                refuse("a GSAS-II equivalence on the cell term " + name +
+                       " between phases is not read: EasyDiffraction does not tie two phases' cells");
+            }
             const auto& label = atom.string("constraint site");
             if (moment) {
                 const auto row = std::find_if(structure.atom_site_moment.begin(), structure.atom_site_moment.end(),
@@ -1056,12 +1061,6 @@ void apply_relations(Project& project, const Value& relations, const json::Array
                 out.parameter = (*tensor)->parameters().at(static_cast<std::size_t>(key - keys.begin()));
             } else {
                 return refused();
-            }
-            // GSAS-II leaves a term the site symmetry fixes out of its fit, so an equivalence naming it holds the
-            // others instead of tying them.
-            if (out.parameter->dependence == Dependence::SymmetryFixed) {
-                refuse("a GSAS-II equivalence names " + name + " of the site " + label +
-                       ", which the site symmetry fixes: GSAS-II holds the values it is joined to");
             }
             return out;
         }
@@ -1196,93 +1195,6 @@ void apply_relations(Project& project, const Value& relations, const json::Array
     }
 }
 
-// The coordinates or anisotropic terms of a site a GSAS-II name belongs to, in GSAS-II's order.
-std::vector<std::pair<std::string, Parameter*>> site_terms(Structure& structure, const std::string& label,
-                                                           const std::string& name) {
-    std::vector<std::pair<std::string, Parameter*>> terms;
-    if (name.starts_with("dA")) {
-        const auto site = std::find_if(structure.atom_sites.begin(), structure.atom_sites.end(),
-                                       [&](const auto& item) { return item->id.value() == label; });
-        require(site != structure.atom_sites.end(), "a GSAS-II constraint names a missing site");
-        terms.emplace_back("dAx", &(*site)->fract_x);
-        terms.emplace_back("dAy", &(*site)->fract_y);
-        terms.emplace_back("dAz", &(*site)->fract_z);
-        return terms;
-    }
-    const auto tensor = std::find_if(structure.atom_site_aniso.begin(), structure.atom_site_aniso.end(),
-                                     [&](const auto& t) { return t->id.value() == label; });
-    if (tensor == structure.atom_site_aniso.end()) return terms;  // an isotropic site
-    static const std::array<const char*, 6> keys{"AU11", "AU22", "AU33", "AU12", "AU13", "AU23"};
-    const auto parameters = (*tensor)->parameters();
-    for (std::size_t k = 0; k < keys.size(); ++k) terms.emplace_back(keys[k], parameters.at(k));
-    return terms;
-}
-
-Structure& held_structure(Project& project, const Value& entry) {
-    const double phase = finite(entry.at("phase"), "phase");
-    require(phase >= 0 && phase < static_cast<double>(project.structures.size()),
-            "a GSAS-II hold names a missing phase");
-    return *project.structures[static_cast<std::size_t>(phase)];
-}
-
-// GSAS-II holds on some of a site's coordinates or anisotropic terms, which edi refines under one flag. GSAS-II's
-// own symmetry equivalences carry a hold to the terms that follow the held one, and a term the symmetry fixes is
-// never in its fit (GSASIIstrIO.GetPhaseData). So a hold that reaches no varied term changes nothing; one that
-// reaches every term the site varies independently fixes the site's terms; any other is refused by name.
-void apply_site_holds(Project& project, const Value& holds) {
-    if (holds.is_null()) return;
-    for (const auto& entry : holds.array("GSAS-II site holds")) {
-        auto& structure = held_structure(project, entry);
-        const auto& label = entry.at("atom").string("site");
-        std::set<std::string> names;
-        for (const auto& n : entry.at("names").array("held names")) names.insert(n.string("held name"));
-        const auto terms = site_terms(structure, label, *names.begin());
-        require(!terms.empty(), "a GSAS-II hold names a missing anisotropic site");
-        // A held term that symmetry ties to another holds that one too. edi does not record which term a tied one
-        // follows, so that only counts when the site varies a single independent term.
-        bool reaches = false;
-        bool tied = false;
-        std::vector<std::string> independent;
-        for (const auto& [name, parameter] : terms) {
-            const bool fixed = parameter->dependence == Dependence::SymmetryFixed;
-            const bool follows = parameter->dependence == Dependence::SymmetryTied;
-            if (names.contains(name) && !fixed) reaches = true;
-            if (names.contains(name) && follows) tied = true;
-            if (!fixed && !follows) independent.push_back(name);
-        }
-        if (!reaches) continue;
-        const bool all = std::ranges::all_of(independent, [&](const std::string& n) { return names.contains(n); }) ||
-                         (tied && independent.size() == 1);
-        if (!all) {
-            refuse("GSAS-II holds " + *names.begin() + " of the site " + label + " in " +
-                   entry.at("name").string("phase name") + " but refines its other " +
-                   (terms.size() == 3 ? "coordinates" : "anisotropic terms") +
-                   ", which EasyDiffraction refines under one flag");
-        }
-        for (const auto& [name, parameter] : terms) parameter->free = false;
-    }
-}
-
-// A held GSAS-II equivalence naming a site term that the site symmetry joins to another: GSAS-II recasts the two as
-// linear constraints and imposes the held value on the whole group, which has no exact edi form.
-void check_site_rows(Project& project, const Value& rows) {
-    if (rows.is_null()) return;
-    for (const auto& entry : rows.array("GSAS-II held site equivalences")) {
-        auto& structure = held_structure(project, entry);
-        const auto& label = entry.at("atom").string("site");
-        const auto& name = entry.at("term").string("term");
-        const auto terms = site_terms(structure, label, name);
-        if (std::ranges::any_of(terms, [](const auto& t) {
-                return t.second->dependence == Dependence::SymmetryTied;
-            })) {
-            refuse("a GSAS-II equivalence on " + name + " of the site " + label + " in " +
-                   entry.at("name").string("phase name") +
-                   " is held, and the site symmetry joins it to its other terms: GSAS-II solves them together, "
-                   "which EasyDiffraction does not read");
-        }
-    }
-}
-
 // A paired magnetic site holds the nuclear site's position, occupancy and displacement, which edi keeps once. Each
 // of them GSAS-II refines (its X, F and U flags, which the reader has required equal on both sites) needs an
 // equivalence holding the magnetic copy to the nuclear value, or the two would move apart in GSAS-II. Symmetry
@@ -1353,7 +1265,7 @@ Project convert(const Value& bundle) {
     } else {
         require(format == "gsas-ii-powder-v2", "unsupported GSAS-II bundle format");
         shape(bundle, {"format", "source", "phases", "histograms"},
-              {"reference", "adp_ties", "relations", "site_holds", "site_rows"});
+              {"reference", "adp_ties", "relations"});
     }
     const auto& phases = legacy ? one_phase : bundle.at("phases").array("phases");
     const auto& histograms = legacy ? one_histogram : bundle.at("histograms").array("histograms");
@@ -1389,8 +1301,6 @@ Project convert(const Value& bundle) {
     apply_relations(project, bundle.get("relations"), histograms);
     // Symmetry's ties and the relations above, as every other import ends.
     refresh_relations(project);
-    check_site_rows(project, bundle.get("site_rows"));
-    apply_site_holds(project, bundle.get("site_holds"));
     check_magnetic_pairs(project, phases);
     return project;
 }

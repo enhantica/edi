@@ -544,6 +544,21 @@ bool in_use(const Records& record, Id phase, const std::string& name) {
     return link && (!record.find(*link, "Use") || active(record, *link, "Use"));
 }
 
+// GSAS-II's own refine flag of the entry `key` of `holder`: the entry at `index` of its [value, ..., flag] row, or
+// none when the entry is missing or has no flag there.
+std::optional<bool> raw_flag(const Records& record, std::optional<Id> holder, const std::string& key,
+                             std::size_t index) {
+    if (!holder) return std::nullopt;
+    const auto item = record.find(*holder, key);
+    if (!item) return std::nullopt;
+    const auto* row = std::get_if<Sequence>(&record.value(*item));
+    if (row == nullptr || row->size() <= index) return std::nullopt;
+    const auto& flag = record.value((*row)[index]);
+    // A flag GSAS-II wrote as a number (0 or 1) reads as one.
+    if (!std::holds_alternative<bool>(flag) && !std::holds_alternative<std::int64_t>(flag)) return std::nullopt;
+    return record.truth((*row)[index]);
+}
+
 // Whether GSAS-II's fit has the value `name` of `phase` (0: none) in the pattern `pattern` whose sample geometry is
 // `geometry`: a phase's value in a pattern only while the phase is used there and, for a size or strain term, the
 // selected model has it (GSASIIstrIO.GetHistogramPhaseData); a pattern's sample value only for its own geometry
@@ -619,7 +634,8 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                                  const std::vector<MagneticPhase>& magnetics, const std::vector<Id>& histograms,
                                  const std::vector<std::string>& histogram_names,
                                  const std::vector<std::string>& geometries,
-                                 const std::vector<std::map<std::string, bool>>& instruments) {
+                                 const std::vector<std::map<std::string, bool>>& instruments,
+                                 const std::vector<Id>& samples) {
     const auto random_id = [&](Id object) {
         const auto* value = std::get_if<std::int64_t>(&record.value(record.field(object, "ranId")));
         require(value != nullptr, "invalid GSAS-II random identifier");
@@ -703,7 +719,15 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
             const auto h = static_cast<std::size_t>(found - histogram_ids.begin());
             histogram_index = static_cast<double>(h);
             out.active = in_fit(record, phase_record, histogram_names[h], geometries[h], instruments[h], name);
-            if (phase_record == 0 && instruments[h].contains(name)) out.refined = instruments[h].at(name);
+            // GSAS-II's own flag, for a value edi may leave out once it is fixed (a zero instrument, sample or
+            // phase-link term): whether GSAS-II varies it does not depend on edi keeping it.
+            if (phase_record == 0) {
+                out.refined = instruments[h].contains(name) ? std::optional(instruments[h].at(name))
+                                                            : raw_flag(record, samples[h], name, 1);
+            } else if (const auto link = record.find(record.field(phase_record, "Histograms"), histogram_names[h])) {
+                const bool babinet = name == "BabA" || name == "BabU";
+                out.refined = raw_flag(record, babinet ? record.find(*link, "Babinet") : link, name, 1);
+            }
         }
         out.variable = Object{{"name", name}, {"phase", phase_index}, {"histogram", histogram_index},
                               {"atom", label}};
@@ -897,16 +921,173 @@ std::vector<std::vector<std::string>> cell_groups(const std::string& laue, const
     refuse("unsupported GSAS-II Laue class " + laue);
 }
 
-// GSAS-II's equivalences and holds, decided as GSASIImapvars.CheckEquivalences decides them before its fit, in its
-// order: an equivalence naming a held value holds the rest; one naming a value GSAS-II does not vary (not in the fit,
-// or its flag off) holds the varied rest; neither is applied. Each held value's refine flag is then cleared in the
-// bundle, so everything converted afterwards sees only what GSAS-II varies. A hold edi cannot place exactly (one of
-// the values sharing a flag) refuses the import by name.
+// The groups of a site's coordinates (or anisotropic terms) GSAS-II's own symmetry equivalences join, and the terms
+// the symmetry fixes (GSASIIspc.GetCSxinel and GetCSuinel), found from the operators that keep the site in place:
+// each group is the terms one free direction moves, led by its first.
+struct SiteTies {
+    std::vector<std::vector<std::size_t>> groups;
+    std::set<std::size_t> fixed;
+};
+
+SiteTies site_ties(const json::Array& operators, const std::array<double, 3>& xyz, bool tensor) {
+    static const std::array<std::pair<std::size_t, std::size_t>, 6> pairs{
+        {{0, 0}, {1, 1}, {2, 2}, {0, 1}, {0, 2}, {1, 2}}};
+    const std::size_t n = tensor ? 6 : 3;
+    std::vector<std::vector<double>> rows;
+    for (const auto& op : operators) {
+        const auto& v = op.array("operator");
+        std::array<std::array<double, 3>, 3> r{};
+        bool kept = true;
+        for (std::size_t i = 0; i < 3; ++i) {
+            double y = v.at(9 + i).number("translation");
+            for (std::size_t j = 0; j < 3; ++j) {
+                r[i][j] = v.at(3 * i + j).number("rotation");
+                y += r[i][j] * xyz[j];
+            }
+            const double d = y - xyz[i];
+            if (std::abs(d - std::nearbyint(d)) > 2.e-4) kept = false;
+        }
+        if (!kept) continue;
+        // A kept operator leaves a coordinate shift d with R d = d, and a tensor with R U R^T = U.
+        for (std::size_t a = 0; a < n; ++a) {
+            std::vector<double> row(n, 0.);
+            if (!tensor) {
+                for (std::size_t j = 0; j < 3; ++j) row[j] = r[a][j];
+            } else {
+                const auto [i, j] = pairs[a];
+                for (std::size_t c = 0; c < 6; ++c) {
+                    const auto [k, l] = pairs[c];
+                    row[c] = k == l ? r[i][k] * r[j][k] : r[i][k] * r[j][l] + r[i][l] * r[j][k];
+                }
+            }
+            row[a] -= 1.;
+            rows.push_back(std::move(row));
+        }
+    }
+    // Reduce from the last term, so the free terms, which lead their groups, are the first ones.
+    std::vector<std::size_t> pivots;
+    std::vector<bool> pivot(n, false);
+    for (std::size_t c = n; c-- > 0;) {
+        const std::size_t rank = pivots.size();
+        std::size_t best = rank;
+        for (std::size_t i = rank; i < rows.size(); ++i) {
+            if (std::abs(rows[i][c]) > std::abs(rows[best][c])) best = i;
+        }
+        if (best >= rows.size() || std::abs(rows[best][c]) < 1.e-6) continue;
+        std::swap(rows[rank], rows[best]);
+        const double lead = rows[rank][c];
+        for (auto& x : rows[rank]) x /= lead;
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            if (i == rank) continue;
+            const double f = rows[i][c];
+            for (std::size_t k = 0; k < n; ++k) rows[i][k] -= f * rows[rank][k];
+        }
+        pivots.push_back(c);
+        pivot[c] = true;
+    }
+    SiteTies out;
+    std::set<std::size_t> grouped;
+    for (std::size_t f = 0; f < n; ++f) {
+        if (pivot[f]) continue;
+        std::vector<std::size_t> group{f};
+        for (std::size_t k = 0; k < pivots.size(); ++k) {
+            if (std::abs(rows[k][f]) > 1.e-6) group.push_back(pivots[k]);
+        }
+        std::sort(group.begin(), group.end());
+        grouped.insert(group.begin(), group.end());
+        out.groups.push_back(std::move(group));
+    }
+    for (std::size_t c = 0; c < n; ++c) {
+        if (!grouped.contains(c)) out.fixed.insert(c);
+    }
+    return out;
+}
+
+// GSAS-II's own symmetry equivalences for the nuclear phases, built as its fit builds them: the cell's Laue-class
+// groups while the cell is refined (GSASIIstrIO.cellVary), a site's coordinate groups while its X flag is on and its
+// anisotropic groups while its U flag is on (GSASIIstrIO.GetPhaseData); and the site terms the symmetry fixes,
+// which are never in the fit.
+struct SymmetryState {
+    std::vector<ConstraintRow> rows;
+    std::set<std::string> fixed;
+    // The GSAS-II names a shared edi flag stands for, as GSAS-II varies them: every cell term of the Laue class, or
+    // a site's coordinates or anisotropic terms the symmetry leaves free.
+    std::map<std::string, std::set<std::string>> shared;
+};
+
+SymmetryState symmetry_state(const json::Array& phases) {
+    SymmetryState out;
+    const auto term = [](double phase, const json::Value& atom, const std::string& name) {
+        Term t;
+        t.multiplier = 1.;
+        t.variable = Object{{"name", name}, {"phase", phase}, {"histogram", json::Value()}, {"atom", atom}};
+        t.key = json::write(t.variable);
+        t.raw = t.key;
+        return t;
+    };
+    const auto add = [&](std::vector<Term> group) {
+        if (group.size() < 2) return;
+        out.rows.push_back(ConstraintRow{"Symmetry", group, group});
+    };
+    for (std::size_t p = 0; p < phases.size(); ++p) {
+        const auto& phase = phases[p];
+        const double index = static_cast<double>(p);
+        const auto& unique = phase.get("unique_axis");
+        const auto groups = cell_groups(phase.at("laue").string("Laue class"),
+                                        unique.is_null() ? std::string() : unique.string("unique axis"));
+        auto& cell = out.shared[json::write(json::Value(index)) + "cell"];
+        for (const auto& group : groups) {
+            cell.insert(group.begin(), group.end());
+            if (!phase.at("cell_refine").boolean("cell refine flag")) continue;
+            std::vector<Term> terms;
+            for (const auto& name : group) terms.push_back(term(index, json::Value(), name));
+            add(std::move(terms));
+        }
+        const auto& operators = phase.at("operators").array("operators");
+        const auto& atoms = phase.at("atoms").array("atoms");
+        const auto& flags = phase.at("atom_flags").array("atom flags");
+        for (std::size_t k = 0; k < atoms.size(); ++k) {
+            const auto& atom = atoms[k].array("atom");
+            const auto label = json::Value(atom[0].string("site label"));
+            const std::array<double, 3> xyz{atom[2].number("x"), atom[3].number("y"), atom[4].number("z")};
+            const auto& letters = flags.at(k).string("site flags");
+            const auto site = json::write(json::Value(index)) + atom[0].string("site label");
+            static const std::array<const char*, 3> coordinates{"dAx", "dAy", "dAz"};
+            static const std::array<const char*, 6> tensor{"AU11", "AU22", "AU33", "AU12", "AU13", "AU23"};
+            for (const bool anisotropic : {false, true}) {
+                if (anisotropic && atom.size() != 13) continue;
+                const auto ties = site_ties(operators, xyz, anisotropic);
+                const auto name = [&](std::size_t i) { return std::string(anisotropic ? tensor[i] : coordinates[i]); };
+                auto& free = out.shared[site + (anisotropic ? "U" : "X")];
+                for (const auto i : ties.fixed) out.fixed.insert(term(index, label, name(i)).key);
+                const bool on = letters.find(anisotropic ? 'U' : 'X') != std::string::npos;
+                for (const auto& group : ties.groups) {
+                    std::vector<Term> terms;
+                    for (const auto i : group) {
+                        free.insert(name(i));
+                        terms.push_back(term(index, label, name(i)));
+                    }
+                    if (on) add(std::move(terms));
+                }
+            }
+        }
+    }
+    return out;
+}
+
+// GSAS-II's equivalences and holds, decided as GSASIImapvars.CheckEquivalences decides them, on the bundle's
+// phases and histograms before anything is converted. First GSAS-II's whole fit is built: its own symmetry
+// equivalences and fixed terms, and from them and every refine flag the set of values it varies, once. Then, in
+// its order: each hold on a varied value holds it; each equivalence (the symmetry ones first, as GSAS-II stores
+// them) naming a held value or one GSAS-II does not vary holds its varied values and is not applied; the others
+// are applied. Each held value's own flag is cleared, and a flag several values share only when GSAS-II holds every
+// one of them it varies; what edi cannot place exactly is refused by name.
 Object settle_constraints(const ReadConstraints& read, json::Array& phases, json::Array& histograms,
                           bool magnetic) {
-    // GSAS-II recasts equivalences that share a dependent, or use one equivalence's dependent as another's source,
-    // as linear constraints solved together with the holds (GSASIImapvars.CheckEquivalences); edi has no exact
-    // form for that, so such a set is refused by the value it shares.
+    const auto symmetry = symmetry_state(phases);
+    const auto name_of = [](const Term& t) -> const std::string& { return t.variable[0].second.string("name"); };
+    // Saved equivalences that share a value GSAS-II recasts as linear constraints solved with the holds
+    // (GSASIImapvars.CheckEquivalences); edi has no exact form for that, so such a set is refused by that value.
     {
         std::map<std::string, int> dependents;
         std::set<std::string> sources;
@@ -918,85 +1099,102 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
             for (std::size_t k = 1; k < row.terms.size(); ++k) {
                 const auto& t = row.terms[k];
                 if (dependents[t.raw] > 1 || sources.contains(t.raw)) {
-                    refuse("GSAS-II equivalences overlap on " + t.variable[0].second.string("name") +
+                    refuse("GSAS-II equivalences overlap on " + name_of(t) +
                            " (it follows two values, or follows one and leads another), which GSAS-II solves as "
                            "linear constraints that EasyDiffraction does not read; join them into one equivalence");
                 }
             }
         }
     }
-    // A cell term's Laue-class group (GSASIIstrIO.cellVary), or none for a term the class does not vary; an
-    // empty group for a value that is not a cell term.
-    const auto cell_group = [&](const Term& t) -> std::optional<std::vector<std::string>> {
-        const auto& name = t.variable[0].second.string("name");
-        if (!t.variable[3].second.is_null() || !t.variable[2].second.is_null()) return std::vector<std::string>{};
-        if (name.size() != 2 || name[0] != 'A' || name[1] < '0' || name[1] > '5') return std::vector<std::string>{};
-        const auto& structure = phases.at(static_cast<std::size_t>(t.variable[1].second.number("phase")));
-        const auto& unique = structure.get("unique_axis");
-        for (const auto& group : cell_groups(structure.at("laue").string("Laue class"),
-                                             unique.is_null() ? std::string() : unique.string("unique axis"))) {
-            if (std::find(group.begin(), group.end(), name) != group.end()) return group;
+    // Where edi keeps each value's flag, read once.
+    std::map<std::string, std::optional<Flag>> flags;
+    const auto flag = [&](const Term& t) -> const std::optional<Flag>& {
+        auto found = flags.find(t.key);
+        if (found == flags.end()) found = flags.emplace(t.key, flag_of(t, phases, histograms)).first;
+        return found->second;
+    };
+    // The set of values GSAS-II varies, derived once from the whole fit: in the fit, not fixed by symmetry, a cell
+    // term only of the Laue class, and its own refine flag on. A value edi leaves out once fixed (a zero instrument,
+    // sample or phase-link term) is judged by GSAS-II's own flag.
+    std::map<std::string, bool> varied_set;
+    const auto judge = [&](const Term& t) {
+        if (varied_set.contains(t.key)) return;
+        bool on = t.active && !symmetry.fixed.contains(t.key);
+        if (on && t.variable[2].second.is_null() && t.variable[3].second.is_null() && name_of(t).size() == 2 &&
+            name_of(t)[0] == 'A') {
+            const auto& structure = phases.at(static_cast<std::size_t>(std::abs(t.variable[1].second.number("phase"))));
+            const auto& unique = structure.get("unique_axis");
+            bool listed = false;
+            for (const auto& group : cell_groups(structure.at("laue").string("Laue class"),
+                                                 unique.is_null() ? std::string() : unique.string("unique axis"))) {
+                listed = listed || std::find(group.begin(), group.end(), name_of(t)) != group.end();
+            }
+            on = listed;
         }
-        return std::nullopt;
-    };
-    const auto in_cell = [&](const Term& t) { return cell_group(t).has_value(); };
-    std::map<std::string, std::pair<Term, Flag>> held;
-    const auto place = [&](const Term& term) -> Flag {
-        auto flag = flag_of(term, phases, histograms);
-        // A value GSAS-II reads but does not vary, which edi leaves out (a fixed zero instrument term), needs none.
-        if (!flag && term.refined == false) return Flag{[] { return false; }, [] {}, {}, {}};
-        if (!flag) {
-            refuse("a GSAS-II constraint on " + term.variable[0].second.string("name") +
-                   " is not read: EasyDiffraction has no value for it");
+        if (on) {
+            const auto& f = flag(t);
+            if (f) {
+                on = f->refined();
+            } else if (t.refined.has_value()) {
+                on = *t.refined;
+            } else {
+                refuse("a GSAS-II constraint on " + name_of(t) + " is not read: EasyDiffraction has no value for it");
+            }
+            if (on && !f) {
+                refuse("a GSAS-II constraint on " + name_of(t) + " is not read: GSAS-II refines it, and "
+                       "EasyDiffraction has no value for it");
+            }
         }
-        return *flag;
+        varied_set.emplace(t.key, on);
     };
-    // Whether GSAS-II varies the value. A hold on one it does not vary changes nothing; in an equivalence such a
-    // value holds the others, held or not.
-    const auto varied = [&](const Term& t) { return t.active && in_cell(t) && place(t).refined(); };
-    const auto hold = [&](const Term& term) {
-        if (varied(term) && !held.contains(term.key)) held.emplace(term.key, std::pair{term, place(term)});
-    };
-    for (const auto& term : read.holds) hold(term);
-    // GSAS-II adds its own symmetry equivalences (a cubic cell's A0 to A1 and A2, a site's tied coordinates or
-    // displacements) and recasts any saved equivalence sharing a value with one as linear constraints, which then
-    // impose a held or fixed value on the whole group. Applied, such an equivalence ties the same values edi ties;
-    // held, its effect has no exact edi form, so it is refused by name. For a site the symmetry is known only after
-    // conversion, so those terms are passed on (site_rows).
-    Array site_rows;
-    const auto unapplied = [&](const ConstraintRow& row) {
+    for (const auto& t : read.holds) judge(t);
+    for (const auto& row : symmetry.rows) {
+        for (const auto& t : row.terms) judge(t);
+    }
+    for (const auto& row : read.rows) {
+        for (const auto& t : row.terms) judge(t);
+    }
+    const auto varied = [&](const Term& t) { return varied_set.at(t.key); };
+    // GSAS-II recasts a saved equivalence sharing a value with one of its own symmetry equivalences as linear
+    // constraints, as it does two saved ones; edi has no exact form for that either. A magnetic copy's row, which is
+    // one edi value, ties nothing.
+    std::set<std::string> tied;
+    for (const auto& row : symmetry.rows) {
+        for (const auto& t : row.terms) tied.insert(t.key);
+    }
+    for (const auto& row : read.rows) {
+        if (row.distinct.size() < 2) continue;
         for (const auto& t : row.terms) {
-            if (!t.active) continue;
-            const auto& name = t.variable[0].second.string("name");
-            const auto group = cell_group(t);
-            if (group && group->size() > 1 && place(t).refined()) {
-                refuse("a GSAS-II equivalence on the cell term " + name +
-                       " is held, and GSAS-II's own cell symmetry joins it to " + group->front() +
-                       ": GSAS-II solves them together, which EasyDiffraction does not read");
-            }
-            if (!t.variable[3].second.is_null() && (name.starts_with("dA") || name.starts_with("AU"))) {
-                const auto p = static_cast<std::size_t>(t.variable[1].second.number("phase"));
-                site_rows.emplace_back(Object{{"phase", t.variable[1].second},
-                                              {"name", phases.at(p).at("name")},
-                                              {"atom", t.variable[3].second},
-                                              {"term", name}});
+            if (t.active && tied.contains(t.key)) {
+                refuse("a GSAS-II equivalence on " + name_of(t) +
+                       " shares that value with GSAS-II's own symmetry equivalence, which GSAS-II solves as linear "
+                       "constraints that EasyDiffraction does not read");
             }
         }
+    }
+
+    std::map<std::string, Term> held;
+    const auto hold = [&](const Term& t) {
+        if (varied(t)) held.try_emplace(t.key, t);  // a hold on a value GSAS-II does not vary changes nothing
     };
+    for (const auto& t : read.holds) hold(t);
+    const auto settles = [&](const ConstraintRow& row) {
+        if (std::ranges::none_of(row.terms, [&](const Term& t) { return held.contains(t.key) || !varied(t); }))
+            return false;
+        for (const auto& t : row.terms) hold(t);
+        return true;
+    };
+    for (const auto& row : symmetry.rows) settles(row);  // native symmetry applies the rest
+
     Array adp_ties, relations;
     std::vector<std::string> written;
     for (const auto& row : read.rows) {
-        // A held value, or one GSAS-II does not vary, holds the row's varied values and the row is not applied.
-        if (std::ranges::any_of(row.terms, [&](const Term& t) { return held.contains(t.key) || !varied(t); })) {
-            unapplied(row);
-            for (const auto& t : row.terms) hold(t);
-            continue;
-        }
+        if (settles(row)) continue;
         const auto& distinct = row.distinct;
         if (distinct.size() < 2) continue;  // the magnetic phase's copy of a nuclear value
         // Equal isotropic displacements, the ties edi read before.
         const bool adp = row.scope == "Phase" && !magnetic && std::ranges::all_of(distinct, [&](const Term& t) {
-            return t.multiplier == 1. && t.variable.front().second.string("name") == "AUiso";
+            return t.multiplier == 1. && name_of(t) == "AUiso";
         });
         if (adp) {
             Array group;
@@ -1014,53 +1212,28 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         written.push_back(text);
         relations.emplace_back(Object{{"group", row.scope}, {"terms", std::move(relation)}});
     }
-    // A flag several values share is cleared only when GSAS-II's hold reaches every value it varies. For the cell
-    // that is every Laue-class group; for a site's coordinates or anisotropic terms it turns on the site's symmetry,
-    // which the conversion decides once edi has worked it out (the site holds returned below).
-    std::map<std::string, std::pair<std::size_t, std::set<std::string>>> cells;
-    std::map<std::string, std::pair<Term, std::set<std::string>>> sites;
-    for (const auto& [key, item] : held) {
-        const auto& [term, flag] = item;
-        if (flag.shared.empty()) continue;
-        const auto& name = term.variable[0].second.string("name");
-        if (flag.sharing.empty()) {
-            const auto p = static_cast<std::size_t>(term.variable[1].second.number("phase"));
-            cells.try_emplace(flag.shared, p, std::set<std::string>{}).first->second.second.insert(name);
-        } else {
-            sites.try_emplace(flag.shared, term, std::set<std::string>{}).first->second.second.insert(name);
-        }
+    // A flag several values share is cleared only when GSAS-II holds every value it varies under that flag.
+    std::map<std::string, std::pair<const Term*, std::set<std::string>>> reached;
+    for (const auto& [key, t] : held) {
+        const auto& f = *flag(t);
+        if (f.shared.empty()) continue;
+        reached.try_emplace(f.shared, &t, std::set<std::string>{}).first->second.second.insert(name_of(t));
     }
-    for (const auto& [key, item] : cells) {
-        const auto& [p, names] = item;
-        const auto& structure = phases.at(p);
-        const auto& unique = structure.get("unique_axis");
-        for (const auto& group : cell_groups(structure.at("laue").string("Laue class"),
-                                             unique.is_null() ? std::string() : unique.string("unique axis"))) {
-            if (std::ranges::none_of(group, [&](const std::string& n) { return names.contains(n); })) {
-                refuse("GSAS-II holds the cell term " + *names.begin() + " but refines " + group.front() +
-                       ", which EasyDiffraction refines with the same cell flag");
+    for (const auto& [shared, item] : reached) {
+        const auto& [term, names] = item;
+        const auto found = symmetry.shared.find(shared);
+        require(found != symmetry.shared.end(), "a GSAS-II hold names a value of an unknown site");
+        const auto& atom = term->variable[3].second;
+        const std::string where = atom.is_null() ? std::string() : " of the site " + atom.string("site");
+        for (const auto& name : found->second) {
+            if (!names.contains(name)) {
+                refuse("GSAS-II holds " + *names.begin() + where + " but refines " + name +
+                       ", which EasyDiffraction refines with the same flag");
             }
         }
     }
-    Array site_holds;
-    for (const auto& [key, item] : sites) {
-        const auto& [term, names] = item;
-        Array held_names;
-        for (const auto& n : names) held_names.emplace_back(n);
-        const auto p = static_cast<std::size_t>(term.variable[1].second.number("phase"));
-        site_holds.emplace_back(Object{{"phase", term.variable[1].second},
-                                       {"name", phases.at(p).at("name")},
-                                       {"atom", term.variable[3].second},
-                                       {"names", std::move(held_names)}});
-    }
-    // A site's shared flag stays as GSAS-II set it: the conversion fixes the held terms once it knows the symmetry.
-    for (const auto& [key, item] : held) {
-        if (item.second.sharing.empty()) item.second.clear();
-    }
-    return Object{{"adp_ties", std::move(adp_ties)},
-                  {"relations", std::move(relations)},
-                  {"site_holds", std::move(site_holds)},
-                  {"site_rows", std::move(site_rows)}};
+    for (const auto& [key, t] : held) flag(t)->clear();
+    return Object{{"adp_ties", std::move(adp_ties)}, {"relations", std::move(relations)}};
 }
 
 // The independent cell terms GSAS-II refines for a Laue class: A0..A5 are a*², b*², c*², 2a*b*, 2a*c*, 2b*c*.
@@ -1264,24 +1437,24 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
     ReadConstraints read;
     std::vector<std::string> histogram_names, geometries;
     std::vector<std::map<std::string, bool>> instruments;
+    std::vector<Id> samples;
     for (const auto& [name, members] : powders) {
         histogram_names.push_back(name);
-        geometries.emplace_back(record.text(record.field(entry(record, *members, "Sample Parameters"), "Type")));
+        samples.push_back(entry(record, *members, "Sample Parameters"));
+        geometries.emplace_back(record.text(record.field(samples.back(), "Type")));
         auto& keys = instruments.emplace_back();
         const auto& parts = record.sequence(entry(record, *members, "Instrument Parameters"));
         require(!parts.empty(), "missing GPX instrument parameters");
         const auto& settings = record.dictionary(parts[0]).pairs;
+        // GSAS-II's own refine flag, the third entry of a [value, initial, flag] row.
         for (std::size_t k = 0; k + 1 < settings.size(); k += 2) {
-            // GSAS-II's own refine flag, the third entry of a [value, initial, flag] row.
-            const auto* row = std::get_if<Sequence>(&record.value(settings[k + 1]));
-            const bool refined = row != nullptr && row->size() >= 3 &&
-                                 std::holds_alternative<bool>(record.value((*row)[2])) && record.truth((*row)[2]);
-            keys.emplace(record.text(settings[k]), refined);
+            const auto& key = record.text(settings[k]);
+            keys.emplace(key, raw_flag(record, parts[0], key, 2).value_or(false));
         }
     }
     if (constraints) {
         read = read_constraints(record, *constraints, phase_ids, magnetics, histogram_ids, histogram_names,
-                                geometries, instruments);
+                                geometries, instruments, samples);
     }
     for (const auto& magnetic : magnetics) {
         check_paired_phase(record, magnetic, std::get<Object>(structures[magnetic.nuclear].data), powders);
