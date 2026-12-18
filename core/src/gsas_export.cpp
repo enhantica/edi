@@ -6,6 +6,7 @@
 #include "edi/symmetry.hpp"
 #include "fullprof_project_io.hpp"
 #include "gpx_writer.hpp"
+#include "identity_bridge.hpp"
 #include "json.hpp"
 #include "program_export.hpp"
 #include "crysta/broadening_bases.hpp"
@@ -391,6 +392,9 @@ public:
     void name(const OptionalParameter& p, Variable v) {
         if (p) name(*p, std::move(v));
     }
+    // A value GSAS-II holds divided by a cell volume that moves: its GSAS-II value changes with the cell, so no
+    // constant factor ties it to another (I17).
+    void on_moving_cell(const Parameter& p) { moving_cell_.insert(&p); }
     // A tie held inside one GSAS-II value, as SH/L holds S/L = D/L.
     void held(const Parameter& target) { held_.insert(&target); }
     void add(const std::string& group, List row) { rows_[group].items.emplace_back(std::move(row)); }
@@ -426,6 +430,14 @@ public:
             if (target->second.group != source->second.group) {
                 unsupported(relation.name + " follows a value of another kind; GSAS-II ties a phase's values, a "
                                             "pattern's or a phase's in one pattern among themselves only");
+            }
+            if (moving_cell_.contains(relation.source) || moving_cell_.contains(relation.target)) {
+                unsupported(relation.name + " is tied to a scale whose phase cell moves; GSAS-II's scale carries "
+                                            "the cell volume, so the tie would change as the cell does");
+            }
+            if (target->second.shift != source->second.shift) {
+                unsupported(relation.name + " ties a position to a value that is not a position; GSAS-II refines "
+                                            "a position's shift, so the tie would not hold");
             }
             const double value = relation.target->value.get();
             const double offset = value - relation.slope * relation.source->value.get();
@@ -468,6 +480,7 @@ private:
     std::map<const Parameter*, std::size_t> index_;
     std::map<const Parameter*, Variable> names_;
     std::set<const Parameter*> held_;
+    std::set<const Parameter*> moving_cell_;
     std::map<std::string, List> rows_;
     struct Copy {
         const Parameter* p;
@@ -1371,6 +1384,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
     }
     Relations relations(project);
     Ids ids;
+    bool series_backgrounds = false, segment_backgrounds = false;
     std::vector<TreeItem> tree;
     tree.push_back({"Notebook", List{{""}}, {}});
     tree.push_back({"Controls",
@@ -1495,6 +1509,15 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         for (const auto& [p, link] : links) {
             const auto& structure = *project.structures[p];
             if (link->has_extinction()) unsupported(name + structure.name.value() + ": extinction");
+            // GSAS-II holds one instrument per pattern, so a phase's own fixed peak coefficients have no place.
+            if (const auto& own = link->fixed_peak_profile.get(); !own.empty()) {
+                std::string keys;
+                for (const auto& [key, value] : detail::parse_fixed_peak_profile(own)) {
+                    keys += (keys.empty() ? "" : ", ") + key;
+                }
+                unsupported(name + structure.name.value() + ": the phase has its own peak profile (" + keys +
+                            "), and GSAS-II has one instrument profile per pattern");
+            }
             // GSAS-II's scale carries the cell volume. A free scale of its own takes up the cell's change; a fixed
             // or tied one would change with the cell differently from EasyDiffraction's (I17).
             const auto& cell = structure.cell;
@@ -1508,6 +1531,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
                             ": GSAS-II's scale carries the cell volume, so a scale that is fixed or follows another "
                             "value needs a fixed cell");
             }
+            if (cell_moves) relations.on_moving_cell(link->scale);
             const double factor = cell_volume(cell) * (pattern.tof ? 1. : 100.) * pattern.polarization_factor;
             const double scale = link->scale.value.get() * factor;
             const bool scale_moves = relations.moves(link->scale);
@@ -1574,6 +1598,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         // the same points, which no phase uses, and free ones are refused (I9).
         std::string fixed_name;
         std::vector<double> fixed_curve;
+        (experiment.background_type == "line-segment" ? segment_backgrounds : series_backgrounds) = true;
         if (experiment.background_type == "line-segment") {
             for (const auto& point : experiment.background) {
                 if (relations.moves(point->intensity)) {
@@ -1663,8 +1688,15 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
     }
     tree.push_back(std::move(phases));
     tree[constraints_at].data = relations.constraints();
-    notes.converted.push_back("The background is GSAS-II's Chebyshev series over the fitted range, the same curve "
-                              "in GSAS-II's basis.");
+    if (series_backgrounds) {
+        notes.converted.push_back("A Chebyshev background is GSAS-II's Chebyshev series over the fitted range, the "
+                                  "same curve in GSAS-II's basis.");
+    }
+    if (segment_backgrounds) {
+        notes.converted.push_back("A line-segment background is a fixed background pattern, \"PWDR <pattern> "
+                                  "background\", on the pattern's points: straight between the points and level "
+                                  "beyond the ends. GSAS-II adds it to the calculated pattern and does not fit it.");
+    }
     notes.converted.push_back("Displacements are written as U in Å², widths in GSAS-II's centidegree units and the "
                               "scale with the cell volume GSAS-II divides by.");
     notes.differences.push_back("FCJ asymmetry: GSAS-II's own FCJ profile gives slightly different low-angle peak "
