@@ -10,6 +10,7 @@ import pytest
 import test_e11_t5_dev_native_integration as base
 import test_e11_t5_usage_account_original_controls as canonical
 
+frozen_actor_probe = base.frozen_actor_probe
 main_actor = base.main_actor
 HERE = Path(__file__).resolve().parent
 INTERVAL_MS = 60_000
