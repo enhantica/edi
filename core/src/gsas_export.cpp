@@ -401,6 +401,11 @@ public:
                          List{{1., variable_of({phase_b, histogram, name, atom_b, 1., false, ""})}}, nullptr, nullptr,
                          "e"}});
     }
+    // A second GSAS-II value for `p`, in phase `phase` on atom `atom`, as a magnetic phase repeats a nuclear site's
+    // values: it follows what `p` follows, or `p` itself.
+    void copy(const Parameter& p, Object phase, Object atom) {
+        copies_.push_back({&p, std::move(phase), std::move(atom)});
+    }
     // A value GSAS-II would refine and edi holds fixed.
     void hold(Object phase, const std::string& name, Object atom) {
         add("Phase",
@@ -433,6 +438,22 @@ public:
                 List{{List{{factor, variable_of(source->second)}}, List{{1., variable_of(target->second)}}, nullptr,
                       nullptr, "e"}});
         }
+        for (const auto& [p, phase, atom] : copies_) {
+            const auto original = names_.find(p);
+            if (original == names_.end()) unsupported("a repeated value has no GSAS-II name");
+            Variable copied = original->second;
+            copied.phase = phase;
+            copied.atom = atom;
+            const auto* relation = tie(*p);
+            if (relation == nullptr || held_.contains(p)) {
+                add(copied.group, List{{List{{1., variable_of(original->second)}}, List{{1., variable_of(copied)}},
+                                        nullptr, nullptr, "e"}});
+                continue;
+            }
+            const auto& source = names_.at(relation->source);  // constraints() above refused a missing one
+            add(copied.group, List{{List{{relation->slope * copied.factor / source.factor, variable_of(source)}},
+                                    List{{1., variable_of(copied)}}, nullptr, nullptr, "e"}});
+        }
         Dict out;
         for (const char* group : {"Hist", "HAP", "Phase", "Global"}) out.items.emplace_back(group, rows_[group]);
         out.items.emplace_back("_seqmode", "auto-wildcard");
@@ -448,6 +469,11 @@ private:
     std::map<const Parameter*, Variable> names_;
     std::set<const Parameter*> held_;
     std::map<std::string, List> rows_;
+    struct Copy {
+        const Parameter* p;
+        Object phase, atom;
+    };
+    std::vector<Copy> copies_;
 };
 
 List triple(double v, bool refine) { return List{{v, v, refine}}; }
@@ -493,14 +519,22 @@ std::vector<double> segment_curve(const BraggPdExperiment& experiment, const std
 
 // GSAS-II's background: its chebyschev-1 series from the first to the last fitted point, in GSAS-II's basis, or for
 // line segments a fixed background pattern, `fixed`, with one zero term (I9).
+Dict background_extra(const std::string& fixed) {
+    return Dict{{{"nDebye", 0},
+                 {"debyeTerms", List{}},
+                 {"nPeaks", 0},
+                 {"peaksList", List{}},
+                 {"background PWDR", List{{fixed, 1.0, false}}}}};
+}
+
+// A series of one zero term, with `fixed` as the background pattern, or none.
+Object zero_background(const std::string& fixed) {
+    return List{{List{{"chebyschev-1", false, 1, 0.}}, background_extra(fixed)}};
+}
+
 Object background(const BraggPdExperiment& experiment, const std::vector<double>& x,
                   const program_export::FittedRange& range, const std::string& fixed) {
-    Dict extra{{{"nDebye", 0},
-                {"debyeTerms", List{}},
-                {"nPeaks", 0},
-                {"peaksList", List{}},
-                {"background PWDR", List{{fixed, 1.0, false}}}}};
-    if (!fixed.empty()) return List{{List{{"chebyschev-1", false, 1, 0.}}, std::move(extra)}};
+    if (!fixed.empty()) return zero_background(fixed);
     // GSAS-II's series runs over the points it slices for the fit, from the first at or above the lower limit to
     // the first at or above the upper one (GSASIIstrMath.errRefine). With the limit halfway past the last kept point
     // that is the next point, which the limit then masks out of the fit.
@@ -510,7 +544,7 @@ Object background(const BraggPdExperiment& experiment, const std::vector<double>
     const auto series = program_export::chebyshev_background(experiment, a, b, "GSAS-II");
     List terms{{"chebyschev-1", series.free, static_cast<int>(series.coefficients.size())}};
     for (const double c : series.coefficients) terms.items.emplace_back(c);
-    return List{{std::move(terms), std::move(extra)}};
+    return List{{std::move(terms), background_extra("")}};
 }
 
 struct Pattern {
@@ -1044,7 +1078,8 @@ bool whole(const std::array<double, 3>& t) {
     return std::ranges::all_of(t, [](double v) { return std::abs(v - std::nearbyint(v)) < 1e-6; });
 }
 
-std::optional<MagneticTables> magnetic_tables(const Structure& structure, const PhaseTables& tables, Ids& ids) {
+std::optional<MagneticTables> magnetic_tables(Structure& structure, const PhaseTables& tables, Ids& ids,
+                                              Relations& relations) {
     if (!structure_magnetic(structure)) return std::nullopt;
     const auto name = structure.name.value() + ": ";
     const auto& magnetic = structure.magnetic.get();
@@ -1164,7 +1199,15 @@ std::optional<MagneticTables> magnetic_tables(const Structure& structure, const 
         std::string ion = crysta::magnetic_type_ion(type);
         for (const auto& factor : structure.magnetic_form_factors) {
             if (factor->id.value() != type) continue;
-            if (factor->approximation.value() != "j0") unsupported(where + "GSAS-II's magnetic form factor is <j0>");
+            // A dipole form with no j2, j4 or j6 term is <j0>, which is what GSAS-II calculates with g = 2.
+            const auto parameters = factor->parameters();
+            const bool plain = std::ranges::all_of(parameters, [&](const Parameter* term) {
+                return term->value.get() == 0. && !relations.moves(*term);
+            });
+            if (factor->approximation.value() != "j0" && !plain) {
+                unsupported(where + "GSAS-II's magnetic form factor is <j0>; set the j2, j4 and j6 terms to 0 and "
+                                    "fix them to export");
+            }
             if (!factor->ion.empty()) ion = factor->ion.value();
         }
         for (const auto& [held, coefficients] : magnetic.radial_coefficients) {
@@ -1202,32 +1245,28 @@ List magnetic_atom_row(const Structure& structure, std::size_t index, const Phas
         }
     }
     const std::int64_t atom = magnetic.atom_ids[k];
-    const std::int64_t nuclear = tables.atom_ids[index];
     const double to_u = site.adp_type.value().front() == 'B' ? 1. / (8 * std::numbers::pi * std::numbers::pi) : 1.;
     // An equivalence with factor 1 from the nuclear site's value, which both refine.
-    const auto pair_with = [&](const char* key) {
-        relations.same("Phase", tables.id, magnetic.id, nullptr, key, nuclear, atom);
-    };
+    const auto pair_with = [&](const Parameter& p) { relations.copy(p, magnetic.id, atom); };
     std::string flags;
     // GSAS-II refines the shift of each position the site allows, and the nuclear row already refuses a site with
     // only some of them free, so the moving ones tie to the nuclear site's.
     const std::array<const Parameter*, 3> position{&site.fract_x, &site.fract_y, &site.fract_z};
-    static const std::array<const char*, 3> shifts{"dAx", "dAy", "dAz"};
     for (std::size_t i = 0; i < 3; ++i) {
         const bool own = position[i]->dependence != Dependence::SymmetryFixed &&
                          position[i]->dependence != Dependence::SymmetryTied;
         if (own && relations.moves(*position[i])) {
             if (flags.empty()) flags += 'X';
-            pair_with(shifts[i]);
+            pair_with(*position[i]);
         }
     }
     if (relations.moves(site.occupancy)) {
         flags += 'F';
-        pair_with("Afrac");
+        pair_with(site.occupancy);
     }
     if (relations.moves(site.adp_iso)) {
         flags += 'U';
-        pair_with("AUiso");
+        pair_with(site.adp_iso);
     }
     const std::array<const Parameter*, 3> components{&moment.crystalaxis_x, &moment.crystalaxis_y,
                                                      &moment.crystalaxis_z};
@@ -1310,7 +1349,23 @@ Dict phase_record(const Structure& structure, const PhaseTables& tables, Dict hi
                  {"RBModels", Dict{}}}};
 }
 
-std::vector<TreeItem> project_tree(Project& project, program_export::Notes& notes) {
+// Each magnetic link's lower d, keyed by experiment and structure, 0 for none. It is read from the project the user
+// holds: the export's copy is not the project its links belong to, so "auto" cannot be worked out there.
+using MagneticLimits = std::map<std::pair<std::string, std::string>, double>;
+
+MagneticLimits magnetic_limits(const Project& source) {
+    MagneticLimits out;
+    for (const auto& experiment : source.experiments) {
+        for (const auto& link : experiment->linked_structures) {
+            std::string structure = link->structure_id.value();
+            if (structure.empty() && source.structures.size() == 1) structure = source.structures[0]->name.value();
+            out[{experiment->name.value(), structure}] = magnetic_d_min_in_use(*link).value_or(0.);
+        }
+    }
+    return out;
+}
+
+std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_limits, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
     }
@@ -1394,7 +1449,7 @@ std::vector<TreeItem> project_tree(Project& project, program_export::Notes& note
         tables.push_back(gsas_tables(*structure));
         tables.back().id = ids.take();
         for (std::size_t i = 0; i < structure->atom_sites.size(); ++i) tables.back().atom_ids.push_back(ids.take());
-        magnetics.push_back(magnetic_tables(*structure, tables.back(), ids));
+        magnetics.push_back(magnetic_tables(*structure, tables.back(), ids, relations));
         if (magnetics.back()) {
             for (const auto& other : project.structures) {
                 if (other->name.value() == magnetics.back()->name) {
@@ -1488,13 +1543,10 @@ std::vector<TreeItem> project_tree(Project& project, program_export::Notes& note
                 if (widths[1].value_free) tie("Mustrain;i");
                 if (widths[1].mx_free) tie("Mustrain;mx");
                 // GSAS-II's MagDmin, one per phase: the d below which the magnetic reflections stop.
-                const bool full = link->magnetic_d_min_mode.value() == "full";
-                const auto limit = full ? std::optional<double>(0.) : magnetic_d_min_in_use(*link);
-                if (!limit) {
-                    unsupported(name + structure.name.value() + ": edi cannot work out the magnetic d limit; set "
-                                                                "it by hand to export");
-                }
-                if (magnetic_d_min[p] && *magnetic_d_min[p] != *limit) {
+                const auto held = d_limits.find({experiment.name.value(), structure.name.value()});
+                if (held == d_limits.end()) unsupported(name + structure.name.value() + ": the link was not found");
+                const double limit = held->second;
+                if (magnetic_d_min[p] && *magnetic_d_min[p] != limit) {
                     unsupported(structure.name.value() + ": GSAS-II has one magnetic d limit per phase, and the "
                                                          "patterns use different ones");
                 }
@@ -1570,7 +1622,7 @@ std::vector<TreeItem> project_tree(Project& project, program_export::Notes& note
             List fixed_points{{column(x), column(fixed_curve), column(std::vector<double>(x.size(), 1.)),
                                column(zeros), column(zeros), column(zeros)}};
             tree.push_back(pattern_item(fixed_name, ids.take(), std::move(fixed_values), std::move(fixed_points),
-                                        background(experiment, x, range, std::string()), Dict{}));
+                                        zero_background(""), Dict{}));
         }
     }
 
@@ -1638,7 +1690,7 @@ std::vector<TreeItem> project_tree(Project& project, program_export::Notes& note
 std::string export_gsas_ii_project(const Project& source, const std::string& directory, bool fixed) {
     Project project = fixed ? program_export::all_fixed(source) : source;
     program_export::Notes notes;
-    const auto tree = project_tree(project, notes);
+    const auto tree = project_tree(project, magnetic_limits(source), notes);
     return program_export::publish("gsas-ii", directory, "project.gpx", [&](const fs::path& folder) {
         std::ofstream out(folder / "project.gpx", std::ios::binary);
         out << gpx::out::project_file(tree);
