@@ -270,6 +270,8 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             'Fast gate',
             'Report',
             'older caches',
+            'wheel · Linux',
+            'wheelhouse · Linux',
         }
         replay_names = {f'replay · {platform}' for platform in desktop_platforms}
         required |= replay_names | {'Qualify App cases · Linux'}

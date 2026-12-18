@@ -135,6 +135,8 @@ def require_public_job(job, name, platform, data):
         expected_needs.add('lint')
     if name == 'audit':
         expected_needs.add(SDK_JOB)
+    if name == 'system' and platform == 'linux-64':
+        expected_needs.update({'wheel-linux', 'wheelhouse-linux', 'docs'})
     assert set(needs or []) == expected_needs, (
         'Native jobs require their own producer and declared source and lint checks'
     )
@@ -218,7 +220,7 @@ def require_public_steps(job, name, platform):
     builds = [
         (i, step)
         for i, step in enumerate(steps)
-        if shlex.split(step.get('run', '')) == ['pixi', 'run', 'core-build']
+        if step.get('run', '').strip() == 'pixi run core-build'
     ]
     assert len(builds) == 1, 'Every native route crosses one explicit core-build boundary'
     index, build = builds[0]
@@ -371,7 +373,15 @@ def require_desktop_shard(data, platform, area):
         'cli-python': 'cli-projects',
     }[area]
     selector = {'native': 'cpp_unit', 'core': 'consumer', 'cli-python': 'cli_projects'}[area]
-    uses = [step for step in steps if command in shlex.split(step.get('run', ''))]
+    uses = [
+        step
+        for step in steps
+        if any(
+            command in shlex.split(line, comments=True)
+            for raw in step.get('run', '').splitlines()
+            if (line := raw.strip()).startswith('pixi run ')
+        )
+    ]
     assert len(uses) == 1 and steps.index(restore[0]) < steps.index(uses[0]), (
         'The restored native build precedes the desktop test in each shard'
     )
@@ -411,10 +421,10 @@ def require_static_steps(data, key, platform):
     ), 'The static inventory takes both analyzer selections from the full build'
     assert (
         tidy.get('run')
-        == 'EDI_TIDY_JOBS="$(getconf _NPROCESSORS_ONLN)" '
+        == 'EDI_TIDY_JOBS="${EDI_TIDY_JOBS:-$(getconf _NPROCESSORS_ONLN)}" '
         'pixi run -e cpp-lint cpp-tidy "$STATIC_PART"'
         and cppcheck.get('run') == 'pixi run -e cpp-lint cpp-cppcheck "$STATIC_PART"'
-    ), 'Each static shard runs both analyzers on its assigned part'
+    ), 'Both analyzer runners receive the same part and select their own files'
     assert steps.index(moc) < steps.index(tidy) < steps.index(cppcheck), (
         'The static parts prepare the generated inputs before either analyzer'
     )
@@ -884,7 +894,7 @@ def producer_boundary(job, *, checked=False):
     builds = [
         (i, step)
         for i, step in enumerate(steps)
-        if shlex.split(step.get('run', '')) == ['pixi', 'run', 'core-build']
+        if step.get('run', '').strip() == 'pixi run core-build'
     ]
     packs = [
         (i, step)

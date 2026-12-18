@@ -203,12 +203,16 @@ def platform_source(path, source):
             r'\1',
             source,
         )
-        source = re.sub(
-            r'(?m)(^  osx-arm64 \| macOS-ARM64 \| Darwin-arm64\) PLATFORM=osx-arm64 ;;\n)'
-            r'  osx-arm64-app\) PLATFORM=osx-arm64 ;;(?:  #[^\n]*)?\n',
-            r'\1',
-            source,
-        )
+        if (
+            '  osx-arm64 | macOS-ARM64 | Darwin-arm64) PLATFORM=osx-arm64 ;;'
+            in source.splitlines()
+        ):
+            source = re.sub(
+                r'(?m)^  osx-arm64-app\) PLATFORM=osx-arm64 ;;(?:  #[^\n]*)?\n',
+                '',
+                source,
+                count=1,
+            )
         return '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith('#'))
     tree = ast.parse(source)
     function = next(
