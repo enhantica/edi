@@ -13,6 +13,8 @@ const bodies = Object.fromEntries([
   'edi_storage_write',
   'edi_storage_publish_untitled',
   'edi_storage_resume',
+  'edi_storage_load',
+  'edi_storage_pick_file',
 ].map(name => {
   const match = source.match(new RegExp('EM_JS\\([^,]+,\\s*' + name + ',\\s*\\([^]*?\\), \\{([^]*?)\\n\\}\\);'));
   assert(match, 'The browser must execute the shipped ' + name + ' entry point');
@@ -48,13 +50,19 @@ async function install(page) {
     S.policy = (operation, args) => {
       if (operation === 0) return crypto.randomUUID();
       if (operation === 2) return void paths.set(args.key, args.paths);
-      if (operation === 3) return paths.get(args.key).filter(path => !args.paths.includes(path));
+      if (operation === 3) return (paths.get(args.key) ?? []).filter(path => !args.paths.includes(path));
       if (operation === 5)
-        return {key: args.key, kind: args.kind, name: args.name, handle: args.handle, saved: true};
+        return {...args.record, key: args.key, kind: args.kind, name: args.name, saved: true,
+                ...(args.handle ? {handle: args.handle} : {})};
       if (operation === 8) return args.root + '/' + args.name;
       if (operation === 12)
         return {key: args.key, kind: args.kind, name: args.name, handle: args.handle, saved: true};
-      if (operation === 15) return args.kind;
+      if (operation === 4) return [];
+      if (operation === 6) return !!args.recovery;
+      if (operation === 7) return ['edi', 'recovery', args.key];
+      if (operation === 15) return args.recovery ? 'browser' : args.kind;
+      if (operation === 16) return args.record.kind === 'folder';
+      if (operation === 17) return {ok: true};
       if (operation === 18) return {ok: true, key: args.key};
       if (operation === 21) return verdicts.shift() ?? {outcome: 'go'};
       throw new Error('Unexpected storage marshalling operation ' + operation);
@@ -66,13 +74,20 @@ async function install(page) {
     function run(name, args, text) {
       const job = ++nextJob;
       const answer = new Promise(resolve => jobs.set(job, resolve));
-      S.staged.set(job, [['project.edi', encoded(text)], ['structures/a.edi', encoded(text)]]);
+      const files = typeof text === 'string' ? {'project.edi': text, 'structures/a.edi': text} : text;
+      S.staged.set(job, Object.entries(files).map(([path, body]) => [path, encoded(body)]));
       invoke(name, {job, ...args});
       invoke('edi_storage_resume', {job});
       return answer;
     }
     const write = (key, name, text) => run('edi_storage_write',
       {key_utf8: key, kind_utf8: 'folder', name_utf8: name, recovery: 0}, text);
+    const answered = (name, args) => {
+      const job = ++nextJob;
+      const answer = new Promise(resolve => jobs.set(job, resolve));
+      invoke(name, {job, ...args});
+      return answer;
+    };
     const newFolder = (key, name) => invoke('edi_storage_new_folder',
       {parent_utf8: 'parent', name_utf8: name, key_utf8: key});
     const {put} = IDBObjectStore.prototype;
@@ -80,6 +95,21 @@ async function install(page) {
     let verdicts = [];
     globalThis.folderTest = {
       write,
+      keep: (key, name, text) => run('edi_storage_write',
+        {key_utf8: key, kind_utf8: 'folder', name_utf8: name, recovery: 1}, text),
+      load: (key, recovery) => answered('edi_storage_load', {key_utf8: key, recovery, root_utf8: '/opened'}),
+      async pickArchive(name) {
+        window.showSaveFilePicker = async () => getFileHandle.call(parent, name, {create: true});
+        return (await answered('edi_storage_pick_file', {suggested_utf8: name, start_utf8: ''})).key;
+      },
+      archive: (key, name, text) => run('edi_storage_write',
+        {key_utf8: key, kind_utf8: 'zip', name_utf8: name, recovery: 0}, {[name]: text}),
+      async placeFile(name, text) {
+        const stream = await (await getFileHandle.call(parent, name)).createWritable();
+        await stream.write(text);
+        await stream.close();
+      },
+      text: async name => (await (await getFileHandle.call(parent, name)).getFile()).text(),
       save(key, name, text) {
         newFolder(key, name);
         return write(key, name, text);
@@ -243,10 +273,66 @@ async function interrupted(first, second, context) {
   }
 }
 
-async function again(first) {
+async function again(first, second) {
   assert(saved(await call(first, 'save', 'place', 'ordinary', 'Once')));
   assert(saved(await call(first, 'write', 'place', 'ordinary', 'Twice')));
   assert.deepEqual(await call(first, 'files', 'ordinary'), project('Twice'), 'A later Save writes the same folder');
+
+  const changed = /has changed on the disk .*was kept and nothing was saved/;
+  // Another tab opens the new project and saves it; the first tab's copy is then out of date.
+  const other = await call(second, 'open', 'ordinary');
+  assert(saved(await call(second, 'write', other, 'ordinary', 'Second tab')));
+  for (const round of [1, 2])
+    assert.match((await call(first, 'write', 'place', 'ordinary', 'First tab ' + round)).message, changed);
+  assert.deepEqual(await call(first, 'files', 'ordinary'), project('Second tab'), 'The other tab\'s save is not lost');
+  const reopened = await call(first, 'open', 'ordinary');
+  assert(saved(await call(first, 'write', reopened, 'ordinary', 'After reopening')));
+  const turns = await Promise.all([call(first, 'write', reopened, 'ordinary', 'At once, first'),
+    call(second, 'write', await call(second, 'open', 'ordinary'), 'ordinary', 'At once, second')]);
+  assert(turns.some(saved), 'Two saves of one folder take turns');
+
+  // Files the project only carries: an edit made outside stays, whatever the app has read.
+  const full = {...project('Full'), 'notes.txt': 'as read', 'structures/b.edi': 'B'};
+  for (const [file, text] of Object.entries(full)) await call(first, 'place', 'carried', file, text);
+  const carried = await call(first, 'open', 'carried');
+  await call(first, 'place', 'carried', 'notes.txt', 'edited outside');
+  const answer = await call(first, 'write', carried, 'carried', {...full, 'project.edi': 'Saved'});
+  assert(saved(answer));
+  assert.match(answer.message, /left as they are there: notes\.txt/, 'The user is told which file was left');
+  assert.deepEqual(await call(first, 'files', 'carried'),
+    {...full, 'project.edi': 'Saved', 'notes.txt': 'edited outside'});
+  // A file this save would remove or replace, changed outside: nothing is touched.
+  await call(first, 'place', 'carried', 'structures/b.edi', 'B edited outside');
+  const before = await call(first, 'files', 'carried');
+  const {'structures/b.edi': _, ...without} = full;
+  for (const files of [without, {...full, 'structures/b.edi': 'B edited here'}, {...full, 'project.edi': 'Again'}])
+    assert.match((await call(first, 'write', carried, 'carried', files)).message, changed);
+  assert.deepEqual(await call(first, 'files', 'carried'), before);
+  const current = await call(first, 'open', 'carried');
+  assert(saved(await call(first, 'write', current, 'carried', without)));
+  assert.equal((await call(first, 'files', 'carried'))['structures/b.edi'], undefined,
+    'An unchanged file the project gave up is removed');
+
+  // Changes kept over a reload still know what they were made from.
+  for (const outside of [false, true]) {
+    const name = 'kept-' + outside;
+    assert(saved(await call(first, 'save', 'key-' + name, name, 'Saved')));
+    assert(saved(await call(first, 'keep', 'key-' + name, name, 'Unsaved')));
+    if (outside) await call(second, 'place', name, 'project.edi', 'edited outside');
+    await install(first);
+    assert((await call(first, 'load', 'key-' + name, 1)).ok);
+    const answer = await call(first, 'write', 'key-' + name, name, 'Continued');
+    assert.equal(saved(answer), !outside, answer.message);
+    assert.deepEqual(await call(first, 'files', name),
+      outside ? {...project('Saved'), 'project.edi': 'edited outside'} : project('Continued'));
+  }
+
+  const archive = await call(first, 'pickArchive', 'project.zip');
+  assert(saved(await call(first, 'archive', archive, 'project.zip', 'One')));
+  assert(saved(await call(first, 'archive', archive, 'project.zip', 'Two')));
+  await call(second, 'placeFile', 'project.zip', 'Synced');
+  assert.match((await call(first, 'archive', archive, 'project.zip', 'Three')).message, changed);
+  assert.equal(await call(first, 'text', 'project.zip'), 'Synced', 'A changed archive is not replaced');
 }
 
 const controls = {together, appearing, unrecorded, interrupted, again};

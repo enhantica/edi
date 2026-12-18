@@ -3457,6 +3457,9 @@ void Session::writeWebPlace(const WebPlace& place, const QString& folder, const 
                     keepChanges();
                 }
             }
+            // A file another program changed was left as the disk has it: said once for the same files.
+            if (answer.ok && !answer.message.isEmpty())
+                warnings_->post(QStringLiteral("disk-kept:") + answer.message, answer.message, QStringLiteral("warning"));
             if (done) {
                 done(answer.ok);
             }

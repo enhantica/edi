@@ -141,7 +141,12 @@ not the project being read (measured with the app's software renderer, as on the
    a file it finds there. A save that fails after making its folder, also when only its record in the browser fails,
    removes nothing: the browser cannot tell whose files the folder holds, and they may be the only copy of the work. The
    message names the folder that was left and asks to check it or to save under another name. The folder of a save cut
-   short by a closed tab stays too, so its name is taken until the user moves or removes it. Create project's Location is such a folder too, chosen with *Choose…* and shown by its name; it belongs to that showing of
+   short by a closed tab stays too, so its name is taken until the user moves or removes it. A Save into a
+   place already on the disk first compares each file it would write or remove, or the archive, with what this tab last
+   read or wrote there (size, time, SHA-256; kept changes carry it in their browser record over a reload). If another tab
+   or program changed one, the Save is refused, the disk keeps its version, and the message offers Save project as or
+   opening the project again. A file other than a `.edi` that the Save would only put back as it was read, such as a
+   report or notes, does not refuse it: the disk's version stays and a notice names it. Create project's Location is such a folder too, chosen with *Choose…* and shown by its name; it belongs to that showing of
    the dialog and is forgotten when the dialog closes. Any step on a folder the browser cannot use yet, a cloud folder
    (OneDrive) still syncing, can answer *NotFoundError*, *NotReadableError* or *InvalidStateError*: the save is refused
    with a message that says so and asks to wait or choose another folder. In Firefox and Safari, Folder is shown

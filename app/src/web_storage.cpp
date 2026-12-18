@@ -189,10 +189,12 @@ EM_JS(int, edi_storage_install, (), {
         }
         return out;
     };
-    S.copyIn = async (folder, root) => {
+    S.copyIn = async (folder, root, seen) => {
         const files = await S.walk(folder, "", []);
         for (const [path, handle] of files) {
-            const data = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+            const file = await handle.getFile();
+            const data = new Uint8Array(await file.arrayBuffer());
+            if (seen) seen.set(path, await S.observed(file, data));
             const full = root + "/" + path;
             FS.mkdirTree(full.substring(0, full.lastIndexOf("/")));
             FS.writeFile(full, data);
@@ -231,6 +233,74 @@ EM_JS(int, edi_storage_install, (), {
             throw error;
         }
     };
+    // What this tab last read or wrote of each place on the disk (ADR-0052 decision 9): by the place's key, each file's
+    // size, time and digest by its path, an archive's under "". A Save changes a file only while it is still that.
+    S.seen = new Map();
+    S.digest = async data => new Uint8Array(await crypto.subtle.digest("SHA-256", data)).join();
+    S.observed = async (file, data) => ({size : file.size, time : file.lastModified, digest : await S.digest(data)});
+    S.unchanged = async (file, seen) => !!seen && file.size === seen.size &&
+        (file.lastModified === seen.time || await S.digest(await file.arrayBuffer()) === seen.digest);
+    S.fileAt = async (folder, path) => {
+        const names = path.split("/");
+        try {
+            let at = folder;
+            for (const name of names.slice(0, -1)) at = await at.getDirectoryHandle(name);
+            return await (await at.getFileHandle(names[names.length - 1])).getFile();
+        } catch (error) {
+            if (S.missing(error)) return null;
+            throw error;
+        }
+    };
+    S.stale = (name, paths, begun) => new Error(name + " has changed on the disk since it was opened or saved here" +
+        (paths.length ? " (" + paths.slice(0, 3).join(", ") + (paths.length > 3 ? " and " + (paths.length - 3) + " more" : "") + ")" : "") +
+        ". The version on the disk was kept" + (begun ? ", but some other files were already saved." : " and nothing was saved.") +
+        " Use Save project as to keep your version under another name, or open the project again to continue from the one on the disk.");
+    // Saves into the project's own folder. Every file is checked before the first is changed and again at its turn: one
+    // another tab or program changed meanwhile refuses the save. A file that is not the project's own text (a report,
+    // notes) and that this save would only put back as it was read stays as the disk has it. Returns those files.
+    S.saveInto = async (folder, key, files) => {
+        const seen = S.seen.get(key) || new Map();
+        S.seen.set(key, seen);
+        const written = new Map(files);
+        const removed = S.policy(3, {key : key, paths : files.map(file => file[0])});
+        const state = async path => {
+            const file = await S.fileAt(folder, path);
+            if (!file || await S.unchanged(file, seen.get(path))) return "ours";
+            if (!written.has(path)) return "stale";
+            const digest = await S.digest(written.get(path));
+            if (await S.digest(await file.arrayBuffer()) === digest) return "ours";
+            return !path.endsWith(".edi") && seen.has(path) && seen.get(path).digest === digest ? "kept" : "stale";
+        };
+        const stale = [];
+        for (const path of [...written.keys(), ...removed]) {
+            if (await state(path) === "stale") stale.push(path);
+        }
+        if (stale.length) throw S.stale(folder.name, stale, false);
+        const kept = [];
+        let begun = false;
+        for (const path of [...written.keys(), ...removed]) {
+            const found = await state(path);
+            if (found === "stale") throw S.stale(folder.name, [path], begun);
+            if (found === "kept") {
+                kept.push(path);
+            } else if (written.has(path)) {
+                await S.writeTo(folder, [[path, written.get(path)]]);
+                seen.set(path, await S.observed(await S.fileAt(folder, path), written.get(path)));
+                begun = true;
+            } else {
+                await S.removePath(folder, path);
+                seen.delete(path);
+                begun = true;
+            }
+        }
+        return kept;
+    };
+    // The kept changes of a place on the disk carry what their version was read from, so after a reload a Save still
+    // knows what the disk held.
+    S.withSeen = (key, record) => {
+        if (S.seen.has(key)) record.seen = [...S.seen.get(key)];
+        return record;
+    };
     // Only an entry proven missing counts as removed; any other refusal fails the write, so the place keeps its
     // known files and the project stays unsaved.
     S.missing = error => error && error.name === "NotFoundError";
@@ -263,6 +333,8 @@ EM_JS(int, edi_storage_install, (), {
             return new Error("the browser was not allowed to write to " + folder + ". Allow it when the browser asks, or choose another folder.");
         return error;
     };
+    // Saves into places already on the disk take turns across tabs.
+    S.diskTurn = body => navigator.locks ? navigator.locks.request("edi-disk-save", body) : body();
     // Every step on a folder of the disk goes through here, so each failure is told the same way.
     S.onFolder = async (name, steps) => {
         try {
@@ -311,6 +383,12 @@ EM_JS(int, edi_storage_install, (), {
             throw failed(error);
         }
         S.policy(2, {key : key, paths : files.map(file => file[0])});
+        const seen = new Map();
+        for (const [path, data] of files) {
+            const file = await S.fileAt(folder, path);
+            if (file) seen.set(path, await S.observed(file, data));
+        }
+        S.seen.set(key, seen);
         return {folder : folder, left : left, failed : failed};
     };
     S.handle = async key => {
@@ -332,7 +410,9 @@ EM_JS(int, edi_storage_install, (), {
     S.openFolder = async (handle, root) => {
         const key = S.key();
         S.handles.set(key, handle);
-        const paths = await S.onFolder(handle.name, () => S.copyIn(handle, S.policy(8, {root : root, name : handle.name})));
+        const seen = new Map();
+        const paths = await S.onFolder(handle.name, () => S.copyIn(handle, S.policy(8, {root : root, name : handle.name}), seen));
+        S.seen.set(key, seen);
         S.policy(2, {key : key, paths : paths});
         await S.put(S.policy(12, {key : key, kind : "folder", name : handle.name, handle : handle}));
         return S.policy(18, {key : key, kind : "folder", handle : handle, root : root});
@@ -503,14 +583,16 @@ EM_JS(void, edi_storage_pick_open, (int job, const char* kind_utf8, const char* 
             {id : "edi-project", types : [ {description : "edi project archive", accept : {"application/zip" : [".zip"], "application/x-hdf5" : [".h5"]}} ]});
         const file = await handle.getFile();
         const path = root + "/" + file.name;
+        const data = new Uint8Array(await file.arrayBuffer());
         FS.mkdirTree(root);
-        FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
+        FS.writeFile(path, data);
         // An archive the user does not let the page write is worked on in the browser.
         if (!(await S.permitted(handle))) {
             return {ok : true, kind : "browser", name : file.name, path : path};
         }
         const key = S.key();
         S.handles.set(key, handle);
+        S.seen.set(key, new Map([[ "", await S.observed(file, data) ]]));
         await S.put(S.policy(12, {key : key, kind : "zip", name : file.name, handle : handle}));
         return {ok : true, key : key, kind : "zip", name : file.name, path : path};
     })().then(value => S.answer(job, value), error => S.fail(job, error));
@@ -545,6 +627,9 @@ EM_JS(void, edi_storage_pick_file, (int job, const char* suggested_utf8, const c
         const handle = await showSaveFilePicker(options);
         const key = S.key();
         S.handles.set(key, handle);
+        // The browser asked about replacing the file as it is now.
+        const file = await handle.getFile();
+        S.seen.set(key, new Map([[ "", await S.observed(file, await file.arrayBuffer()) ]]));
         return {ok : true, key : key, kind : "zip", name : handle.name};
     })().then(value => S.answer(job, value), error => S.fail(job, error));
 });
@@ -562,6 +647,7 @@ EM_JS(void, edi_storage_write, (int job, const char* key_utf8, const char* kind_
         if (await S.record(S.sourceKey(key))) throw S.publishedElsewhere();
         let handle = null;
         let made = null;  // the new folder on the disk, when this save makes one
+        let keptOnDisk = [];  // files another program changed, which this save left as they are
         const destination = S.policy(15, {kind : kind, recovery : recovery});
         if (destination === "browser") {
             await S.writeBrowser(S.policy(7, {key : key, recovery : recovery}), files);
@@ -570,29 +656,36 @@ EM_JS(void, edi_storage_write, (int job, const char* key_utf8, const char* kind_
             handle = made.folder;
         } else if (destination === "folder") {
             handle = await S.handle(key);
-            const paths = files.map(file => file[0]);
-            await S.onFolder(handle.name, async () => {
-                await S.requirePermission(handle);
-                await S.writeTo(handle, files);
-                for (const path of S.policy(3, {key : key, paths : paths})) {
-                    await S.removePath(handle, path);
-                }
-            });
-            S.policy(2, {key : key, paths : paths});
+            await S.onFolder(handle.name, () => S.requirePermission(handle));
+            // One folder can be open in several tabs, each under its own key.
+            keptOnDisk = await S.onFolder(handle.name, () => S.diskTurn(() => S.saveInto(handle, key, files)));
+            S.policy(2, {key : key, paths : files.map(file => file[0])});
         } else {
             handle = await S.handle(key);
             if (!(await S.permitted(handle))) {
                 throw new Error("the browser was not allowed to write to " + handle.name);
             }
-            const writable = await handle.createWritable();
-            await writable.write(files.length > 0 ? files[0][1] : new Uint8Array());
-            await writable.close();
+            const data = files.length > 0 ? files[0][1] : new Uint8Array();
+            await S.diskTurn(async () => {
+                const seen = S.seen.get(key) || new Map();
+                let file = null;
+                try {
+                    file = await handle.getFile();
+                } catch (error) {
+                    if (!S.missing(error)) throw error;
+                }
+                if (file && !(await S.unchanged(file, seen.get("")))) throw S.stale(handle.name, [], false);
+                const writable = await handle.createWritable();
+                await writable.write(data);
+                await writable.close();
+                S.seen.set(key, seen.set("", await S.observed(await handle.getFile(), data)));
+            });
         }
         // The record is read and put in one transaction that sees whether the place was published meanwhile; if it
         // was, the files just written to the browser go too.
         let kept = false;
         try {
-            kept = await S.putUnlessPublished(key, record => S.policy(5, {record : record, key : key, kind : kind, name : name, handle : handle, recovery : recovery}));
+            kept = await S.putUnlessPublished(key, record => S.withSeen(key, S.policy(5, {record : record, key : key, kind : kind, name : name, handle : handle, recovery : recovery})));
             if (!kept && made) throw S.publishedElsewhere();
         } catch (error) {
             throw made ? made.failed(error) : error;
@@ -603,7 +696,8 @@ EM_JS(void, edi_storage_write, (int job, const char* key_utf8, const char* kind_
             await S.removeEntry([ parts[0], parts[1] ], key);
         }
         if (!kept) throw S.publishedElsewhere();
-        return {ok : true};
+        if (!keptOnDisk.length) return {ok : true};
+        return {ok : true, message : "Saved. Changed on the disk since the project was opened, and left as they are there: " + keptOnDisk.join(", ") + "."};
     });
     S.runs.set(job, () => S.fresh.has(key) ? S.makeFolder(key, write) : write());
 });
@@ -742,6 +836,7 @@ EM_JS(void, edi_storage_load, (int job, const char* key_utf8, int recovery, cons
         if (S.policy(6, {record : record, recovery : recovery})) {
             const folder = await S.opfs(S.policy(7, {key : key, recovery : recovery}), false);
             await S.copyIn(folder, S.policy(8, {root : root, name : record.name}));
+            if (record.kind !== "browser") S.seen.set(key, new Map(record.seen || []));
             return S.policy(17, {key : key, record : record, root : root});
         }
         const handle = await S.handle(key);
@@ -749,13 +844,17 @@ EM_JS(void, edi_storage_load, (int job, const char* key_utf8, int recovery, cons
             throw new Error("the browser was not allowed to open " + handle.name);
         }
         if (S.policy(16, {record : record})) {
-            const paths = await S.onFolder(handle.name, () => S.copyIn(handle, S.policy(8, {root : root, name : handle.name})));
+            const seen = new Map();
+            const paths = await S.onFolder(handle.name, () => S.copyIn(handle, S.policy(8, {root : root, name : handle.name}), seen));
+            S.seen.set(key, seen);
             S.policy(2, {key : key, paths : paths});
             return S.policy(18, {key : key, kind : "folder", handle : handle, root : root});
         }
         const file = await handle.getFile();
+        const data = new Uint8Array(await file.arrayBuffer());
         FS.mkdirTree(root);
-        FS.writeFile(S.policy(8, {root : root, name : file.name}), new Uint8Array(await file.arrayBuffer()));
+        FS.writeFile(S.policy(8, {root : root, name : file.name}), data);
+        S.seen.set(key, new Map([[ "", await S.observed(file, data) ]]));
         return S.policy(18, {key : key, kind : "zip", handle : file, root : root});
     })().then(value => S.answer(job, value), error => S.fail(job, error));
 });
