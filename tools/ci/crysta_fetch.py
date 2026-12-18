@@ -39,6 +39,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SERVER = os.environ.get('GITHUB_SERVER_URL', 'https://github.com')
 REPOSITORY = 'enhantica/crysta'
 COLLECTION = 'enhantica/edi-data'
+# The upstream QML and Python base the app ships unmodified, at the commit edi pins (ADR-0015).
+GUI_COMPONENTS = 'easyscience/gui-components'
+GUI_PIN = re.compile(r'set\(EDI_GUI_COMPONENTS_SHA ([0-9a-f]{40})\)')
 SITE_PINS = 'crysta-commits.json'
 PIN = re.compile(rb'^CRYSTA_COMMIT *= *"([0-9a-f]{40})"', re.MULTILINE)
 CATEGORY_CENSUS = 'data/category-census.json'
@@ -340,6 +343,22 @@ def collection(home: Path) -> list[tuple[Path, str]]:
     return [(home, 'FETCH_HEAD')]
 
 
+def gui_components(home: Path) -> list[tuple[Path, str]]:
+    """The gui-components commit the app ships; its generic lines are not crysta's."""
+    pin = GUI_PIN.search((ROOT / 'cmake/EdiGuiBase.cmake').read_text(encoding='utf-8'))
+    if pin is None:
+        return []
+    remove(home)
+    home.mkdir(parents=True)
+    try:
+        git(home, 'init', '-q')
+        git(home, 'remote', 'add', 'origin', f'{SERVER}/{GUI_COMPONENTS}')
+        git(home, 'fetch', '-q', '--depth', '1', 'origin', pin[1], GIT_TERMINAL_PROMPT='0')
+    except RefusedError:
+        return []
+    return [(home, 'FETCH_HEAD')]
+
+
 def deployed(folder: Path) -> set[str]:
     """The crysta commits the site here was checked against; none before the first such record."""
     record = folder / SITE_PINS
@@ -369,7 +388,12 @@ def prepare(temp: Path, args: argparse.Namespace) -> int:
         pins.add(base)
     home = temp / 'crysta'
     fetch(home, args.sha, pins, os.environ['TOKEN'], full=args.full_history)
-    public = [*checkout(ROOT), *published, *collection(temp / 'edi-data-published')]
+    public = [
+        *checkout(ROOT),
+        *published,
+        *collection(temp / 'edi-data-published'),
+        *gui_components(temp / 'gui-components-published'),
+    ]
     made = lists(home, pins, public)
     environment = {
         'CRYSTA_SRC': str(home),
