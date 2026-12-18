@@ -9,13 +9,17 @@ MIGRATIONS = {
     **{
         BUILD + f'test_desktop_ci_sequence_builds_once_before_checks[{platform}]': [
             BUILD
-            + f'test_desktop_ci_sequence_builds_once_before_checks[{event}-{enabled}-{platform}]'
-            for event, enabled in (
-                ('pull_request', False),
-                ('push', False),
-                ('schedule', True),
-                ('workflow_dispatch', True),
+            + f'test_desktop_ci_sequence_builds_once_before_checks[{route}-{platform}]'
+            for route in (
+                'main-push',
+                'scheduled-dev',
+                'manual-dev',
+                'release-pr',
+                'release-dispatch',
+                'task-pr',
+                'dev-push',
             )
+            if platform == 'Linux' or route in {'scheduled-dev', 'manual-dev', 'release-dispatch'}
         ]
         for platform in ('Linux', 'macOS')
     },
@@ -67,9 +71,9 @@ MIGRATIONS = {
 PROJECT = 'tests/integration/app/test_e04_t1_projects.py::'
 REGISTERED = 'test_each_registered_example_executes_in_the_production_host'
 REPLACED_EXAMPLES = {
-    'pd-neut-cwl_cosio-d20_scan-162f': 'pd-neut-cwl_cosio-d20_scan',
-    'pd-neut-cwl_cosio-d20_scan-324f': 'pd-neut-cwl_cosio-d20_scan',
-    'pd-neut-cwl_cosio-d20_scan-3f': 'pd-neut-cwl_cosio-d20_scan',
+    'pd-neut-cwl_cosio-d20_scan-162f': 'pd-neut-cwl_cosio-d20_scan-213f',
+    'pd-neut-cwl_cosio-d20_scan-324f': 'pd-neut-cwl_cosio-d20_scan-213f',
+    'pd-neut-cwl_cosio-d20_scan-3f': 'pd-neut-cwl_cosio-d20_scan-213f',
     'pd-neut-cwl_cosio-d20_start-1': 'pd-neut-cwl_cosio-d20',
     'pd-neut-cwl_cosio-d20_start-4': 'pd-neut-cwl_cosio-d20',
     'pd-neut-cwl_lbco-hrpt_start-2': 'pd-neut-cwl_lbco-hrpt',

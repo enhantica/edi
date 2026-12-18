@@ -415,11 +415,11 @@ def test_deferred_scale_assertions_and_regular_small_scan_are_preserved():
     assert scale_semantics(target.read_text()) == scale_semantics(source), (
         'deferred scale cases preserve every original assertion, fixture and limit'
     )
-    small = {
-        node
-        for node in BASE['nodes']
-        if node.startswith('tests/system/py/test_scan_app_execution.py::')
-    }
+    scan_tests = 'tests/system/py/test_scan_app_execution.py::'
+    small = {node for node in BASE['nodes'] if node.startswith(scan_tests)}
+    # The scan still exercises the mode selector, which now permits Joint.
+    small.remove(scan_tests + 'test_joint_mode_cannot_be_selected_in_a_scan_project')
+    small.add(scan_tests + 'test_joint_can_be_selected_in_a_scan_project')
     assert small, (
         'CI policy: frozen regular small-scan identities form a nonempty independent cohort'
     )
@@ -1164,7 +1164,11 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
 def test_acquisition_children_preserve_proven_ownership_and_release(child, failure, scenario):
     path = 'tools/ci/' + child
     source = (ROOT / path).read_text()
-    fault = 'python tools/ci/crysta_sdk.py fetch' if child == 'build-crysta.sh' else ' fetch '
+    fault = (
+        'python tools/ci/crysta_sdk.py fetch'
+        if child == 'build-crysta.sh'
+        else '/crysta_source_export.py'
+    )
     rc, trace, outputs = observe(path, source, scenario, fault if failure else '')
     inherited = scenario == 'inherited-valid'
     standalone = scenario in {'fresh', 'standalone-token'}

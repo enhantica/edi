@@ -844,7 +844,7 @@ TestCase {
     }
     function verifyLamnProject() {
         const project = Session.project;
-        verify(project !== null, "Lesson 3.12 opens a project");
+        verify(project !== null, "Lesson 3.16 opens a project");
         compare(project.experiments.count, 1, "The shipped 3T2 project contains one experiment");
         const experiment = project.currentExperiment;
         compare(Probe.rows(experiment.linkedStructures).map(row => row.structureId), ["LaMnO3"],
@@ -874,15 +874,16 @@ TestCase {
         const models = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).placementCases;
         const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
             : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
-        const caseId = measuredPlacement || (scientific || id === "lesson-3.12" ? models[id] : "");
-        if (id === "lesson-3.12")
-            verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.12");
+        const linkedData = id === "lesson-3.12" ? models[id] : "";
+        const caseId = measuredPlacement || linkedData || (scientific || id === "lesson-3.16" ? models[id] : "");
+        if (id === "lesson-3.16")
+            verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
         if (caseId) {
             verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"))), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
             finishPages();
             if (id === "lesson-4.1")
                 Session.project.currentExperiment.excludedRegions.append();
-            if (id === "lesson-3.12")
+            if (id === "lesson-3.16")
                 verifyLamnProject();
         } else {
             prepareLessonProject(id);
@@ -905,7 +906,7 @@ TestCase {
             preparePlacementTutorial(data.tutorial);
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
-        if (data.tutorial === "lesson-3.12") {
+        if (data.tutorial === "lesson-3.16") {
             // Recreate the model state the learner reaches before this card.
             const experiment = Session.project.currentExperiment;
             const earlierChecks = steps.slice(0, data.index).map(card => card.check || "").reverse();
@@ -922,7 +923,7 @@ TestCase {
                 Session.examples.searchText = step.target.slice("examples.open.".length);
         }
         const pageIndex = workflowPages[step.page];
-        if (data.tutorial === "lesson-3.12" && panel.settling && panel.current?.page !== step.page) {
+        if (data.tutorial === "lesson-3.16" && panel.settling && panel.current?.page !== step.page) {
             // Let the preceding card's queued page change run before this row
             // selects its own workflow page.
             OnboardingProbe.advanceClock(1000);
@@ -1055,7 +1056,7 @@ TestCase {
                 continue;
             // Census setup only. Placement assertions never use this to claim reveal.
             if (!tab.checked) {
-                if (panel.tutorial.id === "lesson-3.12") {
+                if (panel.tutorial.id === "lesson-3.16") {
                     tab.click();
                     tryVerify(() => {
                         OnboardingProbe.advanceClock(100);
@@ -1074,7 +1075,7 @@ TestCase {
                 }
             }
             verify(waitForPolish(app), "The target census instantiates the selected tab's real controls");
-            if (panel.tutorial.id === "lesson-3.12" && suffix === "basic" && step.target.startsWith("examples."))
+            if (panel.tutorial.id === "lesson-3.16" && suffix === "basic" && step.target.startsWith("examples."))
                 openCensusGroup("group.examples");
             const adpRow = /^atomSiteAdp\.type\.(\d+)$/.exec(step.target);
             if (adpRow)
@@ -1117,7 +1118,7 @@ TestCase {
         return lessonRows();
     }
     function test_field_has_an_explicit_group_and_tab_predecessor(data) {
-        const lamn = data.tutorial === "lesson-3.12";
+        const lamn = data.tutorial === "lesson-3.16";
         const steps = isolateLessonStep(data, !lamn), step = steps[data.index];
         const findFolded = lamn && step.target === "microstructure.strain_model.0";
         const found = discoverStepControl(step, findFolded);
@@ -1193,7 +1194,7 @@ TestCase {
         const backgroundPosition = step.target.startsWith("background.position.");
         // The lesson selects the row before its position card. Prepare that
         // viewport before measuring the card's first placement.
-        const steps = isolateLessonStep(data, !backgroundPosition && data.tutorial !== "lesson-3.12");
+        const steps = isolateLessonStep(data, !backgroundPosition && data.tutorial !== "lesson-3.16");
         const found = discoverStepControl(steps[data.index]);
         const inputs = Render.descendants(found.item).filter(item =>
             (item instanceof TextInput || item instanceof TextEdit || item instanceof ComboBox)
@@ -2969,7 +2970,7 @@ TestCase {
             const scanFit = requiredFitStep(step) && Session.project && Session.project.scan && Session.project.fit.scanMode;
             const fitDatasets = requiredFitStep(step) && Session.project ? (Session.project.scan && !scanFit ? 1 : Session.project.experiments.count) : 0;
             verify(typeof step.target === "string", "Every authored card declares its target field");
-            if (data.tutorial === "lesson-3.12" && step.target === "examples.search") {
+            if (data.tutorial === "lesson-3.16" && step.target === "examples.search") {
                 const group = one(Ui.page(app), "group.examples");
                 if (group.collapsed)
                     Ui.click(test, Probe, app, group.objectName, false, () => OnboardingProbe.advanceClock(1000));
@@ -3120,11 +3121,11 @@ TestCase {
         walkRequiredTutorial(data, panel.steps.length - 1);
     }
     function inspectLamnStep(caseId, step, item, authored) {
-        compare(step.target, authored.target, "The App replays the authored target for lesson 3.12");
-        compare(step.tab || "", authored.tab || "", "The App replays the authored tab for lesson 3.12");
+        compare(step.target, authored.target, "The App replays the authored target for lesson 3.16");
+        compare(step.tab || "", authored.tab || "", "The App replays the authored tab for lesson 3.16");
         if (step.tab) {
             const tab = one(Ui.page(app), "sideBar.tab." + step.tab);
-            verify(tab.checked, "Lesson 3.12 reaches the stated sidebar tab for " + step.target);
+            verify(tab.checked, "Lesson 3.16 reaches the stated sidebar tab for " + step.target);
         }
         if (step.target.startsWith("microstructure.") || step.target.startsWith("microstructure_shape.")) {
             let group = item.parent;
@@ -3166,7 +3167,7 @@ TestCase {
             const stephens = "microstructure_strain_coefficient.LaMnO3.S040";
             const shape = [1, 2, 3].map(index => "microstructure_shape.LaMnO3.length_" + index);
             const expected = [[size, strain], [size, stephens], [stephens, ...shape]][requiredFitStarts];
-            verify(expected !== undefined, "Lesson 3.12 has three distinct fits");
+            verify(expected !== undefined, "Lesson 3.16 has three distinct fits");
             const parameters = Probe.rows(Session.project.parameters);
             const free = parameters.filter(row => row.free).map(row => requiredPath(row.path))
                 .filter(path => /\.experiment\.microstructure(?:_shape|_strain_coefficient)?\.LaMnO3\./.test("." + path));
@@ -3185,7 +3186,7 @@ TestCase {
             const goodness = Probe.rows(item.sourceModel).find(row => row.icon === "ruler");
             verify(goodness !== undefined, "The live fit result table has a goodness-of-fit row");
             verify(Math.abs(Number(goodness.value) - expected) <= 0.01,
-                "The fresh result agrees with the reduced chi-square stated in lesson 3.12: " + goodness.value);
+                "The fresh result agrees with the reduced chi-square stated in lesson 3.16: " + goodness.value);
         }
         if (step.target === "experiment.show.reflectionSizes")
             compare(item.checked, false, "Sizes and strain are initially hidden in this replay");
@@ -3200,7 +3201,7 @@ TestCase {
     }
     function test_required_tutorial_replays_to_its_last_step(data) {
         start(data.tutorial);
-        if (data.tutorial === "lesson-3.12") {
+        if (data.tutorial === "lesson-3.16") {
             const caseId = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).placementCases[data.tutorial];
             verify(caseId, "The independent roster declares the project for the real lesson replay");
             const saved = Preferences.experimentReflectionSizes;
