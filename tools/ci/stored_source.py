@@ -64,16 +64,19 @@ class RefusedError(Exception):
 
 def tar_members(data: bytes) -> list[tuple[str, bytes]]:
     """A tar's entries, each as often as it has it; a link's is what it names."""
-    found = []
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
-        for entry in archive:
-            if entry.isreg():
-                found.append((entry.name, archive.extractfile(entry).read()))
-            elif entry.issym() or entry.islnk():
-                found.append((entry.name, entry.linkname.encode()))
-            elif not entry.isdir():
-                raise ValueError(entry.name)
-    return found
+        return list(tar_entries(archive))
+
+
+def tar_entries(archive: tarfile.TarFile) -> Iterator[tuple[str, bytes]]:
+    """A tar's entries one at a time, so only one is held at once."""
+    for entry in archive:
+        if entry.isreg():
+            yield entry.name, archive.extractfile(entry).read()
+        elif entry.issym() or entry.islnk():
+            yield entry.name, entry.linkname.encode()
+        elif not entry.isdir():
+            raise ValueError(entry.name)
 
 
 def seven_members(data: bytes) -> list[tuple[str, bytes]]:
@@ -289,6 +292,9 @@ class Check:
 
     def path(self, path: Path) -> None:
         """Judge a file on disk, withholding its lines where that is asked."""
+        if is_tar(path):
+            self.tar(path)
+            return
         data = path.read_bytes()
         if self.withhold and source_lists.is_text(data) and not self.source.is_file(data):
             kept = [
@@ -302,6 +308,84 @@ class Check:
             self.sdk(path.name, data, *found.groups())
         else:
             self.file(str(path), data)
+
+    def tar(self, path: Path) -> None:
+        """Judge a tar on disk as file() would, reading one entry at a time.
+
+        The app test artifact is a tar of several GB; held whole, with its entries, it took more
+        memory than a hosted Linux runner has.
+        """
+        name = str(path)
+        digest, raw, unix = sums(path)
+        key = (digest, name.lower().endswith('.tar'))
+        if key in self.judged:
+            self.found.extend(name + rest for rest in self.judged[key])
+            return
+        start = len(self.found)
+        if digest in self.approved or raw in self.source.public:
+            pass
+        elif kind := sealed(ends(path)):
+            self.found.append(f'{name} is {kind} no receipt names')
+        elif {raw, unix} & self.source.blobs:
+            self.found.append(f'{name} is a source file')
+        else:
+            try:
+                with tarfile.open(path) as archive:
+                    for member, content in tar_entries(archive):
+                        self.file(f'{name}:{member}', content)
+            except UNREADABLE:
+                del self.found[start:]
+                self.found.append(f'{name} cannot be read')
+        self.judged[key] = [found[len(name) :] for found in self.found[start:]]
+
+
+CHUNK = 1 << 24
+
+
+def is_tar(path: Path) -> bool:
+    """Whether a file on disk is a tar by its header (never text, so nothing is withheld)."""
+    with path.open('rb') as file:
+        return file.read(512)[257:262] == b'ustar'
+
+
+def ends(path: Path) -> bytes:
+    """A file's first and last bytes, all that sealed() reads."""
+    with path.open('rb') as file:
+        if file.seek(0, os.SEEK_END) <= CHUNK:
+            return path.read_bytes()
+        file.seek(0)
+        head = file.read(64)
+        file.seek(-512, os.SEEK_END)
+        return head + file.read()
+
+
+def blocks(path: Path) -> Iterator[tuple[bytes, bytes]]:
+    """A file in blocks, each also with Windows line ends made Unix ones."""
+    held = b''
+    with path.open('rb') as file:
+        while block := file.read(CHUNK):
+            joined = held + block
+            held = b'\r' if joined.endswith(b'\r') else b''
+            yield block, joined[: len(joined) - len(held)].replace(b'\r\n', b'\n')
+    yield b'', held
+
+
+def sums(path: Path) -> tuple[str, str, str]:
+    """A file's SHA-256 and its git blob ids, as is and with Unix line ends, read in blocks."""
+    size = path.stat().st_size
+    digest = hashlib.sha256()
+    raw = hashlib.sha1(b'blob %d\0' % size, usedforsecurity=False)
+    length = 0
+    for block, unix in blocks(path):
+        digest.update(block)
+        raw.update(block)
+        length += len(unix)
+    if length == size:
+        return digest.hexdigest(), raw.hexdigest(), raw.hexdigest()
+    converted = hashlib.sha1(b'blob %d\0' % length, usedforsecurity=False)
+    for _, unix in blocks(path):
+        converted.update(unix)
+    return digest.hexdigest(), raw.hexdigest(), converted.hexdigest()
 
 
 def sdk_pattern(member: str, kinds: dict[str, str]) -> str | None:
