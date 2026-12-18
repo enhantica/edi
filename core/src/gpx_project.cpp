@@ -541,6 +541,33 @@ bool in_use(const Records& record, Id phase, const std::string& name) {
     return link && (!record.find(*link, "Use") || active(record, *link, "Use"));
 }
 
+// Whether GSAS-II's fit has the value `name` of `phase` (0: none) in the pattern `pattern` whose sample geometry is
+// `geometry`: a phase's value in a pattern only while the phase is used there and, for a size or strain term, the
+// selected model has it (GSASIIstrIO.GetHistogramPhaseData); a pattern's sample value only for its own geometry
+// (GSASIIstrIO.GetSampleParms). Everything else is kept in the file but not in the fit.
+bool in_fit(const Records& record, Id phase, const std::string& pattern, const std::string& geometry,
+            const std::string& name) {
+    if (phase == 0) {
+        static const std::set<std::string> debye{"Absorption", "DisplaceX", "DisplaceY"};
+        static const std::set<std::string> bragg{"Shift", "Transparency", "SurfRoughA", "SurfRoughB"};
+        return geometry == "Debye-Scherrer" ? !bragg.contains(name) : !debye.contains(name);
+    }
+    if (!in_use(record, phase, pattern)) return false;
+    for (const char* kind : {"Size", "Mustrain"}) {
+        const std::string prefix = std::string(kind) + ";";
+        if (!name.starts_with(prefix)) continue;
+        const auto link = *record.find(record.field(phase, "Histograms"), pattern);
+        const auto& model = record.text(record.sequence(record.field(link, kind)).at(0));
+        const auto term = name.substr(prefix.size());
+        const bool axial = model == "isotropic" || model == "uniaxial";
+        if (term == "mx") return true;
+        if (term == "i") return axial;
+        if (term == "a") return model == "uniaxial";
+        return !axial;
+    }
+    return true;
+}
+
 struct ReadConstraints {
     Array adp_ties;
     Array relations;
@@ -556,7 +583,8 @@ struct MagneticPhase {
 
 ReadConstraints read_constraints(const Records& record, Id input, const std::vector<Id>& phases,
                                  const std::vector<MagneticPhase>& magnetics, const std::vector<Id>& histograms,
-                                 const std::vector<std::string>& histogram_names) {
+                                 const std::vector<std::string>& histogram_names,
+                                 const std::vector<std::string>& geometries) {
     const auto random_id = [&](Id object) {
         const auto* value = std::get_if<std::int64_t>(&record.value(record.field(object, "ranId")));
         require(value != nullptr, "invalid GSAS-II random identifier");
@@ -639,11 +667,9 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
         if (histogram) {
             const auto found = std::find(histogram_ids.begin(), histogram_ids.end(), *histogram);
             require(found != histogram_ids.end(), "GSAS-II constraint names an unknown histogram");
-            histogram_index = static_cast<double>(found - histogram_ids.begin());
-            if (phase) {
-                out.active = in_use(record, phase_record,
-                                    histogram_names[static_cast<std::size_t>(found - histogram_ids.begin())]);
-            }
+            const auto h = static_cast<std::size_t>(found - histogram_ids.begin());
+            histogram_index = static_cast<double>(h);
+            out.active = in_fit(record, phase_record, histogram_names[h], geometries[h], name);
         }
         out.variable = Object{{"name", name}, {"phase", phase_index}, {"histogram", histogram_index},
                               {"atom", label}};
@@ -657,6 +683,16 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
     };
     ReadConstraints out;
     std::vector<std::string> written;
+    // One pass before anything is converted, as GSASIImapvars.CheckEquivalences does: an equivalence naming a value
+    // that is held, or that is not in the fit, is not applied, and its values in the fit are held. A value held that
+    // way holds every other equivalence naming it in turn.
+    struct Row {
+        std::string scope;
+        std::vector<Term> distinct;
+        bool outside = false;  // names a value that is not in the fit
+    };
+    std::vector<Row> rows;
+    std::set<std::string> held;
     const auto& groups = record.dictionary(input).pairs;
     for (std::size_t i = 0; i < groups.size(); i += 2) {
         const auto& scope = record.text(groups[i]);
@@ -667,13 +703,15 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
             const auto& terms = record.sequence(row);
             require(!terms.empty(), "empty GSAS-II constraint");
             if (terms.size() == 4 && record.text(terms.back()) == "h") {
-                const auto held = resolve(terms.front());
-                require(held.magnetic != nullptr && held.moment,
+                const auto hold = resolve(terms.front());
+                if (!hold.active) continue;  // nothing in the fit to hold
+                require(hold.magnetic != nullptr && hold.moment,
                         "unsupported GSAS-II hold: only a magnetic moment component is held");
-                const auto& name = held.variable.front().second.string("name");
-                const auto& label = held.variable.back().second.string("atom");
-                auto& moments = std::get<Array>(model_entry(*held.magnetic->model, "moments").data);
-                const auto& atoms = record.sequence(record.field(held.magnetic->id, "Atoms"));
+                held.insert(hold.key);
+                const auto& name = hold.variable.front().second.string("name");
+                const auto& label = hold.variable.back().second.string("atom");
+                auto& moments = std::get<Array>(model_entry(*hold.magnetic->model, "moments").data);
+                const auto& atoms = record.sequence(record.field(hold.magnetic->id, "Atoms"));
                 bool found = false;
                 for (std::size_t k = 0; k < atoms.size() && !found; ++k) {
                     if (record.text(record.sequence(atoms[k])[0]) != label) continue;
@@ -686,11 +724,11 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
             }
             require(terms.size() >= 5 && record.text(terms.back()) == "e",
                     "unsupported GSAS-II constraint type");
-            std::vector<Term> distinct;
-            bool source_active = true;
+            Row read{std::string(scope), {}, false};
+            auto& distinct = read.distinct;
             for (std::size_t j = 0; j + 3 < terms.size(); ++j) {
                 auto term = resolve(terms[j]);
-                if (j == 0) source_active = term.active;
+                read.outside = read.outside || !term.active;
                 const auto same = std::find_if(distinct.begin(), distinct.end(),
                                                [&](const Term& t) { return t.key == term.key; });
                 if (same == distinct.end()) {
@@ -708,44 +746,64 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                 pair(term.magnetic ? term : *same);
                 same->active = same->active || term.active;  // one edi value, in the fit if either is
             }
-            // GSAS-II drops a value that is not in the fit from an equivalence; when the source is the one dropped, it
-            // holds the values that remain (GSASIImapvars.CheckEquivalences).
-            if (!source_active) {
-                for (const auto& t : distinct) {
-                    if (t.active) out.holds.emplace_back(t.variable);
-                }
-                continue;
-            }
-            std::erase_if(distinct, [](const Term& t) { return !t.active; });
-            if (distinct.size() < 2) continue;  // the magnetic phase's copy of a nuclear value
-            // Equal isotropic displacements, the ties edi read before.
-            const bool adp = scope == "Phase" && magnetics.empty() &&
-                             std::ranges::all_of(distinct, [&](const Term& t) {
-                                 return t.multiplier == 1. && t.variable.front().second.string("name") == "AUiso";
-                             });
-            if (adp) {
-                Array group;
-                for (const auto& t : distinct) {
-                    const auto index = static_cast<std::size_t>(t.variable[1].second.number("phase"));
-                    const auto& label = t.variable[3].second.string("atom");
-                    for (const auto atom : record.sequence(record.field(phases[index], "Atoms"))) {
-                        const auto& fields = record.sequence(atom);
-                        if (record.text(fields[0]) != label) continue;
-                        require(record.text(fields.at(9)) == "I", "cannot tie a derived isotropic ADP");
-                    }
-                    group.emplace_back(Array{static_cast<double>(index), label});
-                }
-                out.adp_ties.emplace_back(std::move(group));
-                continue;
-            }
-            Array relation;
-            for (const auto& t : distinct) relation.emplace_back(Array{t.multiplier, t.variable});
-            // A row repeated as written is read once; it proves no pairing.
-            const auto text = json::write(relation);
-            if (std::find(written.begin(), written.end(), text) != written.end()) continue;
-            written.push_back(text);
-            out.relations.emplace_back(Object{{"group", std::string(scope)}, {"terms", std::move(relation)}});
+            rows.push_back(std::move(read));
         }
+    }
+    std::vector<bool> applied(rows.size(), true);
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (std::size_t r = 0; r < rows.size(); ++r) {
+            if (!applied[r]) continue;
+            const auto& distinct = rows[r].distinct;
+            if (!rows[r].outside &&
+                std::none_of(distinct.begin(), distinct.end(), [&](const Term& t) { return held.contains(t.key); }))
+                continue;
+            applied[r] = false;
+            changed = true;
+            for (const auto& t : distinct) {
+                if (t.active && held.insert(t.key).second) out.holds.emplace_back(t.variable);
+            }
+        }
+    }
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        if (!applied[r]) continue;
+        const auto& scope = rows[r].scope;
+        const auto& distinct = rows[r].distinct;
+        if (distinct.size() < 2) continue;  // the magnetic phase's copy of a nuclear value
+        // Equal isotropic displacements, the ties edi read before.
+        const bool adp = scope == "Phase" && magnetics.empty() && std::ranges::all_of(distinct, [&](const Term& t) {
+            return t.multiplier == 1. && t.variable.front().second.string("name") == "AUiso";
+        });
+        if (adp) {
+            // GSAS-II applies an equivalence only when it refines every value in it; with some refined it holds
+            // those, with none it leaves each value as stored.
+            Array group;
+            std::size_t refined = 0;
+            for (const auto& t : distinct) {
+                const auto index = static_cast<std::size_t>(t.variable[1].second.number("phase"));
+                const auto& label = t.variable[3].second.string("atom");
+                for (const auto atom : record.sequence(record.field(phases[index], "Atoms"))) {
+                    const auto& fields = record.sequence(atom);
+                    if (record.text(fields[0]) != label) continue;
+                    require(record.text(fields.at(9)) == "I", "cannot tie a derived isotropic ADP");
+                    if (record.text(fields.at(2)).find('U') != std::string_view::npos) ++refined;
+                }
+                group.emplace_back(Array{static_cast<double>(index), label});
+            }
+            if (refined == distinct.size()) {
+                out.adp_ties.emplace_back(std::move(group));
+            } else if (refined > 0) {
+                for (const auto& t : distinct) out.holds.emplace_back(t.variable);
+            }
+            continue;
+        }
+        Array relation;
+        for (const auto& t : distinct) relation.emplace_back(Array{t.multiplier, t.variable});
+        // A row repeated as written is read once; it proves no pairing.
+        const auto text = json::write(relation);
+        if (std::find(written.begin(), written.end(), text) != written.end()) continue;
+        written.push_back(text);
+        out.relations.emplace_back(Object{{"group", scope}, {"terms", std::move(relation)}});
     }
     return out;
 }
@@ -949,10 +1007,14 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
         }
     }
     ReadConstraints read;
-    std::vector<std::string> histogram_names;
-    for (const auto& [name, members] : powders) histogram_names.push_back(name);
+    std::vector<std::string> histogram_names, geometries;
+    for (const auto& [name, members] : powders) {
+        histogram_names.push_back(name);
+        geometries.emplace_back(record.text(record.field(entry(record, *members, "Sample Parameters"), "Type")));
+    }
     if (constraints) {
-        read = read_constraints(record, *constraints, phase_ids, magnetics, histogram_ids, histogram_names);
+        read = read_constraints(record, *constraints, phase_ids, magnetics, histogram_ids, histogram_names,
+                                geometries);
     }
     for (const auto& magnetic : magnetics) {
         check_paired_phase(record, magnetic, std::get<Object>(structures[magnetic.nuclear].data), powders);

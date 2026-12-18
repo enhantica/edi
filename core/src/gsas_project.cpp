@@ -1002,6 +1002,10 @@ void apply_relations(Project& project, const Value& relations, const Value& hold
         Parameter* parameter = nullptr;
         double factor = 1.;
         bool shift = false;
+        // Whether GSAS-II refines the value named, when it is not the parameter's own flag: edi's one scale per
+        // link is free when either GSAS-II scale is refined.
+        std::optional<bool> refined;
+        bool varied() const { return refined.value_or(parameter->free.get()); }
     };
     const auto resolve = [&](const Value& variable) {
         const auto& name = variable.at("name").string("constraint variable");
@@ -1076,9 +1080,14 @@ void apply_relations(Project& project, const Value& relations, const Value& hold
                 require(links.size() == 1, "a GSAS-II histogram scale tie with several phases is not read");
                 p = static_cast<std::size_t>(finite(links.front().at("phase_index"), "phase index"));
                 other = parameter(links.front().at("phase_scale"), "phase scale").value.get();
+                out.refined = parameter(source.at("sample").at("scale"), "scale").free.get();
             } else {
                 p = index(phase, project.structures.size(), "phase");
                 other = parameter(source.at("sample").at("scale"), "scale").value.get();
+                const auto own = std::find_if(links.begin(), links.end(), [&](const Value& l) {
+                    return static_cast<std::size_t>(finite(l.at("phase_index"), "phase index")) == p;
+                });
+                if (own != links.end()) out.refined = parameter(own->at("phase_scale"), "phase scale").free.get();
             }
             const auto link = std::find_if(experiment.linked_structures.begin(), experiment.linked_structures.end(),
                                            [&](const auto& l) {
@@ -1159,17 +1168,47 @@ void apply_relations(Project& project, const Value& relations, const Value& hold
         for (const auto& variable : holds.array("GSAS-II holds")) resolve(variable).parameter->free = false;
     }
     if (relations.is_null()) return;
-    for (const auto& relation : relations.array("GSAS-II relations")) {
+    const auto& rows = relations.array("GSAS-II relations");
+    std::vector<std::vector<std::pair<double, Resolved>>> resolved;
+    for (const auto& relation : rows) {
         const auto& terms = relation.at("terms").array("GSAS-II relation terms");
         require(terms.size() >= 2, "invalid GSAS-II relation");
-        const auto term = [&](std::size_t i) {
-            const auto& pair = terms[i].array("GSAS-II relation term");
+        auto& row = resolved.emplace_back();
+        for (const auto& item : terms) {
+            const auto& pair = item.array("GSAS-II relation term");
             require(pair.size() == 2, "invalid GSAS-II relation term");
-            return std::pair{finite(pair[0], "constraint multiplier"), resolve(pair[1])};
-        };
+            row.emplace_back(finite(pair[0], "constraint multiplier"), resolve(pair[1]));
+        }
+    }
+    // GSAS-II applies an equivalence only when it refines every value in it; with some refined it holds those, and
+    // a value held that way holds the other equivalences naming it (GSASIImapvars.CheckEquivalences). With none
+    // refined the values stay as stored.
+    std::vector<bool> applied(resolved.size(), true);
+    std::set<const Parameter*> held;
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (std::size_t r = 0; r < resolved.size(); ++r) {
+            if (!applied[r]) continue;
+            auto& row = resolved[r];
+            if (std::ranges::all_of(row, [&](const auto& t) {
+                    return t.second.varied() && !held.contains(t.second.parameter);
+                }))
+                continue;
+            applied[r] = false;
+            changed = true;
+            for (auto& t : row) {
+                t.second.parameter->free = false;
+                held.insert(t.second.parameter);
+            }
+        }
+    }
+    for (std::size_t r = 0; r < resolved.size(); ++r) {
+        if (!applied[r]) continue;
+        const auto term = [&](std::size_t i) { return resolved[r][i]; };
+        const auto terms_size = resolved[r].size();
         const auto [first_multiplier, first] = term(0);
         const auto source = alias(first.parameter);
-        for (std::size_t i = 1; i < terms.size(); ++i) {
+        for (std::size_t i = 1; i < terms_size; ++i) {
             const auto [multiplier, follower] = term(i);
             require(follower.shift == first.shift,
                     "a GSAS-II constraint ties a position to a value that is not a position");
