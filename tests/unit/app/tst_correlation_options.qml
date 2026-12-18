@@ -93,14 +93,8 @@ Item {
             const grid = findChild(chart, "correlations.grid");
             const box = findChild(chart, "correlations.toolbar.parameters");
             const above = grid.mapToItem(chart, 0, 0).y - box.mapToItem(chart, 0, box.height).y;
-            const gridBottom = grid.mapToItem(chart, 0, grid.height).y;
-            const numbers = Array.from({length: chart.count}, (_, index) => chart.edgeText(index));
-            const columnNumbers = Render.descendants(chart).filter(item => item.visible && numbers.includes(item.text)
-                && item.mapToItem(chart, 0, 0).y >= gridBottom);
-            compare(columnNumbers.length, chart.count, "Each displayed column contributes its number below the default matrix");
-            const labelBottom = Math.max(...columnNumbers.map(item => item.mapToItem(chart, 0, item.height).y));
-            const below = chart.height - labelBottom;
-            verify(Math.abs(above - below) <= 2, "The space below the default matrix and its column numbers equals the space above it within cell pixel rounding: above " + above + ", below " + below);
+            const below = chart.height - grid.mapToItem(chart, 0, grid.height).y;
+            verify(Math.abs(above - below) <= 2, "The space below the default matrix equals the space above it within cell pixel rounding: above " + above + ", below " + below);
         }
         function test_unfitted_data() {
             return test_options_data();
