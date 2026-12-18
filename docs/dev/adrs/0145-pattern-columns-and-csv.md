@@ -65,15 +65,16 @@ join three places to know what a number is.
 7. Saving all datasets writes into a new folder, `<scan>-patterns`, made in the chosen one; when anything of that name
    is already there the save is refused and nothing is written. The browser downloads `<scan>-patterns.zip`. It
    refuses the scan's own data folder. The size and folder answers are about the scan as it was when Save was chosen,
-   its datasets as listed then, and the files written are those. The results files are copied once when the save
-   starts, under the lock a publication takes, and every file is calculated from that copy; a fit, Reset or Undo
-   meanwhile changes nothing the save writes. A publication a stopped fit left unsettled, or a results file name that
-   is there but is not a file, refuses the save and says why. The files are written into a hidden folder of the save's own, which takes
-   the new folder's name, never replacing anything, once every file is there. Cancel is offered and accepted up to
-   that rename, or up to the download in the browser, and then nothing is kept; from there the dialog says Saving and
-   offers no Cancel. The folder's name follows the files' naming rule, so any project
-   name gives one. Saving the shown dataset saves the one shown when asked, under its name, as
-   the chart shows it: a single crystal's calculated F² of a running fit's shown iteration included.
+   its datasets as listed then, and the files written are those. Saving all datasets is unavailable, its menu item
+   greyed with the reason, while a fit runs or the project is saved or opened; Reset, Undo and Redo finish before the
+   menu can be used again. It reads the results as they were last saved: they are copied once when the save starts,
+   under the lock a publication takes, and every file is calculated from that copy. A results file name that is there
+   but is not a file refuses the save and says why. The files are written into a hidden folder of the save's own,
+   which takes the new folder's name, never replacing anything, once every file is there. Cancel works up to that
+   rename, or up to the download in the browser, the zip's packing included, and then nothing is kept. A Cancel that
+   comes too late is refused: the dialog stays open, says why, and the save finishes. The folder's name follows the
+   files' naming rule, so any project name gives one. Saving the shown dataset saves the one shown when asked, under
+   its name, as the chart shows it: a single crystal's calculated F² of a running fit's shown iteration included.
 8. Changing the scan's Files to a group that leaves out the template's file makes the group's first file the
    template, as building a scan does; one Undo brings back both. A series of joint fits shows one Files per
    experiment, the pattern that picks that experiment's files; a pattern selecting a file another experiment's pattern

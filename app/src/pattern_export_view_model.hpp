@@ -74,7 +74,8 @@ class PatternExport : public QObject {
     // `<scan>-patterns.zip` when `folder` is empty; with `plan` 0, a plan made now. Refuses a plan that is not the
     // current one, or whose scan has since been closed or replaced, a running fit, and the scan's own data folder.
     Q_INVOKABLE void saveAll(const QUrl& folder, int plan = 0);
-    Q_INVOKABLE void cancel();
+    // Stops the save; false, keeping it running, once its files are being put in place or downloaded.
+    Q_INVOKABLE bool cancel();
     // The shown structure alone, by the CIF report's writer.
     Q_INVOKABLE QString structureName() const;
     Q_INVOKABLE void saveStructure(const QUrl& file);

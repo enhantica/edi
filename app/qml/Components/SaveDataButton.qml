@@ -26,6 +26,8 @@ Row {
     property PatternExport planned: null
     property int plan: 0
     readonly property bool planOpen: planned !== null && planned === patterns
+    // Saving every dataset reads the results as saved: unavailable while anything may write them.
+    readonly property string allUnavailable: !project ? "" : project.fit && project.fit.running ? qsTr("Unavailable while a fit runs: save every dataset when it ends") : project.saving ? qsTr("Unavailable while the project is saved or opened") : Session.openingExample ? qsTr("Unavailable while a project is opened") : ""
 
     spacing: AppSizes.toolbarSpacing
 
@@ -81,7 +83,7 @@ Row {
             readonly property real labelWidth: Math.ceil(Math.max(thisItem.labelImplicitWidth, allItem.labelImplicitWidth)) + EaStyle.Sizes.fontPixelSize * 0.25
             onAboutToShow: {
                 thisItem.hint = save.patterns.shownName();
-                allItem.hint = qsTr("%1 files").arg(save.patterns.allFiles());
+                allItem.hint = save.allUnavailable !== "" ? "" : qsTr("%1 files").arg(save.patterns.allFiles());
             }
 
             LoadMenuHeader {
@@ -102,6 +104,8 @@ Row {
                 labelWidth: csvMenu.labelWidth
                 fontIcon: "ed:stacked"
                 text: qsTr("All datasets…")
+                enabled: save.allUnavailable === ""
+                toolTip: save.allUnavailable
                 onTriggered: save.saveAll()
             }
         }
@@ -192,19 +196,38 @@ Row {
         objectName: "mainArea.saveData.progress"
         parent: Overlay.overlay
         modal: true
-        visible: save.patterns !== null && save.patterns.saving
+        // Opened and closed with the save, not bound: a refused Cancel opens it again, with the reason.
+        property string refusal: ""
+
         closePolicy: Popup.NoAutoClose
         title: qsTr("Saving patterns")
         // Once the files are being put in place the save can no longer be stopped.
         standardButtons: save.patterns !== null && save.patterns.finishing ? Dialog.NoButton : Dialog.Cancel
         contentWidth: AppSizes.messagesDialogContentWidth
         contentHeight: progressText.implicitHeight
-        onRejected: save.patterns.cancel()
+        onRejected: {
+            if (save.patterns && !save.patterns.cancel()) {
+                refusal = qsTr("The files are already being put in place, so the save can no longer be cancelled");
+                open();
+            }
+        }
         EaElements.Label {
             id: progressText
             objectName: "mainArea.saveData.progress.text"
             width: progressDialog.contentWidth
-            text: !save.patterns ? "" : save.patterns.finishing ? qsTr("Saving…") : qsTr("%1 of %2 datasets").arg(save.patterns.done).arg(save.patterns.total)
+            text: !save.patterns ? "" : progressDialog.refusal !== "" ? progressDialog.refusal : save.patterns.finishing ? qsTr("Saving…") : qsTr("%1 of %2 datasets").arg(save.patterns.done).arg(save.patterns.total)
+        }
+        Connections {
+            target: save.patterns
+
+            function onSavingChanged(): void {
+                if (save.patterns.saving) {
+                    progressDialog.refusal = "";
+                    progressDialog.open();
+                } else {
+                    progressDialog.close();
+                }
+            }
         }
     }
 }

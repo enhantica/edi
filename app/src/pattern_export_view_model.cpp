@@ -191,9 +191,13 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
         emit failed(tr("This is the scan's data folder: choose another folder for the pattern files"));
         return;
     }
-    // A running fit writes the results being read: they are saved once it ends.
+    // The results are read only while nothing writes them: the menu item says why it is unavailable.
     if (const FitViewModel* fit = project_.fit(); fit != nullptr && fit->running()) {
         emit failed(tr("A fit is running: save the patterns when it ends"));
+        return;
+    }
+    if (project_.saving()) {
+        emit failed(tr("The project is being saved or opened: save the patterns when it is done"));
         return;
     }
     if (!worker_) {
@@ -261,15 +265,17 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
                         emit doneChanged();
                     });
                 });
-            // The commit point: from here Cancel is no longer offered (`finishing`) nor accepted.
+            // The desktop's commit point is the rename: from here Cancel is no longer offered (`finishing`) nor accepted.
             int open = kOpen;
-            if (!result.cancelled && outcome->compare_exchange_strong(open, kCommitted)) {
-                emit_delivery([this] {
-                    finishing_ = true;
-                    emit finishingChanged();
-                });
-            } else {
-                result.cancelled = true;
+            if (!staging.isEmpty() && !result.cancelled) {
+                if (outcome->compare_exchange_strong(open, kCommitted)) {
+                    emit_delivery([this] {
+                        finishing_ = true;
+                        emit finishingChanged();
+                    });
+                } else {
+                    result.cancelled = true;
+                }
             }
             if (!staging.isEmpty() && !result.cancelled && result.files > 0) {
                 // Refuses a name taken meanwhile, of any kind, rather than replace it.
@@ -277,9 +283,11 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
                 edi::detail::rename_directory_no_replace(staging.toStdString(), name.toStdString());
                 target = name;
             }
+            // The browser's is the download, on the GUI thread: Cancel still works while the zip is packed.
             if (staging.isEmpty() && !result.cancelled && !entries.isEmpty()) {
                 archive = WebFiles::packFiles(entries);
                 unpacked = archive.isEmpty();
+                result.cancelled = token.cancelled();
             }
         } catch (const std::exception& refusal) {
             error = QString::fromUtf8(refusal.what());
@@ -288,7 +296,11 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
             std::error_code ignored;
             fs::remove_all(fs::path(staging.toStdU16String()), ignored);  // nothing of a save that did not finish stays
         }
-        return [this, result = std::move(result), error, archive, unpacked, parent, target, zip] {
+        return [this, result = std::move(result), error, archive, unpacked, parent, target, zip, outcome]() mutable {
+            // Cancel and the download both run on this thread: a Cancel before this point wins.
+            int open = kOpen;
+            if (parent.isEmpty() && !result.cancelled && !outcome->compare_exchange_strong(open, kCommitted))
+                result.cancelled = true;
             ticket_ = 0;
             finishing_ = false;
             outcome_.reset();
@@ -329,11 +341,17 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
     emit doneChanged();
 }
 
-void PatternExport::cancel() {
+bool PatternExport::cancel() {
     // Refused once the save has passed its commit point: it then finishes and says where it saved.
     int open = kOpen;
-    if (ticket_ == 0 || !outcome_ || !outcome_->compare_exchange_strong(open, kCancelled)) return;
+    if (ticket_ == 0 || !outcome_) return true;
+    if (!outcome_->compare_exchange_strong(open, kCancelled)) {
+        finishing_ = true;
+        emit finishingChanged();
+        return false;
+    }
     worker_->cancel(ticket_);
+    return true;
 }
 
 QString PatternExport::structureName() const {
