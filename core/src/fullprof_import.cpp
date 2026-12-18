@@ -2201,7 +2201,9 @@ std::optional<SpaceGroupSettingName> fullprof_space_group(std::string& symbol) {
         origin = lower(trim(std::string_view(symbol).substr(suffix + 1)));
         symbol = trim(std::string_view(symbol).substr(0, suffix));
     }
-    auto setting = fullprof_default_space_group(symbol);
+    // FullProf also takes the group's number, which names its standard setting (fp2k 8.50 reports the number).
+    auto setting = fullprof_numbered_space_group(symbol);
+    if (!setting) setting = fullprof_default_space_group(symbol);
     if (setting && !origin.empty()) {
         auto code = setting->coord_system_code;
         if ((origin == "1" || origin == "2") && (code.starts_with('1') || code.starts_with('2'))) {
@@ -4087,11 +4089,26 @@ std::vector<std::size_t> phase_starts(const PCR& pcr) {
     return phases;
 }
 
+// A phase's own Npr (the phase block's, in a multi-pattern pcr the per-pattern line's) replaces the job's for that
+// pattern, as FullProf reads it; the phases of one pattern must agree, since an experiment has one profile family.
 void resolve_pattern_profiles(const PCR& pcr, const std::vector<std::size_t>& phases,
-                              std::vector<Pattern>& patterns) {
+                              std::vector<Pattern>& patterns, bool multi) {
     std::vector<std::optional<int>> profiles(patterns.size());
+    const auto claim = [&](std::size_t bank, double npr, std::size_t line) {
+        const int profile = npr == 0. ? patterns[bank].profile : integer(npr, pcr.path.string());
+        if (const auto& known = profiles[bank]; known && *known != profile) {
+            pcr.fail("EDI requires a common profile family for the phases in a powder pattern", line);
+        }
+        profiles[bank] = profile;
+    };
     for (std::size_t phase = 0; phase < phases.size(); ++phase) {
         const auto end = phase + 1 < phases.size() ? phases[phase + 1] : pcr.lines.size();
+        if (!multi) {
+            if (patterns.front().single_crystal()) break;
+            const auto options = pcr.require("nat ", phases[phase], end);
+            claim(0, pcr.after(options, end, 15)[13], options);
+            continue;
+        }
         auto line = pcr.require("contributions", phases[phase], end);
         const auto contributions = pcr.after(line, end, patterns.size());
         for (std::size_t bank = 0; bank < patterns.size(); ++bank) {
@@ -4102,12 +4119,7 @@ void resolve_pattern_profiles(const PCR& pcr, const std::vector<std::size_t>& ph
             if (!patterns[bank].enabled) {
                 continue;
             }
-            const auto flags = pcr.after(line, end, 3);
-            const int profile = flags[1] == 0. ? patterns[bank].profile : integer(flags[1], pcr.path.string());
-            if (const auto& known = profiles[bank]; known && *known != profile) {
-                pcr.fail("EDI requires a common profile family for the phases in a powder pattern", line);
-            }
-            profiles[bank] = profile;
+            claim(bank, pcr.after(line, end, 3)[1], line);
         }
     }
     for (std::size_t bank = 0; bank < patterns.size(); ++bank) {
@@ -4214,7 +4226,7 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
         }
     }
     if (multi) {
-        resolve_pattern_profiles(pcr, phases, patterns);
+        resolve_pattern_profiles(pcr, phases, patterns, true);
         auto file = pcr.require("file names of data", job_line, output_header);
         for (auto& pattern : patterns) {
             file = pcr.next(file + 1, output_header);
@@ -4254,6 +4266,7 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
             // A profile-matching phase's reflection or intensity file is read with the phase.
             pcr.fail("Unsupported FullProf external reflection model (Irf)", phase);
         }
+        resolve_pattern_profiles(pcr, phases, patterns, false);
     }
 
     auto resolution_row = job_line;
@@ -4269,13 +4282,16 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
         const int res = pattern.resolution_format;
         // Res=6 is FullProf's crossover, read with its own pcr profile (Npr 10).
         if (pattern.tof() ? (pattern.profile == 9 && res == 5) || (pattern.profile == 10 && res == 6)
-                          : pattern.profile == 7 && res >= 1 && res <= 4) {
+                          : res >= 1 && res <= 4) {
             pattern.resolution = read_irf(resolution_path(pcr, resolution_row).string(), res);
             if (pattern.resolution->banks.size() != 1) {
                 pcr.fail("The FullProf resolution file " + pattern.resolution->name + " holds " +
                              std::to_string(pattern.resolution->banks.size()) + " banks; EDI reads a one-bank file here",
                          resolution_row);
             }
+            // A constant-wavelength resolution file carries its own profile (PROF 7, the one read_irf reads), and
+            // FullProf calculates with it whatever the job's Npr says (fp2k 8.50 selects profile 7 for a pcr with Npr=5).
+            if (!pattern.tof()) pattern.profile = 7;
         } else {
             pcr.fail("Unsupported FullProf resolution model Res=" + std::to_string(pattern.resolution_format), header);
         }
@@ -4424,6 +4440,14 @@ bool refinements_active(const PCR& pcr, std::size_t end) {
 }
 
 }  // namespace
+
+std::optional<SpaceGroupSettingName> fullprof_numbered_space_group(const std::string& symbol) {
+    const auto text = trim(symbol);
+    if (text.empty() || text.size() > 3 || !std::ranges::all_of(text, [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; })) {
+        return std::nullopt;
+    }
+    return space_group_setting_for_number(std::stoi(std::string(text)));
+}
 
 std::optional<SpaceGroupSettingName> fullprof_default_space_group(const std::string& symbol) {
     auto normalized = lower(symbol);
