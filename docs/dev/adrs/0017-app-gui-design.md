@@ -1300,9 +1300,7 @@ are required; source repair is not final browser or scientific acceptance.
   a scan project. A calculation covers every experiment; a fit leaves out those without data.
 - **Create structure** adds a structure named `structure1`, `structure2`, … holding easydiffractionbeta's default
   phase (`_DEFAULT_CIF_BLOCK`: P b n m, a = 10, b = 6, c = 5 Å, angles 90°, one O site at 0 0 0, occupancy 1,
-  B_iso 0), selected and linked to no experiment, except one made before any structure existed: that experiment
-  links the first structure created or loaded after it (the owner, 2026-12-17: an experiment made first showed a
-  flat calculated line until a later change). A new experiment links every structure. **Removing a structure**
+  B_iso 0), selected and linked to no experiment. A new experiment links every structure. **Removing a structure**
   removes every experiment's link to it in the same Undo step, with a message naming the experiments.
 
 ### 19. A scan's datasets
