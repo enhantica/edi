@@ -67,8 +67,10 @@ can restore a cache of main. CI therefore keeps built crysta only.
    writes the lists the checks read beside the checkout: the Git blob id of each source file, the SHA-256 of each line a
    person wrote in it with its mark and length, the blob ids of what edi publishes itself, and what the SDK carries. The
    recorded data among crysta's tests, its lock and its licences are listed as whole files only: single lines of them
-   recur in any tool's output. What edi publishes is its commit, not the working folder, and the public sample
-   collection `edi-data`; their files and lines are not source. crysta's own checks read its history, so their jobs
+   recur in any tool's output. What edi publishes is its commit, not the working folder, the public sample
+   collection `edi-data`, and the gui-components commit the app ships unmodified (ADR-0015); their files and lines are
+   not source. A public dependency whose files a stored artifact carries joins that list, so a short line it shares
+   with crysta is not read as crysta's. crysta's own checks read its history, so their jobs
    fetch every branch and tag beside the commit, as crysta's CI does; the lists hold the lines of the commit and of
    those edi pins, and such a job prints what each check found, and the end of a check's output only when it failed
    with no finding.
