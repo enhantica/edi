@@ -145,7 +145,7 @@ crysta::SpaceGroup standard_group(const Value& phase) {
 void apply_magnetic_model(Structure& structure, const crysta::SpaceGroup& group,
                           const Value& model) {
     if (model.is_null()) return;
-    shape(model, {"operations", "moments", "group"});
+    shape(model, {"operations", "moments", "group"}, {"paired", "d_min"});
     const auto& rows = model.at("operations").array("magnetic operations");
     std::map<SymmetryRow, int> signs;
     for (const auto& op : rows) {
@@ -314,7 +314,7 @@ void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Va
           {"Lam2", "ratio", "polarization", "azimuth", "Z"});
     const auto lam = parameter(instrument.at("Lam"), "Lam");
     const auto axial = parameter(instrument.at("SH/L"), "SH/L");
-    require(lam.value.get() > 0 && !lam.free.get(), "expected positive fixed wavelength");
+    require(lam.value.get() > 0, "expected a positive wavelength");
     require(!axial.free.get() || axial.value.get() >= 0.002,
             "unsupported free SH/L below the floor");
     experiment.instrument.setup_wavelength = with_spec(lam, spec::instrument_wavelength);
@@ -536,8 +536,14 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
                                "Gaussian and Lorentzian size terms cannot repeat; refine both or neither in GSAS-II");
             const double wavelength =
                 experiment.instrument.setup_wavelength ? experiment.instrument.setup_wavelength->value.get() : 0.;
-            const auto terms = detail::isotropic_size_terms(
-                values[0], xi, tof, tof ? experiment.instrument.calib_d_to_tof_linear.value.get() : 0., wavelength);
+            // A fixed size of 10⁶ µm is how an export writes no size width, since GSAS-II has no zero (I20).
+            const bool none = values[0] >= 1.e6 && !size_free && !xi_free;
+            const auto terms = none ? std::array<double, 2>{0., 0.}
+                                    : detail::isotropic_size_terms(values[0], xi, tof,
+                                                                   tof ? experiment.instrument.calib_d_to_tof_linear
+                                                                             .value.get()
+                                                                       : 0.,
+                                                                   wavelength);
             const bool free = size_free || xi_free;
             row->size_model = "isotropic";
             row->broad_gauss_size.value = terms[0];
@@ -1012,8 +1018,12 @@ void apply_relations(Project& project, const Value& relations, const json::Array
             refuse("a GSAS-II constraint on " + name + " is not read: EasyDiffraction holds that value differently");
         };
         if (!phase.is_null() && histogram.is_null()) {
-            const bool moment = finite(phase, "constraint phase") < 0;
-            auto& structure = *project.structures[moment ? 0 : index(phase, project.structures.size(), "phase")];
+            // A moment is marked by a negative phase, -1 for the first structure's.
+            const double marked = finite(phase, "constraint phase");
+            const bool moment = marked < 0;
+            auto& structure = *project.structures[moment ? index(json::Value(-marked - 1), project.structures.size(),
+                                                                 "phase")
+                                                         : index(phase, project.structures.size(), "phase")];
             const auto& label = atom.string("constraint site");
             if (moment) {
                 const auto row = std::find_if(structure.atom_site_moment.begin(), structure.atom_site_moment.end(),
@@ -1177,6 +1187,57 @@ void apply_relations(Project& project, const Value& relations, const json::Array
     }
 }
 
+// A paired magnetic site holds the nuclear site's position, occupancy and displacement, which edi keeps once: each
+// of them the nuclear site refines needs the equivalence that makes the magnetic copy follow it, or the two sites
+// would move apart in GSAS-II. The magnetic phase's d limit becomes the links' manual limit, 0 none.
+void check_magnetic_pairs(Project& project, const json::Array& phases) {
+    for (std::size_t p = 0; p < phases.size(); ++p) {
+        const auto& model = phases[p].get("magnetic");
+        if (model.is_null()) continue;
+        auto& structure = *project.structures[p];
+        std::set<std::pair<std::string, std::string>> paired;
+        const auto& rows = model.get("paired");
+        if (!rows.is_null()) {
+            for (const auto& row : rows.array("magnetic pairings")) {
+                const auto& pair = row.array("magnetic pairing");
+                require(pair.size() == 2, "invalid magnetic pairing");
+                paired.emplace(pair[0].string("paired variable"), pair[1].string("paired site"));
+            }
+        }
+        for (const auto& moment : structure.atom_site_moment) {
+            const auto& label = moment->id.value();
+            const auto site = std::find_if(structure.atom_sites.begin(), structure.atom_sites.end(),
+                                           [&](const auto& item) { return item->id.value() == label; });
+            require(site != structure.atom_sites.end(), "magnetic moment has no nuclear site");
+            const std::array<std::pair<const char*, const Parameter*>, 5> values{{
+                {"dAx", &(*site)->fract_x},
+                {"dAy", &(*site)->fract_y},
+                {"dAz", &(*site)->fract_z},
+                {"Afrac", &(*site)->occupancy},
+                {"AUiso", &(*site)->adp_iso},
+            }};
+            for (const auto& [name, parameter] : values) {
+                const bool own = parameter->free.get() && parameter->dependence != Dependence::SymmetryFixed &&
+                                 parameter->dependence != Dependence::SymmetryTied;
+                require(!own || paired.contains({name, label}),
+                        "the magnetic site " + label + " refines " + name +
+                            " without an equivalence to its nuclear site");
+            }
+        }
+        const auto& d_min = model.get("d_min");
+        if (d_min.is_null()) continue;
+        const double limit = finite(d_min, "magnetic d limit");
+        require(limit >= 0, "invalid magnetic d limit");
+        for (auto& experiment : project.experiments) {
+            for (auto& link : experiment->linked_structures) {
+                if (link->structure_id.value() != structure.name.value()) continue;
+                link->magnetic_d_min_mode = limit > 0 ? "manual" : "full";
+                if (limit > 0) link->magnetic_d_min = limit;
+            }
+        }
+    }
+}
+
 Project convert(const Value& bundle) {
     const auto& format = bundle.at("format").string("format");
     const bool legacy = format == "gsas-ii-pnc-v1";
@@ -1222,6 +1283,7 @@ Project convert(const Value& bundle) {
     apply_relations(project, bundle.get("relations"), histograms);
     // Symmetry's ties and the relations above, as every other import ends.
     refresh_relations(project);
+    check_magnetic_pairs(project, phases);
     return project;
 }
 
