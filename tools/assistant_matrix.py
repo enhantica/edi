@@ -702,7 +702,11 @@ def reports_objective(text: str, objective: float) -> bool:
     )
     number = r'[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d{1,3})?(?![\w%]|[.,]\d)'
     text = text.replace('*', '').replace('`', '')
-    change = r'(?:fell|rose|changed|decreased|increased)\s+from\s+' + number + r'\s+to\s+'
+    change = (
+        r'(?:fell|rose|changed|decreased|increased|improved|worsened|dropped|moved|went)\s+from\s+'
+        + number
+        + r'\s+to\s+'
+    )
     pattern = labels + r'\s*(?:(?:was|is|of)\s+|[:=≈~]\s*|' + change + r')?(' + number + ')'
     for value in re.findall(pattern, text, re.IGNORECASE):
         shown = Decimal(value)
