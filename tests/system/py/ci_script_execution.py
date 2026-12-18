@@ -41,10 +41,11 @@ esac
 case "$name" in
   cmake)
     if [ "$1" = -S ]; then mkdir -p "$4"; fi ;;
-  python)
+  python|python3)
     case "$1" in
       tools/ci/crysta_sdk.py) printf 'crysta: isolated SDK\n%s\n' "$SDK" ;;
       -c) printf '%s\n' "$HEAD_SHA" ;;
+      */crysta_source_export.py) mkdir -p "$4" ;;
     esac ;;
   git)
     case " $* " in
@@ -131,7 +132,7 @@ def _observe(path, source, scenario, failure=''):
             witness.write_text("export const BASE='" + '2' * 40 + "';\n")
         bin_dir = root / 'bin'
         bin_dir.mkdir()
-        for name in ('cmake', 'git', 'boundary', 'python'):
+        for name in ('cmake', 'git', 'boundary', 'python', 'python3'):
             program = bin_dir / name
             program.write_text(COMMAND)
             program.chmod(0o755)
@@ -148,6 +149,8 @@ def _observe(path, source, scenario, failure=''):
             'PIXI_PLATFORM': 'linux-64',
             'PIXI_ENVIRONMENT_NAME': 'default',
         }
+        if path.endswith('/crysta-src.sh') and 'crysta_source_export.py' in source:
+            env.update(CRYSTA_SRC=str(root / 'input'), OBJECT_PRESENT='1')
         if scenario == 'consumer':
             env.update(CRYSTA_SDK_DIR=str(consumer), EDI_USE_CONSUMER_BUILD='1')
         elif scenario == 'artifact':
