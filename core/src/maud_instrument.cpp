@@ -24,6 +24,7 @@
 #include "edi/io.hpp"
 #include "identity_bridge.hpp"
 #include "instrument_text.hpp"
+#include "maud_objects.hpp"
 
 namespace edi {
 namespace {
@@ -56,6 +57,8 @@ struct MaudObject {
     std::size_t first = 0, end = 0, first_instrument = 0;
     std::optional<std::size_t> device;
     bool instrument = false;
+    std::optional<std::size_t> parent;  // the enclosing object, in the same block
+    std::map<std::string, std::vector<detail::MaudItem>> items;  // the object's own items and loop values
 
     bool holds(std::size_t line) const { return first < line && line < end; }
 };
@@ -162,15 +165,19 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
     // named twice, two loops of one name, an item and a loop of one name) is the source's error once the
     // instrument reads that name. A column's rows are many values under one declaration, and the measured scans a
     // data set may repeat are not the instrument's to read.
+    // MAUD writes each line of a tube's spectrum as its own subordinate object, so a wavelength item is declared
+    // once per object and the instrument collects one value from each.
+    std::vector<std::size_t> open;
+    std::size_t instrument_depth = 0;
     const auto declare = [&](const std::string& tag, std::size_t line) {
-        if (inside && !out.back().declared.insert(tag).second) out.back().redeclared.emplace(tag, line);
+        const bool per_line = tag.starts_with("_diffrn_radiation_wavelength") && open.size() > instrument_depth + 1;
+        const std::string once = per_line ? tag + "#" + std::to_string(open.back()) : tag;
+        if (inside && !out.back().declared.insert(once).second) out.back().redeclared.emplace(tag, line);
     };
     // MAUD declares the 2θ offset on the Instrument and on its AngularDisalignment, and each angular calibration reads
     // only its own (Instrument.getCorrectedCoordinate, AngularDisalignment.calibrateX): a name both may declare is
     // kept with its owning object, `name@object`, when a subordinate object's markers enclose it.
-    std::vector<std::size_t> open;
     const auto top = [&]() -> MaudObject& { return block.objects[open.back()]; };
-    std::size_t instrument_depth = 0;
     const auto owned = [&](const std::string& tag) {
         if (!inside || open.size() <= instrument_depth) return tag;
         if (tag != "_riet_par_2-theta_offset" && tag != "_inst_ang_calibration_coeff") return tag;
@@ -205,7 +212,8 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
             for (std::size_t id : open) block.objects[id].end = end;
         }
         block.end = end;
-        if (!out.empty()) {
+        // A block without an instrument still holds objects: an analysis writes its phases after data_phase_ blocks.
+        if (!out.empty() || !block.objects.empty()) {
             bind_dataset_instruments(block);
             blocks.push_back(std::move(block));
         }
@@ -214,7 +222,25 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
         open.clear();
         inside = false;
     };
+    // MAUD saves a data file's computed results (texture factors, structure factors) as custom objects, whose
+    // per-phase tables open `data_phase_` lines inside the data set. Only the measured points are read from them.
+    bool skipping = false;
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
+        if (line_starts(file, i, "#custom_object_")) {
+            close_loop();
+            close_item();
+            skipping = marker_rest(file, i, "#custom_object_") != "intensity_data";
+            continue;
+        }
+        if (line_starts(file, i, "#end_custom_object_")) {
+            if (!skipping) {
+                close_loop();
+                close_item();
+            }
+            skipping = false;
+            continue;
+        }
+        if (skipping) continue;
         if (line_starts(file, i, "#end_subordinateObject_")) {
             close_loop();
             close_item();
@@ -242,8 +268,9 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
             close_item();
             std::string name = marker_rest(file, i, "#subordinateObject_");
             if (name.empty()) block_error("#subordinateObject_ has no object name", i);
+            const auto parent = open.empty() ? std::nullopt : std::optional<std::size_t>(open.back());
             open.push_back(block.objects.size());
-            block.objects.push_back({std::move(name), i, i, out.size(), std::nullopt});
+            block.objects.push_back({std::move(name), i, i, out.size(), std::nullopt, false, parent, {}});
             if (inside) out.back().marked = true;
             continue;
         }
@@ -306,6 +333,9 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
             if (in_loop) {
                 loop_values = true;
                 if (inside && !loop_tags.empty()) out.back().add(loop_tags[loop_column % loop_tags.size()], cif, i);
+                if (!open.empty() && !loop_tags.empty()) {
+                    top().items[loop_tags[loop_column % loop_tags.size()]].push_back({cif, i});
+                }
                 ++loop_column;
                 continue;
             }
@@ -319,6 +349,7 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
                     out.back().add(pending, cif, i);
                     out.back().scalars.insert(pending);
                 }
+                if (!open.empty()) top().items[pending].push_back({cif, i});
                 pending.clear();
             } else {
                 // A second value after an item's one, or a value before any name: no name holds it.
@@ -332,6 +363,15 @@ std::vector<MaudBlock> read_maud_blocks(const Source& file) {
 
 // A MAUD number, decoded as every reader decodes one, its quote bit kept: a quoted `'?'` is no number.
 double value_of(const Source& file, const CifToken& token, std::size_t line) {
+    // A refined value carries its uncertainty as a whole number in parentheses, `0.48(0.0029)` (MAUD Parameter).
+    if (const auto open = token.text.find('('); !token.quoted && open != std::string::npos && token.text.ends_with(')')) {
+        const std::string su = token.text.substr(open + 1, token.text.size() - open - 2);
+        if (su.find('.') != std::string::npos && parse_number(su, Grammar::cif)) {
+            CifToken bare = token;
+            bare.text = token.text.substr(0, open);
+            return value_of(file, bare, line);
+        }
+    }
     const auto value = decode(token);
     if (!value || !value->known()) {
         file.fail((token.quoted ? "'" + token.text + "'" : token.text) + " is not a number", line);
@@ -1097,9 +1137,8 @@ InstrumentFile read_maud_text(const std::string& path, const std::string& text) 
 }
 
 namespace {
-InstrumentFile maud_file(Source& file) {
-    const std::string& path = file.path;
-    // MAUD's instrument database writes old Mac line ends.
+// MAUD's instrument database writes old Mac line ends.
+std::vector<MaudBlock> maud_blocks(Source& file) {
     std::vector<std::string> lines;
     for (const auto& line : file.lines) {
         std::size_t from = 0;
@@ -1110,12 +1149,21 @@ InstrumentFile maud_file(Source& file) {
     }
     file.lines = std::move(lines);
     file.tokenize();
-    const auto blocks = read_maud_blocks(file);
+    return read_maud_blocks(file);
+}
+
+// Each instrument a bank, in file order, with the block and the data set object that hold it.
+struct BankOf {
+    std::size_t block = 0;
+    std::optional<std::size_t> dataset;
+};
+InstrumentFile maud_banks(const Source& file, const std::vector<MaudBlock>& blocks, std::vector<BankOf>* owners) {
     std::size_t count = 0;
     for (const MaudBlock& block : blocks) count += block.instruments.size();
     if (count == 0) file.fail("no MAUD instrument (_diffrn_measurement_device) in the file", 0);
     std::vector<Bank> banks;
-    for (const MaudBlock& block : blocks) {
+    for (std::size_t b = 0; b < blocks.size(); ++b) {
+        const MaudBlock& block = blocks[b];
         for (const Instrument& instrument : block.instruments) {
             Bank bank;
             try {
@@ -1126,10 +1174,44 @@ InstrumentFile maud_file(Source& file) {
             }
             if (count > 1) bank.name = std::to_string(banks.size() + 1);
             banks.push_back(std::move(bank));
+            if (owners != nullptr) owners->push_back({b, instrument.dataset});
         }
     }
-    return instrument_file(path, "maud", banks);
+    return instrument_file(file.path, "maud", banks);
+}
+
+InstrumentFile maud_file(Source& file) {
+    const auto blocks = maud_blocks(file);
+    return maud_banks(file, blocks, nullptr);
 }
 }  // namespace
+
+namespace detail {
+MaudAnalysis read_maud_analysis(Source& file) {
+    const auto blocks = maud_blocks(file);
+    std::vector<BankOf> owners;
+    MaudAnalysis analysis;
+    analysis.instruments = maud_banks(file, blocks, &owners);
+    std::vector<std::size_t> offsets;
+    for (const MaudBlock& block : blocks) {
+        offsets.push_back(analysis.objects.size());
+        for (const MaudObject& object : block.objects) {
+            MaudNode node;
+            node.name = object.name;
+            node.first = object.first;
+            node.end = object.end;
+            if (object.parent) node.parent = offsets.back() + *object.parent;
+            node.items = object.items;
+            analysis.objects.push_back(std::move(node));
+        }
+    }
+    for (std::size_t k = 0; k < owners.size(); ++k) {
+        if (!owners[k].dataset) continue;
+        auto& node = analysis.objects[offsets[owners[k].block] + *owners[k].dataset];
+        node.bank = analysis.instruments.banks[k].name;
+    }
+    return analysis;
+}
+}  // namespace detail
 
 }  // namespace edi

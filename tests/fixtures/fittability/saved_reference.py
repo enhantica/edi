@@ -15,7 +15,7 @@ import warnings
 from pathlib import Path
 
 from tests.fixtures import experiment_blocks
-from tests.fixtures.metadata_transition import latp_scan, schema_six_inputs
+from tests.fixtures.metadata_transition import latp_scan, scan_links, schema_six_inputs
 from tests.fixtures.metadata_transition.retired_source_fields import saved_absorption
 from tests.fixtures.metadata_transition.source_bytes import previous_example_description
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved_experiment
@@ -27,7 +27,7 @@ from tests.fixtures.table_display.metadata_bytes import record_spans, records
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def staged(source, target, rule, *, link_data=False):
+def staged(source, target, rule, *, link_data=False, hold_scan=True):
     target.mkdir(parents=True)
     for child in source.iterdir():
         if child.name == '__pycache__':
@@ -41,6 +41,8 @@ def staged(source, target, rule, *, link_data=False):
                 symlinks=True,
                 ignore=shutil.ignore_patterns('__pycache__'),
             ) if child.is_dir() else shutil.copy2(child, target / child.name)
+    if hold_scan:
+        scan_links.held_project(source, target)
     analysis = target / 'analysis/analysis.edi'
     if analysis.is_file() and source.is_relative_to(ROOT):
         name = (source / 'analysis/analysis.edi').relative_to(ROOT).as_posix()
@@ -178,11 +180,11 @@ def fingerprints(root, *, order_reference=None, source=None):
             and source is not None
             and relative.startswith('experiments/')
         ):
-            experiment_source = Path(source) / relative
-            if experiment_source == ROOT / latp_scan.EXPERIMENT:
+            origin = scan_links.source_file(Path(source) / relative)
+            if origin == ROOT / latp_scan.EXPERIMENT:
                 content = latp_scan.saved_experiment(content)
-            content = saved_experiment(content, experiment_source)
-            content = saved_absorption(content, Path(source) / relative)
+            content = saved_experiment(content, origin)
+            content = saved_absorption(content, origin)
         result[relative] = (
             prior_digest(
                 content, order_reference[relative], name=relative, historical_profile=True
@@ -210,9 +212,13 @@ def sources(root):
 
 
 def snapshot(api, source, scratch, rule, *, order_reference=None):
+    # The archived save comparison checks that LATP keeps its collection link.
+    linked_scan = source == ROOT / latp_scan.CASE / 'project' and order_reference is not None
     with warnings.catch_warnings(record=True) as notes:
         warnings.simplefilter('always')
-        project = api.Project.load(staged(source, scratch / 'input', rule))
+        project = api.Project.load(
+            staged(source, scratch / 'input', rule, hold_scan=not linked_scan)
+        )
     if any('dependent_free_ignored' in str(note.message) for note in notes):
         message = 'The input marks a dependent free'
         raise ValueError(message)
@@ -227,7 +233,7 @@ def snapshot(api, source, scratch, rule, *, order_reference=None):
     project.save_as(scratch / 'saved')
     saved = scratch / 'saved'
     result = fingerprints(saved, order_reference=order_reference, source=source)
-    if source == ROOT / latp_scan.CASE / 'project' and order_reference is not None:
+    if linked_scan:
         assert not (saved / latp_scan.SCAN_DIR).exists(), (
             'Saving the linked LATP scan must keep its members out of the project'
         )

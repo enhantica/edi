@@ -3,6 +3,10 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_maud_joint_fit.py
+    generated_projects: legacy_powder_projects/maud/joint_fit.py
+    why: The two computed MAUD datasets contribute their source observation sets through normal fit dispatch after a native reopen.
+    assertion_feed: MAUD Sample.java active-dataset traversal and the two embedded observation counts.
   - file: tests/system/py/test_profile_schema_history.py
     generated_projects: profile_schema_history/generate.py
     why: Frozen saved projects compare migrated fits with the pre-rename engine.
