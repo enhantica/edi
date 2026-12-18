@@ -1408,7 +1408,7 @@ the start, since the cell's tool tip names both parameters and the matrix then t
 labelled by each parameter's number in the Analysis table instead (the owner, 2026-10-27); **full matrix** mirrors
 the lower triangle above the diagonal, off at the start. The diagonal stays blank in both. Like the boxes, both buttons
 are disabled while the shown experiment has no correlations, and the space below the matrix equals the space between
-the toolbar and the matrix (the owner, 2026-10-13).
+the toolbar and the matrix (the owner, 2026-10-13). The numbers stand in that space; the names count with the matrix.
 
 ### 21. Standard uncertainties follow the project's rule
 
