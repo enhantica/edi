@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T01:56:08Z
+# measured_utc = 2026-12-18T02:11:14Z
 #
 # Recorded from: identity-final.log over b7965cd57 (36 focused nodes)
 # Recorded from: cli-path-geometry.log over b7965cd57 (1 focused nodes)
@@ -163,6 +163,8 @@
 #
 # Recorded from: e04t106-tests-seq3-focused.log, isolated native replay on c0829882e
 #
+# Recorded from: e04t106-tests-seq4-isolated.log, isolated save-dialog replay over 5f5e53018
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -176,12 +178,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316148
+# inventory_python = 316150
 # inventory_cpp = 78
-# inventory_measured = 222581
-# inventory_unmeasured = 93645
+# inventory_measured = 222585
+# inventory_unmeasured = 93643
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120067
+# inventory_pr_python = 120069
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -211058,8 +211060,10 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedo
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[iso-8859-1]
 0.005	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[utf-8]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_binary_cif_refusal_explains_why_it_is_unreadable
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[quiet]
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[shown]
+0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-never_saved]
+0.007	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-saved]
+0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[shown-never_saved]
+0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[shown-saved]
 0.000	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[empty]
 0.000	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[new]
 0.009	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[notes]
@@ -316487,6 +316491,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 6.489	tests/integration/py/test_tutorial_strategy.py
 # module-cost: 2.933	tests/integration/py/test_weight_fraction_app.py
 # module-cost: 4.815	tests/system/app/test_assistant_cif_attachment.py
+# module-cost: 101.383	tests/system/app/test_assistant_project_replacement.py
 # module-cost: 41.084	tests/system/app/test_assistant_save_as_collision.py
 # module-cost: 183.858	tests/system/app/test_assistant_sequence_capture_replay.py
 # module-cost: 6.696	tests/system/app/test_assistant_sequence_models.py
