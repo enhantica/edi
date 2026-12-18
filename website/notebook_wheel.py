@@ -157,6 +157,37 @@ def installer_wheel(run_id: int, work: Path) -> tuple[dict, Path]:
     }, wheel
 
 
+def delivery_wheel(folder: Path, work: Path) -> tuple[dict, Path]:
+    """The wheel of this run's Linux delivery, as the release plan's qualification run holds it.
+
+    That run builds the wheel the release will publish, so the lessons run on it the day before.
+    """
+    from promote import validate_wheel  # noqa: PLC0415 - reuse installer package validation
+
+    head = checkout()
+    proof_path = folder / 'wheel-qualification.json'
+    if not proof_path.is_file() or proof_path.stat().st_size > QUALIFICATION_LIMIT:
+        raise ValueError('The Linux delivery has no bounded wheel qualification')
+    proof = proof_path.read_bytes()
+    qualification = json.loads(proof)
+    version = qualification['version']
+    if not versions.is_version(version):
+        raise ValueError('The qualified Linux wheel lacks a release version')
+    name = wheel_name(version)
+    source = folder / name
+    if not source.is_file() or not 1 <= source.stat().st_size <= WHEEL_LIMIT:
+        raise ValueError('The Linux delivery lacks the qualified wheel bytes')
+    (work / 'wheel-qualification.json').write_bytes(proof)
+    shutil.copyfile(source, work / name)
+    wheel = validate_wheel(work, version, head, 'linux-x86_64')
+    return {
+        'commit': head,
+        'mode': 'candidate-wheel',
+        'version': version,
+        'wheels': {name: qualification['sha256']},
+    }, wheel
+
+
 def published(listing: Path, folder: Path) -> tuple[dict, Path]:
     """Read the latest stable publication and verify its version and tag commit."""
     pages = json.loads(listing.read_text(encoding='utf-8'))
@@ -241,6 +272,7 @@ def main() -> None:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--installer-run', type=int, help='successful versioned dev installer run')
     source.add_argument('--staged', type=Path)
+    source.add_argument('--delivery', type=Path, help="this run's downloaded Linux delivery")
     source.add_argument('--published', type=Path)
     args = parser.parse_args()
     if args.installer_run is not None and args.installer_run < 1:
@@ -251,6 +283,8 @@ def main() -> None:
             receipt, wheel = installer_wheel(args.installer_run, work)
         elif args.staged:
             receipt, wheel = staged(args.staged)
+        elif args.delivery:
+            receipt, wheel = delivery_wheel(args.delivery, work)
         else:
             receipt, wheel = published(args.published, work)
         install_and_run(receipt, wheel, work)

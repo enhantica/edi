@@ -607,6 +607,28 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  # The lessons on the wheel the release will publish, when the release is qualified: a lesson that fails only with the
+  # installed wheel shows up then, not during the publish.
+  qualify-lessons:
+    timeout-minutes: 30
+    name: lessons on the planned wheel
+    needs: installers
+    if: >-
+      !cancelled() && needs.installers.result == 'success' && inputs.release_plan_run != ''
+      && !inputs.windows_only && !inputs.prepare_preview_release && inputs.preview_run == ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-Linux-${{ github.run_attempt }}
+          path: delivery
+      - name: Run the lesson notebooks on the planned wheel
+        run: python website/notebook_wheel.py --delivery delivery
+
   draft-preview-release:
     timeout-minutes: 15
     name: Create or update the prerelease draft
