@@ -33,11 +33,8 @@ def mode_builds(tmp_path_factory):
         ('skip', ['--no-notebooks']),
     ]:
         root = stage(tmp_path_factory.mktemp('notebook-' + mode) / 'source')
-        # Actual menu inputs and data are prerequisites of the public builder, not answers.
         import shutil  # noqa: PLC0415
 
-        for relative in ['data', 'app/qml', 'app/src']:
-            shutil.copytree(ROOT / relative, root / relative)
         for source in (ROOT / 'docs/user/tutorials').glob('*.py'):
             shutil.copy2(source, root / 'docs/user/tutorials' / source.name)
         executed_inputs(root, unrun=UNRUN)

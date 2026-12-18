@@ -22,13 +22,6 @@ from tests.fixtures.tutorial_cases.pipeline import executed_inputs, stage
 @pytest.fixture(scope='module')
 def official_site(tmp_path_factory):
     root = stage(tmp_path_factory.mktemp('official-user-site') / 'source')
-    for folder in ['data', 'app', 'tools', 'docs/user/lessons']:
-        shutil.copytree(
-            ROOT / folder,
-            root / folder,
-            dirs_exist_ok=True,
-            ignore=shutil.ignore_patterns('.pixi', '__pycache__'),
-        )
     for source in (ROOT / 'docs/user/tutorials').glob('*.py'):
         shutil.copy2(source, root / 'docs/user/tutorials' / source.name)
     executed_inputs(root)  # Publication-only control outputs; no notebook execution claim.
