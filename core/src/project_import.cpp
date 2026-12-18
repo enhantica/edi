@@ -23,6 +23,7 @@
 #include "cryspy_project.hpp"
 #include "edi/fullprof.hpp"
 #include "fullprof_project_io.hpp"
+#include "program_export.hpp"
 #include "gsas_project.hpp"
 
 namespace edi {
@@ -167,18 +168,20 @@ Project import_project(const std::string& path, const WarningSink& on_warning) {
 
 std::vector<ProjectExporter> project_exporters() {
     return {
-        {"cryspy", ".rcif", [](const Project& project, const std::string& directory) {
-             return export_cryspy_project(project, directory);
+        {"cryspy", ".rcif", [](const Project& project, const std::string& directory, bool fixed) {
+             return fixed ? export_cryspy_project(program_export::all_fixed(project), directory)
+                          : export_cryspy_project(project, directory);
          }},
-        {"FullProf", ".pcr", [](const Project& project, const std::string& directory) {
-             return export_fullprof_project(project, directory);
+        {"FullProf", ".pcr", [](const Project& project, const std::string& directory, bool fixed) {
+             return export_fullprof_project(project, directory, fixed);
          }},
     };
 }
 
-std::string export_project(const std::string& program, const Project& project, const std::string& directory) {
+std::string export_project(const std::string& program, const Project& project, const std::string& directory,
+                           bool fixed) {
     for (const auto& exporter : project_exporters()) {
-        if (exporter.program == program) return exporter.write(project, directory);
+        if (ascii_lower(exporter.program) == ascii_lower(program)) return exporter.write(project, directory, fixed);
     }
     throw IoError("No exporter writes " + program + " projects");
 }

@@ -132,7 +132,8 @@ class Pickler {
         }
         std::string text;
         text.reserve(raw.size() * 2);
-        for (const unsigned char c : raw) {
+        for (const char ch : raw) {
+            const auto c = static_cast<unsigned char>(ch);
             if (c < 0x80) {
                 text.push_back(static_cast<char>(c));
             } else {

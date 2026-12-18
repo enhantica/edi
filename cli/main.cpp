@@ -33,6 +33,7 @@
 #include "edi/linked_data.hpp"
 #include "edi/model.hpp"
 #include "edi/project_archive.hpp"
+#include "edi/project_import.hpp"
 #include "edi/report.hpp"
 #include "edi/selectors.hpp"
 #include "edi/threading.hpp"
@@ -52,6 +53,7 @@ constexpr std::string_view usage =
     "  --threads: threads per calculation (default: auto).\n"
     "  --parallel-fits: scan files fitted together (default: the project's parallel fits, else 1).\n"
     "    In a sequential scan, files in a group start from the preceding group's result.\n"
+    "       edi export PROGRAM PROJECT DIRECTORY [--fixed]\n"
     "       edi export-fullprof PROJECT DIRECTORY [--fixed]\n"
     "       edi instrument load PROJECT EXPERIMENT FILE [--bank N]\n"
     "       edi instrument save PROJECT EXPERIMENT FILE\n"
@@ -429,32 +431,41 @@ int main(int argc, char** argv) {
     }
     if (const int code = edi_cli::run_downloads(argc, argv); code >= 0) return code;
 
-    if (argc >= 2 && std::string_view(argv[1]) == "export-fullprof") {
+    // export PROGRAM PROJECT DIRECTORY [--fixed], and export-fullprof, the same command for FullProf.
+    if (argc >= 2 && (std::string_view(argv[1]) == "export" || std::string_view(argv[1]) == "export-fullprof")) {
+        const std::string command = argv[1];
+        const bool named = command == "export";
+        const std::string usage_line = named ? "Usage: edi export PROGRAM PROJECT DIRECTORY [--fixed]\n"
+                                             : "Usage: edi export-fullprof PROJECT DIRECTORY [--fixed]\n";
         if (argc == 3 && std::string_view(argv[2]) == "--help") {
-            std::cout << "Usage: edi export-fullprof PROJECT DIRECTORY [--fixed]\n";
+            std::cout << usage_line;
             return 0;
         }
-        const bool fixed = argc == 5 && std::string_view(argv[4]) == "--fixed";
-        if (argc != 4 && !fixed) {
-            std::cerr << "Usage: edi export-fullprof PROJECT DIRECTORY [--fixed]\n";
+        const int first = named ? 3 : 2;  // the PROJECT argument
+        const bool fixed = argc == first + 3 && std::string_view(argv[first + 2]) == "--fixed";
+        if (argc != first + 2 && !fixed) {
+            std::cerr << usage_line;
             return 2;
         }
+        const std::string program = named ? argv[2] : "FullProf";
+        const char* source = argv[first];
         try {
-            auto project = edi::load_project(argv[2]);
+            auto project = edi::load_project(source);
             const std::string unpacked = project.scan_data_root;
+            const auto clean = [&] {
+                if (!unpacked.empty() && edi::is_project_archive(source)) edi::remove_archive_directory(unpacked);
+            };
             try {
-                std::cout << edi::export_fullprof_project(project, argv[3], fixed) << '\n';
+                std::cout << (named ? edi::export_project(program, project, argv[first + 1], fixed)
+                                    : edi::export_fullprof_project(project, argv[first + 1], fixed))
+                          << '\n';
             } catch (...) {
-                if (!unpacked.empty() && edi::is_project_archive(argv[2])) {
-                    edi::remove_archive_directory(unpacked);
-                }
+                clean();
                 throw;
             }
-            if (!unpacked.empty() && edi::is_project_archive(argv[2])) {
-                edi::remove_archive_directory(unpacked);
-            }
+            clean();
         } catch (const std::exception& error) {
-            std::cerr << "edi export-fullprof: " << error.what() << '\n';
+            std::cerr << "edi " << command << ": " << error.what() << '\n';
             return 1;
         }
         return 0;

@@ -1211,6 +1211,21 @@ def _report(self: Project) -> Report:
 
 Project.report = property(_report)
 
+
+def _export(
+    self: Project, program: str, directory: str | _os.PathLike, *, fixed: bool = False
+) -> str:
+    """Write a copy of the project for another program into the new folder ``directory``.
+
+    ``program`` is one of the Save project as programs (``'FullProf'``, ``'GSAS-II'``, ...), in
+    any case. Free parameters stay free in the copy unless ``fixed`` is true. What the program
+    cannot hold is refused before anything is written. Returns the program's main file.
+    """
+    return self._export_project(program, directory, fixed)
+
+
+Project.export = _export
+
 from edi import _display  # noqa: E402 - after the extension's resolution
 
 
