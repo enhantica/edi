@@ -153,11 +153,13 @@ jobs:
           GH_TOKEN="$SITES" gh api "repos/$OWNER/edi-sites" --jq .full_name
           GH_TOKEN="$DOWNLOAD" gh api "repos/$OWNER/edi-download" --jq .full_name
 
+  # The draft is reserved only after the release route's tokens are proven, so a missing key writes no release.
   preview-version:
     timeout-minutes: 3
+    needs: credentials
     if: >-
       inputs.verify_published_preview == '' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
-      && inputs.prepare_preview_release && inputs.preview_run == ''
+      && inputs.prepare_preview_release && inputs.preview_run == '' && needs.credentials.result == 'success'
     environment: crysta-source
     runs-on: ubuntu-24.04
     permissions:

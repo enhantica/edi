@@ -231,6 +231,17 @@ def source_key_problems(filename: str, workflow: dict) -> list[str]:
     return found
 
 
+def preview_problems(filename: str, workflow: dict) -> list[str]:
+    """The draft reservation, the preview's first release write, waits for the credentials."""
+    if filename != 'installers.yml':
+        return []
+    job = (workflow.get('jobs') or {}).get('preview-version') or {}
+    proven = "needs.credentials.result == 'success'" in str(job.get('if'))
+    if 'credentials' not in needs(job) or not proven:
+        return [f'{filename}: preview-version must wait for a successful credentials job']
+    return []
+
+
 def app_replay_problems(jobs: dict) -> list[str]:
     """Keep the exact-head desktop replay separate from the build graph."""
     replay = jobs.get('replay-app') or {}
@@ -531,6 +542,7 @@ def main(argv: list[str]) -> int:
         workflow = yaml.safe_load(publisher.read_text(encoding='utf-8')) or {}
         found += publication_problems(publisher.name, workflow)
         found += source_key_problems(publisher.name, workflow)
+        found += preview_problems(publisher.name, workflow)
         found += runner_timeouts(publisher.name, workflow)
     crysta = ROOT / '.github/workflows/crysta.yml'
     found += crysta_full_shape(yaml.safe_load(crysta.read_text(encoding='utf-8')), table)
