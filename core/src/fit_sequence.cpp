@@ -873,7 +873,8 @@ Covariance covariance_of(const FitOutcome& fit, const std::map<std::string, std:
 }
 
 std::vector<std::string> tie_mixed_sites(Project& trial, const FitSequenceOptions& options,
-                                         const std::vector<std::string>& group) {
+                                         const std::vector<std::string>& group,
+                                         std::vector<std::string>* dependents = nullptr) {
     using namespace assistant::detail;
     const auto experiments = fitted_experiments(trial);
     const auto entries = parameter_entries(trial);
@@ -948,6 +949,7 @@ std::vector<std::string> tie_mixed_sites(Project& trial, const FitSequenceOption
                 const bool keep_second = !contains(group, first.path) && contains(group, second.path);
                 const auto owner = alias(keep_second ? second : first);
                 const auto dependent = alias(keep_second ? first : second);
+                if (dependents) dependents->push_back((keep_second ? first : second).path);
                 if (std::any_of(constraints.begin(), constraints.end(), [&](const auto& rule) {
                         return rule.id == owner || rule.id == dependent;
                     })) continue;
@@ -1406,7 +1408,10 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         set_free(*candidate, free);
         if (stage.name == "adp" && !options.keep_distinct_adp) {
             try {
-                ties = tie_mixed_sites(*candidate, options, group);
+                // A tied peer follows its owner: the fit does not try it as a parameter of its own.
+                std::vector<std::string> tied;
+                ties = tie_mixed_sites(*candidate, options, group, &tied);
+                std::erase_if(outcome.tried, [&](const std::string& path) { return contains(tied, path); });
             } catch (const std::exception&) {
                 return "mixed_site_relation_refused";
             }
@@ -1724,7 +1729,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                                           [](const auto& stage) { return stage.name == "adp" && stage.skipped.empty(); });
             if (adp != plan.stages.end() && !options.keep_distinct_adp) {
                 try {
-                    ties = tie_mixed_sites(*candidate, options, adp->paths);
+                    std::vector<std::string> tied;
+                    ties = tie_mixed_sites(*candidate, options, adp->paths, &tied);
+                    std::erase_if(outcome.tried, [&](const std::string& path) { return contains(tied, path); });
                 } catch (const std::exception&) {
                     failure = "mixed_site_relation_refused";
                 }
