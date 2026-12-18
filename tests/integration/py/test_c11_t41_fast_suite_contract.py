@@ -697,7 +697,9 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
                 f'{name} stops when the run is cancelled'
             )
         candidate = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.release': True})
-        assert active(job, 'workflow_dispatch', **candidate), f'The full release candidate includes {name}'
+        assert active(job, 'workflow_dispatch', **candidate), (
+            f'The full release candidate includes {name}'
+        )
     assert set(jobs['system-durations']['needs']) == {'changes', 'system', 'cif'}, (
         'Duration refresh observes the ordinary and CIF part sets'
     )
