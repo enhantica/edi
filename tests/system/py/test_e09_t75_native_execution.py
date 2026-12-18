@@ -18,11 +18,11 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from ci_runner_contract import platform_job
 
 from tests.fixtures.e09_t75_commands import assert_no_swallowed_refusal, checked_program
 from tests.fixtures.e09_t75_workflow import workflow_cwd, workflow_env
 from tests.fixtures.native_process import environment_bash
+from tests.integration.py.ci_runner_contract import platform_job
 from tests.integration.py.test_e09_t75_native_workflow import (
     ROSTER,
     consumer_boundary,

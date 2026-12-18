@@ -88,7 +88,7 @@ def test_python_ci_staging_obeys_the_job_boundary(tmp_path, route, ending):
         + ')\n'
         'class Project:\n'
         ' def fit(self): raise ValueError("unrepresented native fit")\n'
-        ' fit_independent=fit_joint=fit_sequential=fit\n'
+        ' fit_independent=fit_joint=fit_joint_scan=fit_sequence=fit_sequential=fit\n'
         ' @staticmethod\n'
         ' def load(path):\n'
         '  if Path(path)!=project: raise ValueError("unexpected native load")\n'
