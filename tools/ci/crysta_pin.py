@@ -23,7 +23,7 @@ from pathlib import Path
 
 from crysta_archives import DEADLINE, PAUSE, gh, recipe
 from crysta_sdk import COMPILED, NATIVE
-from crysta_sdk_reuse import index_name, newest, newest_run
+from crysta_sdk_reuse import index_name, newest, trusted
 
 QUALIFIED = 'crysta-qualification-{set}-{sha}'
 TESTING = 'crysta-testing-{set}-{sha}'
@@ -74,7 +74,7 @@ def state(repo: str, sha: str, asked: str, *, again: bool) -> str:
         time.sleep(PAUSE)
     made = recipe()
     names = [index_name(platform, sha, made) for platform in platforms]
-    missing = [name for name in names if not newest_run(artifacts(repo, name), name)]
+    missing = [name for name in names if not trusted(repo, artifacts(repo, name), name)[0]]
     if done and not missing:
         # Whoever asks for the jobs' results finds their run here.
         run = f'run={done[0]}/{done[1]}'

@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 from crysta_sdk import PLATFORMS
-from crysta_sdk_reuse import index_name, newest_run
+from crysta_sdk_reuse import index_name, trusted
 
 ROOT = Path(__file__).resolve().parents[2]
 # The scripts that compile, pack and record an archive, and the pixi version that installs its
@@ -153,25 +153,27 @@ def producing(repo: str, head: str) -> bool:
     return any(run.get('status') != 'completed' for run in json.loads(listed)['workflow_runs'])
 
 
-def found(repo: str, name: str, head: str) -> str:
-    """The run that holds this index, waiting while the pin's own run may still make it."""
+def found(repo: str, name: str, head: str) -> tuple[str, str]:
+    """The run holding this index and the run that built its archive, or two empty strings."""
+    # Waits while the pin's own run may still make it.
     started = time.monotonic()
     while True:
         # The runs are read first: one that ends between the two reads has indexed its archive.
         going = producing(repo, head)
         listed = json.loads(gh('api', f'repos/{repo}/actions/artifacts?name={name}&per_page=100'))
-        if run := newest_run(listed.get('artifacts') or [], name):
-            return run
+        run, made = trusted(repo, listed.get('artifacts') or [], name)
+        if run:
+            return run, made
         waited = time.monotonic() - started
         if waited > DEADLINE or (not going and waited > GRACE):
-            return ''
+            return '', ''
         time.sleep(PAUSE)
 
 
 def take(repo: str, sha: str, platform: str, archives: Path, made: str, head: str) -> None:
     """One platform's archive, with the record that names its build, or a refusal."""
     name = index_name(platform, sha, made)
-    run = found(repo, name, head)
+    run, producer = found(repo, name, head)
     if not run:
         raise SystemExit(
             f'crysta-archives: REFUSED: no crysta-pin run holds {platform} of crysta {sha}: '
@@ -182,6 +184,7 @@ def take(repo: str, sha: str, platform: str, archives: Path, made: str, head: st
     gh('run', 'download', run, '--repo', repo, '--name', artifact, '--dir', str(folder))
     record = [sys.executable, str(ROOT / 'tools/ci/crysta_sdk_record.py'), 'show']
     record += ['--archives', str(folder), '--sha', sha, '--platform', platform, '--recipe', made]
+    record += ['--producer', producer]
     if code := subprocess.run(record, check=False).returncode:
         raise SystemExit(code)
     print(f'crysta-archives: {platform} from run {run}')

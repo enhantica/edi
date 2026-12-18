@@ -156,6 +156,8 @@ def checked(args: argparse.Namespace) -> dict:
         NUMBER.fullmatch(str(record[key])) for key in ('run', 'attempt')
     ):
         raise RefusedError('the record names no producing run, attempt and job')
+    if getattr(args, 'producer', None) is not None and record['run'] != args.producer:
+        raise RefusedError(f'the record names run {record["run"]}, not {args.producer}')
     return record
 
 
@@ -184,6 +186,8 @@ def main() -> int:
     parser.add_argument('--sha', required=True)
     parser.add_argument('--platform', required=True, choices=PLATFORMS)
     parser.add_argument('--recipe', required=True)
+    # The run crysta_sdk_reuse.py checked as the archive's producer, when it is reused.
+    parser.add_argument('--producer', type=int)
     args = parser.parse_args()
     try:
         if args.command == 'write':
