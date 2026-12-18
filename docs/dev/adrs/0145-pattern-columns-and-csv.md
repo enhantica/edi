@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-17
-- **Implementation:** 🟡 Partially implemented — the CSV files are written; the two `.edi` columns need crysta's writer and reader
+- **Implementation:** ✅ Implemented
 - **Priority:** High
 - **Forward constraint (binding on new features):** a new calculated column of a pattern gets one name, `_data.<name>`
   in the experiment file and `<name>` in the CSV, and the CSV is written by `core/src/pattern_export.cpp` alone.
@@ -21,8 +21,9 @@ join three places to know what a number is.
 
 1. The experiment file's `_data` loop holds `_data.intensity_calc_nuclear` and `_data.intensity_calc_magnetic` beside
    `_data.intensity_calc`. Each value is a list, one number per structure in the order of the `_linked_structure` rows,
-   the background not included. A structure without a magnetic part has `.` in the magnetic list. A project without a
-   magnetic structure has no magnetic column.
+   the background not included. Only enabled links take part. A structure without a magnetic part has `.` in the
+   magnetic list. A project without a magnetic structure has no magnetic column. With a single structure that is not
+   magnetic neither column is written, its curve being `_data.intensity_calc` less `_data.intensity_bkg`.
 
    ```text
    loop_
