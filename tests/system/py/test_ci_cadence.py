@@ -283,63 +283,59 @@ def test_moved_tests_gain_no_skip_or_xfail(paths):
 
 
 def test_regular_macos_keeps_native_build_and_sdk_qualification():
-    frozen = yaml.safe_load(BASE['files']['.github/workflows/ci.yml'])
     current = document(ROOT / '.github/workflows/ci.yml')['jobs']
-    native, shard = current['build-macos'], current['test-macos']
-    build_name = 'Build the native code once (core-build, then edi_tests in the same tree)'
-    consumer_name = 'The crysta consumer proof'
-    assert (
-        native['name'] == 'build · macOS' and shard['name'] == 'test · macOS · ${{ matrix.shard }}'
-    ), 'The split build and consumer keep their published macOS job names'
-    assert {'changes', 'sdk-macos'} <= set(native['needs']) and 'build-macos' in shard['needs'], (
-        'The macOS consumer waits for its own native build and SDK qualification'
-    )
-    for job in (native, shard):
+    native = current['native-macos']
+    app = current['build-macos']
+    shard = current['test-macos']
+    assert [job['name'] for job in (native, app, shard)] == [
+        'native · macOS',
+        'build · macOS',
+        'test · macOS · ${{ matrix.shard }}',
+    ], 'The macOS native, app and test jobs retain distinct published names'
+    for job in (native, app, shard):
         assert self_hosted_runners(job) == [['github-hosted', 'macOS', 'ARM64']], (
-            'The native build and consumer keep their required macOS arm64 runners'
+            'The native build, app and consumer run on macOS ARM64'
         )
-        assert not job.get('continue-on-error'), 'Both macOS qualification jobs must retain reds'
-    build = [step for step in native['steps'] if step.get('name') == build_name]
-    consumer = [step for step in shard['steps'] if step.get('name') == consumer_name]
-    assert len(build) == len(consumer) == 1, (
-        'The shared macOS build and its consumer proof each have one gate'
+        assert not job.get('continue-on-error'), 'Every macOS qualification job retains reds'
+    assert all(
+        'crysta-sdk' in job['needs']
+        and any(step.get('uses') == './.github/actions/crysta-sdk' for step in job['steps'])
+        for job in (native, app)
+    ), 'Both macOS builds must wait for and consume the qualified SDK'
+    steps = {step.get('name'): step for step in native['steps']}
+    build = steps['Build the native code once (core-build, then edi_tests in the same tree)']
+    assert command_text(build['run']) == 'pixi run core-build' and set(
+        build['env']['EDI_CORE_TARGETS'].split()
+    ) == {'edi_tests', 'edi_integration_tests'}, (
+        'The native producer builds the core and both native test binaries'
     )
-    assert not build[0].get('continue-on-error') and not consumer[0].get('continue-on-error'), (
-        'A failed build or SDK consumer proof must fail its macOS check'
+    app_steps = [step.get('name') for step in app['steps']]
+    assert app_steps.index("Wait for this platform's native build") < app_steps.index(
+        "Restore this run's native build"
+    ), 'The app hands on the same-run native artifact only after its producer completes'
+    consumer = next(
+        step for step in shard['steps'] if step.get('name') == 'The crysta consumer proof'
     )
-    for event in ('pull_request', 'push'):
-        old = jobs(frozen, event, 'macOS')
-        frozen_commands = [
-            (step['name'], command_text(step['run']))
-            for name, (job, _) in old.items()
-            if 'macOS' in name
-            for step in job['steps']
-            if step.get('name') in {build_name, 'Build the native code', consumer_name}
-        ]
-        assert {title for title, _ in frozen_commands} == {
-            build_name,
-            'Build the native code',
-            consumer_name,
-        }, 'The frozen macOS run supplies both build forms and its consumer proof'
-        assert {command for title, command in frozen_commands if title != consumer_name} == {
-            command_text(build[0]['run']),
-        }, 'The shared build keeps the frozen command of its former per-consumer builds'
-        assert {command for title, command in frozen_commands if title == consumer_name} == {
-            command_text(consumer[0]['run']),
-        }, 'The macOS shard keeps the frozen Crysta consumer proof command'
-        route = ci_route(current, event, 'main' if event == 'pull_request' else '')
-        for job in (native, shard):
-            assert active(job, event, **route), (
-                'When checks are owed, the native build and consumer run on the full macOS route'
-            )
-        assert active(build[0], event, **route), 'The native macOS build step must execute'
+    assert (
+        'build-macos' in shard['needs']
+        and command_text(consumer['run']) == 'pixi run crysta-consumer'
+    ), 'The macOS test shard runs the consumer proof after the app producer'
+    for inputs in (
+        {'inputs.scheduled': True},
+        {'inputs.macos_full': True},
+        {'inputs.release': True},
+    ):
+        route = ci_route(current, 'workflow_dispatch', bindings=inputs)
+        assert all(active(job, 'workflow_dispatch', **route) for job in (native, app, shard)), (
+            'The nightly, weekly and release all run the macOS qualification chain'
+        )
         for state in ('success', 'failure', 'skipped'):
             assert active(
-                consumer[0],
-                event,
+                consumer,
+                'workflow_dispatch',
                 **route,
                 outputs={('shard', 'consumer'): 'true', ('build', 'outcome'): state},
-            ) == (state == 'success'), 'The prescribed macOS shard tests only a successful build'
+            ) == (state == 'success'), 'The consumer gate tests only the restored successful build'
 
 
 def execution_source_matches(path, baseline, actual):
@@ -743,8 +739,6 @@ def test_shipped_suite_paths_execute_their_cohort_and_propagate_failures(
 def check_full_system_route(tmp_path, workflow, event, platform):
     jobs = workflow['jobs']
     macos = platform == 'osx-arm64'
-    name = 'system-macos' if macos else 'system'
-    job = jobs[name]
     if event == 'schedule':
         scheduler = document(ROOT / '.github/workflows/dev-nightly.yml')
         command = scheduler['jobs']['dispatch']['steps'][0]['run']
@@ -765,15 +759,37 @@ def check_full_system_route(tmp_path, workflow, event, platform):
         ref='refs/heads/dev',
         bindings=options,
     )
-    expected = event == 'workflow_dispatch' and (not macos or options.get('inputs.macos_full'))
-    assert active(job, event, **route) == bool(expected), (
-        'System checks run on the full dispatch for their platform'
+    if macos:
+        weekly = bool(options.get('inputs.macos_full'))
+        macos_shards = jobs['test-macos']
+        assert route['bindings']['needs.changes.outputs.macos_cadence'] == (
+            'push' if weekly else 'platform' if event == 'workflow_dispatch' else 'pr'
+        ), 'The weekly macOS dispatch selects the broad test plan and other routes stay scoped'
+        ordinary_system = [
+            job
+            for key, job in jobs.items()
+            if key != 'system'
+            and any('system-tests-part ' in step.get('run', '') for step in job.get('steps', ()))
+            and self_hosted_runners(job) == self_hosted_runners(macos_shards)
+            and active(job, event, **route)
+        ]
+        if weekly:
+            assert ordinary_system, (
+                'The weekly macOS route must execute the system cohort displaced from nightly'
+            )
+        else:
+            assert not ordinary_system, 'The scoped macOS routes omit the broad system cohort'
+        return
+    job = jobs['system']
+    expected = event == 'workflow_dispatch'
+    assert active(job, event, **route) == expected, (
+        'The Linux system cohort runs in the full dispatched routes'
     )
     if expected:
         parts = job['strategy']['matrix']['part']
-        count, tier = (5, 'all') if macos else (16, 'system')
+        count, tier = 24, 'system'
         assert parts == list(range(1, count + 1)), (
-            'The complete numbered system matrix runs each platform part once'
+            'The complete numbered system matrix runs each Linux part once'
         )
         assert (job['env']['SYSTEM_PARTS'], job['env']['SYSTEM_TIER']) == (count, tier), (
             'Each system shard receives the correct partition count and test tier'
@@ -856,18 +872,24 @@ def test_shipped_cadence_gate_reaches_each_execution_escape(tmp_path, damage):
 def test_shipped_nightly_has_clock_and_manual_triggers_separate_from_pr_requests():
     workflow = document(ROOT / '.github/workflows/ci.yml')
     trigger = workflow.get('on', workflow.get(True, {}))
-    assert trigger.get('schedule'), 'shipped nightly execution retains its clock trigger'
-    assert 'workflow_dispatch' in trigger, 'shipped full execution retains manual recovery'
-    assert trigger['pull_request']['types'] == ['ready_for_review'], (
-        'only the coalescing requester opens a new PR execution, not each pushed head'
+    scheduler = document(ROOT / '.github/workflows/dev-nightly.yml')
+    clock = scheduler.get('on', scheduler.get(True, {}))
+    assert clock['schedule'] == [{'cron': '0 5 * * *'}], (
+        'The daily dev dispatcher keeps the published UTC clock'
     )
-    groups = {}
-    for event in ('pull_request', 'push', 'schedule'):
-        ctx = next(contexts(workflow, event))[2]
-        groups[event] = rendered(workflow['concurrency']['group'], ctx)
-    assert len(set(groups.values())) == len(groups), (
-        'the accepted fast path separates PR, push and scheduled concurrency identities'
-    )
+    assert 'workflow_dispatch' in trigger, 'Tests retains the manual recovery entry'
+    assert 'schedule' not in trigger, 'Tests receives its nightly dispatch from one clock'
+    assert set(trigger['pull_request']['types']) == {
+        'opened',
+        'synchronize',
+        'reopened',
+        'ready_for_review',
+    }, 'The fast PR run starts for the current PR head lifecycle'
+    concurrency = workflow['concurrency']['group']
+    for option in ('scheduled', 'macos_full'):
+        assert f'inputs.{option} == true' in concurrency, (
+            'The timed full runs have concurrency identities distinct from manual dispatches'
+        )
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
