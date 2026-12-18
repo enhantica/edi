@@ -75,11 +75,13 @@ def test_moments_set_by_the_magnetic_modes_are_reported(tmp_path):
 
 
 # Free parameters no stage covers: a rule holds these, the closing stage frees the rest.
+# The rules the sequence reports for the parameters it holds: a free occupancy or wavelength is
+# fitted when the project anchors it, a parameter a physical check caught stays at its bound.
 CLOSING_CASES = {
-    'pd-neut-cwl_lmo-echidna': {'occupancy_fixed': 1},
+    'pd-neut-cwl_lmo-echidna': {},
     'pd-neut-cwl_lamn-3t2': {},
-    'pd-neut-cwl_lab6-11b-echidna_tch-fcj': {'wavelength_held': 1},
-    'pd-neut-tof_cecoal-polaris': {'occupancy_fixed': 1, 'calibration:no_anchor': 1},
+    'pd-neut-cwl_lab6-11b-echidna_tch-fcj': {},
+    'pd-neut-tof_cecoal-polaris': {'physical_check:occupancy': 1},
     'pd-neut-tof_ncaf-wish-5bank_start-5': {},
 }
 
@@ -100,11 +102,15 @@ def test_every_free_parameter_is_fitted_or_held_by_a_rule(case, tmp_path):
     one_fit = report['one_fit']
     if one_fit['status'] == 'accepted':
         assert report['weighted_sum_of_squares'] == one_fit['weighted_sum_of_squares']
+    elif one_fit['reason'].startswith('check_failed:'):
+        # A physical check outranks a lower objective: the parameter it names is the one held.
+        assert one_fit['reason'].split(':', 2)[2] in {row['path'] for row in report['held']}
     elif one_fit['weighted_sum_of_squares'] is not None:
         assert report['weighted_sum_of_squares'] <= one_fit['weighted_sum_of_squares']
     closing = [stage for stage in report['stages'] if stage['name'] == 'closing']
     assert len(closing) == 1 and report['stages'][-1] is closing[0]
-    assert closing[0]['status'] == 'accepted'
+    # The closing stage is reduced when a physical check held one of its parameters.
+    assert closing[0]['status'] == ('reduced' if report['held'] else 'accepted')
     assert 'Held by a rule' in report['table'] or not report['held']
     if case == 'pd-neut-cwl_lamn-3t2':
         # A strain coefficient is named by its basis label, as the fit's correlations name it.
