@@ -327,7 +327,8 @@ Item {
         readonly property real widestLabel: ApplicationInfo.correlationWidestLabel()
         readonly property real rowLabelWidth: Math.min(widestLabel, width * 0.4) + chart.em * 0.5
         readonly property real colourBarWidth: chart.namesShown ? chart.em * 4.5 : 0
-        readonly property real flatLabelHeight: chart.em * 2
+        // The numbers' gap and line, no more: the space below them is then the margin above the matrix (ADR-0017 §20).
+        readonly property real flatLabelHeight: chart.em * 0.5 + Math.ceil(metrics.height)
         readonly property real gridWidth: width - rowLabelWidth - colourBarWidth
         readonly property real flatCell: chart.count > 0 ? Math.floor(Math.min(gridWidth, height - flatLabelHeight) / chart.count) : 0
         // The column names stand level when each fits its cell, else at 45 degrees, as long as the widest needs.
