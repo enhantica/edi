@@ -191,8 +191,9 @@ jobs:
         env:
           CADENCE: ${{ steps.cadence.outputs.test_cadence }}
           MACOS_CADENCE: ${{ steps.cadence.outputs.macos_cadence }}
-          # The analyzer on the files listed apart runs past 30 minutes, so only the nightly runs it (ADR-0093).
-          APART: ${{ inputs.scheduled == true && 'apart' || '' }}
+          # The analyzer on the files listed apart runs past 30 minutes, so only the nightly and the release run it
+          # (ADR-0093).
+          APART: ${{ (inputs.scheduled == true || inputs.release == true) && 'apart' || '' }}
         run: |
           for platform in Linux macOS Windows WebAssembly; do
             cadence=$CADENCE

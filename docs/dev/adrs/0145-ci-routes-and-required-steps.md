@@ -86,7 +86,7 @@ run them. `Report` compares that list with what the parts recorded.
 - Tests stop 5 minutes before the job's limit, so the record is uploaded and the failures are in the log. A test
   that runs past 10 minutes (`EDI_TEST_MINUTES`) fails with the line it was on, and its part goes on with the next
   test. The system parts and the Linux and macOS test parts have 30 minutes each. The one known exception is the
-  nightly's `static · Linux · apart`, the analyzer on a file too large to analyse in 30 minutes (ADR-0093, decision 10).
+  nightly's and the release run's `static · Linux · apart`, the analyzer on a file too large to analyse in 30 minutes (ADR-0093, decision 10).
 - The Linux system parts get what the lesson and site gates read from the full runs' own jobs: `wheel · Linux` builds
   the wheel as the release does, with the qualified SDK, and the wheels its offline lesson run installs
   (`EDI_TUTORIAL_WHEEL`, `EDI_TUTORIAL_WHEELHOUSE`); `docs` keeps the built site (`EDI_DOCS_SITE`). A part whose

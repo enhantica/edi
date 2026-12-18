@@ -156,7 +156,7 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ['static-matrix'] and len(argv) in {2, 3} and argv[2:] in ([], ['apart']):
         n = static_count(data, argv[1])
         parts = [f'{k}/{n}' for k in range(1, n + 1)]
-        # The analyzer on the files listed apart runs in a part of its own, the nightly's only.
+        # The analyzer on the files listed apart: a part of its own, nightly and release only.
         if argv[2:] and n and static_apart():
             parts.append('apart')
         print(json.dumps(parts))
