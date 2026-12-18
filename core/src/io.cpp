@@ -437,7 +437,7 @@ Token list_token(const std::string& text, std::size_t& index, bool cif2, const s
 }
 }  // namespace
 
-std::size_t utf8_bom_size(const std::string& text) noexcept {
+std::size_t utf8_bom_size(std::string_view text) noexcept {
     constexpr char bom[] = {'\xEF', '\xBB', '\xBF'};
     return text.starts_with(std::string_view(bom, sizeof bom)) ? sizeof bom : 0;
 }

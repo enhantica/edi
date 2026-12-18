@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "cif_lexer.hpp"
 #include "instrument_data_detail.hpp"
 
 namespace edi::detail {
@@ -136,7 +137,7 @@ std::string unquoted(std::string_view value) {
     return std::string(value);
 }
 
-std::string_view without_bom(std::string_view text) { return text.substr(0, 3) == "\xEF\xBB\xBF" ? text.substr(3) : text; }
+std::string_view without_bom(std::string_view text) { return text.substr(cif_lexer::utf8_bom_size(text)); }
 
 }  // namespace
 
