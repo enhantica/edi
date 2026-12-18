@@ -288,6 +288,11 @@ this build has no reader for is shown, disabled, with the reason in its tool tip
 *GSAS / GSAS-II…*, in the measured-data and the instrument file menus (the owner, 2026-12-18): both programs read the same
 data files, and a user knows the program, not which of its instrument file types they have.
 
+**"…" means it asks first (the owner, 2026-12-19).** A menu item or button ends with "…" only when it asks for more input
+before it acts: it opens a file chooser or a dialog. One that acts at once has none. This is the rule of Apple's Human
+Interface Guidelines and of Microsoft's menu guidelines. A text that reports progress, *Searching…*, names no action and
+keeps its "…". `tools/checks/label_registry.py` refuses a "…" on a control whose handler asks for nothing.
+
 The lists are the core's (`edi/file_families.hpp`; instrument files from the reader registry of
 [ADR-0129](0129-instrument-resolution-and-sample-broadening.md)), and the online search reads the same ones. Every such
 menu is the component `LoadFileMenu`, which takes a sample form rather than an experiment, so a dialog can show it
