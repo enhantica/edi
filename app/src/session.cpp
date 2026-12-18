@@ -1203,6 +1203,15 @@ bool Session::openImport(const AwaitedImport& import, const QList<QUrl>& files) 
     return false;
 }
 
+namespace {
+// The folder an export is written to ends in the program's own name, in lower case: <project>-gsas-ii.
+QString programFolder(const QString& program) {
+    QString folder;
+    for (const QChar c : program) folder += c.isLetterOrNumber() ? c.toLower() : QLatin1Char('-');
+    return folder;
+}
+}  // namespace
+
 QList<ProjectProgram> Session::projectExporters() const {
     QList<ProjectProgram> list;
     for (const auto& exporter : edi::project_exporters()) {
@@ -1217,8 +1226,7 @@ bool Session::exportProjectCopy(const QString& program, const QUrl& parentDirect
         return false;
     }
     const auto directory = QDir(parentDirectory.toLocalFile())
-                               .filePath(folderNameFor(project_->name()) + QLatin1Char('-') +
-                                         programKey(program.toStdString()).toLower());
+                               .filePath(folderNameFor(project_->name()) + QLatin1Char('-') + programFolder(program));
     try {
         const auto written = edi::export_project(program.toStdString(), project_->project(), directory.toStdString());
         qCInfo(lcApp, "%s project exported: %s", qUtf8Printable(program), written.c_str());
