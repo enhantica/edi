@@ -167,3 +167,35 @@ def test_maud_names_anisotropic_adps(tmp_path):
     surface.refusal(
         source, tmp_path / 'out', 'MAUD', r'(?i)Uij|Uani|anisotropic.*(ADP|displacement)'
     )
+
+
+@pytest.mark.parametrize('program', ['TOPAS', 'MAUD'])
+def test_text_export_refuses_an_adjustable_wavelength(tmp_path, program):
+    experiment = powder.experiment_text(
+        'xray',
+        overrides={
+            '_instrument.setup_wavelength': '1.54056()',
+            '_instrument.setup_polarization_coefficient': 0.5,
+            '_instrument_profile.broad_lorentz_x': 0,
+            '_instrument_profile.broad_lorentz_y': 0,
+        },
+    )
+    source = powder.write_project(tmp_path / 'source', 'xray', experiment=experiment)
+    surface.refusal(source, tmp_path / 'out', program, r'(?i)wavelength')
+
+
+@pytest.mark.parametrize('program', ['TOPAS', 'MAUD', 'Jana2020'])
+def test_text_export_refuses_sample_transparency(tmp_path, program):
+    mode = 'xray' if program == 'MAUD' else 'neutron'
+    overrides = {
+        '_instrument.calib_sample_transparency': 0.02,
+        '_instrument.setup_polarization_coefficient': 0.5 if mode == 'xray' else None,
+        '_instrument_profile.broad_lorentz_x': 0,
+        '_instrument_profile.broad_lorentz_y': 0,
+    }
+    source = powder.write_project(
+        tmp_path / 'source',
+        mode,
+        experiment=powder.experiment_text(mode, overrides=overrides),
+    )
+    surface.refusal(source, tmp_path / 'out', program, r'(?i)transparen')

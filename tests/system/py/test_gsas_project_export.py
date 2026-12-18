@@ -743,3 +743,94 @@ def test_gsas_retains_the_lead_ion_in_its_table_spelling(tmp_path):
     assert lead[type_column] == 'Pb+2', (
         'GSAS-II uses the charged lead entry in its scattering table'
     )
+
+
+@pytest.mark.parametrize('mode', ['neutron', 'tof'])
+def test_gsas_keeps_zero_size_local_to_the_unbroadened_phase(tmp_path, mode):
+    source = powder.write_project(
+        tmp_path / 'source',
+        mode,
+        experiment=powder.experiment_text(
+            mode,
+            links='salt 0.01()\nsecond 0.02',
+            sections=_size_sections('0.01').replace('salt isotropic', 'second isotropic'),
+        ),
+    )
+    (source / 'structures/second.edi').write_text(powder.phase_text('second'))
+    tree = records(exported(source, tmp_path / 'copy'))
+    banks = [data for key, data in tree.items() if key.startswith('PWDR ')]
+    assert len(banks) == 1, 'Two linked phases share one measured powder histogram'
+    phases = tree['Phases']
+    salt = next(iter(phases['salt']['Histograms'].values()))
+    second = next(iter(phases['second']['Histograms'].values()))
+    assert salt['Size'][1][0] == pytest.approx(1e6), (
+        'The unbroadened phase retains its fixed zero-size representation'
+    )
+    size = 1e-4 * powder.DIFC / 0.01 if mode == 'tof' else 1.8 * 2.4 / (100 * math.pi * 0.01)
+    assert second['Size'][1][0] == pytest.approx(size, rel=REL), (
+        'The second phase has its own physical size conversion at the same fixed beam factor'
+    )
+
+
+def test_gsas_cw_strain_is_independent_of_a_free_wavelength(tmp_path):
+    source = powder.write_project(
+        tmp_path / 'source',
+        experiment=powder.experiment_text(
+            'neutron',
+            overrides={'_instrument.setup_wavelength': '2.4()'},
+            sections=_size_sections('0.057296()', sample='strain'),
+        ),
+    )
+    bank, phase = bank_and_phase(records(exported(source, tmp_path / 'copy')))
+    hap = next(iter(phase['Histograms'].values()))
+    assert bank['Instrument Parameters'][0]['Lam'][2], 'A free CW wavelength stays free'
+    assert hap['Mustrain'][1][0] == pytest.approx(100 * math.pi * 0.057296 / 0.018, rel=REL), (
+        'CW microstrain uses the target coefficient without a wavelength factor'
+    )
+    assert hap['Mustrain'][2][0], 'The independent CW Lorentzian strain stays free as well'
+
+
+def test_gsas_refuses_a_half_free_size_conversion(tmp_path):
+    sections = (
+        'loop_\n_microstructure.structure_id\n_microstructure.size_model\n'
+        '_microstructure.size_lorentz\n_microstructure.size_gauss\n'
+        'salt isotropic 0.01() 0.000025\n'
+    )
+    source = powder.write_project(
+        tmp_path / 'source',
+        experiment=powder.experiment_text('neutron', sections=sections),
+    )
+    assert_refused(source, tmp_path / 'copy', r'(?i)size|Gaussian|Lorentz')
+
+
+def test_gsas_fixed_segments_are_a_pointwise_fixed_background(tmp_path):
+    experiment = powder.experiment_text(
+        'neutron',
+        overrides={
+            '_background.type': 'line-segment',
+            '_background.x_min': None,
+            '_background.x_max': None,
+        },
+        background='',
+        sections=(
+            'loop_\n_background.id\n_background.position\n_background.intensity\n'
+            '1 20 11\n2 50 23\n3 90 37\n'
+        ),
+    ).replace('loop_\n_background.id\n_background.order\n_background.coef\n\n', '')
+    source = powder.write_project(tmp_path / 'source', experiment=experiment)
+    tree = records(exported(source, tmp_path / 'copy'))
+    phase = tree['Phases']['salt']
+    bank_name = next(iter(phase['Histograms']))
+    back_name, multiplier, free = tree[bank_name]['Background'][1]['background PWDR']
+    assert back_name != bank_name and not free, (
+        'GSAS-II references a separate background histogram with a fixed multiplier'
+    )
+    x, counts = tree[back_name]['data'][1][:2]
+    grid = np.asarray(powder.observations('neutron'))[:, 0]
+    np.testing.assert_array_equal(x, grid, err_msg='The background uses the measured grid')
+    np.testing.assert_allclose(
+        multiplier * counts,
+        np.interp(grid, [20, 50, 90], [11, 23, 37]),
+        rtol=REL,
+        err_msg='The fixed histogram preserves every line segment and both exterior heights',
+    )

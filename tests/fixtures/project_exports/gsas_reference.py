@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-from GSASII import GSASIIscriptable
+from GSASII import GSASIIscriptable, GSASIIstrMath
 
 from tests.fixtures.project_exports.powder import (
     ATOMS,
@@ -137,12 +137,42 @@ def profile(project):
     return np.asarray(bank.getdata('ycalc')).tolist()
 
 
+def check_beam_factor_motion():
+    # Keep d and 2-theta fixed in the separate width calculation. These are
+    # coefficient changes, independent of the simultaneous peak-position shift.
+    controls = {'p:SizeType': 'isotropic', 'p:MustrainType': 'isotropic'}
+    parameters = {'p:Size;mx': 1.0, 'p:Mustrain;i': 0.0, 'p:Mustrain;mx': 1.0}
+    theta = math.radians(30)
+    reflection = [1, 0, 0, 1, 1.0, 60]
+    for mode in ('neutron', 'tof'):
+        tof = mode == 'tof'
+        controls['h:histType'] = 'PNT' if tof else 'PNC'
+        parameters['p:Size;i'] = 1e-4 * DIFC / 0.75 if tof else 1.8 * 2.4 / (math.pi * 1.0)
+        widths = []
+        for factor in (1, 1.01):
+            parameters['h:difC'] = DIFC * factor
+            _, gamma = GSASIIstrMath.GetSampleSigGam(
+                reflection, 0, 2.4 * factor, None, None, None, 'h:', 'p:', controls, parameters
+            )
+            widths.append(gamma if tof else gamma * math.cos(theta))
+        np.testing.assert_allclose(
+            widths,
+            [0.75, 0.7575] if tof else [1, 1.01],
+            rtol=1e-10,
+            err_msg='GSAS-II changes its Lorentzian coefficient when its beam factor moves',
+        )
+        print(f'{mode} Lorentzian size coefficient: {widths[0]:.10g} to {widths[1]:.10g}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
     parser.add_argument('--replay', type=Path)
     parser.add_argument('--mode', choices=('neutron', 'tof'), default='neutron')
+    parser.add_argument('--beam-witness', action='store_true')
     args = parser.parse_args()
+    if args.beam_witness:
+        check_beam_factor_motion()
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         expected = profile(hand_job(root, args.mode))

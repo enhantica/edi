@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T11:46:06Z
+# measured_utc = 2026-12-18T11:49:39Z
 #
+# Recorded from: focused Width and fit limits gate collection; exporter pending
 # Recorded from: focused Supplemental powder gate collection; exporter pending
 # Recorded from: focused Jana2020 gate collection; exporter pending
 # Recorded from: focused MAUD gate collection; exporter pending
@@ -175,6 +176,7 @@
 #
 #
 #
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -188,12 +190,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316328
+# inventory_python = 316338
 # inventory_cpp = 78
 # inventory_measured = 222591
-# inventory_unmeasured = 93815
+# inventory_unmeasured = 93825
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120247
+# inventory_pr_python = 120257
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -301462,12 +301464,14 @@ UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tes
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_both_cli_routes_make_the_same_project[native]
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_both_cli_routes_make_the_same_project[python]
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_cw_size_mix_uses_wavelength_and_not_fwhm_squared
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_cw_strain_is_independent_of_a_free_wavelength
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_cw_uses_distinct_link_scales_for_two_phases
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_declines_apertures_with_an_unrepresentable_direction[one-free]
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_declines_apertures_with_an_unrepresentable_direction[two-untied]
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_declines_apertures_with_an_unrepresentable_direction[unequal]
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_declines_fixed_scale_with_a_moving_cell
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_export_is_a_copy_and_refuses_an_existing_destination
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_fixed_segments_are_a_pointwise_fixed_background
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_free_equal_aperture_tie_preserves_one_direction[below-floor]
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_free_equal_aperture_tie_preserves_one_direction[within-floor]
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_independent_zero_cycle_profile_matches_native_model[neutron]
@@ -301484,6 +301488,8 @@ UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tes
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_moving_beam_factor_separate_from_sample_widths[neutron-size]
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_moving_beam_factor_separate_from_sample_widths[tof-size]
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_moving_beam_factor_separate_from_sample_widths[tof-strain]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_zero_size_local_to_the_unbroadened_phase[neutron]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_zero_size_local_to_the_unbroadened_phase[tof]
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_lorentz_size_and_strain_follow_the_beam_conversion
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_a_width_with_a_tied_beam_factor[free-width-neutron-size]
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_a_width_with_a_tied_beam_factor[free-width-tof-size]
@@ -301498,6 +301504,7 @@ UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_a_free_zero_size[neutron]
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_a_free_zero_size[tof]
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_a_grey_magnetic_group
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_a_half_free_size_conversion
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_a_tof_crossover_calibration
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_instrument_width_table
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[absorption]
@@ -305688,6 +305695,11 @@ UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tes
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_refuses_single_crystal_models[single-crystal-with-extinction-Jana2020]
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_refuses_single_crystal_models[single-crystal-with-extinction-MAUD]
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_powder_export_refuses_single_crystal_models[single-crystal-with-extinction-TOPAS]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_text_export_refuses_an_adjustable_wavelength[MAUD]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_text_export_refuses_an_adjustable_wavelength[TOPAS]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_text_export_refuses_sample_transparency[Jana2020]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_text_export_refuses_sample_transparency[MAUD]
+UNMEASURED:Width and fit limits exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_text_export_refuses_sample_transparency[TOPAS]
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_volume_scaled_exports_refuse_a_tie_to_a_moving_scale[GSAS-II-neutron]
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_project_export_refusals.py::test_volume_scaled_exports_refuse_a_tie_to_a_moving_scale[MAUD-xray]
 0.230	tests/system/py/test_project_file_text_contract.py::test_every_saved_file_obeys_dictionary_order_and_reopen_fixed_point[pd-neut-cwl_cosio-d20_scan-3f]

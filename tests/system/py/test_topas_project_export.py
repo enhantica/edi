@@ -168,6 +168,15 @@ def test_rietx_hand_job_matches_the_native_pattern(tmp_path):
     )
 
 
+def native_background(source, angles):
+    from edi import Project  # noqa: PLC0415
+
+    project = Project.load(source)
+    project.analysis.calculate()
+    data = project.experiments['bank'].data
+    return np.asarray(data.intensity_bkg)[np.searchsorted(data.two_theta, angles)]
+
+
 @pytest.mark.parametrize('point', ['first', 'middle', 'last'])
 def test_topas_segments_keep_their_end_height_and_independent_directions(tmp_path, point):
     heights = {'first': 11, 'middle': 23, 'last': 37}
@@ -191,9 +200,19 @@ def test_topas_segments_keep_their_end_height_and_independent_directions(tmp_pat
     assert len(terms) == 3, (
         'TOPAS writes a separate adjustable equation for every background anchor'
     )
-    knot_values = {'first': [1, 0, 0], 'middle': [0, 1, 0], 'last': [0, 0, 1]}[point]
     angles = np.asarray(ANGLES)
-    expected = 10 * np.interp(angles, [20, 50, 90], knot_values)
+    expected = np.interp(angles, [20, 50, 90], [10 if name == point else 0 for name in heights])
+
+    moved = experiment.replace(f' {heights[point]}()', f' {heights[point] + 10}()')
+    moved_source = powder.write_project(tmp_path / 'moved', experiment=moved)
+    native_delta = native_background(moved_source, angles) - native_background(source, angles)
+    np.testing.assert_allclose(
+        native_delta,
+        expected,
+        atol=1e-6,
+        rtol=1e-6,
+        err_msg='Moving the native anchor gives the same independent piecewise-linear change',
+    )
     contributions = []
     for angle in angles:
         factors = model_values(text, angle)
