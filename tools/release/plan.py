@@ -332,9 +332,9 @@ def file_notes(text: str, pull_request: int) -> dict:
 def request_notes(request: dict, next_notes: str | None) -> dict:
     """The notes one merged pull request contributes.
 
-    A release from dev contributes the notes file and any other pull request nothing: the notes
-    are written once, in the file, so a pull request's title never repeats or replaces one. Its
-    labels are still checked.
+    A release from dev contributes the notes file, any other pull request its title under its
+    scope's group, and a bot release nothing. With a notes file in the release the titles are not
+    taken: the notes are written once, in the file, and a title would repeat one (26.19).
     """
     number = request['number']
     if (request.get('head') or {}).get('ref') == 'dev':
@@ -347,7 +347,18 @@ def request_notes(request: dict, next_notes: str | None) -> dict:
     problem = label_problem(labels)
     if problem:
         raise ValueError(f'Pull request {number} {problem}')
-    return {}
+    if next_notes is not None or labels & (BOT_LABELS | INTERNAL_SCOPES):
+        return {}
+    entry = {'title': check_title(request['title']), 'pull_request': number}
+    entry['interfaces'] = note_interfaces({
+        'interfaces': list({
+            interface
+            for label in labels & INTERFACE_LABELS.keys()
+            for interface in INTERFACE_LABELS[label]
+        }),
+    })
+    (scope,) = labels & GROUPS.keys()
+    return {GROUPS[scope]: [entry]}
 
 
 def release_plan(  # noqa: PLR0913 - the notes file joins the existing inputs
@@ -415,11 +426,15 @@ def release_plan(  # noqa: PLR0913 - the notes file joins the existing inputs
 
 # A note is one short line: a longer one belongs in the documentation.
 NOTE_LIMIT = 160
-PULL_LINK = re.compile(r'\(\[#[0-9]+\]\(|github\.com/[^/\s]+/[^/\s]+/pull/[0-9]+')
+# A note's own pull request link, which does not count towards its length.
+PULL_LINK = re.compile(r' \(\[#[0-9]+\]\(https://github\.com/[\w.-]+/[\w.-]+/pull/[0-9]+\)\)')
 
 
 def body_problems(body: str) -> list[str]:
-    """Why a release body cannot be published: a note repeated, linked or too long."""
+    """Why a release body cannot be published: a note repeated or too long.
+
+    A note's own pull request link is the notes file's format, and is allowed.
+    """
     problems, seen = [], set()
     for line in body.splitlines():
         if not line.startswith('- '):
@@ -427,9 +442,8 @@ def body_problems(body: str) -> list[str]:
         if line in seen:
             problems.append(f'repeated note: {line}')
         seen.add(line)
-        if PULL_LINK.search(line):
-            problems.append(f'note with a pull request link: {line}')
         title = re.sub(r'(?: `[a-z-]+`)+ <!-- interfaces: [a-z,-]+ -->$', '', line[2:])
+        title = PULL_LINK.sub('', title).rstrip()
         if len(title) > NOTE_LIMIT:
             problems.append(f'note longer than {NOTE_LIMIT} characters: {title}')
     return problems
