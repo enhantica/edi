@@ -117,7 +117,7 @@ void set_wavelengths(Beam& beam, double alpha1, double alpha2, std::optional<dou
     if (!ratio) return;
     if (alpha2 > 0.0 && *ratio > 0.0) {
         beam.wavelength_2 = alpha2;
-        beam.wavelength_2_to_1_ratio = *ratio;
+        beam.wavelength_2_to_1_ratio = ratio;
     } else {
         beam.wavelength_2_to_1_ratio = 0.0;
     }
