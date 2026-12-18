@@ -30,6 +30,7 @@
 #include "edi/fullprof.hpp"
 #include "fullprof_project_io.hpp"
 #include "gsas_export.hpp"
+#include "topas_export.hpp"
 #include "program_export.hpp"
 #include "gsas_project.hpp"
 #include "jana_project.hpp"
@@ -199,6 +200,9 @@ std::vector<ProjectExporter> project_exporters() {
          }},
         {"GSAS-II", ".gpx", [](const Project& project, const std::string& directory, bool fixed) {
              return export_gsas_ii_project(project, directory, fixed);
+         }},
+        {"TOPAS", ".inp", [](const Project& project, const std::string& directory, bool fixed) {
+             return export_topas_project(project, directory, fixed);
          }},
     };
 }
