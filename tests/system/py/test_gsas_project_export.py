@@ -6,6 +6,7 @@ import json
 import math
 import os
 import pickle  # noqa: S403 - the observer restricts the product records to data types
+import re
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tests.fixtures.project_exports import powder
+from tests.fixtures.project_exports import powder, surface
 
 REFERENCE = Path(powder.__file__).parent
 GSAS = 'GSAS-II'
@@ -360,9 +361,17 @@ def test_gsas_declines_fixed_scale_with_a_moving_cell(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ('mode', 'sample'), [('neutron', 'size'), ('tof', 'size'), ('tof', 'strain')]
+    ('mode', 'sample', 'width'),
+    [
+        pytest.param('neutron', 'size', '0.75', id='neutron-size'),
+        pytest.param('tof', 'size', '0.75', id='tof-size'),
+        pytest.param('tof', 'strain', '0.75', id='tof-strain'),
+        pytest.param('neutron', 'size', '0.75()', id='free-neutron-size'),
+        pytest.param('tof', 'size', '0.75()', id='free-tof-size'),
+        pytest.param('tof', 'strain', '0.75()', id='free-tof-strain'),
+    ],
 )
-def test_gsas_keeps_moving_beam_factor_separate_from_sample_widths(tmp_path, mode, sample):
+def test_gsas_keeps_moving_beam_factor_separate_from_sample_widths(tmp_path, mode, sample, width):
     beam = {
         'neutron': {'_instrument.setup_wavelength': '2.4()'},
         'tof': {'_instrument.calib_d_to_tof_linear': '7476.91()'},
@@ -370,7 +379,7 @@ def test_gsas_keeps_moving_beam_factor_separate_from_sample_widths(tmp_path, mod
     experiment = powder.experiment_text(
         mode,
         overrides=beam[mode],
-        sections=_size_sections('0.75', sample=sample),
+        sections=_size_sections(width, sample=sample),
     )
     source = powder.write_project(tmp_path / 'source', mode, experiment=experiment)
     assert_refused(source, tmp_path / 'output', r'(?i)wavelength|difC|beam')
@@ -465,13 +474,13 @@ def test_gsas_refuses_a_free_zero_size(tmp_path, mode):
 
 @pytest.mark.parametrize('sample', ['size', 'strain'])
 def test_gsas_names_anisotropic_sample_widths(tmp_path, sample):
+    structure, sections = powder.anisotropic_sample(sample)
     source = powder.write_project(
         tmp_path / 'source',
-        experiment=powder.experiment_text(
-            'neutron', sections=_size_sections('0.01', model='uniaxial', sample=sample)
-        ),
+        structure=structure,
+        experiment=powder.experiment_text('neutron', sections=sections),
     )
-    assert_refused(source, tmp_path / 'output', r'(?i)uniaxial|anisotrop')
+    assert_refused(source, tmp_path / 'output', r'(?i)uniaxial|stephens|anisotrop')
 
 
 @pytest.mark.parametrize('width', ['0.01', '0.01()'])
@@ -551,4 +560,186 @@ def test_gsas_cw_uses_distinct_link_scales_for_two_phases(tmp_path):
         assert hap['Scale'][0] == pytest.approx(value * 100 * powder.CELL**3, rel=REL), (
             'Each phase keeps its own volume-corrected scale'
         )
-        assert bool(hap['Scale'][1]) is free, 'Refining one phase scale never enables the other'
+        assert bool(hap['Scale'][1]) is free, 'Freeing one phase scale never enables the other'
+
+
+def test_gsas_refuses_an_instrument_width_table(tmp_path):
+    overrides = {'_instrument_profile.kind': 'table'}
+    overrides.update({f'_instrument_profile.broad_gauss_{key}': 0 for key in 'uvw'})
+    overrides.update({f'_instrument_profile.broad_lorentz_{key}': 0 for key in 'xyz'})
+    table = (
+        'loop_\n_instrument_profile_table.two_theta\n'
+        '_instrument_profile_table.broad_gauss_fwhm\n_instrument_profile_table.broad_lorentz_fwhm\n'
+        '10 0.08 0.05\n110 0.16 0.07\n'
+    )
+    source = powder.write_project(
+        tmp_path / 'source',
+        experiment=powder.experiment_text('neutron', overrides=overrides, sections=table),
+    )
+    assert_refused(source, tmp_path / 'copy', r'(?i)width|table|resolution')
+
+
+@pytest.mark.parametrize('mode', ['neutron', 'tof'])
+def test_gsas_keeps_a_free_beam_factor_with_no_sample_broadening(tmp_path, mode):
+    beam = {
+        'neutron': ('setup_wavelength', '2.4()', 'Lam'),
+        'tof': ('calib_d_to_tof_linear', '7476.91()', 'difC'),
+    }
+    key, value, target = beam[mode]
+    source = powder.write_project(
+        tmp_path / 'source',
+        mode,
+        experiment=powder.experiment_text(mode, overrides={f'_instrument.{key}': value}),
+    )
+    bank, phase = bank_and_phase(records(exported(source, tmp_path / 'copy')))
+    assert bank['Instrument Parameters'][0][target][2], (
+        'Instrument-only broadening allows the source beam factor to remain free'
+    )
+    hap = next(iter(phase['Histograms'].values()))
+    assert hap['Size'][1][0] == pytest.approx(1e6), (
+        'A free beam factor does not remove the fixed GSAS-II zero-size representation'
+    )
+
+
+def test_gsas_refuses_antitranslation_magnetic_symmetry(tmp_path):
+    root = Path(__file__).resolve().parents[3]
+    control = root / 'tests/fixtures/magnetic_type_iv/pnma-free.edi'
+    text = re.sub(r'(?m)^data_\S+', 'data_salt', control.read_text(), count=1)
+    source = powder.write_project(tmp_path / 'source', structure=text)
+    assert_refused(source, tmp_path / 'copy', r'(?i)anti.translation|type.?iv|magnetic group')
+
+
+def test_gsas_uses_paired_phases_for_cw_magnetic_scattering(tmp_path):
+    root = Path(__file__).resolve().parents[3]
+    control = root / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi'
+    structure = control.read_text().replace('data_cosio', 'data_salt', 1)
+    source = powder.write_project(tmp_path / 'source', structure=structure)
+    phases = records(exported(source, tmp_path / 'copy'))['Phases']
+    phase_records = [phase for phase in phases.values() if 'General' in phase]
+    assert sorted(phase['General']['Type'] for phase in phase_records) == [
+        'magnetic',
+        'nuclear',
+    ], 'One magnetic structure becomes precisely the paired nuclear and magnetic GSAS-II phases'
+    first, second = phase_records
+    assert first['General']['Cell'][1:7] == pytest.approx(second['General']['Cell'][1:7]), (
+        'The paired phases keep an identical structural cell'
+    )
+    scales = [next(iter(phase['Histograms'].values()))['Scale'][0] for phase in phase_records]
+    assert scales[0] == pytest.approx(scales[1], rel=1e-6), (
+        'The matching nuclear and magnetic scales are tied at the same starting value'
+    )
+
+
+def test_gsas_refuses_a_tof_crossover_calibration(tmp_path):
+    overrides = {
+        '_instrument.calib_d_to_tof_law': 'crossover',
+        '_instrument.calib_d_to_tof_quadratic': 0,
+        '_instrument_profile.rise_alpha_1': 0,
+        '_instrument_profile.decay_beta_0': 0,
+        '_instrument_profile.decay_beta_1': 0,
+        '_instrument_profile.rise_time_epithermal_0': 3,
+        '_instrument_profile.decay_time_epithermal_0': 5,
+        '_instrument_profile.rise_time_thermal_0': 7,
+        '_instrument_profile.decay_time_thermal_0': 9,
+        '_instrument.calib_d_to_tof_thermal_offset': 0,
+        '_instrument.calib_d_to_tof_thermal_linear': 7500,
+        '_instrument.calib_d_to_tof_thermal_reciprocal': 0.1,
+        '_instrument.calib_crossover_position': 1.2,
+        '_instrument.calib_crossover_width': 0.5,
+    }
+    source = powder.write_project(
+        tmp_path / 'source',
+        'tof',
+        experiment=powder.experiment_text('tof', overrides=overrides),
+    )
+    assert_refused(source, tmp_path / 'copy', r'(?i)crossover')
+
+
+@pytest.mark.parametrize(
+    ('mode', 'sample'), [('neutron', 'size'), ('tof', 'size'), ('tof', 'strain')]
+)
+@pytest.mark.parametrize('width', ['0.01', '0.01()'], ids=['held-width', 'free-width'])
+def test_gsas_names_a_width_with_a_tied_beam_factor(tmp_path, mode, sample, width):
+    key, relation = {
+        'neutron': ('setup_wavelength', 'target = 6 * source'),
+        'tof': ('calib_d_to_tof_linear', 'target = 18692.275 * source'),
+    }[mode]
+    source = powder.write_project(
+        tmp_path / 'source',
+        mode,
+        experiment=powder.experiment_text(mode, sections=_size_sections(width, sample=sample)),
+    )
+    surface.constrain(
+        source, f'bank.instrument.{key}', 'bank.linked_structure.salt.scale', relation
+    )
+    assert_refused(source, tmp_path / 'copy', r'(?i)wavelength|difC|beam')
+
+
+@pytest.mark.parametrize('aperture', ['0.01()', '0.0005()'], ids=['within-floor', 'below-floor'])
+def test_gsas_free_equal_aperture_tie_preserves_one_direction(tmp_path, aperture):
+    experiment = powder.experiment_text(
+        'neutron',
+        overrides={
+            '_peak_profile.function': 'cwl_tch_pseudo_voigt_fcj',
+            '_instrument_profile.asym_fcj_sl': aperture,
+            '_instrument_profile.asym_fcj_dl': aperture,
+        },
+    )
+    source = powder.write_project(tmp_path / 'source', experiment=experiment)
+    surface.constrain(
+        source,
+        'bank.instrument_profile.asym_fcj_sl',
+        'bank.instrument_profile.asym_fcj_dl',
+        'target = source',
+    )
+    if aperture == '0.0005()':
+        assert_refused(source, tmp_path / 'copy', r'(?i)floor|minimum|aperture|0\.002')
+        return
+    bank, _ = bank_and_phase(records(exported(source, tmp_path / 'copy')))
+    setting = bank['Instrument Parameters'][0]['SH/L']
+    assert setting[1] == pytest.approx(0.02), (
+        'The combined aperture has the sum of the two tied values'
+    )
+    assert setting[2], 'The tied aperture preserves its one free direction'
+
+
+@pytest.mark.parametrize('program', ['GSAS-II', 'Jana2020'])
+def test_a_nonzero_adp_tie_offset_is_refused(tmp_path, program):
+    structure = powder.phase_text().replace(
+        f'{powder.ATOMS[0][3]} Uiso',
+        f'{powder.ATOMS[0][3]}() Uiso',
+    )
+    source = powder.write_project(tmp_path / 'source', structure=structure)
+    surface.constrain(
+        source,
+        'salt.atom_site.Cl1.adp_iso',
+        'salt.atom_site.Na1.adp_iso',
+        'target = 0.005 + 2 * source',
+    )
+    surface.refusal(source, tmp_path / 'copy', program, r'(?i)tie|offset|constraint|relation')
+
+
+def test_gsas_refuses_a_grey_magnetic_group(tmp_path):
+    from tests.fixtures.magnetic_pnma import commensurate  # noqa: PLC0415
+
+    structure = commensurate.structure(**commensurate.VALID['grey-zero'])
+    structure = re.sub(r'(?m)^data_\S+', 'data_salt', structure, count=1)
+    source = powder.write_project(tmp_path / 'source', structure=structure)
+    assert_refused(source, tmp_path / 'copy', r'(?i)gr[ae]y|type.?ii')
+
+
+def test_gsas_refuses_the_unsupported_diamond_origin(tmp_path):
+    structure = powder.phase_text(group='F d -3 m', extras='_space_group.coord_system_code 1')
+    structure = structure.replace('0.5 0.5 0.5 b', '0.5 0.5 0.5 a')
+    source = powder.write_project(tmp_path / 'source', structure=structure)
+    assert_refused(source, tmp_path / 'copy', r'(?i)origin|setting')
+
+
+def test_gsas_retains_the_lead_ion_in_its_table_spelling(tmp_path):
+    source = powder.lead_ion_project(tmp_path / 'source')
+    _, phase = bank_and_phase(records(exported(source, tmp_path / 'copy')))
+    _, type_column, _, _ = phase['General']['AtomPtrs']
+    lead = next(atom for atom in phase['Atoms'] if atom[type_column - 1] == 'Pb1')
+    assert lead[type_column] == 'Pb+2', (
+        'GSAS-II uses the charged lead entry in its scattering table'
+    )

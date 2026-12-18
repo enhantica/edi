@@ -142,3 +142,33 @@ def snapshot(directory):
         for path in directory.rglob('*')
         if path.is_file()
     }
+
+
+def anisotropic_sample(sample):
+    structure = phase_text(group='P 4/m m m')
+    structure = structure.replace('_cell.length_c 5.6402', '_cell.length_c 6.3')
+    structure = structure.replace('0.5 0.5 0.5 b', '0.5 0.5 0.5 d')
+    model = 'uniaxial' if sample == 'size' else 'stephens'
+    sections = (
+        f'loop_\n_microstructure.structure_id\n_microstructure.{sample}_model\nsalt {model}\n'
+    )
+    if sample == 'strain':
+        sections += (
+            'loop_\n_microstructure_strain_coefficient.structure_id\n'
+            '_microstructure_strain_coefficient.basis_label\n'
+            '_microstructure_strain_coefficient.value\nsalt S004 100\n'
+        )
+    return structure, sections
+
+
+def lead_ion_project(directory):
+    structure = phase_text().replace('Na1 Na ', 'Pb1 Pb2+ ', 1)
+    experiment = experiment_text(
+        'xray',
+        overrides={
+            '_instrument.setup_polarization_coefficient': 0.5,
+            '_instrument_profile.broad_lorentz_x': 0,
+            '_instrument_profile.broad_lorentz_y': 0,
+        },
+    )
+    return write_project(directory, 'xray', experiment=experiment, structure=structure)

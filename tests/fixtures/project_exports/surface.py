@@ -46,3 +46,14 @@ def command_export(source, output, program, surface, *, fixed=False):
     if fixed:
         arguments.append('--fixed')
     return subprocess.run(arguments, capture_output=True, text=True, timeout=20, check=False)
+
+
+def constrain(directory, target, source, expression):
+    folder = directory / 'analysis'
+    folder.mkdir()
+    (folder / 'analysis.edi').write_text(
+        '_edi.schema_version 3\n\n'
+        'loop_\n_alias.id\n_alias.parameter_unique_name\n'
+        f'target {target}\nsource {source}\n\n'
+        f'loop_\n_constraint.expression\n"{expression}"\n'
+    )

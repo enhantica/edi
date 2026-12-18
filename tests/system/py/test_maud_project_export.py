@@ -270,3 +270,33 @@ def test_maud_fixed_cli_matches_the_python_copy(tmp_path, interface):
     assert powder.snapshot(source) == before, (
         'MAUD copies the source project without editing its files'
     )
+
+
+def test_maud_refuses_a_fixed_scale_with_a_moving_cell(tmp_path):
+    source = xray_source(tmp_path / 'source', links='salt 0.4')
+    (source / 'structures/salt.edi').write_text(powder.phase_text(cell_a='5.6402()'))
+    surface.refusal(
+        source, tmp_path / 'maud', PROGRAM, r'(?i)scale.*(cell|volume)|(cell|volume).*scale'
+    )
+
+
+@pytest.mark.parametrize('model', ['free-zero-size', 'gaussian-size'])
+def test_maud_names_unsupported_crystallite_size_directions(tmp_path, model):
+    if model == 'free-zero-size':
+        tag, value = '_microstructure.size_lorentz', '0()'
+    else:
+        tag, value = '_microstructure.size_gauss', '0.000025'
+    sections = (
+        'loop_\n_microstructure.structure_id\n_microstructure.size_model\n'
+        f'{tag}\nsalt isotropic {value}\n'
+    )
+    source = xray_source(tmp_path / 'source', sections=sections)
+    surface.refusal(source, tmp_path / 'maud', PROGRAM, r'(?i)size|Gaussian')
+
+
+def test_maud_retains_the_lead_ion_in_its_table_spelling(tmp_path):
+    source = powder.lead_ion_project(tmp_path / 'source')
+    text = surface.export(source, tmp_path / 'maud', PROGRAM, MAIN).read_text()
+    assert 'Pb2+' in maud_values(text, '_atom_site_type_symbol'), (
+        'MAUD uses the charged lead entry in its scattering table'
+    )

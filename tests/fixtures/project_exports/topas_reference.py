@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import runpy
 from pathlib import Path
 
 import numpy as np
@@ -24,11 +25,50 @@ def area(path):
     return float(np.sum((intensity - background)[within]) * (axis[1] - axis[0]))
 
 
+def rietx_profile(source_tree):
+    """Evaluate the same zero-cycle model as the hand-written native job."""
+    import rietx as rx  # noqa: PLC0415
+
+    from tests.fixtures.project_exports import powder  # noqa: PLC0415
+
+    controls = runpy.run_path(source_tree / 'tests/topas_export_cases.py')
+    instrument = controls['_tchz'](
+        rx.Instrument.constant_wavelength_neutron(2.4),
+        **{key: powder.CW_WIDTHS[key] for key in 'uvwxy'},
+    )
+    instrument = instrument.model_copy(
+        update={
+            'background': controls['BackgroundChebyshev'](
+                coefficients=[controls['P'](value=10.0)]
+            ),
+        }
+    )
+    # rietx holds the neutron structure-factor convention that its TOPAS writer scales by 100.
+    structure = rx.Structure(phases=[controls['nacl'](scale=0.002)])
+    reference = rx.Refinement(structure, instrument, history=False)
+    grid = np.asarray([point[0] for point in powder.observations('neutron')])
+    return np.asarray(reference.predict(grid)).tolist()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('receipt', type=Path)
+    parser.add_argument('--rietx-source', type=Path)
     args = parser.parse_args()
+    if args.rietx_source:
+        values = json.dumps(rietx_profile(args.rietx_source), separators=(',', ':'))
+        args.receipt.with_name('topas_rietx_profile.json').write_text(
+            json.dumps(
+                {
+                    'rietx_revision': RIETX_REVISION,
+                    'ycalc_sha256': hashlib.sha256(values.encode()).hexdigest(),
+                    'ycalc': json.loads(values),
+                },
+                separators=(',', ':'),
+            )
+            + '\n'
+        )
     args.receipt.write_text(
         json.dumps(
             {

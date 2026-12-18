@@ -1,6 +1,7 @@
 """TOPAS field, profile-law, and refusal checks from a hand-written powder job."""
 
 import ast
+import hashlib
 import json
 import math
 import operator
@@ -142,6 +143,31 @@ def test_published_topas_neutron_peak_agrees_with_the_closed_form():
     )
 
 
+def test_rietx_hand_job_matches_the_native_pattern(tmp_path):
+    from edi import Project  # noqa: PLC0415
+
+    receipt = Path(powder.__file__).with_name('topas_rietx_profile.json')
+    reference = json.loads(receipt.read_text())
+    values = json.dumps(reference['ycalc'], separators=(',', ':')).encode()
+    assert hashlib.sha256(values).hexdigest() == reference['ycalc_sha256'], (
+        'The independent Rietx curve retains its recorded values and provenance'
+    )
+    source = powder.write_project(tmp_path / 'source')
+    project = Project.load(source)
+    project.analysis.calculate()
+    data = project.experiments['bank'].data
+    actual = np.asarray(data.intensity_calc)
+    expected = np.asarray(reference['ycalc'])
+    assert actual.shape == expected.shape, (
+        'Both zero-cycle models calculate on the same angle grid'
+    )
+    rms = np.sqrt(np.mean((actual - expected) ** 2))
+    assert rms <= 0.01 * max(expected), 'The native and Rietx models meet the plan profile bound'
+    assert np.sum(actual - data.intensity_bkg) == pytest.approx(np.sum(expected - 10), rel=0.01), (
+        'Rietx and the native model agree in background-subtracted area'
+    )
+
+
 @pytest.mark.parametrize('point', ['first', 'middle', 'last'])
 def test_topas_segments_keep_their_end_height_and_independent_directions(tmp_path, point):
     heights = {'first': 11, 'middle': 23, 'last': 37}
@@ -163,7 +189,7 @@ def test_topas_segments_keep_their_end_height_and_independent_directions(tmp_pat
     text = surface.export(source, tmp_path / 'topas', PROGRAM, MAIN).read_text()
     terms = [term.strip() for term in re.findall(r'(?mi)^\s*fit_obj\s*=\s*([^;]+);', text)]
     assert len(terms) == 3, (
-        'TOPAS writes a separately refinable equation for every background anchor'
+        'TOPAS writes a separate adjustable equation for every background anchor'
     )
     knot_values = {'first': [1, 0, 0], 'middle': [0, 1, 0], 'last': [0, 0, 1]}[point]
     angles = np.asarray(ANGLES)
@@ -265,11 +291,52 @@ def test_topas_names_magnetic_scattering_in_its_refusal(tmp_path):
     surface.refusal(source, tmp_path / 'copy', PROGRAM, r'(?i)magnet|moment')
 
 
-@pytest.mark.parametrize(('sample', 'model'), [('size', 'uniaxial'), ('strain', 'stephens')])
-def test_topas_names_anisotropic_sample_widths_in_its_refusal(tmp_path, sample, model):
-    sections = (
-        f'loop_\n_microstructure.structure_id\n_microstructure.{sample}_model\nsalt {model}\n'
+@pytest.mark.parametrize('sample', ['size', 'strain'], ids=['size-uniaxial', 'strain-stephens'])
+def test_topas_names_anisotropic_sample_widths_in_its_refusal(tmp_path, sample):
+    structure, sections = powder.anisotropic_sample(sample)
+    source = powder.write_project(
+        tmp_path / 'source',
+        structure=structure,
+        experiment=powder.experiment_text('neutron', sections=sections),
     )
-    experiment = powder.experiment_text('neutron', sections=sections)
-    source = powder.write_project(tmp_path / 'source', experiment=experiment)
     surface.refusal(source, tmp_path / 'copy', PROGRAM, r'(?i)anisotrop|uniaxial|stephens')
+
+
+def test_topas_xray_doublet_fcj_and_polarisation(tmp_path):
+    settings = {
+        '_peak_profile.function': 'cwl_tch_pseudo_voigt_fcj',
+        '_instrument_profile.asym_fcj_sl': 0.01,
+        '_instrument_profile.asym_fcj_dl': 0.02,
+        '_instrument.setup_wavelength_2': 1.54439,
+        '_instrument.setup_wavelength_2_to_1_ratio': 0.5,
+        '_instrument.setup_polarization_coefficient': 0.3,
+        '_instrument.setup_monochromator_twotheta': 0,
+        '_instrument.calib_twotheta_offset': 0.03,
+    }
+    source = powder.write_project(
+        tmp_path / 'source', 'xray', experiment=powder.experiment_text('xray', overrides=settings)
+    )
+    text = surface.export(source, tmp_path / 'topas', PROGRAM, MAIN).read_text()
+    lp = re.search(r'\bLP_Factor\(\s*(' + NUMBER + r')\s*\)', text)
+    assert lp and float(lp[1]) == pytest.approx(
+        math.degrees(math.acos(math.sqrt(0.3 / 0.7))), rel=1e-6
+    ), 'The TOPAS LP factor holds the independently converted tube polarisation angle'
+    scale = re.search(r'(?m)^\s*scale\s+(?:@\s*|!?[A-Za-z_]\w*\s+)?(' + NUMBER + r')', text)
+    assert scale and float(scale[1]) == pytest.approx(0.4 * 0.35, rel=1e-6), (
+        'The X-ray scale includes the matching polarisation normalization'
+    )
+    assert len(re.findall(r'\bla\s+(?:!\s*)?(?:1(?:\.0*)?|0\.5)\b', text)) == 2, (
+        'Both independent wavelength weights are kept in the emitted lam statements'
+    )
+    assert 'Finger_et_al(' in text, 'The TOPAS job emits the separate FCJ aperture statement'
+    assert re.search(r'(?i)\bZero_Error\([^)]*0\.03', text), (
+        'The TOPAS angular zero retains its sign'
+    )
+
+
+def test_topas_retains_the_lead_ion_in_its_table_spelling(tmp_path):
+    source = powder.lead_ion_project(tmp_path / 'source')
+    text = surface.export(source, tmp_path / 'copy', PROGRAM, MAIN).read_text()
+    assert re.search(r'(?mi)^\s*site Pb1\b[^\n]*\bocc Pb\+2(?=\s|$)', text), (
+        'TOPAS uses the charged lead entry in its scattering table'
+    )
