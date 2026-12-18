@@ -140,7 +140,8 @@ the pooled result is the stage's objective.
   R(F²) and wR(F²) for single crystal, pooled and per dataset for joint fits), the free parameters with s.u. or the
   reason one is missing, the moment components the fitted magnetic modes set, the free parameters a rule held with
   their rules and the values they were held at, the relations, and every stage. In the report's JSON the kept value is
-  `held[].value`, and a cell seed the sequence passed over is marked `anchors[].skipped` (both kept, 2026-12-18). The
+  `held[].value`, a cell seed the sequence passed over is marked `anchors[].skipped`, and the closing fit's strongest
+  correlation is `one_fit.pair` (all three kept, 2026-12-18). The
   desktop panel shows it as its own card, the same for every provider; numbers come from the fit records, never from
   model text.
 - **Effect on the project.** A completed sequence or a hand-back publishes the last accepted state as one Undo step.
