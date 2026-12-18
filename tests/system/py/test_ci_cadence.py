@@ -22,7 +22,7 @@ from tests.fixtures.ci_cadence.identity_migrations import (
     SCAN_DELIVERY_NODES,
 )
 from tests.fixtures.ci_cadence.inventory import identity
-from tests.fixtures.e09_t75_workflow import active, ci_route
+from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 from tests.system.py.ci_execution_contract import (
     contexts,
@@ -886,10 +886,35 @@ def test_shipped_nightly_has_clock_and_manual_triggers_separate_from_pr_requests
         'ready_for_review',
     }, 'The fast PR run starts for the current PR head lifecycle'
     concurrency = workflow['concurrency']['group']
-    for option in ('scheduled', 'macos_full'):
-        assert f'inputs.{option} == true' in concurrency, (
-            'The timed full runs have concurrency identities distinct from manual dispatches'
+    formatted = re.fullmatch(
+        r"\$\{\{\s*format\('([^']+)',\s*(.+?),\s*(.+?)\)\s*\}\}", concurrency, re.DOTALL
+    )
+    assert formatted, 'The Tests workflow composes the event and source into a concurrency group'
+    events = [
+        ('pull_request', {'github.event.pull_request.number': 75}),
+        ('push', {}),
+        ('workflow_dispatch', {}),
+        ('workflow_dispatch', {'inputs.scheduled': True}),
+        ('workflow_dispatch', {'inputs.macos_full': True}),
+    ]
+    pattern, *parts = formatted.groups()
+    groups = [
+        pattern.format(
+            *(
+                expression_value(
+                    part,
+                    event,
+                    ref='refs/heads/dev',
+                    bindings={'github.event.pull_request.number': '', **inputs},
+                )
+                for part in parts
+            )
         )
+        for event, inputs in events
+    ]
+    assert len(set(groups)) == len(events), (
+        'PR, push, manual, nightly and weekly runs retain distinct concurrency groups'
+    )
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
