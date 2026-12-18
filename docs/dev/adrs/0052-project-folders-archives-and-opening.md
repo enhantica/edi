@@ -146,8 +146,9 @@ not the project being read (measured with the app's software renderer, as on the
    read or wrote there, by SHA-256 (kept changes carry it in their browser record over a reload). If another tab or
    program changed, removed or added one, the Save is refused, the disk keeps its version, and
    the message offers Save project as or opening the project again. Only a file the project surely never reads does not
-   refuse it: one a stored copy leaves out (a hidden file, a `build` folder), or one that is no `.edi`, lies outside `structures`,
-   `experiments`, `analysis` and the scan folder, and is named by no project text. An added one stays. One the Save would
+   refuse it: one that is no `.edi`, lies outside `structures`, `experiments`, `analysis` and the scan folder, and is
+   named by no project text. A file a stored copy leaves out (a hidden file, one in a `build` folder) counts as read only
+   in the scan folder or where a project text gives its whole path; the Save then compares it and leaves it in place. An added one stays. One the Save would
    merely put back as it was read stays as the disk has it, and a notice names it. Create project's Location is such a folder too, chosen with *Choose…* and shown by its name; it belongs to that showing of
    the dialog and is forgotten when the dialog closes. Any step on a folder the browser cannot use yet, a cloud folder
    (OneDrive) still syncing, can answer *NotFoundError*, *NotReadableError* or *InvalidStateError*: the save is refused

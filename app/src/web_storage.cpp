@@ -254,32 +254,41 @@ EM_JS(int, edi_storage_install, (), {
         (paths.length ? " (" + paths.slice(0, 3).join(", ") + (paths.length > 3 ? " and " + (paths.length - 3) + " more" : "") + ")" : "") +
         ". The version on the disk was kept" + (begun ? ", but some other files were already saved." : " and nothing was saved.") +
         " Use Save project as to keep your version under another name, or open the project again to continue from the one on the disk.");
-    // Says of a path whether the project these files are surely never reads it, as notes beside it: a stored copy leaves
-    // it out (a hidden file, a build folder), or it is no project text, lies outside the project's own folders and its scan
-    // folder, and no project text names it.
+    // Says of a path whether the project these files are surely never reads it, as notes beside it: it is no `.edi`, lies
+    // outside the project's own folders and its scan folder, and no project text names it. What a stored copy leaves out
+    // (a hidden file, a build folder) is read only from the scan folder or where a project text gives its whole path:
+    // the project's folders hold such files unread, and a .git has ones named as common words.
     S.neverRead = files => {
         const plain = text => text.normalize("NFC").toLowerCase();
         const parts = path => path.split("/").filter(part => part && part !== ".");
         const texts = files.filter(([path]) => plain(path).endsWith(".edi") || plain(path).endsWith(".cif"))
                           .map(([, data]) => plain(new TextDecoder().decode(data)));
-        const folders = [["structures"], ["experiments"], ["analysis"]];
+        const scans = [];
         for (const text of texts) {
             for (const after of text.split("_sequential_fit.data_dir").slice(1)) {
-                // The value, quoted or up to the next space. One that names no folder in the project counts as all of it.
-                let value = after.trim();
+                // The value, quoted or up to the next space.
+                const value = after.trim();
                 const quote = value[0] === "'" || value[0] === '"' ? value[0] : "";
                 let end = quote ? 1 : 0;
                 while (end < value.length && (quote ? value[end] !== quote : value[end].trim())) ++end;
-                const folder = parts(value.slice(quote ? 1 : 0, end));
-                folders.push(folder.includes("..") ? [] : folder);
+                const folder = [];
+                for (const part of parts(value.slice(quote ? 1 : 0, end))) {
+                    if (part === "..") folder.pop();
+                    else folder.push(part);
+                }
+                scans.push(folder);
             }
         }
+        const whole = texts.map(text => text.split("/./").join("/").split("//").join("/"));
         return path => {
-            if (S.policy(22, {path : path})) return true;
             const names = parts(plain(path));
             const name = names[names.length - 1];
-            return !name.endsWith(".edi") && !folders.some(folder => folder.every((part, at) => names[at] === part)) &&
-                !texts.some(text => text.includes(name));
+            const within = folder => folder.every((part, at) => names[at] === part);
+            if (name === ".ds_store") return true;
+            // A scan reads the files right in its folder.
+            if (scans.some(folder => within(folder) && names.length === folder.length + 1)) return false;
+            if (S.policy(22, {path : path})) return !whole.some(text => text.includes(names.join("/")));
+            return !name.endsWith(".edi") && !["structures", "experiments", "analysis"].includes(names[0]) && !scans.some(within) && !texts.some(text => text.includes(name));
         };
     };
     // Saves into the project's own folder. Every file is checked before the first is changed and again at its turn: one
@@ -305,6 +314,13 @@ EM_JS(int, edi_storage_install, (), {
         const stale = [];
         for (const path of paths) {
             if (await step(path) === "stale") stale.push(path);
+        }
+        // A file the project reads that a stored copy leaves out is neither written nor removed here, but has to be as read.
+        const staged = new Set(paths);
+        for (const [path, was] of seen) {
+            if (staged.has(path) || neverRead(path)) continue;
+            const file = await S.fileAt(folder, path);
+            if (!file || await S.digestOf(file) !== was) stale.push(path);
         }
         for (const [path] of await S.walk(folder, "", [])) {
             if (!seen.has(path) && !written.has(path) && !neverRead(path)) stale.push(path);
