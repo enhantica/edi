@@ -11,8 +11,8 @@ from tests.fixtures.fast_ci.policy import app_command, metadata_graph
 from tests.fixtures.fast_ci.processes import process_guard
 
 ROOT = Path(__file__).resolve().parents[3]
-CMAKE = str(ROOT / '.pixi/envs/app/bin/cmake')
-NINJA = str(ROOT / '.pixi/envs/app/bin/ninja')
+CMAKE = shutil.which('cmake') or 'cmake'
+NINJA = shutil.which('ninja') or 'ninja'
 
 
 def graph(tmp_path, target='edi_app'):

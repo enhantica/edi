@@ -28,8 +28,36 @@ ROUTES = {
         ('pixi run site-build --require-outputs',),
     ),
     ('ci.yml', 'wheel-linux', 'tutorial-wheel-${{ github.run_attempt }}'): (
-        {'build/tutorial-wheel'},
-        ('tools/installer/build.py --cli-only', '--dest build/tutorial-wheel/wheelhouse'),
+        {'build/installer/easydiffraction-*.whl'},
+        ('tools/installer/build.py --cli-only', '--work build/installer'),
+    ),
+    ('ci.yml', 'wheelhouse-linux', 'tutorial-wheelhouse-${{ github.run_attempt }}'): (
+        {'wheelhouse'},
+        ('pip download --only-binary=:all:', '--dest wheelhouse ipykernel nbclient'),
+    ),
+    **{
+        (
+            'ci.yml',
+            platform,
+            '${{ steps.moc.outputs.artifact }}',
+        ): ({'build/moc-artifact'}, ('tools/ci/moc_artifact.py pack',))
+        for platform in ('build-linux', 'build-macos', 'build-windows')
+    },
+    **{
+        (
+            'ci.yml',
+            platform,
+            'edi-app-test-${{ env.APP_PLATFORM }}-${{ steps.app-artifact.outputs.attempt }}',
+        ): ({'build/edi-app-artifact'}, ('tools/ci/app_test_artifact.py pack',))
+        for platform in ('build-linux', 'build-macos')
+    },
+    (
+        'ci.yml',
+        'build-windows',
+        'edi-app-test-Windows-${{ steps.windows-build.outputs.app_attempt }}',
+    ): (
+        {'build/edi-windows-app-artifact'},
+        ('tools/ci/windows_app_artifact.py', 'tools/ci/app-windows-build.py'),
     ),
     **{
         ('crysta-archives.yml', 'resolve', f'edi-crysta-sdk-{platform}'): (
@@ -147,6 +175,20 @@ def reviewed_delivery(filename, name, job, upload):
     docs_handoff = key == ('ci.yml', 'docs', 'docs-site-${{ github.run_attempt }}')
     if docs_handoff:
         ordinary = condition == "${{ !cancelled() && steps.site.outcome == 'success' }}"
+    producer = None
+    if filename == 'ci.yml' and name in {'build-linux', 'build-macos', 'build-windows'}:
+        producer = {
+            'build/moc-artifact': 'moc',
+            'build/edi-app-artifact': 'app-artifact',
+            'build/edi-windows-app-artifact': 'windows-build',
+        }.get(next(iter(paths)))
+        if producer:
+            ordinary = (
+                upload.get('uses') == STORE_ACTION
+                and upload['with'].get('if-no-files-found') == 'error'
+                and condition
+                == '${{ !cancelled() && steps.' + producer + ".outcome == 'success' }}"
+            )
     diagnostic = upload.get('if') == 'always()' and options['name'].startswith('installer-check-')
     if (
         not (ordinary or diagnostic)
@@ -156,25 +198,47 @@ def reviewed_delivery(filename, name, job, upload):
     if sum(artifact_options(step).get('name') == options['name'] for step in job['steps']) != 1:
         return False
     before = job['steps'][: job['steps'].index(upload)]
+    if producer:
+        condition = {
+            'moc': "${{ needs.changes.outputs.mode == 'full' && !cancelled()"
+            " && steps.static-list.outcome == 'success' }}",
+            'app-artifact': "${{ needs.changes.outputs.mode == 'full' && !cancelled()"
+            " && steps.apphost.outcome == 'success' }}",
+            'windows-build': "${{ !cancelled() && steps.app-source.outcome == 'success' }}",
+        }[producer]
+        before = [
+            step
+            for step in before
+            if step.get('id') == producer
+            and step.get('if') == condition
+            and not step.get('continue-on-error')
+        ]
+        if len(before) != 1:
+            return False
+    else:
+        before = [
+            step
+            for step in before
+            if (
+                enabled(step)
+                or (
+                    docs_handoff
+                    and step.get('id') == 'site'
+                    and not step.get('continue-on-error')
+                    and step.get('if')
+                    == (
+                        "${{ env.NIGHTLY == 'true' && "
+                        "(!cancelled() && steps.tutorials.outcome == 'success') }}"
+                    )
+                )
+            )
+            and (filename == 'crysta-sdk.yml' or 'cache-hit' not in str(step.get('if', '')))
+        ]
     programs = [
         '\n'.join(
             line for line in step.get('run', '').splitlines() if not line.lstrip().startswith('#')
         )
         for step in before
-        if (
-            enabled(step)
-            or (
-                docs_handoff
-                and step.get('id') == 'site'
-                and not step.get('continue-on-error')
-                and step.get('if')
-                == (
-                    "${{ env.NIGHTLY == 'true' && "
-                    "(!cancelled() && steps.tutorials.outcome == 'success') }}"
-                )
-            )
-        )
-        and (filename == 'crysta-sdk.yml' or 'cache-hit' not in step.get('if', ''))
     ]
     return all(
         any(proof in program for program in programs) for proof in proofs

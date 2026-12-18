@@ -33,7 +33,7 @@ notebook = render_tutorials._lesson_notebook(
     render_lessons.lp.notebook(records[lesson], records), setup_source(name)
 )
 cells = [cell for cell in notebook['cells'] if cell['cell_type'] == 'code']
-cells[-1]['outputs'] = json.loads(sys.argv[4])
+cells[-1]['outputs'] = json.loads(pathlib.Path(sys.argv[4]).read_text(encoding="utf-8"))
 (notebooks / (name + '.ipynb')).write_text(json.dumps(notebook))
 build.write_icon_templates()
 render_lessons.write_lesson_lists()
@@ -57,8 +57,10 @@ def build_site(root, outputs):
         'EDI_REQUIRE_RELEASED_LESSONS': '0',
         'PYTHONPATH': str(root / 'website'),
     }
+    outputs_path = root / 'lesson-outputs.json'
+    outputs_path.write_text(json.dumps(outputs), encoding='utf-8')
     preparation = subprocess.run(
-        [sys.executable, '-c', BUILD, str(root), LESSON, SITE_URL, json.dumps(outputs)],
+        [sys.executable, '-c', BUILD, str(root), LESSON, SITE_URL, str(outputs_path)],
         cwd=root,
         capture_output=True,
         text=True,

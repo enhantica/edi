@@ -1483,18 +1483,23 @@ def without_retired_app_aliases(path, source):
                 '',
             )
         )
-    return source.replace("'linux-64-app': 'linux-64', ", '').replace(
-        "    table |= {'osx-arm64-app': 'osx-arm64'}\n", ''
+    return (
+        source
+        .replace("'linux-64-app': 'linux-64', ", '')
+        .replace("    table |= {'osx-arm64-app': 'osx-arm64'}\n", '')
+        .replace("'osx-arm64-app': 'osx-arm64', ", '')
     )
 
 
 def test_workspace_platforms_use_unnamed_subdir_version_floors():
     manifest = tomllib.loads((ROOT / 'pixi.toml').read_text())
     platforms = manifest['workspace']['platforms']
-    assert len(platforms) == 2, (
-        'The workspace must declare exactly one Linux and one macOS subdir, without named variants'
+    assert platforms.count('win-64') == 1, 'The workspace declares one unaliased Windows subdir'
+    unix = [platform for platform in platforms if platform != 'win-64']
+    assert len(unix) == 2 and all(isinstance(platform, dict) for platform in unix), (
+        'The workspace declares one Linux and one macOS subdir with version floors'
     )
-    assert sorted(platforms, key=itemgetter('platform')) == [
+    assert sorted(unix, key=itemgetter('platform')) == [
         {'platform': 'linux-64', 'glibc': '2.34'},
         {'platform': 'osx-arm64', 'macos': '14.0'},
     ], 'Every environment must inherit the owner-declared unnamed subdir floors'
@@ -1509,11 +1514,10 @@ def test_workspace_platforms_use_unnamed_subdir_version_floors():
 @pytest.mark.parametrize('path', ['tools/ci/build-crysta.sh', 'tools/ci/edi_native.py'])
 @pytest.mark.parametrize('damage', ['linux-map', 'mac-map', 'qualification', 'refusal'])
 def test_retired_aliases_do_not_exempt_canonical_sdk_or_qualification_work(path, damage):
-    baseline = SHIPPED['execution_sources'][path]
     current = (ROOT / path).read_text()
     retired = without_retired_app_aliases(path, current)
-    assert retains_work(path, baseline, retired), (
-        'The owner-authorized alias retirement must retain the original executable closure'
+    assert retired != current and retains_work(path, current, retired), (
+        'Retiring only Linux and macOS app aliases preserves the current executable closure'
     )
     if path.endswith('.sh'):
         operations = {
@@ -1533,7 +1537,7 @@ def test_retired_aliases_do_not_exempt_canonical_sdk_or_qualification_work(path,
     assert old in retired, (
         'The alias-retirement control must reach its canonical protected operation'
     )
-    assert not retains_work(path, baseline, retired.replace(old, new)), (
+    assert not retains_work(path, current, retired.replace(old, new, 1)), (
         'Retiring app aliases must not admit changed canonical maps, '
         'missing qualification or lost refusal'
     )

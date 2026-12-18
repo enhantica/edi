@@ -20,6 +20,7 @@ CONSUMERS = {
     'build-linux',
     'build-macos',
     'build-windows',
+    'build-webassembly',
     'test-linux',
     'test-macos',
     'test-windows',
