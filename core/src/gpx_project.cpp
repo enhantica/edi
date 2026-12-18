@@ -549,7 +549,7 @@ bool in_use(const Records& record, Id phase, const std::string& name) {
 // selected model has it (GSASIIstrIO.GetHistogramPhaseData); a pattern's sample value only for its own geometry
 // (GSASIIstrIO.GetSampleParms). Everything else is kept in the file but not in the fit.
 bool in_fit(const Records& record, Id phase, const std::string& pattern, const std::string& geometry,
-            const std::set<std::string>& instrument, const std::string& name) {
+            const std::map<std::string, bool>& instrument, const std::string& name) {
     if (phase == 0) {
         static const std::set<std::string> debye{"Absorption", "DisplaceX", "DisplaceY"};
         static const std::set<std::string> bragg{"Shift", "Transparency", "SurfRoughA", "SurfRoughB"};
@@ -599,6 +599,8 @@ struct Term {
     const MagneticPhase* magnetic = nullptr;
     // Whether GSAS-II's fit has the value at all (in_fit, and the site's displacement model for a displacement).
     bool active = true;
+    // GSAS-II's own refine flag where edi may drop the value (a fixed zero instrument term), else unknown.
+    std::optional<bool> refined;
 };
 
 // An equivalence: every term as GSAS-II lists it, and its distinct edi values.
@@ -617,7 +619,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                                  const std::vector<MagneticPhase>& magnetics, const std::vector<Id>& histograms,
                                  const std::vector<std::string>& histogram_names,
                                  const std::vector<std::string>& geometries,
-                                 const std::vector<std::set<std::string>>& instruments) {
+                                 const std::vector<std::map<std::string, bool>>& instruments) {
     const auto random_id = [&](Id object) {
         const auto* value = std::get_if<std::int64_t>(&record.value(record.field(object, "ranId")));
         require(value != nullptr, "invalid GSAS-II random identifier");
@@ -701,6 +703,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
             const auto h = static_cast<std::size_t>(found - histogram_ids.begin());
             histogram_index = static_cast<double>(h);
             out.active = in_fit(record, phase_record, histogram_names[h], geometries[h], instruments[h], name);
+            if (phase_record == 0 && instruments[h].contains(name)) out.refined = instruments[h].at(name);
         }
         out.variable = Object{{"name", name}, {"phase", phase_index}, {"histogram", histogram_index},
                               {"atom", label}};
@@ -922,54 +925,71 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
             }
         }
     }
-    // A cell term is in the fit only when the Laue class varies it.
-    const auto in_cell = [&](const Term& t) {
+    // A cell term's Laue-class group (GSASIIstrIO.cellVary), or none for a term the class does not vary; an
+    // empty group for a value that is not a cell term.
+    const auto cell_group = [&](const Term& t) -> std::optional<std::vector<std::string>> {
         const auto& name = t.variable[0].second.string("name");
-        if (!t.variable[3].second.is_null() || !t.variable[2].second.is_null()) return true;
-        if (name.size() != 2 || name[0] != 'A' || name[1] < '0' || name[1] > '5') return true;
+        if (!t.variable[3].second.is_null() || !t.variable[2].second.is_null()) return std::vector<std::string>{};
+        if (name.size() != 2 || name[0] != 'A' || name[1] < '0' || name[1] > '5') return std::vector<std::string>{};
         const auto& structure = phases.at(static_cast<std::size_t>(t.variable[1].second.number("phase")));
         const auto& unique = structure.get("unique_axis");
         for (const auto& group : cell_groups(structure.at("laue").string("Laue class"),
                                              unique.is_null() ? std::string() : unique.string("unique axis"))) {
-            if (std::find(group.begin(), group.end(), name) != group.end()) return true;
+            if (std::find(group.begin(), group.end(), name) != group.end()) return group;
         }
-        return false;
+        return std::nullopt;
     };
+    const auto in_cell = [&](const Term& t) { return cell_group(t).has_value(); };
     std::map<std::string, std::pair<Term, Flag>> held;
     const auto place = [&](const Term& term) -> Flag {
         auto flag = flag_of(term, phases, histograms);
+        // A value GSAS-II reads but does not vary, which edi leaves out (a fixed zero instrument term), needs none.
+        if (!flag && term.refined == false) return Flag{[] { return false; }, [] {}, {}, {}};
         if (!flag) {
             refuse("a GSAS-II constraint on " + term.variable[0].second.string("name") +
                    " is not read: EasyDiffraction has no value for it");
         }
         return *flag;
     };
+    // Whether GSAS-II varies the value. A hold on one it does not vary changes nothing; in an equivalence such a
+    // value holds the others, held or not.
+    const auto varied = [&](const Term& t) { return t.active && in_cell(t) && place(t).refined(); };
     const auto hold = [&](const Term& term) {
-        if (!held.contains(term.key)) held.emplace(term.key, std::pair{term, place(term)});
+        if (varied(term) && !held.contains(term.key)) held.emplace(term.key, std::pair{term, place(term)});
     };
-    for (const auto& term : read.holds) {
-        if (term.active && in_cell(term)) hold(term);  // a hold on a value outside the fit holds nothing
-    }
+    for (const auto& term : read.holds) hold(term);
+    // GSAS-II adds its own symmetry equivalences (a cubic cell's A0 to A1 and A2, a site's tied coordinates or
+    // displacements) and recasts any saved equivalence sharing a value with one as linear constraints, which then
+    // impose a held or fixed value on the whole group. Applied, such an equivalence ties the same values edi ties;
+    // held, its effect has no exact edi form, so it is refused by name. For a site the symmetry is known only after
+    // conversion, so those terms are passed on (site_rows).
+    Array site_rows;
+    const auto unapplied = [&](const ConstraintRow& row) {
+        for (const auto& t : row.terms) {
+            if (!t.active) continue;
+            const auto& name = t.variable[0].second.string("name");
+            const auto group = cell_group(t);
+            if (group && group->size() > 1 && place(t).refined()) {
+                refuse("a GSAS-II equivalence on the cell term " + name +
+                       " is held, and GSAS-II's own cell symmetry joins it to " + group->front() +
+                       ": GSAS-II solves them together, which EasyDiffraction does not read");
+            }
+            if (!t.variable[3].second.is_null() && (name.starts_with("dA") || name.starts_with("AU"))) {
+                const auto p = static_cast<std::size_t>(t.variable[1].second.number("phase"));
+                site_rows.emplace_back(Object{{"phase", t.variable[1].second},
+                                              {"name", phases.at(p).at("name")},
+                                              {"atom", t.variable[3].second},
+                                              {"term", name}});
+            }
+        }
+    };
     Array adp_ties, relations;
     std::vector<std::string> written;
     for (const auto& row : read.rows) {
-        if (std::ranges::any_of(row.terms, [&](const Term& t) { return held.contains(t.key); })) {
-            for (const auto& t : row.terms) {
-                if (t.active && in_cell(t)) hold(t);
-            }
-            continue;
-        }
-        std::vector<const Term*> varied;
-        bool unvaried = false;
-        for (const auto& t : row.terms) {
-            if (t.active && in_cell(t) && place(t).refined()) {
-                varied.push_back(&t);
-            } else {
-                unvaried = true;
-            }
-        }
-        if (unvaried) {
-            for (const auto* t : varied) hold(*t);
+        // A held value, or one GSAS-II does not vary, holds the row's varied values and the row is not applied.
+        if (std::ranges::any_of(row.terms, [&](const Term& t) { return held.contains(t.key) || !varied(t); })) {
+            unapplied(row);
+            for (const auto& t : row.terms) hold(t);
             continue;
         }
         const auto& distinct = row.distinct;
@@ -996,7 +1016,7 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
     }
     // A flag several values share is cleared only when GSAS-II's hold reaches every value it varies. For the cell
     // that is every Laue-class group; for a site's coordinates or anisotropic terms it turns on the site's symmetry,
-    // which the conversion checks once edi has worked it out (the site holds returned below).
+    // which the conversion decides once edi has worked it out (the site holds returned below).
     std::map<std::string, std::pair<std::size_t, std::set<std::string>>> cells;
     std::map<std::string, std::pair<Term, std::set<std::string>>> sites;
     for (const auto& [key, item] : held) {
@@ -1033,10 +1053,14 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
                                        {"atom", term.variable[3].second},
                                        {"names", std::move(held_names)}});
     }
-    for (const auto& [key, item] : held) item.second.clear();
+    // A site's shared flag stays as GSAS-II set it: the conversion fixes the held terms once it knows the symmetry.
+    for (const auto& [key, item] : held) {
+        if (item.second.sharing.empty()) item.second.clear();
+    }
     return Object{{"adp_ties", std::move(adp_ties)},
                   {"relations", std::move(relations)},
-                  {"site_holds", std::move(site_holds)}};
+                  {"site_holds", std::move(site_holds)},
+                  {"site_rows", std::move(site_rows)}};
 }
 
 // The independent cell terms GSAS-II refines for a Laue class: A0..A5 are a*², b*², c*², 2a*b*, 2a*c*, 2b*c*.
@@ -1239,7 +1263,7 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
     }
     ReadConstraints read;
     std::vector<std::string> histogram_names, geometries;
-    std::vector<std::set<std::string>> instruments;
+    std::vector<std::map<std::string, bool>> instruments;
     for (const auto& [name, members] : powders) {
         histogram_names.push_back(name);
         geometries.emplace_back(record.text(record.field(entry(record, *members, "Sample Parameters"), "Type")));
@@ -1247,7 +1271,13 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
         const auto& parts = record.sequence(entry(record, *members, "Instrument Parameters"));
         require(!parts.empty(), "missing GPX instrument parameters");
         const auto& settings = record.dictionary(parts[0]).pairs;
-        for (std::size_t k = 0; k < settings.size(); k += 2) keys.emplace(record.text(settings[k]));
+        for (std::size_t k = 0; k + 1 < settings.size(); k += 2) {
+            // GSAS-II's own refine flag, the third entry of a [value, initial, flag] row.
+            const auto* row = std::get_if<Sequence>(&record.value(settings[k + 1]));
+            const bool refined = row != nullptr && row->size() >= 3 &&
+                                 std::holds_alternative<bool>(record.value((*row)[2])) && record.truth((*row)[2]);
+            keys.emplace(record.text(settings[k]), refined);
+        }
     }
     if (constraints) {
         read = read_constraints(record, *constraints, phase_ids, magnetics, histogram_ids, histogram_names,
