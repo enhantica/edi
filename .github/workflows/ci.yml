@@ -191,6 +191,8 @@ jobs:
         env:
           CADENCE: ${{ steps.cadence.outputs.test_cadence }}
           MACOS_CADENCE: ${{ steps.cadence.outputs.macos_cadence }}
+          # The analyzer on the files listed apart runs past 30 minutes, so only the nightly runs it (ADR-0093).
+          APART: ${{ inputs.scheduled == true && 'apart' || '' }}
         run: |
           for platform in Linux macOS Windows WebAssembly; do
             cadence=$CADENCE
@@ -201,7 +203,7 @@ jobs:
             echo "static_$platform=$static" >> "$GITHUB_OUTPUT"
           done
           for platform in Linux macOS; do
-            echo "static_shards_$platform=$(python3 tools/ci/ci_shard.py static-matrix "$platform")" >> "$GITHUB_OUTPUT"
+            echo "static_shards_$platform=$(python3 tools/ci/ci_shard.py static-matrix "$platform" $APART)" >> "$GITHUB_OUTPUT"
           done
       - uses: dorny/paths-filter@v3
         id: paths
@@ -1193,6 +1195,7 @@ jobs:
       APP_PLATFORM: Linux
       APP_TEST_SHARDS: ${{ needs.changes.outputs.shards_linux }}
       STATIC_PARTS: ${{ needs.changes.outputs.static_linux }}
+      STATIC_APART: ${{ contains(fromJSON(needs.changes.outputs.static_shards_linux || '[]'), 'apart') }}
       STATIC_RESULT: ${{ needs.static-linux.result }}
     steps: &report-steps
       - uses: actions/checkout@v5
