@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -29,8 +30,11 @@ from pathlib import Path
 # A failed test's text is cut to its end, where the error is.
 MESSAGE = 4000
 # Minutes left for the uploads after the tests stop, and for the running test to end by itself.
-RESERVE = 15
+RESERVE = 5
 GRACE = 3
+# One test's limit in a job with a time limit (EDI_TEST_MINUTES overrides it): a test past it fails
+# with its stack, and the part goes on with the next test.
+TEST_MINUTES = 10
 CHECKS = Path(__file__).with_name('browser-checks.json')
 
 
@@ -157,6 +161,24 @@ class Lister:
         print(f'outcomes: listed {len(rows)} tests of {self.part}')
 
 
+def limit(nodeid: str) -> None:
+    """Fail a test that runs past its limit; only POSIX's main thread can take the alarm."""
+    left = seconds_left()
+    if left is None or not hasattr(signal, 'SIGALRM'):
+        return
+    if threading.current_thread() is not threading.main_thread():
+        return
+    minutes = float(os.environ.get('EDI_TEST_MINUTES', TEST_MINUTES))
+
+    def over(_signum, _frame) -> None:
+        import pytest  # noqa: PLC0415
+
+        pytest.fail(f'outcomes: {nodeid} ran past its {minutes:g}-minute limit')
+
+    signal.signal(signal.SIGALRM, over)
+    signal.setitimer(signal.ITIMER_REAL, max(min(minutes * 60, left + GRACE * 60), 1))
+
+
 class Recorder:
     """Write each test's start and outcome, print a failure at once, and stop in time."""
 
@@ -195,6 +217,7 @@ class Recorder:
     def pytest_runtest_logstart(self, nodeid: str) -> None:
         self.reports[nodeid] = []
         self.target.start(nodeid)
+        limit(nodeid)
 
     def pytest_runtest_logreport(self, report) -> None:
         self.reports.setdefault(report.nodeid, []).append(report)
@@ -204,6 +227,8 @@ class Recorder:
             terminal.write_line(f'\nfailed now: {report.nodeid} ({report.when})\n{text}')
 
     def pytest_runtest_logfinish(self, nodeid: str) -> None:
+        if hasattr(signal, 'SIGALRM') and threading.current_thread() is threading.main_thread():
+            signal.setitimer(signal.ITIMER_REAL, 0)
         reports = self.reports.pop(nodeid, [])
         outcome, message = verdict(reports)
         self.target.end(nodeid, outcome, sum(r.duration for r in reports), message)
