@@ -48,8 +48,6 @@ bool is_free(const OptionalParameter& field) { return field && field->free.get()
 
 double radians(double degrees) { return degrees * std::numbers::pi / 180.; }
 
-std::string ion_name(const std::string& symbol);
-
 // The table of what GSAS-II works out from a phase's symmetry and elements and then reads back as stored
 // (data/gsas-ii, made from GSAS-II itself by tools/gsas_ii/gpx_tables.py), so a file holds GSAS-II's own values.
 const json::Value& gsas_ii_tables() {
@@ -332,7 +330,7 @@ PhaseTables gsas_tables(const Structure& structure) {
             data, {site->fract_x.value.get(), site->fract_y.value.get(), site->fract_z.value.get()}, tables));
         // GSAS-II writes "Pb2+" as "Pb+2" and capitalises the element; one its table lacks is refused, not made
         // neutral.
-        std::string symbol = ion_name(site->type_symbol.value());
+        std::string symbol = program_export::ion_name(site->type_symbol.value());
         for (std::size_t i = 0; i < symbol.size(); ++i) {
             symbol[i] = static_cast<char>(i == 0 ? std::toupper(static_cast<unsigned char>(symbol[i]))
                                                  : std::tolower(static_cast<unsigned char>(symbol[i])));
@@ -367,122 +365,11 @@ bool cell_free(const Cell& cell) {
            cell.angle_alpha.free.get() || cell.angle_beta.free.get() || cell.angle_gamma.free.get();
 }
 
-// "Pb2+" is "Pb+2" to GSAS-II.
-std::string ion_name(const std::string& symbol) {
-    const auto charge = symbol.find_first_of("0123456789+-");
-    if (charge == std::string::npos) return symbol;
-    const auto digits = symbol.substr(charge);
-    if (digits.empty() || (digits.back() != '+' && digits.back() != '-')) return symbol;
-    return symbol.substr(0, charge) + digits.back() + digits.substr(0, digits.size() - 1);
-}
-
-// The points of one pattern and its fitted range, excluded runs written with ends halfway to the kept points next
-// to them, so whether GSAS-II keeps or drops an end cannot matter.
-struct Range {
-    double low = 0.;
-    double high = 0.;
-    std::size_t first = 0;  // first and last kept point
-    std::size_t last = 0;
-    std::vector<std::pair<double, double>> excluded;
-};
-
-Range fitted_range(const std::vector<double>& x, const BraggPdExperiment& experiment) {
-    std::vector<bool> out(x.size(), false);
-    for (const auto& region : experiment.excluded_regions) {
-        const double a = std::min(region->first.get(), region->second.get());
-        const double b = std::max(region->first.get(), region->second.get());
-        for (std::size_t i = 0; i < x.size(); ++i) {
-            if (x[i] >= a && x[i] <= b) out[i] = true;
-        }
-    }
-    const auto kept = std::find(out.begin(), out.end(), false);
-    if (kept == out.end()) unsupported(experiment.name.value() + ": every point is excluded");
-    Range range;
-    range.first = static_cast<std::size_t>(kept - out.begin());
-    range.last = x.size() - 1 - static_cast<std::size_t>(std::find(out.rbegin(), out.rend(), false) - out.rbegin());
-    range.low = range.first == 0 ? x.front() : 0.5 * (x[range.first - 1] + x[range.first]);
-    range.high = range.last + 1 == x.size() ? x.back() : 0.5 * (x[range.last] + x[range.last + 1]);
-    for (std::size_t i = range.first; i <= range.last; ++i) {
-        if (!out[i]) continue;
-        std::size_t j = i;
-        while (j + 1 <= range.last && out[j + 1]) ++j;
-        range.excluded.emplace_back(0.5 * (x[i - 1] + x[i]), 0.5 * (x[j] + x[j + 1]));
-        i = j;
-    }
-    return range;
-}
-
-// A polynomial in t on [-1, 1] as Chebyshev coefficients, and back: both through the power basis, which is exact at
-// the low degrees a background has.
-std::vector<double> chebyshev_to_power(const std::vector<double>& c) {
-    std::vector<double> power(c.size(), 0.);
-    std::vector<double> previous{1.};
-    std::vector<double> current{0., 1.};
-    for (std::size_t k = 0; k < c.size(); ++k) {
-        const auto& term = k == 0 ? previous : current;
-        for (std::size_t j = 0; j < term.size() && j < power.size(); ++j) power[j] += c[k] * term[j];
-        if (k >= 1) {
-            std::vector<double> next(current.size() + 1, 0.);
-            for (std::size_t j = 0; j < current.size(); ++j) next[j + 1] += 2 * current[j];
-            for (std::size_t j = 0; j < previous.size(); ++j) next[j] -= previous[j];
-            previous = std::move(current);
-            current = std::move(next);
-        }
-    }
-    return power;
-}
-
-std::vector<double> power_to_chebyshev(std::vector<double> power) {
-    std::vector<double> c(power.size(), 0.);
-    for (std::size_t k = power.size(); k-- > 0;) {
-        std::vector<double> unit(k + 1, 0.);
-        unit[k] = 1.;
-        const auto basis = chebyshev_to_power(unit);
-        c[k] = power[k] / basis[k];
-        for (std::size_t j = 0; j <= k; ++j) power[j] -= c[k] * basis[j];
-    }
-    return c;
-}
-
-// A power series in u expressed in t, where u = alpha t + beta.
-std::vector<double> substitute(const std::vector<double>& power, double alpha, double beta) {
-    std::vector<double> out(power.size(), 0.);
-    std::vector<double> term{1.};  // (alpha t + beta)^k
-    for (std::size_t k = 0; k < power.size(); ++k) {
-        for (std::size_t j = 0; j < term.size(); ++j) out[j] += power[k] * term[j];
-        std::vector<double> next(term.size() + 1, 0.);
-        for (std::size_t j = 0; j < term.size(); ++j) {
-            next[j] += beta * term[j];
-            next[j + 1] += alpha * term[j];
-        }
-        term = std::move(next);
-    }
-    return out;
-}
-
-// GSAS-II's chebyschev-1 background, which runs from the first to the last fitted point. Edi's Chebyshev series on
-// its own interval and its polynomial about an origin are the same polynomial in another basis, so the change is
-// exact and keeps the free directions when every term is free.
-Object background(const BraggPdExperiment& experiment, const std::vector<double>& x, const Range& range) {
-    const auto name = experiment.name.value() + ": ";
+// GSAS-II's chebyschev-1 background, which runs from the first to the last fitted point, in GSAS-II's basis.
+Object background(const BraggPdExperiment& experiment, const std::vector<double>& x,
+                  const program_export::FittedRange& range) {
     if (experiment.background_type == "line-segment") {
-        unsupported(name + "a line-segment background is not written to GSAS-II yet");
-    }
-    if (experiment.background_terms.empty()) unsupported(name + "the background has no terms");
-    int top = 0;
-    std::size_t free_terms = 0;
-    for (const auto& term : experiment.background_terms) {
-        top = std::max(top, term->order.get());
-        if (term->order.get() < 0) unsupported(name + "a background term has a negative order");
-        if (term->coef.free.get()) ++free_terms;
-    }
-    std::vector<double> coefficients(static_cast<std::size_t>(top) + 1, 0.);
-    for (const auto& term : experiment.background_terms) {
-        coefficients[static_cast<std::size_t>(term->order.get())] += term->coef.value.get();
-    }
-    if (free_terms != 0 && free_terms != coefficients.size()) {
-        unsupported(name + "GSAS-II refines every background term or none; free all of them, orders 0 to " +
-                    std::to_string(top) + ", or none");
+        unsupported(experiment.name.value() + ": a line-segment background is not written to GSAS-II yet");
     }
     // GSAS-II's series runs over the points it slices for the fit, from the first at or above the lower limit to
     // the first at or above the upper one (GSASIIstrMath.errRefine). With the limit halfway past the last kept point
@@ -490,29 +377,9 @@ Object background(const BraggPdExperiment& experiment, const std::vector<double>
     const double a = x[range.first];
     const auto past = std::lower_bound(x.begin(), x.end(), range.high);
     const double b = past == x.end() ? x.back() : *past;
-    if (!(b > a)) unsupported(name + "the fitted range holds one point");
-    std::vector<double> power;  // in x, as a series in t with x = (a + b)/2 + (b - a) t/2
-    if (experiment.background_type == "chebyshev") {
-        const double low = experiment.background_x_min.value_or(a);
-        const double high = experiment.background_x_max.value_or(b);
-        if (!(high > low)) unsupported(name + "the Chebyshev interval is empty");
-        // u = (2x - low - high)/(high - low)
-        const double alpha = (b - a) / (high - low);
-        const double beta = (a + b - low - high) / (high - low);
-        power = substitute(chebyshev_to_power(coefficients), alpha, beta);
-    } else if (experiment.background_type == "polynomial") {
-        const double origin = experiment.background_origin.value_or(0.);
-        if (origin == 0.) unsupported(name + "the polynomial background has no origin");
-        // u = x/origin - 1
-        const double alpha = (b - a) / (2 * origin);
-        const double beta = (a + b) / (2 * origin) - 1;
-        power = substitute(coefficients, alpha, beta);
-    } else {
-        unsupported(name + "background " + experiment.background_type);
-    }
-    const auto chebyshev = power_to_chebyshev(power);
-    List terms{{"chebyschev-1", free_terms != 0, static_cast<int>(chebyshev.size())}};
-    for (const double c : chebyshev) terms.items.emplace_back(c);
+    const auto series = program_export::chebyshev_background(experiment, a, b, "GSAS-II");
+    List terms{{"chebyschev-1", series.free, static_cast<int>(series.coefficients.size())}};
+    for (const double c : series.coefficients) terms.items.emplace_back(c);
     Dict extra{{{"nDebye", 0},
                 {"debyeTerms", List{}},
                 {"nPeaks", 0},
@@ -1039,7 +906,7 @@ std::vector<TreeItem> project_tree(const Project& project, program_export::Notes
             weight[i] = 1. / (sigma[i] * sigma[i]);
         }
         const auto instrument = pattern.tof ? instrument_tof(experiment, n + 1) : instrument_cw(experiment, pattern);
-        const auto range = fitted_range(x, experiment);
+        const auto range = program_export::fitted_range(x, experiment, "GSAS-II");
 
         // The scale: one phase keeps the histogram's, several phases each their own. GSAS-II divides by the cell
         // volume, and by 100 at constant wavelength.

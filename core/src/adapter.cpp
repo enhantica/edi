@@ -12303,9 +12303,10 @@ void complete_relations(Project& project) {
     }
 }
 
-std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directions(Project& model) {
-    if (std::none_of(model.constraints.begin(), model.constraints.end(),
-                     [](const auto& constraint) { return constraint->enabled.get(); })) {
+std::vector<detail::RelationDirection> detail::relation_directions(Project& model, const std::string& program,
+                                                                   bool symmetry) {
+    if (!symmetry && std::none_of(model.constraints.begin(), model.constraints.end(),
+                                  [](const auto& constraint) { return constraint->enabled.get(); })) {
         return {};
     }
     RelationProject converted = relation_project(model);
@@ -12331,7 +12332,7 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
         known.emplace(seed, Order::Linear);
     }
     const auto derivatives = graph.derivatives(seeds);
-    std::vector<FullProfRelationDirection> result;
+    std::vector<RelationDirection> result;
     for (std::size_t r = 0; r < graph.relations().size(); ++r) {
         const auto& relation = graph.relations()[r];
         std::vector<Order> nodes;
@@ -12376,11 +12377,13 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
         }
         const auto order = nodes.at(nodes.size() - 1);
         known.emplace(relation.target, order);
-        if (relation.source != crysta::Dependence::Constrained || order == Order::Constant) {
+        const bool tie = relation.source == crysta::Dependence::Constrained ||
+                         (symmetry && relation.source == crysta::Dependence::SymmetryTied);
+        if (!tie || order == Order::Constant) {
             continue;
         }
         if (order == Order::Nonlinear) {
-            throw IoError("FullProf export: nonlinear constraint " + relation.target_name + " requires fixed export");
+            throw IoError(program + " export: nonlinear constraint " + relation.target_name + " requires fixed export");
         }
         std::optional<std::size_t> active;
         for (std::size_t k = 0; k < seeds.size(); ++k) {
@@ -12388,7 +12391,7 @@ std::vector<detail::FullProfRelationDirection> detail::fullprof_relation_directi
                 continue;
             }
             if (active) {
-                throw IoError("FullProf export: constraint " + relation.target_name +
+                throw IoError(program + " export: constraint " + relation.target_name +
                               " combines multiple free parameters; use fixed export");
             }
             active = k;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "program_export.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <fstream>
@@ -14,8 +15,6 @@
 namespace edi::program_export {
 namespace fs = std::filesystem;
 
-namespace {
-
 std::ofstream text_file(const fs::path& path) {
     // Binary, so a line ends in LF on every platform.
     std::ofstream out(path, std::ios::binary);
@@ -24,6 +23,8 @@ std::ofstream text_file(const fs::path& path) {
     out.exceptions(std::ios::badbit | std::ios::failbit);
     return out;
 }
+
+namespace {
 
 std::string title(const Project& project) {
     return project.metadata.title.empty() ? project.metadata.name : project.metadata.title;
@@ -114,6 +115,138 @@ Project all_fixed(const Project& source) {
         if (entry.parameter->free.get()) entry.parameter->free = false;
     }
     return project;
+}
+
+
+FittedRange fitted_range(const std::vector<double>& x, const BraggPdExperiment& experiment,
+                         const std::string& program) {
+    std::vector<bool> out(x.size(), false);
+    for (const auto& region : experiment.excluded_regions) {
+        const double a = std::min(region->first.get(), region->second.get());
+        const double b = std::max(region->first.get(), region->second.get());
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            if (x[i] >= a && x[i] <= b) out[i] = true;
+        }
+    }
+    const auto kept = std::find(out.begin(), out.end(), false);
+    if (kept == out.end()) throw IoError(program + " export: " + experiment.name.value() + ": every point is excluded");
+    FittedRange range;
+    range.first = static_cast<std::size_t>(kept - out.begin());
+    range.last = x.size() - 1 - static_cast<std::size_t>(std::find(out.rbegin(), out.rend(), false) - out.rbegin());
+    range.low = range.first == 0 ? x.front() : 0.5 * (x[range.first - 1] + x[range.first]);
+    range.high = range.last + 1 == x.size() ? x.back() : 0.5 * (x[range.last] + x[range.last + 1]);
+    for (std::size_t i = range.first; i <= range.last; ++i) {
+        if (!out[i]) continue;
+        std::size_t j = i;
+        while (j + 1 <= range.last && out[j + 1]) ++j;
+        range.excluded.emplace_back(0.5 * (x[i - 1] + x[i]), 0.5 * (x[j] + x[j + 1]));
+        i = j;
+    }
+    return range;
+}
+
+namespace {
+
+// A polynomial in t on [-1, 1] as Chebyshev coefficients, and back: both through the power basis, which is exact at
+// the low degrees a background has.
+std::vector<double> chebyshev_to_power(const std::vector<double>& c) {
+    std::vector<double> power(c.size(), 0.);
+    std::vector<double> previous{1.};
+    std::vector<double> current{0., 1.};
+    for (std::size_t k = 0; k < c.size(); ++k) {
+        const auto& term = k == 0 ? previous : current;
+        for (std::size_t j = 0; j < term.size() && j < power.size(); ++j) power[j] += c[k] * term[j];
+        if (k >= 1) {
+            std::vector<double> next(current.size() + 1, 0.);
+            for (std::size_t j = 0; j < current.size(); ++j) next[j + 1] += 2 * current[j];
+            for (std::size_t j = 0; j < previous.size(); ++j) next[j] -= previous[j];
+            previous = std::move(current);
+            current = std::move(next);
+        }
+    }
+    return power;
+}
+
+std::vector<double> power_to_chebyshev(std::vector<double> power) {
+    std::vector<double> c(power.size(), 0.);
+    for (std::size_t k = power.size(); k-- > 0;) {
+        std::vector<double> unit(k + 1, 0.);
+        unit[k] = 1.;
+        const auto basis = chebyshev_to_power(unit);
+        c[k] = power[k] / basis[k];
+        for (std::size_t j = 0; j <= k; ++j) power[j] -= c[k] * basis[j];
+    }
+    return c;
+}
+
+// A power series in u expressed in t, where u = alpha t + beta.
+std::vector<double> substitute(const std::vector<double>& power, double alpha, double beta) {
+    std::vector<double> out(power.size(), 0.);
+    std::vector<double> term{1.};  // (alpha t + beta)^k
+    for (std::size_t k = 0; k < power.size(); ++k) {
+        for (std::size_t j = 0; j < term.size(); ++j) out[j] += power[k] * term[j];
+        std::vector<double> next(term.size() + 1, 0.);
+        for (std::size_t j = 0; j < term.size(); ++j) {
+            next[j] += beta * term[j];
+            next[j + 1] += alpha * term[j];
+        }
+        term = std::move(next);
+    }
+    return out;
+}
+
+}  // namespace
+
+ChebyshevSeries chebyshev_background(const BraggPdExperiment& experiment, double a, double b,
+                                     const std::string& program) {
+    const auto unsupported = [&](const std::string& message) {
+        throw IoError(program + " export: " + experiment.name.value() + ": " + message);
+    };
+    if (experiment.background_terms.empty()) unsupported("the background has no terms");
+    int top = 0;
+    std::size_t free_terms = 0;
+    for (const auto& term : experiment.background_terms) {
+        top = std::max(top, term->order.get());
+        if (term->order.get() < 0) unsupported("a background term has a negative order");
+        if (term->coef.free.get()) ++free_terms;
+    }
+    std::vector<double> coefficients(static_cast<std::size_t>(top) + 1, 0.);
+    for (const auto& term : experiment.background_terms) {
+        coefficients[static_cast<std::size_t>(term->order.get())] += term->coef.value.get();
+    }
+    if (free_terms != 0 && free_terms != coefficients.size()) {
+        unsupported(program + " refines every background term or none; free all of them, orders 0 to " +
+                    std::to_string(top) + ", or none");
+    }
+    if (!(b > a)) unsupported("the fitted range holds one point");
+    std::vector<double> power;  // in x, as a series in t with x = (a + b)/2 + (b - a) t/2
+    if (experiment.background_type == "chebyshev") {
+        const double low = experiment.background_x_min.value_or(a);
+        const double high = experiment.background_x_max.value_or(b);
+        if (!(high > low)) unsupported("the Chebyshev interval is empty");
+        // u = (2x - low - high)/(high - low)
+        const double alpha = (b - a) / (high - low);
+        const double beta = (a + b - low - high) / (high - low);
+        power = substitute(chebyshev_to_power(coefficients), alpha, beta);
+    } else if (experiment.background_type == "polynomial") {
+        const double origin = experiment.background_origin.value_or(0.);
+        if (origin == 0.) unsupported("the polynomial background has no origin");
+        // u = x/origin - 1
+        const double alpha = (b - a) / (2 * origin);
+        const double beta = (a + b) / (2 * origin) - 1;
+        power = substitute(coefficients, alpha, beta);
+    } else {
+        unsupported("background " + experiment.background_type);
+    }
+    return {power_to_chebyshev(power), free_terms != 0};
+}
+
+std::string ion_name(const std::string& symbol) {
+    const auto charge = symbol.find_first_of("0123456789+-");
+    if (charge == std::string::npos) return symbol;
+    const auto digits = symbol.substr(charge);
+    if (digits.empty() || (digits.back() != '+' && digits.back() != '-')) return symbol;
+    return symbol.substr(0, charge) + digits.back() + digits.substr(0, digits.size() - 1);
 }
 
 }  // namespace edi::program_export

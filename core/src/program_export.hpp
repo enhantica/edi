@@ -4,6 +4,8 @@
 #pragma once
 
 #include <filesystem>
+#include <fstream>
+#include <utility>
 #include <functional>
 #include <string>
 #include <vector>
@@ -33,5 +35,32 @@ struct Notes {
 
 // The project with every free flag cleared, for an export with nothing free.
 Project all_fixed(const Project& project);
+
+// A text file written with LF line ends and the C locale, whatever the platform's.
+std::ofstream text_file(const std::filesystem::path& path);
+
+// One pattern's fitted range. Each run of excluded points is written with its ends halfway to the kept points beside
+// it, so whether a program keeps or drops a range end cannot matter; a run at an end of the pattern moves the limit.
+struct FittedRange {
+    double low = 0.;
+    double high = 0.;
+    std::size_t first = 0;  // first and last kept point
+    std::size_t last = 0;
+    std::vector<std::pair<double, double>> excluded;  // the inner runs
+};
+FittedRange fitted_range(const std::vector<double>& x, const BraggPdExperiment& experiment,
+                         const std::string& program);
+
+// A polynomial or Chebyshev background as the Chebyshev series on [a, b]: the same polynomial in another basis, so
+// the change is exact and keeps the free directions. Every term is free or none is.
+struct ChebyshevSeries {
+    std::vector<double> coefficients;
+    bool free = false;
+};
+ChebyshevSeries chebyshev_background(const BraggPdExperiment& experiment, double a, double b,
+                                     const std::string& program);
+
+// An ion as GSAS-II and TOPAS name it: Pb2+ is Pb+2.
+std::string ion_name(const std::string& symbol);
 
 }  // namespace edi::program_export

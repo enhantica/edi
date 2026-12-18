@@ -86,7 +86,7 @@ public:
                 directions_.emplace(entry.parameter, Direction{++count_, entry.path, 1.});
             }
         }
-        for (const auto& relation : detail::fullprof_relation_directions(project)) {
+        for (const auto& relation : detail::relation_directions(project)) {
             const auto seed = directions_.find(relation.source);
             if (seed == directions_.end()) {
                 // A relation between parameters the Le Bail fit leaves idle ties nothing FullProf fits.

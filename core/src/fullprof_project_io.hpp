@@ -18,13 +18,17 @@ inline std::string_view fullprof_phase_peak_key(const ParameterSpec& spec) {
     return std::string_view(spec.category) == "peak_correction" ? spec.edi_names.front() : spec.name;
 }
 
-struct FullProfRelationDirection {
+// A parameter that follows one free parameter linearly: target = offset + slope × source, the offset left to the
+// values. The user's constraints, and with `symmetry` also the ties symmetry makes (cell, positions, displacements).
+// A tie on several free parameters, or a nonlinear one, is refused in `program`'s name.
+struct RelationDirection {
     const Parameter* target = nullptr;
     const Parameter* source = nullptr;
     double slope = 0.;
     std::string name;
 };
-std::vector<FullProfRelationDirection> fullprof_relation_directions(Project& model);
+std::vector<RelationDirection> relation_directions(Project& model, const std::string& program = "FullProf",
+                                                   bool symmetry = false);
 std::optional<double> fullprof_default_neutron_length(const std::string& type);
 std::string fullprof_scattering_type(const std::string& type);
 std::optional<crysta::MagneticRadialCoefficients> fullprof_magnetic_radial(const std::string& label);
