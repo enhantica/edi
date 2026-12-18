@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T10:25:35Z
+# measured_utc = 2026-12-18T14:21:33Z
 #
 # Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
 # Collected tests: 316372; with a reported duration: 117279
@@ -18,6 +18,8 @@
 # Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
 # Recorded from: focused serial pytest --durations=0 of the replaced-rows undo test (2 nodes, 2026-12-18)
 # Recorded from: focused serial pytest --durations=0 of the kept-result and prior-fit undo tests (2 nodes, 2026-12-18)
+#
+# Recorded from: isolated FullProf population checks with edi a1eb6ba90
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -211991,9 +211993,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_app_collection_referen
 0.010	tests/system/py/test_approved_palettes.py::test_actual_role_colours_match_approved_light_and_dark[Main]
 0.011	tests/system/py/test_approved_palettes.py::test_exact_catalogue_order_and_natural_default
 0.000	tests/system/py/test_approved_palettes.py::test_independent_oklab_observer_reaches_neutral_and_nonidentity_controls
-3.120	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_cosio-d20]
-2.280	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lab6-11b-echidna_tch-fcj]
-2.810	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lmo-echidna]
+2.100	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_cosio-d20]
+1.470	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lab6-11b-echidna_tch-fcj]
+2.490	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lmo-echidna]
 0.700	tests/system/py/test_assistant_fit_sequence.py::test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation
 0.270	tests/system/py/test_assistant_fit_sequence.py::test_invalid_scope_leaves_the_project_untouched
 4.940	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
@@ -313112,10 +313114,10 @@ UNMEASURED:not-measured-in-this-join	tests/test_linked_scan_refit.py::test_a_lin
 0.670	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[load]
 1.110	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[save_as]
 4.580	tests/test_undo_fit_restores_intensities.py::test_undo_restores_the_fitted_intensities
-0.530	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[independent]
-3.970	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[sequence]
 8.260	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_kept_stage_result_restores_the_rows_before_the_sequence
 5.350	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_replacement_following_a_prior_fit_stops_at_that_fit
+0.530	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[independent]
+3.970	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[sequence]
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
 UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_presentation.cpp::E04-T9 gate 1 every CLI presentation equals crysta's independently loaded categories

@@ -26,21 +26,44 @@ UNSCOPED_FULLPROF_COUNTS = {
 }
 
 
-# These slow cases retain their documented FullProf directions held by the standard fit.
-CECOAL_HELD = {
-    'cecoal.atom_site.Al3.occupancy': 'occupancy_fixed',
-    'polaris.instrument.calib_d_to_tof_quadratic': 'calibration:no_anchor',
-}
-HELD_DIRECTIONS = {
-    'pd-neut-tof_cecoal-polaris': CECOAL_HELD,
-    'pd-neut-tof_cecoal-polaris_chebyshev': CECOAL_HELD,
-    # FullProf's Ho2BaCuO5 control file assigns a separate Dtt2 code to each bank.
-    'pd-neut-tof_ho2bacuo5-wish': {
-        f'wish_{bank}.instrument.calib_d_to_tof_quadratic': 'calibration:no_anchor'
-        for bank in ('2_9', '3_8', '4_7', '5_6')
-    },
+# Only these independently freed directions cross the physical bounds in ADR-0124.
+# Values come from the full-fit archives, never from a report being checked.
+FULLPROF_HOLDS = {
+    # fit.out:1075, direction 28 (Biso_Al1_ph1).
+    'pd-neut-cwl_yalo3-al2o3-spodi': (
+        'Al2O3.atom_site.Al1.adp_iso',
+        'physical_check:adp_iso',
+        -0.19099122,
+    ),
+    # full-fit.out:1115, direction 45 (Biso_Al1_ph2).
+    'pd-neut-cwl_yap-spodi_3k': (
+        'Al2O3.atom_site.Al1.adp_iso',
+        'physical_check:adp_iso',
+        -0.13590539,
+    ),
+    # reference.json:161-165, direction 25. Restore site occupancy with M/m = 8/4.
+    'pd-neut-tof_cecoal-polaris': (
+        'cecoal.atom_site.Al3.occupancy',
+        'physical_check:occupancy',
+        2 * 0.50988573,
+    ),
+    # full-fit.out:1825, direction 9, using the 4j site conversion in PROVENANCE.md.
+    'pd-neut-tof_cecoal-polaris_chebyshev': (
+        'cecoal.atom_site.Al3.occupancy',
+        'physical_check:occupancy',
+        2 * 0.51032865,
+    ),
 }
 
+# FullProf frees Dtt2 in both Polaris fits and independently in all four WISH banks.
+# The WISH control file records codes 581, 1281, 1791 and 2091 in pattern order.
+QUADRATIC_DIRECTIONS = {
+    'pd-neut-tof_cecoal-polaris': {'polaris.instrument.calib_d_to_tof_quadratic'},
+    'pd-neut-tof_cecoal-polaris_chebyshev': {'polaris.instrument.calib_d_to_tof_quadratic'},
+    'pd-neut-tof_ho2bacuo5-wish': {
+        f'wish_{bank}.instrument.calib_d_to_tof_quadratic' for bank in ('2_9', '3_8', '4_7', '5_6')
+    },
+}
 
 QUICK_CASES = (
     'pd-neut-cwl_cosio-d20',
@@ -81,19 +104,45 @@ def check_fullprof_population(case, tmp_path):
             'The standard fit must report Lambda1 as fitted within the FullProf reference bound'
         )
 
-    held = HELD_DIRECTIONS.get(case, {})
-    reported_holds = {(row['path'], row['rule']) for row in report['held']}
-    assert {
-        (archived_path(project, name), rule) for name, rule in held.items()
-    } <= reported_holds, 'Every FullProf direction held by ADR-0124 must have its named reason'
-    assert report['n_free'] + len(held) == UNSCOPED_FULLPROF_COUNTS[case], (
-        'The adopted fit and the documented held directions must account for the FullProf count'
+    credited = set()
+    fitted = {row['name'] for row in report['parameters']}
+    expected_holds = []
+    hold = FULLPROF_HOLDS.get(case)
+    if hold is not None:
+        name, rule, reference_value = hold
+        if rule == 'physical_check:adp_iso':
+            assert reference_value < 0, 'FullProf must fit the named Biso below the zero bound'
+        else:
+            assert rule == 'physical_check:occupancy' and reference_value > 1, (
+                'FullProf must fit the named site occupancy above full occupancy'
+            )
+        path = archived_path(project, name)
+        expected_holds.append((path, rule))
+        assert name not in fitted and all(row['path'] != path for row in report['parameters']), (
+            'A credited FullProf direction must be held without contributing a fitted parameter'
+        )
+        credited.add(name)
+
+    actual_holds = [(row['path'], row['rule']) for row in report['held']]
+    assert actual_holds == expected_holds, (
+        'The result must report each independently justified physical hold exactly once'
+    )
+    assert QUADRATIC_DIRECTIONS.get(case, set()) <= fitted, (
+        'The FullProf-freed quadratic calibration directions must contribute as fitted parameters'
+    )
+    assert len(fitted) == len(report['parameters']) == report['n_free'], (
+        'Each reported free parameter must identify a distinct fitted direction'
+    )
+    assert report['n_free'] + len(credited) == UNSCOPED_FULLPROF_COUNTS[case], (
+        'Only fitted parameters and the independently justified holds count towards FullProf'
     )
     reference_file = FULLPROF / case / 'reference.json'
     reference = (
         json.loads(reference_file.read_text(encoding='utf-8')) if reference_file.is_file() else {}
     )
     if 'parameter_codes' in reference:
-        assert {row['name'] for row in report['parameters']} == {
-            current_archive_name(name) for name in reference['parameter_codes'] if name not in held
+        assert fitted == {
+            current_archive_name(name)
+            for name in reference['parameter_codes']
+            if name not in credited
         }, 'The unscoped standard fit must report the independently matched FullProf directions'
