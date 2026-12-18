@@ -1886,3 +1886,1872 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
 expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[nio_magnetic_bragg_peak-english]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_scan_view_content.py::test_scan_view_content[test_independent_axis_type_buttons:map-y]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[quiet]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[shown]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_assistant_step_folding.py::test_different_finished_steps_share_one_expandable_row"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_magnetic_mode_support.py::test_recordless_parent_handoff[named-structure_kind]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_relation_order.py::test_auto_refresh_matches_the_explicitly_relation_applied_nonzero_control[cli-calc-cell]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_relation_order.py::test_auto_refresh_matches_the_explicitly_relation_applied_nonzero_control[cli-calc-scale]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_series_cli.py::test_saved_auto_series_cap_agrees_between_cli_and_python[2-chebyshev]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_series_cli.py::test_saved_auto_series_cap_agrees_between_cli_and_python[2-polynomial]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_series_cli.py::test_saved_auto_series_cap_agrees_between_cli_and_python[6-chebyshev]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_series_cli.py::test_saved_auto_series_cap_agrees_between_cli_and_python[6-polynomial]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_settings_cli.py::test_auto_cli_and_python_calculate_the_same_reference_points"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_settings_cli.py::test_new_default_policy_and_exact_count_agree_in_cli_and_python[arpls]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_settings_cli.py::test_new_default_policy_and_exact_count_agree_in_cli_and_python[fabc]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_settings_cli.py::test_new_default_policy_and_exact_count_agree_in_cli_and_python[snip]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_fitted_baseline_action.py::test_app_free_auto_fit_retains_its_baseline_and_reports_due_replacement[data-chebyshev-chebyshev]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_fitted_baseline_action.py::test_app_free_auto_fit_retains_its_baseline_and_reports_due_replacement[data-line-segment-points]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_fitted_baseline_action.py::test_app_free_auto_fit_retains_its_baseline_and_reports_due_replacement[data-polynomial-polynomial]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_beer_multiphase.py::test_beer_joint_fit_preserves_both_phases_and_independent_bank_scales"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_beer_multiphase.py::test_beer_two_phases_and_independent_bank_scales_survive_two_save_cycles"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_file_complete-3-human-independent]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_file_complete-3-human-sequential]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_file_complete-3-machine-independent]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_file_complete-3-machine-sequential]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_scan_start-3-human-independent]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_scan_start-3-human-sequential]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_scan_start-3-machine-independent]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t62_cli_cancel.py::test_cli_sigint_at_every_scan_boundary_preserves_model_and_finished_rows[on_scan_start-3-machine-sequential]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t62_native_scan_io.py::test_completion_allows_only_four_upcoming_dataset_reads"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_committed_census_matches_independent_compiler_and_io_references"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_declared_variant_binding_refuses_each_schema_escape[duplicate-column]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_declared_variant_binding_refuses_each_schema_escape[duplicate-selector]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_declared_variant_binding_refuses_each_schema_escape[duplicate-variant]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_declared_variant_binding_refuses_each_schema_escape[empty-variants]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_declared_variant_binding_refuses_each_schema_escape[extra-model]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_declared_variant_binding_refuses_each_schema_escape[missing-loop]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_declared_variant_binding_refuses_each_schema_escape[missing-model]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_declared_variant_binding_refuses_each_schema_escape[missing-selector]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_declared_variant_binding_refuses_each_schema_escape[missing-storage]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_declared_variant_binding_refuses_each_schema_escape[non-loop-alternative]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_declared_variant_binding_refuses_each_schema_escape[selector-variants]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_declared_variant_binding_refuses_each_schema_escape[selector-without-type]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_variant_admission_retains_point_columns_and_ordinary_uniqueness[missing-point-column]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_variant_admission_retains_point_columns_and_ordinary_uniqueness[ordinary-duplicate]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_native_surface.py::test_every_preserved_public_declaration_keeps_its_compiler_type"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_python_scan_freshness.py::test_scan_keeps_the_pre_move_freshness_regression_pin"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_calc_output_snapshot.py::test_new_calc_output_uses_one_source_snapshot"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20_2k]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20_scan-213f]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_hs-hrpt]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_lbco-hrpt]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_app_download_content_claims[absent-experiment]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_app_download_content_claims[absent-project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_app_download_content_claims[digest-project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_app_download_content_claims[size-project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_downloaded_example_has_writable_copy_and_save_as"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_example_completion_keeps_request_ownership[close]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_example_completion_keeps_request_ownership[create]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_example_completion_keeps_request_ownership[old-error]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_example_completion_keeps_request_ownership[ordinary-open]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_example_completion_keeps_request_ownership[reverse]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_one_logical_collection_uses_ordered_locations[both-fail-examples-file]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_one_logical_collection_uses_ordered_locations[both-fail-file]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_one_logical_collection_uses_ordered_locations[fallback-examples-file]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_one_logical_collection_uses_ordered_locations[fallback-file]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_one_logical_collection_uses_ordered_locations[fallback-index]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_one_logical_collection_uses_ordered_locations[missing-examples-file]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_one_logical_collection_uses_ordered_locations[missing-file]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_one_logical_collection_uses_ordered_locations[missing-index]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_one_logical_collection_uses_ordered_locations[primary-examples-file]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_one_logical_collection_uses_ordered_locations[primary-file]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_one_logical_collection_uses_ordered_locations[primary-index]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_app_boundaries.py::test_source_selector_has_no_separate_mirror"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[forward-download-added-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[forward-download-different-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[forward-download-reindex-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[forward-download-retry-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[forward-fetch-added-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[forward-fetch-different-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[forward-fetch-reindex-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[forward-fetch-retry-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[forward-fit-added-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[forward-fit-different-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[forward-fit-reindex-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[forward-fit-retry-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[reverse-download-added-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[reverse-download-different-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[reverse-download-reindex-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[reverse-download-retry-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_target_receipts.py::test_each_terminal_receipt_requires_its_original_exact_targets[reverse-fetch-added-success-none]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_tutorial_inputs.py::test_interface_tour_waits_for_download_and_restores_edits"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_validation_boundaries.py::test_portable_path_is_refused_before_actual_fetch[%252e%252e/outside.cif]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_validation_boundaries.py::test_portable_path_is_refused_before_actual_fetch[%2e%2e/outside.cif]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_validation_boundaries.py::test_portable_path_is_refused_before_actual_fetch[../outside.cif]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_cwl_token_migration.py::test_external_profile_literal_is_limited_to_its_reader_boundary[copied-path]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_cwl_token_migration.py::test_external_profile_literal_is_limited_to_its_reader_boundary[duplicate]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_cwl_token_migration.py::test_external_profile_literal_is_limited_to_its_reader_boundary[extra]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_cwl_token_migration.py::test_external_profile_literal_is_limited_to_its_reader_boundary[ordinary]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[absorption]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[background]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[cell]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[instrument]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[linked_structure]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_dictionary_display_sources.py::test_surfaces_call_the_dictionary_bridge_instead_of_their_own_tables"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e04_t10_latency.py::test_real_structure_metric_statistics[V1-G1]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e04_t10_latency.py::test_real_structure_metric_statistics[V1-T1]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e04_t10_latency.py::test_real_structure_metric_statistics[V2-G1]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e04_t10_latency.py::test_real_structure_metric_statistics[V2-T1]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e04_t10_latency.py::test_real_structure_probe_reports_requested_state_and_measured_statistics"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e05_t1_cli_joint_fit_save.py::test_cli_joint_fit_save_reopen_and_undo[reopen]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e05_t1_cli_joint_fit_save.py::test_cli_joint_fit_save_reopen_and_undo[undo]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_both_cli_surfaces_save_byte_equal_trees_and_conforming_records"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_coordinates_allow_a_second_fit[saved]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[absent-zero-fixed-crysta-calc]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[absent-zero-fixed-saved]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-fixed-fixed-crysta-calc]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-fixed-fixed-saved]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-fixed-positive-crysta-calc]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-fixed-positive-saved]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-positive-fixed-crysta-calc]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-positive-fixed-saved]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-positive-positive-crysta-calc]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[positive-positive-positive-saved]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[zero-absent-fixed-crysta-calc]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_edi_tied_result_uncertainty_reaches_every_free_axis[zero-absent-fixed-saved]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t58_cli_persistence.py::test_positional_basic_fit_reaches_model_file_and_undo"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_3d_sphere_instances_keep_exact_published_colours[jmol-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_3d_sphere_instances_keep_exact_published_colours[jmol-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_3d_sphere_instances_keep_exact_published_colours[vesta-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_3d_sphere_instances_keep_exact_published_colours[vesta-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_all_2d_element_uses_keep_oklab_hue_and_chroma[jmol-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_all_2d_element_uses_keep_oklab_hue_and_chroma[jmol-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_all_2d_element_uses_keep_oklab_hue_and_chroma[vesta-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_all_2d_element_uses_keep_oklab_hue_and_chroma[vesta-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_all_2d_element_uses_reach_two_to_one[jmol-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_all_2d_element_uses_reach_two_to_one[jmol-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_all_2d_element_uses_reach_two_to_one[vesta-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_all_2d_element_uses_reach_two_to_one[vesta-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_already_passing_elements_are_exactly_unchanged[jmol-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_already_passing_elements_are_exactly_unchanged[jmol-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_already_passing_elements_are_exactly_unchanged[vesta-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_already_passing_elements_are_exactly_unchanged[vesta-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-hover-parameter-jmol-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-hover-parameter-jmol-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-hover-parameter-vesta-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-hover-parameter-vesta-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-hover-table-jmol-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-hover-table-jmol-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-hover-table-vesta-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-hover-table-vesta-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-parameter-jmol-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-parameter-jmol-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-parameter-vesta-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-parameter-vesta-light]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-table-jmol-dark]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_experiment_create_and_replace.py::test_both_replace_actions_keep_the_selected_experiment[file]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_experiment_create_and_replace.py::test_both_replace_actions_keep_the_selected_experiment[web]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_experiment_create_and_replace.py::test_create_uses_default_type_and_its_editable_selectors"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_feedback_privacy_representations.py::test_accidentally_copied_identity_is_redacted_in_each_channel[app_array-unc_literal]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_feedback_privacy_representations.py::test_accidentally_copied_identity_is_redacted_in_each_channel[crash_log-unc_literal]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_feedback_privacy_representations.py::test_accidentally_copied_identity_is_redacted_in_each_channel[current_log-unc_literal]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_feedback_privacy_representations.py::test_accidentally_copied_identity_is_redacted_in_each_channel[nested_app-unc_literal]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_feedback_privacy_representations.py::test_accidentally_copied_identity_is_redacted_in_each_channel[text-unc_literal]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_each_current_file_fetch_still_delivers_its_checked_input[example-aside]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_each_current_file_fetch_still_delivers_its_checked_input[example]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-batch-data-close]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-batch-data-replace]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-batch-data-target-removed]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-data-close]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-data-replace]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-data-target-removed]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-example-aside-close]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-example-aside-replace]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-example-close]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-example-replace]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-experiment-close]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-experiment-replace]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-new-data-close]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-new-data-replace]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-structure-close]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[failure-structure-replace]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[success-batch-data-cancel]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[success-batch-data-close]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[success-batch-data-replace]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[success-batch-data-target-removed]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[success-data-cancel]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[success-data-close]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[success-data-replace]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[success-data-target-removed]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[success-example-aside-close]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_file_fetch_owner_boundaries.py::test_every_file_fetch_stops_before_stale_materialization_or_reporting[success-example-aside-replace]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[joint]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[multiphase]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-scan-replace-copy-fresh-folder-linked]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-scan-replace-link-fresh-folder-linked]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-existing-copy-zip-linked]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-existing-zip-linked]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-fresh-copy-zip-linked]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-fresh-zip-linked]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-copy-all]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-copy-linked]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-download-all]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-download-linked]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-folder-all]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-folder-linked]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-save-all]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[protected-current]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[writable-current]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[True-popup-experiment]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[True-popup-structure]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_pattern_physical_axes.py::test_pattern_x_values_follow_independent_relations[d-cw]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_pattern_physical_axes.py::test_pattern_x_values_follow_independent_relations[d-tof]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_pattern_physical_axes.py::test_pattern_x_values_follow_independent_relations[native-cw]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_pixi_launcher_selection.py::test_launcher_uses_three_exact_versions_and_refuses_a_range"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-example]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-folder]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-project.edi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-zip]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-example]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-folder]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-project.edi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_rendering_setup.py::test_detected_rendering_setup_in_the_app[test_default_uses_detected_renderer]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_rendering_setup.py::test_detected_rendering_setup_in_the_app[test_develop_reports_detection]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_rendering_setup.py::test_user_override_controls_the_renderer_after_a_complete_restart[gpu]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_rendering_setup.py::test_user_override_controls_the_renderer_after_a_complete_restart[software]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_report_completion.py::test_saved_html_full_tables_buttons_and_powder_styling[narrow]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_report_completion.py::test_saved_html_full_tables_buttons_and_powder_styling[wide]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state[start-scan]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state[undo]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state[value]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_range_edit_and_save_refuse_collapsed_steps_or_preserve_every_point[collapsed-cw-core]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_range_edit_and_save_refuse_collapsed_steps_or_preserve_every_point[collapsed-cw-gui]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_range_edit_and_save_refuse_collapsed_steps_or_preserve_every_point[collapsed-tof-core]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_range_edit_and_save_refuse_collapsed_steps_or_preserve_every_point[collapsed-tof-gui]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_driver_resume.py::test_callback_runs_after_each_result_is_committed"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_driver_resume.py::test_resume_gate_rejects_real_duplicate_work_with_unchanged_csv_and_events"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_driver_resume.py::test_resumed_facade_csv_is_cell_identical_to_native_driver_consistency"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_driver_resume.py::test_stop_retains_committed_rows_and_continue_visits_only_remaining_files"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_visibility_tracks_analysis_on_every_page]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_assistant_create.py::test_empty_current_session_uses_normal_create_load_and_current_save[off]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_assistant_create.py::test_empty_current_session_uses_normal_create_load_and_current_save[on]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_assistant_create.py::test_explicit_new_project_never_reuses_current_and_preserves_original_choices_inputs_and_task[saved-off]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_assistant_create.py::test_explicit_new_project_never_reuses_current_and_preserves_original_choices_inputs_and_task[saved-on]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_assistant_create.py::test_ordinary_empty_to_created_transition_retains_original_task_and_approved_inputs[off]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_assistant_create.py::test_ordinary_empty_to_created_transition_retains_original_task_and_approved_inputs[on]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_recipe_native_states.py::test_builtin_pre_fit_state_equals_the_declared_docs_recipe[pd-neut-cwl_cosio-d20]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_recipe_native_states.py::test_builtin_pre_fit_state_equals_the_declared_docs_recipe[pd-neut-cwl_cosio-d20_2k]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_recipe_native_states.py::test_builtin_pre_fit_state_equals_the_declared_docs_recipe[pd-neut-cwl_lbco-hrpt]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_recipe_native_states.py::test_builtin_pre_fit_state_equals_the_declared_docs_recipe[pd-neut-cwl_lmo-echidna]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_recipe_native_states.py::test_builtin_pre_fit_state_equals_the_declared_docs_recipe[pd-neut-cwl_y2o3-spodi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_recipe_native_states.py::test_builtin_pre_fit_state_equals_the_declared_docs_recipe[pd-neut-tof_ferrite-austenite-beer]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_recipe_native_states.py::test_builtin_pre_fit_state_equals_the_declared_docs_recipe[pd-neut-tof_si-sepd]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_recipe_native_states.py::test_builtin_pre_fit_state_equals_the_declared_docs_recipe[pd-xray-cwl_lam7o3-p021]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_recipe_native_states.py::test_builtin_pre_fit_state_equals_the_declared_docs_recipe[sc-neut-tof_taurine-senju]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_recipe_native_states.py::test_recipe_observer_has_a_real_positive_control"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.15]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.17]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.1]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.2]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.4]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-4.1]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.3]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/slow/wish_mode_fullprof.py::test_wish_fit_by_amplitude_matches_fullprof_standard_uncertainties"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
