@@ -66,6 +66,7 @@ FOREIGN_DIALECT_SOURCES = {
     'core/src/cryspy_project.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/cryspy_export.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/gpx_records.cpp': "Python pickle names in GSAS-II's .gpx (ADR-0097)",
+    'core/src/gpx_writer.cpp': "Python pickle names in GSAS-II's .gpx (ADR-0097)",
     'core/src/maud_instrument.cpp': "MAUD's .par and instrument tags (ADR-0129)",
     'core/src/nexus_read.cpp': 'NeXus dataset names in HDF5 files (ADR-0130)',
 }
