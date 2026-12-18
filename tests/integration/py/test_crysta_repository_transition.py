@@ -65,7 +65,12 @@ def test_producer_detection_follows_the_called_workflow(producer):
 def test_source_fetch_reports_the_organization_setting(source, tmp_path):
     result = subprocess.run(
         [sys.executable, str(ROOT / 'tools/ci/crysta_fetch.py'), '--source'],
-        env={**os.environ, 'CRYSTA_SOURCE': source, 'RUNNER_TEMP': str(tmp_path)},
+        env={
+            **os.environ,
+            'GITHUB_REPOSITORY_OWNER': 'enhantica',
+            'CRYSTA_SOURCE': source,
+            'RUNNER_TEMP': str(tmp_path),
+        },
         capture_output=True,
         text=True,
         check=False,
@@ -78,6 +83,7 @@ def test_source_fetch_reports_the_organization_setting(source, tmp_path):
 
 def test_source_fetch_explains_a_missing_organization_setting(tmp_path):
     env = {key: value for key, value in os.environ.items() if key != 'CRYSTA_SOURCE'}
+    env['GITHUB_REPOSITORY_OWNER'] = 'enhantica'
     result = subprocess.run(
         [sys.executable, str(ROOT / 'tools/ci/crysta_fetch.py'), '--source'],
         env={**env, 'RUNNER_TEMP': str(tmp_path)},
