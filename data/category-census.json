@@ -7736,6 +7736,11 @@
       ]
     },
     {
+      "member": "ExperimentBase::extracted_intensities_before_fit",
+      "type": "std::optional<std::vector<ExtractedIntensity>>",
+      "not_storage": "the rows the last fit replaced, for undo; never saved"
+    },
+    {
       "member": "ExperimentBase::special_reflections",
       "type": "ItemVec<SpecialReflection>",
       "holds": [
