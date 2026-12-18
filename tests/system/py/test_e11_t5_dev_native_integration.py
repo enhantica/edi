@@ -1193,7 +1193,7 @@ def test_explicit_manual_native_setup_does_not_import_the_attached_cif(
                     'purpose': 'Retain the explicit user-supplied manual cell value',
                     'values': [
                         {
-                            'path': {'created_structure_parameter': 'cell.length_a'},
+                            'path': 'structure.cell.length_a',
                             'value': override,
                         }
                     ],

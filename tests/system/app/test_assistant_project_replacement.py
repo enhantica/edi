@@ -6,6 +6,7 @@ import pytest
 
 from tests.system.py import test_e11_t5_dev_native_integration as native
 
+frozen_actor_probe = native.frozen_actor_probe
 main_actor = native.main_actor
 
 
