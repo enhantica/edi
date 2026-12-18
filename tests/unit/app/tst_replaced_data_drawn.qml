@@ -122,17 +122,19 @@ TestCase {
             if (typeof parent.pressDelay === "number")
                 inputDelay = Math.max(inputDelay, parent.pressDelay + 1);
         press(button, inputDelay);
+        const family = kind === "single" ? "reflections" : "text";
+        const actionName = "experiments.load.data." + family;
         let action;
         tryVerify(() => {
-            action = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "experiments.load.dataFile" && item.enabled && Ui.exposed(item));
+            action = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === actionName && item.enabled && Ui.exposed(item));
             return !!action;
-        }, 2000, "The actual fresh row opens its From file action");
+        }, 2000, "The fresh row opens the enabled file-family action for " + kind + " data");
         press(action);
         let dialogs;
         tryVerify(() => {
             dialogs = Array.from(SettingsProof.projectFileDialogs(app, false));
             return dialogs.length === 1;
-        }, 2000, "The row File action opens exactly one real system chooser");
+        }, 2000, "The selected file-family action opens exactly one real system chooser");
         const file = Probe.referenceUrl(kind === "powder" ? "replacement.xye" : "replacement.dat");
         MeasuredLoad.run(this, app, Session.project, () => {
             verify(SettingsProof.chooseProjectLocation(dialogs[0], file, false), "The real chooser delivers the independently authored measurement file");
