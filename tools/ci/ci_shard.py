@@ -3,7 +3,7 @@
 
     ci_shard.py matrix PLATFORM [CADENCE]   the shard names, ["1/4", ..., "4/4"]
     ci_shard.py static PLATFORM             its static part count, 0 without static checks
-    ci_shard.py static-matrix PLATFORM      the static part names, then any `apart` part
+    ci_shard.py static-matrix PLATFORM [apart]  the static part names, and `apart` if asked
     ci_shard.py crysta PLATFORM GROUP...    the full Crysta Python shard matrix
     ci_shard.py steps PLATFORM K/N CADENCE  key=true|false lines for $GITHUB_OUTPUT
     ci_shard.py plan PLATFORM CADENCE       every shard's steps and seconds
@@ -153,15 +153,18 @@ def shard_index(name: str, n: int) -> int:
 def main(argv: list[str]) -> int:
     """Print the matrix, one shard's step switches, or the whole plan."""
     data = table()
-    if (len(argv) == 2 and argv[0] in {'matrix', 'static-matrix'}) or (
-        len(argv) == 3 and argv[0] == 'matrix' and argv[2] in {*CADENCES, PLATFORM}
-    ):
-        n = static_count(data, argv[1]) if argv[0] == 'static-matrix' else count(data, *argv[1:])
+    if argv[:1] == ['static-matrix'] and len(argv) in {2, 3} and argv[2:] in ([], ['apart']):
+        n = static_count(data, argv[1])
         parts = [f'{k}/{n}' for k in range(1, n + 1)]
-        # The analyzer on the files listed apart runs in a part of its own (cpp-tidy.sh apart).
-        if argv[0] == 'static-matrix' and n and static_apart():
+        # The analyzer on the files listed apart runs in a part of its own, the nightly's only.
+        if argv[2:] and n and static_apart():
             parts.append('apart')
         print(json.dumps(parts))
+    elif (len(argv) == 2 and argv[0] == 'matrix') or (
+        len(argv) == 3 and argv[0] == 'matrix' and argv[2] in {*CADENCES, PLATFORM}
+    ):
+        n = count(data, *argv[1:])
+        print(json.dumps([f'{k}/{n}' for k in range(1, n + 1)]))
     elif len(argv) >= 3 and argv[0] == 'crysta':
         print(json.dumps(crysta_matrix(data, argv[1], argv[2:])))
     elif len(argv) == 2 and argv[0] == 'static':

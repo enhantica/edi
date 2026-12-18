@@ -87,7 +87,9 @@ formatting & static analysis (Python + C++)". The owner asked for the same check
     Static Analyzer run alone would hold a shard past the 30-minute job limit (`app/src/app_info.cpp`: 2224 s of its
     2560 s in one local run on 2026-12-18). The numbered shards run their other clang-tidy checks; the
     `apart` shard runs only the analyzer's checks, as `.clang-tidy` enables them, on those files. The report counts
-    the two halves as the file's one unit of the committed baseline.
+    the two halves as the file's one unit of the committed baseline. The `apart` shard runs in the nightly only
+    (`scheduled`), the one known exception to the 30-minute job limit, until the file is split into smaller ones;
+    other runs leave its analyzer half out and say so in the report.
 
 ## Consequences
 

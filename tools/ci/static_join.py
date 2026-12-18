@@ -6,9 +6,9 @@
 <folder> holds this run's artifacts: static-full-<platform>, the app job's `cpp-tidy.sh list` and
 `cpp-cppcheck.sh list` on its full build, and static-part-<platform>-<k> for k = 1..<parts>, the
 units each part's analyzers reported as processed (the lines of tools/ci/static_checks.py). When
-tools/ci/static-checks-apart.txt lists files, static-part-<platform>-apart holds clang-tidy's
-analyzer on them, and the numbered parts their other checks. It exits 1, naming each problem,
-unless:
+tools/ci/static-checks-apart.txt lists files, the numbered parts run their other checks, and
+static-part-<platform>-apart, which only the nightly runs (STATIC_APART=true), the analyzer. It
+exits 1, naming each problem, unless:
 
 - every part reported for both tools under its own `part <k>/<parts>`, and the apart part for
   clang-tidy under `part apart`;
@@ -178,7 +178,10 @@ def join(platform: str, parts: int, folder: Path) -> list[str]:
     processed: set[Unit] = set()
     seen: dict[Call, set[str]] = {}
     try:
-        separate = bool(apart())
+        listed = apart()
+        separate = bool(listed) and os.environ.get('STATIC_APART') == 'true'
+        if listed and not separate:
+            print(f'static · {platform}: the analyzer on {", ".join(listed)} runs only nightly')
     except RefusedError as error:
         return [str(error)]
     for tool in TOOLS:
@@ -203,6 +206,8 @@ def join(platform: str, parts: int, folder: Path) -> list[str]:
         if not any(unit[0] == tool for unit in full)
     )
     scope, reason = affected(os.environ.get('EDI_STATIC_BASE', ''))
+    if not separate:
+        full = {unit for unit in full if not unit[1].endswith('-analyzer')}
     expected = full if scope is None else {unit for unit in full if unit[3] in scope}
     print(f'static · {platform}: {len(expected)} of {len(full)} units selected ({reason})')
     problems += [
