@@ -411,7 +411,7 @@ def test_gsas_both_cli_routes_make_the_same_project(tmp_path, surface):
     command = [sys.executable, '-m', 'edi']
     if surface == 'native':
         binary = os.environ.get('EDI_CLI_EXECUTABLE') or shutil.which('easydiffraction')
-        assert binary, 'The standalone edi command is available to the system gate'
+        assert binary, 'Set EDI_CLI_EXECUTABLE to the built standalone easydiffraction CLI'
         command = [binary]
     run = subprocess.run(
         [*command, 'export', GSAS, str(source), str(output), '--fixed'],
@@ -609,13 +609,19 @@ def test_gsas_refuses_antitranslation_magnetic_symmetry(tmp_path):
     assert_refused(source, tmp_path / 'copy', r'(?i)anti.translation|type.?iv|magnetic group')
 
 
-def test_gsas_uses_paired_phases_for_cw_magnetic_scattering(tmp_path):
+def cosio_magnetic_source(directory, *, free_j2):
     root = Path(__file__).resolve().parents[3]
     control = root / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi'
     structure = control.read_text().replace('data_cosio', 'data_salt', 1)
-    source = powder.write_project(tmp_path / 'source', structure=structure)
+    if not free_j2:
+        structure = structure.replace('Co Co2+ dipole 0()', 'Co Co2+ dipole 0', 1)
+    return powder.write_project(directory, structure=structure)
+
+
+def test_gsas_uses_paired_phases_for_cw_magnetic_scattering(tmp_path):
+    source = cosio_magnetic_source(tmp_path / 'source', free_j2=False)
     phases = records(exported(source, tmp_path / 'copy'))['Phases']
-    phase_records = [phase for phase in phases.values() if 'General' in phase]
+    phase_records = [phase for name, phase in phases.items() if name != 'data']
     assert sorted(phase['General']['Type'] for phase in phase_records) == [
         'magnetic',
         'nuclear',
@@ -628,6 +634,11 @@ def test_gsas_uses_paired_phases_for_cw_magnetic_scattering(tmp_path):
     assert scales[0] == pytest.approx(scales[1], rel=1e-6), (
         'The matching nuclear and magnetic scales are tied at the same starting value'
     )
+
+
+def test_gsas_refuses_a_free_magnetic_j2_coefficient(tmp_path):
+    source = cosio_magnetic_source(tmp_path / 'source', free_j2=True)
+    assert_refused(source, tmp_path / 'copy', r'(?i)j2.*fix|fix.*j2')
 
 
 def test_gsas_refuses_a_tof_crossover_calibration(tmp_path):
