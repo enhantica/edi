@@ -15,7 +15,9 @@ def _linked_project(tree: Path) -> Path:
     project = tree / 'project'
     shutil.copytree(CASE, project)
     text = (project / 'experiments/spodi.edi').read_text()
-    head, rows = text.split('loop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n')
+    head, rows = text.split(
+        'loop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'
+    )
     (tree / 'measured.xye').write_text(rows)
     (project / 'experiments/spodi.edi').write_text(
         head + '_data_source.file_name measured.xye\n_data_source.path ../measured.xye\n'
@@ -37,11 +39,13 @@ def test_export_zip_after_save_as_keeps_the_linked_checksum(tmp_path: Path) -> N
     project.save_as(str(tmp_path / 'out/saved.zip'))
     assert f'_data_source.digest {original}' in _digest_lines(tmp_path / 'out/saved.zip')
 
-    # The same size, other intensities: the export records the original checksum and does not follow the link.
+    # Same size, other intensities: the export keeps the original checksum and skips the link.
     changed = measured.read_text().replace(' 1229 ', ' 9229 ', 1)
     assert len(changed) == len(measured.read_text())
     measured.write_text(changed)
     project.export_zip(str(tmp_path / 'out/exported.zip'))
     lines = _digest_lines(tmp_path / 'out/exported.zip')
     assert f'_data_source.digest {original}' in lines
-    assert any('.edi-link-not-found' in line for line in lines if line.startswith('_data_source.path'))
+    assert any(
+        '.edi-link-not-found' in line for line in lines if line.startswith('_data_source.path')
+    )
