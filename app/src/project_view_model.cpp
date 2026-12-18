@@ -2385,7 +2385,11 @@ QString ProjectViewModel::seriesFileChanged(const QString& receipt, bool copiedO
         if (!planned.contains(QStringLiteral("modified"))) continue;
         if (copiedOnly && !planned.value(QStringLiteral("carried")).toBool()) continue;
         const QJsonObject now = series_file_state(entry.key());
+        // A file the project carries is linked into the save's stage, which moves its change time: its size and write
+        // time are compared.
+        const bool carried = planned.value(QStringLiteral("carried")).toBool();
         for (auto field = now.begin(); field != now.end(); ++field) {
+            if (carried && field.key() == QLatin1String("changed")) continue;
             if (planned.value(field.key()) != field.value())
                 return tr("%1 changed while the project was being saved: save again").arg(QFileInfo(entry.key()).fileName());
         }

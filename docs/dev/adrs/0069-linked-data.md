@@ -89,8 +89,10 @@ load several files at once and to keep large data where it is. crysta now lets a
    size, modification time and change time, all from one stat call and unread), and a save started meanwhile makes its
    own. An HDF5 file the save copies must still have that place, size and both times after the copy and until the
    project is published, else the save refuses. The change time catches a file put in its place with the same size and
-   a copied modification time, since no program can set it. On Windows the save reads no change time, so there a
-   same-size file with a copied write time is not noticed. A plain scan's frames carried in the project are hashed
+   a copied modification time, since no program can set it. A file the project carries is linked into the save's stage,
+   which itself moves its change time, so for it the size and modification time are compared. On Windows the save
+   reads no change time, so there a same-size file with a copied write time is not noticed. A plain scan's frames
+   carried in the project are hashed
    when the save begins. The writer links a frame into the stage, so the stage holds the project's own file: the stage
    gets a copy of its own, which must have the hash the frame had when the save began, so a frame rewritten at any
    point of the save is refused and one rewritten after that copy is not published. Frames copied in from a scan folder
