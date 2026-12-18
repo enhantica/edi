@@ -273,8 +273,8 @@ CollectionBoundarySession {
     }
     function check_tooltips(data) {
         resetProject();
-        const before = Preferences.toolTips;
-        Preferences.toolTips = data.enabled;
+        const before = Preferences.toolTipLevel;
+        Preferences.toolTipLevel = data.enabled ? "All" : "Off";
         try {
             const shape = {page:data.kind === "structure" ? AppState.Page.Structure : AppState.Page.Experiment,
                            group:data.kind === "structure" ? "structures" : "experiments",
@@ -288,7 +288,11 @@ CollectionBoundarySession {
                 verify(controls.includes(action), "Tooltip checks include the real selected Load menu action");
             } else {
                 openOnline(shape);
-                controls = [onlineControl("source"), onlineControl("field.id"), onlineControl("field.formula"), onlineControl("field.elements"), onlineControl("search")];
+                for (const field of ["id", "formula", "elements"]) {
+                    const editor = onlineControl("field." + field);
+                    verify(editor.placeholderText.length > 0, "The search editor gives its own visible input hint: " + field);
+                }
+                controls = [onlineControl("source"), onlineControl("search")];
             }
             for (const control of controls) {
                 const explanation = control.toolTip || control.ToolTip.text;
@@ -323,13 +327,13 @@ CollectionBoundarySession {
                     finishTransitions();
                     return data.enabled ? tips().some(tip => tip.visible && tip.opened) : tips().every(tip => !tip.visible && !tip.opened);
                 }, 2000, "The real tooltip visibility follows the initial Preferences switch state");
-                Preferences.toolTips = !data.enabled;
+                Preferences.toolTipLevel = data.enabled ? "Off" : "All";
                 tryVerify(() => {
                     finishTransitions();
                     return data.enabled ? tips().every(tip => !tip.visible && !tip.opened) : tips().some(tip => tip.visible && tip.opened);
                 }, 2000, "Changing Preferences updates the real tooltip while its control remains hovered");
-                Preferences.toolTips = data.enabled;
+                Preferences.toolTipLevel = data.enabled ? "All" : "Off";
             }
-        } finally { Preferences.toolTips = before; }
+        } finally { Preferences.toolTipLevel = before; }
     }
 }

@@ -11,11 +11,14 @@ import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
 
 OnlineLoadSession {
+    readonly property string firstExample: "pd-neut-tof_ncaf-wish"
+    readonly property string secondExample: "pd-neut-tof_ho2bacuo5-wish"
+    property string exampleDocument
     SignalSpy { id: readySpy; target: Session.onlineSearch; signalName: "fileReady" }
 
     function cleanup() {
         if (!loadGroupsOnly) {
-            const panel = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "tutorial");
+            const panel = findChild(app, "tutorialPanel");
             if (panel && panel.tutorial !== null) panel.stop();
             const chooser = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "tutorials");
             if (chooser && chooser.visible) chooser.close();
@@ -36,11 +39,12 @@ OnlineLoadSession {
         return entry;
     }
     function exampleSource(entries) {
-        verify(OnlineHttpFixture.attachExamples(Session), "Only the example transport is replaced");
+        verify(OnlineHttpFixture.attachExamples(Session, true), "Only the example transport is replaced");
         OnlineHttpFixture.clearExamples();
         Session.onlineSources.add();
         Session.onlineSources.setKinds("new-source", ["project"]);
-        OnlineHttpFixture.exampleText(200, JSON.stringify({schema:"edi-data-index/1", entries:entries}));
+        exampleDocument = JSON.stringify({schema:"edi-data-index/1", entries:entries});
+        OnlineHttpFixture.exampleText(200, exampleDocument);
         Session.onlineSources.setUrl("new-source", "https://examples.invalid");
         tryVerify(() => OnlineHttpFixture.exampleKnown(Session, entries[0].id), 3000,
                   "The fixture index is adopted before a project download starts");
@@ -50,6 +54,21 @@ OnlineLoadSession {
         verify(OnlineHttpFixture.exampleFile(200, fixture({file:"easydiffraction/projects/lbco-hrpt.zip"}), deferred),
                "The delayed project is an independently saved archive");
     }
+    function queueExampleDownload(deferred = true, status = 200) {
+        OnlineHttpFixture.exampleText(200, exampleDocument);
+        if (status === 200)
+            queuedArchive(deferred);
+        else
+            OnlineHttpFixture.exampleText(status, "", deferred);
+    }
+    function awaitArchive(index) {
+        tryVerify(() => OnlineHttpFixture.exampleRequests().filter(url => url.endsWith("/lbco-hrpt.zip")).length > index,
+                  3000, "The fresh index has resolved the archive and its scripted reply is pending");
+    }
+    function releaseArchive(index) {
+        awaitArchive(index);
+        verify(OnlineHttpFixture.releaseExample(index), "The requested archive reply is exercised");
+    }
     function check_example_ownership_data() {
         return ["close", "create", "ordinary-open", "reverse", "old-error"].map(tag => ({tag:tag}));
     }
@@ -57,16 +76,16 @@ OnlineLoadSession {
         resetProject();
         const original = Session.project;
         original.description = "edited owner before download";
-        exampleSource([projectEntry("owned-a"), projectEntry("owned-b")]);
-        if (data.tag === "old-error") OnlineHttpFixture.exampleText(503, "", true);
-        else queuedArchive();
-        verify(Session.openExample("owned-a"), "The first Open admits a controlled pending download");
+        exampleSource([projectEntry(firstExample), projectEntry(secondExample)]);
+        queueExampleDownload(true, data.tag === "old-error" ? 503 : 200);
+        verify(Session.openExample(firstExample), "The first Open admits a controlled pending download");
         verify(Session.openingExample, "The first example has not completed before the replacement action");
+        awaitArchive(0);
         let owner;
         if (data.tag === "reverse") {
-            queuedArchive();
-            verify(Session.openExample("owned-b"), "A second user Open receives its own completion authority");
-            verify(OnlineHttpFixture.releaseExample(1), "The newer reply is delivered before the older one");
+            queueExampleDownload();
+            verify(Session.openExample(secondExample), "A second user Open receives its own completion authority");
+            releaseArchive(1);
             tryVerify(() => Session.project !== original, 3000, "The newer example is adopted first");
             owner = Session.project;
             owner.description = "newer download wins";
@@ -84,7 +103,7 @@ OnlineLoadSession {
         }
         const beforeError = Session.lastError;
         const description = owner ? owner.description : "";
-        verify(OnlineHttpFixture.releaseExample(0), "The stale reply is exercised even after cancellation or replacement");
+        releaseArchive(0);
         settle();
         compare(Session.project, owner, "An older download cannot replace the current project or undo Close");
         if (owner) compare(owner.description, description, "A stale example preserves the newer owner's edits");
@@ -101,15 +120,18 @@ OnlineLoadSession {
         resetProject();
         const owner = Session.project;
         owner.description = "content claim must precede adoption";
-        const entry = sourceDocument().entries.find(row => row.kind === data.route);
+        const document = sourceDocument();
+        const entry = document.entries.find(row => row.kind === data.route);
         if (data.claim === "digest") entry.files[0].sha256 = "0".repeat(64);
         else if (data.claim === "size") entry.files[0].bytes = OnlineHttpFixture.fileBytes(fixture({file:"easydiffraction/" + entry.files[0].path})) + 1;
         else { delete entry.files[0].sha256; delete entry.files[0].bytes; }
         if (data.route === "project") {
-            entry.id = "checked-project";
+            entry.id = firstExample;
             exampleSource([entry]);
-            queuedArchive(false);
-            verify(Session.openExample("checked-project"), "The example dispatch uses the index's retained content claims");
+            queueExampleDownload(false);
+            if (data.claim !== "absent")
+                queueExampleDownload(false);
+            verify(Session.openExample(firstExample), "The example dispatch uses the index's retained content claims");
             tryCompare(Session, "openingExample", false, 3000, "The checked example download completes");
             settle();
             if (data.claim === "absent") {
@@ -133,12 +155,17 @@ OnlineLoadSession {
         settle();
         verify(waitForPolish(app), "The replacement source fields finish layout before popup input");
         app.update();
-        OnlineHttpFixture.enqueue(200, JSON.stringify({schema:"edi-data-index/1", entries:[entry]}));
+        OnlineHttpFixture.enqueue(200, JSON.stringify(document));
         search.setField("id", entry.id);
         search.search();
         tryCompare(search, "busy", false, 3000, "The injected index search finishes before loading its bytes");
         compare(search.results.count, 1, "The injected index exposes its requested kind: " + search.message + " kind=" + search.kind + " source=" + search.sourceId + " requests=" + OnlineHttpFixture.requests());
         readySpy.clear();
+        for (const id of entry.structures ?? []) {
+            const structure = document.entries.find(row => row.id === id);
+            verify(structure && OnlineHttpFixture.enqueueFile(200, fixture({file:"easydiffraction/" + structure.files[0].path})),
+                   "The paired experiment response includes its independently stored structure");
+        }
         verify(OnlineHttpFixture.enqueueFile(200, fixture({file:"easydiffraction/" + entry.files[0].path})), "The popup receives the independently saved file bytes");
         loadResult(0);
         tryCompare(search, "busy", false, 3000, "The content check finishes before publishing the loader input");
@@ -170,7 +197,10 @@ OnlineLoadSession {
         const source = fixture({file:"easydiffraction/projects/"});
         const before = SettingsProof.fileObservation(source, "lbco-hrpt.zip").base64;
         const previous = Session.project;
-        verify(Session.openExample("lbco-hrpt-project"), "The writable-copy witness opens the downloaded archive");
+        const id = firstExample;
+        exampleSource([projectEntry(id)]);
+        queueExampleDownload(false);
+        verify(Session.openExample(id), "The writable-copy witness opens the downloaded archive");
         tryVerify(() => !Session.openingExample && Session.project !== previous, 3000,
                   "The downloaded example is adopted before its working copy is inspected");
         verify(OnlineHttpFixture.writableWorkingFiles(Session), "The downloaded project's metadata is owner-readable and writable");
@@ -205,19 +235,25 @@ OnlineLoadSession {
     function check_logical_source(data) {
         resetProject();
         const search = Session.onlineSearch;
+        if (data.stage !== "selector") {
+            verify(OnlineHttpFixture.attach(search), "The popup transport is injected before changing its source");
+            OnlineHttpFixture.separateJournalResponse();
+        }
         const selector = openOnline({page:AppState.Page.Structure, group:"structures", action:"web"});
         if (data.stage === "selector") {
-            compare(Array.from({length:selector.count}, (_, row) => selector.textAt(row)), ["COD", "EasyDiffraction"],
+            compare(Array.from({length:selector.count}, (_, row) => selector.textAt(row)), ["Crystallography Open Database (COD)", "EasyDiffraction Database"],
                     "The source selector exposes one EasyDiffraction row and no mirror row");
             return;
         }
-        verify(OnlineHttpFixture.attach(search) && OnlineHttpFixture.attachExamples(Session),
+        verify(OnlineHttpFixture.attach(search) && OnlineHttpFixture.attachExamples(Session, true),
                "Both production collection readers use socket-free injected locations");
         OnlineHttpFixture.clear();
         OnlineHttpFixture.clearExamples();
         const examples = data.stage.startsWith("examples-");
         const fileStage = data.stage.endsWith("file");
-        const index = JSON.stringify(sourceDocument());
+        const document = sourceDocument();
+        document.entries.find(row => row.kind === "project").id = firstExample;
+        const index = JSON.stringify(document);
         const status = data.outcome === "missing" ? 404 : 503;
         // Source refresh exercises discovery too: give its own transport an independent index.
         if (!examples || fileStage) OnlineHttpFixture.exampleText(200, index);
@@ -235,18 +271,29 @@ OnlineLoadSession {
         }
         if (examples) {
             if (fileStage) {
-                tryVerify(() => OnlineHttpFixture.exampleKnown(Session, "lbco-hrpt-project"), 3000,
+                tryVerify(() => OnlineHttpFixture.exampleKnown(Session, firstExample), 3000,
                           "The project index is available before exercising file-location fallback");
-                if (data.outcome !== "primary") OnlineHttpFixture.exampleText(status, "");
-                if (["primary", "fallback"].includes(data.outcome)) queuedArchive(false);
-                if (data.outcome === "both-fail") OnlineHttpFixture.exampleText(status, "");
+                OnlineHttpFixture.clearExamples();
+                OnlineHttpFixture.exampleText(200, index);
+                if (data.outcome === "primary")
+                    queuedArchive(false);
+                else {
+                    OnlineHttpFixture.exampleText(status, "");
+                    if (["fallback", "both-fail"].includes(data.outcome)) {
+                        OnlineHttpFixture.exampleText(200, index);
+                        if (data.outcome === "fallback")
+                            queuedArchive(false);
+                        else
+                            OnlineHttpFixture.exampleText(status, "");
+                    }
+                }
                 const previous = Session.project;
-                Session.openExample("lbco-hrpt-project");
+                Session.openExample(firstExample);
                 tryCompare(Session, "openingExample", false, 3000, "The example exhausts or completes its ordered locations");
                 compare(Session.project !== previous, ["primary", "fallback"].includes(data.outcome),
                         "Examples adopt a project only after one ordered location succeeds");
             } else if (["primary", "fallback"].includes(data.outcome)) {
-                tryVerify(() => OnlineHttpFixture.exampleKnown(Session, "lbco-hrpt-project"), 3000,
+                tryVerify(() => OnlineHttpFixture.exampleKnown(Session, firstExample), 3000,
                           "Example discovery succeeds through the first responding location");
                 compare(Session.examplesNotice, "", "A responding mirror suppresses the example outage notice");
             } else {
@@ -264,7 +311,8 @@ OnlineLoadSession {
             search.setField("id", "lbco");
             search.search();
             if (!fileStage && data.outcome === "fallback") {
-                tryVerify(() => OnlineHttpFixture.requests().length === 2, 3000, "The popup reaches the pending mirror index reply");
+                tryVerify(() => OnlineHttpFixture.requests().filter(url => url.endsWith("/index.json")).length === 2,
+                          3000, "The popup reaches the pending mirror index reply");
                 verify(search.busy && !search.unreachable, "The logical source stays pending rather than unavailable while its mirror can respond");
                 verify(OnlineHttpFixture.release(0), "The responding mirror completes the index request");
             }
@@ -297,9 +345,9 @@ OnlineLoadSession {
         compare(requests, expected, "The one logical collection attempts primary then mirror only for an outage");
     }
     function tutorialPanel() {
-        const panels = Probe.objectsWithProperty(app, "objectName").filter(item => item.objectName === "tutorial");
-        compare(panels.length, 1, "The production window owns the real tutorial panel");
-        return panels[0];
+        const panel = findChild(app, "tutorialPanel");
+        verify(panel !== null, "The production window owns the real tutorial panel");
+        return panel;
     }
     function launchTutorial(id) {
         AppState.open(AppState.Page.Home);
@@ -321,12 +369,20 @@ OnlineLoadSession {
         owner.description = "unsaved project before Interface tour";
         const entry = projectEntry("pd-neut-cwl_lbco-hrpt");
         exampleSource([entry]);
-        queuedArchive();
+        queueExampleDownload();
         launchTutorial("interface");
-        compare(Session.project, owner, "The pending tour download cannot discard the edited user project");
-        verify(OnlineHttpFixture.releaseExample(0), "The tour's asynchronous project reply is exercised");
         const panel = tutorialPanel();
-        tryCompare(panel, "opened", true, 3000, "The Interface tour starts after its example is adopted");
+        tryVerify(() => {
+            settle();
+            return panel.opened && panel.introducing && panel.introShown && !panel.settling;
+        }, 3000, "Choosing the Interface tour opens its introduction");
+        click(findChild(panel, "tutorial.start"));
+        compare(Session.project, owner, "The pending tour download cannot discard the edited user project");
+        releaseArchive(0);
+        tryVerify(() => {
+            settle();
+            return panel.underway && panel.shownStep === panel.firstStep;
+        }, 3000, "The Interface tour starts after its example is adopted");
         verify(Session.hasProjectSetAside, "The original project remains held for restoration across the download");
         verify(Session.project !== owner, "The tour uses a separate downloaded project");
         click(findChild(panel, "tutorial.stop"));
