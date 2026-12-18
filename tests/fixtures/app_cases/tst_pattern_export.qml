@@ -77,7 +77,8 @@ Item {
         function test_c_every_dataset() {
             const patterns = Session.project.patternExport;
             verify(!patterns.allLarge());
-            patterns.saveAll(root.out + "/all");
+            // A folder of its own: one a run before left files in keeps them, as the user was not asked.
+            patterns.saveAll(root.out + "/all-" + Date.now());
             verify(patterns.saving);
             compare(patterns.total, 3);
             tryCompare(savedSpy, "count", 1, 60000);
