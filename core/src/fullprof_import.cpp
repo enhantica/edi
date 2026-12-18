@@ -944,8 +944,8 @@ void relate_widths_beside(const PCR& pcr, Project& project, const Refinement& re
         auto constraint = std::make_shared<ParameterConstraint>();
         constraint->id = target;
         constraint->expression = target + " = " + detail::relation_number(width.term->value.get()) + " + " +
-                                 moved(own.entry.parameter, direction / own.direction, id + "_own") + " - " +
-                                 moved(shared, shared_direction / leader.direction, id + "_shared");
+                                 moved(own.entry.parameter, direction / own.direction, id + "own") + " - " +
+                                 moved(shared, shared_direction / leader.direction, id + "shared");
         width.term->free = false;
         width.term->uncertainty = 0.;
         project.constraints.push_back(constraint);
