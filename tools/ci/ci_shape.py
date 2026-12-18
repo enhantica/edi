@@ -199,6 +199,68 @@ def crysta_path_problems(workflows: dict[str, dict]) -> list[str]:
     return found
 
 
+def sparse_holds(patterns: list[str], path: str) -> bool:
+    """Whether a non-cone sparse checkout holds `path`: the last pattern over it wins."""
+    held = False
+    parts = path.split('/')
+    for raw in patterns:
+        pattern = raw.strip()
+        if not pattern or pattern.startswith('#'):
+            continue
+        keep = not pattern.startswith('!')
+        pattern = pattern.lstrip('!')
+        folder = pattern.endswith('/')
+        anchored = '/' in pattern.strip('/')
+        body = re.escape(pattern.strip('/')).replace(r'\*', '[^/]*')
+        for depth in range(1, len(parts) + 1):
+            if folder and depth == len(parts):
+                break
+            candidate = '/'.join(parts[:depth])
+            if re.fullmatch(
+                body, candidate if (anchored or pattern.startswith('/')) else parts[depth - 1]
+            ):
+                held = keep
+                break
+    return held
+
+
+def checkout_holds(job: dict, path: str) -> bool:
+    """Whether the job's own checkout holds `path`, as actions/checkout reads its sparse inputs."""
+    for step in job.get('steps') or []:
+        if not str(step.get('uses', '')).startswith('actions/checkout@') or (
+            step.get('with') or {}
+        ).get('path'):
+            continue
+        given = (step.get('with') or {}).get('sparse-checkout')
+        if not given:
+            return True
+        patterns = str(given).splitlines()
+        if str((step.get('with') or {}).get('sparse-checkout-cone-mode', True)).lower() != 'false':
+            return '/' not in path or any(
+                path.startswith(p.strip().strip('/') + '/') for p in patterns if p.strip()
+            )
+        return sparse_holds(patterns, path)
+    return False
+
+
+def recipe_input_problems(workflows: dict[str, dict]) -> list[str]:
+    """A job that computes the archive recipe checks out every file the recipe reads."""
+    from crysta_archives import INPUTS  # noqa: PLC0415
+
+    found = []
+    for filename, workflow in sorted(workflows.items()):
+        for key, job in (workflow.get('jobs') or {}).items():
+            text = '\n'.join(str(s.get('run') or '') for s in job.get('steps') or [])
+            if 'crysta_archives.py' not in text and 'crysta_pin.py' not in text:
+                continue
+            found += [
+                f'{filename}: {key} computes the archive recipe without {name} in its checkout'
+                for name in INPUTS
+                if not checkout_holds(job, name)
+            ]
+    return found
+
+
 def before(jobs: dict, key: str) -> set[str]:
     """Every job that has ended before this one starts."""
     found: set[str] = set()
@@ -767,6 +829,7 @@ def main(argv: list[str]) -> int:
         found += publication_problems(publisher.name, workflow)
         found += runner_timeouts(publisher.name, workflow)
     found += crysta_path_problems(read_workflows(WORKFLOWS))
+    found += recipe_input_problems(read_workflows(WORKFLOWS))
     crysta = ROOT / '.github/workflows/crysta.yml'
     found += crysta_full_shape(yaml.safe_load(crysta.read_text(encoding='utf-8')), table)
     tasks = tomllib.loads((ROOT / 'pixi.toml').read_text(encoding='utf-8'))['tasks']

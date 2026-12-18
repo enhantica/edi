@@ -52,6 +52,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /pixi.toml
+            /pixi.lock
             /.github/
             /tools/ci/
       - name: The pull request this run checks

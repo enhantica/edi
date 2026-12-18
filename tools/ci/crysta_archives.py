@@ -44,6 +44,8 @@ LOCK_ENVIRONMENT = 'app'
 # The workflow counts without its comments and without the steps that only fetch, set up, cache or
 # hand files on; what stays is what runs: the jobs' runners, matrix and settings, and each command.
 WORKFLOW_FILE = '.github/workflows/crysta-sdk.yml'
+# Every file the recipe reads: a job that computes it must check each of them out.
+INPUTS = (WORKFLOW_FILE, LOCK, *PRODUCER)
 PASSIVE = re.compile(
     rb'uses: (?:\./\.github/actions/(?:setup-pixi|crysta-source|store)'
     rb'|actions/(?:checkout|cache|cache/restore|cache/save|upload-artifact|download-artifact|setup-python)'
@@ -120,6 +122,10 @@ GRACE = 120  # both workflows of one event are created within this
 
 def recipe() -> str:
     """What built the archives, the same for every run of one tree."""
+    if missing := [name for name in INPUTS if not (ROOT / name).is_file()]:
+        raise SystemExit(
+            f'crysta-archives: the checkout lacks {", ".join(missing)}, which the recipe reads'
+        )
     digest = hashlib.sha256()
     workflow = workflow_recipe((ROOT / WORKFLOW_FILE).read_bytes())
     digest.update(WORKFLOW_FILE.encode() + b'\0' + workflow + b'\0')
