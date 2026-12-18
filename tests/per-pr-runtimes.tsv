@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T20:37:18Z
+# measured_utc = 2026-12-18T20:47:06Z
 #
-# Recorded from: scoped serial measurement of nine browser disk conflict cases
-# Collected tests: 344374; with a reported duration: 117316
+# Recorded from: scoped serial measurement of twelve browser disk arrival cases
+# Collected tests: 344386; with a reported duration: 117328
 # Module-scoped fixture costs recorded: 264
 #
 # Breaches are decided PER TIER against the table
@@ -29,9 +29,9 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316406
+# inventory_python = 316418
 # inventory_cpp = 78
-# inventory_measured = 222793
+# inventory_measured = 222805
 # inventory_unmeasured = 93691
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 120305
@@ -305996,6 +305996,18 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.p
 0.990	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[added-structure]
 0.780	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[again]
 0.790	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[appearing]
+0.940	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-finder]
+0.970	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-history]
+1.150	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-joint]
+0.990	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-like-scan]
+1.940	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-linked]
+1.030	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-report-settings]
+0.990	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-results]
+1.130	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-scan-beside]
+0.990	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-scan-note]
+0.990	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-scan-whole]
+1.050	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-scan]
+0.980	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-unused-files]
 0.960	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[carried-member]
 0.940	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[changed-linked-measurement]
 0.970	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[changed-scan-measurement]

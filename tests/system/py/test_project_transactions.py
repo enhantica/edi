@@ -307,6 +307,18 @@ def test_browser_untitled_publication_binds_outcome_to_bytes(mode):
         'added-experiment',
         'changed-linked-measurement',
         'changed-scan-measurement',
+        'arrived-scan',
+        'arrived-scan-beside',
+        'arrived-scan-whole',
+        'arrived-joint',
+        'arrived-linked',
+        'arrived-results',
+        'arrived-report-settings',
+        'arrived-scan-note',
+        'arrived-like-scan',
+        'arrived-unused-files',
+        'arrived-history',
+        'arrived-finder',
     ],
 )
 def test_browser_new_folder_publication(scenario):

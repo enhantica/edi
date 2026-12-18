@@ -109,6 +109,20 @@ async function install(page) {
     let verdicts = [];
     globalThis.folderTest = {
       write,
+      async writeObserved(key, name, files) {
+        const prototype = FileSystemFileHandle.prototype;
+        const {createWritable} = prototype;
+        const writes = [];
+        prototype.createWritable = function (...args) {
+          writes.push(this.name);
+          return createWritable.apply(this, args);
+        };
+        try {
+          return {answer: await write(key, name, files), writes};
+        } finally {
+          prototype.createWritable = createWritable;
+        }
+      },
       keep: (key, name, text) => run('edi_storage_write',
         {key_utf8: key, kind_utf8: 'folder', name_utf8: name, recovery: 1}, text),
       load: (key, recovery) => answered('edi_storage_load', {key_utf8: key, recovery, root_utf8: '/opened'}),
@@ -566,40 +580,49 @@ async function changedMeasurement(first, second, member, declaration) {
     {...original, [path]: changed}, path);
 }
 
-// A file that arrives after Open refuses the Save if the project would read it, and stays if not.
-async function arrived(first, second) {
-  const scan = folder => ({'analysis/analysis.edi': '_sequential_fit.data_dir ' + folder + '\n_sequential_fit.file_pattern *.dat\n'});
-  const loop = {'analysis/analysis.edi': "_sequential_fit.data_dir 'My Scans/d20'\nloop_\n_sequential_fit_experiment.id\n"
-    + '_sequential_fit_experiment.file_pattern\nbank1 *_1.dat\nbank2 *_2.dat\n'};
-  const link = {'experiments/linked.edi': "_data_source.file_name 'data/Late.xye'\n"};
-  for (const [name, declared, path, read] of [
-    ['scan', scan('experiments/d20_scan'), 'experiments/d20_scan/4.dat', true],
-    ['scan-beside', scan('./data/'), 'data/4.dat', true],
-    ['scan-whole', scan('.'), '4.dat', true],
-    ['joint', loop, 'My Scans/d20/4_2.dat', true],
-    ['linked', link, 'data/Late.xye', true],
-    ['results', {}, 'analysis/results.csv', true],
-    ['report-settings', {}, 'reports/report.edi', true],
-    ['scan-note', scan('data'), 'notes.txt', false],
-    ['like-scan', scan('data'), 'data-old/4.dat', false],
-    ['unused-cif', {}, 'downloads/other.cif', false],
-    ['history', scan('data'), '.git/index', false],
-    ['finder', scan('experiments/d20_scan'), 'experiments/.DS_Store', false],
-  ]) {
-    const files = {...project('Opened'), ...declared};
-    for (const [file, text] of Object.entries(files)) await call(second, 'place', name, file, text);
-    const key = await call(first, 'open', name);
-    await call(second, 'place', name, path, 'arrived');
-    const saves = {...files, 'project.edi': 'Edited'};
-    const answer = await call(first, 'write', key, name, saves);
-    assert.equal(saved(answer), !read, name + ': ' + answer.message);
-    if (read) assert(answer.message.includes(path), name + ': the refusal names the file');
-    assert.deepEqual(await call(first, 'files', name), {...(read ? files : saves), [path]: 'arrived'}, name);
+const scan = folder => ({
+  'analysis/analysis.edi': 'data_analysis\n_sequential_fit.data_dir ' + folder + '\n_sequential_fit.file_pattern *.dat\n',
+});
+const sequentialBanks = {
+  'analysis/analysis.edi': "data_analysis\n_sequential_fit.data_dir 'My Scans/d20'\nloop_\n_sequential_fit_experiment.id\n"
+    + '_sequential_fit_experiment.file_pattern\nbank1 *_1.dat\nbank2 *_2.dat\n',
+};
+const linked = {'experiments/linked.edi': "data_linked\n_data_source.file_name 'data/Late.xye'\n"};
+const frame = '1 120 11\n2 90 9\n';
+const arrivedCases = {
+  'arrived-scan': {declared: scan('experiments/d20_scan'), conflict: 'experiments/d20_scan/4.dat'},
+  'arrived-scan-beside': {declared: scan('./data/'), conflict: 'data/4.dat'},
+  'arrived-scan-whole': {declared: scan('.'), conflict: '4.dat'},
+  'arrived-joint': {declared: sequentialBanks, conflict: 'My Scans/d20/4_2.dat'},
+  'arrived-linked': {declared: linked, conflict: 'data/Late.xye'},
+  'arrived-results': {conflict: 'analysis/results.csv', content: 'frame,value\n4,0.12\n'},
+  'arrived-report-settings': {conflict: 'reports/report.edi', content: 'data_report\n_report.title New\n'},
+  'arrived-scan-note': {declared: scan('data'), extra: {'notes.txt': 'New notes in the project root'}},
+  'arrived-like-scan': {declared: scan('data'), extra: {'data-old/4.dat': frame}},
+  'arrived-unused-files': {extra: {'downloads/other.cif': 'data_download\n', 'notes.txt': 'New project notes'}},
+  'arrived-history': {declared: scan('data'), extra: {'.git/index': 'New Git index'}},
+  'arrived-finder': {declared: scan('experiments/d20_scan'), extra: {'experiments/.DS_Store': 'New Finder metadata'}},
+};
+
+async function arrived(first, second, name, {declared, conflict, content = frame, extra}) {
+  const original = {...project('Opened bytes'), ...declared};
+  const key = await openProject(first, second, name, original);
+  const added = conflict ? {[conflict]: content} : extra;
+  for (const [path, bytes] of Object.entries(added)) await call(second, 'place', name, path, bytes);
+  const staged = {...original, ...project('Edited bytes')};
+  const {answer, writes} = await call(first, 'writeObserved', key, name, staged);
+  const files = await call(second, 'files', name);
+  if (conflict) {
+    assert.deepEqual({saved: answer.ok, writes, files}, {saved: false, writes: [], files: {...original, ...added}},
+      'Save refuses before opening any member for writing and preserves all disk bytes: ' + conflict);
+    assert(answer.message?.includes(conflict), 'The refusal identifies the arriving project input: ' + conflict);
+  } else {
+    assert(saved(answer), 'Save can publish past an unrelated arrival: ' + answer.message);
+    assert.deepEqual(files, {...staged, ...added}, 'Save publishes the staged edits and preserves the unrelated bytes');
   }
 }
 
 const controls = {
-  arrived,
   together, appearing, unrecorded, interrupted, again,
   'stale-tab': staleTab,
   'outside-replacement': (first, second) => outsideMember(first, second, 'replace'),
@@ -620,11 +643,13 @@ const controls = {
     'data_analysis\n_sequential_fit.data_dir observations\n_sequential_fit.file_pattern *.xye\n'),
 };
 try {
-  assert(Object.hasOwn(controls, scenario), 'The browser runs one named control');
+  const arrival = Object.hasOwn(arrivedCases, scenario) ? arrivedCases[scenario] : null;
+  assert(arrival || Object.hasOwn(controls, scenario), 'The browser runs one named control');
   const context = await browser.newContext();
   const first = await context.newPage(), second = await context.newPage();
   await Promise.all([install(first), install(second)]);
-  await controls[scenario](first, second, context);
+  if (arrival) await arrived(first, second, scenario, arrival);
+  else await controls[scenario](first, second, context);
 } finally {
   await browser.close();
   server.close();
