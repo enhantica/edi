@@ -13425,6 +13425,11 @@ struct AssistantViewModel::State {
                 !(run->control_input && run->control_input->result_identity_refused)) {
                 result["action_error"]=run->file_input?"reader_refused":"unsupported_type";
                 result["action_field"]=run->file_input?"file_id":"token";
+                if(run->file_input && !run->file_input->missing.isEmpty()) {
+                    // The read lacked a value of the experiment: the assistant sets that item, then loads again.
+                    result["action_error"]="input_required";
+                    result["message"]=bounded_error(run->file_input->outcome.message);
+                }
             }
             native_finish(false,result);return;
         }
@@ -13934,7 +13939,9 @@ struct AssistantViewModel::State {
                     !(run->file_input && run->file_input->source_changed) &&
                     !(run->file_input && run->file_input->result_identity_refused) &&
                     !(run->control_input && run->control_input->result_identity_refused)) {
-                    if(run->file_input && run->file_input->consumed) {outcome["action_error"]="reader_refused";outcome["action_field"]="file_id";}
+                    if(run->file_input && run->file_input->consumed) {
+                        outcome["action_error"]=run->file_input->missing.isEmpty()?"reader_refused":"input_required";outcome["action_field"]="file_id";
+                    }
                     else if(run->control_input && run->control_input->consumed) {outcome["action_error"]="unsupported_type";outcome["action_field"]="token";}
                 }
                 native_finish(false,outcome);

@@ -5755,6 +5755,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     const QString summary = load_summary(load, reflection_rows, datasets).arg(file_name, loaded_name);
     plan.gsas.experiment = QString::fromStdString(name);
     plan.gsas.add(load, file_name);
+    if (input) plan.assistant_refuse = [input, refuse](const QString& item, const QString& why) { input->missing = item; refuse(why); };
     const std::size_t patterns = series && !replace_project ? series->points() : 1;
     plan.publish = [this, self, refuse, input, index, name, replace_project, summary, patterns, file_name,
                     loaded_name](const LoadPlan& done, const LoadNotes& notes) {
@@ -6349,6 +6350,29 @@ void ProjectViewModel::askOrProceed(PendingLoad pending, std::map<std::string, R
         return;
     }
     DataLoadQuestion question = dataLoadQuestionFor(pending);
+    if (question.active && !question.essentials.isEmpty() && pending.plan && pending.plan->assistant_refuse) {
+        // The assistant's load gets no dialog to answer: the value the file does not give is the refusal, and the
+        // assistant is told which item to set first.
+        QStringList labels;
+        QString item;
+        for (const ReadPreview& preview : pending.previews)
+            for (const edi::EssentialValue& value : preview.missing) {
+                const QString label = QString::fromStdString(value.label);
+                if (!labels.contains(label)) labels.append(label);
+                if (item.isEmpty()) item = QString::fromStdString(value.item);
+            }
+        const QString refusal = tr("%1 is not known for this experiment: set it first, then load the data").arg(labels.join(", "));
+        const QPointer<ProjectViewModel> self(this);
+        pending.plan->assistant_refuse(item, refusal);
+        if (!self || retired_) return;
+        pending.copy.release();
+        disconnect(pending.watch);
+        emit loadingDataChanged();
+        endLoadWork();
+        if (!self || retired_) return;
+        emit dataLoadSettled(pending.id, false);
+        return;
+    }
     if (question.active) {
         pending.asking = true;
         pending.text.clear();

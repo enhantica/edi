@@ -1605,6 +1605,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         Kind kind = Kind::Structure;
         const edi::ExperimentBase* experiment = nullptr;
         bool bounded_result = false, result_identity_refused = false, source_changed = false;
+        QString missing;  // the essential value (its item) the data load lacked, when that is what refused it
         edi::Edit::AppliedResult applied_result;
         std::size_t points = 0, skipped = 0, nonpositive = 0, duplicates = 0, reordered = 0, derived = 0;
         QUrl path;
@@ -2184,6 +2185,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         GsasNotes gsas;
         bool linked = false;  // the user chose to link the files: the next save keeps them so (publishPlan)
         std::function<bool(const LoadPlan&, const LoadNotes&)> publish;
+        // An assistant's load opens no dialog: a value the read lacks refuses the load through this, naming the item.
+        std::function<void(const QString&, const QString&)> assistant_refuse;
     };
     struct PreparedScan {  // a copied scan's folder, made by the first phase and filled by the job
         QString directory;
