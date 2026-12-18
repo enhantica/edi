@@ -16,6 +16,11 @@ DESKTOP_BUILDS = {
     for platform in ('linux', 'macos', 'windows')
 }
 
+BROWSER_CACHE_KEYS = {
+    '${{ steps.wasm-cache.outputs.objects }}',
+    '${{ steps.wasm-cache.outputs.toolchain }}',
+}
+
 
 def entry(number: int, key: str, ref: str = 'refs/heads/dev') -> dict:
     return {'id': number, 'key': key, 'ref': ref, 'created_at': f'2026-12-17T{number:02}:00:00Z'}
@@ -97,21 +102,36 @@ def savers() -> list:
                         and key in DESKTOP_BUILDS
                         and cache.startswith(('ccache2-app-', 'ccache2-core-'))
                     )
+                    browser_save = (
+                        path.name == 'ci.yml'
+                        and key == 'build-webassembly'
+                        and cache in BROWSER_CACHE_KEYS
+                    )
                     found.append(
                         pytest.param(
-                            step, outputs, allows_next, id=f'{path.stem}-{key}-{step.get("name")}'
+                            step,
+                            outputs,
+                            allows_next,
+                            browser_save,
+                            id=f'{path.stem}-{key}-{step.get("name")}',
                         )
                     )
     return found
 
 
-@pytest.mark.parametrize(('step', 'outputs', 'allows_next'), savers())
-def test_cache_saves_follow_branch_policy(step, outputs, allows_next):
+@pytest.mark.parametrize(('step', 'outputs', 'allows_next', 'browser_save'), savers())
+def test_cache_saves_follow_branch_policy(step, outputs, allows_next, browser_save):
+    next_ref = 'refs/heads/next-probe'
+    next_enabled = allows_next or (
+        browser_save and active(step, 'push', ref=next_ref, outputs=outputs)
+    )
     for event, ref, expected in (
         ('push', 'refs/heads/dev', True),
         ('workflow_dispatch', 'refs/heads/dev', True),
-        ('push', 'refs/heads/next-probe', allows_next),
-        ('workflow_dispatch', 'refs/heads/next-probe', allows_next),
+        ('push', next_ref, next_enabled),
+        ('workflow_dispatch', next_ref, next_enabled),
+        ('push', 'refs/heads/next-other', next_enabled),
+        ('workflow_dispatch', 'refs/heads/next-other', next_enabled),
         ('pull_request', 'refs/pull/42/merge', False),
         ('pull_request', 'refs/heads/dev', False),
         ('pull_request', 'refs/heads/next-probe', False),
