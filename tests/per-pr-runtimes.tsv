@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T10:25:35Z
+# measured_utc = 2026-12-18T13:56:59Z
 #
 # Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
 # Collected tests: 316372; with a reported duration: 117279
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316372
+# inventory_python = 316378
 # inventory_cpp = 78
 # inventory_measured = 222756
-# inventory_unmeasured = 93694
+# inventory_unmeasured = 93700
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120291
+# inventory_pr_python = 120297
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1601,6 +1601,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_transformed_control_extent_is_independent_of_ink_and_clip[populated]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_transformed_control_extent_is_independent_of_ink_and_clip[unclipped]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_visual_children_remain_discoverable_without_qobject_parentage
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_cold_nexus_download_keeps_each_pattern
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_experiment_index_address_imports_its_listed_structure
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_import_experiment_keeps_and_discloses_the_existing_structure[different-address]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_import_experiment_keeps_and_discloses_the_existing_structure[different-database]
@@ -203431,6 +203432,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.030	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-2]
 0.030	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-3]
 0.020	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-4]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-phase-pv]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-res1-pv-header]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-sg-225]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-sg-62]
 0.050	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res5-table]
 0.040	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res5]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res6-file]
@@ -203455,6 +203460,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::t
 0.000	tests/integration/py/test_gsas_measured_data.py::test_plain_pattern_can_mention_bank_in_a_comment
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_ralf_centres_obey_header_edge_and_width_across_rebin_sections[step-changes]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_ralf_centres_obey_header_edge_and_width_across_rebin_sections[uniform-centre-spacing-with-unequal-edges]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_slight_first_bin_width_disagreement_uses_tabulated_edges
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_tof_gsas_units_warning_is_once_per_python_load[plain-banks]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_tof_gsas_units_warning_is_once_per_python_load[plain-factory]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_tof_gsas_units_warning_is_once_per_python_load[plain-project]

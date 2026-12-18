@@ -1,7 +1,7 @@
 {
   "engine": "FullProf.2k 8.50",
   "executable_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
-  "profiles_sha256": "bc9b9bdc2daad981f6816836e94dd2422ba88356bed1b52c5f78d7ad4d7695c7",
+  "profiles_sha256": "6b9c0288c12c742e6f86e7c09745fd6377e13669b4cbe5e5a5d11fb9753973f1",
   "cases": {
     "cw-1": {
       "grid": [
@@ -54,6 +54,55 @@
         "case.dat": "97241c2bf0b73c30fd23ca4d5de5bdfceb5c84df185e5ca9c4a82444cab5d159"
       },
       "prf_sha256": "0a7338ea7342f7142caa37cf01c71c79005e93024de6596c4bf5dcb92df5ca82"
+    },
+    "cw-res1-pv-header": {
+      "grid": [
+        24,
+        0.02,
+        120
+      ],
+      "inputs_sha256": {
+        "case.pcr": "27a9590b588c76cef5200c3dfe3fb52eca99069f085d583efd8058349a7be9b4",
+        "lab6.irf": "e70c9aabbd2f771e9082816da3f8e15c4ad3d6e9fcd0e0229611b71ac220fd7f",
+        "case.dat": "97241c2bf0b73c30fd23ca4d5de5bdfceb5c84df185e5ca9c4a82444cab5d159"
+      },
+      "prf_sha256": "31334cae57dc457a0a09832192fa548dbefe208637fee62093115dd6381f24eb"
+    },
+    "cw-phase-pv": {
+      "grid": [
+        24,
+        0.02,
+        120
+      ],
+      "inputs_sha256": {
+        "case.pcr": "40c561b07d1450e4aa2bee54d9d78564fd5cf9d2b1759326ac01a054678bd85e",
+        "case.dat": "97241c2bf0b73c30fd23ca4d5de5bdfceb5c84df185e5ca9c4a82444cab5d159"
+      },
+      "prf_sha256": "9661a224a3edee1d25dabccbe471502411d4ca02cb9108c0745a24acfc3059ce"
+    },
+    "cw-sg-225": {
+      "grid": [
+        24,
+        0.02,
+        120
+      ],
+      "inputs_sha256": {
+        "case.pcr": "c7143ea694808bc86a873d5f18aafa3fad1372df9e8495672fe0a78ed4ac6f3d",
+        "case.dat": "97241c2bf0b73c30fd23ca4d5de5bdfceb5c84df185e5ca9c4a82444cab5d159"
+      },
+      "prf_sha256": "e4980b25a9ea6254d77ecfa62fabd6beafeddfe56cdba0d33a1b452091545b86"
+    },
+    "cw-sg-62": {
+      "grid": [
+        24,
+        0.02,
+        120
+      ],
+      "inputs_sha256": {
+        "case.pcr": "f512772cb0a91022fb5c47d2d65a59755d69dc7b93cb2dbe7c421f686b1237bc",
+        "case.dat": "97241c2bf0b73c30fd23ca4d5de5bdfceb5c84df185e5ca9c4a82444cab5d159"
+      },
+      "prf_sha256": "e5c9699cae17bb0dc6e82d865e0a5dd313fb7c57c512a7133d21a68fd212a862"
     },
     "res5": {
       "grid": [

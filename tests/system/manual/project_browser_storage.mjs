@@ -75,7 +75,7 @@ print(json.dumps([c for c in candidates if sys.argv[1].encode() in base64.b64dec
   return matches;
 };
 try {
-  for (const scenario of (process.env.EDI_BROWSER_STORAGE_SCENARIOS || 'example-folder,example-zip,upload-fallback,disk-folder,disk-record,disk-zip,example-private,example-private-save,example-warning,example-warning-save-as,disk-chooser-folder-copy,disk-chooser-folder-move,disk-chooser-zip-copy,disk-chooser-zip-move').split(',')) {
+  for (const scenario of (process.env.EDI_BROWSER_STORAGE_SCENARIOS || 'example-folder,example-zip,upload-fallback,disk-folder,disk-record,disk-zip,example-private,example-private-save,example-warning,example-warning-save-as,disk-chooser-folder-copy,disk-chooser-folder-move,disk-chooser-zip-copy,disk-chooser-zip-move,create-in-picked-parent,unavailable-create-parent').split(',')) {
     console.log(mode,scenario,'starting');
     const privateStorage=scenario.startsWith('example-private'),warningScenario=scenario.startsWith('example-warning');
     const chooserScenario=scenario.startsWith('disk-chooser-');
@@ -118,7 +118,15 @@ try {
       } else {
         const pickerFacts=async options=>({suggestedName:options?.suggestedName??null,startIn:typeof options?.startIn==='string'?options.startIn:null,
         sameWorkingDirectory:options?.startIn?.kind==='directory'?await options.startIn.isSameEntry(await window.__storageHandles):false});
-      window.showDirectoryPicker=async options=>{window.__storageDirectoryOptions=await pickerFacts(options);++window.__storagePicks.directory;return await window.__storageHandles;};
+        window.showDirectoryPicker=async options=>{
+          ++window.__storagePicks.directory;
+          if(scenario==='unavailable-create-parent')
+            throw new DOMException('The selected folder is no longer available','NotFoundError');
+          window.__storageDirectoryOptions=await pickerFacts(options);
+          if(scenario==='create-in-picked-parent' && window.__storagePicks.directory>1)
+            return await window.__storageExportHandles;
+          return await window.__storageHandles;
+        };
         window.showOpenFilePicker=async options=>{
           window.__storageOpenOptions=options;
           ++window.__storagePicks.open;
@@ -316,6 +324,47 @@ try {
     await page.waitForFunction(expected=>window.ediBuildInfo?.build===expected&&typeof window.ediControlGeometry==='function',mode);
     assert.equal(await evaluate(()=>window.ediBuildInfo.build),mode,'The actual page runs the requested packed thread kit');
     await activate();
+    if(scenario==='create-in-picked-parent' || scenario==='unavailable-create-parent') {
+      const projectName='PickedParentProject';
+      await pointer('project.create');
+      await edit('createProject.name',projectName);
+      await pointer('createProject.chooseLocation');
+      await page.waitForFunction(()=>window.__storagePicks.directory===1,null,{timeout:5000});
+      assert.equal(await evaluate(()=>window.__storagePicks.open),0,
+        'Create Location opens a directory picker without opening a file picker');
+      if(scenario==='unavailable-create-parent') {
+        await control(/(?:folder|location|directory).*(?:unavailable|not available|could not|try again)|(?:unavailable|could not|cannot).*(?:folder|location|directory)/i);
+        const files=await readFiles(true);
+        assert(!Object.keys(files).some(path=>path.includes(projectName)),
+          'An unavailable browser folder leaves no project at the selected destination');
+      } else {
+        const checkStored=async prefix=>{
+          const record=prefix+'/'+projectName+'/project.edi';
+          await page.waitForFunction(async ({prefix,projectName})=>{
+            try {
+              const parent=await (prefix==='selected-folder'?window.__storageHandles:window.__storageExportHandles);
+              const folder=await parent.getDirectoryHandle(projectName);
+              return (await (await folder.getFileHandle('project.edi')).getFile()).size>0;
+            } catch(error) {
+              if(error.name==='NotFoundError')return false;
+              throw error;
+            }
+          },{prefix,projectName});
+          const files=await readFiles(true);
+          assert(Buffer.from(files[record],'base64').toString('utf8').includes(projectName),
+            'The project record is saved inside its own folder under the browser-picked parent');
+        };
+        await pointer('createProject.accept');
+        await checkStored('selected-folder');
+        await click(/^Save project as/);
+        await formatChoice();
+        await chooseDestination(true);
+        await page.waitForFunction(()=>window.__storagePicks.directory===2,null,{timeout:5000});
+        await checkStored('selected-exports');
+      }
+      console.log(mode,scenario,'PASS');
+      continue;
+    }
     if(scenario.startsWith('example')){
       // Find the real catalogue row through its actual search field, then real pointer input.
       await click(/Examples$/,'button');await edit('examples.search','sc-neut-cwl_tb2ti2o7-heidi');
