@@ -3000,7 +3000,8 @@ private slots:
 
     // A scan frame rewritten to the same size and modification time after a Save as began, while it asks its question,
     // is not published: an outside frame is copied in only as it was when the save began, and a frame carried in the
-    // project only with the content it had then, whatever the stage shares with it.
+    // project only with the content it had then, whatever the stage shares with it. By content, so on Windows too, where
+    // the stage's own copy of an unchanged carried frame must also take its place.
     void saveAsKeepsTheFramesAsTheSaveBegan_data() {
         QTest::addColumn<bool>("carried");
         QTest::addColumn<bool>("rewrite");
@@ -3010,9 +3011,6 @@ private slots:
                     << carried << rewrite;
     }
     void saveAsKeepsTheFramesAsTheSaveBegan() {
-#if defined(_WIN32)
-        QSKIP("Windows reads no change time (ADR-0069)");
-#endif
         QFETCH(bool, carried);
         QFETCH(bool, rewrite);
         QTemporaryDir root;
