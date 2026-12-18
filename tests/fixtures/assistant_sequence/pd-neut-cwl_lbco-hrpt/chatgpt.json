@@ -5,7 +5,7 @@
  "model": "gpt-6.2-sol",
  "effort": "medium",
  "show_actions": false,
- "edi_revision": "a1eb6ba904c5fa8ae393e7d1f8d42f2218b70489",
+ "edi_revision": "cd6f3e3924c34aaecc0b704ff387383dd793592b",
  "crysta_revision": "9a7dca458405601cb9a92d4e3da6b8527e2cfc61",
  "sdk_source_kind": "manifest",
  "runtime_pin": "codex 0.172.0",
@@ -13,15 +13,15 @@
   "sha256": "655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7",
   "version": "codex-app-server 0.172.0"
  },
- "instruction_digest": "8663eeb3e1f1457cd5f40debebf0481d961d4884ddb5bdb743754f8cde6b9555",
- "instructions_sha256": "ecbdddd73f19e0589135097fbc369cb75adc85ec975db409d0e46ca813aff297",
+ "instruction_digest": "0f0ee1da4e2336550d23d0d59f4f86ee4c2bd7232524df2bbea450a403f73cfd",
+ "instructions_sha256": "25cabeb216a18262dd6e12d9b277c4c771d15d126f5ca5672e0359c8399c6cc4",
  "fixture_digest": "ef50f09a8e8a4732f70316714e0b73d5f61cd2321c38aa4bcbfb5a66e64ae7c4",
  "submitted_prompt": "Fit this project.",
  "assistant_terminal": {
   "status": "completed",
   "native_settlement": "settled",
   "message_status": "completed",
-  "text": "Edi\u2019s standard fit **completed** at a plateau. The fit report gives **reduced \u03c7\u00b2 = 1.297** and **Rwp = 7.23%** for 3,098 points and 15 free parameters. Project saved.\n\n| Scope | Key fitted values (\u00b1 standard uncertainty) |\n|---|---|\n| `lbco` | Cubic cell edge: **3.890791 \u00b1 0.000039 \u00c5** |\n| `lbco` | Biso: La/Ba **0.515 \u00b1 0.028 \u00c5\u00b2**, Co **0.211 \u00b1 0.056 \u00c5\u00b2**, O **1.392 \u00b1 0.017 \u00c5\u00b2** |\n| `hrpt` | 2\u03b8 offset: **0.6204 \u00b1 0.0011\u00b0**; `lbco` phase scale: **9.132 \u00b1 0.054** |\n\nThe fit varied the cell edge, offset, phase scale, five background intensities, Gaussian U/V/W and Lorentzian Y, and three independent Biso values. La and Ba share Biso through the existing `biso_Ba = biso_La` constraint. Lorentzian X was fixed in the project and was not tested.\n\nThe closing trial tested all 15 listed parameters together and was rejected because it did not lower \u03c7\u00b2. The staged result was kept."
+  "text": "Edi\u2019s standard fitting sequence completed at a plateau. **Reduced chi-square: 1.297; Rwp: 7.23%.** The fit used 3,098 observations and 15 free parameters. Project saved.\n\n| Scope | Key saved values (\u00b1 standard uncertainty) |\n|---|---|\n| `lbco` structure | Cubic cell edge: 3.890791 \u00b1 0.000039 \u00c5. Isotropic displacements: La/Ba 0.515 \u00b1 0.028 \u00c5\u00b2, Co 0.211 \u00b1 0.056 \u00c5\u00b2, O 1.392 \u00b1 0.017 \u00c5\u00b2. The existing `biso_Ba = biso_La` relation kept La and Ba tied. |\n| `hrpt` dataset | 2\u03b8 zero offset: 0.6204 \u00b1 0.0011\u00b0. Phase scale: 9.132 \u00b1 0.054. |\n\nThe cell edge, three independent displacement parameters, zero offset, scale, five background intensities, and profile terms U, V, W and Y were free. The profile stage tried and kept U, V, W and Y. X was already fixed and was not tried. No coordinates or asymmetry terms were eligible.\n\nThe closing simultaneous trial tested all 15 listed parameters and was rejected because it did not lower chi-square. Edi kept the staged result."
  },
  "sequence_version": 1,
  "tool_calls": [
@@ -203,7 +203,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261218-135749",
+     "creation_timestamp_utc": "20261218-200818",
      "fit_result_current": false,
      "fit_undo_available": false,
      "fitting": false,
@@ -953,7 +953,7 @@
     ],
     "project": {
      "fitting_mode": "single",
-     "id": "afc0b639-98b3-46b7-9a6d-ae58f2888c73",
+     "id": "e702f91b-3345-4f61-a851-6a8a9739255d",
      "revision": "0"
     },
     "relations": {
@@ -2208,7 +2208,7 @@
     "active": true,
     "committed": true,
     "message": "Project saved.",
-    "path": "/tmp/EasyDiffraction-dowoyu/pd-neut-cwl_lbco-hrpt/project",
+    "path": "/tmp/EasyDiffraction-AtcZCL/pd-neut-cwl_lbco-hrpt/project",
     "presentation_complete": true,
     "reopened": false,
     "saved": true,
@@ -2992,7 +2992,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261218-135808",
+     "creation_timestamp_utc": "20261218-200828",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
@@ -3151,6 +3151,1019 @@
      "show_actions": false
     },
     "schema": "edi.assistant.outgoing/1"
+   }
+  },
+  {
+   "tool": "inspect_project",
+   "arguments": {},
+   "reply": {
+    "datasets": [
+     {
+      "absorption_type": "none",
+      "absorption_type_options": [
+       "none",
+       "cylinder-hewat",
+       "cylinder-lobanov"
+      ],
+      "axis": {
+       "count": 3098,
+       "kind": "two_theta",
+       "max": 164.85,
+       "min": 10,
+       "unit": "degrees"
+      },
+      "background": {
+       "anchors": [
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "1",
+         "intensity": 169.6,
+         "position": 10,
+         "uncertainty": 1.4
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "2",
+         "intensity": 165,
+         "position": 30,
+         "uncertainty": 1
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "3",
+         "intensity": 166.99,
+         "position": 50,
+         "uncertainty": 0.74
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "4",
+         "intensity": 175.89,
+         "position": 110,
+         "uncertainty": 0.65
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "5",
+         "intensity": 171.24,
+         "position": 165,
+         "uncertainty": 0.92
+        }
+       ],
+       "estimate": {
+        "in_peaks": "move",
+        "max_terms": null,
+        "method": "auto",
+        "mode": "manual",
+        "n_points": null,
+        "smoothness": null,
+        "tolerance": null,
+        "use_model": "auto",
+        "width": null
+       },
+       "fixed_anchors_omitted": 0,
+       "origin": null,
+       "terms": [],
+       "type": "line-segment",
+       "x_max": null,
+       "x_min": null
+      },
+      "beam_mode": "constant wavelength",
+      "calculation_only": false,
+      "cutoff_widths": 30,
+      "data_status": "present",
+      "dataset_weight": 1,
+      "excluded_regions": [
+       {
+        "first": 0,
+        "id": "1",
+        "second": 5
+       },
+       {
+        "first": 165,
+        "id": "2",
+        "second": 180
+       }
+      ],
+      "extinction_type": null,
+      "extinction_type_options": [],
+      "id": "hrpt",
+      "mosaic_distribution": null,
+      "mosaic_distribution_options": [],
+      "observations": {
+       "intensity_count": 3098,
+       "sigma_count": 3098,
+       "weighting": "measured_standard_uncertainty"
+      },
+      "peak_profile": "cwl_tch_pseudo_voigt",
+      "peak_profile_options": [
+       "cwl_gaussian",
+       "cwl_lorentzian",
+       "cwl_pseudo_voigt",
+       "cwl_pseudo_voigt_berar_baldinozzi",
+       "cwl_pseudo_voigt_fcj",
+       "cwl_tch_pseudo_voigt",
+       "cwl_tch_pseudo_voigt_fcj"
+      ],
+      "phases": [
+       {
+        "enabled": true,
+        "structure_id": "lbco"
+       }
+      ],
+      "probe": "neutron",
+      "sample_form": "powder"
+     }
+    ],
+    "diagnostics": [
+     {
+      "code": "edi.assistant.diagnostics_unavailable",
+      "message": "A general engine diagnostic/action catalog is not available",
+      "path": "",
+      "severity": "info"
+     }
+    ],
+    "native_actions": [
+     "create_project",
+     "show_report",
+     "inspect_project",
+     "inspect_data",
+     "list_parameters",
+     "diagnostics",
+     "set_parameters",
+     "set_free",
+     "run_fit",
+     "undo_fit",
+     "load_structure",
+     "create_experiment",
+     "set_experiment_type",
+     "load_data",
+     "read_selected_file",
+     "create_structure",
+     "edit_structure",
+     "edit_atom",
+     "edit_experiment",
+     "acquire_inputs",
+     "save_project",
+     "add_relations",
+     "edit_relation",
+     "edit_background",
+     "estimate_background",
+     "research",
+     "run_fit_sequence"
+    ],
+    "native_state": {
+     "calculating": false,
+     "calculations": [
+      {
+       "calculated_available": true,
+       "calculated_points": 3098,
+       "calculation_error": "",
+       "calculation_error_complete": true,
+       "calculation_error_present": false,
+       "dataset_id": "hrpt",
+       "pattern_available": true,
+       "stale": false
+      }
+     ],
+     "creation_timestamp_utc": "20261218-200831",
+     "fit_result_current": true,
+     "fit_undo_available": false,
+     "fitting": false,
+     "interface_groups": [
+      {
+       "admitted": true,
+       "category_id": "space_group",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "cell",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site_aniso",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_length",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "space_group_symop",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "expanded_atom_site",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom_bond",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "instrument",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "excluded_region",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "linked_structure",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak_profile",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background_estimate",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak_profile",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "absorption",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "preferred_orientation",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_source",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "data",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "refln",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Info"
+      }
+     ],
+     "project_modified": false,
+     "selected_experiment_id": "hrpt",
+     "selected_structure_id": "lbco",
+     "show_actions": false
+    },
+    "parameters": [
+     {
+      "dependence": "independent",
+      "file_su": "0.000039",
+      "file_value": "3.890791",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.cell.length_a",
+      "refinable": true,
+      "uncertainty": 3.9e-05,
+      "unique_name": "lbco.cell.length_a",
+      "unit": "angstroms",
+      "value": 3.890791
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "3.89079",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.length_b",
+      "refinable": false,
+      "uncertainty": 3.9e-05,
+      "unique_name": "lbco.cell.length_b",
+      "unit": "angstroms",
+      "value": 3.890791
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "3.89079",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.length_c",
+      "refinable": false,
+      "uncertainty": 3.9e-05,
+      "unique_name": "lbco.cell.length_c",
+      "unit": "angstroms",
+      "value": 3.890791
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_alpha",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.cell.angle_alpha",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_beta",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.cell.angle_beta",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_gamma",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.cell.angle_gamma",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[La].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.La.fract_x",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[La].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.La.fract_y",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[La].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.La.fract_z",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[La].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.La.occupancy",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.028",
+      "file_value": "0.515",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.atom_sites[La].adp_iso",
+      "refinable": true,
+      "uncertainty": 0.028,
+      "unique_name": "lbco.atom_site.La.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 0.515
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Ba].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Ba.fract_x",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Ba].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Ba.fract_y",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Ba].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Ba.fract_z",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[Ba].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Ba.occupancy",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "constrained",
+      "file_su": "0.028",
+      "file_value": "0.515",
+      "fit_reason": "set by a constraint",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Ba].adp_iso",
+      "refinable": false,
+      "uncertainty": 0.028,
+      "unique_name": "lbco.atom_site.Ba.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 0.515
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Co].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Co.fract_x",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Co].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Co.fract_y",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Co].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Co.fract_z",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[Co].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Co.occupancy",
+      "unit": "dimensionless",
+      "value": 1
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.056",
+      "file_value": "0.211",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.atom_sites[Co].adp_iso",
+      "refinable": true,
+      "uncertainty": 0.056,
+      "unique_name": "lbco.atom_site.Co.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 0.211
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[O].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.O.fract_x",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[O].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.O.fract_y",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[O].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.O.fract_z",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[O].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.O.occupancy",
+      "unit": "dimensionless",
+      "value": 1
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.017",
+      "file_value": "1.392",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.atom_sites[O].adp_iso",
+      "refinable": true,
+      "uncertainty": 0.017,
+      "unique_name": "lbco.atom_site.O.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 1.392
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "1.494",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument.setup_wavelength",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "hrpt.instrument.setup_wavelength",
+      "unit": "angstroms",
+      "value": 1.494
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0011",
+      "file_value": "0.6204",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.instrument.calib_twotheta_offset",
+      "refinable": true,
+      "uncertainty": 0.0011,
+      "unique_name": "hrpt.instrument.calib_twotheta_offset",
+      "unit": "degrees",
+      "value": 0.6204
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument.calib_sample_displacement",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.instrument.calib_sample_displacement",
+      "unit": "degrees",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument.calib_sample_transparency",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.instrument.calib_sample_transparency",
+      "unit": "degrees",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0032",
+      "file_value": "0.0826",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.instrument_profile.broad_gauss_u",
+      "refinable": true,
+      "uncertainty": 0.0032,
+      "unique_name": "hrpt.instrument_profile.broad_gauss_u",
+      "unit": "degrees_squared",
+      "value": 0.0826
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0067",
+      "file_value": "-0.1176",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.instrument_profile.broad_gauss_v",
+      "refinable": true,
+      "uncertainty": 0.0067,
+      "unique_name": "hrpt.instrument_profile.broad_gauss_v",
+      "unit": "degrees_squared",
+      "value": -0.1176
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0033",
+      "file_value": "0.1213",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.instrument_profile.broad_gauss_w",
+      "refinable": true,
+      "uncertainty": 0.0033,
+      "unique_name": "hrpt.instrument_profile.broad_gauss_w",
+      "unit": "degrees_squared",
+      "value": 0.1213
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument_profile.broad_lorentz_x",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "hrpt.instrument_profile.broad_lorentz_x",
+      "unit": "degrees",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0022",
+      "file_value": "0.0839",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.instrument_profile.broad_lorentz_y",
+      "refinable": true,
+      "uncertainty": 0.0022,
+      "unique_name": "hrpt.instrument_profile.broad_lorentz_y",
+      "unit": "degrees",
+      "value": 0.0839
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "this fit's data cannot determine it",
+      "fittable": false,
+      "free": false,
+      "path": "experiment.instrument_profile.broad_lorentz_z",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "hrpt.instrument_profile.broad_lorentz_z",
+      "unit": "degrees",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": "1.4",
+      "file_value": "169.6",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[1].intensity",
+      "refinable": true,
+      "uncertainty": 1.4,
+      "unique_name": "hrpt.background.1.intensity",
+      "unit": "arbitrary",
+      "value": 169.6
+     },
+     {
+      "dependence": "independent",
+      "file_su": "1.0",
+      "file_value": "165.0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[2].intensity",
+      "refinable": true,
+      "uncertainty": 1,
+      "unique_name": "hrpt.background.2.intensity",
+      "unit": "arbitrary",
+      "value": 165
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.74",
+      "file_value": "166.99",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[3].intensity",
+      "refinable": true,
+      "uncertainty": 0.74,
+      "unique_name": "hrpt.background.3.intensity",
+      "unit": "arbitrary",
+      "value": 166.99
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.65",
+      "file_value": "175.89",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[4].intensity",
+      "refinable": true,
+      "uncertainty": 0.65,
+      "unique_name": "hrpt.background.4.intensity",
+      "unit": "arbitrary",
+      "value": 175.89
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.92",
+      "file_value": "171.24",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[5].intensity",
+      "refinable": true,
+      "uncertainty": 0.92,
+      "unique_name": "hrpt.background.5.intensity",
+      "unit": "arbitrary",
+      "value": 171.24
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.054",
+      "file_value": "9.132",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.linked_structures[lbco].scale",
+      "refinable": true,
+      "uncertainty": 0.054,
+      "unique_name": "hrpt.linked_structure.lbco.scale",
+      "unit": "dimensionless",
+      "value": 9.132
+     }
+    ],
+    "project": {
+     "fitting_mode": "single",
+     "id": "e702f91b-3345-4f61-a851-6a8a9739255d",
+     "revision": "2"
+    },
+    "relations": {
+     "aliases": [
+      {
+       "id": "biso_La",
+       "parameter_unique_name": "lbco.atom_site.La.adp_iso"
+      },
+      {
+       "id": "biso_Ba",
+       "parameter_unique_name": "lbco.atom_site.Ba.adp_iso"
+      }
+     ],
+     "constraints": [
+      {
+       "enabled": true,
+       "expression": "biso_Ba = biso_La",
+       "id": "biso_Ba"
+      }
+     ]
+    },
+    "schema": "edi.assistant.outgoing/1",
+    "selected_files": {
+     "collection_id": "",
+     "files": [],
+     "generation": "0"
+    },
+    "skills": [
+     {
+      "id": "fullprof-intake",
+      "sha256": "81f408c7b14c3d3fab4879d5b1321cc40f786df4b66d4a64cb1297071fd9cb8d"
+     },
+     {
+      "id": "gsas-intake",
+      "sha256": "8185988dcf5356bc796a405bafe8dc6424d56d54339554e2bc4824c89977da9d"
+     },
+     {
+      "id": "project-assistance",
+      "sha256": "1015e3ae054b11d12b269273e2359b0889ea870fa00688247d52c1c5e0d16ab7"
+     },
+     {
+      "id": "refinement-strategy",
+      "sha256": "0d6b9b90dc83062ed4488e0b871ca824f9dbcf841d84ba8a222924544df5ee1c"
+     }
+    ],
+    "structures": [
+     {
+      "anisotropic_site_ids": [],
+      "id": "lbco",
+      "sites": [
+       {
+        "adp_type": "Biso",
+        "id": "La",
+        "type_symbol": "La",
+        "wyckoff": "a"
+       },
+       {
+        "adp_type": "Biso",
+        "id": "Ba",
+        "type_symbol": "Ba",
+        "wyckoff": "a"
+       },
+       {
+        "adp_type": "Biso",
+        "id": "Co",
+        "type_symbol": "Co",
+        "wyckoff": "b"
+       },
+       {
+        "adp_type": "Biso",
+        "id": "O",
+        "type_symbol": "O",
+        "wyckoff": "c"
+       }
+      ],
+      "space_group": {
+       "hm": "P m -3 m",
+       "it_number": null,
+       "setting": "1"
+      }
+     }
+    ]
    }
   }
  ],

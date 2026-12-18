@@ -5,7 +5,7 @@
  "model": "gpt-6.2-sol",
  "effort": "medium",
  "show_actions": false,
- "edi_revision": "a1eb6ba904c5fa8ae393e7d1f8d42f2218b70489",
+ "edi_revision": "cd6f3e3924c34aaecc0b704ff387383dd793592b",
  "crysta_revision": "9a7dca458405601cb9a92d4e3da6b8527e2cfc61",
  "sdk_source_kind": "manifest",
  "runtime_pin": "codex 0.172.0",
@@ -13,15 +13,15 @@
   "sha256": "655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7",
   "version": "codex-app-server 0.172.0"
  },
- "instruction_digest": "8663eeb3e1f1457cd5f40debebf0481d961d4884ddb5bdb743754f8cde6b9555",
- "instructions_sha256": "ecbdddd73f19e0589135097fbc369cb75adc85ec975db409d0e46ca813aff297",
+ "instruction_digest": "0f0ee1da4e2336550d23d0d59f4f86ee4c2bd7232524df2bbea450a403f73cfd",
+ "instructions_sha256": "25cabeb216a18262dd6e12d9b277c4c771d15d126f5ca5672e0359c8399c6cc4",
  "fixture_digest": "da7d661e1dd0a7b83a83069fe5556f289f8720bb4e01ec4477f940af3d58e04e",
  "submitted_prompt": "Fit this project.",
  "assistant_terminal": {
   "status": "completed",
   "native_settlement": "settled",
   "message_status": "completed",
-  "text": "The joint fit **completed**, and the project was saved. The fit report gives **reduced \u03c7\u00b2 = 13.853** and **Rwp = 7.15%** overall (7.08% for `expt_n2`, 7.22% for `expt_s2`). Both datasets still show a clear intensity mismatch at the ferrite peak near 79,200 \u00b5s.\n\nKey fitted values as saved (\u00b1 standard uncertainty):\n\n| Parameter | `expt_n2` | `expt_s2` |\n|---|---:|---:|\n| Ferrite scale | 403.5 \u00b1 1.2 | 401.3 \u00b1 1.2 |\n| Austenite scale | 95.84 \u00b1 0.24 | 96.14 \u00b1 0.24 |\n| Time-of-flight offset (\u00b5s) | \u22122.09 \u00b1 0.13 | \u221210.29 \u00b1 0.13 |\n\nFerrite Fe \\(B_\\mathrm{iso}\\) was **1.7153 \u00b1 0.0089 \u00c5\u00b2**. The existing constraint `biso_austenite = biso_ferrite` ties austenite Fe to that same value.\n\nThe fit retained **75 free parameters**: the two phase scales, offset, 30 background intensities, and profile terms \u03c3\u2080\u2013\u03c3\u2082 and \u03b3\u2080 for each dataset, plus the shared Fe displacement. The higher-order Lorentzian terms \u03b3\u2081 and \u03b3\u2082 were fixed and not tried. Edi rejected the closing trial of all 75 parameters because it did not meaningfully lower reduced \u03c7\u00b2, and kept the staged result."
+  "text": "**The joint fit completed, and the project was saved.** The fit report gives a reduced \u03c7\u00b2 of **13.853** and a joint **Rwp of 7.147%** (`expt_n2`: 7.078%; `expt_s2`: 7.216%). The elevated reduced \u03c7\u00b2 indicates that the discrepancies are larger than expected from the supplied measurement uncertainties.\n\n| Dataset | Ferrite scale | Austenite scale | TOF offset (\u00b5s) |\n|---|---:|---:|---:|\n| `expt_n2` | 403.5 \u00b1 1.2 | 95.84 \u00b1 0.24 | \u22122.09 \u00b1 0.13 |\n| `expt_s2` | 401.3 \u00b1 1.2 | 96.14 \u00b1 0.24 | \u221210.29 \u00b1 0.13 |\n\nFerrite Fe had a fitted \\(B_\\mathrm{iso}\\) of **1.7153 \u00b1 0.0089 \u00c5\u00b2**, shared with austenite Fe through the existing `biso_austenite = biso_ferrite` constraint.\n\nThe fit retained 75 free parameters: the four phase scales, two TOF offsets, 60 background intensities, eight peak-width coefficients, and one shared displacement parameter. Both banks kept Gaussian \u03c3\u2080\u2013\u03c3\u2082 and Lorentzian \u03b3\u2080; \u03b3\u2081 and \u03b3\u2082 stayed fixed and were not tried. The closing simultaneous trial of all 75 parameters was rejected because it did not meaningfully lower \u03c7\u00b2, so Edi kept the staged result."
  },
  "sequence_version": 1,
  "tool_calls": [
@@ -755,7 +755,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261218-140249",
+     "creation_timestamp_utc": "20261218-200901",
      "fit_result_current": false,
      "fit_undo_available": false,
      "fitting": false,
@@ -2576,7 +2576,7 @@
     ],
     "project": {
      "fitting_mode": "joint",
-     "id": "c6a38a75-db52-4b1e-a10c-43c444c86883",
+     "id": "16b81dca-ca91-466b-887d-033d3a965064",
      "revision": "0"
     },
     "relations": {
@@ -5592,13 +5592,3102 @@
    }
   },
   {
+   "tool": "inspect_project",
+   "arguments": {},
+   "reply": {
+    "datasets": [
+     {
+      "absorption_type": "none",
+      "absorption_type_options": [
+       "none",
+       "cylinder"
+      ],
+      "axis": {
+       "count": 2999,
+       "kind": "time_of_flight",
+       "max": 135592.47482202607,
+       "min": 40094.52341631884,
+       "unit": "\u00b5s"
+      },
+      "background": {
+       "anchors": [
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "1",
+         "intensity": -0.018497176452951392,
+         "position": 40111.8789,
+         "uncertainty": 0.005689887406752927
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "2",
+         "intensity": 0.1868132382974247,
+         "position": 41193.5664,
+         "uncertainty": 0.060456592168294784
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "3",
+         "intensity": 0.2061811333494468,
+         "position": 42041.375,
+         "uncertainty": 0.07050390948832266
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "4",
+         "intensity": 0.20361649112828767,
+         "position": 42713.7734,
+         "uncertainty": 0.037886767394054825
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "5",
+         "intensity": 0.2147890094051128,
+         "position": 44409.3945,
+         "uncertainty": 0.029958225144535805
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "6",
+         "intensity": 0.25471503338024354,
+         "position": 45198.7344,
+         "uncertainty": 0.03311940220885121
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "7",
+         "intensity": 0.1810505593094133,
+         "position": 46251.1875,
+         "uncertainty": 0.016212170075654363
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "8",
+         "intensity": 0.2249848264679325,
+         "position": 49350.0742,
+         "uncertainty": 0.014085889869412012
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "9",
+         "intensity": 0.20491567955123194,
+         "position": 51289.6836,
+         "uncertainty": 0.01100227186037243
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "10",
+         "intensity": 0.19946755908943647,
+         "position": 55245.1992,
+         "uncertainty": 0.011451240567618993
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "11",
+         "intensity": 0.24661842689886532,
+         "position": 55679.707,
+         "uncertainty": 0.027344112289880335
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "12",
+         "intensity": 0.24030291161535103,
+         "position": 56383.9102,
+         "uncertainty": 0.014927183918181245
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "13",
+         "intensity": 0.2828271023437814,
+         "position": 58956.1797,
+         "uncertainty": 0.013378217746991862
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "14",
+         "intensity": 0.3044347024942075,
+         "position": 61536.457,
+         "uncertainty": 0.014780058842368143
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "15",
+         "intensity": 0.3378064185951926,
+         "position": 63768.0469,
+         "uncertainty": 0.017255512059777885
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "16",
+         "intensity": 0.27794010254558427,
+         "position": 65581.2109,
+         "uncertainty": 0.011719018166842546
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "17",
+         "intensity": 0.2550378599591724,
+         "position": 70183.8516,
+         "uncertainty": 0.010525960529808559
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "18",
+         "intensity": 0.23725225416654844,
+         "position": 71787.8203,
+         "uncertainty": 0.007491804410906801
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "19",
+         "intensity": 0.22393882617366953,
+         "position": 78343.1094,
+         "uncertainty": 0.006903075790784951
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "20",
+         "intensity": 0.17620833221267262,
+         "position": 80016.8047,
+         "uncertainty": 0.0042575946405085515
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "21",
+         "intensity": 0.23481373406106662,
+         "position": 98141.8516,
+         "uncertainty": 0.004523404091797636
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "22",
+         "intensity": 0.42698696801874036,
+         "position": 99262.2344,
+         "uncertainty": 0.016567730053118995
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "23",
+         "intensity": 0.4464327913570777,
+         "position": 100985.8516,
+         "uncertainty": 0.017832779823938136
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "24",
+         "intensity": 0.3471096241670884,
+         "position": 101933.8516,
+         "uncertainty": 0.009170433092305988
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "25",
+         "intensity": 0.5320767563489391,
+         "position": 108656.0312,
+         "uncertainty": 0.01139336745578934
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "26",
+         "intensity": 0.9445966130234461,
+         "position": 110896.75,
+         "uncertainty": 0.027190701747086293
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "27",
+         "intensity": 1.1594461960101468,
+         "position": 113137.4844,
+         "uncertainty": 0.03995568496759885
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "28",
+         "intensity": 1.0633108557916016,
+         "position": 114430.2031,
+         "uncertainty": 0.03600084589258949
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "29",
+         "intensity": 0.9646040234948778,
+         "position": 116929.4844,
+         "uncertainty": 0.028783071279888706
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "30",
+         "intensity": 0.686459789454454,
+         "position": 119428.7422,
+         "uncertainty": 0.012698973811422673
+        },
+        {
+         "dependence": "independent",
+         "free": false,
+         "id": "31",
+         "intensity": 0.0692,
+         "position": 134506.3438,
+         "uncertainty": 0
+        }
+       ],
+       "estimate": {
+        "in_peaks": "move",
+        "max_terms": null,
+        "method": "auto",
+        "mode": "manual",
+        "n_points": null,
+        "smoothness": null,
+        "tolerance": null,
+        "use_model": "auto",
+        "width": null
+       },
+       "fixed_anchors_omitted": 0,
+       "origin": null,
+       "terms": [],
+       "type": "line-segment",
+       "x_max": null,
+       "x_min": null
+      },
+      "beam_mode": "time-of-flight",
+      "calculation_only": false,
+      "cutoff_widths": 12,
+      "data_status": "present",
+      "dataset_weight": 0.5,
+      "excluded_regions": [
+       {
+        "first": 20000,
+        "id": "1",
+        "second": 40158.2305
+       },
+       {
+        "first": 130000,
+        "id": "2",
+        "second": 180000
+       },
+       {
+        "first": 40221.93896189016,
+        "id": "3",
+        "second": 40221.93896189016
+       }
+      ],
+      "extinction_type": null,
+      "extinction_type_options": [],
+      "id": "expt_n2",
+      "mosaic_distribution": null,
+      "mosaic_distribution_options": [],
+      "observations": {
+       "intensity_count": 2999,
+       "sigma_count": 2999,
+       "weighting": "measured_standard_uncertainty"
+      },
+      "peak_profile": "tof_pseudo_voigt",
+      "peak_profile_options": [
+       "tof_jorgensen",
+       "tof_jorgensen_von_dreele",
+       "tof_pseudo_voigt",
+       "tof_ikeda_carpenter"
+      ],
+      "phases": [
+       {
+        "enabled": true,
+        "structure_id": "ferrite"
+       },
+       {
+        "enabled": true,
+        "structure_id": "austenite"
+       }
+      ],
+      "probe": "neutron",
+      "sample_form": "powder"
+     },
+     {
+      "absorption_type": "none",
+      "absorption_type_options": [
+       "none",
+       "cylinder"
+      ],
+      "axis": {
+       "count": 2999,
+       "kind": "time_of_flight",
+       "max": 135592.47482202607,
+       "min": 40094.52341631884,
+       "unit": "\u00b5s"
+      },
+      "background": {
+       "anchors": [
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "1",
+         "intensity": 0.01711988443976804,
+         "position": 40111.8789,
+         "uncertainty": 0.05074504221610429
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "2",
+         "intensity": 0.1496318608917336,
+         "position": 41193.5664,
+         "uncertainty": 0.05913049378354138
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "3",
+         "intensity": 0.1851722663985293,
+         "position": 42041.375,
+         "uncertainty": 0.06524900025640627
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "4",
+         "intensity": 0.1983578985186753,
+         "position": 42713.7734,
+         "uncertainty": 0.03531662409718117
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "5",
+         "intensity": 0.19040403435680547,
+         "position": 44409.3945,
+         "uncertainty": 0.029020872345225972
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "6",
+         "intensity": 0.2150645711644963,
+         "position": 45198.7344,
+         "uncertainty": 0.030001103992002304
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "7",
+         "intensity": 0.18919193591628652,
+         "position": 46251.1875,
+         "uncertainty": 0.016574427341095224
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "8",
+         "intensity": 0.2201885284911289,
+         "position": 49350.0742,
+         "uncertainty": 0.013927024355190885
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "9",
+         "intensity": 0.1996659182169222,
+         "position": 51289.6836,
+         "uncertainty": 0.010678887027018415
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "10",
+         "intensity": 0.19846452026456662,
+         "position": 55245.1992,
+         "uncertainty": 0.011178657923109007
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "11",
+         "intensity": 0.22827661776673838,
+         "position": 55679.707,
+         "uncertainty": 0.026530446714605676
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "12",
+         "intensity": 0.244624932700511,
+         "position": 56383.9102,
+         "uncertainty": 0.015015407768046798
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "13",
+         "intensity": 0.2928703316111237,
+         "position": 58956.1797,
+         "uncertainty": 0.013497987290049713
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "14",
+         "intensity": 0.30841170397496076,
+         "position": 61536.457,
+         "uncertainty": 0.014888765072414527
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "15",
+         "intensity": 0.3266039582593053,
+         "position": 63768.0469,
+         "uncertainty": 0.017056328109006272
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "16",
+         "intensity": 0.29874940057318566,
+         "position": 65581.2109,
+         "uncertainty": 0.012306236194087146
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "17",
+         "intensity": 0.25844283508714516,
+         "position": 70183.8516,
+         "uncertainty": 0.010738038842547355
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "18",
+         "intensity": 0.2327900238447826,
+         "position": 71787.8203,
+         "uncertainty": 0.007359132478482703
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "19",
+         "intensity": 0.21645479276785193,
+         "position": 78343.1094,
+         "uncertainty": 0.006680335722844617
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "20",
+         "intensity": 0.16950962685901522,
+         "position": 80016.8047,
+         "uncertainty": 0.004140645776524997
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "21",
+         "intensity": 0.24044379352120943,
+         "position": 98141.8516,
+         "uncertainty": 0.0045365622436167735
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "22",
+         "intensity": 0.43428552463514447,
+         "position": 99262.2344,
+         "uncertainty": 0.01679743354477448
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "23",
+         "intensity": 0.438224549567214,
+         "position": 100985.8516,
+         "uncertainty": 0.017482441387657293
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "24",
+         "intensity": 0.3434771759050986,
+         "position": 101933.8516,
+         "uncertainty": 0.009174093334497598
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "25",
+         "intensity": 0.5361138743519525,
+         "position": 108656.0312,
+         "uncertainty": 0.011487492751192154
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "26",
+         "intensity": 0.9569679935525404,
+         "position": 110896.75,
+         "uncertainty": 0.027218647566478106
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "27",
+         "intensity": 1.1703679273487695,
+         "position": 113137.4844,
+         "uncertainty": 0.04039522496275733
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "28",
+         "intensity": 1.1231201242993982,
+         "position": 114430.2031,
+         "uncertainty": 0.03706015018580435
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "29",
+         "intensity": 0.9187727696398608,
+         "position": 116929.4844,
+         "uncertainty": 0.027668447196763545
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "30",
+         "intensity": 0.6894580033354083,
+         "position": 119428.7422,
+         "uncertainty": 0.012678250196898461
+        },
+        {
+         "dependence": "independent",
+         "free": false,
+         "id": "31",
+         "intensity": 0.0692,
+         "position": 134506.3438,
+         "uncertainty": 0
+        }
+       ],
+       "estimate": {
+        "in_peaks": "move",
+        "max_terms": null,
+        "method": "auto",
+        "mode": "manual",
+        "n_points": null,
+        "smoothness": null,
+        "tolerance": null,
+        "use_model": "auto",
+        "width": null
+       },
+       "fixed_anchors_omitted": 0,
+       "origin": null,
+       "terms": [],
+       "type": "line-segment",
+       "x_max": null,
+       "x_min": null
+      },
+      "beam_mode": "time-of-flight",
+      "calculation_only": false,
+      "cutoff_widths": 12,
+      "data_status": "present",
+      "dataset_weight": 0.5,
+      "excluded_regions": [
+       {
+        "first": 20000,
+        "id": "1",
+        "second": 40158.2305
+       },
+       {
+        "first": 130000,
+        "id": "2",
+        "second": 180000
+       }
+      ],
+      "extinction_type": null,
+      "extinction_type_options": [],
+      "id": "expt_s2",
+      "mosaic_distribution": null,
+      "mosaic_distribution_options": [],
+      "observations": {
+       "intensity_count": 2999,
+       "sigma_count": 2999,
+       "weighting": "measured_standard_uncertainty"
+      },
+      "peak_profile": "tof_pseudo_voigt",
+      "peak_profile_options": [
+       "tof_jorgensen",
+       "tof_jorgensen_von_dreele",
+       "tof_pseudo_voigt",
+       "tof_ikeda_carpenter"
+      ],
+      "phases": [
+       {
+        "enabled": true,
+        "structure_id": "ferrite"
+       },
+       {
+        "enabled": true,
+        "structure_id": "austenite"
+       }
+      ],
+      "probe": "neutron",
+      "sample_form": "powder"
+     }
+    ],
+    "diagnostics": [
+     {
+      "code": "edi.assistant.diagnostics_unavailable",
+      "message": "A general engine diagnostic/action catalog is not available",
+      "path": "",
+      "severity": "info"
+     }
+    ],
+    "native_actions": [
+     "create_project",
+     "show_report",
+     "inspect_project",
+     "inspect_data",
+     "list_parameters",
+     "diagnostics",
+     "set_parameters",
+     "set_free",
+     "run_fit",
+     "undo_fit",
+     "load_structure",
+     "create_experiment",
+     "set_experiment_type",
+     "load_data",
+     "read_selected_file",
+     "create_structure",
+     "edit_structure",
+     "edit_atom",
+     "edit_experiment",
+     "acquire_inputs",
+     "save_project",
+     "add_relations",
+     "edit_relation",
+     "edit_background",
+     "estimate_background",
+     "research",
+     "run_fit_sequence"
+    ],
+    "native_state": {
+     "calculating": false,
+     "calculations": [
+      {
+       "calculated_available": true,
+       "calculated_points": 2999,
+       "calculation_error": "",
+       "calculation_error_complete": true,
+       "calculation_error_present": false,
+       "dataset_id": "expt_n2",
+       "pattern_available": true,
+       "stale": false
+      },
+      {
+       "calculated_available": true,
+       "calculated_points": 2999,
+       "calculation_error": "",
+       "calculation_error_complete": true,
+       "calculation_error_present": false,
+       "dataset_id": "expt_s2",
+       "pattern_available": true,
+       "stale": false
+      }
+     ],
+     "creation_timestamp_utc": "20261218-200919",
+     "fit_result_current": true,
+     "fit_undo_available": false,
+     "fitting": false,
+     "interface_groups": [
+      {
+       "admitted": true,
+       "category_id": "space_group",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "cell",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site_aniso",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_length",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "space_group_symop",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "expanded_atom_site",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom_bond",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "instrument",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "excluded_region",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "linked_structure",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak_profile",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background_estimate",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "linked_structure",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak_profile",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "absorption",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_source",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "data",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "pd_calc",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "refln",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Info"
+      }
+     ],
+     "project_modified": true,
+     "selected_experiment_id": "expt_n2",
+     "selected_structure_id": "austenite",
+     "show_actions": false
+    },
+    "parameters": [
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "3.6468",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structures[austenite].cell.length_a",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "austenite.cell.length_a",
+      "unit": "angstroms",
+      "value": 3.6468
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "3.6468",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[austenite].cell.length_b",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "austenite.cell.length_b",
+      "unit": "angstroms",
+      "value": 3.6468
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "3.6468",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[austenite].cell.length_c",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "austenite.cell.length_c",
+      "unit": "angstroms",
+      "value": 3.6468
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[austenite].cell.angle_alpha",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "austenite.cell.angle_alpha",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[austenite].cell.angle_beta",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "austenite.cell.angle_beta",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[austenite].cell.angle_gamma",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "austenite.cell.angle_gamma",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[austenite].atom_sites[Fe].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "austenite.atom_site.Fe.fract_x",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[austenite].atom_sites[Fe].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "austenite.atom_site.Fe.fract_y",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[austenite].atom_sites[Fe].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "austenite.atom_site.Fe.fract_z",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structures[austenite].atom_sites[Fe].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "austenite.atom_site.Fe.occupancy",
+      "unit": "dimensionless",
+      "value": 1
+     },
+     {
+      "dependence": "constrained",
+      "file_su": "0.0089",
+      "file_value": "1.7153",
+      "fit_reason": "set by a constraint",
+      "fittable": false,
+      "free": false,
+      "path": "structures[austenite].atom_sites[Fe].adp_iso",
+      "refinable": false,
+      "uncertainty": 0.008843179892969458,
+      "unique_name": "austenite.atom_site.Fe.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 1.715331965306839
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "2.886",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structures[ferrite].cell.length_a",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "ferrite.cell.length_a",
+      "unit": "angstroms",
+      "value": 2.886
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "2.886",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[ferrite].cell.length_b",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "ferrite.cell.length_b",
+      "unit": "angstroms",
+      "value": 2.886
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "2.886",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[ferrite].cell.length_c",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "ferrite.cell.length_c",
+      "unit": "angstroms",
+      "value": 2.886
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[ferrite].cell.angle_alpha",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "ferrite.cell.angle_alpha",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[ferrite].cell.angle_beta",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "ferrite.cell.angle_beta",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[ferrite].cell.angle_gamma",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "ferrite.cell.angle_gamma",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[ferrite].atom_sites[Fe].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "ferrite.atom_site.Fe.fract_x",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[ferrite].atom_sites[Fe].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "ferrite.atom_site.Fe.fract_y",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structures[ferrite].atom_sites[Fe].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "ferrite.atom_site.Fe.fract_z",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structures[ferrite].atom_sites[Fe].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "ferrite.atom_site.Fe.occupancy",
+      "unit": "dimensionless",
+      "value": 1
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0089",
+      "file_value": "1.7153",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structures[ferrite].atom_sites[Fe].adp_iso",
+      "refinable": true,
+      "uncertainty": 0.008843179892969458,
+      "unique_name": "ferrite.atom_site.Fe.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 1.715331965306839
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "a descriptor, never fitted",
+      "fittable": false,
+      "free": false,
+      "path": "experiments[expt_n2].instrument.setup_twotheta_bank",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.13",
+      "file_value": "-2.09",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].instrument.calib_d_to_tof_offset",
+      "refinable": true,
+      "uncertainty": 0.12280167789806434,
+      "unique_name": "expt_n2.instrument.calib_d_to_tof_offset",
+      "unit": "microseconds",
+      "value": -2.0903780510882473
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "54900",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiments[expt_n2].instrument.calib_d_to_tof_linear",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_n2.instrument.calib_d_to_tof_linear",
+      "unit": "microseconds_per_angstrom",
+      "value": 54902.1875
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiments[expt_n2].instrument.calib_d_to_tof_quadratic",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_n2.instrument.calib_d_to_tof_quadratic",
+      "unit": "microseconds_per_angstrom_squared",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "the fit cannot vary it yet (crysta has no derivative for it)",
+      "fittable": false,
+      "free": false,
+      "path": "experiments[expt_n2].instrument.calib_d_to_tof_reciprocal",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_n2.instrument.calib_d_to_tof_reciprocal",
+      "unit": "microsecond_angstroms",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": "60",
+      "file_value": "913",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].instrument_profile.broad_gauss_sigma_0",
+      "refinable": true,
+      "uncertainty": 59.64852741786698,
+      "unique_name": "expt_n2.instrument_profile.broad_gauss_sigma_0",
+      "unit": "microseconds_squared",
+      "value": 913.3021957931577
+     },
+     {
+      "dependence": "independent",
+      "file_su": "60",
+      "file_value": "1247",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].instrument_profile.broad_gauss_sigma_1",
+      "refinable": true,
+      "uncertainty": 59.567720047317934,
+      "unique_name": "expt_n2.instrument_profile.broad_gauss_sigma_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 1247.2953516067234
+     },
+     {
+      "dependence": "independent",
+      "file_su": "12",
+      "file_value": "325",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].instrument_profile.broad_gauss_sigma_2",
+      "refinable": true,
+      "uncertainty": 11.840092192389022,
+      "unique_name": "expt_n2.instrument_profile.broad_gauss_sigma_2",
+      "unit": "microseconds_squared_per_angstrom_squared",
+      "value": 325.24295326190474
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.21",
+      "file_value": "4.99",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].instrument_profile.broad_lorentz_gamma_0",
+      "refinable": true,
+      "uncertainty": 0.208563369349594,
+      "unique_name": "expt_n2.instrument_profile.broad_lorentz_gamma_0",
+      "unit": "microseconds",
+      "value": 4.99457564181603
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiments[expt_n2].instrument_profile.broad_lorentz_gamma_1",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_n2.instrument_profile.broad_lorentz_gamma_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiments[expt_n2].instrument_profile.broad_lorentz_gamma_2",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_n2.instrument_profile.broad_lorentz_gamma_2",
+      "unit": "microseconds_squared_per_angstrom_squared",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "this fit's data cannot determine it",
+      "fittable": false,
+      "free": false,
+      "path": "experiments[expt_n2].instrument_profile.rise_alpha_0",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_n2.instrument_profile.rise_alpha_0",
+      "unit": "microseconds",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "this fit's data cannot determine it",
+      "fittable": false,
+      "free": false,
+      "path": "experiments[expt_n2].instrument_profile.rise_alpha_1",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_n2.instrument_profile.rise_alpha_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "this fit's data cannot determine it",
+      "fittable": false,
+      "free": false,
+      "path": "experiments[expt_n2].instrument_profile.decay_beta_0",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_n2.instrument_profile.decay_beta_0",
+      "unit": "microseconds",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "this fit's data cannot determine it",
+      "fittable": false,
+      "free": false,
+      "path": "experiments[expt_n2].instrument_profile.decay_beta_1",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_n2.instrument_profile.decay_beta_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0057",
+      "file_value": "-0.0185",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[1].intensity",
+      "refinable": true,
+      "uncertainty": 0.005689887406752927,
+      "unique_name": "expt_n2.background.1.intensity",
+      "unit": "arbitrary",
+      "value": -0.018497176452951392
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.061",
+      "file_value": "0.187",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[2].intensity",
+      "refinable": true,
+      "uncertainty": 0.060456592168294784,
+      "unique_name": "expt_n2.background.2.intensity",
+      "unit": "arbitrary",
+      "value": 0.1868132382974247
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.071",
+      "file_value": "0.206",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[3].intensity",
+      "refinable": true,
+      "uncertainty": 0.07050390948832266,
+      "unique_name": "expt_n2.background.3.intensity",
+      "unit": "arbitrary",
+      "value": 0.2061811333494468
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.038",
+      "file_value": "0.204",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[4].intensity",
+      "refinable": true,
+      "uncertainty": 0.037886767394054825,
+      "unique_name": "expt_n2.background.4.intensity",
+      "unit": "arbitrary",
+      "value": 0.20361649112828767
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.030",
+      "file_value": "0.215",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[5].intensity",
+      "refinable": true,
+      "uncertainty": 0.029958225144535805,
+      "unique_name": "expt_n2.background.5.intensity",
+      "unit": "arbitrary",
+      "value": 0.2147890094051128
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.034",
+      "file_value": "0.255",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[6].intensity",
+      "refinable": true,
+      "uncertainty": 0.03311940220885121,
+      "unique_name": "expt_n2.background.6.intensity",
+      "unit": "arbitrary",
+      "value": 0.25471503338024354
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.017",
+      "file_value": "0.181",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[7].intensity",
+      "refinable": true,
+      "uncertainty": 0.016212170075654363,
+      "unique_name": "expt_n2.background.7.intensity",
+      "unit": "arbitrary",
+      "value": 0.1810505593094133
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.015",
+      "file_value": "0.225",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[8].intensity",
+      "refinable": true,
+      "uncertainty": 0.014085889869412012,
+      "unique_name": "expt_n2.background.8.intensity",
+      "unit": "arbitrary",
+      "value": 0.2249848264679325
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.012",
+      "file_value": "0.205",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[9].intensity",
+      "refinable": true,
+      "uncertainty": 0.01100227186037243,
+      "unique_name": "expt_n2.background.9.intensity",
+      "unit": "arbitrary",
+      "value": 0.20491567955123194
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.012",
+      "file_value": "0.199",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[10].intensity",
+      "refinable": true,
+      "uncertainty": 0.011451240567618993,
+      "unique_name": "expt_n2.background.10.intensity",
+      "unit": "arbitrary",
+      "value": 0.19946755908943647
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.028",
+      "file_value": "0.247",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[11].intensity",
+      "refinable": true,
+      "uncertainty": 0.027344112289880335,
+      "unique_name": "expt_n2.background.11.intensity",
+      "unit": "arbitrary",
+      "value": 0.24661842689886532
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.015",
+      "file_value": "0.240",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[12].intensity",
+      "refinable": true,
+      "uncertainty": 0.014927183918181245,
+      "unique_name": "expt_n2.background.12.intensity",
+      "unit": "arbitrary",
+      "value": 0.24030291161535103
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.014",
+      "file_value": "0.283",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[13].intensity",
+      "refinable": true,
+      "uncertainty": 0.013378217746991862,
+      "unique_name": "expt_n2.background.13.intensity",
+      "unit": "arbitrary",
+      "value": 0.2828271023437814
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.015",
+      "file_value": "0.304",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[14].intensity",
+      "refinable": true,
+      "uncertainty": 0.014780058842368143,
+      "unique_name": "expt_n2.background.14.intensity",
+      "unit": "arbitrary",
+      "value": 0.3044347024942075
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.018",
+      "file_value": "0.338",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[15].intensity",
+      "refinable": true,
+      "uncertainty": 0.017255512059777885,
+      "unique_name": "expt_n2.background.15.intensity",
+      "unit": "arbitrary",
+      "value": 0.3378064185951926
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.012",
+      "file_value": "0.278",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[16].intensity",
+      "refinable": true,
+      "uncertainty": 0.011719018166842546,
+      "unique_name": "expt_n2.background.16.intensity",
+      "unit": "arbitrary",
+      "value": 0.27794010254558427
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.011",
+      "file_value": "0.255",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[17].intensity",
+      "refinable": true,
+      "uncertainty": 0.010525960529808559,
+      "unique_name": "expt_n2.background.17.intensity",
+      "unit": "arbitrary",
+      "value": 0.2550378599591724
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0075",
+      "file_value": "0.2373",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[18].intensity",
+      "refinable": true,
+      "uncertainty": 0.007491804410906801,
+      "unique_name": "expt_n2.background.18.intensity",
+      "unit": "arbitrary",
+      "value": 0.23725225416654844
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0070",
+      "file_value": "0.2239",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[19].intensity",
+      "refinable": true,
+      "uncertainty": 0.006903075790784951,
+      "unique_name": "expt_n2.background.19.intensity",
+      "unit": "arbitrary",
+      "value": 0.22393882617366953
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0043",
+      "file_value": "0.1762",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[20].intensity",
+      "refinable": true,
+      "uncertainty": 0.0042575946405085515,
+      "unique_name": "expt_n2.background.20.intensity",
+      "unit": "arbitrary",
+      "value": 0.17620833221267262
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0046",
+      "file_value": "0.2348",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[21].intensity",
+      "refinable": true,
+      "uncertainty": 0.004523404091797636,
+      "unique_name": "expt_n2.background.21.intensity",
+      "unit": "arbitrary",
+      "value": 0.23481373406106662
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.017",
+      "file_value": "0.427",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[22].intensity",
+      "refinable": true,
+      "uncertainty": 0.016567730053118995,
+      "unique_name": "expt_n2.background.22.intensity",
+      "unit": "arbitrary",
+      "value": 0.42698696801874036
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.018",
+      "file_value": "0.446",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[23].intensity",
+      "refinable": true,
+      "uncertainty": 0.017832779823938136,
+      "unique_name": "expt_n2.background.23.intensity",
+      "unit": "arbitrary",
+      "value": 0.4464327913570777
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0092",
+      "file_value": "0.3471",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[24].intensity",
+      "refinable": true,
+      "uncertainty": 0.009170433092305988,
+      "unique_name": "expt_n2.background.24.intensity",
+      "unit": "arbitrary",
+      "value": 0.3471096241670884
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.012",
+      "file_value": "0.532",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[25].intensity",
+      "refinable": true,
+      "uncertainty": 0.01139336745578934,
+      "unique_name": "expt_n2.background.25.intensity",
+      "unit": "arbitrary",
+      "value": 0.5320767563489391
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.028",
+      "file_value": "0.945",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[26].intensity",
+      "refinable": true,
+      "uncertainty": 0.027190701747086293,
+      "unique_name": "expt_n2.background.26.intensity",
+      "unit": "arbitrary",
+      "value": 0.9445966130234461
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.040",
+      "file_value": "1.159",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[27].intensity",
+      "refinable": true,
+      "uncertainty": 0.03995568496759885,
+      "unique_name": "expt_n2.background.27.intensity",
+      "unit": "arbitrary",
+      "value": 1.1594461960101468
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.037",
+      "file_value": "1.063",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[28].intensity",
+      "refinable": true,
+      "uncertainty": 0.03600084589258949,
+      "unique_name": "expt_n2.background.28.intensity",
+      "unit": "arbitrary",
+      "value": 1.0633108557916016
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.029",
+      "file_value": "0.965",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[29].intensity",
+      "refinable": true,
+      "uncertainty": 0.028783071279888706,
+      "unique_name": "expt_n2.background.29.intensity",
+      "unit": "arbitrary",
+      "value": 0.9646040234948778
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.013",
+      "file_value": "0.686",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].background[30].intensity",
+      "refinable": true,
+      "uncertainty": 0.012698973811422673,
+      "unique_name": "expt_n2.background.30.intensity",
+      "unit": "arbitrary",
+      "value": 0.686459789454454
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.0692",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiments[expt_n2].background[31].intensity",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_n2.background.31.intensity",
+      "unit": "arbitrary",
+      "value": 0.0692
+     },
+     {
+      "dependence": "independent",
+      "file_su": "1.2",
+      "file_value": "403.5",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].linked_structures[ferrite].scale",
+      "refinable": true,
+      "uncertainty": 1.1521597547509619,
+      "unique_name": "expt_n2.linked_structure.ferrite.scale",
+      "unit": "dimensionless",
+      "value": 403.45667690594195
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.24",
+      "file_value": "95.84",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_n2].linked_structures[austenite].scale",
+      "refinable": true,
+      "uncertainty": 0.23778935456183994,
+      "unique_name": "expt_n2.linked_structure.austenite.scale",
+      "unit": "dimensionless",
+      "value": 95.83954405713745
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "a descriptor, never fitted",
+      "fittable": false,
+      "free": false,
+      "path": "experiments[expt_s2].instrument.setup_twotheta_bank",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.13",
+      "file_value": "-10.29",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].instrument.calib_d_to_tof_offset",
+      "refinable": true,
+      "uncertainty": 0.12276272360314205,
+      "unique_name": "expt_s2.instrument.calib_d_to_tof_offset",
+      "unit": "microseconds",
+      "value": -10.287047577199154
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "54900",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiments[expt_s2].instrument.calib_d_to_tof_linear",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_s2.instrument.calib_d_to_tof_linear",
+      "unit": "microseconds_per_angstrom",
+      "value": 54902.1875
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiments[expt_s2].instrument.calib_d_to_tof_quadratic",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_s2.instrument.calib_d_to_tof_quadratic",
+      "unit": "microseconds_per_angstrom_squared",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "the fit cannot vary it yet (crysta has no derivative for it)",
+      "fittable": false,
+      "free": false,
+      "path": "experiments[expt_s2].instrument.calib_d_to_tof_reciprocal",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_s2.instrument.calib_d_to_tof_reciprocal",
+      "unit": "microsecond_angstroms",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": "60",
+      "file_value": "894",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].instrument_profile.broad_gauss_sigma_0",
+      "refinable": true,
+      "uncertainty": 59.11648481314063,
+      "unique_name": "expt_s2.instrument_profile.broad_gauss_sigma_0",
+      "unit": "microseconds_squared",
+      "value": 894.0798807242834
+     },
+     {
+      "dependence": "independent",
+      "file_su": "60",
+      "file_value": "1285",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].instrument_profile.broad_gauss_sigma_1",
+      "refinable": true,
+      "uncertainty": 59.03697323486782,
+      "unique_name": "expt_s2.instrument_profile.broad_gauss_sigma_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 1284.5075744735086
+     },
+     {
+      "dependence": "independent",
+      "file_su": "12",
+      "file_value": "312",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].instrument_profile.broad_gauss_sigma_2",
+      "refinable": true,
+      "uncertainty": 11.73724447647126,
+      "unique_name": "expt_s2.instrument_profile.broad_gauss_sigma_2",
+      "unit": "microseconds_squared_per_angstrom_squared",
+      "value": 311.70059254347734
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.21",
+      "file_value": "4.99",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].instrument_profile.broad_lorentz_gamma_0",
+      "refinable": true,
+      "uncertainty": 0.20787809195546375,
+      "unique_name": "expt_s2.instrument_profile.broad_lorentz_gamma_0",
+      "unit": "microseconds",
+      "value": 4.994920066152165
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiments[expt_s2].instrument_profile.broad_lorentz_gamma_1",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_s2.instrument_profile.broad_lorentz_gamma_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiments[expt_s2].instrument_profile.broad_lorentz_gamma_2",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_s2.instrument_profile.broad_lorentz_gamma_2",
+      "unit": "microseconds_squared_per_angstrom_squared",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "this fit's data cannot determine it",
+      "fittable": false,
+      "free": false,
+      "path": "experiments[expt_s2].instrument_profile.rise_alpha_0",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_s2.instrument_profile.rise_alpha_0",
+      "unit": "microseconds",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "this fit's data cannot determine it",
+      "fittable": false,
+      "free": false,
+      "path": "experiments[expt_s2].instrument_profile.rise_alpha_1",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_s2.instrument_profile.rise_alpha_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "this fit's data cannot determine it",
+      "fittable": false,
+      "free": false,
+      "path": "experiments[expt_s2].instrument_profile.decay_beta_0",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_s2.instrument_profile.decay_beta_0",
+      "unit": "microseconds",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "this fit's data cannot determine it",
+      "fittable": false,
+      "free": false,
+      "path": "experiments[expt_s2].instrument_profile.decay_beta_1",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_s2.instrument_profile.decay_beta_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.051",
+      "file_value": "0.017",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[1].intensity",
+      "refinable": true,
+      "uncertainty": 0.05074504221610429,
+      "unique_name": "expt_s2.background.1.intensity",
+      "unit": "arbitrary",
+      "value": 0.01711988443976804
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.060",
+      "file_value": "0.150",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[2].intensity",
+      "refinable": true,
+      "uncertainty": 0.05913049378354138,
+      "unique_name": "expt_s2.background.2.intensity",
+      "unit": "arbitrary",
+      "value": 0.1496318608917336
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.066",
+      "file_value": "0.185",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[3].intensity",
+      "refinable": true,
+      "uncertainty": 0.06524900025640627,
+      "unique_name": "expt_s2.background.3.intensity",
+      "unit": "arbitrary",
+      "value": 0.1851722663985293
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.036",
+      "file_value": "0.198",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[4].intensity",
+      "refinable": true,
+      "uncertainty": 0.03531662409718117,
+      "unique_name": "expt_s2.background.4.intensity",
+      "unit": "arbitrary",
+      "value": 0.1983578985186753
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.030",
+      "file_value": "0.190",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[5].intensity",
+      "refinable": true,
+      "uncertainty": 0.029020872345225972,
+      "unique_name": "expt_s2.background.5.intensity",
+      "unit": "arbitrary",
+      "value": 0.19040403435680547
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.031",
+      "file_value": "0.215",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[6].intensity",
+      "refinable": true,
+      "uncertainty": 0.030001103992002304,
+      "unique_name": "expt_s2.background.6.intensity",
+      "unit": "arbitrary",
+      "value": 0.2150645711644963
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.017",
+      "file_value": "0.189",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[7].intensity",
+      "refinable": true,
+      "uncertainty": 0.016574427341095224,
+      "unique_name": "expt_s2.background.7.intensity",
+      "unit": "arbitrary",
+      "value": 0.18919193591628652
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.014",
+      "file_value": "0.220",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[8].intensity",
+      "refinable": true,
+      "uncertainty": 0.013927024355190885,
+      "unique_name": "expt_s2.background.8.intensity",
+      "unit": "arbitrary",
+      "value": 0.2201885284911289
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.011",
+      "file_value": "0.200",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[9].intensity",
+      "refinable": true,
+      "uncertainty": 0.010678887027018415,
+      "unique_name": "expt_s2.background.9.intensity",
+      "unit": "arbitrary",
+      "value": 0.1996659182169222
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.012",
+      "file_value": "0.198",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[10].intensity",
+      "refinable": true,
+      "uncertainty": 0.011178657923109007,
+      "unique_name": "expt_s2.background.10.intensity",
+      "unit": "arbitrary",
+      "value": 0.19846452026456662
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.027",
+      "file_value": "0.228",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[11].intensity",
+      "refinable": true,
+      "uncertainty": 0.026530446714605676,
+      "unique_name": "expt_s2.background.11.intensity",
+      "unit": "arbitrary",
+      "value": 0.22827661776673838
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.016",
+      "file_value": "0.245",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[12].intensity",
+      "refinable": true,
+      "uncertainty": 0.015015407768046798,
+      "unique_name": "expt_s2.background.12.intensity",
+      "unit": "arbitrary",
+      "value": 0.244624932700511
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.014",
+      "file_value": "0.293",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[13].intensity",
+      "refinable": true,
+      "uncertainty": 0.013497987290049713,
+      "unique_name": "expt_s2.background.13.intensity",
+      "unit": "arbitrary",
+      "value": 0.2928703316111237
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.015",
+      "file_value": "0.308",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[14].intensity",
+      "refinable": true,
+      "uncertainty": 0.014888765072414527,
+      "unique_name": "expt_s2.background.14.intensity",
+      "unit": "arbitrary",
+      "value": 0.30841170397496076
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.018",
+      "file_value": "0.327",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[15].intensity",
+      "refinable": true,
+      "uncertainty": 0.017056328109006272,
+      "unique_name": "expt_s2.background.15.intensity",
+      "unit": "arbitrary",
+      "value": 0.3266039582593053
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.013",
+      "file_value": "0.299",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[16].intensity",
+      "refinable": true,
+      "uncertainty": 0.012306236194087146,
+      "unique_name": "expt_s2.background.16.intensity",
+      "unit": "arbitrary",
+      "value": 0.29874940057318566
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.011",
+      "file_value": "0.258",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[17].intensity",
+      "refinable": true,
+      "uncertainty": 0.010738038842547355,
+      "unique_name": "expt_s2.background.17.intensity",
+      "unit": "arbitrary",
+      "value": 0.25844283508714516
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0074",
+      "file_value": "0.2328",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[18].intensity",
+      "refinable": true,
+      "uncertainty": 0.007359132478482703,
+      "unique_name": "expt_s2.background.18.intensity",
+      "unit": "arbitrary",
+      "value": 0.2327900238447826
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0067",
+      "file_value": "0.2165",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[19].intensity",
+      "refinable": true,
+      "uncertainty": 0.006680335722844617,
+      "unique_name": "expt_s2.background.19.intensity",
+      "unit": "arbitrary",
+      "value": 0.21645479276785193
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0042",
+      "file_value": "0.1695",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[20].intensity",
+      "refinable": true,
+      "uncertainty": 0.004140645776524997,
+      "unique_name": "expt_s2.background.20.intensity",
+      "unit": "arbitrary",
+      "value": 0.16950962685901522
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0046",
+      "file_value": "0.2404",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[21].intensity",
+      "refinable": true,
+      "uncertainty": 0.0045365622436167735,
+      "unique_name": "expt_s2.background.21.intensity",
+      "unit": "arbitrary",
+      "value": 0.24044379352120943
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.017",
+      "file_value": "0.434",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[22].intensity",
+      "refinable": true,
+      "uncertainty": 0.01679743354477448,
+      "unique_name": "expt_s2.background.22.intensity",
+      "unit": "arbitrary",
+      "value": 0.43428552463514447
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.018",
+      "file_value": "0.438",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[23].intensity",
+      "refinable": true,
+      "uncertainty": 0.017482441387657293,
+      "unique_name": "expt_s2.background.23.intensity",
+      "unit": "arbitrary",
+      "value": 0.438224549567214
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0092",
+      "file_value": "0.3435",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[24].intensity",
+      "refinable": true,
+      "uncertainty": 0.009174093334497598,
+      "unique_name": "expt_s2.background.24.intensity",
+      "unit": "arbitrary",
+      "value": 0.3434771759050986
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.012",
+      "file_value": "0.536",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[25].intensity",
+      "refinable": true,
+      "uncertainty": 0.011487492751192154,
+      "unique_name": "expt_s2.background.25.intensity",
+      "unit": "arbitrary",
+      "value": 0.5361138743519525
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.028",
+      "file_value": "0.957",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[26].intensity",
+      "refinable": true,
+      "uncertainty": 0.027218647566478106,
+      "unique_name": "expt_s2.background.26.intensity",
+      "unit": "arbitrary",
+      "value": 0.9569679935525404
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.041",
+      "file_value": "1.170",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[27].intensity",
+      "refinable": true,
+      "uncertainty": 0.04039522496275733,
+      "unique_name": "expt_s2.background.27.intensity",
+      "unit": "arbitrary",
+      "value": 1.1703679273487695
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.038",
+      "file_value": "1.123",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[28].intensity",
+      "refinable": true,
+      "uncertainty": 0.03706015018580435,
+      "unique_name": "expt_s2.background.28.intensity",
+      "unit": "arbitrary",
+      "value": 1.1231201242993982
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.028",
+      "file_value": "0.919",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[29].intensity",
+      "refinable": true,
+      "uncertainty": 0.027668447196763545,
+      "unique_name": "expt_s2.background.29.intensity",
+      "unit": "arbitrary",
+      "value": 0.9187727696398608
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.013",
+      "file_value": "0.689",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].background[30].intensity",
+      "refinable": true,
+      "uncertainty": 0.012678250196898461,
+      "unique_name": "expt_s2.background.30.intensity",
+      "unit": "arbitrary",
+      "value": 0.6894580033354083
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.0692",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiments[expt_s2].background[31].intensity",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "expt_s2.background.31.intensity",
+      "unit": "arbitrary",
+      "value": 0.0692
+     },
+     {
+      "dependence": "independent",
+      "file_su": "1.2",
+      "file_value": "401.3",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].linked_structures[ferrite].scale",
+      "refinable": true,
+      "uncertainty": 1.1473450457578578,
+      "unique_name": "expt_s2.linked_structure.ferrite.scale",
+      "unit": "dimensionless",
+      "value": 401.3391589593349
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.24",
+      "file_value": "96.14",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiments[expt_s2].linked_structures[austenite].scale",
+      "refinable": true,
+      "uncertainty": 0.23830144627870603,
+      "unique_name": "expt_s2.linked_structure.austenite.scale",
+      "unit": "dimensionless",
+      "value": 96.13912683406896
+     }
+    ],
+    "project": {
+     "fitting_mode": "joint",
+     "id": "16b81dca-ca91-466b-887d-033d3a965064",
+     "revision": "1"
+    },
+    "relations": {
+     "aliases": [
+      {
+       "id": "biso_ferrite",
+       "parameter_unique_name": "ferrite.atom_site.Fe.adp_iso"
+      },
+      {
+       "id": "biso_austenite",
+       "parameter_unique_name": "austenite.atom_site.Fe.adp_iso"
+      }
+     ],
+     "constraints": [
+      {
+       "enabled": true,
+       "expression": "biso_austenite = biso_ferrite",
+       "id": "biso_austenite"
+      }
+     ]
+    },
+    "schema": "edi.assistant.outgoing/1",
+    "selected_files": {
+     "collection_id": "",
+     "files": [],
+     "generation": "0"
+    },
+    "skills": [
+     {
+      "id": "fullprof-intake",
+      "sha256": "81f408c7b14c3d3fab4879d5b1321cc40f786df4b66d4a64cb1297071fd9cb8d"
+     },
+     {
+      "id": "gsas-intake",
+      "sha256": "8185988dcf5356bc796a405bafe8dc6424d56d54339554e2bc4824c89977da9d"
+     },
+     {
+      "id": "project-assistance",
+      "sha256": "1015e3ae054b11d12b269273e2359b0889ea870fa00688247d52c1c5e0d16ab7"
+     },
+     {
+      "id": "refinement-strategy",
+      "sha256": "0d6b9b90dc83062ed4488e0b871ca824f9dbcf841d84ba8a222924544df5ee1c"
+     }
+    ],
+    "structures": [
+     {
+      "anisotropic_site_ids": [],
+      "id": "austenite",
+      "sites": [
+       {
+        "adp_type": "Biso",
+        "id": "Fe",
+        "type_symbol": "Fe",
+        "wyckoff": "a"
+       }
+      ],
+      "space_group": {
+       "hm": "F m -3 m",
+       "it_number": null,
+       "setting": "1"
+      }
+     },
+     {
+      "anisotropic_site_ids": [],
+      "id": "ferrite",
+      "sites": [
+       {
+        "adp_type": "Biso",
+        "id": "Fe",
+        "type_symbol": "Fe",
+        "wyckoff": "a"
+       }
+      ],
+      "space_group": {
+       "hm": "I m -3 m",
+       "it_number": null,
+       "setting": "1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "tool": "diagnostics",
+   "arguments": {},
+   "reply": {
+    "diagnostics": [
+     {
+      "code": "edi.assistant.diagnostics_unavailable",
+      "message": "A general engine diagnostic/action catalog is not available",
+      "path": "",
+      "severity": "info"
+     }
+    ],
+    "misfit": [
+     {
+      "available": true,
+      "axis_kind": "data.time_of_flight",
+      "axis_unit": "\u00b5s",
+      "background": {
+       "quiet_points": 1789,
+       "weighted_mean": -0.10268045849986793,
+       "weighted_rms": 1.692924634799124
+      },
+      "coverage": "calculation",
+      "current": true,
+      "dataset_id": "expt_n2",
+      "points": 2820,
+      "regions": [
+       {
+        "points": 352,
+        "weighted_mean": 0.9781598349652344,
+        "weighted_rms": 4.802543076431199,
+        "x_from": 40158.2311891045,
+        "x_to": 51370.79919938101
+       },
+       {
+        "points": 353,
+        "weighted_mean": 0.19476949089678242,
+        "weighted_rms": 2.7789271231351136,
+        "x_from": 51402.653085773825,
+        "x_to": 62615.22109605033
+       },
+       {
+        "points": 352,
+        "weighted_mean": 0.23416551116343817,
+        "weighted_rms": 3.3796426746226635,
+        "x_from": 62647.07498244316,
+        "x_to": 73827.78910632682
+       },
+       {
+        "points": 353,
+        "weighted_mean": 0.007728103148585819,
+        "weighted_rms": 4.860772429704575,
+        "x_from": 73859.64299271966,
+        "x_to": 85072.21100299616
+       },
+       {
+        "points": 352,
+        "weighted_mean": -1.2678209617227099,
+        "weighted_rms": 1.9761507790580455,
+        "x_from": 85104.06488938897,
+        "x_to": 96284.77901327265
+       },
+       {
+        "points": 353,
+        "weighted_mean": 0.3614503734930323,
+        "weighted_rms": 4.528381790340617,
+        "x_from": 96316.63289966549,
+        "x_to": 107529.20090994198
+       },
+       {
+        "points": 352,
+        "weighted_mean": 1.0912152763856466,
+        "weighted_rms": 3.8245519721040453,
+        "x_from": 107561.05479633482,
+        "x_to": 118741.7689202185
+       },
+       {
+        "points": 353,
+        "weighted_mean": 0.3795970486272826,
+        "weighted_rms": 1.4253035003148022,
+        "x_from": 118773.62280661131,
+        "x_to": 129986.1908168878
+       }
+      ],
+      "weighted_rms": 3.655599856587735,
+      "worst_peaks": [
+       {
+        "centroid_shift": -0.5671493154513882,
+        "intensity_ratio": 0.9066275572269663,
+        "phase_id": "ferrite",
+        "position": 79221.76618444892,
+        "weighted_square_sum": 6401.0562705407265,
+        "width_ratio": 1.0044293972782972
+       },
+       {
+        "centroid_shift": -0.03723470775003079,
+        "intensity_ratio": 1.00369732484128,
+        "phase_id": "austenite",
+        "position": 100106.55830944891,
+        "weighted_square_sum": 3291.0346341111294,
+        "width_ratio": 0.9737011299343082
+       },
+       {
+        "centroid_shift": 0.16291846673266264,
+        "combined": true,
+        "intensity_ratio": 1.2089865470846535,
+        "phase_ids": [
+         "ferrite",
+         "austenite"
+        ],
+        "positions": [
+         50103.47597394447,
+         50052.23396569891
+        ],
+        "weighted_square_sum": 2637.774534838013,
+        "width_ratio": 0.9765139826838996
+       },
+       {
+        "centroid_shift": -2.2098128993675346,
+        "intensity_ratio": 0.9504552809018739,
+        "phase_id": "austenite",
+        "position": 70785.41396430193,
+        "weighted_square_sum": 2140.8244613970774,
+        "width_ratio": 1.0179861940133277
+       },
+       {
+        "centroid_shift": -2.1708829713825253,
+        "combined": true,
+        "intensity_ratio": 1.1666659201163863,
+        "phase_ids": [
+         "austenite",
+         "ferrite"
+        ],
+        "positions": [
+         45930.907832815035,
+         45737.8245345486
+        ],
+        "weighted_square_sum": 1931.1490237034345,
+        "width_ratio": 0.9903272510461427
+       }
+      ],
+      "x_max": 129986.1908168878,
+      "x_min": 40158.2311891045
+     },
+     {
+      "available": true,
+      "axis_kind": "data.time_of_flight",
+      "axis_unit": "\u00b5s",
+      "background": {
+       "quiet_points": 1779,
+       "weighted_mean": -0.11077795713502445,
+       "weighted_rms": 1.6122382509940725
+      },
+      "coverage": "calculation",
+      "current": true,
+      "dataset_id": "expt_s2",
+      "points": 2821,
+      "regions": [
+       {
+        "points": 352,
+        "weighted_mean": 0.7973803909412815,
+        "weighted_rms": 4.1898837213841365,
+        "x_from": 40158.2311891045,
+        "x_to": 51338.945312988166
+       },
+       {
+        "points": 353,
+        "weighted_mean": 0.27438472790094537,
+        "weighted_rms": 3.758438502117349,
+        "x_from": 51370.79919938101,
+        "x_to": 62583.367209657496
+       },
+       {
+        "points": 352,
+        "weighted_mean": 0.03304647875558976,
+        "weighted_rms": 3.7464798148440632,
+        "x_from": 62615.22109605033,
+        "x_to": 73795.935219934
+       },
+       {
+        "points": 353,
+        "weighted_mean": -0.018639700765231526,
+        "weighted_rms": 4.6563479342151455,
+        "x_from": 73827.78910632682,
+        "x_to": 85040.35711660334
+       },
+       {
+        "points": 353,
+        "weighted_mean": -1.1950546469614283,
+        "weighted_rms": 1.800801452725855,
+        "x_from": 85072.21100299616,
+        "x_to": 96284.77901327265
+       },
+       {
+        "points": 352,
+        "weighted_mean": 0.3341679245091365,
+        "weighted_rms": 4.684593334531829,
+        "x_from": 96316.63289966549,
+        "x_to": 107497.34702354914
+       },
+       {
+        "points": 353,
+        "weighted_mean": 1.2381678775261,
+        "weighted_rms": 4.1709196876800165,
+        "x_from": 107529.20090994198,
+        "x_to": 118741.7689202185
+       },
+       {
+        "points": 353,
+        "weighted_mean": 0.37735108384614924,
+        "weighted_rms": 1.3582129653563677,
+        "x_from": 118773.62280661131,
+        "x_to": 129986.1908168878
+       }
+      ],
+      "weighted_rms": 3.738238014872128,
+      "worst_peaks": [
+       {
+        "centroid_shift": 0.26623361157544423,
+        "intensity_ratio": 0.9095616264416639,
+        "phase_id": "ferrite",
+        "position": 79213.56951492281,
+        "weighted_square_sum": 5707.588835347455,
+        "width_ratio": 1.003638402591632
+       },
+       {
+        "centroid_shift": -1.6121389599138638,
+        "intensity_ratio": 1.0079103893744001,
+        "phase_id": "austenite",
+        "position": 100098.3616399228,
+        "weighted_square_sum": 3908.72672472654,
+        "width_ratio": 0.975278969863543
+       },
+       {
+        "centroid_shift": -2.578248247882584,
+        "intensity_ratio": 1.0340705619766484,
+        "phase_id": "ferrite",
+        "position": 112029.16536661104,
+        "weighted_square_sum": 2809.118807262605,
+        "width_ratio": 1.007112613624788
+       },
+       {
+        "centroid_shift": 0.17384148080600426,
+        "intensity_ratio": 0.9311536006896125,
+        "phase_id": "austenite",
+        "position": 70777.21729477582,
+        "weighted_square_sum": 2595.576983300412,
+        "width_ratio": 1.0214061502793228
+       },
+       {
+        "centroid_shift": 4.96701263574505,
+        "intensity_ratio": 1.0142752599607123,
+        "phase_id": "austenite",
+        "position": 60357.49949168499,
+        "weighted_square_sum": 1810.0794871524386,
+        "width_ratio": 1.01047066886342
+       }
+      ],
+      "x_max": 129986.1908168878,
+      "x_min": 40158.2311891045
+     }
+    ],
+    "native_state": {
+     "calculating": false,
+     "calculations": [
+      {
+       "calculated_available": true,
+       "calculated_points": 2999,
+       "calculation_error": "",
+       "calculation_error_complete": true,
+       "calculation_error_present": false,
+       "dataset_id": "expt_n2",
+       "pattern_available": true,
+       "stale": false
+      },
+      {
+       "calculated_available": true,
+       "calculated_points": 2999,
+       "calculation_error": "",
+       "calculation_error_complete": true,
+       "calculation_error_present": false,
+       "dataset_id": "expt_s2",
+       "pattern_available": true,
+       "stale": false
+      }
+     ],
+     "creation_timestamp_utc": "20261218-200921",
+     "fit_result_current": true,
+     "fit_undo_available": false,
+     "fitting": false,
+     "interface_groups": [
+      {
+       "admitted": true,
+       "category_id": "space_group",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "cell",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site_aniso",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_length",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "space_group_symop",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "expanded_atom_site",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom_bond",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "instrument",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "excluded_region",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "linked_structure",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak_profile",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background_estimate",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "linked_structure",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak_profile",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "absorption",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_source",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "data",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "pd_calc",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "refln",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Info"
+      }
+     ],
+     "project_modified": true,
+     "selected_experiment_id": "expt_n2",
+     "selected_structure_id": "austenite",
+     "show_actions": false
+    },
+    "schema": "edi.assistant.outgoing/1"
+   }
+  },
+  {
    "tool": "save_project",
    "arguments": {},
    "reply": {
     "active": true,
     "committed": true,
     "message": "Project saved.",
-    "path": "/tmp/EasyDiffraction-EneUtG/pd-neut-tof_ferrite-austenite-beer_joint/project",
+    "path": "/tmp/EasyDiffraction-JyIbxB/pd-neut-tof_ferrite-austenite-beer_joint/project",
     "presentation_complete": true,
     "reopened": false,
     "saved": true,
@@ -5893,7 +8982,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261218-140330",
+     "creation_timestamp_utc": "20261218-200931",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
@@ -6062,9 +9151,900 @@
    }
   },
   {
-   "tool": "list_parameters",
+   "tool": "inspect_project",
    "arguments": {},
    "reply": {
+    "datasets": [
+     {
+      "absorption_type": "none",
+      "absorption_type_options": [
+       "none",
+       "cylinder"
+      ],
+      "axis": {
+       "count": 2999,
+       "kind": "time_of_flight",
+       "max": 135592.47482202607,
+       "min": 40094.52341631884,
+       "unit": "\u00b5s"
+      },
+      "background": {
+       "anchors": [
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "1",
+         "intensity": -0.0185,
+         "position": 40111.8789,
+         "uncertainty": 0.0057
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "2",
+         "intensity": 0.187,
+         "position": 41193.5664,
+         "uncertainty": 0.061
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "3",
+         "intensity": 0.206,
+         "position": 42041.375,
+         "uncertainty": 0.071
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "4",
+         "intensity": 0.204,
+         "position": 42713.7734,
+         "uncertainty": 0.038
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "5",
+         "intensity": 0.215,
+         "position": 44409.3945,
+         "uncertainty": 0.03
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "6",
+         "intensity": 0.255,
+         "position": 45198.7344,
+         "uncertainty": 0.034
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "7",
+         "intensity": 0.181,
+         "position": 46251.1875,
+         "uncertainty": 0.017
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "8",
+         "intensity": 0.225,
+         "position": 49350.0742,
+         "uncertainty": 0.015
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "9",
+         "intensity": 0.205,
+         "position": 51289.6836,
+         "uncertainty": 0.012
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "10",
+         "intensity": 0.199,
+         "position": 55245.1992,
+         "uncertainty": 0.012
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "11",
+         "intensity": 0.247,
+         "position": 55679.707,
+         "uncertainty": 0.028
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "12",
+         "intensity": 0.24,
+         "position": 56383.9102,
+         "uncertainty": 0.015
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "13",
+         "intensity": 0.283,
+         "position": 58956.1797,
+         "uncertainty": 0.014
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "14",
+         "intensity": 0.304,
+         "position": 61536.457,
+         "uncertainty": 0.015
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "15",
+         "intensity": 0.338,
+         "position": 63768.0469,
+         "uncertainty": 0.018
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "16",
+         "intensity": 0.278,
+         "position": 65581.2109,
+         "uncertainty": 0.012
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "17",
+         "intensity": 0.255,
+         "position": 70183.8516,
+         "uncertainty": 0.011
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "18",
+         "intensity": 0.2373,
+         "position": 71787.8203,
+         "uncertainty": 0.0075
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "19",
+         "intensity": 0.2239,
+         "position": 78343.1094,
+         "uncertainty": 0.007
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "20",
+         "intensity": 0.1762,
+         "position": 80016.8047,
+         "uncertainty": 0.0043
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "21",
+         "intensity": 0.2348,
+         "position": 98141.8516,
+         "uncertainty": 0.0046
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "22",
+         "intensity": 0.427,
+         "position": 99262.2344,
+         "uncertainty": 0.017
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "23",
+         "intensity": 0.446,
+         "position": 100985.8516,
+         "uncertainty": 0.018
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "24",
+         "intensity": 0.3471,
+         "position": 101933.8516,
+         "uncertainty": 0.0092
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "25",
+         "intensity": 0.532,
+         "position": 108656.0312,
+         "uncertainty": 0.012
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "26",
+         "intensity": 0.945,
+         "position": 110896.75,
+         "uncertainty": 0.028
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "27",
+         "intensity": 1.159,
+         "position": 113137.4844,
+         "uncertainty": 0.04
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "28",
+         "intensity": 1.063,
+         "position": 114430.2031,
+         "uncertainty": 0.037
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "29",
+         "intensity": 0.965,
+         "position": 116929.4844,
+         "uncertainty": 0.029
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "30",
+         "intensity": 0.686,
+         "position": 119428.7422,
+         "uncertainty": 0.013
+        },
+        {
+         "dependence": "independent",
+         "free": false,
+         "id": "31",
+         "intensity": 0.0692,
+         "position": 134506.3438,
+         "uncertainty": 0
+        }
+       ],
+       "estimate": {
+        "in_peaks": "move",
+        "max_terms": null,
+        "method": "auto",
+        "mode": "manual",
+        "n_points": null,
+        "smoothness": null,
+        "tolerance": null,
+        "use_model": "auto",
+        "width": null
+       },
+       "fixed_anchors_omitted": 0,
+       "origin": null,
+       "terms": [],
+       "type": "line-segment",
+       "x_max": null,
+       "x_min": null
+      },
+      "beam_mode": "time-of-flight",
+      "calculation_only": false,
+      "cutoff_widths": 12,
+      "data_status": "present",
+      "dataset_weight": 0.5,
+      "excluded_regions": [
+       {
+        "first": 20000,
+        "id": "1",
+        "second": 40158.2305
+       },
+       {
+        "first": 130000,
+        "id": "2",
+        "second": 180000
+       },
+       {
+        "first": 40221.93896189016,
+        "id": "3",
+        "second": 40221.93896189016
+       }
+      ],
+      "extinction_type": null,
+      "extinction_type_options": [],
+      "id": "expt_n2",
+      "mosaic_distribution": null,
+      "mosaic_distribution_options": [],
+      "observations": {
+       "intensity_count": 2999,
+       "sigma_count": 2999,
+       "weighting": "measured_standard_uncertainty"
+      },
+      "peak_profile": "tof_pseudo_voigt",
+      "peak_profile_options": [
+       "tof_jorgensen",
+       "tof_jorgensen_von_dreele",
+       "tof_pseudo_voigt",
+       "tof_ikeda_carpenter"
+      ],
+      "phases": [
+       {
+        "enabled": true,
+        "structure_id": "ferrite"
+       },
+       {
+        "enabled": true,
+        "structure_id": "austenite"
+       }
+      ],
+      "probe": "neutron",
+      "sample_form": "powder"
+     },
+     {
+      "absorption_type": "none",
+      "absorption_type_options": [
+       "none",
+       "cylinder"
+      ],
+      "axis": {
+       "count": 2999,
+       "kind": "time_of_flight",
+       "max": 135592.47482202607,
+       "min": 40094.52341631884,
+       "unit": "\u00b5s"
+      },
+      "background": {
+       "anchors": [
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "1",
+         "intensity": 0.017,
+         "position": 40111.8789,
+         "uncertainty": 0.051
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "2",
+         "intensity": 0.15,
+         "position": 41193.5664,
+         "uncertainty": 0.06
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "3",
+         "intensity": 0.185,
+         "position": 42041.375,
+         "uncertainty": 0.066
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "4",
+         "intensity": 0.198,
+         "position": 42713.7734,
+         "uncertainty": 0.036
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "5",
+         "intensity": 0.19,
+         "position": 44409.3945,
+         "uncertainty": 0.03
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "6",
+         "intensity": 0.215,
+         "position": 45198.7344,
+         "uncertainty": 0.031
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "7",
+         "intensity": 0.189,
+         "position": 46251.1875,
+         "uncertainty": 0.017
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "8",
+         "intensity": 0.22,
+         "position": 49350.0742,
+         "uncertainty": 0.014
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "9",
+         "intensity": 0.2,
+         "position": 51289.6836,
+         "uncertainty": 0.011
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "10",
+         "intensity": 0.198,
+         "position": 55245.1992,
+         "uncertainty": 0.012
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "11",
+         "intensity": 0.228,
+         "position": 55679.707,
+         "uncertainty": 0.027
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "12",
+         "intensity": 0.245,
+         "position": 56383.9102,
+         "uncertainty": 0.016
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "13",
+         "intensity": 0.293,
+         "position": 58956.1797,
+         "uncertainty": 0.014
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "14",
+         "intensity": 0.308,
+         "position": 61536.457,
+         "uncertainty": 0.015
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "15",
+         "intensity": 0.327,
+         "position": 63768.0469,
+         "uncertainty": 0.018
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "16",
+         "intensity": 0.299,
+         "position": 65581.2109,
+         "uncertainty": 0.013
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "17",
+         "intensity": 0.258,
+         "position": 70183.8516,
+         "uncertainty": 0.011
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "18",
+         "intensity": 0.2328,
+         "position": 71787.8203,
+         "uncertainty": 0.0074
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "19",
+         "intensity": 0.2165,
+         "position": 78343.1094,
+         "uncertainty": 0.0067
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "20",
+         "intensity": 0.1695,
+         "position": 80016.8047,
+         "uncertainty": 0.0042
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "21",
+         "intensity": 0.2404,
+         "position": 98141.8516,
+         "uncertainty": 0.0046
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "22",
+         "intensity": 0.434,
+         "position": 99262.2344,
+         "uncertainty": 0.017
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "23",
+         "intensity": 0.438,
+         "position": 100985.8516,
+         "uncertainty": 0.018
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "24",
+         "intensity": 0.3435,
+         "position": 101933.8516,
+         "uncertainty": 0.0092
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "25",
+         "intensity": 0.536,
+         "position": 108656.0312,
+         "uncertainty": 0.012
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "26",
+         "intensity": 0.957,
+         "position": 110896.75,
+         "uncertainty": 0.028
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "27",
+         "intensity": 1.17,
+         "position": 113137.4844,
+         "uncertainty": 0.041
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "28",
+         "intensity": 1.123,
+         "position": 114430.2031,
+         "uncertainty": 0.038
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "29",
+         "intensity": 0.919,
+         "position": 116929.4844,
+         "uncertainty": 0.028
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "30",
+         "intensity": 0.689,
+         "position": 119428.7422,
+         "uncertainty": 0.013
+        },
+        {
+         "dependence": "independent",
+         "free": false,
+         "id": "31",
+         "intensity": 0.0692,
+         "position": 134506.3438,
+         "uncertainty": 0
+        }
+       ],
+       "estimate": {
+        "in_peaks": "move",
+        "max_terms": null,
+        "method": "auto",
+        "mode": "manual",
+        "n_points": null,
+        "smoothness": null,
+        "tolerance": null,
+        "use_model": "auto",
+        "width": null
+       },
+       "fixed_anchors_omitted": 0,
+       "origin": null,
+       "terms": [],
+       "type": "line-segment",
+       "x_max": null,
+       "x_min": null
+      },
+      "beam_mode": "time-of-flight",
+      "calculation_only": false,
+      "cutoff_widths": 12,
+      "data_status": "present",
+      "dataset_weight": 0.5,
+      "excluded_regions": [
+       {
+        "first": 20000,
+        "id": "1",
+        "second": 40158.2305
+       },
+       {
+        "first": 130000,
+        "id": "2",
+        "second": 180000
+       }
+      ],
+      "extinction_type": null,
+      "extinction_type_options": [],
+      "id": "expt_s2",
+      "mosaic_distribution": null,
+      "mosaic_distribution_options": [],
+      "observations": {
+       "intensity_count": 2999,
+       "sigma_count": 2999,
+       "weighting": "measured_standard_uncertainty"
+      },
+      "peak_profile": "tof_pseudo_voigt",
+      "peak_profile_options": [
+       "tof_jorgensen",
+       "tof_jorgensen_von_dreele",
+       "tof_pseudo_voigt",
+       "tof_ikeda_carpenter"
+      ],
+      "phases": [
+       {
+        "enabled": true,
+        "structure_id": "ferrite"
+       },
+       {
+        "enabled": true,
+        "structure_id": "austenite"
+       }
+      ],
+      "probe": "neutron",
+      "sample_form": "powder"
+     }
+    ],
+    "diagnostics": [
+     {
+      "code": "edi.assistant.diagnostics_unavailable",
+      "message": "A general engine diagnostic/action catalog is not available",
+      "path": "",
+      "severity": "info"
+     }
+    ],
+    "native_actions": [
+     "create_project",
+     "show_report",
+     "inspect_project",
+     "inspect_data",
+     "list_parameters",
+     "diagnostics",
+     "set_parameters",
+     "set_free",
+     "run_fit",
+     "undo_fit",
+     "load_structure",
+     "create_experiment",
+     "set_experiment_type",
+     "load_data",
+     "read_selected_file",
+     "create_structure",
+     "edit_structure",
+     "edit_atom",
+     "edit_experiment",
+     "acquire_inputs",
+     "save_project",
+     "add_relations",
+     "edit_relation",
+     "edit_background",
+     "estimate_background",
+     "research",
+     "run_fit_sequence"
+    ],
+    "native_state": {
+     "calculating": false,
+     "calculations": [
+      {
+       "calculated_available": true,
+       "calculated_points": 2999,
+       "calculation_error": "",
+       "calculation_error_complete": true,
+       "calculation_error_present": false,
+       "dataset_id": "expt_n2",
+       "pattern_available": true,
+       "stale": false
+      },
+      {
+       "calculated_available": true,
+       "calculated_points": 2999,
+       "calculation_error": "",
+       "calculation_error_complete": true,
+       "calculation_error_present": false,
+       "dataset_id": "expt_s2",
+       "pattern_available": true,
+       "stale": false
+      }
+     ],
+     "creation_timestamp_utc": "20261218-200932",
+     "fit_result_current": true,
+     "fit_undo_available": false,
+     "fitting": false,
+     "interface_groups": [
+      {
+       "admitted": true,
+       "category_id": "space_group",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "cell",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site_aniso",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_length",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "space_group_symop",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "expanded_atom_site",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom_bond",
+       "member_id": "austenite",
+       "page": "structure",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "instrument",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "excluded_region",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "linked_structure",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak_profile",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background_estimate",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "linked_structure",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak_profile",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "absorption",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_source",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "data",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "pd_calc",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Info"
+      },
+      {
+       "admitted": true,
+       "category_id": "refln",
+       "member_id": "expt_n2",
+       "page": "experiment",
+       "tier": "Info"
+      }
+     ],
+     "project_modified": false,
+     "selected_experiment_id": "expt_n2",
+     "selected_structure_id": "austenite",
+     "show_actions": false
+    },
     "parameters": [
      {
       "dependence": "independent",
@@ -7719,7 +11699,90 @@
       "value": 96.14
      }
     ],
-    "schema": "edi.assistant.outgoing/1"
+    "project": {
+     "fitting_mode": "joint",
+     "id": "16b81dca-ca91-466b-887d-033d3a965064",
+     "revision": "2"
+    },
+    "relations": {
+     "aliases": [
+      {
+       "id": "biso_ferrite",
+       "parameter_unique_name": "ferrite.atom_site.Fe.adp_iso"
+      },
+      {
+       "id": "biso_austenite",
+       "parameter_unique_name": "austenite.atom_site.Fe.adp_iso"
+      }
+     ],
+     "constraints": [
+      {
+       "enabled": true,
+       "expression": "biso_austenite = biso_ferrite",
+       "id": "biso_austenite"
+      }
+     ]
+    },
+    "schema": "edi.assistant.outgoing/1",
+    "selected_files": {
+     "collection_id": "",
+     "files": [],
+     "generation": "0"
+    },
+    "skills": [
+     {
+      "id": "fullprof-intake",
+      "sha256": "81f408c7b14c3d3fab4879d5b1321cc40f786df4b66d4a64cb1297071fd9cb8d"
+     },
+     {
+      "id": "gsas-intake",
+      "sha256": "8185988dcf5356bc796a405bafe8dc6424d56d54339554e2bc4824c89977da9d"
+     },
+     {
+      "id": "project-assistance",
+      "sha256": "1015e3ae054b11d12b269273e2359b0889ea870fa00688247d52c1c5e0d16ab7"
+     },
+     {
+      "id": "refinement-strategy",
+      "sha256": "0d6b9b90dc83062ed4488e0b871ca824f9dbcf841d84ba8a222924544df5ee1c"
+     }
+    ],
+    "structures": [
+     {
+      "anisotropic_site_ids": [],
+      "id": "austenite",
+      "sites": [
+       {
+        "adp_type": "Biso",
+        "id": "Fe",
+        "type_symbol": "Fe",
+        "wyckoff": "a"
+       }
+      ],
+      "space_group": {
+       "hm": "F m -3 m",
+       "it_number": null,
+       "setting": "1"
+      }
+     },
+     {
+      "anisotropic_site_ids": [],
+      "id": "ferrite",
+      "sites": [
+       {
+        "adp_type": "Biso",
+        "id": "Fe",
+        "type_symbol": "Fe",
+        "wyckoff": "a"
+       }
+      ],
+      "space_group": {
+       "hm": "I m -3 m",
+       "it_number": null,
+       "setting": "1"
+      }
+     }
+    ]
    }
   }
  ],
