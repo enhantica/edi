@@ -1,0 +1,307 @@
+{
+  "edi": "8b1507184",
+  "crysta": "53a7027cc",
+  "gsas_ii": "46b3d7b541d344f9506848c37b35737b1a87ddac",
+  "lock_sha256": "933556fb1f1fd63a139a32de31ad593a1e6806d40cff567a8e4900a78675e2c2",
+  "driver_sha256": "6af996f9814f2c57ec0c6159df82863320c328118bbbe7b3efd412abf772547c",
+  "same_job_limit": 0.0001,
+  "conversion_limit": 0.01,
+  "cycles": 0,
+  "cases": [
+    {
+      "case": "two-tof",
+      "phase_roles": [
+        "salt"
+      ],
+      "field_comparison_pass": true,
+      "edi_binding_sha256": "c86cf29759a1aa14c0d88f0c823eef332aba48abc2317b7417e934f1797b3315",
+      "free_directions": [
+        "linked sigma-1"
+      ],
+      "emitted_input_sha256": "0d395587cd07244ed10842d6df0afc33e071af9f0b437f1d026b83a87c630f58",
+      "export_notes_sha256": "c52a4f52518f6eb18e8aea4797a248c5a7f850656b5b515d446a7b0216521078",
+      "hand_sha256": "16e0317ac636f477863e9deff5a7d51a40c1829ccc5e24f822f6eeb3f5fd1dda",
+      "banks": [
+        {
+          "points": 1301,
+          "bank_angle": 144.845,
+          "calibration": {
+            "difC": 7476.91,
+            "difA": -1.54,
+            "Zero": 0
+          },
+          "fixed_background": false,
+          "fitted_points": 1301,
+          "x_sha256": "60bb924b0ac281f8488582fac7645769f0973ced7f60c54dac4c5f69b23fa40a",
+          "fitted_x_sha256": "60bb924b0ac281f8488582fac7645769f0973ced7f60c54dac4c5f69b23fa40a",
+          "hand_ycalc_sha256": "38c36ce2f63269ec6bac383d76590ea7d021b4b1b9e4fea218bbdfc058e8c87e",
+          "hand_background_sha256": "44eaedfbba277c89563df9d1579a4a840526942f59f8a1bee64bae4f5d8223d9",
+          "emitted_ycalc_sha256": "38c36ce2f63269ec6bac383d76590ea7d021b4b1b9e4fea218bbdfc058e8c87e",
+          "native_ycalc_sha256": "4a673651e58ef66813d7f146faa3edc0a22e895d441712bf51d4bf6e35f8cda8",
+          "native_background_sha256": "44eaedfbba277c89563df9d1579a4a840526942f59f8a1bee64bae4f5d8223d9",
+          "hand_peak": 40.996080427691496,
+          "hand_net_area_bins": 452.4410705778016,
+          "native_net_area_bins": 451.9968312814508,
+          "same_job_max_over_peak": 0.0,
+          "native_rms_over_peak": 0.0003980876111804579,
+          "native_net_area_relative_error": 0.0009818721712940167,
+          "same_job_pass": true,
+          "conversion_gated": true,
+          "conversion_pass": true
+        },
+        {
+          "points": 1301,
+          "bank_angle": 90,
+          "calibration": {
+            "difC": 7476.91,
+            "difA": -1.54,
+            "Zero": 0
+          },
+          "fixed_background": false,
+          "fitted_points": 1301,
+          "x_sha256": "60bb924b0ac281f8488582fac7645769f0973ced7f60c54dac4c5f69b23fa40a",
+          "fitted_x_sha256": "60bb924b0ac281f8488582fac7645769f0973ced7f60c54dac4c5f69b23fa40a",
+          "hand_ycalc_sha256": "28bc575d37544b340b824aa13c4427b4d8edf21cee3cb6db9c387f5a734bb1cd",
+          "hand_background_sha256": "44eaedfbba277c89563df9d1579a4a840526942f59f8a1bee64bae4f5d8223d9",
+          "emitted_ycalc_sha256": "28bc575d37544b340b824aa13c4427b4d8edf21cee3cb6db9c387f5a734bb1cd",
+          "native_ycalc_sha256": "a9fe4256190bbfff3ce87c43a95db2af319374932a63248231e87954d571f453",
+          "native_background_sha256": "44eaedfbba277c89563df9d1579a4a840526942f59f8a1bee64bae4f5d8223d9",
+          "hand_peak": 32.99100393072369,
+          "hand_net_area_bins": 335.59321980536583,
+          "native_net_area_bins": 335.263710161964,
+          "same_job_max_over_peak": 0.0,
+          "native_rms_over_peak": 0.0003669244261734279,
+          "native_net_area_relative_error": 0.0009818721712939445,
+          "same_job_pass": true,
+          "conversion_gated": true,
+          "conversion_pass": true
+        }
+      ]
+    },
+    {
+      "case": "segments",
+      "phase_roles": [
+        "salt"
+      ],
+      "field_comparison_pass": true,
+      "edi_binding_sha256": "c86cf29759a1aa14c0d88f0c823eef332aba48abc2317b7417e934f1797b3315",
+      "free_directions": [
+        "chloride Uiso = 0.9 / 1.1 * sodium Uiso"
+      ],
+      "emitted_input_sha256": "7b13cc9cf57138db6090918124f0024ed23cb3334f0f14358201c087593a84a9",
+      "export_notes_sha256": "36981a84591d40f7a1964ccc7b0cf13e965f1f93f87466f7e229358fe584f7fe",
+      "hand_sha256": "371914bc0a732657d0720ce898a2c598eac0fc5baee860826990dfcf4bebf7ec",
+      "banks": [
+        {
+          "points": 2001,
+          "bank_angle": null,
+          "calibration": {
+            "Zero": 0
+          },
+          "fixed_background": true,
+          "fitted_points": 2001,
+          "x_sha256": "3139514b374539d9793963c314ac56e4ae3626cea4c8e63cbc47616f33a08d11",
+          "fitted_x_sha256": "3139514b374539d9793963c314ac56e4ae3626cea4c8e63cbc47616f33a08d11",
+          "hand_ycalc_sha256": "7d32db6666ebdce143c47d5fa463b42529e6850894eb433fed5c72dc2d92787f",
+          "hand_background_sha256": "93bf358349382d130b888ff4d5ad885a27dcafd4e07e2346c842da3c0809767f",
+          "emitted_ycalc_sha256": "7d32db6666ebdce143c47d5fa463b42529e6850894eb433fed5c72dc2d92787f",
+          "native_ycalc_sha256": "b8d2275adc28556be8a4aa1aa3897fb4a2c1d7784008e7adafc0c5eb35fe9627",
+          "native_background_sha256": "93bf358349382d130b888ff4d5ad885a27dcafd4e07e2346c842da3c0809767f",
+          "hand_peak": 1156.2676386213952,
+          "hand_net_area_bins": 12703.388912599632,
+          "native_net_area_bins": 12660.708356424986,
+          "same_job_max_over_peak": 0.0,
+          "native_rms_over_peak": 2.8806376995299756e-05,
+          "native_net_area_relative_error": 0.0033597771797975904,
+          "same_job_pass": true,
+          "conversion_gated": true,
+          "conversion_pass": true
+        }
+      ]
+    },
+    {
+      "case": "magnetic",
+      "phase_roles": [
+        "magnetic",
+        "salt"
+      ],
+      "field_comparison_pass": true,
+      "edi_binding_sha256": "c86cf29759a1aa14c0d88f0c823eef332aba48abc2317b7417e934f1797b3315",
+      "free_directions": [],
+      "emitted_input_sha256": "33a19c7f5dd86b389e7bc377c59e86addb23baa5b93f0c0f04a2303ea4f5b861",
+      "export_notes_sha256": "d52520dceb87c452778678d282ca569c4f4b8c6d8649aae02f27200468f316e4",
+      "hand_sha256": "9141bb0590d263d6f4e4bca97d72812661f7905da78d5bcf6b8ceda2d6ab120c",
+      "banks": [
+        {
+          "points": 2001,
+          "bank_angle": null,
+          "calibration": {
+            "Zero": 0
+          },
+          "fixed_background": false,
+          "fitted_points": 2001,
+          "x_sha256": "3139514b374539d9793963c314ac56e4ae3626cea4c8e63cbc47616f33a08d11",
+          "fitted_x_sha256": "3139514b374539d9793963c314ac56e4ae3626cea4c8e63cbc47616f33a08d11",
+          "hand_ycalc_sha256": "10fffcba568e949f3f5604d3230f41c65d3695efb9688fc39aad0c5091a94132",
+          "hand_background_sha256": "4d1213f7e1bc54e2b7b241f0d09de683bdf5593bdddfde616816172a48359a65",
+          "emitted_ycalc_sha256": "10fffcba568e949f3f5604d3230f41c65d3695efb9688fc39aad0c5091a94132",
+          "native_ycalc_sha256": "c8cc8323e38fb8dfa581a451ae40eb8e768bf3a64e424c01bb246c49112417a6",
+          "native_background_sha256": "4d1213f7e1bc54e2b7b241f0d09de683bdf5593bdddfde616816172a48359a65",
+          "hand_peak": 855.2229339243681,
+          "hand_net_area_bins": 45377.92103862665,
+          "native_net_area_bins": 45204.91739138586,
+          "same_job_max_over_peak": 0.0,
+          "native_rms_over_peak": 0.0001451660054553366,
+          "native_net_area_relative_error": 0.003812507124192047,
+          "same_job_pass": true,
+          "conversion_gated": true,
+          "conversion_pass": true
+        },
+        {
+          "points": 2001,
+          "bank_angle": null,
+          "calibration": {
+            "Zero": 0
+          },
+          "fixed_background": false,
+          "fitted_points": 2001,
+          "x_sha256": "3139514b374539d9793963c314ac56e4ae3626cea4c8e63cbc47616f33a08d11",
+          "fitted_x_sha256": "3139514b374539d9793963c314ac56e4ae3626cea4c8e63cbc47616f33a08d11",
+          "hand_ycalc_sha256": "aa2f16fc761c1734b085fa4c6a0d1d4a2aa1e270be9a402eb6f2ee7ee2158762",
+          "hand_background_sha256": "4d1213f7e1bc54e2b7b241f0d09de683bdf5593bdddfde616816172a48359a65",
+          "emitted_ycalc_sha256": "34d1007f78088b3ed53f92ffdd659316325128a4881cb61a9249540ec0e8e156",
+          "native_ycalc_sha256": "31038d0c661c01778a8d1f448316074db498faa5f2b3c5f417ec8a6dce9aae39",
+          "native_background_sha256": "4d1213f7e1bc54e2b7b241f0d09de683bdf5593bdddfde616816172a48359a65",
+          "hand_peak": 1494.379168367696,
+          "hand_net_area_bins": 89218.32439663177,
+          "native_net_area_bins": 89003.56390640145,
+          "same_job_max_over_peak": 7.607629986290273e-17,
+          "native_rms_over_peak": 0.0005016501334333168,
+          "native_net_area_relative_error": 0.0024071343155422625,
+          "same_job_pass": true,
+          "conversion_gated": true,
+          "conversion_pass": true
+        }
+      ]
+    },
+    {
+      "case": "mixed-widths",
+      "phase_roles": [
+        "salt",
+        "second"
+      ],
+      "field_comparison_pass": true,
+      "edi_binding_sha256": "c86cf29759a1aa14c0d88f0c823eef332aba48abc2317b7417e934f1797b3315",
+      "free_directions": [],
+      "emitted_input_sha256": "3f5af7f25037c3842704862509849a6e4f8cafbf615125c0a8aeed1b0a474251",
+      "export_notes_sha256": "c52a4f52518f6eb18e8aea4797a248c5a7f850656b5b515d446a7b0216521078",
+      "hand_sha256": "084f58951f8c4cab3a8fbf7400dfbb08449b3f7338c2922126469563690fa72d",
+      "banks": [
+        {
+          "points": 2001,
+          "bank_angle": null,
+          "calibration": {
+            "Zero": 0
+          },
+          "fixed_background": false,
+          "fitted_points": 2001,
+          "x_sha256": "3139514b374539d9793963c314ac56e4ae3626cea4c8e63cbc47616f33a08d11",
+          "fitted_x_sha256": "3139514b374539d9793963c314ac56e4ae3626cea4c8e63cbc47616f33a08d11",
+          "hand_ycalc_sha256": "1e041347b37a850c4492ece36bb1c15afc259032ac7a051c17af2806b1aa4a0d",
+          "hand_background_sha256": "4d1213f7e1bc54e2b7b241f0d09de683bdf5593bdddfde616816172a48359a65",
+          "emitted_ycalc_sha256": "fef4073fa60ff21b364bc8eba7dadb974c585a09c251c26cfa034399913bf0ea",
+          "native_ycalc_sha256": "80f109c3fbd1b64ddc7c71ae897eab5ee9419d170ae6a75f8b8bd41caaa9de61",
+          "native_background_sha256": "4d1213f7e1bc54e2b7b241f0d09de683bdf5593bdddfde616816172a48359a65",
+          "hand_peak": 634.9945262039594,
+          "hand_net_area_bins": 21462.79846589708,
+          "native_net_area_bins": 21375.814495801445,
+          "same_job_max_over_peak": 1.790359334296056e-16,
+          "native_rms_over_peak": 9.060147210033315e-05,
+          "native_net_area_relative_error": 0.004052778589606938,
+          "same_job_pass": true,
+          "conversion_gated": true,
+          "conversion_pass": true
+        }
+      ]
+    },
+    {
+      "case": "xray",
+      "phase_roles": [
+        "salt"
+      ],
+      "field_comparison_pass": true,
+      "edi_binding_sha256": "c86cf29759a1aa14c0d88f0c823eef332aba48abc2317b7417e934f1797b3315",
+      "free_directions": [],
+      "emitted_input_sha256": "3d546b09e1f937f26ec8e4f6e12fad3d029d75b79d143aefa0d49dc4136b961c",
+      "export_notes_sha256": "c52a4f52518f6eb18e8aea4797a248c5a7f850656b5b515d446a7b0216521078",
+      "hand_sha256": "ff68ee4f670ac03d0777cf7a74ceb43cbf831db15512297f36783ce3d14a0272",
+      "banks": [
+        {
+          "points": 2001,
+          "bank_angle": null,
+          "calibration": {
+            "Zero": 0
+          },
+          "fixed_background": false,
+          "fitted_points": 1540,
+          "x_sha256": "3139514b374539d9793963c314ac56e4ae3626cea4c8e63cbc47616f33a08d11",
+          "fitted_x_sha256": "635e0ebd279379cdfea42a1e0d4381d0a99a31ee862216b0de9bfe22c6a6c3e8",
+          "hand_ycalc_sha256": "815d1f53722ae4127abe12dc259303e9bbb6795c2efd1e3c4fb8054241b97489",
+          "hand_background_sha256": "c6bba117582d4b24b3f61597c6243c03488176c315e66359e372b72971f74ff0",
+          "emitted_ycalc_sha256": "815d1f53722ae4127abe12dc259303e9bbb6795c2efd1e3c4fb8054241b97489",
+          "native_ycalc_sha256": "0150caa43b8d9c33e50bd78c0f2e791bd8cd6eba043a94beaf163b46b2128c06",
+          "native_background_sha256": "c6bba117582d4b24b3f61597c6243c03488176c315e66359e372b72971f74ff0",
+          "hand_peak": 480390.5675558624,
+          "hand_net_area_bins": 6831375.023930365,
+          "native_net_area_bins": 6799426.625639132,
+          "same_job_max_over_peak": 0.0,
+          "native_rms_over_peak": 0.00011675551355527799,
+          "native_net_area_relative_error": 0.004676715621572155,
+          "same_job_pass": true,
+          "conversion_gated": true,
+          "conversion_pass": true
+        }
+      ]
+    },
+    {
+      "case": "xray-geometry",
+      "phase_roles": [
+        "salt"
+      ],
+      "field_comparison_pass": true,
+      "edi_binding_sha256": "c86cf29759a1aa14c0d88f0c823eef332aba48abc2317b7417e934f1797b3315",
+      "free_directions": [],
+      "emitted_input_sha256": "571f27d3b2b64412140d5a44a1161662cbb39ae50bf05b04444e29de370da315",
+      "export_notes_sha256": "c52a4f52518f6eb18e8aea4797a248c5a7f850656b5b515d446a7b0216521078",
+      "hand_sha256": "0e300d794f2870bfdff130a45ea8b057459a8681bb489a98b15bad821c49f189",
+      "banks": [
+        {
+          "points": 2001,
+          "bank_angle": null,
+          "calibration": {
+            "Zero": 0.03
+          },
+          "fixed_background": false,
+          "fitted_points": 1540,
+          "x_sha256": "3139514b374539d9793963c314ac56e4ae3626cea4c8e63cbc47616f33a08d11",
+          "fitted_x_sha256": "635e0ebd279379cdfea42a1e0d4381d0a99a31ee862216b0de9bfe22c6a6c3e8",
+          "hand_ycalc_sha256": "98d3e1a4bcd2236b587794f248f427bb38b4eb46fe07bbffaacd8196cb4e6072",
+          "hand_background_sha256": "c6bba117582d4b24b3f61597c6243c03488176c315e66359e372b72971f74ff0",
+          "emitted_ycalc_sha256": "98d3e1a4bcd2236b587794f248f427bb38b4eb46fe07bbffaacd8196cb4e6072",
+          "native_ycalc_sha256": "896d4f24291bd0ada578e5db466d351d6e9ba534b3c45782b22b045a40f49be7",
+          "native_background_sha256": "c6bba117582d4b24b3f61597c6243c03488176c315e66359e372b72971f74ff0",
+          "hand_peak": 479936.1626068302,
+          "hand_net_area_bins": 6828003.6575433025,
+          "native_net_area_bins": 6799510.709345686,
+          "same_job_max_over_peak": 0.0,
+          "native_rms_over_peak": 0.00160634832830064,
+          "native_net_area_relative_error": 0.004172954442714512,
+          "same_job_pass": true,
+          "conversion_gated": false,
+          "conversion_pass": null
+        }
+      ]
+    }
+  ],
+  "errors": {}
+}

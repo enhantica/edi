@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T14:48:37Z
+# measured_utc = 2026-12-18T15:40:24Z
 #
+# Recorded from: expanded GSAS-II acceptance receipt collection
 # Recorded from: focused GSAS-II magnetic gate adaptation
 # Recorded from: focused Width and fit limits gate collection; exporter pending
 # Recorded from: focused Supplemental powder gate collection; exporter pending
@@ -182,6 +183,7 @@
 #
 #
 #
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -195,12 +197,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316535
+# inventory_python = 316539
 # inventory_cpp = 78
 # inventory_measured = 222758
-# inventory_unmeasured = 93855
+# inventory_unmeasured = 93859
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120454
+# inventory_pr_python = 120458
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -301632,6 +301634,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_fullprof_export_cli.py::test_
 0.510	tests/system/py/test_fullprof_powder_factors.py::test_fitted_lbco_factors_agree_with_the_committed_fullprof_summary
 1.260	tests/system/py/test_generated_correlation_saved_output.py::test_real_fit_emits_every_pinned_single_or_template_correlation_row[scan]
 0.580	tests/system/py/test_generated_correlation_saved_output.py::test_real_fit_emits_every_pinned_single_or_template_correlation_row[single]
+UNMEASURED:Scoped independent GSAS-II receipt verified; canonical runtime unmeasured	tests/system/py/test_gsas_acceptance_receipt.py::test_gsas_expanded_receipt_has_every_independent_check
+UNMEASURED:Scoped independent GSAS-II receipt verified; canonical runtime unmeasured	tests/system/py/test_gsas_acceptance_receipt.py::test_gsas_export_notes_cover_conversions_differences_and_limits[magnetic-conversion1]
+UNMEASURED:Scoped independent GSAS-II receipt verified; canonical runtime unmeasured	tests/system/py/test_gsas_acceptance_receipt.py::test_gsas_export_notes_cover_conversions_differences_and_limits[segments-conversion0]
+UNMEASURED:Scoped independent GSAS-II receipt verified; canonical runtime unmeasured	tests/system/py/test_gsas_acceptance_receipt.py::test_gsas_export_notes_cover_conversions_differences_and_limits[xray-geometry-conversion2]
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_a_nonzero_adp_tie_offset_is_refused[GSAS-II]
 UNMEASURED:Supplemental powder exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_a_nonzero_adp_tie_offset_is_refused[Jana2020]
 UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_both_cli_routes_make_the_same_project[native]
