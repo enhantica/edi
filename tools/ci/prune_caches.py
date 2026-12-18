@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Keep the newest cache of each kind that dev's runs saved, and delete the older ones.
+"""Keep the newest cache of each kind dev and each next-* branch saved, and delete the older ones.
 
     prune_caches.py --repo OWNER/NAME [--dry-run]
 
 GitHub keeps 10 GB of caches for the whole repository and drops the least recently used first.
 Every dev run saves a new Linux cache, so old copies of it pushed out the macOS and Windows caches,
 which only the nightly run renews. A kind is a key without its run, commit and content ids. Caches
-of other refs are left to GitHub. The total left is printed, with a warning above the limit.
+of other refs are left to GitHub. Above the limit the next-* branches' caches go, oldest first, so
+dev's stay. The total left is printed, with a warning above the limit.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import subprocess
 from operator import itemgetter
 
 REF = 'refs/heads/dev'
+NEXT = 'refs/heads/next-'
 LIMIT = 9_000_000_000
 # A run's id with its attempt, then a commit or content id.
 RUN = re.compile(r'-\d{9,}(?:-\d+)?(?=-|$)')
@@ -30,16 +32,29 @@ def kind(key: str) -> str:
 
 
 def superseded(caches: list[dict]) -> list[dict]:
-    """The caches of dev that a newer one of the same kind replaces."""
-    newest: dict[str, dict] = {}
+    """The caches of dev or a next-* branch that a newer one of that kind and branch replaces."""
+    newest: dict[tuple[str, str], dict] = {}
     older = []
     for cache in sorted(caches, key=itemgetter('created_at', 'id')):
-        if cache['ref'] != REF:
+        if cache['ref'] != REF and not cache['ref'].startswith(NEXT):
             continue
-        if before := newest.get(kind(cache['key'])):
+        if before := newest.get((cache['ref'], kind(cache['key']))):
             older.append(before)
-        newest[kind(cache['key'])] = cache
+        newest[cache['ref'], kind(cache['key'])] = cache
     return older
+
+
+def over_limit(caches: list[dict]) -> list[dict]:
+    """The next-* branches' caches to drop, oldest first, until the rest fit under the limit."""
+    total = sum(cache['size_in_bytes'] for cache in caches)
+    drop = []
+    for cache in sorted(caches, key=itemgetter('last_accessed_at', 'id')):
+        if total <= LIMIT:
+            break
+        if cache['ref'].startswith(NEXT):
+            drop.append(cache)
+            total -= cache['size_in_bytes']
+    return drop
 
 
 def gh(*args: str) -> str:
@@ -58,7 +73,9 @@ def main() -> None:
     caches = [json.loads(line) for line in listed.splitlines()]
     left = {cache['id']: cache for cache in caches}
     said = 'would delete' if args.dry_run else 'deleted'
-    for cache in superseded(caches):
+    older = superseded(caches)
+    kept = [cache for cache in caches if cache not in older]
+    for cache in [*older, *over_limit(kept)]:
         if not args.dry_run:
             gh('--method', 'DELETE', f'{home}/{cache["id"]}')
         del left[cache['id']]

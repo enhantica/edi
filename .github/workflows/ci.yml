@@ -500,8 +500,9 @@ jobs:
       - name: Compiler cache statistics
         if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app ccache --show-stats
+      # dev's runs, and a next-* branch's for its own next run: GitHub lets that branch read no dev cache.
       - name: Save the compiler cache
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.ccache.outcome == 'success' && steps.build.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.ccache.outcome == 'success' && steps.build.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run -e app --skip-deps python
@@ -1869,7 +1870,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Save the native compiler cache after the attempt
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.ccache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.ccache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --skip-deps python
@@ -2021,7 +2022,7 @@ jobs:
           path: build/test-lists/*.jsonl
           if-no-files-found: error
       - name: Save the compiler cache (Windows)
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.app-ccache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.app-ccache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --manifest-path tools/installer/pixi.toml python
@@ -2761,7 +2762,7 @@ jobs:
     continue-on-error: true  # housekeeping, which no result of the run rests on
     runs-on: *linux
     needs: [changes, crysta-sdk, build-linux, build-macos, build-windows, build-webassembly]
-    if: ${{ !cancelled() && github.repository == 'enhantica/edi' && github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && needs.changes.outputs.mode != 'replay' }}
+    if: ${{ !cancelled() && github.repository == 'enhantica/edi' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && needs.changes.outputs.mode != 'replay' }}
     permissions:
       actions: write
       contents: read

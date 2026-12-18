@@ -87,9 +87,11 @@ run them. `Report` compares that list with what the parts recorded.
 GitHub keeps 10 GB of caches for the whole repository and drops the least recently used. Each push to a pull request
 saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches that only the night builds renew.
 
-- Only a run on `dev` saves a cache, and a short job at its end deletes the one it replaces
-  (`tools/ci/prune_caches.py`). A pull request reads the caches of `dev` and saves none. The caches stay under 9 GB.
-- A run of another branch can read only its own caches and those of `main`, so it builds cold.
+- Only a run on `dev` or a `next-*` branch saves a cache, and a short job at its end deletes the one it replaces
+  (`tools/ci/prune_caches.py`). A pull request reads the caches of `dev` and saves none. The caches stay under 9 GB:
+  above that the `next-*` caches go first, oldest first, so `dev` keeps its own.
+- A run of another branch can read only its own caches and those of `main`. A `next-*` branch keeps its own, so its
+  second run builds warm and measures the build time `dev` will see; any other branch builds cold.
 - The build job of each desktop platform also hands on the moc sources the static parts read. It has most of them
   already, and the separate moc jobs took 35 to 53 minutes.
 
