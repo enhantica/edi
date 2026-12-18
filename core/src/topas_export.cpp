@@ -299,7 +299,8 @@ std::string tch_fwhm(const std::string& g, const std::string& l) {
 }
 
 std::string peak_lines(const Widths& widths) {
-    const std::string g = "Sqrt(Max(" + widths.gauss + ", 1e-12))";
+    // edi refuses a non-positive Gaussian variance before it calculates, so the root needs no guard.
+    const std::string g = "Sqrt(" + widths.gauss + ")";
     const std::string l = "(" + widths.lorentz + ")";
     const std::string fwhm = tch_fwhm(g, l);
     const std::string q = "(" + l + "/" + fwhm + ")";
@@ -333,8 +334,11 @@ int convolution_step(const BraggPdExperiment& experiment, const std::vector<doub
     return std::max(1, static_cast<int>(std::ceil(16. * step / narrowest)));
 }
 
-void check_experiment(const BraggPdExperiment& experiment) {
+void check_experiment(const BraggPdExperiment& experiment, const Values& values) {
     const auto name = experiment.name.value() + ": ";
+    if (experiment.experiment_type.effective_sample_form() == SampleFormEnum::SINGLE_CRYSTAL) {
+        unsupported(name + "a single-crystal experiment is not written to TOPAS, which takes powder patterns here");
+    }
     if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
         experiment.experiment_type.effective_scattering_type() != ScatteringTypeEnum::BRAGG || !experiment.data ||
         experiment.calculation_only) {
@@ -369,7 +373,10 @@ void check_experiment(const BraggPdExperiment& experiment) {
     }
     for (const OptionalParameter* wavelength : {&instrument.setup_wavelength, &instrument.setup_wavelength_2,
                                                 &instrument.setup_wavelength_2_to_1_ratio}) {
-        if (is_free(*wavelength)) unsupported(name + "a free wavelength is not written to TOPAS");
+        // A wavelength following a free value moves as much as a free one.
+        if (*wavelength && values.moves(**wavelength)) {
+            unsupported(name + "a free wavelength, or one following a free value, is not written to TOPAS");
+        }
     }
     if (!(value(instrument.setup_wavelength) > 0.)) unsupported(name + "the wavelength must be positive");
 }
@@ -468,7 +475,7 @@ Job build(Project& project, program_export::Notes& notes) {
     Values values(project);
     bool neutrons = false, segments = false;
     for (const auto& experiment : project.experiments) {
-        check_experiment(*experiment);
+        check_experiment(*experiment, values);
         if (experiment->experiment_type.effective_radiation_probe() != RadiationProbeEnum::XRAY) neutrons = true;
         if (experiment->background_type == "line-segment") segments = true;
     }

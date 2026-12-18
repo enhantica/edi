@@ -1438,6 +1438,10 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
     std::vector<Pattern> patterns;
     for (const auto& experiment : project.experiments) {
         const auto name = experiment->name.value() + ": ";
+        if (experiment->experiment_type.effective_sample_form() == SampleFormEnum::SINGLE_CRYSTAL) {
+            unsupported(name +
+                        "a single-crystal experiment is not written to GSAS-II, which takes powder patterns here");
+        }
         if (experiment->experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
             experiment->experiment_type.effective_scattering_type() != ScatteringTypeEnum::BRAGG ||
             !experiment->data || experiment->calculation_only) {
