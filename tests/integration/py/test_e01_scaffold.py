@@ -223,7 +223,7 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
             states={'changes': 'success', 'core': 'success'},
             **ci_route(jobs, event, base),
         )
-        == (not public or (base != 'dev' and event != 'schedule'))
+        == (not public or event == 'workflow_dispatch')
         for event, base in CI_ROUTES
     ), 'WebAssembly runs on full events and stays outside ordinary PRs'
     if public:
@@ -264,10 +264,13 @@ def assert_docs_collection_uses_the_candidate_checkout(job):
 
 def test_crysta_python_preparation_and_shards_build_the_edi_pin() -> None:
     workflows = ROOT / '.github/workflows'
-    caller = load_workflow(workflows / 'ci.yml')['jobs']['crysta']
+    assert 'crysta' not in load_workflow(workflows / 'ci.yml')['jobs'], (
+        'Edi test runs do not run the Crysta suite'
+    )
+    caller = load_workflow(workflows / 'crysta-pin.yml')['jobs']['crysta']
     assert caller['uses'] == './.github/workflows/crysta.yml' and caller['with']['crysta-sha'] == (
-        '${{ needs.changes.outputs.crysta_sha }}'
-    ), 'edi delegates Crysta work at the exact pin resolved by Changes'
+        '${{ needs.pin.outputs.sha }}'
+    ), 'The pin workflow delegates Crysta tests at the exact resolved pin'
     jobs = load_workflow(workflows / 'crysta.yml')['jobs']
     for name in ('python-full-cache', 'python-full'):
         assert name in jobs, f'{name} is declared in the edi reusable Crysta workflow'

@@ -353,12 +353,16 @@ def test_candidate_does_not_inherit_the_full_nightly_workflow_schedule(monkeypat
     event = 'workflow_dispatch'
     candidate = ci_route(jobs, event, bindings={'inputs.release': True})
     full = ci_route(jobs, event, bindings={'inputs.macos_full': True})
-    assert not active(jobs['system-macos'], event, **candidate), (
-        'Candidate macOS delegates its system tests'
+    assert 'system-macos' not in jobs, 'The generic system suite runs on Linux'
+    assert active(jobs['system'], event, **candidate), (
+        'The release candidate runs Linux system tests'
     )
-    assert active(jobs['system-macos'], event, **full), (
-        'The macOS full dispatch runs the delegated system tests'
-    )
+    assert not active(jobs['system'], event, **full), 'The weekly macOS run leaves Linux work idle'
+    for route, cadence in ((candidate, 'platform'), (full, 'push')):
+        assert active(jobs['test-macos'], event, **route), 'Both routes test macOS'
+        assert route['bindings']['needs.changes.outputs.macos_cadence'] == cadence, (
+            'Only the macOS full run selects the broad macOS test route'
+        )
 
 
 @pytest.mark.parametrize(

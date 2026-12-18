@@ -14,9 +14,14 @@ SUBJECT = 'tests/system/py/test_runtime_publication_reuse.py'
 
 
 def assert_selection(argv):
-    assert argv[:4] == ['-m', 'pytest', 'tests/unit', 'tests/integration'], (
-        'The original core job retains both complete unit and integration selections'
-    )
+    assert argv[:6] == [
+        '-m',
+        'pytest',
+        '-p',
+        'tools.ci.outcomes',
+        'tests/unit',
+        'tests/integration',
+    ], 'The original core job retains both complete unit and integration selections'
     assert argv.count(SUBJECT) == 1, (
         'Retiered real runtime-publication checks still execute exactly once in the PR core job'
     )
