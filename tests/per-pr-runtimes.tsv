@@ -27,35 +27,36 @@
 # Collected tests: 316147; with a reported duration: 117218
 # Module-scoped fixture costs recorded: 259
 #
+# Recorded from: focused linked measurement gates
 # Recorded from: measured test run (11 node(s) measured once, 222504 banked, 0 stale row(s) dropped)
 # Collected tests: 316059; with a reported duration: 117159
 # Module-scoped fixture costs recorded: 260
-#
+# #
 # Previous measurement receipts
 # Recorded from: measured test run (2 node(s) measured once, 222510 banked, 0 stale row(s) dropped)
 # Collected tests: 316057; with a reported duration: 117156
 # Module-scoped fixture costs recorded: 260
-#
+# #
 # Recorded from: measured test run (27 node(s) measured once, 222485 banked, 2 stale row(s) dropped)
 # Collected tests: 316057; with a reported duration: 117155
 # Module-scoped fixture costs recorded: 260
-#
+# #
 # Recorded from: measured test run (5 node(s) measured once, 222492 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117154
 # Module-scoped fixture costs recorded: 260
-#
+# #
 # Recorded from: measured test run (11 node(s) measured once, 222486 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117154
 # Module-scoped fixture costs recorded: 260
-#
+# #
 # Recorded from: measured test run (13 node(s) measured once, 222483 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117153
 # Module-scoped fixture costs recorded: 260
-#
+# #
 # Recorded from: measured test run (9 node(s) measured once, 222482 banked, 11 stale row(s) dropped)
 # Collected tests: 316040; with a reported duration: 117150
 # Module-scoped fixture costs recorded: 259
-#
+# #
 # Recorded from: measured test run (48 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
 # Collected tests: 316043; with a reported duration: 117146
 # Module-scoped fixture costs recorded: 258
@@ -302471,7 +302472,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_cont
 0.390	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-directory-plain]
 0.420	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-remove-plain]
 0.550	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-rename-plain]
-0.450	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-same-size-plain]
+UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-same-size-plain]
 0.520	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-symlink-plain]
 0.580	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-unchanged-plain]
 0.420	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-copy-folder-copy-unreadable-plain]
@@ -302499,7 +302500,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_cont
 0.470	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-directory-plain]
 0.460	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-remove-plain]
 0.450	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-rename-plain]
-0.530	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-same-size-plain]
+UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-same-size-plain]
 0.520	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-symlink-plain]
 0.910	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-unchanged-plain]
 0.480	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[fresh-folder-copy-unreadable-plain]
@@ -302802,6 +302803,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_cont
 1.390	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[web-zip-pre-core-unchanged-plain]
 1.780	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[web-zip-pre-core-unchanged-unicode]
 0.910	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[web-zip-pre-core-unreadable-plain]
+0.586	tests/system/py/test_linked_input_publication_contract.py::test_folder_copy_rejects_replaced_series_with_same_size_and_mtime
+UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_contract.py::test_save_refuses_frame_rewritten_before_its_final_staging_check[carried-browser-save-as]
+UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_contract.py::test_save_refuses_frame_rewritten_before_its_final_staging_check[carried-desktop-save-as]
+UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_contract.py::test_save_refuses_frame_rewritten_before_its_final_staging_check[copy-data]
 UNMEASURED:failed-in-this-run	tests/system/py/test_linked_save_inventory.py::test_one_linked_inventory_controls_save_default_and_plan[existing-all-bytes-above-mixed]
 0.270	tests/system/py/test_linked_save_inventory.py::test_one_linked_inventory_controls_save_default_and_plan[existing-all-bytes-above-scan]
 UNMEASURED:failed-in-this-run	tests/system/py/test_linked_save_inventory.py::test_one_linked_inventory_controls_save_default_and_plan[existing-all-bytes-above-separate-powder]
@@ -316682,7 +316687,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 216.560	tests/system/py/test_legend_visibility.py
 # module-cost: 12.618	tests/system/py/test_linear_row_admission.py
 # module-cost: 1.895	tests/system/py/test_linked_experiment_payloads.py
-# module-cost: 2.844	tests/system/py/test_linked_input_publication_contract.py
+# module-cost: 5.914	tests/system/py/test_linked_input_publication_contract.py
 # module-cost: 1.692	tests/system/py/test_linked_save_inventory.py
 # module-cost: 15.301	tests/system/py/test_load_project_native_controls.py
 # module-cost: 1.504	tests/system/py/test_magnetic_token_consumer_inventory.py
