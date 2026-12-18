@@ -332,8 +332,9 @@ def file_notes(text: str, pull_request: int) -> dict:
 def request_notes(request: dict, next_notes: str | None) -> dict:
     """The notes one merged pull request contributes.
 
-    A release from dev contributes the notes file, any other pull request its title under its
-    scope's group, and a bot release nothing.
+    A release from dev contributes the notes file and any other pull request nothing: the notes
+    are written once, in the file, so a pull request's title never repeats or replaces one. Its
+    labels are still checked.
     """
     number = request['number']
     if (request.get('head') or {}).get('ref') == 'dev':
@@ -346,18 +347,7 @@ def request_notes(request: dict, next_notes: str | None) -> dict:
     problem = label_problem(labels)
     if problem:
         raise ValueError(f'Pull request {number} {problem}')
-    if labels & (BOT_LABELS | INTERNAL_SCOPES):
-        return {}
-    entry = {'title': check_title(request['title']), 'pull_request': number}
-    entry['interfaces'] = note_interfaces({
-        'interfaces': list({
-            interface
-            for label in labels & INTERFACE_LABELS.keys()
-            for interface in INTERFACE_LABELS[label]
-        }),
-    })
-    (scope,) = labels & GROUPS.keys()
-    return {GROUPS[scope]: [entry]}
+    return {}
 
 
 def release_plan(  # noqa: PLR0913 - the notes file joins the existing inputs
@@ -421,6 +411,54 @@ def release_plan(  # noqa: PLR0913 - the notes file joins the existing inputs
     if problems:
         raise ValueError('The release notes carry internal changes: ' + '; '.join(problems))
     return release
+
+
+# A note is one short line: a longer one belongs in the documentation.
+NOTE_LIMIT = 160
+PULL_LINK = re.compile(r'\(\[#[0-9]+\]\(|github\.com/[^/\s]+/[^/\s]+/pull/[0-9]+')
+
+
+def body_problems(body: str) -> list[str]:
+    """Why a release body cannot be published: a note repeated, linked or too long."""
+    problems, seen = [], set()
+    for line in body.splitlines():
+        if not line.startswith('- '):
+            continue
+        if line in seen:
+            problems.append(f'repeated note: {line}')
+        seen.add(line)
+        if PULL_LINK.search(line):
+            problems.append(f'note with a pull request link: {line}')
+        title = re.sub(r'(?: `[a-z-]+`)+ <!-- interfaces: [a-z,-]+ -->$', '', line[2:])
+        if len(title) > NOTE_LIMIT:
+            problems.append(f'note longer than {NOTE_LIMIT} characters: {title}')
+    return problems
+
+
+def preview_notes(current: str, released: str | None) -> dict:
+    """A test build's notes: the notes file's entries the release it follows did not carry.
+
+    ``current`` is the notes file at the build's commit, ``released`` the same file at the last
+    release, or None when that release had none. With nothing new, one line says so.
+    """
+    done = (
+        {entry['title'] for entries in file_notes(released, 1).values() for entry in entries}
+        if released
+        else set()
+    )
+    notes = {
+        group: [
+            {'title': entry['title'], 'interfaces': entry['interfaces']}
+            for entry in entries
+            if entry['title'] not in done
+        ]
+        for group, entries in file_notes(current, 1).items()
+    }
+    if not any(notes.values()):
+        notes['Changed'] = [
+            {'title': 'No change users see since the last release.', 'interfaces': ['desktop']}
+        ]
+    return notes
 
 
 def feed_problems(release: dict, pull_requests: list[dict]) -> list[str]:
