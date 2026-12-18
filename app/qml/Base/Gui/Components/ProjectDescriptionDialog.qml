@@ -46,9 +46,16 @@ AppDialog {
     property int inputFieldWidth: EaStyle.Sizes.fontPixelSize * 35
     // False for a project that is not saved when it is made (a tutorial's): no location to show.
     property bool showsLocation: true
-    // In a browser that can write the disk, Location is a folder picked with the browser's folder picker, named by the
-    // session (edi issue 461); a browser that cannot keeps the project in its own storage and shows no location.
+    // In a browser that can write the disk, Location is a folder picked there (ADR-0052); another browser shows none.
     readonly property bool webFolders: WebFiles.available && WebStorage.diskAccess
+    // The folder picked in this showing of the form: `{key, name}`, both empty until then.
+    property var webFolder: noWebFolder
+    readonly property var noWebFolder: ({
+            key: "",
+            name: ""
+        })
+    // Its key as it was at OK, for the Create it was picked for.
+    property string projectWebFolder: ""
 
     title: qsTr("Create project")
     contentWidth: inputFieldWidth
@@ -66,7 +73,7 @@ AppDialog {
     // Where Create saves: the short-name folder inside the Location field's folder, joined once; none without a folder.
     function chosenLocation() {
         if (webFolders)
-            return "";  // the session holds the picked folder; the project folder is made inside it
+            return "";  // projectWebFolder says where
         const folder = projectLocationField.text.trim();
         return folder === "" ? "" : joinedPath(folder, projectName);
     }
@@ -76,6 +83,8 @@ AppDialog {
             field.text = "";
         projectLocationField.text = Qt.binding(projectLocationField.shownFolder);
         projectLocation = "";
+        projectWebFolder = "";
+        webFolder = noWebFolder;
     }
     function tryAccept() {
         const location = chosenLocation();
@@ -96,7 +105,16 @@ AppDialog {
         ok.clicked.connect(dialog.tryAccept);
     }
 
-    onAccepted: projectLocation = chosenLocation()
+    onAccepted: {
+        projectLocation = chosenLocation();
+        projectWebFolder = webFolder.key;
+    }
+    // A picked folder serves this showing only, and an answer still to come serves none.
+    onClosed: {
+        webFolder = noWebFolder;
+        if (webFolders)
+            retirePickers();
+    }
     // OK is named as the dialog starts to show, and the name field takes the keyboard as it opens: what the user
     // types goes into the name at once.
     onAboutToShow: {
@@ -221,14 +239,13 @@ AppDialog {
                 rightPadding: chooseParentDirectoryButton.width
                 horizontalAlignment: TextInput.AlignLeft
 
-                placeholderText: dialog.webFolders ? qsTr("Choose the folder on your disk in which the project folder is created")
-                                                   : qsTr("The folder in which the project folder is created")
+                placeholderText: dialog.webFolders ? qsTr("Choose the folder on your disk in which the project folder is created") : qsTr("The folder in which the project folder is created")
                 readOnly: dialog.webFolders
                 function parentFolder() {
                     return dialog.projectParentDirectory ? EaLogic.Utils.urlToLocalFile(dialog.projectParentDirectory) : dialog.defaultProjectParentDirectory;
                 }
                 function shownFolder() {
-                    return dialog.webFolders ? Session.webParentName : parentFolder();
+                    return dialog.webFolders ? dialog.webFolder.name : parentFolder();
                 }
                 text: shownFolder()
 
@@ -256,14 +273,19 @@ AppDialog {
     // the showing still current, for the project it was opened on, may set the folder: a platform can deliver an
     // answer after close(), and a replaced project's answer would otherwise become the next project's location and
     // the saved preference. Each showing answers once, so a late Accepted after its Rejected changes nothing.
-    // `locationPicker`: the current showing, `{picker, generation}`, or null.
+    // `locationPicker`: the current showing, `{picker, generation}`, or null; the browser's own picker is no object here.
     property var locationPicker: null
     function openLocationPicker() {
+        retirePickers();
         if (webFolders) {
-            Session.pickWebParentFolder();
+            const asked = {
+                picker: null,
+                generation: Session.projectGeneration()
+            };
+            locationPicker = asked;
+            Session.pickWebFolder((key, name) => dialog.answerWebPicker(asked, key, name));
             return;
         }
-        retirePickers();
         const picker = locationPickerComponent.createObject(dialog.contentItem, {
             selectedFolder: projectParentDirectory
         }) as FolderDialog;
@@ -286,12 +308,24 @@ AppDialog {
         if (accepted && showing.generation === Session.projectGeneration())
             projectParentDirectory = folder;
     }
+    function answerWebPicker(showing, key, name) {
+        if (showing !== locationPicker)
+            return;
+        locationPicker = null;
+        if (key !== "" && showing.generation === Session.projectGeneration())
+            webFolder = {
+                key: key,
+                name: name
+            };
+    }
     // When the project is replaced. The picker stops being current before close(), which emits its answer at once.
     function retirePickers() {
         const showing = locationPicker;
         if (showing === null)
             return;
         locationPicker = null;
+        if (showing.picker === null)
+            return;
         showing.picker.close();
         showing.picker.destroy();
     }

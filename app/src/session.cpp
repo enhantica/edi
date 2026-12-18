@@ -2087,11 +2087,12 @@ bool Session::createProject(const QString& name, const QString& description, con
 }
 edi_app::ProjectCreationResult Session::createProjectWithOutcome(const QString& name, const QString& description, const QString& location,
                             const QString& suRule, const QString& title, const QString& authors,
-                            bool reportLibraries, const QString& assistantIntent, bool replace, quint64 untitledId) {
+                            bool reportLibraries, const QString& assistantIntent, bool replace, quint64 untitledId,
+                            const QString& webFolder) {
     const QPointer<Session> receiver(this);
     ProjectCreationOutcome outcome;
     const bool success = createProjectImpl(name, description, location, suRule, title, authors,
-                                          reportLibraries, assistantIntent, &outcome, replace, untitledId);
+                                          reportLibraries, assistantIntent, &outcome, replace, untitledId, webFolder);
     if (!receiver) return {};
     const bool current = (!outcome.has_owner || outcome.owner) && project_ == outcome.owner &&
         replacement_generation_ == outcome.replacement;
@@ -2223,8 +2224,8 @@ bool Session::approveUntitledReplace(quint64 id, const QString& location) {
 }
 
 bool Session::acceptUntitled(quint64 id, const QString& name, const QString& description, const QString& location,
-                             const QString& title, const QString& authors, bool replace) {
-    return acceptUntitledAt(id, {name, description, title, authors, location}, replace, false);
+                             const QString& title, const QString& authors, bool replace, const QString& webFolder) {
+    return acceptUntitledAt(id, {name, description, title, authors, location, webFolder}, replace, false);
 }
 
 bool Session::acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, bool replace, bool zip) {
@@ -2254,22 +2255,11 @@ bool Session::acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, 
             if (receiver) settleUntitled(op, UntitledOperation::State::Refused);
             return false;
         }
-        if (!web_parent_.key.isEmpty()) {
-            // The Location picked on the disk: the project folder is made inside it when the save writes; the pick
-            // serves one Create.
-            op->destination.parentKey = web_parent_.key;
-            op->destination.parentName = web_parent_.name;
-            op->untitledKey = web_place_.key;
-            web_parent_ = {};
-            emit webParentChanged();
-            if (!receiver || op->state() != UntitledOperation::State::Asking) return false;
-        } else {
-            // A stage of its own, unique across tabs, never the untitled place's key.
-            op->destination.stage = QStringLiteral("stage-%1-%2")
-                                        .arg(id)
-                                        .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
-            op->untitledKey = web_place_.key;
-        }
+        // A stage of its own, unique across tabs, never the untitled place's key.
+        op->destination.stage = QStringLiteral("stage-%1-%2")
+                                    .arg(id)
+                                    .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        op->untitledKey = web_place_.key;
     } else {
         const QFileInfo existing(location);
         const QString path = existing.absoluteFilePath();
@@ -2314,7 +2304,7 @@ bool Session::saveUntitledAs(const QUrl& target, bool zip) {
     }
     const UntitledOperation::Form form{project_->name(), project_->description(), project_->title(),
                                        project_->authors(),
-                                       QFileInfo(QDir::cleanPath(target.toLocalFile())).absoluteFilePath()};
+                                       QFileInfo(QDir::cleanPath(target.toLocalFile())).absoluteFilePath(), {}};
     const bool accepted = acceptUntitledAt(id, form, false, zip);
     return receiver && accepted && op->state() == UntitledOperation::State::Saved;
 }
@@ -2376,7 +2366,6 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
     copy->metadata.title = op->form.title.toStdString();
     copy->metadata.authors = op->form.authors.toStdString();
     named.snapshot = copy;
-    if (!op->destination.parentKey.isEmpty()) return untitledWriteToDisk(op, weak, id, named);
     if (op->destination.stage.isEmpty()) {
         const bool saved = saveProjectAsFreshWith(named, QUrl::fromLocalFile(op->destination.path),
                                                   op->destination.zip, false, false, op);
@@ -2396,6 +2385,7 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
     const quint64 revision = project_->revision();
     web_writing_ = true;
     qCInfo(lcApp, "project save queued");
+    if (!op->form.webFolder.isEmpty()) WebStorage::newFolderIn(op->form.webFolder, folder, op->destination.stage);
     // Asked inside the publishing transaction (ADR-0100): it publishes only while this operation is open and current,
     // and while what was staged is still the project's; otherwise nothing is published and the untitled place stays.
     const auto check = [receiver, weak, id, revision]() -> WebStorage::PublishVerdict {
@@ -2438,7 +2428,8 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
             }
             // Published: the named place is durable now. An operation that gave way since keeps it as a saved project.
             if (!holds()) return drop();
-            receiver->setWebPlace({live->destination.stage, QStringLiteral("browser"), folder});
+            const QString kind = live->form.webFolder.isEmpty() ? QStringLiteral("browser") : QStringLiteral("folder");
+            receiver->setWebPlace({live->destination.stage, kind, folder});
             if (!holds()) return drop();
             // Changed after the check, the project keeps its newer edits unsaved (takeWebSave says so): it is named and
             // saved where it was published, but nothing that waited for the save runs on those edits.
@@ -2446,79 +2437,9 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
             if (take == WebTake::Refused) drop();
             if (take == WebTake::Lost || !holds()) return;
             const bool adopted = take == WebTake::Taken;
-            if (adopted) emit receiver->webSaved(QStringLiteral("browser"));
+            if (adopted) emit receiver->webSaved(kind);
             if (holds()) receiver->untitledSaved(live, adopted);
         });
-}
-
-void Session::untitledWriteToDisk(const std::shared_ptr<UntitledOperation>& op, const std::weak_ptr<UntitledOperation>& weak,
-                                  quint64 id, const SaveOperation& named) {
-    const QPointer<Session> receiver(this);
-    const auto refuse = [&](const QString& why) {
-        if (!receiver) return;
-        if (!why.isEmpty()) setLastError(why);
-        if (receiver) settleUntitled(op, UntitledOperation::State::Refused);
-    };
-    if (web_writing_) return refuse(tr("The project is still being saved: save again once it is written."));
-    const QString folder = folderNameFor(op->form.name);
-    Staged staged;
-    if (!stageCopy(named, "web", folder, staged) || !readyToWrite(named, staged)) return refuse({});
-    if (!receiver) return;
-    const quint64 revision = project_->revision();
-    web_writing_ = true;
-    qCInfo(lcApp, "project save queued");
-    // The project folder is made inside the picked folder first, then written as a Save as writes a folder place; the
-    // untitled place in the browser gives way to it, its kept copy included (ADR-0100).
-    WebStorage::instance()->createIn(
-        op->destination.parentKey, folder,
-        [receiver, weak, id, staged, revision, held = named.hold](const WebStorageAnswer& made) {
-            const auto drop = [&staged] { QDir(staged.root).removeRecursively(); };
-            if (!receiver) return drop();
-            const auto live = weak.lock();
-            const auto holds = [&] { return receiver && live && !live->settled() && receiver->resumeUntitled(live, id); };
-            if (!made.ok) {
-                receiver->web_writing_ = false;
-                drop();
-                if (!holds()) return;
-                const QString why = made.cancelled ? tr("No folder was chosen: nothing was saved.") : made.message;
-                receiver->setLastError(why);
-                if (!holds()) return;
-                emit receiver->webSaveFailed(why);
-                if (holds()) receiver->settleUntitled(live, UntitledOperation::State::Refused);
-                return;
-            }
-            const WebPlace place{made.key, QStringLiteral("folder"), made.name};
-            receiver->writeWebPlace(place, staged.folder, [receiver, weak, id, staged, revision, place, held](bool written) {
-                if (receiver) receiver->untitledDiskWritten(weak, id, staged, revision, place, written);
-            });
-        });
-}
-
-void Session::untitledDiskWritten(const std::weak_ptr<UntitledOperation>& weak, quint64 id, const Staged& staged,
-                                  quint64 revision, const WebPlace& place, bool written) {
-    const QPointer<Session> receiver(this);
-    const auto drop = [&staged] { QDir(staged.root).removeRecursively(); };
-    web_writing_ = false;
-    const auto live = weak.lock();
-    const auto holds = [&] { return receiver && live && !live->settled() && receiver->resumeUntitled(live, id); };
-    if (!written) {
-        drop();  // writeWebPlace said why
-        if (holds()) settleUntitled(live, UntitledOperation::State::Refused);
-        return;
-    }
-    if (!holds()) return drop();
-    // The folder is the project's place now; the untitled place in the browser and its kept copy go (ADR-0100).
-    const QString untitledKey = live->untitledKey;
-    setWebPlace(place);
-    if (!holds()) return drop();
-    if (!untitledKey.isEmpty() && untitledKey != place.key) WebStorage::instance()->forget(untitledKey);
-    if (!holds()) return drop();
-    const auto take = takeWebSave(staged, revision);
-    if (take == WebTake::Refused) drop();
-    if (take == WebTake::Lost || !holds()) return;
-    const bool adopted = take == WebTake::Taken;
-    if (adopted) emit webSaved(QStringLiteral("folder"));
-    if (holds()) untitledSaved(live, adopted);
 }
 
 void Session::untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool adopted) {
@@ -2564,7 +2485,7 @@ void Session::untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool a
 bool Session::createProjectImpl(const QString& name, const QString& description, const QString& location,
                             const QString& suRule, const QString& title, const QString& authors,
                             bool reportLibraries, const QString& assistantIntent, ProjectCreationOutcome* outcome, bool replace,
-                            quint64 untitledId) {
+                            quint64 untitledId, const QString& webFolder) {
     const QPointer<Session> receiver(this);
     if (outcome) { outcome->owner = project_; outcome->has_owner = project_ != nullptr; outcome->replacement = replacement_generation_; }
     if (const QString refusal = replacementRefusal(); !refusal.isEmpty()) {
@@ -2590,7 +2511,7 @@ bool Session::createProjectImpl(const QString& name, const QString& description,
         }
         const bool own = id != 0 && id == untitledOperationId();
         const QPointer<ProjectViewModel> project(project_);
-        const bool accepted = own && acceptUntitled(id, name, description, location, title, authors, replace);
+        const bool accepted = own && acceptUntitled(id, name, description, location, title, authors, replace, webFolder);
         if (!receiver) return false;
         const bool saved = accepted && !untitled_;
         if (outcome) { outcome->error = accepted || !own ? QString{} : last_error_; outcome->saved = saved; outcome->path = project ? project->path() : QString{}; }
@@ -2643,6 +2564,7 @@ bool Session::createProjectImpl(const QString& name, const QString& description,
     if (!presented || !current()) return false;
     qCInfo(lcApp, "%s", location.isEmpty() ? "project created, unsaved" : "project created");
     if (location.isEmpty()) {
+        if (!webFolder.isEmpty()) saveNewWebProject(webFolder);
         return true;
     }
     // Over a project folder already at the location, once the user chose Replace: the ordinary save writes into
@@ -3547,23 +3469,18 @@ QString Session::downloadName(bool h5) const {
     return name + (h5 ? QStringLiteral(".h5") : QStringLiteral(".zip"));
 }
 
-void Session::pickWebParentFolder() {
-    const QPointer<Session> receiver(this);
-    WebStorage::instance()->pickFolder([this, receiver](const WebStorageAnswer& answer) {
+void Session::pickWebFolder(const QJSValue& answered) {
+    WebStorage::instance()->pickFolder({}, [receiver = QPointer<Session>(this), answered](const WebStorageAnswer& answer) {
         if (!receiver) return;
-        if (!answer.ok) {
-            if (!answer.cancelled) emit webSaveFailed(answer.message);
-            return;
-        }
-        web_parent_ = {answer.key, answer.kind, answer.name};
-        emit webParentChanged();
+        if (!answer.ok && !answer.cancelled) emit receiver->webSaveFailed(answer.message);
+        if (receiver && answered.isCallable()) answered.call({answer.key, answer.name});
     });
 }
 
-void Session::clearWebParentFolder() {
-    if (web_parent_.key.isEmpty() && web_parent_.name.isEmpty()) return;
-    web_parent_ = {};
-    emit webParentChanged();
+Session::WebPlace Session::newWebFolder(const QString& parentKey, const QString& name) {
+    const WebPlace place{QUuid::createUuid().toString(QUuid::WithoutBraces), QStringLiteral("folder"), name};
+    WebStorage::newFolderIn(parentKey, name, place.key);
+    return place;
 }
 
 void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& tutorialOwnsSave) {
@@ -3608,7 +3525,6 @@ void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& t
 void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString& kind, bool copy,
                                    const QJSValue& tutorialOwnsSave) {
     if (!owns(operation)) return;
-    const QString busy = tr("The project is still being saved: save again once it is written.");
     const QPointer<ProjectViewModel> before = project_;
     // The picker waits on the user: the project is not held meanwhile, and the answer holds it again before the save
     // checks its plan.
@@ -3619,9 +3535,10 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
     const QString placeKind = h5 ? QStringLiteral("zip") : kind;
     // A folder is made inside the folder the user picks, under the project's name (as the desktop's Save as does).
     QString suggested = downloadName(h5);
-    if (placeKind == QStringLiteral("folder")) suggested.chop(4);  // the ".zip"
-    WebStorage::instance()->pickSave(placeKind, suggested, web_place_.key, [this, before, kind = placeKind, copy, busy, waiting, tutorialOwnsSave](
-                                                                               const WebStorageAnswer& answer) mutable {
+    const bool folder = placeKind == QStringLiteral("folder");
+    if (folder) suggested.chop(4);  // the ".zip"
+    const auto picked = [this, before, kind = placeKind, folder, suggested, copy, waiting, tutorialOwnsSave](
+                            const WebStorageAnswer& answer) mutable {
         SaveOperation resumed = std::move(waiting);
         if (answer.ok && owns(resumed) && !hold(resumed)) {
             emit webSaveFailed(last_error_);
@@ -3637,67 +3554,85 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
             }
             return;
         }
-        if (web_writing_) {
-            emit webSaveFailed(busy);
+        saveWebProjectInto(resumed, folder ? newWebFolder(answer.key, suggested) : WebPlace{answer.key, kind, answer.name},
+                           copy, tutorialOwnsSave);
+    };
+    if (folder) WebStorage::instance()->pickFolder(web_place_.key, picked);
+    else WebStorage::instance()->pickFile(suggested, web_place_.key, picked);
+}
+
+void Session::saveNewWebProject(const QString& webFolder) {
+    const auto save = [this, webFolder](const SaveOperation& operation) {
+        if (owns(operation)) saveWebProjectInto(operation, newWebFolder(webFolder, folderNameFor(project_->name())), false, {});
+    };
+    const auto operation = beginSave(true, true, save, [this, webFolder] {
+        saveNewWebProject(webFolder);
+        return true;
+    });
+    if (operation) save(*operation);
+    else if (!last_error_.isEmpty()) emit webSaveFailed(last_error_);
+}
+
+void Session::saveWebProjectInto(const SaveOperation& operation, const WebPlace& place, bool copy,
+                                 const QJSValue& tutorialOwnsSave) {
+    if (web_writing_) {
+        emit webSaveFailed(tr("The project is still being saved: save again once it is written."));
+        return;
+    }
+    // What a Save writes, staged on a copy of the project in a memory folder of its own.
+    Staged staged;
+    if (!stageCopy(operation, copy ? "copy" : "web",
+                   folderNameFor(place.kind == QStringLiteral("zip") ? project_->name() : place.name), staged) ||
+        !readyToWrite(operation, staged)) {
+        emit webSaveFailed(last_error_);
+        return;
+    }
+    const QPointer<ProjectViewModel> saving = project_;
+    const quint64 revision = project_->revision();
+    const quint64 generation = project_generation_;
+    const QString fingerprint = tutorialOwnsSave.isCallable() && hasProjectSetAside()
+        ? webProjectFingerprint(staged.folder) : QString{};
+    const QPointer<Session> receiver(this);
+    web_writing_ = true;
+    writeWebPlace(place, staged.folder, [this, receiver, saving, revision, generation, fingerprint, staged,
+                                          place, copy, tutorialOwnsSave, held = operation.hold](bool written) {
+        if (!receiver) return;
+        const auto current = [&] {
+            return receiver && saving && saving == project_ && project_generation_ == generation;
+        };
+        web_writing_ = false;
+        if (!current()) {
+            QDir(staged.root).removeRecursively();
             return;
         }
-        const WebPlace place{answer.key, kind,
-                             answer.name};
-        // What a Save writes, staged on a copy of the project in a memory folder of its own.
-        Staged staged;
-        if (!stageCopy(resumed, copy ? "copy" : "web",
-                       folderNameFor(kind == QStringLiteral("zip") ? project_->name() : place.name), staged) ||
-            !readyToWrite(resumed, staged)) {
-            emit webSaveFailed(last_error_);
+        // A copy leaves the project where it is; a moving Save as moves it only if it takes the written snapshot.
+        const auto take = copy || !written ? WebTake::Refused : takeWebSave(staged, revision);
+        if (take == WebTake::Lost) return;
+        if (take == WebTake::Refused) {
+            QDir(staged.root).removeRecursively();
+            if (copy && written) {
+                // The copy holds the snapshot taken before a fit that started meanwhile; the project stays
+                // unsaved here either way, and says so while the fit runs.
+                if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
+                    emit webSaveFailed(
+                        tr("The project was written to its place, but it stays unsaved here: %1").arg(refusal));
+                } else {
+                    emit webSaved(place.kind);
+                    if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
+                }
+            }
+            if (!copy) {
+                emit webSaveFinished(false);
+            }
             return;
         }
-        const QPointer<ProjectViewModel> saving = project_;
-        const quint64 revision = project_->revision();
-        const quint64 generation = project_generation_;
-        const QString fingerprint = tutorialOwnsSave.isCallable() && hasProjectSetAside()
-            ? webProjectFingerprint(staged.folder) : QString{};
-        const QPointer<Session> receiver(this);
-        web_writing_ = true;
-        writeWebPlace(place, staged.folder, [this, receiver, saving, revision, generation, fingerprint, staged,
-                                              place, copy, tutorialOwnsSave, held = resumed.hold](bool written) {
-            if (!receiver) return;
-            const auto current = [&] {
-                return receiver && saving && saving == project_ && project_generation_ == generation;
-            };
-            web_writing_ = false;
-            if (!current()) {
-                QDir(staged.root).removeRecursively();
-                return;
-            }
-            // A copy leaves the project where it is; a moving Save as moves it only if it takes the written snapshot.
-            const auto take = copy || !written ? WebTake::Refused : takeWebSave(staged, revision);
-            if (take == WebTake::Lost) return;
-            if (take == WebTake::Refused) {
-                QDir(staged.root).removeRecursively();
-                if (copy && written) {
-                    // The copy holds the snapshot taken before a fit that started meanwhile; the project stays
-                    // unsaved here either way, and says so while the fit runs.
-                    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
-                        emit webSaveFailed(
-                            tr("The project was written to its place, but it stays unsaved here: %1").arg(refusal));
-                    } else {
-                        emit webSaved(place.kind);
-                        if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
-                    }
-                }
-                if (!copy) {
-                    emit webSaveFinished(false);
-                }
-                return;
-            }
-            leaveTemporaryOrigin();
-            if (!current()) return;
-            setWebPlace(place);
-            if (!current()) return;
-            emit webSaved(place.kind);
-            if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
-            if (current()) emit webSaveFinished(true);
-        });
+        leaveTemporaryOrigin();
+        if (!current()) return;
+        setWebPlace(place);
+        if (!current()) return;
+        emit webSaved(place.kind);
+        if (current()) noteWebProjectSaved(place.name, fingerprint, generation, tutorialOwnsSave);
+        if (current()) emit webSaveFinished(true);
     });
 }
 

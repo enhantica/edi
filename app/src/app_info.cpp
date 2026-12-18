@@ -12019,7 +12019,9 @@ QJSValue lifecycleCallback(const PanelUsageFrame& f, uint op,
         const auto outcome = panelUsageDeferredMemberCall(f, session, "createProjectWithOutcome", [&] {
             QJSValueList args{saved(2), saved(3), saved(4), assistantContextField(f, "Preferences", "newProjectSuRule"), saved(5), saved(6), QJSValue(assistantContextField(f, "Preferences", "newReportLibraries").strictlyEquals(QJSValue(QStringLiteral("embedded")))), !panelUsageRead(f, original, "assistant").isNull() ? panelUsageRead(f, panelUsageRead(f, original, "assistant"), "id") : QJSValue(QStringLiteral("")), saved(8)};
             // Only a dialog that answers an untitled request sends its id: an ordinary Create carries none.
-            if (saved(7).toNumber() > 0) args.append(saved(7));
+            const bool picked = !saved(10).toString().isEmpty();  // a folder the browser picked
+            if (saved(7).toNumber() > 0 || picked) args.append(saved(7));
+            if (picked) args.append(saved(10));
             return args;
         });
         if (!panelUsageTruth(panelUsageRead(f, outcome, "success")) && panelUsageTruth(panelUsageRead(f, outcome, "current")) && panelUsageTruth(projectInvoke(f, "Session", "creationOutcomeCurrent", {outcome})) && assistantRelation(f, panelUsageRead(f, panelUsageRead(f, outcome, "error"), "length"), QJSValue(0), 1) && panelUsageRead(f, original, "assistant").isNull()) return projectInvoke(f, "AppState", "createFailed");
@@ -12243,11 +12245,12 @@ void ApplicationInfo::createProjectDialogEvent(int kind) const {
     const bool unsaved = panelUsageTruth(assistantContextField(f, "WebFiles", "available")) || assistantContextField(f, "createDialog", "showsLocation").strictlyEquals(QJSValue(false));
     const auto location = unsaved ? QJSValue(QStringLiteral("")) : assistantContextField(f, "createDialog", "projectLocation");
     const auto title = assistantContextField(f, "createDialog", "projectTitle"), authors = assistantContextField(f, "createDialog", "projectAuthors");
+    const auto folder = assistantContextField(f, "createDialog", "projectWebFolder");
     assistantMemberWrite(f, panelUsageRead(f, panelUsageContextRead(f, "EaGlobals"), "Vars"), "showProjectDescriptionDialog", QJSValue(false));
     // The untitled operation this dialog answered and its Replace confirmation, as they were at its OK (ADR-0100).
     const auto untitled = assistantContextField(f, "createDialog", "untitledId");
     const auto replace = QJSValue(panelUsageTruth(assistantContextField(f, "createDialog", "replaceExisting")));
-    const auto qt = panelUsageContextRead(f, "Qt"); panelUsageMemberCall(f, qt, "callLater", {panelUsageClosure(f, 387, {life, original, name, description, location, title, authors, untitled.isNumber() ? untitled : QJSValue(0), replace, createGeneration(f)})});
+    const auto qt = panelUsageContextRead(f, "Qt"); panelUsageMemberCall(f, qt, "callLater", {panelUsageClosure(f, 387, {life, original, name, description, location, title, authors, untitled.isNumber() ? untitled : QJSValue(0), replace, createGeneration(f), folder.isString() ? folder : QJSValue(QStringLiteral(""))})});
 }
 void ApplicationInfo::windowSaveChoiceOpened() const {
     const auto f = panelUsageEngine(this); if (panelUsageTruth(panelUsageContextRead(f, "nativeAcceptButton"))) assistantMemberWrite(f, panelUsageContextRead(f, "nativeAcceptButton"), "objectName", QJSValue(QStringLiteral("saveAs.accept")));

@@ -24,9 +24,11 @@ class UntitledOperation {
 
     struct Form {
         QString name, description, title, authors;
-        QString location;  // empty: the browser
+        QString location;   // empty: the browser
+        QString webFolder;  // the key of the folder picked on the disk in the browser; empty: the browser's storage
     };
-    // Where the project goes once the dialog is accepted. In the browser a stage key of its own; on the desktop a
+    // Where the project goes once the dialog is accepted. In the browser a stage key of its own, in its
+    // storage or for a new folder on the disk; on the desktop a
     // path, fresh or a Replace of the folder whose identity (device and inode of the folder and of its project.edi)
     // was read when the user confirmed it.
     struct FileIdentity {
@@ -34,10 +36,8 @@ class UntitledOperation {
         bool operator==(const FileIdentity&) const = default;
     };
     struct Destination {
-        QString stage;      // browser
-        QString parentKey;  // browser with disk access: the picked folder in which the project folder is made
-        QString parentName;
-        QString path;       // desktop
+        QString stage;  // browser
+        QString path;   // desktop
         bool replace = false;
         bool zip = false;  // desktop: a .zip at `path` (a Save as of untitled work), never a Replace
         FileIdentity folder, file;

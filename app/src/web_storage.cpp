@@ -155,7 +155,7 @@ EM_JS(int, edi_storage_install, (), {
     S.remove = key => S.store("readwrite", store => store.delete(key));
     // Every tab's writes, drops and an untitled place's publication for one key take turns under its Web Lock, so
     // the files of an old untitled place are never removed while another tab writes them.
-    S.placeLock = (key, body) => navigator.locks ? navigator.locks.request("edi-place:" + key, body) : body();
+    S.placeLock = (key, body) => navigator.locks ? navigator.locks.request("edi-place:" + key, body) : (async () => body())();
     S.publishedElsewhere = () => new Error("this untitled project was already saved under a name in another tab");
     // A record goes back for `key` only while no untitled first save has published that place under a name: a second
     // tab still holding the untitled place never lists it again (ADR-0100). Whether it was put.
@@ -251,47 +251,59 @@ EM_JS(int, edi_storage_install, (), {
         const mode = {mode : "readwrite"};
         return (await handle.queryPermission(mode)) === "granted" || (await handle.requestPermission(mode)) === "granted";
     };
-    // What went wrong with a folder on the disk, in the user's terms: a cloud folder (OneDrive) the system has not
-    // made available yet answers with a not-found or state error, and a folder the browser may not write with a
-    // permission error; anything else is passed on as it came.
+    // A folder failure in the user's terms (ADR-0052): not there yet, as a cloud folder still syncing, or not allowed.
+    // A cancelled picker and anything else pass as they came.
     S.folderProblem = (error, name) => {
         const code = error && error.name;
+        const folder = name ? "the folder " + name : "the folder";
         if (code === "NotFoundError" || code === "NotReadableError" || code === "InvalidStateError" || code === "InvalidModificationError")
-            return new Error("The folder " + name + " is not available yet: a cloud folder (OneDrive, for example) may still be syncing. Wait until it is available, or choose another folder.");
+            return new Error(folder + " is not available yet: a cloud folder (OneDrive, for example) may still be syncing. Wait until it is available, or choose another folder.");
         if (code === "NotAllowedError" || code === "SecurityError")
-            return new Error("the browser was not allowed to write to the folder " + name);
+            return new Error("the browser was not allowed to write to " + folder + ". Allow it when the browser asks, or choose another folder.");
         return error;
     };
-    S.isProjectFolder = async folder => {
+    // Every step on a folder of the disk goes through here, so each failure is told the same way.
+    S.onFolder = async (name, steps) => {
         try {
-            await folder.getFileHandle("project.edi");
-            return true;
+            return await steps();
         } catch (error) {
-            if (S.missing(error)) return false;
-            throw S.folderProblem(error, folder.name);
+            throw S.folderProblem(error, name);
         }
     };
-    // The project folder `name` inside the folder the user picked, as the desktop's Create and Save as make it in
-    // the chosen folder: made when it is not there; one already there is used when it is empty or holds a project
-    // (its documents the save does not write again are then removed, as for any project folder); anything else at
-    // that name is refused.
-    S.projectFolderIn = async (parent, name) => {
-        let folder;
-        try {
-            folder = await parent.getDirectoryHandle(name);
-        } catch (error) {
-            if (!S.missing(error)) throw S.folderProblem(error, parent.name);
+    S.pickFolder = options => S.onFolder("", () => showDirectoryPicker(Object.assign({id : "edi-project", mode : "readwrite"}, options)));
+    S.requirePermission = async folder => {
+        if (!(await S.permitted(folder))) throw new DOMException("denied", "NotAllowedError");
+    };
+    // Project folders still to be made (ADR-0052), by the place's key: the picked folder and the new folder's name.
+    S.fresh = new Map();
+    // Makes the new folder of `key` and writes it whole. A name already taken is refused, and a failed write takes the
+    // folder it made away again.
+    S.writeFresh = async (key, files) => {
+        const {parent, name} = S.fresh.get(key);
+        S.fresh.delete(key);
+        await S.onFolder(parent.name, () => S.requirePermission(parent));
+        const taken = await S.onFolder(parent.name, async () => {
             try {
-                return await parent.getDirectoryHandle(name, {create : true});
-            } catch (made) {
-                throw S.folderProblem(made, parent.name);
+                await parent.getDirectoryHandle(name);
+                return true;
+            } catch (error) {
+                if (S.missing(error)) return false;
+                if (error && error.name === "TypeMismatchError") return true;
+                throw error;
             }
+        });
+        if (taken) throw new Error(name + " already exists in " + parent.name + ": choose another name or folder. Nothing was saved.");
+        const folder = await S.onFolder(parent.name, () => parent.getDirectoryHandle(name, {create : true}));
+        const remove = () => parent.removeEntry(name, {recursive : true}).catch(error => console.warn("edi: the unfinished folder stays", error));
+        try {
+            await S.onFolder(name, () => S.writeTo(folder, files));
+        } catch (error) {
+            await remove();
+            throw error;
         }
-        if (await S.isProjectFolder(folder)) return folder;
-        for await (const entry of folder.keys()) {
-            throw new Error("The folder " + name + " in " + parent.name + " already exists and is not a project folder (" + entry + " is in it); choose another name or folder.");
-        }
-        return folder;
+        S.handles.set(key, folder);
+        S.policy(2, {key : key, paths : files.map(file => file[0])});
+        return {folder : folder, remove : remove};
     };
     S.handle = async key => {
         let handle = S.handles.get(key);
@@ -312,7 +324,8 @@ EM_JS(int, edi_storage_install, (), {
     S.openFolder = async (handle, root) => {
         const key = S.key();
         S.handles.set(key, handle);
-        S.policy(2, {key : key, paths : await S.copyIn(handle, S.policy(8, {root : root, name : handle.name}))});
+        const paths = await S.onFolder(handle.name, () => S.copyIn(handle, S.policy(8, {root : root, name : handle.name})));
+        S.policy(2, {key : key, paths : paths});
         await S.put(S.policy(12, {key : key, kind : "folder", name : handle.name, handle : handle}));
         return S.policy(18, {key : key, kind : "folder", handle : handle, root : root});
     };
@@ -476,7 +489,7 @@ EM_JS(void, edi_storage_pick_open, (int job, const char* kind_utf8, const char* 
             return await S.upload(kind, root);
         }
         if (kind === "folder") {
-            return await S.openFolder(await showDirectoryPicker({id : "edi-project", mode : "readwrite"}), root);
+            return await S.openFolder(await S.pickFolder(), root);
         }
         const [handle] = await showOpenFilePicker(
             {id : "edi-project", types : [ {description : "edi project archive", accept : {"application/zip" : [".zip"], "application/x-hdf5" : [".h5"]}} ]});
@@ -495,65 +508,36 @@ EM_JS(void, edi_storage_pick_open, (int job, const char* kind_utf8, const char* 
     })().then(value => S.answer(job, value), error => S.fail(job, error));
 });
 
-// The folder on the disk in which a new project's folder is made (the Create dialog's Location): the user picks it,
-// and the answer names it by its key, for edi_storage_create_in.
-EM_JS(void, edi_storage_pick_folder, (int job), {
+// The folder in which a project folder is to be made (ADR-0052), for edi_storage_new_folder.
+EM_JS(void, edi_storage_pick_folder, (int job, const char* start_utf8), {
     const S = globalThis.ediStorage;
+    const start = S.handles.get(UTF8ToString(start_utf8));
     (async () => {
-        const handle = await showDirectoryPicker({id : "edi-project", mode : "readwrite"});
+        const handle = await S.pickFolder({startIn : start || "documents"});
         const key = S.key();
         S.handles.set(key, handle);
         return {ok : true, key : key, kind : "parent", name : handle.name};
     })().then(value => S.answer(job, value), error => S.fail(job, error));
 });
 
-// The project folder `name` inside the picked folder `parent_key`, made or taken as S.projectFolderIn does, as a new
-// folder place; a folder the system has not made available yet (OneDrive) answers with S.folderProblem's message.
-EM_JS(void, edi_storage_create_in, (int job, const char* parent_key_utf8, const char* name_utf8), {
+EM_JS(void, edi_storage_new_folder, (const char* parent_utf8, const char* name_utf8, const char* key_utf8), {
     const S = globalThis.ediStorage;
-    const parentKey = UTF8ToString(parent_key_utf8);
-    const name = UTF8ToString(name_utf8);
-    (async () => {
-        const parent = await S.handle(parentKey);
-        if (!(await S.permitted(parent))) {
-            throw new Error("the browser was not allowed to write to the folder " + parent.name);
-        }
-        const handle = await S.projectFolderIn(parent, name);
-        const key = S.key();
-        S.handles.set(key, handle);
-        S.policy(2, {key : key, paths : await S.owned(handle)});
-        return {ok : true, key : key, kind : "folder", name : handle.name};
-    })().then(value => S.answer(job, value), error => S.fail(job, error));
+    S.fresh.set(UTF8ToString(key_utf8), {parent : S.handles.get(UTF8ToString(parent_utf8)), name : UTF8ToString(name_utf8)});
 });
 
-EM_JS(void, edi_storage_pick_save, (int job, const char* kind_utf8, const char* suggested_utf8, const char* start_utf8), {
+EM_JS(void, edi_storage_pick_file, (int job, const char* suggested_utf8, const char* start_utf8), {
     const S = globalThis.ediStorage;
-    const kind = UTF8ToString(kind_utf8);
     const suggested = UTF8ToString(suggested_utf8);
     const start = S.handles.get(UTF8ToString(start_utf8));
     // Where the project is on the disk, else the user's documents; a .zip or a NeXus .h5 is offered under its name.
-    const options = {id : "edi-project", startIn : start || "documents"};
+    const options = {id : "edi-project", startIn : start || "documents", suggestedName : suggested};
+    options.types = suggested.toLowerCase().endsWith(".h5") ? [ {description : "NeXus project", accept : {"application/x-hdf5" : [".h5"]}} ]
+                                                           : [ {description : "Project archive", accept : {"application/zip" : [".zip"]}} ];
     (async () => {
-        let handle;
-        if (kind === "folder") {
-            // The user picks the folder to save in, and the project folder named `suggested` is made inside it, as
-            // the desktop's Save as does; a picked folder that is itself a project is the place (a save over it).
-            options.mode = "readwrite";
-            const picked = await showDirectoryPicker(options);
-            handle = (await S.isProjectFolder(picked)) ? picked : await S.projectFolderIn(picked, suggested);
-        } else {
-            options.suggestedName = suggested;
-            options.types = suggested.toLowerCase().endsWith(".h5") ? [ {description : "NeXus project", accept : {"application/x-hdf5" : [".h5"]}} ]
-                                                       : [ {description : "Project archive", accept : {"application/zip" : [".zip"]}} ];
-            handle = await showSaveFilePicker(options);
-        }
+        const handle = await showSaveFilePicker(options);
         const key = S.key();
         S.handles.set(key, handle);
-        if (kind === "folder") {
-            // A folder holding another project: its documents the save does not write again are removed with it.
-            S.policy(2, {key : key, paths : await S.owned(handle)});
-        }
-        return {ok : true, key : key, kind : kind, name : handle.name};
+        return {ok : true, key : key, kind : "zip", name : handle.name};
     })().then(value => S.answer(job, value), error => S.fail(job, error));
 });
 
@@ -572,16 +556,18 @@ EM_JS(void, edi_storage_write, (int job, const char* key_utf8, const char* kind_
         const destination = S.policy(15, {kind : kind, recovery : recovery});
         if (destination === "browser") {
             await S.writeBrowser(S.policy(7, {key : key, recovery : recovery}), files);
+        } else if (S.fresh.has(key)) {
+            handle = (await S.writeFresh(key, files)).folder;
         } else if (destination === "folder") {
             handle = await S.handle(key);
-            if (!(await S.permitted(handle))) {
-                throw new Error("the browser was not allowed to write to the folder " + handle.name);
-            }
-            await S.writeTo(handle, files);
             const paths = files.map(file => file[0]);
-            for (const path of S.policy(3, {key : key, paths : paths})) {
-                await S.removePath(handle, path);
-            }
+            await S.onFolder(handle.name, async () => {
+                await S.requirePermission(handle);
+                await S.writeTo(handle, files);
+                for (const path of S.policy(3, {key : key, paths : paths})) {
+                    await S.removePath(handle, path);
+                }
+            });
             S.policy(2, {key : key, paths : paths});
         } else {
             handle = await S.handle(key);
@@ -605,8 +591,8 @@ EM_JS(void, edi_storage_write, (int job, const char* key_utf8, const char* kind_
 });
 
 
-// An untitled project's first save into the browser (ADR-0100). Its files go to a stage of their own (the named
-// place's folder, under the stage key), then one transaction checks the claim on the untitled place and, only if it
+// An untitled project's first save (ADR-0100). Its files go to a stage of their own (the named place's folder in the
+// browser, under the stage key, or the new folder edi_storage_new_folder gave that key), then one transaction checks the claim on the untitled place and, only if it
 // is still this operation's and live, records the named place, removes the untitled one and marks the claim
 // published. A revoke (edi_storage_revoke) is a transaction on the same record, so whichever commits first decides;
 // a lost publish removes its own stage. Every step compares the claim's operation id and stage key.
@@ -646,8 +632,19 @@ EM_JS(void, edi_storage_publish_untitled, (int job, const char* untitled_utf8, d
                 };
             }));
             if (!claimed) return {ok : true, outcome : "lost"};
+            let made = null;  // the new folder on the disk, when it goes there
             try {
-                await S.writeBrowser(S.policy(7, {key : stage, recovery : 0}), files);
+                if (S.fresh.has(stage)) {
+                    // Asked before anything shows in the user's folder, and again when publishing.
+                    const verdict = S.policy(21, {job : job});
+                    if (verdict.outcome !== "go") {
+                        await S.revokeClaim(untitled, op, stage);
+                        return {ok : true, outcome : verdict.outcome, message : verdict.message};
+                    }
+                    made = await S.writeFresh(stage, files);
+                } else {
+                    await S.writeBrowser(S.policy(7, {key : stage, recovery : 0}), files);
+                }
             } catch (error) {
                 await S.revokeClaim(untitled, op, stage).catch(() => undefined);
                 await S.removeStage(stage).catch(() => undefined);
@@ -679,7 +676,7 @@ EM_JS(void, edi_storage_publish_untitled, (int job, const char* untitled_utf8, d
                                 store.put(claim);
                                 return resolve(verdict);
                             }
-                            store.put(S.policy(5, {key : stage, kind : "browser", name : name, recovery : 0}));
+                            store.put(S.policy(5, {key : stage, kind : made ? "folder" : "browser", name : name, handle : made && made.folder, recovery : 0}));
                             store.delete(untitled);
                             store.put({key : S.sourceKey(untitled), untitled : untitled, op : op, stage : stage, state : "published"});
                             claim.state = "published";
@@ -693,6 +690,8 @@ EM_JS(void, edi_storage_publish_untitled, (int job, const char* untitled_utf8, d
                 try {
                     if (outcome.outcome === "published") {
                         for (const part of [ "recovery", "projects" ]) await S.removeEntry([ "edi", part ], untitled);
+                    } else if (made) {
+                        await made.remove();
                     } else {
                         await S.removeStage(stage);
                     }
@@ -700,6 +699,9 @@ EM_JS(void, edi_storage_publish_untitled, (int job, const char* untitled_utf8, d
                     console.warn("edi: cleanup after the first save failed", error);
                 }
                 return {ok : true, outcome : outcome.outcome, message : outcome.message || ""};
+            }).catch(async error => {
+                if (made) await made.remove();
+                throw error;
             });
         };
         return navigator.locks ? navigator.locks.request("edi-stage:" + stage, write) : write();
@@ -731,7 +733,8 @@ EM_JS(void, edi_storage_load, (int job, const char* key_utf8, int recovery, cons
             throw new Error("the browser was not allowed to open " + handle.name);
         }
         if (S.policy(16, {record : record})) {
-            S.policy(2, {key : key, paths : await S.copyIn(handle, S.policy(8, {root : root, name : handle.name}))});
+            const paths = await S.onFolder(handle.name, () => S.copyIn(handle, S.policy(8, {root : root, name : handle.name})));
+            S.policy(2, {key : key, paths : paths});
             return S.policy(18, {key : key, kind : "folder", handle : handle, root : root});
         }
         const file = await handle.getFile();
@@ -1136,32 +1139,30 @@ void WebStorage::pickOpen(const QString& kind, const QString& root, Answer answe
 }
 
 // NOLINTNEXTLINE(performance-unnecessary-value-param): the browser build moves `answer` into its job.
-void WebStorage::pickFolder(Answer answer) {
+void WebStorage::pickFolder(const QString& startKey, Answer answer) {
 #if defined(Q_OS_WASM)
-    edi_storage_pick_folder(begin(std::move(answer)));
+    edi_storage_pick_folder(begin(std::move(answer)), startKey.toUtf8().constData());
 #else
+    Q_UNUSED(startKey);
     answer(refused(QStringLiteral("choosing a folder through the browser is the browser build's")));
 #endif
 }
 
-// NOLINTNEXTLINE(performance-unnecessary-value-param): the browser build moves `answer` into its job.
-void WebStorage::createIn(const QString& parentKey, const QString& name, Answer answer) {
+void WebStorage::newFolderIn(const QString& parentKey, const QString& name, const QString& key) {
 #if defined(Q_OS_WASM)
-    edi_storage_create_in(begin(std::move(answer)), parentKey.toUtf8().constData(), name.toUtf8().constData());
+    edi_storage_new_folder(parentKey.toUtf8().constData(), name.toUtf8().constData(), key.toUtf8().constData());
 #else
     Q_UNUSED(parentKey);
     Q_UNUSED(name);
-    answer(refused(QStringLiteral("making a folder through the browser is the browser build's")));
+    Q_UNUSED(key);
 #endif
 }
 
 // NOLINTNEXTLINE(performance-unnecessary-value-param): the browser build moves `answer` into its job.
-void WebStorage::pickSave(const QString& kind, const QString& suggested, const QString& startKey, Answer answer) {
+void WebStorage::pickFile(const QString& suggested, const QString& startKey, Answer answer) {
 #if defined(Q_OS_WASM)
-    edi_storage_pick_save(begin(std::move(answer)), kind.toUtf8().constData(), suggested.toUtf8().constData(),
-                          startKey.toUtf8().constData());
+    edi_storage_pick_file(begin(std::move(answer)), suggested.toUtf8().constData(), startKey.toUtf8().constData());
 #else
-    Q_UNUSED(kind);
     Q_UNUSED(suggested);
     Q_UNUSED(startKey);
     answer(refused(QStringLiteral("saving through the browser is the browser build's")));
