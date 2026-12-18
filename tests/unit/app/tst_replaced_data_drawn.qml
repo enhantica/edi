@@ -41,12 +41,12 @@ TestCase {
             app.destroy();
         app = null;
     }
-    function press(item) {
+    function press(item, inputDelay = 0) {
         app.update();
         verify(waitForRendering(app.contentItem), "Actual input follows a rendered frame");
         const point = Ui.clickPoint(item);
         verify(point && item.enabled, "The real action is exposed and enabled");
-        mouseClick(item, point.x, point.y);
+        mouseClick(item, point.x, point.y, undefined, undefined, inputDelay);
     }
     function open(kind) {
         verify(Session.openProject(SettingsProof.copyProject(Probe.referenceUrl(kind))), "The regression opens its independently authored " + kind + " input");
@@ -112,10 +112,19 @@ TestCase {
                    load && load.enabled;
         }, 3000, "The laid-out Experiments table exposes the new row's first-load action");
         Ui.scrollIntoView(load);
-        press(load);
+        verify(waitForPolish(app.contentItem), "The data cell finishes layout before clicking Load");
+        // A press on the cell beside the Load button selects the row.
+        const button = Render.descendants(load).find(item =>
+            item !== load && item.text === load.text && typeof item.clicked === "function");
+        verify(button && button.enabled && Ui.exposed(button), "The fresh row exposes its enabled Load button");
+        let inputDelay = 0;
+        for (let parent = button.parent; parent; parent = parent.parent)
+            if (typeof parent.pressDelay === "number")
+                inputDelay = Math.max(inputDelay, parent.pressDelay + 1);
+        press(button, inputDelay);
         let action;
         tryVerify(() => {
-            action = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "experiments.load.dataFile" && Ui.exposed(item));
+            action = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "experiments.load.dataFile" && item.enabled && Ui.exposed(item));
             return !!action;
         }, 2000, "The actual fresh row opens its From file action");
         press(action);

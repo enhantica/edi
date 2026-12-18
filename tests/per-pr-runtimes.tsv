@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T23:37:38Z
+# measured_utc = 2026-12-18T01:56:08Z
 #
 # Recorded from: identity-final.log over b7965cd57 (36 focused nodes)
 # Recorded from: cli-path-geometry.log over b7965cd57 (1 focused nodes)
@@ -160,6 +160,8 @@
 # Recorded from: focused Lab6 checker baseline pytest at ca6532ae9
 # Recorded from: isolated FullProf baseline replay and slow cadence selection
 # Recorded from: e04t106-tests-seq2-bank.log at 3cfc56ece
+#
+# Recorded from: e04t106-tests-seq3-focused.log, isolated native replay on c0829882e
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -211602,7 +211604,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisat
 UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[structure-extras-2]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[tof]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisation.py::test_rendered_probe_reaches_each_runtime_caption_escape
-0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:powder]
+0.006	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:powder]
 0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:single]
 0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[b_first_load_recalculates_on_the_measured_grid]
 0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[b_replacement_recalculates_on_the_new_grid]
