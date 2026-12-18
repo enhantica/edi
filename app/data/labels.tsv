@@ -549,10 +549,8 @@ header.change	Change
 header.component	Component		
 header.data_file	Data file		
 header.dataset	Dataset		
-header.formula	Formula		
 header.group	Group		
 header.h_k_l	h k l		
-header.id	ID		
 header.indexed	Indexed		
 header.irrep	Irrep		
 header.last_modified	Last modified		
