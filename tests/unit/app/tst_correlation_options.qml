@@ -55,7 +55,7 @@ Item {
         function buttons() {
             const box = findChild(chart, "correlations.toolbar.parameters");
             verify(box !== null, "The Parameters box supplies the real toolbar position reference");
-            const result = box.parent.children.filter(item => typeof item.checked === "boolean" && typeof item.clicked === "function");
+            const result = box.parent.children.filter(item => item.visible && typeof item.checked === "boolean" && typeof item.clicked === "function");
             compare(result.length, 2, "The Correlations toolbar exposes both actual toggle buttons");
             result.sort((a, b) => a.x - b.x);
             verify(result[0].x >= box.x + box.width && result[1].x >= result[0].x + result[0].width, "The label and matrix toggles sit after Parameters in the specified order");
@@ -93,8 +93,14 @@ Item {
             const grid = findChild(chart, "correlations.grid");
             const box = findChild(chart, "correlations.toolbar.parameters");
             const above = grid.mapToItem(chart, 0, 0).y - box.mapToItem(chart, 0, box.height).y;
-            const below = chart.height - grid.mapToItem(chart, 0, grid.height).y;
-            verify(Math.abs(above - below) <= 2, "The space below the default matrix equals the space above it within cell pixel rounding");
+            const gridBottom = grid.mapToItem(chart, 0, grid.height).y;
+            const numbers = Array.from({length: chart.count}, (_, index) => chart.edgeText(index));
+            const columnNumbers = Render.descendants(chart).filter(item => item.visible && numbers.includes(item.text)
+                && item.mapToItem(chart, 0, 0).y >= gridBottom);
+            compare(columnNumbers.length, chart.count, "Each displayed column contributes its number below the default matrix");
+            const labelBottom = Math.max(...columnNumbers.map(item => item.mapToItem(chart, 0, item.height).y));
+            const below = chart.height - labelBottom;
+            verify(Math.abs(above - below) <= 2, "The space below the default matrix and its column numbers equals the space above it within cell pixel rounding: above " + above + ", below " + below);
         }
         function test_unfitted_data() {
             return test_options_data();

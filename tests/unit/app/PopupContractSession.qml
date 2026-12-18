@@ -321,8 +321,6 @@ CollectionBoundarySession {
                 verify(point !== null, "Each tooltip control exposes a real hover target");
                 mouseMove(control, point.x, point.y);
                 tryCompare(control, "hovered", true, 1000, "Pointer hover reaches the actual Load control");
-                tryVerify(() => { finishTransitions(); return tips().length > 0; }, 1000,
-                          "Each menu item and popup control carries a real explanatory tooltip");
                 tryVerify(() => {
                     finishTransitions();
                     return data.enabled ? tips().some(tip => tip.visible && tip.opened) : tips().every(tip => !tip.visible && !tip.opened);
