@@ -120,8 +120,11 @@ can restore a cache of main. CI therefore keeps built crysta only.
 ## Shared production and exact artifact transfer
 
 The producer is only called, with the crysta commit as its input; a person runs it by hand through
-`crysta-pin.yml`, for any crysta commit. Its resolving job records the engine pin and hashes the workflow, SDK record and packing helpers, source checkout
-action and Pixi launcher before the platform jobs queue. Identical platform, pin and recipe requests serialize, then
+`crysta-pin.yml`, for any crysta commit. Its resolving job records the engine pin and hashes what decides an
+archive's bytes before the platform jobs queue: the compile, pack and record scripts, the Pixi launcher, and the SDK
+workflow without its comments, step names, time limits and the steps that only fetch, set up, cache or hand files on
+(`tools/ci/crysta_archives.py`). Editing those leaves the recipe alone, so it builds nothing again; a full set of
+archives takes hours (macOS about 2.5 h on 2026-12-18). Identical platform, pin and recipe requests serialize, then
 look for a qualified archive. The pin identifies Crysta's source tree, pack options, Pixi launcher version, frozen
 package lock and qualification code. Each platform job adds its runner image revision to the recipe, including the
 selected Xcode and macOS SDK build or MSVC toolset and Windows SDK where applicable. These are native inputs outside

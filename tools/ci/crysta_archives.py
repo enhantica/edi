@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -25,18 +26,53 @@ from crysta_sdk import PLATFORMS
 from crysta_sdk_reuse import index_name, newest_run
 
 ROOT = Path(__file__).resolve().parents[2]
+# The scripts that compile, pack and record an archive, and the pixi version that installs its
+# locked environment. Fetching the source (crysta_fetch.py, its action), setting pixi up and naming
+# the run change no byte of an archive, so editing them builds nothing again.
 PRODUCER = (
-    '.github/workflows/crysta-sdk.yml',
-    '.github/actions/setup-pixi/action.yml',
-    '.github/actions/crysta-source/action.yml',
     'tools/ci/pixi-launcher.sh',
     'tools/ci/crysta-compile.sh',
     'tools/ci/crysta_sdk.py',
     'tools/ci/crysta_sdk_record.py',
-    'tools/ci/crysta_subject.py',
-    'tools/ci/crysta_fetch.py',
     'tools/ci/wasm-env.sh',
 )
+# The workflow counts without its comments and without the steps that only fetch, set up, cache or
+# hand files on; what stays is what runs: the jobs' runners, matrix and settings, and each command.
+WORKFLOW_FILE = '.github/workflows/crysta-sdk.yml'
+PASSIVE = re.compile(
+    rb'uses: (?:\./\.github/actions/(?:setup-pixi|crysta-source|store)'
+    rb'|actions/(?:checkout|cache|cache/restore|cache/save|upload-artifact|download-artifact|setup-python)'
+    rb')(?:@\S+)?\s*$'
+)
+QUIET_KEY = re.compile(rb'^\s*(?:- )?(?:name|timeout-minutes):')
+
+
+def workflow_recipe(text: bytes) -> bytes:
+    """The workflow's lines that decide an archive's bytes."""
+    kept: list[bytes] = []
+    block: list[bytes] = []
+    dash = -1
+    for raw in [*text.split(b'\n'), b'']:
+        line, bare = raw, raw.strip()
+        indent = len(line) - len(line.lstrip())
+        if block and (not bare or indent <= dash) and not bare.startswith(b'#'):
+            if not any(PASSIVE.search(entry.strip()) for entry in block):
+                kept += block
+            block, dash = [], -1
+        if not bare or bare.startswith(b'#'):
+            continue
+        if bare.startswith(b'- ') and dash < 0:
+            block, dash = [b'-'], indent
+            line = line[:indent] + b'  ' + line[indent + 2 :]
+        if QUIET_KEY.match(line):
+            continue
+        if block:
+            block.append(line)
+        else:
+            kept.append(line)
+    return b'\n'.join(kept)
+
+
 WORKFLOW = 'crysta-pin.yml'
 DEADLINE = 4 * 3600  # an archive's own build and its queue
 PAUSE = 30
@@ -46,6 +82,8 @@ GRACE = 120  # both workflows of one event are created within this
 def recipe() -> str:
     """What built the archives, the same for every run of one tree."""
     digest = hashlib.sha256()
+    workflow = workflow_recipe((ROOT / WORKFLOW_FILE).read_bytes())
+    digest.update(WORKFLOW_FILE.encode() + b'\0' + workflow + b'\0')
     for name in PRODUCER:
         digest.update(name.encode() + b'\0' + (ROOT / name).read_bytes() + b'\0')
     return digest.hexdigest()
