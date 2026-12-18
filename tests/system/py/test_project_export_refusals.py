@@ -1,5 +1,6 @@
 """Refusals shared by the powder project formats."""
 
+import re
 import shutil
 from pathlib import Path
 
@@ -175,6 +176,7 @@ def test_text_export_refuses_an_adjustable_wavelength(tmp_path, program):
         'xray',
         overrides={
             '_instrument.setup_wavelength': '1.54056()',
+            '_scattering_source.xray_dispersion': 'none',
             '_instrument.setup_polarization_coefficient': 0.5,
             '_instrument_profile.broad_lorentz_x': 0,
             '_instrument_profile.broad_lorentz_y': 0,
@@ -182,6 +184,16 @@ def test_text_export_refuses_an_adjustable_wavelength(tmp_path, program):
     )
     source = powder.write_project(tmp_path / 'source', 'xray', experiment=experiment)
     surface.refusal(source, tmp_path / 'out', program, r'(?i)wavelength')
+
+    if program == 'TOPAS':
+        fixed = surface.export(source, tmp_path / 'fixed', program, 'project.inp', fixed=True)
+        wavelength = re.search(
+            r'(?mi)^\s*la\s+\S+\s+lo\s+(?:!\s*[a-z_]\w*\s+)?([0-9.]+)\s+lh\b',
+            fixed.read_text(),
+        )
+        assert wavelength and float(wavelength[1]) == pytest.approx(1.54056, rel=1e-6), (
+            'Fixed TOPAS export writes the original wavelength as a held literal'
+        )
 
 
 @pytest.mark.parametrize('program', ['TOPAS', 'MAUD', 'Jana2020'])
