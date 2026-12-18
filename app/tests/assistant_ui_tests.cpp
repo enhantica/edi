@@ -3314,6 +3314,20 @@ private slots:
         qInfo().noquote() << "load_data lacking the wavelength" << (show ? "shown:" : "ordinary:") << answer.value("message").toString();
         assistant->clearHistory();
     }
+    // A draft sent while the assistant still connects is kept, and the panel says why nothing happened.
+    void draftWaitsForTheConnectionWithAReason() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        if (!session->hasProject()) QVERIFY(session->startUntitledProject());
+        auto* assistant = session->assistant();
+        QVERIFY(!assistant->connected());
+        assistant->noteDraftWaitsForConnection();
+        QVERIFY2(assistant->lastError().contains(QStringLiteral("still connecting")), qPrintable(assistant->lastError()));
+        QVERIFY2(assistant->lastError().contains(QStringLiteral("draft is kept")), qPrintable(assistant->lastError()));
+    }
     // The user chose a new project in the assistant's question: create_project saves the open project in its own
     // folder, closes it and creates the new one, with no second question, with Show actions on and off. When that
     // save fails, the project stays open, nothing is created, and the model is told the save failed.
