@@ -136,7 +136,8 @@ if name != 'git':
     command_refuse('unsupported grant or remote operation')
 with (root / 'all-git').open('a') as f:
     f.write(json.dumps(args) + '\n')
-remote = 'https://github.com/enhantica/crysta'
+server = os.environ['GITHUB_SERVER_URL']
+remote = f'{server}/enhantica/crysta'
 if args == ['-C', str(root / 'edi'), 'ls-remote', remote, 'refs/heads/main']:
     operation = 'ls-remote'
 elif args == ['-C', str(root / 'fetched-source'), 'fetch', '-q', '--depth', '1',
@@ -146,7 +147,7 @@ elif args == ['-C', str(root / 'fetched-source'), 'init', '-q']:
     sys.exit(subprocess.run([os.environ['FLOAT_TEST_GIT'], *args], check=False).returncode)
 else:
     command_refuse('unsupported source operation')
-if os.environ.get('GIT_CONFIG_KEY_0') != 'http.https://github.com/.extraheader':
+if os.environ.get('GIT_CONFIG_KEY_0') != f'http.{server}/.extraheader':
     command_refuse('source access requires the scoped authentication header')
 journal = root / 'attempts'
 attempts = journal.read_text().splitlines() if journal.exists() else []
@@ -207,6 +208,7 @@ def harness(tmp_path, *, lookup='none', probe='readable', operation='ls-remote',
         'GITHUB_HEAD_REF': 'paired-topic',
         'GITHUB_REF_NAME': '74/merge',
         'GITHUB_REPOSITORY': 'enhantica/edi',
+        'GITHUB_SERVER_URL': 'https://git.example.invalid',
         'GITHUB_TOKEN': 'fixture-token-not-a-secret',
         'GH_TOKEN': 'fixture-token-not-a-secret',
     })
