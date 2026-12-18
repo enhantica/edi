@@ -42,7 +42,8 @@ QString PatternExport::shownName() const {
     const std::size_t shown = project_.shownExperimentPlace();
     if (const ScanSession* session = project_.scanSession()) {
         const edi::ScanDatasets& listing = session->datasets();
-        const int dataset = project_.currentDataset();
+        // The dataset the model holds, which is the pattern saved: the selection may already name the next one.
+        const int dataset = project_.shownDataset();
         if (dataset >= 0 && dataset < static_cast<int>(listing.files.size())) {
             const auto names = edi::pattern_file_names(
                 listing.files, listing.joint() ? experiment_names(project) : std::vector<std::string>());
@@ -86,29 +87,80 @@ void PatternExport::write(const QUrl& file, const QString& name, const QByteArra
     emit saved(tr("Saved %1").arg(QDir::toNativeSeparators(file.toLocalFile())));
 }
 
-void PatternExport::saveShown(const QUrl& file) {
+QString PatternExport::captureShown() {
+    captured_.reset();
+    const edi::Project& project = project_.project();
+    const std::size_t place = project_.shownExperimentPlace();
+    if (project_.scanSession() != nullptr && project_.shownDataset() < 0) {
+        emit failed(tr("The chosen dataset is still being read: save it once it is shown"));
+        return {};
+    }
     const ExperimentViewModel* experiment = project_.currentExperiment();
-    if (experiment == nullptr) return;
+    if (experiment == nullptr || place >= project.experiments.size()) {
+        emit failed(tr("There is no pattern to save yet"));
+        return {};
+    }
     std::string text;
     try {
-        const edi::Project& project = project_.project();
-        const edi::PatternSource& pattern = experiment->patternSource();
-        // A single crystal's chart holds its reflections; a powder's is the pattern drawn, a running fit's included.
-        text = pattern.single_crystal ? edi::experiment_csv(project, project_.shownExperimentPlace())
-                                      : edi::pattern_csv(pattern, edi::pattern_axis_name(project, project_.shownExperimentPlace()));
+        // A single crystal's reflections, by the experiment's own form; a powder's pattern as drawn, a running fit's
+        // included.
+        text = project.experiments[place]->reflections.has_value()
+                   ? edi::experiment_csv(project, place)
+                   : edi::pattern_csv(experiment->patternSource(), edi::pattern_axis_name(project, place));
     } catch (const std::exception& refusal) {
         emit failed(QString::fromUtf8(refusal.what()));
-        return;
+        return {};
     }
     if (text.empty()) {
         emit failed(tr("There is no pattern to save yet"));
-        return;
+        return {};
     }
-    write(file, shownName(), QByteArray::fromStdString(text));
+    const QString name = shownName();
+    captured_ = Captured{name, QByteArray::fromStdString(text)};
+    return name;
+}
+
+void PatternExport::saveShown(const QUrl& file) {
+    if (!captured_ && captureShown().isEmpty()) return;
+    const Captured shown = std::move(*captured_);
+    captured_.reset();
+    write(file, shown.name, shown.bytes);
+}
+
+namespace {
+
+std::vector<std::string> planned_names(const edi::ScanDatasets& listing, const edi::Project& project) {
+    std::vector<std::string> out;
+    for (const auto& names :
+         edi::pattern_file_names(listing.files, listing.joint() ? experiment_names(project) : std::vector<std::string>()))
+        out.insert(out.end(), names.begin(), names.end());
+    return out;
+}
+
+bool same_folder(const QString& a, const QString& b) {
+    const QString first = QFileInfo(a).canonicalFilePath();
+    return !first.isEmpty() && first == QFileInfo(b).canonicalFilePath();
+}
+
+}  // namespace
+
+int PatternExport::allExisting(const QUrl& folder) const {
+    const ScanSession* session = project_.scanSession();
+    if (session == nullptr || folder.isEmpty()) return 0;
+    const QDir target(folder.toLocalFile());
+    int found = 0;
+    for (const std::string& name : planned_names(session->datasets(), project_.scanTemplateOrModel()))
+        if (target.exists(QString::fromStdString(name))) ++found;
+    return found;
 }
 
 void PatternExport::saveAll(const QUrl& folder) {
     if (saving() || project_.scanSession() == nullptr) return;
+    if (!folder.isEmpty() &&
+        same_folder(folder.toLocalFile(), QString::fromStdString(project_.scanSession()->datasets().directory))) {
+        emit failed(tr("This is the scan's data folder: choose another folder for the pattern files"));
+        return;
+    }
     if (!worker_) {
         worker_ = std::make_unique<edi::work::Worker>([this](edi::work::Delivery delivery) {
             QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
@@ -125,6 +177,7 @@ void PatternExport::saveAll(const QUrl& folder) {
         edi::PatternsWritten result;
         QString error;
         QByteArray archive;
+        bool unpacked = false;  // the browser's zip could not be made
         try {
             const edi::ScanPatterns patterns(*scan);
             QList<QPair<QString, QByteArray>> entries;
@@ -141,11 +194,14 @@ void PatternExport::saveAll(const QUrl& folder) {
                         emit doneChanged();
                     });
                 });
-            if (target.isEmpty() && !result.cancelled && !entries.isEmpty()) archive = WebFiles::packFiles(entries);
+            if (target.isEmpty() && !result.cancelled && !entries.isEmpty()) {
+                archive = WebFiles::packFiles(entries);
+                unpacked = archive.isEmpty();
+            }
         } catch (const std::exception& refusal) {
             error = QString::fromUtf8(refusal.what());
         }
-        return [this, result = std::move(result), error, archive, target, zip] {
+        return [this, result = std::move(result), error, archive, unpacked, target, zip] {
             ticket_ = 0;
             emit savingChanged();
             if (!error.isEmpty()) {
@@ -153,6 +209,14 @@ void PatternExport::saveAll(const QUrl& folder) {
                 return;
             }
             if (result.cancelled) return;
+            if (unpacked) {
+                emit failed(tr("%1 could not be made").arg(zip));
+                return;
+            }
+            if (result.files == 0 && result.failed.empty()) {
+                emit failed(tr("There is no pattern to save yet"));
+                return;
+            }
             if (target.isEmpty() && !archive.isEmpty() && !WebFiles::download(archive, zip)) {
                 emit failed(tr("%1 could not be downloaded").arg(zip));
                 return;

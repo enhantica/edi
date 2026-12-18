@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 #include "edi/worker.hpp"
 
@@ -40,13 +41,23 @@ class PatternExport : public QObject {
 
     // The shown pattern's file name, with its .csv.
     Q_INVOKABLE QString shownName() const;
+    // Takes the shown dataset's data now, as saveShown will write it, and returns its file name; empty, with `failed`,
+    // when there is none or the chosen dataset is still being read. Asked before a file dialog opens, so an answer
+    // later saves what was shown when it was asked, under the name it was offered.
+    Q_INVOKABLE QString captureShown();
+    // Drops what captureShown took, when its dialog was cancelled.
+    Q_INVOKABLE void forgetShown() { captured_.reset(); }
     // Files every dataset's patterns take, and whether they are enough to ask first; `allSize` is their size in words.
     Q_INVOKABLE int allFiles() const;
     Q_INVOKABLE bool allLarge() const;
     Q_INVOKABLE QString allSize() const;
-    // Writes the shown pattern to `file`, or downloads it when `file` is empty (the browser).
+    // Writes the captured pattern (captureShown; captured now when there is none) to `file`, or downloads it when
+    // `file` is empty (the browser).
     Q_INVOKABLE void saveShown(const QUrl& file);
-    // Writes every dataset's patterns into `folder`, or downloads them as one zip when it is empty.
+    // How many of the files saveAll would write are already in `folder` (the desktop asks before replacing them).
+    Q_INVOKABLE int allExisting(const QUrl& folder) const;
+    // Writes every dataset's patterns into `folder`, or downloads them as one zip when it is empty. Refuses the scan's
+    // own data folder, whose files are the measurements.
     Q_INVOKABLE void saveAll(const QUrl& folder);
     Q_INVOKABLE void cancel();
     // The shown structure alone, by the CIF report's writer.
@@ -70,6 +81,11 @@ class PatternExport : public QObject {
     ProjectViewModel& project_;
     std::unique_ptr<edi::work::Worker> worker_;
     edi::work::Ticket ticket_ = 0;
+    struct Captured {
+        QString name;
+        QByteArray bytes;
+    };
+    std::optional<Captured> captured_;
     int done_ = 0;
     int total_ = 0;
 };

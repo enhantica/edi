@@ -1257,6 +1257,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     const ScanSession* scanSession() const { return scan_session_; }
     /// The shown dataset's place in a scan, and the shown experiment's in the project.
     int currentDataset() const { return current_dataset_; }
+    // The scan dataset whose pattern the model holds, once the newest read has arrived (a failed read leaves the one
+    // before); -1 while one is read.
+    int shownDataset() const { return viewSettled() ? projected_dataset_ : -1; }
     std::size_t shownExperimentPlace() const { return static_cast<std::size_t>(std::max(0, current_experiment_)); }
     /// The project a scan's fits start from: the template, also while another dataset is shown.
     const edi::Project& scanTemplateOrModel() const { return scan_template_ ? *scan_template_ : *project_; }

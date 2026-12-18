@@ -24,11 +24,15 @@ Row {
 
     spacing: AppSizes.toolbarSpacing
 
+    // The data is taken when asked, so a dataset shown later does not end up under this name.
     function saveShown(): void {
+        const name = save.patterns.captureShown();
+        if (name === "")
+            return;
         if (WebFiles.available)
             save.patterns.saveShown("");
         else
-            fileDialog.ask(false, save.patterns.shownName());
+            fileDialog.ask(false, name);
     }
     function saveAll(): void {
         if (save.patterns.allLarge())
@@ -134,6 +138,10 @@ Row {
             else
                 patterns.saveShown(selectedFile);
         }
+        onRejected: {
+            if (!cif && patterns !== null)
+                patterns.forgetShown();
+        }
     }
     FolderDialog {
         id: folderDialog
@@ -144,8 +152,43 @@ Row {
         currentFolder: DialogFolders.folder("saveData", "")
         onAccepted: {
             DialogFolders.store.setValue("saveData", selectedFolder.toString());
-            if (patterns !== null && patterns === save.patterns)
+            if (patterns === null || patterns !== save.patterns)
+                return;
+            // Files of the same names already there are replaced only when the user says so.
+            const existing = patterns.allExisting(selectedFolder);
+            if (existing > 0) {
+                replaceDialog.folder = selectedFolder;
+                replaceDialog.existing = existing;
+                replaceDialog.open();
+            } else {
                 patterns.saveAll(selectedFolder);
+            }
+        }
+    }
+    AppDialog {
+        id: replaceDialog
+
+        property url folder
+        property int existing: 0
+
+        objectName: "mainArea.saveData.replaceDialog"
+        parent: Overlay.overlay
+        modal: true
+        title: qsTr("Replace %1 files?").arg(existing)
+        standardButtons: Dialog.Yes | Dialog.Cancel
+        contentWidth: AppSizes.messagesDialogContentWidth
+        contentHeight: replaceText.implicitHeight
+        onAboutToShow: standardButton(Dialog.Yes).text = qsTr("Replace")
+        onAccepted: {
+            if (save.patterns !== null)
+                save.patterns.saveAll(replaceDialog.folder);
+        }
+        EaElements.Label {
+            id: replaceText
+            objectName: "mainArea.saveData.replaceDialog.text"
+            width: replaceDialog.contentWidth
+            wrapMode: Text.Wrap
+            text: qsTr("%1 of the pattern files are already in this folder. Saving replaces them.").arg(replaceDialog.existing)
         }
     }
     AppDialog {

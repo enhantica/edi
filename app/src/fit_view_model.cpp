@@ -739,23 +739,28 @@ void FitViewModel::start() {
         emit refused(tr("Select at least one free parameter"));
         return;
     }
-    if (!native_completion_ && !running_ && !waiting_for_data_ && available_ && edi::fits_a_scan(project_)) {
-        const edi::Project& scan = owner_.scanTemplateOrModel();
-        if (scan.sequential_fit.save_patterns) {
-            // A scan that cannot be listed is refused, with its reason, as the fit starts.
-            edi::PatternOutput output;
-            try {
-                output = edi::estimate_fit_patterns(
-                    scan, scan_.processed() == 0 || out_of_date_ || scan_.processed() >= scan_.files);
-            } catch (const std::exception&) {
-            }
-            if (output.large()) {
-                emit patternOutputAsked(static_cast<int>(output.files), PatternExport::sizeText(output.bytes));
-                return;
-            }
-        }
-    }
+    ask_after_download_ = false;
+    if (!native_completion_ && !running_ && !waiting_for_data_ && available_ && askPatternOutput()) return;
     startUserFit(true);
+}
+
+bool FitViewModel::askPatternOutput() {
+    if (!edi::fits_a_scan(project_)) return false;
+    const edi::Project& scan = owner_.scanTemplateOrModel();
+    if (!scan.sequential_fit.save_patterns) return false;
+    edi::PatternOutput output;
+    try {
+        output = edi::estimate_fit_patterns(scan,
+                                            scan_.processed() == 0 || out_of_date_ || scan_.processed() >= scan_.files);
+    } catch (const std::exception&) {
+        // Linked data not downloaded yet: asked once it is (startWithData). Any other scan that cannot be listed is
+        // refused, with its reason, as the fit starts.
+        ask_after_download_ = owner_.hasOnlineLinks();
+        return false;
+    }
+    if (!output.large()) return false;
+    emit patternOutputAsked(static_cast<int>(output.files), PatternExport::sizeText(output.bytes));
+    return true;
 }
 
 void FitViewModel::startAnswered(bool savePatterns) {
@@ -825,6 +830,8 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
         self->setWaitingForData(false);
         if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
+        // A user fit that could not count its pattern files before the download asks now, and starts once answered.
+        if (refusal.isEmpty() && std::exchange(self->ask_after_download_, false) && self->askPatternOutput()) return;
         if (refusal.isEmpty()) {
             try {
                 self->startPrepared(attempt, std::move(sequence));

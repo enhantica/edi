@@ -458,6 +458,9 @@ class FitViewModel : public QObject {
 
    private:
     void startUserFit(bool save_patterns);
+    // Asks about a large set of pattern files (patternOutputAsked) and says whether it did.
+    bool askPatternOutput();
+    bool ask_after_download_ = false;  // the listing needed the linked data: ask once it is downloaded
     bool save_patterns_ = true;  // false: this fit saves no patterns, whatever the setting says
     int patterns_saved_ = 0;
     void started(const edi::FitPreamble& preamble);

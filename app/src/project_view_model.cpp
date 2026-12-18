@@ -3177,6 +3177,12 @@ bool ProjectViewModel::setScanFilePattern(const QString& pattern) {
             setLastError(tr("No data file in %1 matches %2").arg(QString::fromStdString(next.sequential_fit.data_dir), QString::fromStdString(typed)));
             return false;
         }
+        // A pattern that leaves the template's file out makes its first file the template, as building a scan does;
+        // Undo brings back the pattern and the template together.
+        const std::string& held = next.sequential_fit.template_file;
+        if (!held.empty() && next.experiments.size() == 1 && !datasets.files.empty() &&
+            std::find(datasets.files.begin(), datasets.files.end(), held) == datasets.files.end())
+            edi::set_scan_template_file(next, datasets.files.front());
     } catch (const std::exception& refusal) {
         setLastError(QString::fromUtf8(refusal.what()));
         return false;
