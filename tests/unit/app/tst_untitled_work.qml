@@ -68,6 +68,7 @@ TestCase {
         compare(p.structures.count, 0, "Opening the type dialog leaves the untitled structure list empty");
         press(structureDialog.standardButton(Dialog.Ok));
         tryCompare(p.structures, "count", 1, 2000, "Confirming the default structure type adds usable untitled work");
+        tryCompare(structureDialog, "visible", false, 2000, "The structure dialog releases modal input before navigation");
         p.currentStructure.cell.lengthA.value = 7.125;
         verify(AppState.experimentPageEnabled, "Adding a structure enables Experiment before naming the project");
         Ui.click(test, Probe, app, "appBar.tab.experiment");
@@ -76,6 +77,7 @@ TestCase {
         compare(p.experiments.count, 0, "Opening the type dialog leaves the untitled experiment list empty");
         press(dialog.standardButton(Dialog.Ok));
         tryCompare(p.experiments, "count", 1, 2000, "Confirming the default experiment type adds usable untitled work");
+        tryCompare(dialog, "visible", false, 2000, "The experiment dialog releases modal input before the next action");
         verify(p.modified, "Actual untitled edits enable ordinary Save and unsaved-work protection");
         return p;
     }
