@@ -285,7 +285,20 @@ def test_browser_untitled_publication_binds_outcome_to_bytes(mode):
 
 
 @pytest.mark.parametrize(
-    'scenario', ['together', 'appearing', 'unrecorded', 'interrupted', 'again']
+    'scenario',
+    [
+        'together',
+        'appearing',
+        'unrecorded',
+        'interrupted',
+        'again',
+        'stale-tab',
+        'outside-replacement',
+        'outside-removal',
+        'carried-member',
+        'stale-archive',
+        'overlapping-saves',
+    ],
 )
 def test_browser_new_folder_publication(scenario):
     node, chrome = browser_executables()

@@ -1,4 +1,4 @@
-// Run the shipped storage script in two tabs that save new project folders into one picked folder.
+// Run the shipped storage script in two tabs that share a picked folder.
 // Usage: node new_folder_controls.mjs <edi checkout> <Chromium> <scenario>
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -15,6 +15,7 @@ const bodies = Object.fromEntries([
   'edi_storage_resume',
   'edi_storage_load',
   'edi_storage_pick_file',
+  'edi_storage_pick_open',
 ].map(name => {
   const match = source.match(new RegExp('EM_JS\\([^,]+,\\s*' + name + ',\\s*\\([^]*?\\), \\{([^]*?)\\n\\}\\);'));
   assert(match, 'The browser must execute the shipped ' + name + ' entry point');
@@ -101,6 +102,10 @@ async function install(page) {
       async pickArchive(name) {
         window.showSaveFilePicker = async () => getFileHandle.call(parent, name, {create: true});
         return (await answered('edi_storage_pick_file', {suggested_utf8: name, start_utf8: ''})).key;
+      },
+      async openArchive(name) {
+        window.showOpenFilePicker = async () => [await getFileHandle.call(parent, name)];
+        return answered('edi_storage_pick_open', {kind_utf8: 'zip', root_utf8: '/opened'});
       },
       archive: (key, name, text) => run('edi_storage_write',
         {key_utf8: key, kind_utf8: 'zip', name_utf8: name, recovery: 0}, {[name]: text}),
@@ -335,7 +340,97 @@ async function again(first, second) {
   assert.equal(await call(first, 'text', 'project.zip'), 'Synced', 'A changed archive is not replaced');
 }
 
-const controls = {together, appearing, unrecorded, interrupted, again};
+async function staleTab(first, second) {
+  const name = 'shared-project';
+  const original = {'project.edi': 'Original project title', 'structures/a.edi': 'Original phase'};
+  assert(saved(await call(first, 'save', 'created-here', name, original)), 'The first tab creates the project');
+
+  const other = await call(second, 'open', name);
+  const newer = {...original, 'structures/a.edi': 'Phase updated in the second tab'};
+  assert(saved(await call(second, 'write', other, name, newer)), 'The second tab completes its Save');
+  assert.deepEqual(await call(first, 'files', name), newer, 'The second tab put its exact bytes on disk');
+
+  const stale = {...original, 'project.edi': 'Unrelated title edit in the first tab'};
+  const refused = await call(first, 'write', 'created-here', name, stale);
+  assert.equal(refused.ok, false, 'An unrelated edit in a stale tab must not discard a completed save');
+  assert.match(refused.message, /structures\/a\.edi/, 'The refusal identifies the conflicting member');
+  assert.deepEqual(await call(first, 'files', name), newer, 'Neither member changes on a refused Save');
+}
+
+async function outsideMember(first, second, change) {
+  const name = 'outside-' + change;
+  const original = {'project.edi': 'Original title', 'structures/a.edi': 'Original phase'};
+  for (const [path, body] of Object.entries(original)) await call(second, 'place', name, path, body);
+  const opened = await call(first, 'open', name);
+  const external = 'Phase edited outside the app after Open';
+  await call(second, 'place', name, 'structures/a.edi', external);
+
+  const staged = {'project.edi': 'Local title edit'};
+  if (change === 'replace') staged['structures/a.edi'] = 'Local phase edit';
+  const refused = await call(first, 'write', opened, name, staged);
+  assert.equal(refused.ok, false, 'Save must refuse to ' + change + ' a phase edited since Open');
+  assert.match(refused.message, /structures\/a\.edi/, 'The refusal identifies the externally edited phase');
+  assert.deepEqual(await call(first, 'files', name), {...original, 'structures/a.edi': external},
+    'The outside edit survives and the unrelated title edit is not written');
+}
+
+async function carriedMember(first, second) {
+  const name = 'outside-notes';
+  const original = {'project.edi': 'Original title', 'notes.txt': 'Original notes'};
+  for (const [path, body] of Object.entries(original)) await call(second, 'place', name, path, body);
+  const opened = await call(first, 'open', name);
+  const external = 'Notes edited outside the app after Open';
+  await call(second, 'place', name, 'notes.txt', external);
+
+  const staged = {...original, 'project.edi': 'New title'};
+  const answer = await call(first, 'write', opened, name, staged);
+  assert(saved(answer), 'A changed file carried through from Open must not block a project edit');
+  assert.deepEqual(await call(first, 'files', name), {...staged, 'notes.txt': external},
+    'Save writes the new project title and preserves the exact external notes');
+  assert.match(answer.message, /notes\.txt/, 'The user is told which file was left on disk');
+}
+
+async function staleArchive(first, second) {
+  const name = 'existing-project.zip';
+  const picked = await call(second, 'pickArchive', name);
+  assert(saved(await call(second, 'archive', picked, name, 'Initial archived project')),
+    'The archive exists before the other tab opens it');
+  const opened = await call(first, 'openArchive', name);
+  assert(opened.ok && opened.kind === 'zip' && opened.key, 'Open binds the archive as a writable disk target');
+
+  const external = 'Different archived project from disk sync';
+  await call(second, 'placeFile', name, external);
+  const refused = await call(first, 'archive', opened.key, name, 'Archived project edited in the app');
+  assert.equal(refused.ok, false, 'Ordinary Save must refuse to replace a changed archive');
+  assert.match(refused.message, /existing-project\.zip/, 'The refusal identifies the changed archive');
+  assert.equal(await call(first, 'text', name), external, 'The changed archive retains its exact disk bytes');
+}
+
+async function overlappingSaves(first, second) {
+  const name = 'overlapping-project';
+  assert(saved(await call(first, 'save', 'first-place', name, 'Original project')), 'The first tab creates the project');
+  const other = await call(second, 'open', name);
+  const contenders = [project('First tab updated the project'), project('Second tab changes')];
+  const answers = await Promise.all([
+    call(first, 'write', 'first-place', name, contenders[0]),
+    call(second, 'write', other, name, contenders[1]),
+  ]);
+  assert.equal(answers.filter(saved).length, 1, 'Only one overlapping Save from the same project version succeeds');
+  const refused = answers.find(answer => !saved(answer));
+  assert.match(refused.message, /has changed on the disk/, 'The other Save must report the stale disk version');
+  assert.deepEqual(await call(first, 'files', name), contenders[answers.findIndex(saved)],
+    'The folder contains the whole project from the Save that won');
+}
+
+const controls = {
+  together, appearing, unrecorded, interrupted, again,
+  'stale-tab': staleTab,
+  'outside-replacement': (first, second) => outsideMember(first, second, 'replace'),
+  'outside-removal': (first, second) => outsideMember(first, second, 'remove'),
+  'carried-member': carriedMember,
+  'stale-archive': staleArchive,
+  'overlapping-saves': overlappingSaves,
+};
 try {
   assert(Object.hasOwn(controls, scenario), 'The browser runs one named control');
   const context = await browser.newContext();

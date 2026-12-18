@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T19:44:11Z
+# measured_utc = 2026-12-18T20:30:11Z
 #
-# Recorded from: focused serial Chromium transaction and Load tooltip runs
-# Collected tests: 344359; with a reported duration: 117301
+# Recorded from: scoped serial measurement of six browser disk Save cases
+# Collected tests: 344365; with a reported duration: 117307
 # Module-scoped fixture costs recorded: 264
 #
 # Breaches are decided PER TIER against the table
@@ -29,9 +29,9 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316391
+# inventory_python = 316397
 # inventory_cpp = 78
-# inventory_measured = 222778
+# inventory_measured = 222784
 # inventory_unmeasured = 93691
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 120305
@@ -305994,7 +305994,13 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_archive_links_keep_lexical_member_identity_or_refuse_with_an_explanation
 0.780	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[again]
 0.790	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[appearing]
+0.960	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[carried-member]
 1.750	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[interrupted]
+0.900	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[outside-removal]
+1.300	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[outside-replacement]
+1.060	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[overlapping-saves]
+1.980	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[stale-archive]
+1.120	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[stale-tab]
 0.790	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[together]
 1.010	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[unrecorded]
 1.800	tests/system/py/test_project_transactions.py::test_browser_save_replaces_old_entities_and_preserves_unrelated_destination_content
