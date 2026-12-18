@@ -23,6 +23,7 @@
 #include "cryspy_project.hpp"
 #include "edi/fullprof.hpp"
 #include "fullprof_project_io.hpp"
+#include "gsas_export.hpp"
 #include "program_export.hpp"
 #include "gsas_project.hpp"
 
@@ -174,6 +175,9 @@ std::vector<ProjectExporter> project_exporters() {
          }},
         {"FullProf", ".pcr", [](const Project& project, const std::string& directory, bool fixed) {
              return export_fullprof_project(project, directory, fixed);
+         }},
+        {"GSAS-II", ".gpx", [](const Project& project, const std::string& directory, bool fixed) {
+             return export_gsas_ii_project(project, directory, fixed);
          }},
     };
 }

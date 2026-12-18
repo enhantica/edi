@@ -57,6 +57,7 @@ function(edi_core_sources root out)
         ${root}/core/src/assistant_stream.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/assistant_skills_data.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/openai_capabilities_data.cpp
+        ${CMAKE_CURRENT_BINARY_DIR}/gsas_ii_tables_data.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/assistant_instructions_data.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/assistant_model_defaults_data.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/research_data.cpp
@@ -137,6 +138,13 @@ function(edi_core_sources root out)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDI_REPORT_JS_FILE})
     edi_embed_text(edi_report_js FILE "${EDI_REPORT_JS_FILE}")
     configure_file(${root}/core/src/report_js_data.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/report_js_data.cpp @ONLY)
+
+    # GSAS-II's own records for the .gpx export (data/gsas-ii, LICENSE beside the table), embedded compressed; the
+    # exporter inflates and reads it once.
+    set(EDI_GSAS_II_TABLES_FILE ${root}/data/gsas-ii/tables.json.gz)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDI_GSAS_II_TABLES_FILE})
+    edi_embed_text(edi_gsas_ii_tables FILE "${EDI_GSAS_II_TABLES_FILE}")
+    configure_file(${root}/core/src/gsas_ii_tables_data.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/gsas_ii_tables_data.cpp @ONLY)
 
     set(EDI_OPENAI_CAPABILITIES_FILE ${root}/data/assistant/openai-capabilities.json)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDI_OPENAI_CAPABILITIES_FILE})

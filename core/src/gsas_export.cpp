@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "gsas_export.hpp"
 
+#include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "gpx_writer.hpp"
+#include "json.hpp"
 #include "program_export.hpp"
+#include "crysta/cell_symmetry.hpp"
+#include "crysta/symmetry.hpp"
+#include "crysta/tokens.hpp"
+#include "miniz.h"
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -17,6 +26,11 @@
 #include <vector>
 
 namespace edi {
+namespace detail {
+extern const char* const kGsasIiTables;
+extern const std::size_t kGsasIiTablesSize;
+}  // namespace detail
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -34,20 +48,300 @@ bool is_free(const OptionalParameter& field) { return field && field->free.get()
 
 double radians(double degrees) { return degrees * std::numbers::pi / 180.; }
 
-// What GSAS-II works out from a phase's symmetry and elements and then reads back as stored, so the file has to
-// hold GSAS-II's own values: the space group record, each site's symmetry and multiplicity, the number of strain
-// terms, and the element records of the phase's General entry.
-struct PhaseTables {
-    Object space_group;
-    std::vector<std::pair<std::string, int>> sites;  // in atom_sites order
-    std::size_t mustrain_terms = 0;
-    std::size_t hstrain_terms = 0;
-    std::vector<std::pair<std::string, Object>> general;
+std::string ion_name(const std::string& symbol);
+
+// The table of what GSAS-II works out from a phase's symmetry and elements and then reads back as stored
+// (data/gsas-ii, made from GSAS-II itself by tools/gsas_ii/gpx_tables.py), so a file holds GSAS-II's own values.
+const json::Value& gsas_ii_tables() {
+    static const json::Value tables = [] {
+        const auto* bytes = reinterpret_cast<const unsigned char*>(detail::kGsasIiTables);
+        const std::size_t size = detail::kGsasIiTablesSize;
+        if (size < 18 || bytes[0] != 0x1f || bytes[1] != 0x8b || bytes[2] != 8 || bytes[3] != 0) {
+            unsupported("the GSAS-II table is not a plain gzip stream");
+        }
+        std::size_t length = 0;
+        void* inflated = tinfl_decompress_mem_to_heap(bytes + 10, size - 18, &length, 0);
+        if (inflated == nullptr) unsupported("the GSAS-II table does not inflate");
+        std::string text(static_cast<const char*>(inflated), length);
+        mz_free(inflated);
+        const auto word = [&](std::size_t at) {
+            return static_cast<std::uint32_t>(bytes[at]) | static_cast<std::uint32_t>(bytes[at + 1]) << 8 |
+                   static_cast<std::uint32_t>(bytes[at + 2]) << 16 | static_cast<std::uint32_t>(bytes[at + 3]) << 24;
+        };
+        const auto crc = static_cast<std::uint32_t>(
+            mz_crc32(MZ_CRC32_INIT, reinterpret_cast<const unsigned char*>(text.data()), text.size()));
+        if (crc != word(size - 8) || static_cast<std::uint32_t>(text.size()) != word(size - 4)) {
+            unsupported("the GSAS-II table fails its checksum");
+        }
+        return json::parse(text);
+    }();
+    return tables;
+}
+
+// A table value as a pickled one. JSON has one number type: whole numbers go back to Python integers, which is
+// what GSAS-II holds there (operator counts, spin flags, atomic numbers, colours).
+Object pickled(const json::Value& value) {
+    if (value.is_null()) return nullptr;
+    if (const auto* flag = std::get_if<bool>(&value.data)) return *flag;
+    if (const auto* number = std::get_if<double>(&value.data)) {
+        if (std::nearbyint(*number) == *number && std::abs(*number) < 9.0e15) {
+            return static_cast<long long>(*number);
+        }
+        return *number;
+    }
+    if (const auto* text = std::get_if<std::string>(&value.data)) return *text;
+    if (const auto* items = std::get_if<json::Array>(&value.data)) {
+        List out;
+        for (const auto& item : *items) out.items.push_back(pickled(item));
+        return out;
+    }
+    Dict out;
+    for (const auto& [key, item] : value.object("GSAS-II table entry")) out.items.emplace_back(key, pickled(item));
+    return out;
+}
+
+Array float_array(const json::Value& value, std::vector<std::size_t> shape) {
+    Array out{"f8", shape, {}, std::nullopt};
+    const auto add = [&](const json::Value& row) {
+        for (const auto& v : row.array("GSAS-II table row")) out.values.push_back(v.number("GSAS-II table value"));
+    };
+    if (shape.size() == 2) {
+        for (const auto& row : value.array("GSAS-II table matrix")) add(row);
+    } else {
+        add(value);
+    }
+    std::size_t count = 1;
+    for (const auto n : shape) count *= n;
+    if (out.values.size() != count) unsupported("a GSAS-II table array has the wrong shape");
+    return out;
+}
+
+// A space group's GSAS-II record. Its operators (SGOps) and centring vectors (SGCen) are NumPy arrays there, as
+// GSAS-II adds and multiplies them.
+Object space_group_record(const json::Value& data) {
+    Dict out;
+    for (const auto& [key, item] : data.object("GSAS-II space group")) {
+        if (key == "SGOps") {
+            List operators;
+            for (const auto& op : item.array("SGOps")) {
+                const auto& parts = op.array("SGOps entry");
+                if (parts.size() != 2) unsupported("a GSAS-II operator is not a matrix and a shift");
+                operators.items.emplace_back(List{{float_array(parts[0], {3, 3}), float_array(parts[1], {3})}});
+            }
+            out.items.emplace_back(key, std::move(operators));
+        } else if (key == "SGCen") {
+            out.items.emplace_back(key, float_array(item, {item.array("SGCen").size(), 3}));
+        } else {
+            out.items.emplace_back(key, pickled(item));
+        }
+    }
+    return out;
+}
+
+// A setting's operators as the table keys them: rotation rows and the shift in 24ths, sorted, as
+// tools/gsas_ii/gpx_tables.py writes them.
+std::string operator_signature(const crysta::SpaceGroup& group) {
+    std::vector<std::pair<std::array<int, 9>, std::array<int, 3>>> ops;
+    for (const auto& op : crysta::symmetry_operations(group)) {
+        std::array<int, 3> shift{};
+        for (std::size_t i = 0; i < 3; ++i) {
+            const double t = op.translation[i] - std::floor(op.translation[i]);
+            shift[i] = static_cast<int>(std::lround(t * 24.)) % 24;
+        }
+        ops.emplace_back(op.rotation, shift);
+    }
+    std::sort(ops.begin(), ops.end());
+    ops.erase(std::unique(ops.begin(), ops.end()), ops.end());
+    std::string out;
+    for (const auto& [rotation, shift] : ops) {
+        if (!out.empty()) out += ';';
+        for (std::size_t i = 0; i < 9; ++i) out += (i ? "," : "") + std::to_string(rotation[i]);
+        out += ':';
+        for (std::size_t i = 0; i < 3; ++i) out += (i ? "," : "") + std::to_string(shift[i]);
+    }
+    return out;
+}
+
+// One site's symmetry code and multiplicity as GSAS-II's SytSym gives them, step by step, and how many coordinate
+// directions the site leaves free.
+struct Site {
+    std::string code;
+    int multiplicity = 1;
+    int free_directions = 3;
 };
 
-PhaseTables gsas_tables(const Structure& structure, bool neutrons) {
-    (void)neutrons;
-    unsupported(structure.name.value() + ": GSAS-II's symmetry and element tables are not in this build");
+double python_mod(double x) { return x - std::floor(x); }
+
+Site site_symmetry(const json::Value& data, std::array<double, 3> xyz, const json::Value& tables) {
+    const auto& operators = data.at("SGOps").array("SGOps");
+    const auto& centres = data.at("SGCen").array("SGCen");
+    const std::string laue = data.at("SGLaue").string("SGLaue");
+    const bool inversion = data.at("SGInv").boolean("SGInv");
+    const bool fixed = data.get("SGFixed").is_null() ? false : data.at("SGFixed").boolean("SGFixed");
+    const bool gray = data.get("SGGray").is_null() ? false : data.at("SGGray").boolean("SGGray");
+    using Matrix = std::array<std::array<double, 3>, 3>;
+    std::vector<std::pair<Matrix, std::array<double, 3>>> ops;
+    for (const auto& op : operators) {
+        const auto& parts = op.array("SGOps entry");
+        Matrix m{};
+        std::array<double, 3> t{};
+        for (std::size_t i = 0; i < 3; ++i) {
+            const auto& row = parts[0].array("SGOps matrix").at(i).array("SGOps row");
+            for (std::size_t j = 0; j < 3; ++j) m[i][j] = row.at(j).number("SGOps value");
+            t[i] = parts[1].array("SGOps shift").at(i).number("SGOps shift");
+        }
+        ops.emplace_back(m, t);
+    }
+    Site site;
+    std::vector<Matrix> stabilizer;
+    if (data.at("SpGrp").string("SpGrp") == "P 1") {
+        site.code = "1";
+        return site;
+    }
+    std::int64_t symmetry = 0;
+    const std::int64_t hexagonal = 1073741824;
+    if (laue == "3" || laue == "3m1" || laue == "31m" || laue == "6/m" || laue == "6/mmm") symmetry = hexagonal;
+    const int inversions = fixed ? 1 : (inversion ? 2 : 1);
+    std::size_t used_centres = centres.size();
+    if (gray && used_centres > 1) used_centres /= 2;
+    std::array<double, 3> x{python_mod(xyz[0]), python_mod(xyz[1]), python_mod(xyz[2])};
+    if (laue[0] == '3' || laue[0] == '6') {
+        // GSAS-II snaps x, y near 1/3, 2/3 or 2/3, 1/3 onto them.
+        const double ix = std::nearbyint(x[0] * 3.), iy = std::nearbyint(x[1] * 3.);
+        const auto close = [](double a, double b) { return std::abs(a - b) <= 2.e-4 + 1.e-5 * std::abs(b); };
+        if (((ix == 1. && iy == 2.) || (ix == 2. && iy == 1.)) && close(ix / 3., x[0]) && close(iy / 3., x[1])) {
+            x[0] = ix / 3.;
+            x[1] = iy / 3.;
+        }
+    }
+    const auto& names = tables.at("operator_names");
+    int duplicates = 0;
+    for (std::size_t c = 0; c < used_centres; ++c) {
+        const auto& centre = centres[c].array("SGCen row");
+        for (int invert = 0; invert < inversions; ++invert) {
+            const double sign = invert ? -1. : 1.;
+            for (const auto& [m, t] : ops) {
+                bool same = true;
+                for (std::size_t i = 0; i < 3; ++i) {
+                    double v = m[i][0] * x[0] + m[i][1] * x[1] + m[i][2] * x[2] + t[i];
+                    v = python_mod(sign * v + centre[i].number("SGCen value"));
+                    if (std::abs(v - x[i]) > 2.e-4 + 1.e-5 * std::abs(x[i])) same = false;
+                }
+                if (!same) continue;
+                ++duplicates;
+                long long packed = 0;
+                // GSASIIspc.PackRot: the matrix read column by column from the last, in base 3.
+                for (std::size_t j = 3; j-- > 0;) {
+                    for (std::size_t k = 3; k-- > 0;) packed = packed * 3 + std::lround(m[k][j]);
+                }
+                packed *= invert ? -1 : 1;
+                const auto& name = names.get(std::to_string(packed));
+                if (name.is_null()) unsupported("an operator GSAS-II has no name for");
+                const auto number = static_cast<int>(name.array("operator name")[1].number("operator number"));
+                if (number < 39) symmetry += std::int64_t{1} << (number - 1);
+                Matrix r = m;
+                for (auto& row : r) {
+                    for (auto& v : row) v *= sign;
+                }
+                stabilizer.push_back(r);
+            }
+        }
+    }
+    if (symmetry == hexagonal) symmetry = 0;
+    if (duplicates == 0) unsupported("a site with no identity operator");
+    site.multiplicity = static_cast<int>(ops.size() * used_centres * static_cast<std::size_t>(inversions)) / duplicates;
+    const auto& code = tables.at("site_symmetries").get(std::to_string(symmetry));
+    site.code = code.is_null() ? "sp" : code.string("site symmetry");
+    // The directions every stabilizing rotation keeps: three less the rank of the stacked R - 1.
+    std::vector<std::array<double, 3>> rows;
+    for (const auto& r : stabilizer) {
+        for (std::size_t i = 0; i < 3; ++i) {
+            rows.push_back({r[i][0] - (i == 0 ? 1. : 0.), r[i][1] - (i == 1 ? 1. : 0.), r[i][2] - (i == 2 ? 1. : 0.)});
+        }
+    }
+    int rank = 0;
+    for (std::size_t col = 0; col < 3 && static_cast<std::size_t>(rank) < rows.size(); ++col) {
+        auto pivot = static_cast<std::size_t>(rank);
+        for (std::size_t i = pivot; i < rows.size(); ++i) {
+            if (std::abs(rows[i][col]) > std::abs(rows[pivot][col])) pivot = i;
+        }
+        if (std::abs(rows[pivot][col]) < 1.e-9) continue;
+        std::swap(rows[pivot], rows[static_cast<std::size_t>(rank)]);
+        const auto& lead = rows[static_cast<std::size_t>(rank)];
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            if (i == static_cast<std::size_t>(rank)) continue;
+            const double f = rows[i][col] / lead[col];
+            for (std::size_t k = 0; k < 3; ++k) rows[i][k] -= f * lead[k];
+        }
+        ++rank;
+    }
+    site.free_directions = 3 - rank;
+    return site;
+}
+
+// What the phase needs from the table: GSAS-II's record of its space group, each site's symmetry, multiplicity
+// and element name, the number of strain terms, and the element records.
+struct PhaseTables {
+    Object space_group;
+    std::vector<Site> sites;           // in atom_sites order
+    std::vector<std::string> symbols;  // GSAS-II's element name per site
+    std::size_t mustrain_terms = 0;
+    std::size_t hstrain_terms = 0;
+    crysta::CellFreedom cell;
+};
+
+PhaseTables gsas_tables(const Structure& structure) {
+    const auto name = structure.name.value() + ": ";
+    if (!structure.atom_site_moment.empty()) {
+        unsupported(name + "a magnetic structure is not written to GSAS-II yet");
+    }
+    crysta::SpaceGroup group;
+    try {
+        const std::string& code = structure.space_group.coord_system_code;
+        group = crysta::space_group_from_file(structure.space_group.name_h_m,
+                                              code.empty() ? std::nullopt : std::optional<std::string>(code));
+    } catch (const std::exception& error) {
+        unsupported(name + "space group: " + error.what());
+    }
+    const auto& tables = gsas_ii_tables();
+    static const std::map<std::string, std::size_t> by_signature = [&] {
+        std::map<std::string, std::size_t> index;
+        const auto& groups = tables.at("space_groups").array("space_groups");
+        for (std::size_t i = 0; i < groups.size(); ++i) {
+            index.emplace(groups[i].at("signature").string("signature"), i);
+        }
+        return index;
+    }();
+    const auto found = by_signature.find(operator_signature(group));
+    if (found == by_signature.end()) {
+        unsupported(name + "GSAS-II has no setting with the operators of " + structure.space_group.name_h_m.value() +
+                    (structure.space_group.coord_system_code.value().empty()
+                         ? std::string()
+                         : " (" + structure.space_group.coord_system_code.value() + ")"));
+    }
+    const auto& entry = tables.at("space_groups").array("space_groups")[found->second];
+    const auto& data = entry.at("sgdata");
+    PhaseTables out;
+    out.space_group = space_group_record(data);
+    out.mustrain_terms = entry.at("mustrain_names").array("mustrain_names").size();
+    out.hstrain_terms = entry.at("hstrain_names").array("hstrain_names").size();
+    out.cell = crysta::cell_freedom(group);
+    const auto& elements = tables.at("elements");
+    for (const auto& site : structure.atom_sites) {
+        out.sites.push_back(site_symmetry(
+            data, {site->fract_x.value.get(), site->fract_y.value.get(), site->fract_z.value.get()}, tables));
+        // GSAS-II writes "Pb2+" as "Pb+2" and capitalises the element; one its table lacks is refused, not made
+        // neutral.
+        std::string symbol = ion_name(site->type_symbol.value());
+        for (std::size_t i = 0; i < symbol.size(); ++i) {
+            symbol[i] = static_cast<char>(i == 0 ? std::toupper(static_cast<unsigned char>(symbol[i]))
+                                                 : std::tolower(static_cast<unsigned char>(symbol[i])));
+        }
+        const auto& info = elements.get(symbol);
+        if (info.is_null()) unsupported(name + site->id.value() + ": GSAS-II has no element " + symbol);
+        out.symbols.push_back(info.at("Symbol").string("element symbol"));
+    }
+    return out;
 }
 
 // Random ids tie phases, histograms and atoms together in GSAS-II. Any distinct numbers serve, so they are counted,
@@ -190,8 +484,12 @@ Object background(const BraggPdExperiment& experiment, const std::vector<double>
         unsupported(name + "GSAS-II refines every background term or none; free all of them, orders 0 to " +
                     std::to_string(top) + ", or none");
     }
+    // GSAS-II's series runs over the points it slices for the fit, from the first at or above the lower limit to
+    // the first at or above the upper one (GSASIIstrMath.errRefine). With the limit halfway past the last kept point
+    // that is the next point, which the limit then masks out of the fit.
     const double a = x[range.first];
-    const double b = x[range.last];
+    const auto past = std::lower_bound(x.begin(), x.end(), range.high);
+    const double b = past == x.end() ? x.back() : *past;
     if (!(b > a)) unsupported(name + "the fitted range holds one point");
     std::vector<double> power;  // in x, as a series in t with x = (a + b)/2 + (b - a) t/2
     if (experiment.background_type == "chebyshev") {
@@ -239,6 +537,9 @@ Dict instrument_cw(const BraggPdExperiment& experiment, Pattern& pattern) {
     const auto type = peak.type.value_or("cwl_tch_pseudo_voigt");
     if (type != "cwl_tch_pseudo_voigt" && type != "cwl_tch_pseudo_voigt_fcj") {
         unsupported(name + "GSAS-II's constant-wavelength profile is the TCH pseudo-Voigt, not " + type);
+    }
+    if (peak.resolution_kind == "table" || peak.gauss_law == "two_theta" || peak.lorentz_law == "two_theta") {
+        unsupported(name + "GSAS-II has no width table or width law in 2θ");
     }
     // FWHM² in deg² to GSAS-II's variance in centidegrees².
     const double gauss = 10'000. / (8 * std::numbers::ln2);
@@ -304,9 +605,8 @@ Dict instrument_tof(const BraggPdExperiment& experiment, std::size_t bank) {
     if (type != "tof_jorgensen_von_dreele") {
         unsupported(name + "GSAS-II's time-of-flight profile is Jorgensen-Von Dreele, not " + type);
     }
-    if (instrument.calib_d_to_tof_law != "quadratic" && !instrument.calib_d_to_tof_law.empty()) {
-        unsupported(name + "GSAS-II has no " + instrument.calib_d_to_tof_law + " calibration");
-    }
+    if (instrument.calib_d_to_tof_law == "crossover") unsupported(name + "GSAS-II has no crossover calibration");
+    if (peak.resolution_kind == "table") unsupported(name + "GSAS-II has no width table");
     if (instrument.calib_d_to_tof_reciprocal.value.get() != 0. || instrument.calib_d_to_tof_reciprocal.free.get()) {
         unsupported(name + "GSAS-II's reciprocal term difB is not written");
     }
@@ -429,7 +729,7 @@ Dict phase_histogram(const Pattern& pattern, const PhaseTables& tables, double s
 
 // One site as GSAS-II's atom row: name, type, refine flags, x y z, occupancy, site symmetry, multiplicity, I or A,
 // Uiso, U11 U22 U33 U12 U13 U23 and the random id. Displacements are U in Å².
-List atom_row(const Structure& structure, const AtomSite& site, const std::pair<std::string, int>& symmetry,
+List atom_row(const Structure& structure, const AtomSite& site, const Site& symmetry, const std::string& symbol,
               std::int64_t id) {
     const auto name = structure.name.value() + ": " + site.id.value() + ": ";
     const std::string kind = site.adp_type.value();
@@ -442,29 +742,158 @@ List atom_row(const Structure& structure, const AtomSite& site, const std::pair<
     if (kind != "Uiso" && kind != "Biso" && !anisotropic) unsupported(name + "displacement type " + kind);
     if (anisotropic && tensor == nullptr) unsupported(name + "the anisotropic displacements are missing");
 
-    const bool x = site.fract_x.free.get(), y = site.fract_y.free.get(), z = site.fract_z.free.get();
+    // GSAS-II's X refines every direction the site symmetry leaves free, so edi's free coordinates must be all of
+    // them or none.
+    const int moving = int{site.fract_x.free.get()} + int{site.fract_y.free.get()} + int{site.fract_z.free.get()};
+    if (moving != 0 && moving != symmetry.free_directions) {
+        unsupported(name + "GSAS-II refines all " + std::to_string(symmetry.free_directions) +
+                    " free coordinates of this site or none; free them all or fix them");
+    }
     std::string flags;
     if (site.occupancy.free.get()) flags += 'F';
-    if (x || y || z) flags += 'X';
+    if (moving != 0) flags += 'X';
     bool u = !anisotropic && site.adp_iso.free.get();
     std::vector<double> uij(6, 0.);
     if (anisotropic) {
         auto& t = const_cast<AtomSiteAniso&>(*tensor);
         const auto components = t.parameters();
-        std::size_t freed = 0;
         for (std::size_t i = 0; i < 6; ++i) {
             uij[i] = components[i]->value.get() * to_u;
-            if (components[i]->free.get()) ++freed;
+            if (components[i]->free.get()) u = true;
         }
-        u = freed != 0;
     }
     if (u) flags += 'U';
-    List row{{site.id.value(), ion_name(site.type_symbol.value()), flags, site.fract_x.value.get(),
-              site.fract_y.value.get(), site.fract_z.value.get(), site.occupancy.value.get(), symmetry.first,
-              symmetry.second, anisotropic ? "A" : "I", anisotropic ? 0. : site.adp_iso.value.get() * to_u}};
+    List row{{site.id.value(), symbol, flags, site.fract_x.value.get(), site.fract_y.value.get(),
+              site.fract_z.value.get(), site.occupancy.value.get(), symmetry.code, symmetry.multiplicity,
+              anisotropic ? "A" : "I", anisotropic ? 0. : site.adp_iso.value.get() * to_u}};
     for (const double v : uij) row.items.emplace_back(v);
     row.items.emplace_back(id);
     return row;
+}
+
+// The entries GSAS-II's SetupGeneral adds to a phase's General record from its atoms and the element table, in its
+// order and with its sums (F000X uses the atomic number of the last new element, as GSAS-II does).
+void add_element_records(Dict& general, const Structure& structure, const PhaseTables& tables) {
+    const auto& elements = gsas_ii_tables().at("elements");
+    List types, bond, angle, vdw, mass, colour;
+    Dict isotopes, isotope;
+    std::vector<std::string> order;
+    std::map<std::string, double> counts;
+    double z = 0.;
+    for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
+        const auto& symbol = tables.symbols[i];
+        const double n = structure.atom_sites[i]->occupancy.value.get() * tables.sites[i].multiplicity;
+        if (counts.contains(symbol)) {
+            counts[symbol] += n;
+            continue;
+        }
+        const auto& info = elements.at(symbol);
+        order.push_back(symbol);
+        counts[symbol] = n;
+        types.items.emplace_back(symbol);
+        z = info.at("Z").number("Z");
+        isotopes.items.emplace_back(symbol, pickled(info.at("Isotopes")));
+        const auto& known = info.at("Isotopes").object("Isotopes");
+        const bool natural =
+            std::any_of(known.begin(), known.end(), [](const auto& k) { return k.first == "Nat. Abund."; });
+        if (known.empty()) unsupported(structure.name.value() + ": GSAS-II lists no isotope of " + symbol);
+        isotope.items.emplace_back(symbol, natural ? std::string("Nat. Abund.") : known.back().first);
+        bond.items.emplace_back(pickled(info.at("Drad")));
+        angle.items.emplace_back(pickled(info.at("Arad")));
+        vdw.items.emplace_back(pickled(info.at("Vdrad")));
+        mass.items.emplace_back(pickled(info.at("Mass")));
+        colour.items.emplace_back(Tuple{std::get<List>(pickled(info.at("Color")).value).items});
+    }
+    double f000x = 0., f000n = 0., f000e = 0., total = 0.;
+    Dict atoms;
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        const auto& symbol = order[i];
+        const auto& info = elements.at(symbol);
+        const auto& chosen = std::get<std::string>(isotope.items[i].second.value);
+        const double n = counts[symbol];
+        atoms.items.emplace_back(symbol, n);
+        f000x += n * z;
+        f000n += n * info.at("Isotopes").at(chosen).at("SL").array("SL").at(0).number("SL");
+        const auto& light = symbol == "D" || symbol == "T" ? elements.at("H") : info;
+        f000e += n * light.at("f_e0").number("f_e0");
+        total += n * info.at("Mass").number("Mass");
+    }
+    const auto add = [&](const char* key, Object item) { general.items.emplace_back(key, std::move(item)); };
+    add("AtomTypes", std::move(types));
+    add("Isotopes", std::move(isotopes));
+    add("Isotope", std::move(isotope));
+    add("POhkl", List{{0, 0, 1}});
+    add("Map", Dict{{{"MapType", ""},
+                     {"RefList", ""},
+                     {"GridStep", 0.25},
+                     {"Show bonds", true},
+                     {"rho", List{}},
+                     {"rhoMax", 0.},
+                     {"mapSize", 4.0},
+                     {"cutOff", 50.},
+                     {"Flip", false}}});
+    add("Flip", Dict{{{"RefList", ""},
+                      {"GridStep", 0.25},
+                      {"Norm element", "None"},
+                      {"k-factor", 0.1},
+                      {"k-Max", 20.},
+                      {"testHKL", List{{List{{0, 0, 2}}, List{{2, 0, 0}}, List{{1, 1, 1}}, List{{0, 2, 0}},
+                                        List{{1, 2, 3}}}}}}});
+    add("doPawley", false);
+    add("Pawley dmax", 100.0);
+    add("Pawley neg wt", 0.0);
+    add("3Dproj", "");
+    add("doDysnomia", false);
+    add("MCSA controls", Dict{{{"Data source", ""},
+                               {"Annealing", List{{0.7, 0.1, 250}}},
+                               {"dmin", 2.8},
+                               {"Algorithm", "log"},
+                               {"fast parms", List{{0.8, 0.6}}},
+                               {"log slope", 0.9},
+                               {"Cycles", 1},
+                               {"Results", List{}},
+                               {"newDmin", true}}});
+    add("Super", 0);
+    add("HydIds", Dict{});
+    add("Compare", Dict{{{"Oatoms", ""},
+                         {"Tatoms", ""},
+                         {"Tilts", Dict{{{"Otilts", List{}}, {"Ttilts", List{}}}}},
+                         {"Bonds", Dict{{{"Obonds", List{}}, {"Tbonds", List{}}}}},
+                         {"Vects", Dict{{{"Ovec", List{}}, {"Tvec", List{}}}}},
+                         {"dVects", Dict{{{"Ovec", List{}}, {"Tvec", List{}}}}},
+                         {"Sampling", 1.0}}});
+    add("SpnIds", Dict{});
+    add("NoAtoms", std::move(atoms));
+    add("BondRadii", std::move(bond));
+    add("AngleRadii", std::move(angle));
+    add("vdWRadii", std::move(vdw));
+    add("AtomMass", std::move(mass));
+    add("Color", std::move(colour));
+    add("Mydir", nullptr);
+    if (!order.empty()) add("Z", static_cast<long long>(z));
+    add("F000X", f000x);
+    add("F000N", f000n);
+    add("F000E", f000e);
+    add("Mass", std::max(total, 1.0));
+}
+
+// GSAS-II refines the cell with one flag, every value its symmetry leaves free, so edi's free cell values must be all
+// of the independent ones or none.
+bool cell_refined(const Structure& structure, const PhaseTables& tables) {
+    const auto& cell = structure.cell;
+    const std::array<const Parameter*, 6> values{&cell.length_a, &cell.length_b, &cell.length_c,
+                                                 &cell.angle_alpha, &cell.angle_beta, &cell.angle_gamma};
+    std::size_t independent = 0, moving = 0;
+    for (std::size_t i = 0; i < 6; ++i) {
+        if (!tables.cell.is_independent(i)) continue;
+        ++independent;
+        if (values[i]->free.get()) ++moving;
+    }
+    if (moving != 0 && moving != independent) {
+        unsupported(structure.name.value() + ": GSAS-II refines all " + std::to_string(independent) +
+                    " independent cell values or none; free them all or fix them");
+    }
+    return moving != 0;
 }
 
 Dict phase_record(const Structure& structure, const PhaseTables& tables, Dict histograms, std::int64_t id,
@@ -472,14 +901,15 @@ Dict phase_record(const Structure& structure, const PhaseTables& tables, Dict hi
     const auto& cell = structure.cell;
     List atoms;
     for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
-        atoms.items.emplace_back(atom_row(structure, *structure.atom_sites[i], tables.sites.at(i), ids.take()));
+        atoms.items.emplace_back(
+            atom_row(structure, *structure.atom_sites[i], tables.sites.at(i), tables.symbols.at(i), ids.take()));
     }
     Dict general{{{"Name", structure.name.value()},
                   {"Type", "nuclear"},
                   {"Modulated", false},
                   {"AtomPtrs", List{{3, 1, 7, 9}}},
                   {"SGData", tables.space_group},
-                  {"Cell", List{{cell_free(cell), cell.length_a.value.get(), cell.length_b.value.get(),
+                  {"Cell", List{{cell_refined(structure, tables), cell.length_a.value.get(), cell.length_b.value.get(),
                                  cell.length_c.value.get(), cell.angle_alpha.value.get(), cell.angle_beta.value.get(),
                                  cell.angle_gamma.value.get(), cell_volume(cell)}}},
                   {"Pawley dmin", 1.0},
@@ -495,7 +925,7 @@ Dict phase_record(const Structure& structure, const PhaseTables& tables, Dict hi
                                        {"PFxyz", List{{0, 0, 1}}},
                                        {"PlotType", "Pole figure"},
                                        {"Penalty", List{{List{{""}}, 0.1, false, 1.0}}}}}}}};
-    for (const auto& [key, item] : tables.general) general.items.emplace_back(key, item);
+    add_element_records(general, structure, tables);
     return Dict{{{"ranId", id},
                  {"General", std::move(general)},
                  {"Atoms", std::move(atoms)},
@@ -552,7 +982,6 @@ std::vector<TreeItem> project_tree(const Project& project, program_export::Notes
                     {}});
 
     std::vector<Pattern> patterns;
-    bool neutrons = false;
     for (const auto& experiment : project.experiments) {
         const auto name = experiment->name.value() + ": ";
         if (experiment->experiment_type.effective_sample_form() != SampleFormEnum::POWDER ||
@@ -564,18 +993,30 @@ std::vector<TreeItem> project_tree(const Project& project, program_export::Notes
                         experiment->effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT,
                         experiment->experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY};
         if (pattern.tof && pattern.xray) unsupported(name + "GSAS-II has no time-of-flight X-ray pattern");
-        neutrons = neutrons || !pattern.xray;
         if (experiment->absorption.type.value_or("none") != "none") {
             unsupported(name + "absorption is not written to GSAS-II");
         }
+        for (const OptionalParameter* correction : instrument_corrections(*experiment)) {
+            if (value(*correction) != 0. || is_free(*correction)) {
+                unsupported(name + "GSAS-II has no place for the instrument's correction terms");
+            }
+        }
         if (!experiment->preferred_orientation.empty()) {
-            unsupported(name + "preferred orientation is not written to GSAS-II yet");
+            unsupported(name + "preferred orientation is not written to GSAS-II");
         }
         patterns.push_back(pattern);
     }
 
     std::vector<PhaseTables> tables;
-    for (const auto& structure : project.structures) tables.push_back(gsas_tables(*structure, neutrons));
+    const bool neutrons = std::any_of(patterns.begin(), patterns.end(), [](const Pattern& p) { return !p.xray; });
+    for (const auto& structure : project.structures) {
+        // GSAS-II calculates with its own scattering tables; a length the project sets itself has no place there.
+        if (neutrons && !structure->scattering_lengths_fm.empty()) {
+            unsupported(structure->name.value() + ": GSAS-II uses its own neutron scattering lengths; remove the "
+                        "structure's own lengths to export it");
+        }
+        tables.push_back(gsas_tables(*structure));
+    }
 
     std::vector<Dict> phase_histograms(project.structures.size());
     for (std::size_t n = 0; n < patterns.size(); ++n) {
