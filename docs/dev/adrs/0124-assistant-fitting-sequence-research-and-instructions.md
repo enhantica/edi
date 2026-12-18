@@ -139,8 +139,10 @@ the pooled result is the stage's objective.
 - **Result.** One structured report: the summary (scope, stop reason, N, P, N − P, χ²ᵣ, Rp, Rwp and Rexp for powder,
   R(F²) and wR(F²) for single crystal, pooled and per dataset for joint fits), the free parameters with s.u. or the
   reason one is missing, the moment components the fitted magnetic modes set, the free parameters a rule held with
-  their rules and the values they were held at, the relations, and every stage. The desktop panel shows it as its own card, the same for every
-  provider; numbers come from the fit records, never from model text.
+  their rules and the values they were held at, the relations, and every stage. In the report's JSON the kept value is
+  `held[].value`, and a cell seed the sequence passed over is marked `anchors[].skipped` (both kept, 2026-12-18). The
+  desktop panel shows it as its own card, the same for every provider; numbers come from the fit records, never from
+  model text.
 - **Effect on the project.** A completed sequence or a hand-back publishes the last accepted state as one Undo step.
   The values, relations, pooled fit record, dataset and phase shares, and computed curves belong to that same fit.
   A dataset outside the accepted fit has no share. A cancellation, an early refusal or an error restores the project
