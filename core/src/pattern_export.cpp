@@ -202,6 +202,8 @@ std::string shown_reflections_csv(const Project& project, std::size_t index, con
     return reflections_csv(project, index, &frame);
 }
 
+std::string export_file_stem(const std::string& name) { return file_stem(name); }
+
 std::vector<std::vector<std::string>> pattern_file_names(const std::vector<std::string>& datasets,
                                                          const std::vector<std::string>& experiments) {
     std::vector<std::vector<std::string>> out;
@@ -319,22 +321,42 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
     return values;
 }
 
-std::string results_stamp(const Project& scan) {
-    // Every file of the analysis folder, with its size and time: a fit appending a row or record, or publishing a new
-    // set, changes one of them. The patterns folder is the output, not a result.
+std::optional<std::uint64_t> results_stamp(const Project& scan) {
+    // The contents of every file of the analysis folder, by name: a fit appending a row or record, or publishing a new
+    // set, changes one, whatever its size and time. The patterns folder is the output, not a result. A file that
+    // cannot be read gives no stamp, so it never compares equal.
     const std::string& root = scan.path.empty() ? scan.scan_data_root : scan.path;
-    std::map<std::string, std::string> files;
+    const fs::path folder = fs::path(root) / "analysis";
     std::error_code error;
-    for (fs::directory_iterator it(fs::path(root) / "analysis", error), end; !error && it != end; it.increment(error)) {
-        std::error_code ignored;
-        if (!it->is_regular_file(ignored)) continue;
-        const auto size = it->file_size(ignored);
-        const auto time = it->last_write_time(ignored).time_since_epoch().count();
-        files[it->path().filename().string()] = std::to_string(size) + "/" + std::to_string(time);
+    if (!fs::exists(folder, error)) return error ? std::nullopt : std::optional<std::uint64_t>(0);
+    std::map<std::string, fs::path> files;
+    for (fs::directory_iterator it(folder, error), end; it != end; it.increment(error)) {
+        if (error) return std::nullopt;
+        if (it->is_directory(error)) continue;
+        if (error) return std::nullopt;
+        files[it->path().filename().string()] = it->path();
     }
-    std::string stamp = error && error != std::errc::no_such_file_or_directory ? "unreadable" : "";
-    for (const auto& [name, state] : files) stamp += name + "=" + state + "\n";
-    return stamp;
+    if (error) return std::nullopt;
+    std::uint64_t hash = 1469598103934665603ULL;  // FNV-1a
+    const auto add = [&hash](const char* bytes, std::size_t size) {
+        for (std::size_t k = 0; k < size; ++k) {
+            hash ^= static_cast<unsigned char>(bytes[k]);
+            hash *= 1099511628211ULL;
+        }
+    };
+    std::vector<char> buffer(1 << 16);
+    for (const auto& [name, path] : files) {
+        add(name.data(), name.size() + 1);
+        std::ifstream in(path, std::ios::binary);
+        if (!in.is_open()) return std::nullopt;
+        while (in) {
+            in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+            add(buffer.data(), static_cast<std::size_t>(in.gcount()));
+        }
+        if (in.bad()) return std::nullopt;
+        add("\0", 1);
+    }
+    return hash;
 }
 
 ScanPatterns::ScanPatterns(const Project& scan) : ScanPatterns(scan, scan_datasets(scan)) {}
@@ -352,7 +374,10 @@ bool ScanPatterns::fitted(std::size_t place) const {
            std::isfinite(index_.rows[place].reduced_chi_square);
 }
 
-bool ScanPatterns::unchanged() const { return results_stamp(scan_) == stamp_; }
+bool ScanPatterns::unchanged() const {
+    const std::optional<std::uint64_t> now = results_stamp(scan_);
+    return stamp_ && now && *now == *stamp_;
+}
 
 std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
     const std::string& file = listing_.files.at(place);
@@ -403,23 +428,22 @@ std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
 PatternsWritten export_scan_patterns(const ScanPatterns& patterns,
                                      const std::function<void(const std::string&, const std::string&)>& write,
                                      const std::function<bool()>& cancelled,
-                                     const std::function<void(std::size_t)>& progress) {
+                                     const std::function<void(std::size_t)>& progress, bool fitted_only) {
     PatternsWritten out;
     for (std::size_t place = 0; place < patterns.datasets(); ++place) {
         if (cancelled && cancelled()) {
             out.cancelled = true;
             return out;
         }
+        if (fitted_only && !patterns.fitted(place)) {
+            if (progress) progress(place + 1);
+            continue;
+        }
         std::vector<std::string> texts;
         try {
             texts = patterns.csv(place);
         } catch (const std::exception& refusal) {
             out.failed.emplace_back(patterns.dataset(place), refusal.what());
-        }
-        // Checked after the reading and before the writing: a file written was read from one set of results.
-        if (!patterns.unchanged()) {
-            out.changed = true;
-            return out;
         }
         for (std::size_t e = 0; e < texts.size(); ++e) {
             write(patterns.names(place)[e], texts[e]);
@@ -480,8 +504,8 @@ void FittedPatternFiles::published(const Project& scan, const std::function<bool
                 write(name, text);
                 if (!problem_.empty()) throw std::runtime_error(problem_);
             },
-            cancelled);
-        if (done.changed)
+            cancelled, {}, true);
+        if (!patterns.unchanged())
             problem_ = "the results changed while their patterns were saved: save them again with Save data";
         else if (!done.failed.empty())
             problem_ = done.failed.front().first + ": " + done.failed.front().second;

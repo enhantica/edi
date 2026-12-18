@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QPointer>
 #include <QSaveFile>
+#include <QUuid>
 #include <algorithm>
 #include <filesystem>
 #include <stdexcept>
@@ -50,9 +51,12 @@ QString PatternExport::shownName() const {
         // The dataset the model holds, which is the pattern saved: the selection may already name the next one.
         const int dataset = project_.shownDataset();
         if (dataset >= 0 && dataset < static_cast<int>(listing.files.size())) {
-            const auto names = edi::pattern_file_names(
-                listing.files, listing.joint() ? experiment_names(project) : std::vector<std::string>());
-            const auto& own = names[static_cast<std::size_t>(dataset)];
+            // This dataset's name alone, offered in a dialog: the whole scan's names are made only by Save all, in the
+            // background, where a name repeated by another dataset gets its `_2`.
+            const auto names = edi::pattern_file_names({listing.files[static_cast<std::size_t>(dataset)]},
+                                                       listing.joint() ? experiment_names(project)
+                                                                       : std::vector<std::string>());
+            const auto& own = names.front();
             return QString::fromStdString(own[std::min(shown, own.size() - 1)]);
         }
     }
@@ -201,39 +205,40 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
     const std::shared_ptr<const edi::Project> scan = plan.scan;
     const std::shared_ptr<const edi::ScanDatasets> listing = plan.listing;
     const QString parent = folder.toLocalFile();
-    const QString base = QString::fromStdString(scan->metadata.name) + QStringLiteral("-patterns");
+    // A project's name may hold characters a folder name cannot: the files' own rule applies.
+    const std::string stem = edi::export_file_stem(scan->metadata.name);
+    const QString base = QString::fromStdString(stem.empty() ? std::string("scan") : stem) + QStringLiteral("-patterns");
     const QString zip = base + QStringLiteral(".zip");
     ticket_ = worker_->submit("patterns", [this, scan, listing, parent, base, zip](
                                               const edi::work::CancelToken& token,
                                               const edi::work::Emit& emit_delivery) -> edi::work::Delivery {
         edi::PatternsWritten result;
         QString error;
-        QString target;  // the new folder the files go into, made here
+        QString staging;  // the hidden folder the files are written into
+        QString target;   // the name it then takes
         QByteArray archive;
         bool unpacked = false;  // the browser's zip could not be made
         try {
             const edi::ScanPatterns patterns(*scan, *listing);
             if (!parent.isEmpty()) {
-                // A folder of its own, new: no file of anyone else's is in it, so none is replaced.
-                const QDir into(parent);
+                // Written into a hidden folder of this save's own, which takes its name only once every file is
+                // there and the results were the same from the first read to the last: no file is shown partly
+                // written or from another fit, and none already in the chosen folder is replaced.
                 std::error_code ignored;
                 fs::create_directories(fs::path(parent.toStdU16String()), ignored);  // as any writer makes its folder
-                for (int n = 1; target.isEmpty(); ++n) {
-                    const QString name = n == 1 ? base : QStringLiteral("%1_%2").arg(base).arg(n);
-                    std::error_code made;
-                    const fs::path path = fs::path(into.filePath(name).toStdU16String());
-                    if (fs::create_directory(path, made)) target = into.filePath(name);
-                    else if (made || n > 999)
-                        throw std::runtime_error(QDir::toNativeSeparators(into.filePath(name)).toStdString() +
-                                                 " could not be made: " + made.message());
-                }
+                staging = QDir(parent).filePath(
+                    QStringLiteral(".%1.%2.part").arg(base, QUuid::createUuid().toString(QUuid::Id128)));
+                std::error_code made;
+                if (!fs::create_directory(fs::path(staging.toStdU16String()), made))
+                    throw std::runtime_error(QDir::toNativeSeparators(staging).toStdString() +
+                                             " could not be made: " + made.message());
             }
             QList<QPair<QString, QByteArray>> entries;
             result = edi::export_scan_patterns(
                 patterns,
                 [&](const std::string& name, const std::string& text) {
-                    if (target.isEmpty()) entries.append({QString::fromStdString(name), QByteArray::fromStdString(text)});
-                    else edi::write_pattern_file(target.toStdString(), {}, name, text);
+                    if (staging.isEmpty()) entries.append({QString::fromStdString(name), QByteArray::fromStdString(text)});
+                    else edi::write_pattern_file(staging.toStdString(), {}, name, text);
                 },
                 [&token] { return token.cancelled(); },
                 [this, &emit_delivery](std::size_t done) {
@@ -242,14 +247,33 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
                         emit doneChanged();
                     });
                 });
-            if (target.isEmpty() && !result.changed && !result.cancelled && !entries.isEmpty()) {
+            result.changed = !result.cancelled && !patterns.unchanged();
+            if (!staging.isEmpty() && !result.cancelled && !result.changed && result.files > 0) {
+                // The first of `<scan>-patterns`, `_2`, … that is not taken.
+                const QDir into(parent);
+                for (int n = 1; target.isEmpty(); ++n) {
+                    const QString name = n == 1 ? base : QStringLiteral("%1_%2").arg(base).arg(n);
+                    std::error_code moved;
+                    fs::rename(fs::path(staging.toStdU16String()), fs::path(into.filePath(name).toStdU16String()),
+                               moved);
+                    if (!moved) target = into.filePath(name);
+                    else if ((moved != std::errc::file_exists && moved != std::errc::directory_not_empty) || n > 999)
+                        throw std::runtime_error(QDir::toNativeSeparators(into.filePath(name)).toStdString() +
+                                                 " could not be made: " + moved.message());
+                }
+            }
+            if (staging.isEmpty() && !result.changed && !result.cancelled && !entries.isEmpty()) {
                 archive = WebFiles::packFiles(entries);
                 unpacked = archive.isEmpty();
             }
         } catch (const std::exception& refusal) {
             error = QString::fromUtf8(refusal.what());
         }
-        return [this, result = std::move(result), error, archive, unpacked, target, zip] {
+        if (!staging.isEmpty() && target.isEmpty()) {
+            std::error_code ignored;
+            fs::remove_all(fs::path(staging.toStdU16String()), ignored);  // nothing of a save that did not finish stays
+        }
+        return [this, result = std::move(result), error, archive, unpacked, parent, target, zip] {
             ticket_ = 0;
             emit savingChanged();
             if (!error.isEmpty()) {
@@ -258,9 +282,8 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
             }
             if (result.cancelled) return;
             if (result.changed) {
-                emit failed(tr("A fit changed the results while the patterns were saved: %1 files from before it were "
-                               "saved. Save again for all of them")
-                                .arg(result.files));
+                emit failed(tr("A fit changed the results while the patterns were read, so none were saved: save "
+                               "again"));
                 return;
             }
             if (unpacked) {
@@ -271,11 +294,11 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
                 emit failed(tr("There is no pattern to save yet"));
                 return;
             }
-            if (target.isEmpty() && !archive.isEmpty() && !WebFiles::download(archive, zip)) {
+            if (parent.isEmpty() && !archive.isEmpty() && !WebFiles::download(archive, zip)) {
                 emit failed(tr("%1 could not be downloaded").arg(zip));
                 return;
             }
-            const QString where = target.isEmpty() ? zip : QDir::toNativeSeparators(target);
+            const QString where = parent.isEmpty() ? zip : QDir::toNativeSeparators(target.isEmpty() ? parent : target);
             if (!result.failed.empty()) {
                 emit failed(tr("%1 files were saved in %2. %3 datasets could not be calculated; the first, %4: %5")
                                 .arg(result.files)

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -37,6 +38,9 @@ std::string experiment_csv(const Project& project, std::size_t index);
 /// and the nuclear and magnetic parts, which belong to the model's own calculation, are left out. Owner thread.
 std::string shown_reflections_csv(const Project& project, std::size_t index, const std::vector<double>& frame);
 
+/// `name` as a file or folder name by the rule pattern_file_names applies: a character a name cannot hold on some
+/// system becomes `_`, and a long name is cut.
+std::string export_file_stem(const std::string& name);
 /// File names, without a folder, for the patterns of `datasets` (file names, or a series' point keys): each dataset's
 /// name without its file extension, then `_<experiment>` when `experiments` lists more than one. A character a file
 /// name cannot hold on some system becomes `_`, and a name already taken, letter case aside, gets `_2`, `_3`, ….
@@ -88,13 +92,14 @@ class ScanPatterns {
     bool fitted(std::size_t place) const;
     /// One CSV text per experiment; throws when the dataset cannot be read or calculated.
     std::vector<std::string> csv(std::size_t place) const;
-    /// Whether the scan's results files are as they were when this was made: false once a fit has written to them.
+    /// Whether the scan's results files hold what they held when this was made: false once a fit has written to them,
+    /// and when either reading of them failed.
     bool unchanged() const;
 
    private:
     Project scan_;
     ScanDatasets listing_;
-    std::string stamp_;  // the results files' sizes and times, taken before they were read
+    std::optional<std::uint64_t> stamp_;  // the results files' contents, taken before they were read
     ScanResultIndex index_;
     SeriesBankRule rule_;
     std::vector<std::vector<std::string>> names_;
@@ -105,17 +110,18 @@ struct PatternsWritten {
     std::size_t files = 0;
     bool cancelled = false;
     std::vector<std::pair<std::string, std::string>> failed;  ///< (dataset, why) for each one not written
-    bool changed = false;  ///< a fit wrote to the results while they were read: what is written is from before
+    bool changed = false;  ///< a fit wrote to the results while they were read
 };
-/// A stamp of the scan's results files, their names, sizes and times; equal stamps, the same results.
-std::string results_stamp(const Project& scan);
+/// A hash of the names and contents of the scan's results files; none when one cannot be read.
+std::optional<std::uint64_t> results_stamp(const Project& scan);
 /// Writes every dataset's patterns through `write` (a file's name and text), telling `progress` the datasets done. A
-/// dataset that cannot be read or calculated is left out and reported; a failed write ends the export, and so does a
-/// change to the results, before anything read after it is written (`changed`).
+/// dataset that cannot be read or calculated is left out and reported; a failed write ends the export. `fitted_only`:
+/// only the datasets the fit fitted, not those it skipped or never reached. The caller compares the results before and
+/// after (ScanPatterns::unchanged).
 PatternsWritten export_scan_patterns(const ScanPatterns& patterns,
                                      const std::function<void(const std::string& name, const std::string& text)>& write,
                                      const std::function<bool()>& cancelled = {},
-                                     const std::function<void(std::size_t)>& progress = {});
+                                     const std::function<void(std::size_t)>& progress = {}, bool fitted_only = false);
 
 /// Writes a file into `folder` (made when missing), inside `root`: a write that fails leaves the file that was there.
 /// Throws std::runtime_error.
