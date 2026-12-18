@@ -331,6 +331,24 @@ TestCase {
         compare(Session.project.description, savedDescription, "Reopen reads the change saved by the GUI");
     }
 
+    function test_save_as_keeps_carried_scan_frame() {
+        const input = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_context/long-scan"));
+        const frame = "scan/point00.dat";
+        const original = SettingsProof.fileFacts(input, frame);
+        verify(original.readable, "The starting folder already owns the scan frame");
+        verify(Session.openProject(input), "The application opens the folder project: " + Session.lastError);
+        tryVerify(() => Session.project.readyForEdit(), 8000, "The scan is ready before Save As");
+
+        const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-scan");
+        verify(Session.saveProjectAs(destination, false, false),
+               "Save As publishes a fresh folder with the carried scan: " + Session.lastError);
+        const saved = SettingsProof.fileFacts(destination, frame);
+        verify(saved.readable, "The saved folder owns a readable scan frame");
+        compare(saved.sha256, original.sha256, "The saved scan frame has the original bytes");
+        Session.closeProject();
+        verify(Session.openProject(destination), "The application reopens the saved scan folder");
+    }
+
     function test_recent_paths_at_start_data() {
         return [{ tag: "Université", missing: "Łódź" }, { tag: "Łódź", missing: "Université" }];
     }
