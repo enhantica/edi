@@ -1,0 +1,554 @@
+"""GSAS-II export fields and refusals from the independent powder job."""
+
+import hashlib
+import io
+import json
+import math
+import os
+import pickle  # noqa: S403 - the observer restricts the product records to data types
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from tests.fixtures.project_exports import powder
+
+REFERENCE = Path(powder.__file__).parent
+GSAS = 'GSAS-II'
+REL = 1e-6
+
+
+class ExportRecords(pickle.Unpickler):  # noqa: S301 - fixed data-type map below
+    """Read only the data types permitted by the GPX contract."""
+
+    @staticmethod
+    def find_class(module, name):
+        if (
+            module in {'numpy.core.multiarray', 'numpy._core.multiarray'}
+            and name == '_reconstruct'
+        ):
+            return np._core.multiarray._reconstruct
+        if module == 'numpy' and name in {'ndarray', 'dtype'}:
+            return getattr(np, name)
+        if module in {'GSASIIobj', 'GSASII.GSASIIobj'} and name == 'G2VarObj':
+            return SimpleNamespace
+        if (module, name) == ('_codecs', 'encode'):
+            return lambda payload, encoding: (
+                payload.encode('latin1') if encoding == 'latin1' else None
+            )
+        raise pickle.UnpicklingError(f'Unexpected GPX data class {module}.{name}')
+
+
+def records(path):
+    stream = io.BytesIO(path.read_bytes())
+    result = {}
+    while stream.tell() < len(stream.getbuffer()):
+        assert stream.read(2) == b'\x80\x02', 'Every GSAS-II record uses pickle protocol two'
+        stream.seek(-2, io.SEEK_CUR)
+        record = ExportRecords(stream, encoding='latin1').load()
+        result[record[0][0]] = {'data': record[0][1], **dict(record[1:])}
+    return result
+
+
+def exported(source, destination, *, fixed=False):
+    from edi import Project  # noqa: PLC0415
+
+    project = Project.load(source)
+    result = Path(project.export(GSAS, destination, fixed=fixed))
+    assert result == destination / 'project.gpx', (
+        'GSAS-II reports its main project file in the requested copy'
+    )
+    assert (destination / 'export_notes.txt').read_text().strip(), (
+        'The export includes a receipt of the conversion and differences'
+    )
+    return result
+
+
+def bank_and_phase(tree):
+    banks = [bank for name, bank in tree.items() if name.startswith('PWDR ')]
+    assert len(banks) == 1, 'The single-bank job contains exactly one powder histogram'
+    phase = tree['Phases']['salt']
+    return banks[0], phase
+
+
+def assert_observations(bank, mode):
+    x, counts, sigma = np.asarray(powder.observations(mode)).T
+    observed = bank['data'][1]
+    np.testing.assert_array_equal(
+        observed[0], x, err_msg='GPX keeps the measured axis, including TOF bin centres'
+    )
+    np.testing.assert_array_equal(
+        observed[1],
+        counts,
+        err_msg='GPX keeps measured intensities in their source units',
+    )
+    np.testing.assert_allclose(
+        observed[2],
+        1 / sigma**2,
+        rtol=REL,
+        err_msg='GSAS-II weights are inverse variance',
+    )
+
+
+def assert_phase(phase):
+    general = phase['General']
+    assert general['Cell'][1:7] == pytest.approx([powder.CELL] * 3 + [90.0] * 3, abs=1e-5), (
+        'The target phase retains the hand-written NaCl unit cell'
+    )
+    assert general['SGData']['SpGrp'] == 'F m -3 m', 'The target phase retains its cubic setting'
+    assert len(general['SGData']['SGCen']) == 4, 'NaCl keeps all four face-centring translations'
+    cx, ct, cs, cia = general['AtomPtrs']
+    for atom, (label, element, coord, uiso) in zip(phase['Atoms'], powder.ATOMS, strict=True):
+        assert atom[ct - 1 : ct + 1] == [label, element], (
+            'NaCl site labels and species stay paired'
+        )
+        assert atom[cx : cx + 4] == pytest.approx([coord] * 3 + [1], abs=1e-5), (
+            'Coordinates and chemical occupancy are preserved in each atom row'
+        )
+        assert atom[cia + 1] == pytest.approx(uiso, abs=1e-5), (
+            'GSAS-II writes the source Uiso in square angstroms'
+        )
+        assert atom[cs + 1] == 4, 'Each NaCl site has its fourfold Wyckoff multiplicity'
+
+
+@pytest.mark.parametrize('mode', ['neutron', 'tof'])
+@pytest.mark.parametrize('fixed', [False, True], ids=['free-scale', 'fixed'])
+def test_gsas_instrument_only_uses_the_hand_job_fields(tmp_path, mode, fixed):
+    source = powder.write_project(tmp_path / 'Powder salt', mode)
+    bank, phase = bank_and_phase(records(exported(source, tmp_path / 'copy', fixed=fixed)))
+    assert_observations(bank, mode)
+    assert_phase(phase)
+    settings = bank['Instrument Parameters'][0]
+    if mode == 'tof':
+        expected = {
+            'difC': 7476.91,
+            'difA': -1.54,
+            'difB': 0,
+            '2-theta': 144.845,
+            'fltPath': 7476.91 / (505.632 * math.sin(math.radians(144.845 / 2))),
+            'alpha': 0.5971,
+            'beta-0': 0.04,
+            'beta-1': 0.01,
+            'sig-0': 3,
+            'sig-1': 30,
+            'sig-2': 0,
+            'X': 1.2,
+            'Y': 0.75,
+            'Z': 0.5,
+        }
+    else:
+        expected = {
+            'Lam': 2.4,
+            'U': 1000 / (8 * math.log(2)),
+            'V': -200 / (8 * math.log(2)),
+            'W': 400 / (8 * math.log(2)),
+            'X': 3,
+            'Y': 5,
+            'Z': 0,
+        }
+    assert {key: settings[key][1] for key in expected} == pytest.approx(expected, rel=REL), (
+        'The hand-worked instrument conversion preserves widths, calibration and wavelength'
+    )
+    sample_scale, scale_free = bank['Sample Parameters']['Scale']
+    assert sample_scale == pytest.approx(
+        0.4 * powder.CELL**3 * (1 if mode == 'tof' else 100), rel=REL
+    ), 'The histogram scale includes cell volume and the constant-wavelength factor'
+    assert bool(scale_free) is not fixed, (
+        'The histogram scale is the only requested free direction'
+    )
+    hap = next(iter(phase['Histograms'].values()))
+    assert hap['Scale'] == [1, False], (
+        'A one-phase conversion fixes the separate phase scale to unity'
+    )
+    assert hap['Size'][1][::2] == pytest.approx([1e6, 1]), (
+        'Instrument-only width uses the finite fixed zero-size representation'
+    )
+    assert not any(hap['Size'][2]), 'The zero-size representation introduces no free parameters'
+    if fixed:
+        assert all(not setting[2] for setting in settings.values()), (
+            'The fixed export disables instrument flags'
+        )
+
+
+def test_gsas_xray_doublet_fcj_polarisation_and_mask(tmp_path):
+    overrides = {
+        '_peak_profile.function': 'cwl_tch_pseudo_voigt_fcj',
+        '_instrument_profile.asym_fcj_sl': 0.01,
+        '_instrument_profile.asym_fcj_dl': 0.01,
+        '_instrument.setup_wavelength_2': 1.54439,
+        '_instrument.setup_wavelength_2_to_1_ratio': 0.5,
+        '_instrument.setup_polarization_coefficient': 0.5,
+        '_instrument.setup_monochromator_twotheta': 26.6,
+        '_instrument.calib_twotheta_offset': 0.03,
+        '_instrument.calib_sample_displacement': -0.0263429,
+    }
+    regions = (
+        'loop_\n_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n'
+        '1 10 11.95\n2 30 31\n3 90.05 110\n'
+    )
+    experiment = powder.experiment_text('xray', overrides=overrides, sections=regions)
+    source = powder.write_project(tmp_path / 'source', 'xray', experiment=experiment)
+    bank, _ = bank_and_phase(records(exported(source, tmp_path / 'copy')))
+    settings = bank['Instrument Parameters'][0]
+    norm = (1 + math.cos(math.radians(26.6)) ** 2) / 2
+    expected = {
+        'Lam1': 1.54056,
+        'Lam2': 1.54439,
+        'I(L2)/I(L1)': 0.5,
+        'Zero': 0.03,
+        'SH/L': 0.02,
+        'Polariz.': 0.5 / norm,
+    }
+    assert {key: settings[key][1] for key in expected} == pytest.approx(expected, rel=REL), (
+        'The x-ray export maps the doublet, angular zero, combined apertures and polarisation'
+    )
+    assert bank['Sample Parameters']['Scale'][0] == pytest.approx(
+        0.4 * 100 * powder.CELL**3 * norm, rel=REL
+    ), 'Polarisation normalization composes with the CW volume scaling'
+    assert bank['Limits'][1] == pytest.approx([11.975, 90.025]), (
+        'The fitted limits sit halfway to the excluded endpoint rows'
+    )
+    assert bank['Limits'][2] == pytest.approx([29.975, 31.025]), (
+        'The internal exclusion includes both original endpoints'
+    )
+
+
+def test_gsas_lorentz_size_and_strain_follow_the_beam_conversion(tmp_path):
+    source = powder.write_project(
+        tmp_path / 'source',
+        'tof',
+        experiment=powder.experiment_text(
+            'tof',
+            sections='loop_\n_microstructure.structure_id\n_microstructure.size_model\n'
+            '_microstructure.strain_model\n_microstructure.size_lorentz\n_microstructure.strain_lorentz\n'
+            'salt isotropic isotropic 0.75 0.75\n',
+        ),
+    )
+    _, phase = bank_and_phase(records(exported(source, tmp_path / 'copy')))
+    hap = next(iter(phase['Histograms'].values()))
+    assert hap['Size'][1][0] == pytest.approx(1e-4 * 7476.91 / 0.75, rel=REL), (
+        'The TOF size is expressed in micrometres'
+    )
+    assert hap['Mustrain'][1][0] == pytest.approx(1e6 * 0.75 / 7476.91, rel=REL), (
+        'The TOF strain is expressed in ppm'
+    )
+
+
+def assert_refused(source, destination, reason):
+    from edi import Project  # noqa: PLC0415
+
+    project = Project.load(source)
+    with pytest.raises((RuntimeError, ValueError), match=reason):
+        project.export(GSAS, destination)
+    assert not destination.exists(), 'A refused project export leaves no partial output folder'
+
+
+@pytest.mark.parametrize(
+    ('mode', 'overrides', 'reason'),
+    [
+        (
+            'neutron',
+            {
+                '_peak_profile.function': 'cwl_pseudo_voigt',
+                '_instrument_profile.broad_lorentz_x': None,
+                '_instrument_profile.broad_lorentz_y': None,
+                '_instrument_profile.broad_lorentz_z': None,
+            },
+            r'(?i)profile|pseudo.voigt',
+        ),
+        (
+            'tof',
+            {
+                '_peak_profile.function': 'tof_ikeda_carpenter',
+                '_instrument_profile.storage_kappa': 0.2,
+                '_instrument_profile.decay_beta_0': 21.668488,
+                '_instrument_profile.decay_beta_1': None,
+            },
+            r'(?i)profile|ikeda',
+        ),
+        ('tof', {'_instrument_profile.rise_alpha_0': 0.1}, r'(?i)alpha|\u03b1'),
+        ('tof', {'_instrument.calib_d_to_tof_reciprocal': 2}, r'(?i)reciprocal|difB'),
+        (
+            'neutron',
+            {'_instrument_profile.broad_gauss_law': 'two_theta'},
+            r'(?i)width|gauss|polynomial',
+        ),
+        (
+            'xray',
+            {'_instrument.setup_monochromator_twotheta': '26.6()'},
+            r'(?i)monochromator|polari',
+        ),
+        (
+            'xray',
+            {
+                '_instrument.setup_monochromator_twotheta': 26.6,
+                '_instrument.setup_polarization_coefficient': '0.5()',
+            },
+            r'(?i)polari',
+        ),
+        (
+            'neutron',
+            {'_absorption.type': 'cylinder-hewat', '_absorption.mu_r': 0.3},
+            r'(?i)absorption',
+        ),
+    ],
+    ids=[
+        'cw-profile',
+        'tof-profile',
+        'alpha-zero',
+        'difb',
+        'angle-width',
+        'free-monochromator',
+        'mixed-polarisation',
+        'absorption',
+    ],
+)
+def test_gsas_refuses_an_unrepresentable_instrument(tmp_path, mode, overrides, reason):
+    source = powder.write_project(
+        tmp_path / 'source',
+        mode,
+        experiment=powder.experiment_text(mode, overrides=overrides),
+    )
+    assert_refused(source, tmp_path / 'output', reason)
+
+
+@pytest.mark.parametrize(
+    ('sl', 'dl', 'reason'),
+    [
+        ('0.01', '0.02', r'(?i)aperture|FCJ|S/L'),
+        ('0.01()', '0.01', r'(?i)aperture|FCJ|S/L'),
+        ('0.01()', '0.01()', r'(?i)aperture|FCJ|tie|S/L'),
+    ],
+    ids=['unequal', 'one-free', 'two-untied'],
+)
+def test_gsas_declines_apertures_with_an_unrepresentable_direction(tmp_path, sl, dl, reason):
+    experiment = powder.experiment_text(
+        'neutron',
+        overrides={
+            '_peak_profile.function': 'cwl_tch_pseudo_voigt_fcj',
+            '_instrument_profile.asym_fcj_sl': sl,
+            '_instrument_profile.asym_fcj_dl': dl,
+        },
+    )
+    assert_refused(
+        powder.write_project(tmp_path / 'source', experiment=experiment),
+        tmp_path / 'output',
+        reason,
+    )
+
+
+@pytest.mark.parametrize('method', ['le_bail', 'pawley'])
+def test_gsas_names_extracted_intensity_models_in_the_refusal(tmp_path, method):
+    source = powder.write_project(
+        tmp_path / 'source',
+        structure=powder.phase_text(extras=f'_structure.calc_method {method}'),
+    )
+    assert_refused(source, tmp_path / 'output', '(?i)' + method.replace('_', r'[\s_-]+'))
+
+
+def test_gsas_declines_fixed_scale_with_a_moving_cell(tmp_path):
+    source = powder.write_project(
+        tmp_path / 'source',
+        structure=powder.phase_text(cell_a='5.6402()'),
+        experiment=powder.experiment_text('neutron', links='salt 0.4'),
+    )
+    assert_refused(source, tmp_path / 'output', r'(?i)scale.*(cell|volume)|(cell|volume).*scale')
+
+
+@pytest.mark.parametrize(
+    ('mode', 'sample'), [('neutron', 'size'), ('tof', 'size'), ('tof', 'strain')]
+)
+def test_gsas_keeps_moving_beam_factor_separate_from_sample_widths(tmp_path, mode, sample):
+    beam = {
+        'neutron': {'_instrument.setup_wavelength': '2.4()'},
+        'tof': {'_instrument.calib_d_to_tof_linear': '7476.91()'},
+    }
+    experiment = powder.experiment_text(
+        mode,
+        overrides=beam[mode],
+        sections=_size_sections('0.75', sample=sample),
+    )
+    source = powder.write_project(tmp_path / 'source', mode, experiment=experiment)
+    assert_refused(source, tmp_path / 'output', r'(?i)wavelength|difC|beam')
+
+
+def test_gsas_export_is_a_copy_and_refuses_an_existing_destination(tmp_path):
+    from edi import Project  # noqa: PLC0415
+
+    source = powder.write_project(tmp_path / 'Powder salt')
+    original = powder.snapshot(source)
+    output = tmp_path / 'saved copy'
+    exported(source, output, fixed=True)
+    artifact = powder.snapshot(output)
+    with pytest.raises((RuntimeError, ValueError), match=r'(?i)exists|overwrite'):
+        Project.load(source).export(GSAS, output, fixed=True)
+    assert powder.snapshot(output) == artifact, (
+        'An existing export and all of its bytes are retained'
+    )
+    assert powder.snapshot(source) == original, (
+        'The source project retains every saved byte after export'
+    )
+
+
+@pytest.mark.parametrize('surface', ['python', 'native'])
+def test_gsas_both_cli_routes_make_the_same_project(tmp_path, surface):
+    source = powder.write_project(tmp_path / 'Powder salt')
+    model = exported(source, tmp_path / 'api', fixed=True)
+    output = tmp_path / 'command'
+    command = [sys.executable, '-m', 'edi']
+    if surface == 'native':
+        binary = os.environ.get('EDI_CLI_EXECUTABLE') or shutil.which('easydiffraction')
+        assert binary, 'The standalone edi command is available to the system gate'
+        command = [binary]
+    run = subprocess.run(
+        [*command, 'export', GSAS, str(source), str(output), '--fixed'],
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert run.returncode == 0, (
+        'The command exports the project through its normal interface: ' + run.stderr
+    )
+    assert (output / model.name).read_bytes() == model.read_bytes(), (
+        'Python and both CLI paths write the same GPX'
+    )
+
+
+@pytest.mark.parametrize('mode', ['neutron', 'tof'])
+def test_gsas_independent_zero_cycle_profile_matches_native_model(tmp_path, mode):
+    from edi import Project  # noqa: PLC0415
+
+    receipt = json.loads((REFERENCE / f'gsas_{mode}.json').read_text())
+    reference = np.asarray(receipt['ycalc'])
+    values = json.dumps(receipt['ycalc'], separators=(',', ':')).encode()
+    assert hashlib.sha256(values).hexdigest() == receipt['ycalc_sha256'], (
+        'The checked profile is the independently recorded GSAS-II calculation'
+    )
+    source = powder.write_project(tmp_path / 'source', mode)
+    project = Project.load(source)
+    project.analysis.calculate()
+    data = project.experiments['bank'].data
+    actual = np.asarray(data.intensity_calc)
+    assert actual.shape == reference.shape, (
+        'Both zero-cycle jobs calculate on the independent measured grid'
+    )
+    assert np.sqrt(np.mean((actual - reference) ** 2)) <= 0.01 * max(reference), (
+        'The independent GSAS-II and native profiles agree within the plan RMS bound'
+    )
+    assert np.sum(actual - data.intensity_bkg) == pytest.approx(
+        np.sum(reference - 10), rel=0.01
+    ), 'The independent GSAS-II and native jobs agree in background-subtracted area'
+
+
+def _size_sections(value, *, model='isotropic', sample='size'):
+    return (
+        'loop_\n_microstructure.structure_id\n'
+        f'_microstructure.{sample}_model\n_microstructure.{sample}_lorentz\n'
+        f'salt {model} {value}\n'
+    )
+
+
+@pytest.mark.parametrize('mode', ['neutron', 'tof'])
+def test_gsas_refuses_a_free_zero_size(tmp_path, mode):
+    source = powder.write_project(
+        tmp_path / 'source',
+        mode,
+        experiment=powder.experiment_text(mode, sections=_size_sections('0()')),
+    )
+    assert_refused(source, tmp_path / 'output', r'(?i)size|zero')
+
+
+@pytest.mark.parametrize('sample', ['size', 'strain'])
+def test_gsas_names_anisotropic_sample_widths(tmp_path, sample):
+    source = powder.write_project(
+        tmp_path / 'source',
+        experiment=powder.experiment_text(
+            'neutron', sections=_size_sections('0.01', model='uniaxial', sample=sample)
+        ),
+    )
+    assert_refused(source, tmp_path / 'output', r'(?i)uniaxial|anisotrop')
+
+
+@pytest.mark.parametrize('width', ['0.01', '0.01()'])
+def test_gsas_rejects_cw_size_with_moving_wavelength(tmp_path, width):
+    source = powder.write_project(
+        tmp_path / 'source',
+        experiment=powder.experiment_text(
+            'neutron',
+            overrides={'_instrument.setup_wavelength': '1.54()'},
+            sections=_size_sections(width),
+        ),
+    )
+    assert_refused(source, tmp_path / 'output', r'(?i)wavelength|beam')
+
+
+@pytest.mark.parametrize(
+    ('anchors', 'reason'),
+    [
+        ('1 20 15()\n2 50 30()\n3 90 40()', r'(?i)background|line.segment'),
+        ('1 20 15\n2 50 30()\n3 90 40', r'(?i)background|line.segment'),
+    ],
+)
+def test_gsas_refuses_free_background_segments(tmp_path, anchors, reason):
+    experiment = powder.experiment_text(
+        'neutron',
+        overrides={
+            '_background.type': 'line-segment',
+            '_background.x_min': None,
+            '_background.x_max': None,
+        },
+        background='',
+        sections='loop_\n_background.id\n_background.position\n_background.intensity\n'
+        + anchors
+        + '\n',
+    )
+    experiment = experiment.replace(
+        'loop_\n_background.id\n_background.order\n_background.coef\n\n', ''
+    )
+    assert_refused(
+        powder.write_project(tmp_path / 'source', experiment=experiment),
+        tmp_path / 'output',
+        reason,
+    )
+
+
+def test_gsas_cw_size_mix_uses_wavelength_and_not_fwhm_squared(tmp_path):
+    experiment = powder.experiment_text(
+        'neutron',
+        overrides={'_instrument.setup_wavelength': 1.54},
+        sections='loop_\n_microstructure.structure_id\n_microstructure.size_model\n'
+        '_microstructure.size_lorentz\n_microstructure.size_gauss\nsalt isotropic 0.01 0.000025\n',
+    )
+    source = powder.write_project(tmp_path / 'source', experiment=experiment)
+    _, phase = bank_and_phase(records(exported(source, tmp_path / 'copy')))
+    hap = next(iter(phase['Histograms'].values()))
+    assert hap['Size'][1][0] == pytest.approx(1.8 * 1.54 / (100 * math.pi * 0.015), rel=REL), (
+        'The CW crystallite size uses the sum of Lorentzian and square-root Gaussian widths'
+    )
+    assert hap['Size'][1][2] == pytest.approx(2 / 3, rel=REL), (
+        'The Lorentzian share uses that same total width'
+    )
+
+
+def test_gsas_cw_uses_distinct_link_scales_for_two_phases(tmp_path):
+    source = powder.write_project(
+        tmp_path / 'source',
+        experiment=powder.experiment_text('neutron', links='salt 0.01()\nsecond 0.02'),
+    )
+    (source / 'structures/second.edi').write_text(powder.phase_text('second'))
+    tree = records(exported(source, tmp_path / 'copy'))
+    bank = next(data for key, data in tree.items() if key.startswith('PWDR '))
+    assert bank['Sample Parameters']['Scale'] == [1, False], (
+        'The shared histogram scale is held at one'
+    )
+    for name, value, free in [('salt', 0.01, True), ('second', 0.02, False)]:
+        hap = next(iter(tree['Phases'][name]['Histograms'].values()))
+        assert hap['Scale'][0] == pytest.approx(value * 100 * powder.CELL**3, rel=REL), (
+            'Each phase keeps its own volume-corrected scale'
+        )
+        assert bool(hap['Scale'][1]) is free, 'Refining one phase scale never enables the other'

@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T01:17:52Z
+# measured_utc = 2026-12-18T11:10:53Z
 #
+# Recorded from: focused GSAS-II export gate collection; exporter pending
 # Recorded from: two focused serial Linux pytest duration records for CSV and CIF
 #
 # Recorded from: focused serial pytest --durations=0 of the file menu lint cases
@@ -165,6 +166,7 @@
 #
 #
 #
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -178,12 +180,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316178
+# inventory_python = 316216
 # inventory_cpp = 78
 # inventory_measured = 222591
-# inventory_unmeasured = 93665
+# inventory_unmeasured = 93703
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120097
+# inventory_pr_python = 120135
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -301447,6 +301449,44 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_fullprof_export_cli.py::test_
 0.510	tests/system/py/test_fullprof_powder_factors.py::test_fitted_lbco_factors_agree_with_the_committed_fullprof_summary
 1.260	tests/system/py/test_generated_correlation_saved_output.py::test_real_fit_emits_every_pinned_single_or_template_correlation_row[scan]
 0.580	tests/system/py/test_generated_correlation_saved_output.py::test_real_fit_emits_every_pinned_single_or_template_correlation_row[single]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_both_cli_routes_make_the_same_project[native]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_both_cli_routes_make_the_same_project[python]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_cw_size_mix_uses_wavelength_and_not_fwhm_squared
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_cw_uses_distinct_link_scales_for_two_phases
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_declines_apertures_with_an_unrepresentable_direction[one-free]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_declines_apertures_with_an_unrepresentable_direction[two-untied]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_declines_apertures_with_an_unrepresentable_direction[unequal]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_declines_fixed_scale_with_a_moving_cell
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_export_is_a_copy_and_refuses_an_existing_destination
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_independent_zero_cycle_profile_matches_native_model[neutron]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_independent_zero_cycle_profile_matches_native_model[tof]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_instrument_only_uses_the_hand_job_fields[fixed-neutron]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_instrument_only_uses_the_hand_job_fields[fixed-tof]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_instrument_only_uses_the_hand_job_fields[free-scale-neutron]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_instrument_only_uses_the_hand_job_fields[free-scale-tof]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_moving_beam_factor_separate_from_sample_widths[neutron-size]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_moving_beam_factor_separate_from_sample_widths[tof-size]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_keeps_moving_beam_factor_separate_from_sample_widths[tof-strain]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_lorentz_size_and_strain_follow_the_beam_conversion
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_anisotropic_sample_widths[size]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_anisotropic_sample_widths[strain]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_extracted_intensity_models_in_the_refusal[le_bail]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_names_extracted_intensity_models_in_the_refusal[pawley]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_a_free_zero_size[neutron]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_a_free_zero_size[tof]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[absorption]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[alpha-zero]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[angle-width]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[cw-profile]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[difb]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[free-monochromator]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[mixed-polarisation]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_an_unrepresentable_instrument[tof-profile]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_free_background_segments[1 20 15()\n2 50 30()\n3 90 40()-(?i)background|line.segment]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_refuses_free_background_segments[1 20 15\n2 50 30()\n3 90 40-(?i)background|line.segment]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_rejects_cw_size_with_moving_wavelength[0.01()]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_rejects_cw_size_with_moving_wavelength[0.01]
+UNMEASURED:GSAS-II exporter pending; scoped red-first collection	tests/system/py/test_gsas_project_export.py::test_gsas_xray_doublet_fcj_polarisation_and_mask
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_loss_guards.py::test_held_edit_stays_visible_to_every_native_guard_query[aside-powder]
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_loss_guards.py::test_held_edit_stays_visible_to_every_native_guard_query[aside-scan]
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_loss_guards.py::test_held_edit_stays_visible_to_every_native_guard_query[aside-single-crystal]
