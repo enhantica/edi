@@ -65,8 +65,11 @@ def shard_selection(root, scratch, event, platform, workflow, *, core_only=False
                 else:
                     resolved = str(value)
                 env[key] = resolved
+    shard_env = jobs[selected].get('env', {})
+    parts = str(shard_env.get('SYSTEM_PARTS', 3))
+    tier = shard_env.get('SYSTEM_TIER', 'system')
     result = subprocess.run(
-        ['bash', str(scripts / 'system-tests-part.sh'), '1', '3'],
+        ['bash', str(scripts / 'system-tests-part.sh'), '1', parts, tier],
         cwd=scratch,
         env=env,
         capture_output=True,

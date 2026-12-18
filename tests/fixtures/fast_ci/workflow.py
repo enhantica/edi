@@ -369,12 +369,17 @@ def timing_evidence(workflow, root, *, slow=False, mutation=None):  # noqa: PLR0
 
     root.mkdir(parents=True, exist_ok=True)
     job = workflow['jobs']['system-time']
-    matrix = [
-        row
-        for name in ('system', 'system-macos')
-        if name in workflow['jobs']
-        for row in workflow['jobs'][name]['strategy']['matrix']['include']
-    ]
+    matrix = []
+    for name in ('system', 'system-macos'):
+        system = workflow['jobs'].get(name)
+        if system is None:
+            continue
+        legs = system['strategy']['matrix']
+        if 'part' in legs:
+            platform = system['env']['APP_PLATFORM']
+            matrix.extend({'platform': platform, 'part': part} for part in legs['part'])
+        else:
+            matrix.extend(legs['include'])
     inventory = collections.Counter(row['platform'] for row in matrix)
     dev = 'inputs.scheduled' in str(job.get('if', ''))
     history = nightly_history(dev=dev)
