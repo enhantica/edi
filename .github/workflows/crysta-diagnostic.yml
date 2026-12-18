@@ -68,6 +68,14 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ vars.CRYSTA_SOURCE }}
           permission-contents: read
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # A renamed repository's old name still answers: check the id and visibility GitHub returns.
+      - name: Refuse a repository that is not the private source
+        env:
+          TOKEN: ${{ steps.token.outputs.token }}
+        run: python3 tools/ci/crysta_fetch.py --prove-source
       - name: Refuse a commit the source repository does not have
         id: subject
         env:

@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 import zipfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -38,6 +39,7 @@ import source_lists
 ROOT = Path(__file__).resolve().parents[2]
 SERVER = os.environ.get('GITHUB_SERVER_URL', 'https://github.com')
 COLLECTION = 'enhantica/edi-data'
+SOURCE_ID = 1280139964  # crysta's private source repository, whatever its name
 SITE_PINS = 'crysta-commits.json'
 PIN = re.compile(rb'^CRYSTA_COMMIT *= *"([0-9a-f]{40})"', re.MULTILINE)
 CATEGORY_CENSUS = 'data/category-census.json'
@@ -48,13 +50,45 @@ class RefusedError(Exception):
     """The source cannot be fetched, proven or listed."""
 
 
-def repository() -> str:
-    """The source repository, named by the organization variable CRYSTA_SOURCE."""
-    owner = os.environ.get('GITHUB_REPOSITORY_OWNER', '')
+def source_name() -> str:
+    """The source repository's name, the organization variable CRYSTA_SOURCE."""
     name = os.environ.get('CRYSTA_SOURCE', '')
-    if not re.fullmatch(r'[A-Za-z0-9_.-]+', owner) or not re.fullmatch(r'[A-Za-z0-9_.-]+', name):
-        raise RefusedError('CRYSTA_SOURCE does not name a repository of this owner')
-    return f'{owner}/{name}'
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', name):
+        raise RefusedError('CRYSTA_SOURCE does not name a repository')
+    return name
+
+
+def repository() -> str:
+    """The source repository as owner/name."""
+    owner = os.environ.get('GITHUB_REPOSITORY_OWNER', '')
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', owner):
+        raise RefusedError('GITHUB_REPOSITORY_OWNER does not name an owner')
+    return f'{owner}/{source_name()}'
+
+
+def prove_source(token: str) -> None:
+    """Refuse unless GitHub answers for the private source itself (ADR-0146).
+
+    An old name keeps answering after a rename and later names another repository, so the
+    answer's id, visibility and full name are checked, not the name that was asked for.
+    """
+    api = os.environ.get('GITHUB_API_URL', 'https://api.github.com')
+    if not api.startswith(('https://', 'http://')):
+        raise RefusedError('GITHUB_API_URL is not a web address')
+    request = urllib.request.Request(  # noqa: S310 - the scheme is checked above
+        f'{api}/repos/{repository()}',
+        headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json'},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+            answer = json.load(response)
+    except (OSError, ValueError) as error:
+        raise RefusedError(
+            f'GitHub did not describe the source repository ({type(error).__name__})'
+        ) from error
+    got = (answer.get('id'), answer.get('private'), str(answer.get('full_name', '')).lower())
+    if got != (SOURCE_ID, True, repository().lower()):
+        raise RefusedError('the repository GitHub answered for is not the private crysta source')
 
 
 def remove(folder: Path) -> None:
@@ -357,6 +391,7 @@ def prepare(temp: Path, args: argparse.Namespace) -> int:
     """Fetch, list and prove; name the checkout and the lists to the later steps."""
     if not re.fullmatch(r'[0-9a-f]{40}', args.sha):
         raise RefusedError('the commit is not a full id')
+    prove_source(os.environ['TOKEN'])
     pins, published = {args.sha}, []
     if args.history:
         pins |= history(ROOT)
@@ -400,15 +435,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('sha', nargs='?')
     parser.add_argument('--source', action='store_true', help='print the source and stop')
+    parser.add_argument(
+        '--prove-source',
+        action='store_true',
+        help='check what GitHub answers, with TOKEN, and stop',
+    )
     parser.add_argument('--history', action='store_true')
     parser.add_argument('--receipts', type=Path)
     parser.add_argument('--site', type=Path)
     parser.add_argument('--base')
     parser.add_argument('--full-history', action='store_true')
     args = parser.parse_args()
-    if args.source:
+    if args.source or args.prove_source:
         try:
-            print(repository())
+            repository()
+            if args.prove_source:
+                prove_source(os.environ.get('TOKEN', ''))
+            print(source_name())
         except RefusedError as error:
             print(f'crysta-fetch refused: {error}', file=sys.stderr)
             return 1
