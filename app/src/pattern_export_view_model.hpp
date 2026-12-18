@@ -92,6 +92,7 @@ class PatternExport : public QObject {
     ProjectViewModel& project_;
     std::unique_ptr<edi::work::Worker> worker_;
     edi::work::Ticket ticket_ = 0;
+    bool cancelRequested_ = false;  // Cancel was pressed during this save
     struct Captured {
         QString name;
         QByteArray bytes;

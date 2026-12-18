@@ -11,6 +11,7 @@
 #include <stdexcept>
 
 #include "edi/pattern_export.hpp"
+#include "edi/project_archive.hpp"
 #include "edi/report_save.hpp"
 #include "experiment_models.hpp"
 #include "experiment_view_model.hpp"
@@ -199,6 +200,7 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
             QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
         });
     }
+    cancelRequested_ = false;
     total_ = static_cast<int>(plan.datasets);
     done_ = 0;
     // The project as it was planned; the export never touches the open one.
@@ -219,11 +221,18 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
         QByteArray archive;
         bool unpacked = false;  // the browser's zip could not be made
         try {
+            if (!parent.isEmpty()) {
+                // Refused before any work: a save never replaces or adds to what is there.
+                std::error_code status;
+                if (fs::exists(fs::symlink_status(fs::path(QDir(parent).filePath(base).toStdU16String()), status)))
+                    throw edi::detail::NameTakenError(QDir::toNativeSeparators(QDir(parent).filePath(base)).toStdString() +
+                                              " already exists: choose another folder, or move it away first");
+            }
+            // The results as they are now: the files are calculated from this copy only.
             const edi::ScanPatterns patterns(*scan, *listing);
             if (!parent.isEmpty()) {
                 // Written into a hidden folder of this save's own, which takes its name only once every file is
-                // there and the results were the same from the first read to the last: no file is shown partly
-                // written or from another fit, and none already in the chosen folder is replaced.
+                // there: no file is shown partly written.
                 std::error_code ignored;
                 fs::create_directories(fs::path(parent.toStdU16String()), ignored);  // as any writer makes its folder
                 staging = QDir(parent).filePath(
@@ -247,25 +256,20 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
                         emit doneChanged();
                     });
                 });
-            result.changed = !result.cancelled && !patterns.unchanged();
-            if (!staging.isEmpty() && !result.cancelled && !result.changed && result.files > 0) {
-                // The first of `<scan>-patterns`, `_2`, … that is not taken.
-                const QDir into(parent);
-                for (int n = 1; target.isEmpty(); ++n) {
-                    const QString name = n == 1 ? base : QStringLiteral("%1_%2").arg(base).arg(n);
-                    std::error_code moved;
-                    fs::rename(fs::path(staging.toStdU16String()), fs::path(into.filePath(name).toStdU16String()),
-                               moved);
-                    if (!moved) target = into.filePath(name);
-                    else if ((moved != std::errc::file_exists && moved != std::errc::directory_not_empty) || n > 999)
-                        throw std::runtime_error(QDir::toNativeSeparators(into.filePath(name)).toStdString() +
-                                                 " could not be made: " + moved.message());
-                }
+            // Cancel stays final up to the folder's rename or the download.
+            result.cancelled = result.cancelled || token.cancelled();
+            if (!staging.isEmpty() && !result.cancelled && result.files > 0) {
+                // Refuses a name taken meanwhile, of any kind, rather than replace it.
+                const QString name = QDir(parent).filePath(base);
+                edi::detail::rename_directory_no_replace(staging.toStdString(), name.toStdString());
+                target = name;
             }
-            if (staging.isEmpty() && !result.changed && !result.cancelled && !entries.isEmpty()) {
+            if (staging.isEmpty() && !result.cancelled && !entries.isEmpty()) {
                 archive = WebFiles::packFiles(entries);
                 unpacked = archive.isEmpty();
             }
+            result.cancelled = result.cancelled || (target.isEmpty() && token.cancelled());
+            if (result.cancelled) archive.clear();
         } catch (const std::exception& refusal) {
             error = QString::fromUtf8(refusal.what());
         }
@@ -280,12 +284,8 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
                 emit failed(error);
                 return;
             }
-            if (result.cancelled) return;
-            if (result.changed) {
-                emit failed(tr("A fit changed the results while the patterns were read, so none were saved: save "
-                               "again"));
-                return;
-            }
+            // A Cancel that came after the worker's last look still stops the download.
+            if (result.cancelled || (parent.isEmpty() && cancelRequested_)) return;
             if (unpacked) {
                 emit failed(tr("%1 could not be made").arg(zip));
                 return;
@@ -317,7 +317,9 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
 }
 
 void PatternExport::cancel() {
-    if (ticket_ != 0) worker_->cancel(ticket_);
+    if (ticket_ == 0) return;
+    cancelRequested_ = true;
+    worker_->cancel(ticket_);
 }
 
 QString PatternExport::structureName() const {

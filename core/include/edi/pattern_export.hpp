@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -75,7 +76,8 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
 
 /// The patterns of a scan's datasets, each recalculated from the parameters its fit stored; a dataset without a result
 /// is calculated with the template's, as the app shows it. Holds its own copy of the project, so it may be used on
-/// another thread than the project's.
+/// another thread than the project's. Reads the results from a copy it takes when made, so a fit, Reset or Undo
+/// meanwhile changes nothing it writes.
 class ScanPatterns {
    public:
     /// Reads the scan's listing and its results index. Throws as scan_datasets does, and when analysis/results.csv is
@@ -92,14 +94,11 @@ class ScanPatterns {
     bool fitted(std::size_t place) const;
     /// One CSV text per experiment; throws when the dataset cannot be read or calculated.
     std::vector<std::string> csv(std::size_t place) const;
-    /// Whether the scan's results files hold what they held when this was made: false once a fit has written to them,
-    /// and when either reading of them failed.
-    bool unchanged() const;
 
    private:
-    Project scan_;
+    std::shared_ptr<const std::string> snapshot_;  // the copy's folder, removed with the last reader
+    Project scan_;                                 // the scan, its results read from the copy
     ScanDatasets listing_;
-    std::optional<std::uint64_t> stamp_;  // the results files' contents, taken before they were read
     ScanResultIndex index_;
     SeriesBankRule rule_;
     std::vector<std::vector<std::string>> names_;
@@ -110,13 +109,9 @@ struct PatternsWritten {
     std::size_t files = 0;
     bool cancelled = false;
     std::vector<std::pair<std::string, std::string>> failed;  ///< (dataset, why) for each one not written
-    bool changed = false;  ///< a fit wrote to the results while they were read
 };
-/// A hash of the names and contents of the scan's results files; none when one cannot be read.
-std::optional<std::uint64_t> results_stamp(const Project& scan);
 /// Writes every dataset's patterns through `write` (a file's name and text), telling `progress` the datasets done. A
-/// dataset that cannot be read or calculated is left out and reported; a failed write ends the export. The caller
-/// compares the results before and after (ScanPatterns::unchanged).
+/// dataset that cannot be read or calculated is left out and reported; a failed write ends the export.
 PatternsWritten export_scan_patterns(const ScanPatterns& patterns,
                                      const std::function<void(const std::string& name, const std::string& text)>& write,
                                      const std::function<bool()>& cancelled = {},

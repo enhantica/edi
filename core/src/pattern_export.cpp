@@ -13,13 +13,16 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 
 #include "crysta/project_output.hpp"
+#include "crysta/results_publication.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/hdf5_blocks.hpp"
 #include "edi/io.hpp"
+#include "edi/project_archive.hpp"
 #include "edi/safe_names.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
@@ -323,48 +326,71 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
     return values;
 }
 
-std::optional<std::uint64_t> results_stamp(const Project& scan) {
-    // The contents of every file of the analysis folder, by name: a fit appending a row or record, or publishing a new
-    // set, changes one, whatever its size and time. The patterns folder is the output, not a result. A file that
-    // cannot be read gives no stamp, so it never compares equal.
+namespace {
+
+// A private copy of the scan's results files, read under the publication lock so no published set is seen half
+// swapped. results.csv is copied first and cut to its last whole row: a sequential fit writes each row's records
+// before the row, so every row copied finds its records in the files copied after it. Removed with the last
+// ScanPatterns that reads it.
+std::shared_ptr<const std::string> snapshot_results(const Project& scan) {
     const std::string& root = scan.path.empty() ? scan.scan_data_root : scan.path;
     const fs::path folder = fs::path(root) / "analysis";
+    const std::string made = fresh_archive_directory("patterns");
+    std::shared_ptr<const std::string> copy(new std::string(made), [](const std::string* path) {
+        remove_archive_directory(*path);
+        delete path;
+    });
+    const fs::path into = fs::path(made) / "analysis";
+    fs::create_directory(into);
     std::error_code error;
-    if (!fs::exists(folder, error)) return error ? std::nullopt : std::optional<std::uint64_t>(0);
-    std::map<std::string, fs::path> files;
-    for (fs::directory_iterator it(folder, error), end; it != end; it.increment(error)) {
-        if (error) return std::nullopt;
-        if (it->is_directory(error)) continue;
-        if (error) return std::nullopt;
-        files[it->path().filename().string()] = it->path();
+    if (!fs::exists(folder, error)) {
+        if (error) throw std::invalid_argument("the scan's results cannot be read: " + error.message());
+        return copy;
     }
-    if (error) return std::nullopt;
-    std::uint64_t hash = 1469598103934665603ULL;  // FNV-1a
-    const auto add = [&hash](const char* bytes, std::size_t size) {
-        for (std::size_t k = 0; k < size; ++k) {
-            hash ^= static_cast<unsigned char>(bytes[k]);
-            hash *= 1099511628211ULL;
-        }
-    };
-    std::vector<char> buffer(1 << 16);
-    for (const auto& [name, path] : files) {
-        add(name.data(), name.size() + 1);
-        std::ifstream in(path, std::ios::binary);
-        if (!in.is_open()) return std::nullopt;
-        while (in) {
-            in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
-            add(buffer.data(), static_cast<std::size_t>(in.gcount()));
-        }
-        if (in.bad()) return std::nullopt;
-        add("\0", 1);
+    std::optional<crysta::PublicationReadLock> reading;
+    try {
+        reading.emplace(folder);
+    } catch (const std::exception& failure) {
+        throw std::invalid_argument(std::string("the scan's results cannot be read while they may be published: ") +
+                                    failure.what());
     }
-    return hash;
+    std::vector<std::string> names;
+    for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+        if (it->is_regular_file()) names.push_back(it->path().filename().string());
+    if (error) throw std::invalid_argument("the scan's results cannot be listed: " + error.message());
+    std::stable_partition(names.begin(), names.end(), [](const std::string& name) { return name == "results.csv"; });
+    for (const std::string& name : names) {
+        std::ifstream in(folder / name, std::ios::binary | std::ios::ate);
+        const std::streamoff size = in.is_open() ? static_cast<std::streamoff>(in.tellg()) : -1;
+        std::string bytes(size > 0 ? static_cast<std::size_t>(size) : 0, '\0');
+        if (size < 0 || !in.seekg(0) || !in.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
+            throw std::invalid_argument("analysis/" + name + " cannot be read");
+        // A row being appended as it was read.
+        if (name.ends_with(".csv")) bytes.resize(bytes.rfind('\n') == std::string::npos ? 0 : bytes.rfind('\n') + 1);
+        std::ofstream out(into / name, std::ios::binary);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        if (!out) throw std::runtime_error("the results could not be copied for the save");
+    }
+    return copy;
 }
+
+// The scan as the export reads it: its results from the copy.
+Project reading_snapshot(const Project& scan, const std::string& snapshot) {
+    Project reads(scan);
+    reads.path = snapshot;
+    return reads;
+}
+
+}  // namespace
+
 
 ScanPatterns::ScanPatterns(const Project& scan) : ScanPatterns(scan, scan_datasets(scan)) {}
 
 ScanPatterns::ScanPatterns(const Project& scan, ScanDatasets listing)
-    : scan_(scan), listing_(std::move(listing)), stamp_(results_stamp(scan_)), index_(index_scan_results(scan_, listing_)) {
+    : snapshot_(snapshot_results(scan)),
+      scan_(reading_snapshot(scan, *snapshot_)),
+      listing_(std::move(listing)),
+      index_(index_scan_results(scan_, listing_)) {
     if (!index_.error.empty()) throw std::invalid_argument(index_.error);
     if (listing_.joint()) rule_ = SeriesBankRule(scan_);
     names_ = pattern_file_names(listing_.files, experiment_names(scan_, listing_));
@@ -374,11 +400,6 @@ bool ScanPatterns::fitted(std::size_t place) const {
     // A refused fit's row holds no values.
     return place < index_.rows.size() && index_.rows[place].offset >= 0 &&
            std::isfinite(index_.rows[place].reduced_chi_square);
-}
-
-bool ScanPatterns::unchanged() const {
-    const std::optional<std::uint64_t> now = results_stamp(scan_);
-    return stamp_ && now && *now == *stamp_;
 }
 
 std::vector<std::string> ScanPatterns::csv(std::size_t place) const {

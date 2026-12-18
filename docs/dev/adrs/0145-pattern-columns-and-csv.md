@@ -62,14 +62,15 @@ join three places to know what a number is.
    its points are solved together and published as one set at its end, so there is no per-file result to save as it
    goes, and after it the user saves the patterns with Save data as CSV, All datasets; the setting's tooltip says so
    (decision of 2026-12-18). The setting is an output choice: changing it does not make the fitted rows out of date.
-7. Saving all datasets writes into a new folder, `<scan>-patterns` (`_2`, `_3` when taken), made in the chosen one,
-   so no file already there is replaced; the browser downloads `<scan>-patterns.zip`. It refuses the scan's own data
-   folder. The size and folder answers are about the scan as it was when Save was chosen, its datasets as listed then,
-   and the files written are those. The results are read in the background, never while a fit of the open project
-   runs. The files are written into a hidden folder of the save's own, which takes the new folder's name only when the
-   contents of the results files are the same after the last file as before the first; after a change, from any fit,
-   nothing is kept and the save asks to be run again. So every folder shown holds whole files from one set of results.
-   The folder's name follows the files' naming rule, so any project name gives one. Saving the shown dataset saves the one shown when asked, under its name, as
+7. Saving all datasets writes into a new folder, `<scan>-patterns`, made in the chosen one; when anything of that name
+   is already there the save is refused and nothing is written. The browser downloads `<scan>-patterns.zip`. It
+   refuses the scan's own data folder. The size and folder answers are about the scan as it was when Save was chosen,
+   its datasets as listed then, and the files written are those. The results files are copied once when the save
+   starts, under the lock a publication takes, and every file is calculated from that copy; a fit, Reset or Undo
+   meanwhile changes nothing the save writes. The files are written into a hidden folder of the save's own, which takes
+   the new folder's name, never replacing anything, once every file is there. Cancel is final up to that rename, or up
+   to the download in the browser: nothing is kept. The folder's name follows the files' naming rule, so any project
+   name gives one. Saving the shown dataset saves the one shown when asked, under its name, as
    the chart shows it: a single crystal's calculated F² of a running fit's shown iteration included.
 8. Changing the scan's Files to a group that leaves out the template's file makes the group's first file the
    template, as building a scan does; one Undo brings back both. A series of joint fits shows one Files per
