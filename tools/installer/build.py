@@ -604,6 +604,37 @@ def check_windows_code_page(stage: Path) -> None:
         run([sys.executable, ROOT / 'tools/ci/windows_manifest.py', *own])
 
 
+def common_flags() -> list[str]:
+    """The CMake flags the CLI, the wheel and the app builds share."""
+    common = [
+        '-G',
+        'Ninja',
+        '-DCMAKE_BUILD_TYPE=Release',
+        f'-DPython_EXECUTABLE={sys.executable}',
+        '-DCMAKE_OSX_DEPLOYMENT_TARGET=' + os.environ.get('MACOSX_DEPLOYMENT_TARGET', '14.0'),
+        # edi's own C++ warnings as errors when CI asks (ADR-0093), MSVC's /W4 set on Windows.
+        '-DEDI_WERROR=' + os.environ.get('EDI_WERROR', 'OFF'),
+    ]
+    if SYSTEM == 'windows':
+        common.extend([
+            '-DCMAKE_CXX_FLAGS=' + WINDOWS_CXX_FLAGS,
+            '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL',
+        ])
+    return common
+
+
+def build_cli_only(crysta: Path, work: Path, version: str) -> None:
+    """Build and qualify only the CLI and the wheel, as the Tests nightly does."""
+    from standalone_cli import build_cli  # noqa: PLC0415 - versioned packaging only
+
+    identity = release_identity(version, None)
+    crysta, work = crysta.resolve(), work.resolve()
+    if not (crysta / 'include/crysta/model.hpp').is_file():
+        raise RuntimeError('The crysta source checkout is missing')
+    prefix = acquire_sdk(crysta)
+    build_cli(prefix, work, common_flags(), version, identity['commit'], PLATFORM_ID)
+
+
 def build(  # noqa: PLR0915 - the build's steps in order, each one call
     crysta: Path,
     work: Path,
@@ -623,20 +654,7 @@ def build(  # noqa: PLR0915 - the build's steps in order, each one call
     qt = resolve_qt_prefix(qt)
     prefix = acquire_sdk(crysta)
     app, stage = work / 'app', work / 'stage'
-    common = [
-        '-G',
-        'Ninja',
-        '-DCMAKE_BUILD_TYPE=Release',
-        f'-DPython_EXECUTABLE={sys.executable}',
-        '-DCMAKE_OSX_DEPLOYMENT_TARGET=' + os.environ.get('MACOSX_DEPLOYMENT_TARGET', '14.0'),
-        # edi's own C++ warnings as errors when CI asks (ADR-0093), MSVC's /W4 set on Windows.
-        '-DEDI_WERROR=' + os.environ.get('EDI_WERROR', 'OFF'),
-    ]
-    if SYSTEM == 'windows':
-        common.extend([
-            '-DCMAKE_CXX_FLAGS=' + WINDOWS_CXX_FLAGS,
-            '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL',
-        ])
+    common = common_flags()
     if version:
         from standalone_cli import build_cli  # noqa: PLC0415 - versioned packaging only
 
@@ -787,6 +805,11 @@ def main() -> None:
         '--release-plan', type=Path, default=os.environ.get('EDI_RELEASE_PLAN') or None
     )
     parser.add_argument(
+        '--cli-only',
+        action='store_true',
+        help='Build and qualify only the CLI and the wheel; needs --version',
+    )
+    parser.add_argument(
         '--collection',
         type=Path,
         help='A copy of the edi-data collection installed as the offline copy',
@@ -794,6 +817,11 @@ def main() -> None:
     args = parser.parse_args()
     if args.check_compiler:
         check_compiler(args.crysta_source, args.work)
+        return
+    if args.cli_only:
+        if not args.version:
+            parser.error('--cli-only needs --version')
+        build_cli_only(args.crysta_source, args.work, args.version)
         return
     build(
         args.crysta_source,

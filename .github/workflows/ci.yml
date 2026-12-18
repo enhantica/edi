@@ -1573,7 +1573,8 @@ jobs:
     if: ${{ !cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
     # System shards can wait hours for a runner. Keep their inputs in the producer's run artifact (ADR-0121).
-    needs: [changes, build-linux]
+    # The tutorial wheel and the built site are inputs too; a part runs without them if their jobs failed.
+    needs: [changes, build-linux, wheel-linux, docs]
     env:
       APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
       APP_PLATFORM: Linux
@@ -1634,6 +1635,27 @@ jobs:
           path: build/test-durations.json
           key: test-durations-${{ runner.os }}-${{ github.run_id }}
           restore-keys: test-durations-${{ runner.os }}-
+      - name: Fetch the tutorial wheel and its wheelhouse
+        if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' && needs.wheel-linux.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: tutorial-wheel-${{ github.run_attempt }}
+          path: build/tutorial-wheel
+      - name: Fetch the built site
+        if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' && needs.docs.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: docs-site-${{ github.run_attempt }}
+          path: website/_build
+      - name: Name the tutorial inputs
+        if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' }}
+        run: |
+          for wheel in build/tutorial-wheel/*.whl; do
+            [ -f "$wheel" ] || continue
+            echo "EDI_TUTORIAL_WHEEL=$GITHUB_WORKSPACE/$wheel" >>"$GITHUB_ENV"
+            echo "EDI_TUTORIAL_WHEELHOUSE=$GITHUB_WORKSPACE/build/tutorial-wheel/wheelhouse" >>"$GITHUB_ENV"
+          done
+          if [ -d website/_build ]; then echo "EDI_DOCS_SITE=$GITHUB_WORKSPACE/website/_build" >>"$GITHUB_ENV"; fi
       - name: Tests (declared group, system part)
         timeout-minutes: ${{ runner.os == 'macOS' && 345 || 25 }}
         run: pixi run system-tests-part ${{ matrix.part }} "$SYSTEM_PARTS" "$SYSTEM_TIER"
@@ -1942,8 +1964,18 @@ jobs:
           EDI_COLLECTION: ${{ steps.notebook-collection.outputs.path }}
         run: pixi run lessons-run
       - name: Build the public site
+        id: site
         if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success') }}
         run: pixi run site-build --require-outputs
+      # The system parts read the built site (EDI_DOCS_SITE).
+      - name: Keep the built site for the system parts
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: docs-site-${{ github.run_attempt }}
+          path: website/_build
+          retention-days: 3
+          if-no-files-found: error
       - name: Run the lessons with the installed candidate wheel
         id: lesson-wheel
         if: inputs.release == true && github.ref == 'refs/heads/dev' && inputs.lesson_installer_run != ''
@@ -1965,6 +1997,73 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LESSON_RECEIPT: ${{ inputs.lesson_receipt }}
 
+
+  # The tutorial wheel as the release builds it, with the qualified SDK, and the wheels its offline lesson runs need,
+  # for the system parts' clean-wheel gate (EDI_TUTORIAL_WHEEL, EDI_TUTORIAL_WHEELHOUSE).
+  wheel-linux:
+    timeout-minutes: 30
+    name: wheel · Linux
+    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-sdk
+    needs: [changes, crysta-sdk]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      EDI_WHEEL_VERSION: 0.0.${{ github.run_number }}.${{ github.run_attempt }}
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *linux
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Set up the locked packaging environment
+        uses: ./.github/actions/setup-pixi
+        with:
+          manifest-path: tools/installer/pixi.toml
+      # The installer jobs' compiler cache, read only: the same compilers and flags build the same objects.
+      - name: Turn on the compiler cache
+        shell: bash
+        run: |
+          {
+            echo "CCACHE_DIR=${{ runner.temp }}/edi-ccache"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPILERCHECK=content"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          } >>"$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/edi-ccache
+          key: ccache2-installer-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/installer/pixi.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-installer-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/installer/pixi.lock') }}-
+            ccache2-installer-${{ runner.os }}-${{ runner.arch }}-
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: linux-64
+      - *crysta-source
+      - name: Unpack the pinned crysta source
+        run: |
+          pixi run --manifest-path tools/installer/pixi.toml python tools/ci/crysta_source_export.py "$CRYSTA_SRC" "$CRYSTA_SOURCE_SHA" .crysta
+          printf '%s\n' "$CRYSTA_SOURCE_SHA" >.crysta/CRYSTA_SOURCE_SHA
+      - name: Build and qualify the CLI and the wheel with the qualified SDK
+        run: pixi run --manifest-path tools/installer/pixi.toml python tools/installer/build.py --cli-only --version "$EDI_WHEEL_VERSION" --crysta-source .crysta --work build/installer
+      # The gate's run has no package index, so its kernel packages and the wheel's dependencies are fetched here.
+      - name: Fetch the wheels the offline lesson run installs
+        run: |
+          mkdir -p build/tutorial-wheel/wheelhouse
+          cp build/installer/easydiffraction-*.whl build/tutorial-wheel/
+          pixi run --manifest-path tools/installer/pixi.toml python -m pip download --only-binary=:all: \
+            --dest build/tutorial-wheel/wheelhouse ipykernel nbclient \
+            $(pixi run --manifest-path tools/installer/pixi.toml python -c 'import tomllib; print(" ".join(tomllib.load(open("pyproject.toml", "rb"))["tool"]["edi"]["wheel"]["dependencies"]))')
+      - name: Keep the wheel and its wheelhouse for the system parts
+        uses: ./.github/actions/store
+        with:
+          artifact: tutorial-wheel-${{ github.run_attempt }}
+          path: build/tutorial-wheel
+          retention-days: 3
+          if-no-files-found: error
 
   # The Windows app and its static compile commands use the same MSVC installer configuration.
   build-windows:
