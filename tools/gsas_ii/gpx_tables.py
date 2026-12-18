@@ -7,7 +7,8 @@ export writes GSAS-II's values. This script, run in the pinned GSAS-II environme
 (tools/deps/gsas-ii), takes them from that revision:
 
     pixi run --manifest-path tools/deps/gsas-ii/pixi.toml python -m tools.gsas_ii.gpx_tables \
-        --crysta-groups ../crysta/data/space-groups/space_groups.json.gz data/gsas-ii/tables.json
+        --crysta-groups ../crysta/data/space-groups/space_groups.json.gz \
+        data/gsas-ii/tables.json.gz
 """
 
 import argparse
@@ -150,7 +151,11 @@ def main() -> None:
         'elements': elements(),
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(tables, indent=None) + '\n', encoding='utf-8')
+    text = (json.dumps(tables, indent=None) + '\n').encode('utf-8')
+    if args.output.suffix == '.gz':
+        # No time stamp in the header, so the same revision gives the same bytes.
+        text = gzip.compress(text, mtime=0)
+    args.output.write_bytes(text)
     groups, elements_ = len(tables['space_groups']), len(tables['elements'])
     print(f'{groups} space groups, {elements_} elements -> {args.output}')
 
