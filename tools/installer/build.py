@@ -33,6 +33,12 @@ from package import (
     stage_voice_model,
     windows_signing,
 )
+from plan import (  # tools/release, which package puts on the path
+    NEXT_NOTES,
+    is_version,
+    preview_notes,
+    version_key,
+)
 
 __all__ = ('deployed_package_names',)
 
@@ -535,9 +541,29 @@ def resolve_qt_prefix(qt: Path | None) -> Path:
     return qt / 'Library' if SYSTEM == 'windows' else qt
 
 
+def released_notes() -> str | None:
+    """The release notes file at the newest release tag, or None when that release had none."""
+    tags = subprocess.check_output(
+        ['git', '-C', str(ROOT), 'tag', '--list', 'v*'], text=True
+    ).split()
+    releases = [tag for tag in tags if is_version(tag[1:])]
+    if not releases:
+        raise RuntimeError('A test build needs the release tags: fetch them first')
+    release = max(releases, key=lambda tag: version_key(tag[1:]))
+    shown = subprocess.run(
+        ['git', '-C', str(ROOT), 'show', f'{release}:{NEXT_NOTES}'],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return shown.stdout if shown.returncode == 0 else None
+
+
 def write_preview_history(work: Path, version: str, commit: str) -> Path:
+    """A test build's history: its notes list only what changed since the last release."""
     history = work / 'preview-history.json'
-    notes = json.loads((ROOT / 'data/installer-preview-notes.json').read_text(encoding='utf-8'))
+    current = (ROOT / NEXT_NOTES).read_text(encoding='utf-8')
+    notes = preview_notes(current, released_notes())
     date = (
         os.environ.get('EDI_INSTALLER_PREVIEW_DATE')
         or datetime.datetime.now(datetime.UTC).date().isoformat()
