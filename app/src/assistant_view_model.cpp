@@ -21464,6 +21464,11 @@ bool AssistantViewModel::resultSettledReady() const {
 void AssistantViewModel::send(const QString& text) {
     (void)submitDraft(text);
 }
+void AssistantViewModel::noteDraftWaitsForConnection() {
+    if (connected()) return;
+    state_->error = state_->input_refusal(tr("The assistant is still connecting. Your draft is kept; send it when the connection is ready."));
+    state_->notify();
+}
 QString AssistantViewModel::submitDraft(const QString& text) {
     // While a question card waits, the composer does not send: the card's own field takes a free answer, and a new
     // message would end the card. The text stays in the composer.
