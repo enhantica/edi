@@ -1945,6 +1945,11 @@ jobs:
       - name: Keep the selected Bash available to test subprocesses
         shell: bash
         run: python tools/ci/native_shell.py "$BASH"
+      # The key prefix of the app's compiler cache: the runner, the crysta pin and pixi.lock.
+      - id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 400M
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: win-64
@@ -1972,8 +1977,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/edi-ccache
-          key: ccache2-app-windows-${{ steps.ccache.outputs.key-prefix }}${{ hashFiles('tools/installer/pixi.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache2-app-windows-${{ steps.ccache.outputs.key-prefix }}${{ hashFiles('tools/installer/pixi.lock') }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            ccache2-app-windows-${{ steps.ccache.outputs.key-prefix }}${{ hashFiles('tools/installer/pixi.lock') }}-${{ github.ref_name }}-
+            ccache2-app-windows-${{ steps.ccache.outputs.key-prefix }}${{ hashFiles('tools/installer/pixi.lock') }}-dev-
             ccache2-app-windows-${{ steps.ccache.outputs.key-prefix }}${{ hashFiles('tools/installer/pixi.lock') }}-
             ccache2-app-windows-${{ steps.ccache.outputs.key-prefix }}
             ccache2-app-windows-
@@ -2118,7 +2125,7 @@ jobs:
         with:
           ccache: pixi run --manifest-path tools/installer/pixi.toml python
           path: ${{ runner.temp }}/edi-ccache
-          key: ccache2-app-windows-${{ steps.ccache.outputs.key-prefix }}${{ hashFiles('tools/installer/pixi.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache2-app-windows-${{ steps.ccache.outputs.key-prefix }}${{ hashFiles('tools/installer/pixi.lock') }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   test-windows:
     name: test · Windows · ${{ matrix.shard }}
