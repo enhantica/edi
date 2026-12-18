@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T17:05:26Z
+# measured_utc = 2026-12-18T01:02:40Z
 #
 # Recorded from: focused linked measurement gates
 # Recorded from: measured test run (11 node(s) measured once, 222504 banked, 0 stale row(s) dropped)
@@ -156,12 +156,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316060
+# inventory_python = 316063
 # inventory_cpp = 78
 # inventory_measured = 222514
-# inventory_unmeasured = 93624
+# inventory_unmeasured = 93627
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 119989
+# inventory_pr_python = 119992
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -302615,6 +302615,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_cont
 1.780	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[web-zip-pre-core-unchanged-unicode]
 0.910	tests/system/py/test_linked_input_publication_contract.py::test_every_save_validates_linked_raw_bytes_before_any_user_publication[web-zip-pre-core-unreadable-plain]
 0.586	tests/system/py/test_linked_input_publication_contract.py::test_folder_copy_rejects_replaced_series_with_same_size_and_mtime
+UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_contract.py::test_save_refuses_frame_rewritten_before_its_final_staging_check[carried-browser-save-as]
+UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_contract.py::test_save_refuses_frame_rewritten_before_its_final_staging_check[carried-desktop-save-as]
+UNMEASURED:failed-in-this-run	tests/system/py/test_linked_input_publication_contract.py::test_save_refuses_frame_rewritten_before_its_final_staging_check[copy-data]
 UNMEASURED:failed-in-this-run	tests/system/py/test_linked_save_inventory.py::test_one_linked_inventory_controls_save_default_and_plan[existing-all-bytes-above-mixed]
 0.270	tests/system/py/test_linked_save_inventory.py::test_one_linked_inventory_controls_save_default_and_plan[existing-all-bytes-above-scan]
 UNMEASURED:failed-in-this-run	tests/system/py/test_linked_save_inventory.py::test_one_linked_inventory_controls_save_default_and_plan[existing-all-bytes-above-separate-powder]

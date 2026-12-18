@@ -86,3 +86,41 @@ def test_folder_copy_rejects_replaced_series_with_same_size_and_mtime(tutorial_o
     assert not row['saved'] and not row['destinationExists'], (
         'A changed series cannot publish a folder or leave a partial destination'
     )
+
+
+@pytest.mark.parametrize(
+    ('route', 'phase', 'boundary'),
+    [
+        ('fresh-folder', 'earlier-frame', 'copy of an earlier frame'),
+        (
+            'fresh-folder',
+            'carried-stage',
+            'after writing the temporary output',
+        ),
+        (
+            'web-folder',
+            'carried-stage',
+            'after writing the temporary output',
+        ),
+    ],
+    ids=['copy-data', 'carried-desktop-save-as', 'carried-browser-save-as'],
+)
+def test_save_refuses_frame_rewritten_before_its_final_staging_check(
+    tutorial_observer, tmp_path, route, phase, boundary
+):
+    row = policy.observe(
+        tutorial_observer, tmp_path, f'sealed-linked/{route}/{phase}/same-size-intensity/plain'
+    )
+    assert row['boundaries'] == [boundary], (
+        'The equal-size equal-time rewrite reaches its exact save boundary'
+    )
+    error = row['browserError'] if route == 'web-folder' else row['error']
+    assert row['refused'] and row['frame'] in error and 'changed' in error, (
+        'The save must stop and name the changed scan frame: ' + error
+    )
+    assert row['sourceConserved'], (
+        'The save keeps the changed source and its other authored frames intact'
+    )
+    assert (
+        not row['committed'] and not row['observedPublications'] and row['destinationUnchanged']
+    ), 'A refused save must neither publish the changed frame nor leave a destination'
