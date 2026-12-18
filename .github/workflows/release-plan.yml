@@ -7,11 +7,15 @@ permissions:
   contents: write
   pull-requests: read
 
+env:
+  # The private source repository's name, so a rename changes no workflow (ADR-0146).
+  CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
+
 jobs:
   plan:
     timeout-minutes: 3
     if: github.event.pull_request.head.repo.fork == false
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

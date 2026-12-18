@@ -16,11 +16,15 @@ concurrency:
   group: isodistort-live
   cancel-in-progress: false
 
+env:
+  # The private source repository's name, so a rename changes no workflow (ADR-0146).
+  CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
+
 jobs:
   live:
     name: ISODISTORT reference / live
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     defaults:
@@ -47,7 +51,7 @@ jobs:
         with:
           sha: ${{ steps.pin.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
           full-history: 'false'
       - name: The crysta commit under test
         run: python3 tools/ci/crysta_subject.py --sha "${{ steps.pin.outputs.sha }}"

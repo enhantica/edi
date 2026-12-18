@@ -12,6 +12,10 @@ permissions:
   contents: read
   actions: read
 
+env:
+  # The private source repository's name, so a rename changes no workflow (ADR-0146).
+  CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
+
 jobs:
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
@@ -38,7 +42,7 @@ jobs:
     needs: [pin, crysta-sdk]
     name: unit coverage, both languages (Linux)
     if: github.event_name == 'workflow_dispatch'
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -56,7 +60,7 @@ jobs:
         with:
           sha: ${{ needs.pin.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
       - name: C++ unit coverage (clang -O0 + LLVM source-based)
         run: pixi run cpp-coverage-unit
       - name: Python coverage (pytest-cov over lib/edi, unit tier)

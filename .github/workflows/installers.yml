@@ -63,6 +63,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' }}
   queue: ${{ inputs.verify_published_preview == '' && (inputs.prepare_preview_release || inputs.release_plan_run) && 'max' || 'single' }}
 
+env:
+  # The private source repository's name, so a rename changes no workflow (ADR-0146).
+  CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
+
 jobs:
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
@@ -114,12 +118,48 @@ jobs:
       # A Windows diagnostic builds and waits for the Windows SDK alone.
       only: ${{ inputs.windows_only && 'win-64' || '' }}
 
+  # The release route's other app tokens, minted read-only by every preview, so a renamed or missing key shows
+  # before a release needs it (ADR-0146).
+  credentials:
+    timeout-minutes: 3
+    if: github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Mint an edi-sites read token
+        id: sites
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.EDI_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: edi-sites
+          permission-contents: read
+      - name: Mint an edi-download read token
+        id: download
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.EDI_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: edi-download
+          permission-contents: read
+      - name: Read both repositories with them
+        shell: bash
+        env:
+          SITES: ${{ steps.sites.outputs.token }}
+          DOWNLOAD: ${{ steps.download.outputs.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          GH_TOKEN="$SITES" gh api "repos/$OWNER/edi-sites" --jq .full_name
+          GH_TOKEN="$DOWNLOAD" gh api "repos/$OWNER/edi-download" --jq .full_name
+
   preview-version:
     timeout-minutes: 3
     if: >-
       inputs.verify_published_preview == '' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
       && inputs.prepare_preview_release && inputs.preview_run == ''
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -163,7 +203,7 @@ jobs:
       && (github.event_name != 'pull_request' || (github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     name: installer · ${{ matrix.runner == 'windows-2022' && 'Windows' || matrix.runner == 'macos-15' && 'macOS' || 'Linux' }}
     # Select the environment and signing flag from the same route (edi ADR-0091).
-    environment: ${{ fromJSON(needs.pin.outputs.signing)[matrix.runner] && 'codesign' || 'crysta-sdk' }}
+    environment: ${{ fromJSON(needs.pin.outputs.signing)[matrix.runner] && 'codesign' || 'crysta-source' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -280,7 +320,7 @@ jobs:
         with:
           sha: ${{ env.CRYSTA_SOURCE_COMMIT }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
       - name: Unpack the pinned crysta source
         run: |
           pixi run --manifest-path tools/installer/pixi.toml python tools/ci/crysta_source_export.py "$CRYSTA_SRC" "$CRYSTA_SOURCE_COMMIT" .crysta
@@ -615,7 +655,7 @@ jobs:
       github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release
       && inputs.verify_published_preview == ''
       && (needs.installers.result == 'success' || (inputs.preview_run != '' && needs.installers.result == 'skipped'))
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -658,7 +698,7 @@ jobs:
         with:
           sha: ${{ steps.crysta.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
           history: 'true'
           receipts: source-checks
       - name: Check every file that is published
@@ -700,7 +740,7 @@ jobs:
       always() && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release && inputs.preview_run == ''
       && needs.preview-version.result == 'success'
       && (needs.installers.result != 'success' || needs.draft-preview-release.result != 'success')
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -869,7 +909,7 @@ jobs:
         with:
           sha: ${{ steps.crysta.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
           history: 'true'
           receipts: source-checks
       - name: Check every file that is published

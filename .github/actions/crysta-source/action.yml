@@ -30,14 +30,19 @@ inputs:
 runs:
   using: composite
   steps:
+    # With no repository named, the token would read every repository the app is installed on.
+    - name: Refuse a source repository that is not named
+      shell: bash
+      run: |
+        python3 tools/ci/crysta_fetch.py --source
     - name: Mint a crysta read token
       id: token
       uses: actions/create-github-app-token@v2
       with:
         app-id: ${{ inputs.app-id }}
         private-key: ${{ inputs.private-key }}
-        owner: enhantica
-        repositories: crysta
+        owner: ${{ github.repository_owner }}
+        repositories: ${{ env.CRYSTA_SOURCE }}
         permission-contents: read
     - name: Fetch, list and prove the output filter
       shell: bash

@@ -37,7 +37,6 @@ import source_lists
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVER = os.environ.get('GITHUB_SERVER_URL', 'https://github.com')
-REPOSITORY = 'enhantica/crysta'
 COLLECTION = 'enhantica/edi-data'
 SITE_PINS = 'crysta-commits.json'
 PIN = re.compile(rb'^CRYSTA_COMMIT *= *"([0-9a-f]{40})"', re.MULTILINE)
@@ -47,6 +46,15 @@ CENSUS_IDENTIFIER = re.compile(rb'"[A-Za-z_][A-Za-z_0-9]*",?')
 
 class RefusedError(Exception):
     """The source cannot be fetched, proven or listed."""
+
+
+def repository() -> str:
+    """The source repository, named by the organization variable CRYSTA_SOURCE."""
+    owner = os.environ.get('GITHUB_REPOSITORY_OWNER', '')
+    name = os.environ.get('CRYSTA_SOURCE', '')
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', owner) or not re.fullmatch(r'[A-Za-z0-9_.-]+', name):
+        raise RefusedError('CRYSTA_SOURCE does not name a repository of this owner')
+    return f'{owner}/{name}'
 
 
 def remove(folder: Path) -> None:
@@ -88,7 +96,11 @@ def branch_head(where: Path, branch: str, token: str) -> str:
     if not re.fullmatch(r'[A-Za-z0-9._/-]+', branch):
         raise RefusedError('the base is not a branch name')
     out = git(
-        where, 'ls-remote', f'{SERVER}/{REPOSITORY}', f'refs/heads/{branch}', **credentials(token)
+        where,
+        'ls-remote',
+        f'{SERVER}/{repository()}',
+        f'refs/heads/{branch}',
+        **credentials(token),
     )
     heads = [line.split()[0].decode() for line in out.splitlines() if line.strip()]
     if len(heads) != 1 or not re.fullmatch(r'[0-9a-f]{40}', heads[0]):
@@ -104,10 +116,10 @@ def fetch(home: Path, sha: str, also: set[str], token: str, *, full: bool = Fals
     wanted = [sha, *sorted(also - {sha})]
     if full:
         # As crysta's own CI checks it out: every branch as origin/*, every tag, all history.
-        git(home, 'remote', 'add', 'origin', f'{SERVER}/{REPOSITORY}')
+        git(home, 'remote', 'add', 'origin', f'{SERVER}/{repository()}')
         scope = ('--tags', 'origin', '+refs/heads/*:refs/remotes/origin/*')
     else:
-        scope = ('--depth', '1', f'{SERVER}/{REPOSITORY}')
+        scope = ('--depth', '1', f'{SERVER}/{repository()}')
     git(home, 'fetch', '-q', *scope, *wanted, **credentials(token))
     git(home, 'checkout', '-q', '--detach', sha)
     if git(home, 'rev-parse', 'HEAD').decode().strip() != sha:
@@ -386,13 +398,23 @@ def refused(temp: Path, reason: str) -> int:
 def main() -> int:
     """Prepare the runner; on any failure the source is removed again."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('sha')
+    parser.add_argument('sha', nargs='?')
+    parser.add_argument('--source', action='store_true', help='print the source and stop')
     parser.add_argument('--history', action='store_true')
     parser.add_argument('--receipts', type=Path)
     parser.add_argument('--site', type=Path)
     parser.add_argument('--base')
     parser.add_argument('--full-history', action='store_true')
     args = parser.parse_args()
+    if args.source:
+        try:
+            print(repository())
+        except RefusedError as error:
+            print(f'crysta-fetch refused: {error}', file=sys.stderr)
+            return 1
+        return 0
+    if not args.sha:
+        parser.error('a crysta commit is required')
     temp = Path(os.environ['RUNNER_TEMP'])
     try:
         count = prepare(temp, args)
