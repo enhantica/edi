@@ -5405,7 +5405,7 @@ std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::
 }
 
 std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path) {
-    const std::string refusal = moving_axis_refusal(experiment, path);
+    std::string refusal = moving_axis_refusal(experiment, path);
     if (!refusal.empty()) return refusal;
     const std::string gsas = gsas_data_refusal(path);
     return gsas.empty() ? instrument_data_refusal(path) : gsas;
