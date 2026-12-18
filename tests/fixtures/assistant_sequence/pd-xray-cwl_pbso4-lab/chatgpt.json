@@ -5,7 +5,7 @@
  "model": "gpt-6.2-sol",
  "effort": "medium",
  "show_actions": false,
- "edi_revision": "86d28ad117045afedf4de6d71c4461e944bbd668",
+ "edi_revision": "a1eb6ba904c5fa8ae393e7d1f8d42f2218b70489",
  "crysta_revision": "9a7dca458405601cb9a92d4e3da6b8527e2cfc61",
  "sdk_source_kind": "manifest",
  "runtime_pin": "codex 0.172.0",
@@ -14,14 +14,14 @@
   "version": "codex-app-server 0.172.0"
  },
  "instruction_digest": "8663eeb3e1f1457cd5f40debebf0481d961d4884ddb5bdb743754f8cde6b9555",
- "instructions_sha256": "2bae3ed8d84c540cb40d83274c4c9d50707ee66defddace6a9ade12db8fa239e",
+ "instructions_sha256": "ecbdddd73f19e0589135097fbc369cb75adc85ec975db409d0e46ca813aff297",
  "fixture_digest": "1e44af50108e703f2a5cbca9fe6c486036f01160f61f2a55feceeb8683be691a",
  "submitted_prompt": "Fit this project.",
  "assistant_terminal": {
   "status": "completed",
   "native_settlement": "settled",
   "message_status": "completed",
-  "text": "Edi completed the PbSO\u2084 powder fit and stopped at a plateau. **Reduced \u03c7\u00b2 = 2.97257; Rwp = 8.39733%.** The fit used 5,799 observations and 33 free parameters. Project saved.\n\n| Scope | Key fitted values (\u00b1 standard uncertainty) |\n|---|---|\n| `pbso4` | \\(a = 8.480832 \\pm 0.000088\\) \u00c5; \\(b = 5.398925 \\pm 0.000058\\) \u00c5; \\(c = 6.960503 \\pm 0.000073\\) \u00c5 |\n| `lab` | 2\u03b8 offset = \u22120.03138 \u00b1 0.00082\u00b0; PbSO\u2084 scale = 0.00098114 \u00b1 0.00000249 |\n\nThe free parameters were the three cell lengths, 11 fractional coordinates, five isotropic displacement parameters, phase scale, 2\u03b8 offset, six background coefficients, and six profile terms. The profile fit kept Gaussian U, V and W, mixing term \u03b7\u2080, and asymmetry terms a\u2080 and b\u2080. Wavelengths and occupancies stayed fixed.\n\nThe initial scale and alignment trial varied all three cell lengths, the offset, and the scale. Edi undid it because \\(a\\) and \\(c\\) were strongly anticorrelated, then successfully brought \\(c\\) back in a later stage. The closing simultaneous trial of all 33 terms was rejected because it gave a higher reduced \u03c7\u00b2 than the staged fit."
+  "text": "The standard fit completed and the project was saved. The fit report gives a **reduced \u03c7\u00b2 of 2.9726** and **Rwp of 8.397%**, with 33 free parameters and 5,799 included observations.\n\n| Scope | Key fitted values (\u00b1 standard uncertainty) |\n|---|---|\n| `pbso4` | \\(a = 8.480832 \\pm 0.000088\\) \u00c5; \\(b = 5.398925 \\pm 0.000058\\) \u00c5; \\(c = 6.960503 \\pm 0.000073\\) \u00c5 |\n| `lab` | 2\u03b8 zero offset = \u22120.03138 \u00b1 0.00082\u00b0; PbSO\u2084 scale = 0.00098114 \u00b1 0.00000249 |\n\nThe retained fit varied the cell edges, independent atomic coordinates, and five isotropic displacement parameters in `pbso4`. In `lab`, it varied the scale, zero offset, six background coefficients, profile terms U, V, W and \u03b7\u2080, and two asymmetry terms. Wavelengths and occupancies stayed fixed.\n\nThe initial scale and cell trial was undone because \\(a\\) and \\(c\\) were strongly correlated. The retry held \\(c\\) fixed, and the sequence brought it back in later. The closing simultaneous trial of all 33 parameters was rejected because it did not lower \u03c7\u00b2, so Edi kept the staged result."
  },
  "sequence_version": 1,
  "tool_calls": [
@@ -211,7 +211,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261218-085226",
+     "creation_timestamp_utc": "20261218-140015",
      "fit_result_current": false,
      "fit_undo_available": false,
      "fitting": false,
@@ -1157,7 +1157,7 @@
     ],
     "project": {
      "fitting_mode": "single",
-     "id": "7598804c-3a94-4578-a177-7ffb98841e3a",
+     "id": "4106575d-1239-49b8-82e3-b8bd6ba1b63b",
      "revision": "0"
     },
     "relations": {
@@ -8848,7 +8848,7 @@
     "active": true,
     "committed": true,
     "message": "Project saved.",
-    "path": "/tmp/EasyDiffraction-RIOMfM/pd-xray-cwl_pbso4-lab/project",
+    "path": "/tmp/EasyDiffraction-ZHOoGe/pd-xray-cwl_pbso4-lab/project",
     "presentation_complete": true,
     "reopened": false,
     "saved": true,
@@ -10534,7 +10534,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261218-085253",
+     "creation_timestamp_utc": "20261218-140052",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
