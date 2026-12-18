@@ -80,6 +80,28 @@ project.save_as('kept.h5')                  # a NeXus file (or kept.zip, a zip);
 project.export_zip('handed-on.zip')
 ```
 
+## Exporting to other programs
+
+The **Save** menu's **As GSAS-II…** and **As TOPAS…** (desktop app), `project.export(program, directory, fixed=False)`
+in Python and `export PROGRAM PROJECT DIRECTORY [--fixed]` on both command lines write a copy of the project as that
+program's own job, in a new folder (`<project>-<program>` in the app). The open project does not change. Free values
+stay free in the job, a value that follows another follows it there too, and `--fixed` writes everything fixed.
+
+```sh
+python -m edi export GSAS-II path/to/project lbco-gsas-ii
+python -m edi export TOPAS path/to/project lbco-topas --fixed
+```
+
+| Program | Writes | Takes | Refuses, for example |
+|---|---|---|---|
+| GSAS-II | `project.gpx` | constant-wavelength neutron and X-ray, time-of-flight neutron; several phases and patterns; a magnetic structure on constant-wavelength neutrons, as GSAS-II's nuclear and magnetic phase pair | other peak shapes than the TCH pseudo-Voigt (CW) or Jorgensen–Von Dreele (TOF); anisotropic size or strain; free line-segment background heights; single-crystal data |
+| TOPAS | `project.inp`, one `.xye` per pattern | constant-wavelength neutron and X-ray; several phases and patterns | time of flight; other peak shapes than the TCH pseudo-Voigt; magnetic structures; anisotropic size or strain; a free wavelength; single-crystal data |
+
+Anything a program cannot hold is refused by name before a file is written. Each export adds `export_notes.txt`: what
+was converted, what the program calculates differently, and what was not checked. A fitted project also gets
+`fit_results.txt` with the fit's values and s.u.s. GSAS-II's file is checked with GSAS-II itself; TOPAS's job is
+checked with the rietx engine, not with TOPAS.
+
 ## What a save writes
 
 Values are rounded when they are saved: each value with an uncertainty to the uncertainty's last digit, the
