@@ -9,7 +9,8 @@ required jobs and steps. CI's lint job runs the base branch's copy of this file 
 a pull request cannot drop a job, a step or the check itself together with its entry (ADR-0145).
 
 Each platform P has `build · P`, `test · P · <shard>` over the shards the `changes` job gives it,
-`static · P · <shard>` beside the build, and `report · P` after all of them. The run-wide `Report`
+`static · P · <shard>` beside the build, and `report · P` after all of them. Each desktop platform
+also has `native · P` beside its build, whose archive the build restores. The run-wide `Report`
 job needs every one of these jobs.
 Prints each problem and exits 1.
 """
@@ -134,11 +135,23 @@ def system_app_handoff(jobs: dict) -> list[str]:
     return found
 
 
-def sdk_build(spec: dict, platform: str) -> list[str]:
+def sdk_build(spec: dict, key: str) -> list[str]:
     """Native builds only start once the run holds crysta's archives."""
     success = "&& needs.crysta-sdk.result == 'success' &&"
     if 'crysta-sdk' not in needs(spec) or success not in spec.get('if', ''):
-        return [f'build-{platform} must require a successful crysta-sdk']
+        return [f'{key} must require a successful crysta-sdk']
+    return []
+
+
+def native_handoff(spec: dict, platform: str) -> list[str]:
+    """The build job takes the native job's archive and compiles no native tree of its own."""
+    steps = spec.get('steps') or []
+    if any('EDI_CORE_TARGETS' in (step.get('env') or {}) for step in steps) or not any(
+        step.get('uses') == 'actions/download-artifact@v4'
+        and str((step.get('with') or {}).get('name', '')).startswith('edi-native-')
+        for step in steps
+    ):
+        return [f"{platform}: the build job must restore the native job's archive, not compile it"]
     return []
 
 
@@ -388,8 +401,14 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
         )
         job(build, f'build · {platform}', {'changes'})
         if p in {'linux', 'macos', 'windows'} and build in jobs:
-            found += sdk_build(jobs[build], p)
+            found += sdk_build(jobs[build], build)
             found += desktop_reuse(jobs[build], platform)
+            found += native_handoff(jobs[build], platform)
+        native = [f'native-{p}'] if p in {'linux', 'macos', 'windows'} else []
+        for key in native:
+            job(key, f'native · {platform}', {'changes'})
+            if key in jobs:
+                found += sdk_build(jobs[key], key)
         job(test, f'test · {platform}', {build}, shards)
         bounded(test)
         if test in jobs:
@@ -404,8 +423,8 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
         bounded(static)
         if p != 'webassembly':
             found += moc_handoff(jobs, static, build)
-        job(report, f'report · {platform}', set(keys))
-        platform_jobs += [*keys, report]
+        job(report, f'report · {platform}', {*keys, *native})
+        platform_jobs += [*native, *keys, report]
     found += report_needs(jobs, [*platform_jobs, 'replay-app', 'qualify-app-linux'])
     found += app_replay_problems(jobs)
     found += system_app_handoff(jobs)

@@ -29,8 +29,12 @@ unequal time, since a few files hold most of the run time.
 
 ## How edi's jobs follow it
 
-- `build · <platform>` builds and stores the native code as `edi-native-<sdk>`. Desktop app builds
-  produce the test executables and the prerequisites those executables read. The store action checks
+- `native · <platform>` builds and stores the native code as `edi-native-<sdk>` on each desktop platform,
+  beside `build · <platform>`, which builds the app tree and then restores that archive for the steps that load the
+  native module or list its tests. The two trees compile their own copies of the core, so a cold build takes the
+  longer of the two instead of their sum (measured 2026-12-17 to 18, cold: native 18, 35 and 38 min, app 29, 53 and 42
+  min on Linux, macOS and Windows). Each keeps its own compiler cache. WebAssembly's build job builds both. Desktop
+  app builds produce the test executables and the prerequisites those executables read. The store action checks
   the artifact for protected source before allowing an upload.
 - When a build of the exact checkout already exists, the producer looks it up through the repository's
   Tests workflow across refs. A successful producer can supply its artifact while its test shards

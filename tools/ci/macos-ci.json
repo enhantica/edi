@@ -29,8 +29,10 @@
         "website"
       ],
       "steps": {
+        "native · macOS": [
+          "Build the native code once (core-build, then edi_tests in the same tree)"
+        ],
         "build · macOS": [
-          "Build the native code once (core-build, then edi_tests in the same tree)",
           "Build the app host, the test runner and the image comparator"
         ]
       }

@@ -332,7 +332,7 @@ jobs:
       - name: Keep the selected Bash available to test subprocesses
         shell: bash
         run: python tools/ci/native_shell.py "$BASH"
-      # One compiler cache for the whole build, native code and app, kept right after the app build below.
+      # The app tree's compiler cache, kept right after the app build below; the native job keeps its own.
       - id: ccache
         uses: ./.github/actions/ccache
         with:
@@ -357,20 +357,6 @@ jobs:
           sha: ${{ env.CRYSTA_SOURCE_SHA }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
-      - name: Build the native code once (core-build, then edi_tests in the same tree)
-        timeout-minutes: 70
-        id: build
-        run: pixi run core-build
-        env:
-          EDI_CORE_TARGETS: edi_tests edi_integration_tests
-      - name: Pack the validated native build
-        run: pixi run python tools/ci/edi_native.py pack --out build/edi-native-artifact
-      - uses: ./.github/actions/store
-        with:
-          artifact: edi-native-${{ env.PLATFORM_SDK }}
-          path: build/edi-native-artifact
-          retention-days: 7
-          if-no-files-found: error
       - &app-inputs
         name: Decide whether this run builds and tests the app
         if: ${{ !cancelled() }}
@@ -424,7 +410,7 @@ jobs:
       - name: Build the app host, the test runner and the image comparator
         timeout-minutes: 75
         id: apphost
-        if: ${{ !cancelled() && steps.inputs.outputs.run == 'true' && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.inputs.outputs.run == 'true' }}
         env:
           FAST: ${{ needs.changes.outputs.mode == 'fast' }}
           REUSED: ${{ steps.previous-app-verify.outcome == 'success' }}
@@ -443,6 +429,24 @@ jobs:
           if [ "$APP_PLATFORM" = Linux ]; then
             pixi run -e app --skip-deps cmake --install build/app --prefix "$GITHUB_WORKSPACE/build/edi-app-install"
           fi
+      # The native job's build, checked and unpacked, for the steps below that load the native module or list its
+      # tests; it builds beside this job's app tree, so neither waits for the other's compile.
+      - name: Wait for this platform's native build
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/crysta_sdk_wait.py --job "edi-native-${{ env.PLATFORM_SDK }}" "native · ${{ env.APP_PLATFORM }}"
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: edi-native-${{ env.PLATFORM_SDK }}
+          path: build/edi-native-artifact
+      - name: Restore this run's native build
+        if: ${{ !cancelled() }}
+        id: build
+        run: |
+          echo 'EDI_NATIVE_ARTIFACT=1' >> "$GITHUB_ENV"
+          EDI_NATIVE_ARTIFACT=1 pixi run core-build
       - name: Check QML against the generated modules
         id: app-lint
         if: ${{ !cancelled() && steps.apphost.outcome == 'success' }}
@@ -1143,7 +1147,7 @@ jobs:
     timeout-minutes: 3
     name: report · Linux
     if: ${{ !cancelled() && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    needs: [changes, build-linux, app-inputs-linux, test-linux, static-linux]
+    needs: [changes, native-linux, build-linux, app-inputs-linux, test-linux, static-linux]
     runs-on: *linux
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
@@ -1294,6 +1298,113 @@ jobs:
         shell: python3 tools/ci/public_log.py {0}
     steps: *build-steps
 
+  # The native tree (the core library, its Python module and its C++ tests) builds beside the app tree: each compiles
+  # its own copy of the core, so neither waits for the other; the build and test jobs take this job's archive.
+  native-linux:
+    timeout-minutes: 75
+    name: native · Linux
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-sdk
+    needs: [changes, crysta-sdk, lint]
+    env:
+      PLATFORM_SDK: linux-64
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      # edi's own C++ builds without a warning (ADR-0093).
+      EDI_WERROR: 'ON'
+    runs-on: *linux
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: &native-steps
+      - *windows-git
+      - *native-checkout
+      - *windows-compiler
+      - uses: ./.github/actions/setup-pixi
+      - name: Keep the selected Bash available to test subprocesses
+        shell: bash
+        run: python tools/ci/native_shell.py "$BASH"
+      - id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 400M
+      - name: Restore the native compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-
+            ccache2-core-${{ steps.ccache.outputs.key-prefix }}dev-
+            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
+            ccache2-core-${{ runner.os }}-${{ runner.arch }}-
+      - name: Zero the native compiler cache's statistics
+        shell: bash
+        run: pixi run --skip-deps ccache --zero-stats
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: ${{ env.PLATFORM_SDK }}
+      - *crysta-source
+      - name: Build the native code once (core-build, then edi_tests in the same tree)
+        timeout-minutes: 60
+        id: build
+        run: pixi run core-build
+        env:
+          EDI_CORE_TARGETS: edi_tests edi_integration_tests
+      - name: Native compiler cache statistics
+        if: ${{ !cancelled() && steps.build.conclusion != 'skipped' }}
+        run: pixi run --skip-deps ccache --show-stats
+      - name: Pack the validated native build
+        run: pixi run python tools/ci/edi_native.py pack --out build/edi-native-artifact
+      - uses: ./.github/actions/store
+        with:
+          artifact: edi-native-${{ env.PLATFORM_SDK }}
+          path: build/edi-native-artifact
+          retention-days: 7
+          if-no-files-found: error
+      # dev's runs, and a next-* branch's for its own next run: GitHub lets that branch read no dev cache.
+      - name: Save the native compiler cache
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.ccache.outcome == 'success' && steps.build.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          ccache: pixi run --skip-deps python
+          path: ~/.cache/edi-ccache
+          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+
+  native-macos:
+    timeout-minutes: 75
+    name: native · macOS
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-sdk
+    needs: [changes, crysta-sdk, lint]
+    env:
+      PLATFORM_SDK: osx-arm64
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      # edi's own C++ builds without a warning (ADR-0093).
+      EDI_WERROR: 'ON'
+    runs-on: *macos
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: *native-steps
+
+  native-windows:
+    timeout-minutes: 75
+    name: native · Windows
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-sdk
+    needs: [changes, crysta-sdk, lint]
+    env:
+      PLATFORM_SDK: win-64
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      # edi's own C++ builds without a warning (ADR-0093).
+      EDI_WERROR: 'ON'
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: *native-steps
+
   test-macos:
     name: test · macOS · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
@@ -1350,7 +1461,7 @@ jobs:
     timeout-minutes: 3
     name: report · macOS
     if: ${{ !cancelled() && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    needs: [changes, build-macos, test-macos, static-macos]
+    needs: [changes, native-macos, build-macos, test-macos, static-macos]
     runs-on: *linux
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
@@ -1834,48 +1945,10 @@ jobs:
       - name: Keep the selected Bash available to test subprocesses
         shell: bash
         run: python tools/ci/native_shell.py "$BASH"
-      - id: ccache
-        uses: ./.github/actions/ccache
-        with:
-          max-size: 400M
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/edi-ccache
-          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
-            ccache2-core-${{ runner.os }}-${{ runner.arch }}-
-      - name: Reset the native compiler-cache counters
-        shell: bash
-        run: pixi run --skip-deps ccache --zero-stats
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: win-64
       - *crysta-source
-      - name: Build the native code once (core-build, then edi_tests in the same tree)
-        timeout-minutes: 75
-        id: build
-        run: pixi run core-build
-        env:
-          EDI_CORE_TARGETS: edi_tests edi_integration_tests
-      - name: Native compiler-cache statistics
-        if: ${{ !cancelled() && steps.build.conclusion != 'skipped' }}
-        run: pixi run --skip-deps ccache --show-stats
-      - name: Pack the validated native build
-        run: pixi run python tools/ci/edi_native.py pack --out build/edi-native-artifact
-      - uses: ./.github/actions/store
-        with:
-          artifact: edi-native-win-64
-          path: build/edi-native-artifact
-          retention-days: 7
-          if-no-files-found: error
-      - name: Save the native compiler cache after the attempt
-        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/heads/next-')) && !cancelled() && steps.ccache.outcome == 'success' }}
-        uses: ./.github/actions/store
-        with:
-          ccache: pixi run --skip-deps python
-          path: ~/.cache/edi-ccache
-          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
       # The app compiles the sources the Windows installer compiles, through the installer's own Qt, SDK and compiler
       # settings (tools/ci/app-windows-build.py). Of the app's tests it runs only the cases tests/windows-app-cases.txt
       # lists; the rest run on Linux and macOS.
@@ -1954,6 +2027,24 @@ jobs:
             pixi run --manifest-path tools/installer/pixi.toml python tools/ci/app-windows-build.py \
               --crysta-source .crysta --work build/app-windows --artifact build/edi-windows-app-artifact
           fi
+      # The native job's build, checked and unpacked, for the steps below that load the native module or list its
+      # tests; it builds beside this job's app tree, so neither waits for the other's compile.
+      - name: Wait for this platform's native build
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/crysta_sdk_wait.py --job "edi-native-win-64" "native · ${{ env.APP_PLATFORM }}"
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: edi-native-win-64
+          path: build/edi-native-artifact
+      - name: Restore this run's native build
+        if: ${{ !cancelled() }}
+        id: build
+        run: |
+          echo 'EDI_NATIVE_ARTIFACT=1' >> "$GITHUB_ENV"
+          EDI_NATIVE_ARTIFACT=1 pixi run core-build
       - name: Compiler-cache statistics of the app (Windows)
         if: ${{ !cancelled() && steps.app-source.outcome == 'success' }}
         run: pixi run --manifest-path tools/installer/pixi.toml ccache --show-stats
@@ -2262,7 +2353,7 @@ jobs:
     timeout-minutes: 3
     name: report · Windows
     if: ${{ !cancelled() && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    needs: [changes, build-windows, test-windows, static-windows]
+    needs: [changes, native-windows, build-windows, test-windows, static-windows]
     runs-on: *linux
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
@@ -2780,7 +2871,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, cif, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate]
+    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, fast-gate]
     if: always()
     runs-on: ubuntu-24.04
     steps:
