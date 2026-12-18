@@ -1,0 +1,151 @@
+"""Write the GSAS-II tables edi's .gpx export needs, from GSAS-II itself.
+
+A .gpx file holds what GSAS-II derives from a phase: the space group's own record
+(SpcGroup), each site's symmetry code (SytSym) and the element data GSAS-II's SetupGeneral
+fills in. GSAS-II's scripts read these as written and do not derive them again, so the
+export writes GSAS-II's values. This script, run in the pinned GSAS-II environment
+(tools/deps/gsas-ii), takes them from that revision:
+
+    pixi run --manifest-path tools/deps/gsas-ii/pixi.toml python -m tools.gsas_ii.gpx_tables \
+        --crysta-groups ../crysta/data/space-groups/space_groups.json.gz data/gsas-ii/tables.json
+"""
+
+import argparse
+import gzip
+import json
+from fractions import Fraction
+from pathlib import Path
+
+import numpy as np
+from GSASII import GSASIIElem, GSASIIspc, atmdata
+
+REVISION = '46b3d7b541d344f9506848c37b35737b1a87ddac'
+
+
+def _ops(data: dict) -> list[tuple]:
+    """Every operation of the group, centring and inversion applied, shifts in 24ths."""
+    out = []
+    inversions = (1, -1) if data['SGInv'] else (1,)
+    for centre in np.asarray(data['SGCen']):
+        for sign in inversions:
+            for rotation, shift in data['SGOps']:
+                r = (sign * np.asarray(rotation)).astype(int)
+                t = (sign * np.asarray(shift) + centre) % 1.0
+                t24 = tuple(round(v * 24) % 24 for v in t)
+                out.append((tuple(r.ravel()), t24))
+    return out
+
+
+def signature(ops: list[tuple]) -> str:
+    return ';'.join(
+        ','.join(map(str, r)) + ':' + ','.join(map(str, t)) for r, t in sorted(set(ops))
+    )
+
+
+def _crysta_ops(symops: list[str]) -> list[tuple]:
+    """The operator strings of crysta ("-x+1/2,y,z") as the same rotation and translation pairs."""
+    out = []
+    for text in symops:
+        rows, shifts = [], []
+        for part in text.replace(' ', '').split(','):
+            row = [0, 0, 0]
+            shift = Fraction(0)
+            term = ''
+            for ch in part + '+':
+                if ch in '+-' and term not in {'', '+', '-'}:
+                    sign = -1 if term.startswith('-') else 1
+                    body = term.lstrip('+-')
+                    if body in {'x', 'y', 'z'}:
+                        row['xyz'.index(body)] += sign
+                    else:
+                        shift += sign * Fraction(body)
+                    term = ch
+                else:
+                    term += ch
+            rows.append(row)
+            shifts.append(int((shift % 1) * 24) % 24)
+        out.append((tuple(v for row in rows for v in row), tuple(shifts)))
+    return out
+
+
+def _json(value):
+    if isinstance(value, (np.ndarray, np.generic)):
+        return value.tolist()
+    if isinstance(value, dict):
+        return {str(k): _json(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json(v) for v in value]
+    return value
+
+
+def space_groups(crysta_groups: Path | None) -> list[dict]:
+    symbols = []
+    for group in GSASIIspc.spglist.values():
+        symbols.extend(group)
+    for settings in GSASIIspc.altSettingOrtho.values():
+        symbols.extend(settings.values())
+    symbols.extend(GSASIIspc.spgbyNum[1:])
+    wanted = {}
+    if crysta_groups:
+        with gzip.open(crysta_groups) as stream:
+            entries = json.load(stream)
+        for entry in entries:
+            wanted[signature(_crysta_ops(entry['symop']))] = entry['name_H-M_alt']
+            symbols.append(entry['name_H-M_alt'])
+            if (
+                entry['name_H-M_alt'].startswith('R')
+                and entry.get('IT_coordinate_system_code') == 'r'
+            ):
+                symbols.append(entry['name_H-M_alt'] + ' R')
+    seen = {}
+    for symbol in symbols:
+        if not isinstance(symbol, str) or not symbol.strip():
+            continue
+        error, data = GSASIIspc.SpcGroup(symbol)
+        if error:
+            continue
+        key = signature(_ops(data))
+        if key in seen or (wanted and key not in wanted):
+            continue
+        seen[key] = {'signature': key, 'sgdata': _json(data)}
+    return list(seen.values())
+
+
+def elements() -> dict:
+    table = {}
+    for name in sorted(atmdata.XrayFF):
+        info = GSASIIElem.GetAtomInfo(name)
+        if info['Symbol'] != name:
+            continue
+        base = GSASIIElem.StripValence(name)
+        effective = GSASIIElem.GetEFFtable([base])
+        info['f_e0'] = (
+            float(GSASIIElem.ScatFac(effective[base], 0.0)[0]) if base in effective else 0.0
+        )
+        info.pop('Lande g', None)
+        table[name] = _json(info)
+    return table
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--crysta-groups', type=Path)
+    args = parser.parse_args()
+    tables = {
+        'gsas_ii_revision': REVISION,
+        'operator_names': {k: list(v) for k, v in GSASIIspc.OprName.items()},
+        'site_symmetries': {k: v.strip() for k, v in GSASIIspc.KNsym.items()},
+        'space_groups': space_groups(args.crysta_groups),
+        'elements': elements(),
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(
+        json.dumps(tables, indent=None, sort_keys=True) + '\n', encoding='utf-8'
+    )
+    groups, elements_ = len(tables['space_groups']), len(tables['elements'])
+    print(f'{groups} space groups, {elements_} elements -> {args.output}')
+
+
+if __name__ == '__main__':
+    main()
