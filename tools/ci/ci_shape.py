@@ -28,6 +28,10 @@ PUBLICATION_ENVIRONMENTS = {
     'release-publish.yml': {'publish-downloads': 'public-site'},
 }
 
+# GitHub gives an environment's secrets only to jobs that name it, so the source key is placed in
+# each environment whose jobs read crysta's source, and never at repository scope (ADR-0146).
+SOURCE_ENVIRONMENTS = {'crysta-source', 'codesign', 'public-site', 'testing-feed'}
+
 
 def needs(job: dict) -> set[str]:
     value = job.get('needs') or []
@@ -210,6 +214,47 @@ def publication_problems(filename: str, workflow: dict) -> list[str]:
         if isinstance(name, str) and name.lower() == 'testing-feed':
             found.append(f'{filename}: {key} cannot use the testing-feed environment')
     return found
+
+
+def source_key_problems(filename: str, workflow: dict) -> list[str]:
+    """Every job that reads crysta's source names only environments that hold its key."""
+    found = []
+    for key, job in (workflow.get('jobs') or {}).items():
+        text = json.dumps(job)
+        if 'CRYSTA_SOURCE_KEY' not in text and './.github/actions/crysta-source' not in text:
+            continue
+        assigned = job.get('environment')
+        name = assigned.get('name') if isinstance(assigned, dict) else assigned
+        named = set(re.findall(r"'([^']+)'", name)) if '${{' in str(name) else {name}
+        if not named or not named <= SOURCE_ENVIRONMENTS:
+            found.append(f'{filename}: {key} reads the source in {name!r}, without the source key')
+    return found
+
+
+def conjuncts(condition: str) -> list[str]:
+    """The top-level && terms of a workflow condition; one top-level || makes it a single term."""
+    terms, depth, start, quoted = [], 0, 0, False
+    text = ' '.join(condition.split())
+    for i, char in enumerate(text):
+        quoted ^= char == "'"
+        depth += 0 if quoted else (char == '(') - (char == ')')
+        if not quoted and depth == 0 and text.startswith('||', i):
+            return [text]
+        if not quoted and depth == 0 and text.startswith('&&', i):
+            terms.append(text[start:i].strip())
+            start = i + 2
+    return [*terms, text[start:].strip()]
+
+
+def preview_problems(filename: str, workflow: dict) -> list[str]:
+    """The draft reservation, the preview's first release write, waits for the credentials."""
+    if filename != 'installers.yml':
+        return []
+    job = (workflow.get('jobs') or {}).get('preview-version') or {}
+    proven = "needs.credentials.result == 'success'" in conjuncts(str(job.get('if') or ''))
+    if 'credentials' not in needs(job) or not proven:
+        return [f'{filename}: preview-version must wait for a successful credentials job']
+    return []
 
 
 def app_replay_problems(jobs: dict) -> list[str]:
@@ -511,6 +556,8 @@ def main(argv: list[str]) -> int:
     for publisher in sorted(workflow_paths):
         workflow = yaml.safe_load(publisher.read_text(encoding='utf-8')) or {}
         found += publication_problems(publisher.name, workflow)
+        found += source_key_problems(publisher.name, workflow)
+        found += preview_problems(publisher.name, workflow)
         found += runner_timeouts(publisher.name, workflow)
     crysta = ROOT / '.github/workflows/crysta.yml'
     found += crysta_full_shape(yaml.safe_load(crysta.read_text(encoding='utf-8')), table)

@@ -25,14 +25,18 @@ permissions:
   # crysta's jobs read their platform's SDK artifact as it lands (.github/actions/crysta-sdk).
   actions: read
 
+env:
+  # The private source repository's name, so a rename changes no workflow (ADR-0146).
+  CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
+
 jobs:
-  # Refuses a run from another branch, and a commit that is not a full id or not in enhantica/crysta, before any
+  # Refuses a run from another branch, and a commit that is not a full id or not in crysta's source repository, before any
   # build. Nothing of crysta's comes onto this runner: the check asks GitHub for the commit's record alone.
   subject:
     timeout-minutes: 5
     name: the crysta commit asked for
     if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.subject.outputs.sha }}
@@ -50,23 +54,36 @@ jobs:
             echo "crysta-sha is not a full commit id (40 lowercase hex)" >&2
             exit 1
           fi
+          # With no repository named, the token would read every repository the app is installed on.
+          if [[ ! "$CRYSTA_SOURCE" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+            echo "the organization variable CRYSTA_SOURCE does not name crysta's source repository" >&2
+            exit 1
+          fi
       - name: Mint a crysta read token
         id: token
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
-          owner: enhantica
-          repositories: crysta
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.CRYSTA_SOURCE }}
           permission-contents: read
-      - name: Refuse a commit enhantica/crysta does not have
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # A renamed repository's old name still answers: check the id and visibility GitHub returns.
+      - name: Refuse a repository that is not the private source
+        env:
+          TOKEN: ${{ steps.token.outputs.token }}
+        run: python3 tools/ci/crysta_fetch.py --prove-source
+      - name: Refuse a commit the source repository does not have
         id: subject
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           SHA: ${{ inputs.crysta-sha }}
         run: |
-          if ! gh api "repos/enhantica/crysta/git/commits/$SHA" --silent; then
-            echo "enhantica/crysta has no commit $SHA" >&2
+          if ! gh api "repos/$GITHUB_REPOSITORY_OWNER/$CRYSTA_SOURCE/git/commits/$SHA" --silent; then
+            echo "$GITHUB_REPOSITORY_OWNER/$CRYSTA_SOURCE has no commit $SHA" >&2
             exit 1
           fi
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"

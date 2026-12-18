@@ -16,11 +16,15 @@ on:
 permissions:
   contents: read
 
+env:
+  # The private source repository's name, so a rename changes no workflow (ADR-0146).
+  CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
+
 jobs:
   publish:
     timeout-minutes: 55
     if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
-    environment: crysta-sdk
+    environment: crysta-source
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -136,7 +140,7 @@ jobs:
         with:
           sha: ${{ steps.crysta.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
           history: 'true'
           receipts: source-checks
       - name: Keep the installed lesson notebook receipt
@@ -190,7 +194,7 @@ jobs:
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.EDI_APP_KEY }}
           owner: enhantica
           repositories: edi-sites
       - name: Unpack the released web app
@@ -240,7 +244,7 @@ jobs:
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.EDI_APP_KEY }}
           owner: enhantica
           repositories: edi-download
       - name: Publish this release's download repositories

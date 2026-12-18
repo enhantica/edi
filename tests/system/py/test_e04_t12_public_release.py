@@ -1258,7 +1258,7 @@ def fetch_documentation_publication_pins(root, runner, remote, pin, steps):
     (fetch,) = [
         step
         for step in action['runs']['steps']
-        if 'tools/ci/crysta_fetch.py' in step.get('run', '')
+        if 'tools/ci/crysta_fetch.py "$SHA"' in step.get('run', '')
     ]
     script = root / 'source-step.sh'
     script.write_text(fetch['run'], encoding='utf-8')
@@ -1268,15 +1268,15 @@ def fetch_documentation_publication_pins(root, runner, remote, pin, steps):
         script,
         root,
         {
-            **os.environ,
-            'GITHUB_SERVER_URL': remote.as_uri(),
-            'RUNNER_TEMP': str(runner),
+            **source_archive.source_runner_env(runner, remote),
             'GITHUB_ENV': str(output),
             'TOKEN': 'local-fixture-token',
             'SHA': pin,
             'HISTORY': '--history',
             'RECEIPTS': '',
             'SITE': source['with']['site'],
+            'BASE': '',
+            'FULL': '',
         },
         timeout=8,
     )
@@ -1311,6 +1311,10 @@ def test_docs_publish_retains_deployed_crysta_pins(tmp_path, publication_engine)
         'portable_paths.py',
     ):
         shutil.copyfile(ROOT / 'tools/ci' / name, scripts / name)
+    release = root / 'tools/release'
+    release.mkdir()
+    for name in ('assistants.py', 'legacy_feed.py', 'note_sections.py', 'versions.py'):
+        shutil.copyfile(ROOT / 'tools/release' / name, release / name)
     (root / 'pixi.toml').write_text(f'CRYSTA_COMMIT = "{current}"\n', encoding='utf-8')
     git(root, 'init', '-q')
     git(root, 'add', '--', 'pixi.toml')

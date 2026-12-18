@@ -76,6 +76,8 @@ concurrency:
 
 # Release PRs and main pushes use pytest's normal strict verdict.
 env:
+  # The private source repository's name, so a rename changes no workflow (ADR-0146).
+  CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
   PYTEST_PLUGINS: >-
     ${{ inputs.release != true && !inputs.replay_app_from &&
         (github.event_name == 'push' && github.ref == 'refs/heads/dev' ||
@@ -290,7 +292,7 @@ jobs:
     timeout-minutes: 4
     name: motif · Linux
     if: ${{ needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    environment: crysta-sdk
+    environment: crysta-source
     needs: changes
     runs-on: *linux
     steps:
@@ -301,7 +303,7 @@ jobs:
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.EDI_APP_KEY }}
           owner: enhantica
           repositories: motif
           permission-contents: read
@@ -317,7 +319,7 @@ jobs:
     timeout-minutes: 110
     name: build · Linux
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.sdk-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, sdk-linux, lint]
     outputs:
       app_attempt: ${{ steps.app-artifact.outputs.attempt }}
@@ -375,7 +377,7 @@ jobs:
         with:
           sha: ${{ env.CRYSTA_SOURCE_SHA }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
       - name: Build the native code once (core-build, then edi_tests in the same tree)
         timeout-minutes: 70
         id: build
@@ -575,7 +577,7 @@ jobs:
     timeout-minutes: 255
     name: test · Linux · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-linux.result == 'success' && (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, build-linux]
     env:
       APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
@@ -903,7 +905,7 @@ jobs:
     timeout-minutes: 187
     name: static · Linux · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.moc-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, moc-linux]
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
@@ -1012,7 +1014,7 @@ jobs:
     name: moc · Linux
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.mode == 'full' && needs.sdk-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     timeout-minutes: 100
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, sdk-linux, lint]
     runs-on: *linux
     outputs:
@@ -1194,7 +1196,7 @@ jobs:
     timeout-minutes: 165
     name: build · macOS
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.sdk-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, sdk-macos, lint]
     outputs:
       app_attempt: ${{ steps.app-artifact.outputs.attempt }}
@@ -1214,7 +1216,7 @@ jobs:
     name: test · macOS · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     timeout-minutes: 255
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, build-macos]
     env:
       APP_ATTEMPT: ${{ needs.build-macos.outputs.app_attempt }}
@@ -1239,7 +1241,7 @@ jobs:
     timeout-minutes: 359
     name: static · macOS · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.moc-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, moc-macos]
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
@@ -1264,7 +1266,7 @@ jobs:
     name: moc · macOS
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.outputs.mode == 'full' && needs.sdk-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     timeout-minutes: 100
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, sdk-macos, lint]
     runs-on: *macos
     outputs:
@@ -1327,7 +1329,7 @@ jobs:
     timeout-minutes: 109
     name: audit
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    environment: crysta-sdk
+    environment: crysta-source
     # After this platform's native build, which it restores. It runs even when the native tests or core fail,
     # so one round lists every failure.
     needs: [changes, sdk-linux, build-linux]
@@ -1377,7 +1379,7 @@ jobs:
     name: system · ${{ matrix.platform }} · ${{ matrix.part }}/3
     # System shards run at night and for releases (ADR-0121).
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    environment: crysta-sdk
+    environment: crysta-source
     # System shards can wait hours for a runner. Keep their inputs in the producer's run artifact (ADR-0121).
     needs: [changes, build-linux]
     env:
@@ -1479,7 +1481,7 @@ jobs:
     timeout-minutes: 359
     name: system · ${{ matrix.platform }} · ${{ matrix.part }}/3
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, build-macos]
     env:
       APP_ATTEMPT: ${{ needs.build-macos.outputs.app_attempt }}
@@ -1588,7 +1590,7 @@ jobs:
     # Runs for every result-changing surface. It runs even when native or core fails, so one round lists
     # every failure; a fork's pull request skips it, as it skips the native job.
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    environment: crysta-sdk
+    environment: crysta-source
     # After this run's native build, which it validates and restores before notebook execution.
     needs: [changes, build-linux]
     env:
@@ -1636,7 +1638,7 @@ jobs:
         with:
           sha: ${{ env.CRYSTA_SOURCE_SHA }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
       - name: Build the native code
         if: ${{ env.NIGHTLY == 'true' && (github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))) }}
         run: pixi run core-build
@@ -1672,7 +1674,7 @@ jobs:
     timeout-minutes: 123
     name: docs
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    environment: crysta-sdk
+    environment: crysta-source
     # After this platform's native build, which it restores. It runs even when the native tests or core fail,
     # so one round lists every failure.
     needs: [changes, build-linux]
@@ -1721,7 +1723,7 @@ jobs:
         with:
           sha: ${{ env.CRYSTA_SOURCE_SHA }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          private-key: ${{ secrets.CRYSTA_SOURCE_KEY }}
       - name: Prepare notebooks
         if: env.NIGHTLY == 'true'
         run: pixi run notebook-prepare
@@ -1789,7 +1791,7 @@ jobs:
     timeout-minutes: 150
     name: build · Windows
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.sdk-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, sdk-windows, lint]
     outputs:
       app_attempt: ${{ steps.windows-build.outputs.app_attempt }}
@@ -1960,7 +1962,7 @@ jobs:
     name: test · Windows · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     timeout-minutes: 90
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, build-windows]
     env:
       APP_PLATFORM: Windows
@@ -2088,7 +2090,7 @@ jobs:
     name: static · Windows · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.moc-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     timeout-minutes: 150
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, moc-windows]
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
@@ -2178,7 +2180,7 @@ jobs:
     name: moc · Windows
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.sdk-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     timeout-minutes: 100
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, sdk-windows]
     runs-on: windows-2022
     outputs:
@@ -2244,7 +2246,7 @@ jobs:
     name: build · WebAssembly
     # Browser input changes qualify the multithread kit and both isolation routes on pull requests too.
     if: &wasm-qualified ${{ !cancelled() && needs.changes.outputs.mode == 'full' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes]
     outputs:
       browser_bundle: ${{ steps.browser-bundle.outputs.name }}
@@ -2370,7 +2372,7 @@ jobs:
     name: test · WebAssembly · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-webassembly.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     timeout-minutes: 150
-    environment: crysta-sdk
+    environment: crysta-source
     needs: [changes, build-webassembly]
     strategy:
       fail-fast: false
@@ -2631,7 +2633,7 @@ jobs:
     needs: changes
     timeout-minutes: 45
     runs-on: *linux
-    environment: crysta-sdk
+    environment: crysta-source
     env:
       APP_PLATFORM: Linux
       APP_SDK: linux-64
