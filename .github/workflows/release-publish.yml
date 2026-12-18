@@ -139,6 +139,16 @@ jobs:
           receipt: source-checks
           path: build/lessons/wheel-run.json
           if-no-files-found: error
+      # The docs build takes these lessons for the released wheel's when the release published the same bytes.
+      - name: Keep the lessons for the docs build
+        if: steps.lessons.outcome == 'success'
+        uses: ./.github/actions/store
+        with:
+          artifact: release-lessons
+          receipt: source-checks
+          path: build/lessons
+          retention-days: 30
+          if-no-files-found: error
       - name: Unpack the released web app
         run: |
           rm -rf released-webapp
