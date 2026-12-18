@@ -3547,6 +3547,137 @@ private slots:
         QCOMPARE(runFit(), QString());
     }
 
+    // A scan linked online whose files are still downloading when a Save as with Copy data begins: the save fetches
+    // the rest and checks each against the file list the project saved, so unchanged files are copied and the copy opens
+    // without the cache, and a file whose bytes differ from that list is not saved.
+    void onlineScanCopiedWhileItsFilesDownload_data() {
+        QTest::addColumn<bool>("differs");
+        QTest::newRow("unchanged") << false;
+        QTest::newRow("differs from the list") << true;
+    }
+    void onlineScanCopiedWhileItsFilesDownload() {
+        QFETCH(bool, differs);
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QDir from(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp-bm01_scan"));
+        const QStringList points{QStringLiteral("latp_310.dat"), QStringLiteral("latp_311.dat"),
+                                 QStringLiteral("latp_312.dat")};
+        const auto bytes = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto sha256 = [](const QByteArray& data) {
+            return QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
+        };
+        const auto listing = std::make_shared<edi_app::ScanFiles>();
+        std::map<QString, QByteArray> files;
+        QByteArray encodedList;
+        qint64 total = 0;
+        for (const QString& name : points) {
+            const QByteArray content = bytes(from.filePath(QStringLiteral("scan/") + name));
+            QVERIFY(!content.isEmpty());
+            const QByteArray digest = sha256(content);
+            files[name] = content;
+            listing->members.push_back({name.toStdString(), digest.toStdString(), content.size()});
+            encodedList += name.toUtf8() + '\t' + digest + '\n';
+            total += content.size();
+        }
+        const QByteArray listDigest = sha256(encodedList);
+        const QDir source(root.filePath(QStringLiteral("project")));
+        const auto write = [&source](const QString& relative, const QByteArray& content) {
+            const QString path = source.filePath(relative);
+            QFile out(path);
+            return !content.isEmpty() && QDir().mkpath(QFileInfo(path).absolutePath()) &&
+                   out.open(QIODevice::WriteOnly) && out.write(content) == content.size();
+        };
+        for (const QString& relative :
+             {QStringLiteral("project.edi"), QStringLiteral("analysis/analysis.edi"), QStringLiteral("structures/latp.edi"),
+              QStringLiteral("structures/alpo4_c2221.edi"), QStringLiteral("structures/alpo4_p63mc.edi")})
+            QVERIFY(write(relative, bytes(from.filePath(QStringLiteral("project/") + relative))));
+        QByteArray model = bytes(from.filePath(QStringLiteral("project/experiments/bm01.edi")));
+        const auto replaceField = [&model](const QByteArray& field, const QByteArray& value) {
+            const qsizetype start = model.indexOf('\n' + field + ' ') + field.size() + 2;
+            model.replace(start, model.indexOf('\n', start) - start, value);
+        };
+        replaceField("_data_source.digest", listDigest);
+        replaceField("_data_source.bytes", QByteArray::number(total));
+        replaceField("_data_source.file_count", QByteArray::number(points.size()));
+        QVERIFY(write(QStringLiteral("experiments/bm01.edi"), model));
+
+        // The scan fetches its files newest first. The oldest one's request waits unanswered until the save has
+        // begun, as a slow download would; in the second row it then brings other bytes than the list names.
+        const QString& late = points.front();
+        QStringList served;
+        std::vector<std::function<void()>> waiting;
+        bool holding = true;
+        edi_app::Session session(nullptr);
+        connect(&session, &edi_app::Session::projectChanged, &session, [&] {
+            auto* project = session.project();
+            if (!project || project->path() != source.path()) return;
+            project->setScanListFetcher([listing](const QString&, const auto& done) { done(listing, {}); });
+            project->setScanMemberFetcher([&](const QString&, const QString& name, const QString&, const auto& done) {
+                const auto found = files.find(name);
+                if (found == files.end()) return done({}, QStringLiteral("no such file"), false);
+                QByteArray content = found->second;
+                if (differs && name == late) content.replace(content.indexOf('1'), 1, "2");
+                const auto answer = [&served, name, content, done] {
+                    served << name;
+                    done(content, {}, false);
+                };
+                if (holding && name == late) waiting.emplace_back(answer);
+                else answer();
+            });
+        });
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(source.path())), qPrintable(session.lastError()));
+        auto* project = session.project();
+        // As the app's session does when a scan opens: its files are read as they are needed, the shown one first.
+        project->downloadCollectionData();
+        QTRY_VERIFY_WITH_TIMEOUT(project->experiments()->rowCount() == points.size() && !served.isEmpty() &&
+                                     project->readyForEdit() && !project->calculating(),
+                                 60000);
+        QVERIFY2(!served.contains(late), qPrintable(served.join(u',')));
+        project->setIncludeDataOnSave(QStringLiteral("all"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const QString copy = root.filePath(QStringLiteral("copy"));
+        // Answered once the save waits for it.
+        holding = false;
+        QTimer::singleShot(0, &session, [&waiting] {
+            for (const auto& answer : std::exchange(waiting, {})) answer();
+        });
+        session.setNextSaveData(QStringLiteral("copy"));
+        const bool saved = session.saveProjectAs(QUrl::fromLocalFile(copy), false, false);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(served.contains(late), qPrintable(QStringLiteral("saved %1: %2; served %3")
+                                                       .arg(saved)
+                                                       .arg(session.lastError(), served.join(u','))));
+        if (differs) {
+            QVERIFY(!saved);
+            QVERIFY(!session.lastError().isEmpty());
+            QVERIFY(!QFileInfo::exists(copy));
+            return;
+        }
+        QVERIFY2(saved, qPrintable(session.lastError()));
+        for (const QString& name : points) {
+            QString copied;
+            for (QDirIterator it(copy, {name}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();) copied = it.next();
+            QVERIFY2(!copied.isEmpty(), qPrintable(name));
+            QCOMPARE(bytes(copied), files[name]);
+        }
+        // Opened with an empty cache and nothing to fetch: the copy holds its files.
+        session.closeProject();
+        QTemporaryDir empty;
+        QVERIFY(empty.isValid());
+        edi::online::set_cache_root(empty.path().toStdString());
+        files.clear();
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(copy)), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit() && !session.project()->calculating(), 60000);
+        QCOMPARE(session.project()->missingDataFolder(), QString());
+        QCOMPARE(session.project()->experiments()->rowCount(), points.size());
+    }
+
     void linkedScanFitsAgainAfterAPointIsShown_data() {
         QTest::addColumn<bool>("cached");
         QTest::addColumn<bool>("edited");

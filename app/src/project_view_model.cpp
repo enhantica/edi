@@ -2463,8 +2463,12 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree, QJsonObject* frames) c
                                           {QStringLiteral("pattern"), QString::fromStdString(project.sequential_fit.file_pattern)},
                                           {QStringLiteral("files"), static_cast<double>(scan_session_->datasets().files.size())}});
         // A scan folder outside the project, a project not saved yet included, which a save may copy in: each frame's
-        // SHA-256 as the save starts, which its copy must have (includeDataInto).
-        if (frames != nullptr && outside_project(base, folder)) {
+        // SHA-256 as the save starts, which its copy must have (includeDataInto). A scan linked online has its saved
+        // file list for that, and frames still to download.
+        const bool listed = std::any_of(project.experiments.begin(), project.experiments.end(), [](const auto& each) {
+            return each->data_file_count && *each->data_file_count > 1;
+        });
+        if (frames != nullptr && !listed && outside_project(base, folder)) {
             for (const std::string& file : edi::scan_data_files(scan_session_->datasets())) {
                 const QString each = QDir::cleanPath(QDir(folder).filePath(QString::fromStdString(file)));
                 frames->insert(each, QJsonObject{{QStringLiteral("sha256"), file_sha256(each)},
@@ -2979,6 +2983,11 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
         }
         target = QDir::cleanPath(root.filePath(folder));
         std::vector<edi::online::ListedFile> copied;
+        // A scan linked online is checked against the file list the project saved, below: its files may still be
+        // downloading when the save begins.
+        const auto link = std::find_if(embedded.begin(), embedded.end(), [](const Embedded& each) {
+            return each.file_count && *each.file_count > 1;
+        });
         // Every file of every point: a series of joint fits has one per experiment.
         for (const std::string& file : edi::scan_data_files(scan_session_->datasets())) {
             const QString each = QString::fromStdString(file);
@@ -2995,7 +3004,7 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
                 return tr("%1 could not be copied into the saved project").arg(each);
             }
             const std::string hash = hash_or_empty(to.toStdString());
-            if (started.isEmpty() || hash.empty() || QString::fromStdString(hash) != started) {
+            if (link == embedded.end() && (started.isEmpty() || hash.empty() || QString::fromStdString(hash) != started)) {
                 QDir(target).removeRecursively();
                 restore();
                 return tr("%1 changed while the project was being saved: save again").arg(each);
@@ -3003,9 +3012,6 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
             copied.push_back({file, hash, QFileInfo(to).size()});
         }
         // A scan linked online: the copied files must be the ones its saved file list names before its link goes.
-        const auto link = std::find_if(embedded.begin(), embedded.end(), [](const Embedded& each) {
-            return each.file_count && *each.file_count > 1;
-        });
         if (link != embedded.end()) {
             std::string digest;
             try {
