@@ -296,6 +296,7 @@ struct Session::PendingOpenSource {
 
 Session::Session(QObject* parent, AssistantWorkReportOptions options)
     : QObject(parent), work_report_options_(options), examples_(new ExampleListModel(this)), warnings_(new WarningListModel(this)) {
+    current_ = this;
     online_sources_ = new OnlineSourcesModel(this);
     online_search_ = new OnlineSearch(online_sources_, this);
     // The example projects come from the collections (ADR-0068); the bundled catalogue alone lists them.
@@ -309,6 +310,7 @@ Session::Session(QObject* parent, AssistantWorkReportOptions options)
 #if EDI_APP_ASSISTANT && !defined(__EMSCRIPTEN__)
 Session::Session(edi::assistant::native::NativeDependencies dependencies,QObject* parent,AssistantWorkReportOptions options)
     : QObject(parent),work_report_options_(options),examples_(new ExampleListModel(this)),warnings_(new WarningListModel(this)) {
+    current_ = this;
     online_sources_ = new OnlineSourcesModel(this);
     online_search_ = new OnlineSearch(online_sources_, this);
     // The example projects come from the collections (ADR-0068); the bundled catalogue alone lists them.
@@ -355,6 +357,7 @@ bool Session::assistantSaveNotified(ProjectViewModel*) const { return false; }
 #endif
 
 Session::~Session() {
+    if (current_ == this) current_ = nullptr;
     // An untitled operation still open ends with the session: no continuation, and its browser claim revoked.
     if (current_untitled_ && !current_untitled_->settled()) {
         current_untitled_->markSuperseding();
@@ -1820,6 +1823,7 @@ bool Session::openExampleNamed(const QString& exampleId) {
     example_download_received_ = 0;
     example_download_total_ = -1;
     emit openingExampleChanged();
+    emit openingChanged();
     if (!receiver || receiver->example_request_ != request) return true;
     emit exampleDownloadReceivedChanged();
     if (!receiver || receiver->example_request_ != request) return true;
@@ -1831,6 +1835,7 @@ bool Session::openExampleNamed(const QString& exampleId) {
         if (!receiver || receiver->example_request_ != request || !receiver->opening_example_) return;
         receiver->opening_example_ = false;
         emit receiver->openingExampleChanged();
+        emit receiver->openingChanged();
         if (!receiver || receiver->example_request_ != request) return;
         if (!opened && !message.isEmpty()) {
             receiver->setLastError(message);
@@ -3085,6 +3090,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     if (example.isEmpty() && opening_example_) {
         opening_example_ = false;
         emit openingExampleChanged();
+        emit openingChanged();
         if (!current() || project_ != target) return false;
     }
     warnings_->setMessages(warnings, warningSources);
@@ -3323,11 +3329,19 @@ std::function<bool(const WebStorageAnswer&)> Session::openRequest(const QString&
     };
 }
 
+std::shared_ptr<void> Session::webOpening() {
+    if (web_opens_++ == 0) emit openingChanged();
+    const QPointer<Session> receiver(this);
+    return std::shared_ptr<void>(nullptr, [receiver](void*) {
+        if (receiver && --receiver->web_opens_ == 0) emit receiver->openingChanged();
+    });
+}
+
 WebStorage::Answer Session::webOpenAnswer(const QString& root, bool fromFile, bool recovery,
                                            const QJSValue& tutorialOwnsChooser) {
     const QPointer<Session> receiver(this);
-    return [this, receiver, root, fromFile, recovery, tutorialOwnsChooser,
-            current=openRequest(root)](const WebStorageAnswer& answer) {
+    return [this, receiver, root, fromFile, recovery, tutorialOwnsChooser, current=openRequest(root),
+            opening=webOpening()](const WebStorageAnswer& answer) {
         if(!receiver)return;
         // The copy goes with its answer, however that ends: late for a newer open or import, refused, or failed. One
         // that a project works in by then stays.

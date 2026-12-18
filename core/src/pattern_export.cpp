@@ -328,6 +328,27 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
 
 namespace {
 
+// The marker an unfinished write of the project leaves, as crysta writes them, or empty: a project write's journal in
+// the folder (`.crysta-write-*`), a whole-project save's folder beside it (`.<name>.crysta-save-*`), and a results
+// publication's journal (`analysis/.publishing`). Read under the project's lock, so none of them is still being made.
+std::string unfinished_write(fs::path root) {
+    if (!root.has_filename()) root = root.parent_path();  // a trailing separator
+    std::error_code error;
+    const auto any = [&error](const fs::path& folder, const std::string& prefix) {
+        if (!fs::is_directory(folder, error)) return false;
+        for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+            if (it->path().filename().string().starts_with(prefix)) return true;
+        return false;
+    };
+    if (any(root, ".crysta-write-")) return "a write";
+    if (root.has_parent_path() && any(root.parent_path(), "." + root.filename().string() + ".crysta-save-"))
+        return "a save";
+    if (fs::symlink_status(root / "analysis" / ".publishing", error).type() != fs::file_type::not_found)
+        return "a fit's publication of its results";
+    if (error && error != std::errc::no_such_file_or_directory) return "a write it cannot check (" + error.message() + ")";
+    return {};
+}
+
 // A private copy of the scan's results files, read under the publication lock so no published set is seen half
 // swapped. results.csv is copied first and cut to its last whole row: a sequential fit writes each row's records
 // before the row, so every row copied finds its records in the files copied after it. Removed with the last
@@ -342,17 +363,23 @@ std::shared_ptr<const std::string> snapshot_results(const Project& scan) {
     });
     const fs::path into = fs::path(made) / "analysis";
     fs::create_directory(into);
+    // The project's lock, which every writer of the project and every publication of its results holds: taken, no
+    // other program is writing; a write marker still there is one that program left unfinished.
+    std::optional<crysta::output::ProjectLock> reading;
+    try {
+        reading.emplace(fs::path(root));
+    } catch (const std::exception& failure) {
+        throw std::invalid_argument(std::string("the scan's results cannot be read while they may be written: ") +
+                                    failure.what());
+    }
+    if (const std::string why = unfinished_write(fs::path(root)); !why.empty())
+        throw std::invalid_argument("the project holds " + why +
+                                    " that another program left unfinished: open the project again, which completes or "
+                                    "undoes it, then save");
     std::error_code error;
     if (!fs::exists(folder, error)) {
         if (error) throw std::invalid_argument("the scan's results cannot be read: " + error.message());
         return copy;
-    }
-    std::optional<crysta::PublicationReadLock> reading;
-    try {
-        reading.emplace(folder);
-    } catch (const std::exception& failure) {
-        throw std::invalid_argument(std::string("the scan's results cannot be read while they may be published: ") +
-                                    failure.what());
     }
     // Every results file is copied; a results file name that is there but not a file is refused, as a read of the
     // results refuses it, never copied as absent.

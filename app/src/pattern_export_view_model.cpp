@@ -19,6 +19,7 @@
 #include "fit_view_model.hpp"
 #include "project_view_model.hpp"
 #include "scan_session.hpp"
+#include "session.hpp"
 #include "web_files.hpp"
 
 namespace edi_app {
@@ -192,12 +193,13 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
         return;
     }
     // The results are read only while nothing writes them: the menu item says why it is unavailable.
-    if (const FitViewModel* fit = project_.fit(); fit != nullptr && fit->running()) {
+    // A fit counts from its Start, its data's download included.
+    if (const FitViewModel* fit = project_.fit(); fit != nullptr && (fit->running() || fit->waitingForData())) {
         emit failed(tr("A fit is running: save the patterns when it ends"));
         return;
     }
-    if (project_.saving()) {
-        emit failed(tr("The project is being saved or opened: save the patterns when it is done"));
+    if (project_.saving() || (Session::current() != nullptr && Session::current()->opening())) {
+        emit failed(tr("A project is being saved or opened: save the patterns when it is done"));
         return;
     }
     if (!worker_) {

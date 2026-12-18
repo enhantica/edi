@@ -27,7 +27,7 @@ Row {
     property int plan: 0
     readonly property bool planOpen: planned !== null && planned === patterns
     // Saving every dataset reads the results as saved: unavailable while anything may write them.
-    readonly property string allUnavailable: !project ? "" : project.fit && project.fit.running ? qsTr("Unavailable while a fit runs: save every dataset when it ends") : project.saving ? qsTr("Unavailable while the project is saved or opened") : Session.openingExample ? qsTr("Unavailable while a project is opened") : ""
+    readonly property string allUnavailable: !project ? "" : project.fit && (project.fit.running || project.fit.waitingForData) ? qsTr("Unavailable while a fit runs: save every dataset when it ends") : project.saving ? qsTr("Unavailable while the project is saved or opened") : Session.opening ? qsTr("Unavailable while a project is opened") : ""
 
     spacing: AppSizes.toolbarSpacing
 
@@ -196,19 +196,26 @@ Row {
         objectName: "mainArea.saveData.progress"
         parent: Overlay.overlay
         modal: true
-        // Opened and closed with the save, not bound: a refused Cancel opens it again, with the reason.
+        // Opened and closed with the save. Its Cancel has no reject role, so only the save's end closes it: a Cancel
+        // refused because the files are already being put in place leaves it open and says why.
         property string refusal: ""
 
         closePolicy: Popup.NoAutoClose
         title: qsTr("Saving patterns")
-        // Once the files are being put in place the save can no longer be stopped.
-        standardButtons: save.patterns !== null && save.patterns.finishing ? Dialog.NoButton : Dialog.Cancel
         contentWidth: AppSizes.messagesDialogContentWidth
         contentHeight: progressText.implicitHeight
-        onRejected: {
-            if (save.patterns && !save.patterns.cancel()) {
-                refusal = qsTr("The files are already being put in place, so the save can no longer be cancelled");
-                open();
+        footer: EaElements.DialogButtonBox {
+            EaElements.Button {
+                objectName: "mainArea.saveData.progress.cancel"
+                fontIcon: "ed:close"
+                text: qsTr("Cancel")
+                // Once the files are being put in place the save can no longer be stopped.
+                enabled: save.patterns !== null && !save.patterns.finishing && progressDialog.refusal === ""
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: {
+                    if (save.patterns && !save.patterns.cancel())
+                        progressDialog.refusal = qsTr("The files are already being put in place, so the save can no longer be cancelled");
+                }
             }
         }
         EaElements.Label {
