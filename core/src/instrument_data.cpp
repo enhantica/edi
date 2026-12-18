@@ -2,12 +2,12 @@
 // Which maker's reader takes a diffractometer data file, and what the readers share. ADR-0141.
 #include "edi/instrument_data.hpp"
 
-#include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 
 #include "instrument_data_detail.hpp"
+#include "number_token.hpp"
 #include "whole_file.hpp"
 
 namespace edi {
@@ -48,11 +48,9 @@ pugi::xml_document parsed_xml(const std::string& text, const std::string& where)
 double field_number(std::string_view text, const std::string& where) {
     const auto start = text.find_first_not_of(" \t\r\n");
     if (start != std::string_view::npos) text = text.substr(start, text.find_last_not_of(" \t\r\n") - start + 1);
-    if (!text.empty() && text.front() == '+') text.remove_prefix(1);
     double value = 0.0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (error != std::errc{} || end != text.data() + text.size() || !std::isfinite(value))
-        throw IoError(where + ": '" + std::string(text) + "' is not a number");
+    const std::string token(text);
+    if (read_number(token, value) != NumberToken::ok) throw IoError(where + ": '" + token + "' is not a number");
     return value;
 }
 
