@@ -3,9 +3,11 @@
 
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
+#include "fullprof_project_io.hpp"
 #include "gpx_writer.hpp"
 #include "json.hpp"
 #include "program_export.hpp"
+#include "crysta/broadening_bases.hpp"
 #include "crysta/cell_symmetry.hpp"
 #include "crysta/symmetry.hpp"
 #include "crysta/tokens.hpp"
@@ -21,6 +23,7 @@
 #include <map>
 #include <numbers>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -286,6 +289,7 @@ struct PhaseTables {
     std::size_t mustrain_terms = 0;
     std::size_t hstrain_terms = 0;
     crysta::CellFreedom cell;
+    std::int64_t id = 0;  // the phase's random id
 };
 
 PhaseTables gsas_tables(const Structure& structure) {
@@ -349,6 +353,89 @@ struct Ids {
     std::int64_t take() { return next++; }
 };
 
+// GSAS-II's name for one of the project's values: its variable, the factor from EasyDiffraction's units, whether
+// GSAS-II ties it by its shift (positions, dAx), so that a tie's offset stays in the start values, and the constraint
+// group it belongs to.
+struct Variable {
+    Object phase;
+    Object histogram;
+    std::string name;
+    Object atom;
+    double factor = 1.;
+    bool shift = false;
+    std::string group;
+};
+
+Variable pattern_variable(std::int64_t histogram, std::string name, double factor = 1.) {
+    return {nullptr, histogram, std::move(name), nullptr, factor, false, "Hist"};
+}
+
+// The project's ties (S19, I10): which values follow another, and GSAS-II's names for the values the file holds.
+class Relations {
+public:
+    explicit Relations(Project& project) : relations_(detail::relation_directions(project, "GSAS-II")) {
+        for (std::size_t i = 0; i < relations_.size(); ++i) index_.emplace(relations_[i].target, i);
+    }
+
+    // Free, or following a free value: GSAS-II refines both.
+    bool moves(const Parameter& p) const { return p.free.get() || index_.contains(&p); }
+    bool moves(const OptionalParameter& p) const { return p && moves(*p); }
+    const detail::RelationDirection* tie(const Parameter& p) const {
+        const auto found = index_.find(&p);
+        return found == index_.end() ? nullptr : &relations_[found->second];
+    }
+
+    void name(const Parameter& p, Variable v) { names_.insert_or_assign(&p, std::move(v)); }
+    void name(const OptionalParameter& p, Variable v) {
+        if (p) name(*p, std::move(v));
+    }
+    // A tie held inside one GSAS-II value, as SH/L holds S/L = D/L.
+    void held(const Parameter& target) { held_.insert(&target); }
+    void add(const std::string& group, List row) { rows_[group].items.emplace_back(std::move(row)); }
+
+    // GSAS-II's Constraints record. A tie is an equivalence, which sets the follower from its source without an
+    // offset (GSASIImapvars.Dict2Map); on positions it ties the shifts, so the start values keep the offset.
+    Dict constraints() {
+        for (const auto& relation : relations_) {
+            if (held_.contains(relation.target)) continue;
+            const auto target = names_.find(relation.target);
+            const auto source = names_.find(relation.source);
+            if (target == names_.end() || source == names_.end()) {
+                unsupported(relation.name + " follows another value, and GSAS-II has no single value to tie it to; "
+                                            "fix it, or remove the constraint, to export");
+            }
+            if (target->second.group != source->second.group) {
+                unsupported(relation.name + " follows a value of another kind; GSAS-II ties a phase's values, a "
+                                            "pattern's or a phase's in one pattern among themselves only");
+            }
+            const double value = relation.target->value.get();
+            const double offset = value - relation.slope * relation.source->value.get();
+            if (!target->second.shift && std::abs(offset) > 1e-9 * std::max(1., std::abs(value))) {
+                unsupported(relation.name + " follows its source with an offset, which a GSAS-II equivalence does "
+                                            "not hold; fix it, or remove the offset, to export");
+            }
+            const double factor = relation.slope * target->second.factor / source->second.factor;
+            add(target->second.group,
+                List{{List{{factor, variable_of(source->second)}}, List{{1., variable_of(target->second)}}, nullptr,
+                      nullptr, "e"}});
+        }
+        Dict out;
+        for (const char* group : {"Hist", "HAP", "Phase", "Global"}) out.items.emplace_back(group, rows_[group]);
+        out.items.emplace_back("_seqmode", "auto-wildcard");
+        out.items.emplace_back("_seqhist", 0);
+        return out;
+    }
+
+    static Object variable_of(const Variable& v) { return gpx::out::variable(v.phase, v.histogram, v.name, v.atom); }
+
+private:
+    std::vector<detail::RelationDirection> relations_;
+    std::map<const Parameter*, std::size_t> index_;
+    std::map<const Parameter*, Variable> names_;
+    std::set<const Parameter*> held_;
+    std::map<std::string, List> rows_;
+};
+
 List triple(double v, bool refine) { return List{{v, v, refine}}; }
 List pair(double v, bool refine) { return List{{v, refine}}; }
 
@@ -360,17 +447,46 @@ double cell_volume(const Cell& cell) {
            std::sqrt(1 - a * a - b * b - c * c + 2 * a * b * c);
 }
 
-bool cell_free(const Cell& cell) {
-    return cell.length_a.free.get() || cell.length_b.free.get() || cell.length_c.free.get() ||
-           cell.angle_alpha.free.get() || cell.angle_beta.free.get() || cell.angle_gamma.free.get();
+// A line-segment background on the pattern's points: straight between the anchors, and the end heights held
+// beyond them, as EasyDiffraction holds them.
+std::vector<double> segment_curve(const BraggPdExperiment& experiment, const std::vector<double>& x) {
+    std::vector<std::pair<double, double>> anchors;
+    for (const auto& point : experiment.background) {
+        anchors.emplace_back(point->position.get(), point->intensity.value.get());
+    }
+    if (anchors.empty()) unsupported(experiment.name.value() + ": the background has no points");
+    std::sort(anchors.begin(), anchors.end());
+    for (std::size_t i = 1; i < anchors.size(); ++i) {
+        if (anchors[i].first == anchors[i - 1].first) {
+            unsupported(experiment.name.value() + ": two background points share one position");
+        }
+    }
+    std::vector<double> y;
+    for (const double at : x) {
+        const auto next = std::lower_bound(anchors.begin(), anchors.end(), std::pair{at, -INFINITY});
+        if (next == anchors.begin()) {
+            y.push_back(anchors.front().second);
+        } else if (next == anchors.end()) {
+            y.push_back(anchors.back().second);
+        } else {
+            const auto& [x0, y0] = *(next - 1);
+            const auto& [x1, y1] = *next;
+            y.push_back(y0 + (y1 - y0) * (at - x0) / (x1 - x0));
+        }
+    }
+    return y;
 }
 
-// GSAS-II's chebyschev-1 background, which runs from the first to the last fitted point, in GSAS-II's basis.
+// GSAS-II's background: its chebyschev-1 series from the first to the last fitted point, in GSAS-II's basis, or for
+// line segments a fixed background pattern, `fixed`, with one zero term (I9).
 Object background(const BraggPdExperiment& experiment, const std::vector<double>& x,
-                  const program_export::FittedRange& range) {
-    if (experiment.background_type == "line-segment") {
-        unsupported(experiment.name.value() + ": a line-segment background is not written to GSAS-II yet");
-    }
+                  const program_export::FittedRange& range, const std::string& fixed) {
+    Dict extra{{{"nDebye", 0},
+                {"debyeTerms", List{}},
+                {"nPeaks", 0},
+                {"peaksList", List{}},
+                {"background PWDR", List{{fixed, 1.0, false}}}}};
+    if (!fixed.empty()) return List{{List{{"chebyschev-1", false, 1, 0.}}, std::move(extra)}};
     // GSAS-II's series runs over the points it slices for the fit, from the first at or above the lower limit to
     // the first at or above the upper one (GSASIIstrMath.errRefine). With the limit halfway past the last kept point
     // that is the next point, which the limit then masks out of the fit.
@@ -380,11 +496,6 @@ Object background(const BraggPdExperiment& experiment, const std::vector<double>
     const auto series = program_export::chebyshev_background(experiment, a, b, "GSAS-II");
     List terms{{"chebyschev-1", series.free, static_cast<int>(series.coefficients.size())}};
     for (const double c : series.coefficients) terms.items.emplace_back(c);
-    Dict extra{{{"nDebye", 0},
-                {"debyeTerms", List{}},
-                {"nPeaks", 0},
-                {"peaksList", List{}},
-                {"background PWDR", List{{"", 1.0, false}}}}};
     return List{{std::move(terms), std::move(extra)}};
 }
 
@@ -397,7 +508,7 @@ struct Pattern {
     double polarization_factor = 1.;  // n of the X-ray polarisation, carried by the scale
 };
 
-Dict instrument_cw(const BraggPdExperiment& experiment, Pattern& pattern) {
+Dict instrument_cw(const BraggPdExperiment& experiment, Pattern& pattern, Relations& relations) {
     const auto name = experiment.name.value() + ": ";
     const auto& peak = experiment.peak;
     const auto& instrument = experiment.instrument;
@@ -408,18 +519,39 @@ Dict instrument_cw(const BraggPdExperiment& experiment, Pattern& pattern) {
     if (peak.resolution_kind == "table" || peak.gauss_law == "two_theta" || peak.lorentz_law == "two_theta") {
         unsupported(name + "GSAS-II has no width table or width law in 2θ");
     }
+    // Each value under its GSAS-II name, edi's value times `factor`, refined when it moves.
+    const auto term = [&](const OptionalParameter& p, const char* key, double factor) {
+        relations.name(p, pattern_variable(pattern.id, key, factor));
+        return triple(value(p) * factor, relations.moves(p));
+    };
     // FWHM² in deg² to GSAS-II's variance in centidegrees².
     const double gauss = 10'000. / (8 * std::numbers::ln2);
-    const auto gaussian = [&](const OptionalParameter& p) { return triple(value(p) * gauss, is_free(p)); };
-    const auto lorentzian = [&](const OptionalParameter& p) { return triple(value(p) * 100., is_free(p)); };
 
-    // GSAS-II has one aperture sum, S/L + D/L.
+    // GSAS-II has one aperture sum, S/L + D/L. Two equal apertures are written as it; moving, one must follow the
+    // other one to one, since two free apertures cannot become one (I10).
     const double s = value(peak.asym_fcj_1), d = value(peak.asym_fcj_2);
-    const bool s_free = is_free(peak.asym_fcj_1), d_free = is_free(peak.asym_fcj_2);
-    if (s_free != d_free || (s_free && s != d) || (!s_free && s != d)) {
-        unsupported(name + "GSAS-II has one axial aperture: S/L and D/L must be equal, and both fixed or both free");
+    const bool s_moves = relations.moves(peak.asym_fcj_1), d_moves = relations.moves(peak.asym_fcj_2);
+    if (s != d || s_moves != d_moves) {
+        unsupported(name + "GSAS-II has one axial aperture: S/L and D/L must be equal, and both fixed or one "
+                           "following the other");
     }
-    if (s_free && s + d < 0.002) unsupported(name + "a free S/L + D/L below GSAS-II's floor of 0.002");
+    if (s_moves) {
+        const auto equal = [&](const OptionalParameter& follower, const OptionalParameter& source) {
+            const auto* tie = relations.tie(*follower);
+            return tie != nullptr && tie->source == &*source && tie->slope == 1.;
+        };
+        if (equal(peak.asym_fcj_2, peak.asym_fcj_1)) {
+            relations.held(*peak.asym_fcj_2);
+            relations.name(peak.asym_fcj_1, pattern_variable(pattern.id, "SH/L", 2.));
+        } else if (equal(peak.asym_fcj_1, peak.asym_fcj_2)) {
+            relations.held(*peak.asym_fcj_1);
+            relations.name(peak.asym_fcj_2, pattern_variable(pattern.id, "SH/L", 2.));
+        } else {
+            unsupported(name + "GSAS-II has one axial aperture: two free apertures cannot become one; make D/L "
+                               "follow S/L, or fix both");
+        }
+        if (s + d < 0.002) unsupported(name + "a free S/L + D/L below GSAS-II's floor of 0.002");
+    }
 
     const std::string mode = pattern.xray ? "PXC" : "PNC";
     Dict out{{{"Type", List{{mode, mode, false}}}, {"Bank", triple(1., false)}}};
@@ -429,42 +561,41 @@ Dict instrument_cw(const BraggPdExperiment& experiment, Pattern& pattern) {
     if (!(first > 0.)) unsupported(name + "the wavelength must be positive");
     if (second != 0. && ratio != 0.) {
         if (!pattern.xray) unsupported(name + "a neutron pattern has one wavelength");
-        out.items.emplace_back("Lam1", triple(first, is_free(instrument.setup_wavelength)));
-        out.items.emplace_back("Lam2", triple(second, is_free(instrument.setup_wavelength_2)));
-        out.items.emplace_back("I(L2)/I(L1)", triple(ratio, is_free(instrument.setup_wavelength_2_to_1_ratio)));
+        out.items.emplace_back("Lam1", term(instrument.setup_wavelength, "Lam1", 1.));
+        out.items.emplace_back("Lam2", term(instrument.setup_wavelength_2, "Lam2", 1.));
+        out.items.emplace_back("I(L2)/I(L1)", term(instrument.setup_wavelength_2_to_1_ratio, "I(L2)/I(L1)", 1.));
     } else {
-        out.items.emplace_back("Lam", triple(first, is_free(instrument.setup_wavelength)));
+        out.items.emplace_back("Lam", term(instrument.setup_wavelength, "Lam", 1.));
     }
-    const auto& zero = instrument.calib_twotheta_offset;
-    out.items.emplace_back("Zero", triple(value(zero), is_free(zero)));
+    out.items.emplace_back("Zero", term(instrument.calib_twotheta_offset, "Zero", 1.));
     if (pattern.xray) {
         // P = 1 - K + K cos²2θm cos²2θ is n (p + (1 - p) cos²2θ) with GSAS-II's p at azimuth 0.
         const double k = value(instrument.setup_polarization_coefficient);
         const double c = std::pow(std::cos(radians(value(instrument.setup_monochromator_twotheta))), 2);
-        if (is_free(instrument.setup_monochromator_twotheta)) {
+        if (relations.moves(instrument.setup_monochromator_twotheta)) {
             unsupported(name + "GSAS-II has no monochromator angle to refine");
         }
-        if (is_free(instrument.setup_polarization_coefficient) && c != 1.) {
-            unsupported(name + "a free polarisation needs a monochromator angle of 0 in GSAS-II");
-        }
+        const bool k_moves = relations.moves(instrument.setup_polarization_coefficient);
+        if (k_moves && c != 1.) unsupported(name + "a free polarisation needs a monochromator angle of 0 in GSAS-II");
         const double n = 1 - k + k * c;
         if (!(n > 0.)) unsupported(name + "the polarisation leaves no intensity");
         pattern.polarization_factor = n;
-        out.items.emplace_back("Polariz.", triple((1 - k) / n, is_free(instrument.setup_polarization_coefficient)));
+        out.items.emplace_back("Polariz.", triple((1 - k) / n, k_moves));
         out.items.emplace_back("Azimuth", triple(0., false));
     }
-    out.items.emplace_back("U", gaussian(peak.broad_gauss_u));
-    out.items.emplace_back("V", gaussian(peak.broad_gauss_v));
-    out.items.emplace_back("W", gaussian(peak.broad_gauss_w));
+    out.items.emplace_back("U", term(peak.broad_gauss_u, "U", gauss));
+    out.items.emplace_back("V", term(peak.broad_gauss_v, "V", gauss));
+    out.items.emplace_back("W", term(peak.broad_gauss_w, "W", gauss));
     // GSAS-II's X goes with 1/cos θ and its Y with tan θ: edi's y and x.
-    out.items.emplace_back("X", lorentzian(peak.broad_lorentz_y));
-    out.items.emplace_back("Y", lorentzian(peak.broad_lorentz_x));
-    out.items.emplace_back("Z", lorentzian(peak.broad_lorentz_z));
-    out.items.emplace_back("SH/L", triple(s + d, s_free));
+    out.items.emplace_back("X", term(peak.broad_lorentz_y, "X", 100.));
+    out.items.emplace_back("Y", term(peak.broad_lorentz_x, "Y", 100.));
+    out.items.emplace_back("Z", term(peak.broad_lorentz_z, "Z", 100.));
+    out.items.emplace_back("SH/L", triple(s + d, s_moves));
     return out;
 }
 
-Dict instrument_tof(const BraggPdExperiment& experiment, std::size_t bank) {
+Dict instrument_tof(const BraggPdExperiment& experiment, std::size_t bank, const Pattern& pattern,
+                    Relations& relations) {
     const auto name = experiment.name.value() + ": ";
     const auto& peak = experiment.peak;
     const auto& instrument = experiment.instrument;
@@ -480,50 +611,60 @@ Dict instrument_tof(const BraggPdExperiment& experiment, std::size_t bank) {
     if (peak.rise_alpha_0.value.get() != 0. || peak.rise_alpha_0.free.get()) {
         unsupported(name + "GSAS-II's rise has no constant term alpha_0");
     }
-    const auto one = [](const Parameter& p) { return triple(p.value.get(), p.free.get()); };
+    const auto one = [&](const Parameter& p, const char* key) {
+        relations.name(p, pattern_variable(pattern.id, key));
+        return triple(p.value.get(), relations.moves(p));
+    };
     const double difc = instrument.calib_d_to_tof_linear.value.get();
-    const double angle = std::abs(instrument.setup_twotheta_bank.value.get());
+    const double bank_angle = instrument.setup_twotheta_bank.value.get();
+    const double angle = std::abs(bank_angle);
+    relations.name(instrument.setup_twotheta_bank, pattern_variable(pattern.id, "2-theta", bank_angle < 0 ? -1. : 1.));
     if (!(difc > 0.) || !(angle > 0.)) unsupported(name + "the bank needs a positive difC and angle");
     // L = difC/(505.632 sin θ) in metres, GSAS-II's own relation.
     const double path = difc / (505.632 * std::sin(radians(angle / 2)));
     return Dict{{{"Type", List{{"PNT", "PNT", false}}},
                  {"Bank", triple(static_cast<double>(bank), false)},
                  {"fltPath", triple(path, false)},
-                 {"2-theta", triple(angle, false)},
-                 {"Zero", one(instrument.calib_d_to_tof_offset)},
-                 {"difC", one(instrument.calib_d_to_tof_linear)},
-                 {"difA", one(instrument.calib_d_to_tof_quadratic)},
+                 {"2-theta", triple(angle, relations.moves(instrument.setup_twotheta_bank))},
+                 {"Zero", one(instrument.calib_d_to_tof_offset, "Zero")},
+                 {"difC", one(instrument.calib_d_to_tof_linear, "difC")},
+                 {"difA", one(instrument.calib_d_to_tof_quadratic, "difA")},
                  {"difB", triple(0., false)},
-                 {"alpha", one(peak.rise_alpha_1)},
-                 {"beta-0", one(peak.decay_beta_0)},
-                 {"beta-1", one(peak.decay_beta_1)},
+                 {"alpha", one(peak.rise_alpha_1, "alpha")},
+                 {"beta-0", one(peak.decay_beta_0, "beta-0")},
+                 {"beta-1", one(peak.decay_beta_1, "beta-1")},
                  {"beta-q", triple(0., false)},
-                 {"sig-0", one(peak.broad_gauss_sigma_0)},
-                 {"sig-1", one(peak.broad_gauss_sigma_1)},
-                 {"sig-2", one(peak.broad_gauss_sigma_2)},
+                 {"sig-0", one(peak.broad_gauss_sigma_0, "sig-0")},
+                 {"sig-1", one(peak.broad_gauss_sigma_1, "sig-1")},
+                 {"sig-2", one(peak.broad_gauss_sigma_2, "sig-2")},
                  {"sig-q", triple(0., false)},
-                 {"Z", one(peak.broad_lorentz_gamma_0)},
-                 {"X", one(peak.broad_lorentz_gamma_1)},
-                 {"Y", one(peak.broad_lorentz_gamma_2)},
+                 {"Z", one(peak.broad_lorentz_gamma_0, "Z")},
+                 {"X", one(peak.broad_lorentz_gamma_1, "X")},
+                 {"Y", one(peak.broad_lorentz_gamma_2, "Y")},
                  {"Azimuth", triple(0., false)}}};
 }
 
 // GSAS-II's default goniometer radius; the displacements are written in µm at this radius.
 constexpr double kRadius = 200.;
 
-Dict sample(const BraggPdExperiment& experiment, const Pattern& pattern, double scale, bool scale_free) {
+Dict sample(const BraggPdExperiment& experiment, const Pattern& pattern, double scale, bool scale_free,
+            Relations& relations) {
     const auto& instrument = experiment.instrument;
     // edi's shifts are in degrees at 2θ = 0 of cos θ and sin 2θ; GSAS-II's in µm: µm = -deg π R / 0.18.
-    const auto shift = [&](const OptionalParameter& p) {
-        return pair(-value(p) * std::numbers::pi * kRadius / 0.18, is_free(p));
+    const double factor = -std::numbers::pi * kRadius / 0.18;
+    const auto shift = [&](const OptionalParameter& p, const char* key) {
+        relations.name(p, pattern_variable(pattern.id, key, factor));
+        return pair(value(p) * factor, relations.moves(p));
     };
     return Dict{{{"InstrName", ""},
                  {"ranId", pattern.id},
                  {"Scale", pair(scale, scale_free)},
                  {"Type", "Debye-Scherrer"},
                  {"Absorption", pair(0., false)},
-                 {"DisplaceX", pattern.tof ? pair(0., false) : shift(instrument.calib_sample_displacement)},
-                 {"DisplaceY", pattern.tof ? pair(0., false) : shift(instrument.calib_sample_transparency)},
+                 {"DisplaceX",
+                  pattern.tof ? pair(0., false) : shift(instrument.calib_sample_displacement, "DisplaceX")},
+                 {"DisplaceY",
+                  pattern.tof ? pair(0., false) : shift(instrument.calib_sample_transparency, "DisplaceY")},
                  {"Temperature", 300.},
                  {"Pressure", 0.1},
                  {"Time", 0.},
@@ -546,22 +687,91 @@ const LinkedStructure* link_for(const BraggPdExperiment& experiment, const Struc
     return nullptr;
 }
 
-void require_unbroadened(const BraggPdExperiment& experiment, const Structure& structure) {
-    for (const auto& broadening : experiment.sample_broadening) {
-        if (broadening->structure_id.value() != structure.name.value()) continue;
-        for (const Parameter* p : broadening->parameters()) {
-            if (p == &broadening->size_mixing || p == &broadening->strain_mixing) continue;
-            if (p->value.get() != 0. || p->free.get()) {
-                unsupported(experiment.name.value() + ": " + structure.name.value() +
-                            ": size and strain broadening are not written to GSAS-II yet");
-            }
-        }
+// One phase's isotropic size or microstrain in GSAS-II's terms (S6, S21, I19, I20): the size D in µm or the
+// microstrain in ppm, its Lorentzian share mx, and whether each is refined.
+struct Isotropic {
+    double value = 0.;
+    double mx = 1.;
+    bool value_free = false;
+    bool mx_free = false;
+};
+
+Isotropic isotropic_part(crysta::IsotropicPart part, const Parameter& gauss, const Parameter& lorentz,
+                         const BraggPdExperiment& experiment, const Pattern& pattern, const Relations& relations,
+                         const std::string& where) {
+    const bool size = part == crysta::IsotropicPart::Size;
+    const std::string what = size ? "size" : "strain";
+    const double g = gauss.value.get(), l = lorentz.value.get();
+    const bool g_moves = relations.moves(gauss), l_moves = relations.moves(lorentz);
+    if (pattern.tof && (g != 0. || g_moves)) {
+        unsupported(where + "GSAS-II's time-of-flight " + what + " is Lorentzian; the Gaussian " + what +
+                    " term must be 0 and fixed");
     }
+    if (g == 0. && g_moves) {
+        unsupported(where + "a Gaussian " + what + " term of 0 cannot be free in GSAS-II; give it a start value");
+    }
+    // GSAS-II works the size width out with λ, and on time of flight both widths with difC, so that value must not
+    // move (I19). Its constant-wavelength strain needs no beam value.
+    const auto& instrument = experiment.instrument;
+    const Parameter* beam = pattern.tof ? &instrument.calib_d_to_tof_linear
+                            : size      ? &*instrument.setup_wavelength
+                                        : nullptr;
+    if (beam != nullptr && relations.moves(*beam) && (g != 0. || l != 0. || g_moves || l_moves)) {
+        unsupported(where + "GSAS-II works the " + what + " width out with " +
+                    (pattern.tof ? "difC" : "the wavelength") + ", which moves in the fit; fix it, or the " + what +
+                    " terms, to export");
+    }
+    const auto fwhm = crysta::isotropic_fwhms(part, g, l, pattern.tof, beam != nullptr ? beam->value.get() : 0.);
+    const double width = fwhm[0] + std::sqrt(fwhm[1]);
+    Isotropic out;
+    if (width == 0.) {
+        if (size) {
+            // GSAS-II divides by the size and has no zero: 10⁶ µm leaves a width far below its own floor (I20).
+            if (l_moves) {
+                unsupported(where + "a size width of 0 cannot be free in GSAS-II, which divides by the size; give "
+                                    "it a start value");
+            }
+            out.value = 1.e6;
+        } else {
+            out.value_free = l_moves;
+        }
+        return out;
+    }
+    out.mx = fwhm[0] / width;
+    // One free term moves alone only when the other is 0, mx then 1 or 0; two free terms are the size and mx.
+    if ((l_moves != g_moves) && ((l_moves && g != 0.) || (g_moves && l != 0.))) {
+        unsupported(where + "GSAS-II moves the Gaussian and Lorentzian " + what +
+                    " terms together; free both, or fix the other one at 0");
+    }
+    out.value_free = l_moves || g_moves;
+    out.mx_free = l_moves && g_moves;
+    // GSAS-II's constant-wavelength microstrain is twice crysta's.
+    out.value = size ? 1. / (1.e4 * width) : 1.e6 * width * (pattern.tof ? 1. : 2.);
+    return out;
 }
 
-// GSAS-II's per phase and histogram record, with the size and strain of a phase without sample broadening: a size
-// of 10⁶ µm, which leaves a width far below GSAS-II's own floor, and no strain.
-Dict phase_histogram(const Pattern& pattern, const PhaseTables& tables, double scale, bool scale_free) {
+// GSAS-II's per phase and histogram record. A phase without sample broadening has a size of 10⁶ µm and no strain.
+Dict phase_histogram(const BraggPdExperiment& experiment, const Structure& structure, const Pattern& pattern,
+                     const PhaseTables& tables, double scale, bool scale_free, const Relations& relations) {
+    const auto where = experiment.name.value() + ": " + structure.name.value() + ": ";
+    Isotropic size{1.e6, 1., false, false}, strain;
+    for (const auto& row : experiment.sample_broadening) {
+        if (row->structure_id.value() != structure.name.value()) continue;
+        const std::array<std::pair<const char*, std::string>, 2> models{
+            {{"size", row->size_model.value()}, {"strain", row->strain_model.value()}}};
+        for (const auto& [kind, model] : models) {
+            if (model != "none" && model != "isotropic") {
+                unsupported(where + "anisotropic " + kind + " broadening (" + model + ") is not written to GSAS-II");
+            }
+        }
+        if (relations.moves(row->size_mixing) || relations.moves(row->strain_mixing)) {
+            unsupported(where + "GSAS-II's isotropic size and strain have no place for a free mixing");
+        }
+        size = isotropic_part(crysta::IsotropicPart::Size, row->broad_gauss_size, row->broad_lorentz_size, experiment,
+                              pattern, relations, where);
+        strain = isotropic_part(crysta::IsotropicPart::Strain, row->broad_gauss_strain, row->broad_lorentz_strain,
+                                experiment, pattern, relations, where);
+    }
     List mustrain_values, mustrain_flags, strain_values, strain_flags;
     for (std::size_t i = 0; i < tables.mustrain_terms; ++i) {
         mustrain_values.items.emplace_back(0.01);
@@ -582,9 +792,11 @@ Dict phase_histogram(const Pattern& pattern, const PhaseTables& tables, double s
                  {"Scale", pair(scale, scale_free)},
                  {"Type", mode},
                  {"Pref.Ori.", List{{"MD", 1.0, false, List{{0, 0, 1}}, 0, Dict{}, List{}, 0.1}}},
-                 {"Size", List{{"isotropic", List{{1.e6, 1.e6, 1.}}, falses(3), List{{0, 0, 1}},
+                 {"Size", List{{"isotropic", List{{size.value, size.value, size.mx}},
+                                List{{size.value_free, false, size.mx_free}}, List{{0, 0, 1}},
                                 List{{1., 1., 1., 0., 0., 0.}}, falses(6)}}},
-                 {"Mustrain", List{{"isotropic", List{{0., 0., 1.}}, falses(3), List{{0, 0, 1}},
+                 {"Mustrain", List{{"isotropic", List{{strain.value, strain.value, strain.mx}},
+                                    List{{strain.value_free, false, strain.mx_free}}, List{{0, 0, 1}},
                                     std::move(mustrain_values), std::move(mustrain_flags)}}},
                  {"HStrain", List{{std::move(strain_values), std::move(strain_flags)}}},
                  {"Extinction", pair(0., false)},
@@ -597,7 +809,7 @@ Dict phase_histogram(const Pattern& pattern, const PhaseTables& tables, double s
 // One site as GSAS-II's atom row: name, type, refine flags, x y z, occupancy, site symmetry, multiplicity, I or A,
 // Uiso, U11 U22 U33 U12 U13 U23 and the random id. Displacements are U in Å².
 List atom_row(const Structure& structure, const AtomSite& site, const Site& symmetry, const std::string& symbol,
-              std::int64_t id) {
+              std::int64_t phase_id, std::int64_t id, Relations& relations) {
     const auto name = structure.name.value() + ": " + site.id.value() + ": ";
     const std::string kind = site.adp_type.value();
     const double to_u = kind.front() == 'B' ? 1. / (8 * std::numbers::pi * std::numbers::pi) : 1.;
@@ -608,26 +820,64 @@ List atom_row(const Structure& structure, const AtomSite& site, const Site& symm
     const bool anisotropic = kind == "Uani" || kind == "Bani";
     if (kind != "Uiso" && kind != "Biso" && !anisotropic) unsupported(name + "displacement type " + kind);
     if (anisotropic && tensor == nullptr) unsupported(name + "the anisotropic displacements are missing");
+    const auto atom = [&](const Parameter& p, const char* key, double factor, bool shift) {
+        relations.name(p, Variable{phase_id, nullptr, key, id, factor, shift, "Phase"});
+    };
 
-    // GSAS-II's X refines every direction the site symmetry leaves free, so edi's free coordinates must be all of
-    // them or none.
-    const int moving = int{site.fract_x.free.get()} + int{site.fract_y.free.get()} + int{site.fract_z.free.get()};
-    if (moving != 0 && moving != symmetry.free_directions) {
-        unsupported(name + "GSAS-II refines all " + std::to_string(symmetry.free_directions) +
-                    " free coordinates of this site or none; free them all or fix them");
+    // GSAS-II's X and U each refine every direction the site symmetry leaves free, so the values that move must be
+    // all of the site's own values or none (I10).
+    const auto all_or_none = [&](const std::vector<std::pair<const Parameter*, const char*>>& values,
+                                 const char* what) {
+        std::string own;
+        bool any = false, all = true;
+        for (const auto& [p, label] : values) {
+            if (p->dependence == Dependence::SymmetryFixed || p->dependence == Dependence::SymmetryTied) continue;
+            own += std::string(own.empty() ? "" : ", ") + label;
+            const bool moves = relations.moves(*p);
+            any = any || moves;
+            all = all && moves;
+        }
+        if (any && !all) {
+            unsupported(name + "GSAS-II refines all of the site's " + what + " (" + own +
+                        ") or none; free them all or fix them");
+        }
+        return any;
+    };
+    const bool moving = all_or_none({{&site.fract_x, "x"}, {&site.fract_y, "y"}, {&site.fract_z, "z"}},
+                                    "coordinates");
+    int own = 0;
+    for (const Parameter* p : {&site.fract_x, &site.fract_y, &site.fract_z}) {
+        if (p->dependence != Dependence::SymmetryFixed && p->dependence != Dependence::SymmetryTied) ++own;
     }
+    if (moving && own != symmetry.free_directions) {
+        unsupported(name + "GSAS-II gives this site " + std::to_string(symmetry.free_directions) +
+                    " free coordinate directions and EasyDiffraction " + std::to_string(own) +
+                    "; fix its coordinates to export");
+    }
+    atom(site.fract_x, "dAx", 1., true);
+    atom(site.fract_y, "dAy", 1., true);
+    atom(site.fract_z, "dAz", 1., true);
+    atom(site.occupancy, "Afrac", 1., false);
     std::string flags;
-    if (site.occupancy.free.get()) flags += 'F';
-    if (moving != 0) flags += 'X';
-    bool u = !anisotropic && site.adp_iso.free.get();
+    if (relations.moves(site.occupancy)) flags += 'F';
+    if (moving) flags += 'X';
+    bool u = false;
     std::vector<double> uij(6, 0.);
     if (anisotropic) {
         auto& t = const_cast<AtomSiteAniso&>(*tensor);
         const auto components = t.parameters();
+        static const std::array<const char*, 6> keys{"AU11", "AU22", "AU33", "AU12", "AU13", "AU23"};
+        static const std::array<const char*, 6> labels{"U11", "U22", "U33", "U12", "U13", "U23"};
+        std::vector<std::pair<const Parameter*, const char*>> values;
         for (std::size_t i = 0; i < 6; ++i) {
             uij[i] = components[i]->value.get() * to_u;
-            if (components[i]->free.get()) u = true;
+            values.emplace_back(components[i], labels[i]);
+            atom(*components[i], keys[i], to_u, false);
         }
+        u = all_or_none(values, "anisotropic displacements");
+    } else {
+        atom(site.adp_iso, "AUiso", to_u, false);
+        u = relations.moves(site.adp_iso);
     }
     if (u) flags += 'U';
     List row{{site.id.value(), symbol, flags, site.fract_x.value.get(), site.fract_y.value.get(),
@@ -746,7 +996,7 @@ void add_element_records(Dict& general, const Structure& structure, const PhaseT
 
 // GSAS-II refines the cell with one flag, every value its symmetry leaves free, so edi's free cell values must be all
 // of the independent ones or none.
-bool cell_refined(const Structure& structure, const PhaseTables& tables) {
+bool cell_refined(const Structure& structure, const PhaseTables& tables, const Relations& relations) {
     const auto& cell = structure.cell;
     const std::array<const Parameter*, 6> values{&cell.length_a, &cell.length_b, &cell.length_c,
                                                  &cell.angle_alpha, &cell.angle_beta, &cell.angle_gamma};
@@ -754,7 +1004,7 @@ bool cell_refined(const Structure& structure, const PhaseTables& tables) {
     for (std::size_t i = 0; i < 6; ++i) {
         if (!tables.cell.is_independent(i)) continue;
         ++independent;
-        if (values[i]->free.get()) ++moving;
+        if (relations.moves(*values[i])) ++moving;
     }
     if (moving != 0 && moving != independent) {
         unsupported(structure.name.value() + ": GSAS-II refines all " + std::to_string(independent) +
@@ -764,21 +1014,21 @@ bool cell_refined(const Structure& structure, const PhaseTables& tables) {
 }
 
 Dict phase_record(const Structure& structure, const PhaseTables& tables, Dict histograms, std::int64_t id,
-                  Ids& ids) {
+                  Ids& ids, Relations& relations) {
     const auto& cell = structure.cell;
     List atoms;
     for (std::size_t i = 0; i < structure.atom_sites.size(); ++i) {
-        atoms.items.emplace_back(
-            atom_row(structure, *structure.atom_sites[i], tables.sites.at(i), tables.symbols.at(i), ids.take()));
+        atoms.items.emplace_back(atom_row(structure, *structure.atom_sites[i], tables.sites.at(i),
+                                          tables.symbols.at(i), id, ids.take(), relations));
     }
     Dict general{{{"Name", structure.name.value()},
                   {"Type", "nuclear"},
                   {"Modulated", false},
                   {"AtomPtrs", List{{3, 1, 7, 9}}},
                   {"SGData", tables.space_group},
-                  {"Cell", List{{cell_refined(structure, tables), cell.length_a.value.get(), cell.length_b.value.get(),
-                                 cell.length_c.value.get(), cell.angle_alpha.value.get(), cell.angle_beta.value.get(),
-                                 cell.angle_gamma.value.get(), cell_volume(cell)}}},
+                  {"Cell", List{{cell_refined(structure, tables, relations), cell.length_a.value.get(),
+                                 cell.length_b.value.get(), cell.length_c.value.get(), cell.angle_alpha.value.get(),
+                                 cell.angle_beta.value.get(), cell.angle_gamma.value.get(), cell_volume(cell)}}},
                   {"Pawley dmin", 1.0},
                   {"Data plot type", "None"},
                   {"SH Texture", Dict{{{"Order", 0},
@@ -802,10 +1052,11 @@ Dict phase_record(const Structure& structure, const PhaseTables& tables, Dict hi
                  {"RBModels", Dict{}}}};
 }
 
-std::vector<TreeItem> project_tree(const Project& project, program_export::Notes& notes) {
+std::vector<TreeItem> project_tree(Project& project, program_export::Notes& notes) {
     if (project.experiments.empty() || project.structures.empty() || project.sequential_fit.declared()) {
         unsupported("expected a project with measured powder patterns and at least one structure");
     }
+    Relations relations(project);
     Ids ids;
     std::vector<TreeItem> tree;
     tree.push_back({"Notebook", List{{""}}, {}});
@@ -832,14 +1083,8 @@ std::vector<TreeItem> project_tree(const Project& project, program_export::Notes
                           {"ShowCell", false}}},
                     {}});
     tree.push_back({"Covariance", Dict{}, {}});
-    tree.push_back({"Constraints",
-                    Dict{{{"Hist", List{}},
-                          {"HAP", List{}},
-                          {"Phase", List{}},
-                          {"Global", List{}},
-                          {"_seqmode", "auto-wildcard"},
-                          {"_seqhist", 0}}},
-                    {}});
+    const std::size_t constraints_at = tree.size();
+    tree.push_back({"Constraints", Dict{}, {}});
     tree.push_back({"Restraints", Dict{}, {}});
     tree.push_back({"Rigid bodies",
                     Dict{{{"Vector", Dict{{{"AtInfo", Dict{}}}}},
@@ -877,12 +1122,17 @@ std::vector<TreeItem> project_tree(const Project& project, program_export::Notes
     std::vector<PhaseTables> tables;
     const bool neutrons = std::any_of(patterns.begin(), patterns.end(), [](const Pattern& p) { return !p.xray; });
     for (const auto& structure : project.structures) {
+        if (extracts_intensities(*structure)) {
+            unsupported(structure->name.value() + ": a " + calc_method_token(*structure) +
+                        " phase extracts its intensities, which is not written to GSAS-II");
+        }
         // GSAS-II calculates with its own scattering tables; a length the project sets itself has no place there.
         if (neutrons && !structure->scattering_lengths_fm.empty()) {
             unsupported(structure->name.value() + ": GSAS-II uses its own neutron scattering lengths; remove the "
                         "structure's own lengths to export it");
         }
         tables.push_back(gsas_tables(*structure));
+        tables.back().id = ids.take();
     }
 
     std::vector<Dict> phase_histograms(project.structures.size());
@@ -905,7 +1155,8 @@ std::vector<TreeItem> project_tree(const Project& project, program_export::Notes
             }
             weight[i] = 1. / (sigma[i] * sigma[i]);
         }
-        const auto instrument = pattern.tof ? instrument_tof(experiment, n + 1) : instrument_cw(experiment, pattern);
+        const auto instrument = pattern.tof ? instrument_tof(experiment, n + 1, pattern, relations)
+                                            : instrument_cw(experiment, pattern, relations);
         const auto range = program_export::fitted_range(x, experiment, "GSAS-II");
 
         // The scale: one phase keeps the histogram's, several phases each their own. GSAS-II divides by the cell
@@ -919,25 +1170,38 @@ std::vector<TreeItem> project_tree(const Project& project, program_export::Notes
         bool histogram_free = false;
         for (const auto& [p, link] : links) {
             const auto& structure = *project.structures[p];
-            require_unbroadened(experiment, structure);
             if (link->has_extinction()) unsupported(name + structure.name.value() + ": extinction");
-            if (!link->scale.free.get() && cell_free(structure.cell)) {
+            // GSAS-II's scale carries the cell volume. A free scale of its own takes up the cell's change; a fixed
+            // or tied one would change with the cell differently from EasyDiffraction's (I17).
+            const auto& cell = structure.cell;
+            const bool cell_moves = std::ranges::any_of(
+                std::array{&cell.length_a, &cell.length_b, &cell.length_c, &cell.angle_alpha, &cell.angle_beta,
+                           &cell.angle_gamma},
+                [&](const Parameter* value) { return relations.moves(*value); });
+            const bool scale_own = link->scale.free.get() && relations.tie(link->scale) == nullptr;
+            if (cell_moves && !scale_own) {
                 unsupported(name + structure.name.value() +
-                            ": GSAS-II's scale carries the cell volume, so a fixed scale needs a fixed cell");
+                            ": GSAS-II's scale carries the cell volume, so a scale that is fixed or follows another "
+                            "value needs a fixed cell");
             }
-            const double scale = link->scale.value.get() * cell_volume(structure.cell) * (pattern.tof ? 1. : 100.) *
-                                 pattern.polarization_factor;
+            const double factor = cell_volume(cell) * (pattern.tof ? 1. : 100.) * pattern.polarization_factor;
+            const double scale = link->scale.value.get() * factor;
+            const bool scale_moves = relations.moves(link->scale);
             double phase_scale = 1.;
             bool phase_free = false;
             if (links.size() == 1) {
                 histogram_scale = scale;
-                histogram_free = link->scale.free.get();
+                histogram_free = scale_moves;
+                relations.name(link->scale, pattern_variable(pattern.id, "Scale", factor));
             } else {
                 phase_scale = scale;
-                phase_free = link->scale.free.get();
+                phase_free = scale_moves;
+                relations.name(link->scale,
+                               Variable{tables[p].id, pattern.id, "Scale", nullptr, factor, false, "HAP"});
             }
-            phase_histograms[p].items.emplace_back(pattern.name,
-                                                   phase_histogram(pattern, tables[p], phase_scale, phase_free));
+            phase_histograms[p].items.emplace_back(
+                pattern.name,
+                phase_histogram(experiment, structure, pattern, tables[p], phase_scale, phase_free, relations));
         }
 
         List limits{{List{{x.front(), x.back()}}, List{{range.low, range.high}}}};
@@ -948,45 +1212,96 @@ std::vector<TreeItem> project_tree(const Project& project, program_export::Notes
         const double ymax = *std::max_element(y.begin(), y.end());
         Dict values{{{"wtFactor", experiment.dataset_weight},
                      {"Dummy", false},
-                     {"ranId", pattern.id},
                      {"Offset", List{{0., 0.}}},
                      {"delOffset", 0.02 * ymax},
                      {"refOffset", -0.1 * ymax},
                      {"refDelt", 0.1 * ymax},
                      {"Yminmax", List{{ymin, ymax}}}}};
+        // Line segments: GSAS-II refines no such background, so fixed heights are a fixed background pattern on
+        // the same points, which no phase uses, and free ones are refused (I9).
+        std::string fixed_name;
+        std::vector<double> fixed_curve;
+        if (experiment.background_type == "line-segment") {
+            for (const auto& point : experiment.background) {
+                if (relations.moves(point->intensity)) {
+                    unsupported(name + "GSAS-II cannot fit a line-segment background; fix its heights, or export "
+                                       "with --fixed");
+                }
+            }
+            fixed_name = pattern.name + " background";
+            fixed_curve = segment_curve(experiment, x);
+        }
+        const auto sample_record = sample(experiment, pattern, histogram_scale, histogram_free, relations);
+        const auto pattern_item = [&](const std::string& item, std::int64_t id, Dict head, List points,
+                                      Object back, Dict reflections_of) {
+            head.items.emplace_back("ranId", id);
+            return TreeItem{item,
+                            List{{std::move(head), std::move(points), item}},
+                            {{"Comments", List{}},
+                             {"Limits", limits},
+                             {"Background", std::move(back)},
+                             {"Instrument Parameters", List{{instrument, Dict{}}}},
+                             {"Sample Parameters", sample_record},
+                             {"Peak List", Dict{{{"peaks", List{}}, {"sigDict", Dict{}}}}},
+                             {"Index Peak List", List{{List{}, List{}}}},
+                             {"Unit Cells List", List{}},
+                             {"Reflection Lists", std::move(reflections_of)}}};
+        };
         List points{{column(x), column(y), column(weight), column(zeros), column(zeros), column(zeros)}};
-        tree.push_back({pattern.name,
-                        List{{std::move(values), std::move(points), pattern.name}},
-                        {{"Comments", List{}},
-                         {"Limits", std::move(limits)},
-                         {"Background", background(experiment, x, range)},
-                         {"Instrument Parameters", List{{instrument, Dict{}}}},
-                         {"Sample Parameters", sample(experiment, pattern, histogram_scale, histogram_free)},
-                         {"Peak List", Dict{{{"peaks", List{}}, {"sigDict", Dict{}}}}},
-                         {"Index Peak List", List{{List{}, List{}}}},
-                         {"Unit Cells List", List{}},
-                         {"Reflection Lists", std::move(reflections)}}});
+        tree.push_back(pattern_item(pattern.name, pattern.id, values, std::move(points),
+                                    background(experiment, x, range, fixed_name), std::move(reflections)));
+        if (!fixed_name.empty()) {
+            for (const auto& other : project.experiments) {
+                if ("PWDR " + other->name.value() == fixed_name) {
+                    unsupported(name + "the pattern " + other->name.value() + " has the name GSAS-II gives this "
+                                                                              "pattern's background");
+                }
+            }
+            const double low = *std::min_element(fixed_curve.begin(), fixed_curve.end());
+            const double high = *std::max_element(fixed_curve.begin(), fixed_curve.end());
+            Dict fixed_values{{{"wtFactor", 1.},
+                               {"Dummy", false},
+                               {"Offset", List{{0., 0.}}},
+                               {"delOffset", 0.02 * high},
+                               {"refOffset", -0.1 * high},
+                               {"refDelt", 0.1 * high},
+                               {"Yminmax", List{{low, high}}}}};
+            List fixed_points{{column(x), column(fixed_curve), column(std::vector<double>(x.size(), 1.)),
+                               column(zeros), column(zeros), column(zeros)}};
+            tree.push_back(pattern_item(fixed_name, ids.take(), std::move(fixed_values), std::move(fixed_points),
+                                        background(experiment, x, range, std::string()), Dict{}));
+        }
     }
 
     TreeItem phases{"Phases", Object{}, {}};
     for (std::size_t p = 0; p < project.structures.size(); ++p) {
         const auto& structure = *project.structures[p];
-        phases.children.emplace_back(structure.name.value(), phase_record(structure, tables[p],
-                                                                          std::move(phase_histograms[p]), ids.take(),
-                                                                          ids));
+        phases.children.emplace_back(structure.name.value(),
+                                     phase_record(structure, tables[p], std::move(phase_histograms[p]), tables[p].id,
+                                                  ids, relations));
     }
     tree.push_back(std::move(phases));
+    tree[constraints_at].data = relations.constraints();
     notes.converted.push_back("The background is GSAS-II's Chebyshev series over the fitted range, the same curve "
                               "in GSAS-II's basis.");
     notes.converted.push_back("Displacements are written as U in Å², widths in GSAS-II's centidegree units and the "
                               "scale with the cell volume GSAS-II divides by.");
+    notes.differences.push_back("FCJ asymmetry: GSAS-II's own FCJ profile gives slightly different low-angle peak "
+                                "shapes from EasyDiffraction's.");
+    notes.differences.push_back("Zero shift and sample displacement: GSAS-II applies them at a different stage, so "
+                                "intensities and widths are taken at slightly different angles.");
+    notes.differences.push_back("GSAS-II uses its own scattering factors and neutron scattering lengths.");
+    notes.unchecked.push_back("The file was checked against GSAS-II revision 46b3d7b5 only; another GSAS-II may "
+                              "read it differently.");
+    notes.unchecked.push_back("GSAS-II was not run on this file when it was written: open it and calculate once "
+                              "before fitting.");
     return tree;
 }
 
 }  // namespace
 
 std::string export_gsas_ii_project(const Project& source, const std::string& directory, bool fixed) {
-    const Project project = fixed ? program_export::all_fixed(source) : source;
+    Project project = fixed ? program_export::all_fixed(source) : source;
     program_export::Notes notes;
     const auto tree = project_tree(project, notes);
     return program_export::publish("gsas-ii", directory, "project.gpx", [&](const fs::path& folder) {
@@ -995,7 +1310,7 @@ std::string export_gsas_ii_project(const Project& source, const std::string& dir
         out.close();
         if (!out) unsupported("could not write project.gpx");
         notes.write(folder, "GSAS-II", project);
-        program_export::write_fit_results(project, folder, "project.gpx", "GSAS-II");
+        program_export::write_fit_results(source, folder, "project.gpx", "GSAS-II");
     });
 }
 
