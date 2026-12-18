@@ -105,8 +105,9 @@ saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches 
 - The budget, at each cache's size limit: `dev` holds the Linux and macOS app caches (1 GB each), the Windows app cache
   (0.4 GB), the three native caches (0.4 GB each), the browser compiler cache (2 GB), the browser toolchain and
   crysta's own caches (about 0.4 GB on 2026-12-18): 6.0 GB, and the browser toolchain, not measured yet. `main`'s Pixi
-  cache takes 0.75 GB. That leaves under 3.25 GB, so one `next-*` branch at a time fits with its native and Linux app
-  caches, and a second one pushes the oldest out. On 2026-12-18 eleven superseded pull-request caches held 5.1 GB of 10.4 GB,
+  cache takes 0.75 GB. That leaves under 3.25 GB, so one `next-*` branch at a time fits with its native, app and browser
+  caches as they are filled (0.7 GB for the six native and app caches on 2026-12-18), and a second one pushes the oldest
+  out. A `next-*` branch saves its browser caches too: its crysta pin differs from `dev`'s, so it cannot use theirs. On 2026-12-18 eleven superseded pull-request caches held 5.1 GB of 10.4 GB,
   and GitHub dropped a `next-*` branch's caches between its cold and its warm run.
 - A run of another branch can read only its own caches and those of `main`. A `next-*` branch keeps its own, so its
   second run builds warm and measures the build time `dev` will see; any other branch builds cold.
