@@ -1042,6 +1042,25 @@ struct SequenceAdoption {
             if (!live.experiments[i]->extracted_intensities.empty() || !image.experiments[i]->extracted_intensities.empty())
                 extracted.push_back(i);
         }
+        // The rows before the sequence are the live ones: a Le Bail or Pawley sequence that replaced them keeps
+        // them whole for Undo (ADR-0114 §1), as a single fit does; rows it only moved come back from their starts.
+        for (const auto i : extracted) {
+            const auto& before = live.experiments[i]->extracted_intensities;
+            const auto& after = image.experiments[i]->extracted_intensities;
+            bool same = before.size() == after.size();
+            for (std::size_t row = 0; same && row < before.size(); ++row)
+                same = before[row]->structure_id.value() == after[row]->structure_id.value() &&
+                       before[row]->index_h.get() == after[row]->index_h.get() &&
+                       before[row]->index_k.get() == after[row]->index_k.get() &&
+                       before[row]->index_l.get() == after[row]->index_l.get();
+            auto& snapshot = image.experiments[i]->extracted_intensities_before_fit;
+            snapshot.reset();
+            if (same) continue;
+            std::vector<ExtractedIntensity> rows;
+            rows.reserve(before.size());
+            for (const auto& row : before) rows.push_back(*row);
+            snapshot = std::move(rows);
+        }
         for (std::size_t i = 0; i < image_entries.size(); ++i) {
             const auto& entry = image_entries[i];
             entry.parameter->free = source_entries[i].parameter->free.get();
@@ -1083,7 +1102,11 @@ struct SequenceAdoption {
         }
         for (const auto i : background_points) std::swap(live.experiments[i]->background, image.experiments[i]->background);
         for (const auto i : background_terms) std::swap(live.experiments[i]->background_terms, image.experiments[i]->background_terms);
-        for (const auto i : extracted) std::swap(live.experiments[i]->extracted_intensities, image.experiments[i]->extracted_intensities);
+        for (const auto i : extracted) {
+            std::swap(live.experiments[i]->extracted_intensities, image.experiments[i]->extracted_intensities);
+            std::swap(live.experiments[i]->extracted_intensities_before_fit,
+                      image.experiments[i]->extracted_intensities_before_fit);
+        }
         if (relations) {
             std::swap(live.aliases, image.aliases);
             std::swap(live.constraints, image.constraints);

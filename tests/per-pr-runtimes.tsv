@@ -170,6 +170,7 @@
 #
 # Recorded from: isolated save-dialog replay over edi 5f5e53018
 # Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the replaced-rows undo test (2 nodes, 2026-12-18)
 #
 # Recorded from: isolated chart data loading replay on edi 9af440127
 #
@@ -186,12 +187,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316186
+# inventory_python = 316188
 # inventory_cpp = 78
-# inventory_measured = 222597
+# inventory_measured = 222599
 # inventory_unmeasured = 93667
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120105
+# inventory_pr_python = 120107
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -313070,6 +313071,8 @@ UNMEASURED:not-measured-in-this-join	tests/test_linked_scan_refit.py::test_a_lin
 0.670	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[load]
 1.110	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[save_as]
 4.580	tests/test_undo_fit_restores_intensities.py::test_undo_restores_the_fitted_intensities
+0.530	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[independent]
+3.970	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[sequence]
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
 UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_presentation.cpp::E04-T9 gate 1 every CLI presentation equals crysta's independently loaded categories

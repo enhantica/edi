@@ -275,6 +275,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
             if (source->name.value() == target->name.value()) {
                 copy_fit_share(*target, *source);
                 copy_extracted_intensities(*target, *source);  // the rows a Le Bail or Pawley fit left
+                target->extracted_intensities_before_fit = source->extracted_intensities_before_fit;  // for Undo
                 record_fitted_background(*target);  // the fitted values are its background now (ADR-0040)
             }
         }
@@ -565,6 +566,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             if (target->name.value() == fitted.name.value()) {
                 copy_fit_share(*target, fitted);
                 copy_extracted_intensities(*target, fitted);  // the rows a Le Bail or Pawley fit left
+                target->extracted_intensities_before_fit = fitted.extracted_intensities_before_fit;  // for Undo
                 record_fitted_background(*target);
             }
         }
