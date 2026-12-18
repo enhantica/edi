@@ -1,18 +1,24 @@
-"""Review-11 F17: normal squash and interrupted update handoffs converge."""
+"""A current SDK download can recover after a partial transport failure."""
 
-from __future__ import annotations
+import subprocess
 
-import pytest
-
-from tests.system.py.test_e09_t75_sdk_update import update
+from tests.fixtures.e09_t75_archive_take import NAME, PLATFORM, archive_take, calls, take_command
 
 
-@pytest.mark.parametrize('accident', ['squashed-pin', 'lost-dispatch'])
-def test_f17_retained_squash_pin_and_partial_dispatch_remain_updatable(tmp_path, accident):
-    runs, state, _, _ = update(tmp_path, defect=accident)
-    assert runs[-1].returncode == 0, (
-        f' F17 a valid retained pin or retried handoff must converge: {runs[-1].stderr}'
+def test_archive_take_retries_an_interrupted_download(tmp_path):
+    producer, env = archive_take(tmp_path)
+    (tmp_path / 'mode').write_text('interrupted-once')
+    destination = tmp_path / 'archives'
+    result = subprocess.run(
+        take_command(destination), env=env, capture_output=True, check=False, timeout=8
     )
-    assert state['dispatched'] == ['crysta-sdk/' + state['sha'][:12]], (
-        ' F17 the newest complete committed pin must get its required CI dispatch'
+    downloads = [call for call in calls(tmp_path) if call[:2] == ['run', 'download']]
+    assert len(downloads) == 2 and downloads[0] == downloads[1], (
+        'An interrupted download must retry the exact selected artifact'
+    )
+    assert result.returncode == 0 and b'linux-64 from run 17' in result.stdout, (
+        'A retry must present a qualified producer archive before reporting success'
+    )
+    assert (destination / PLATFORM / NAME).read_bytes() == (producer / NAME).read_bytes(), (
+        'The completed download replaces the interrupted bytes'
     )

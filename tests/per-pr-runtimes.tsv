@@ -10,10 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T11:32:04Z
+# measured_utc = 2026-12-18T15:53:39Z
 #
+# Recorded from: standalone serial Actions-context replay of 13 SDK nodes, replacing 14 retired identities.
 # Recorded from: focused serial pytest replay for 18 added identities, 12 retired.
-#
+# 
 # Recorded from: identity-final.log over b7965cd57 (36 focused nodes)
 # Recorded from: cli-path-geometry.log over b7965cd57 (1 focused nodes)
 # Recorded from: clean-bank.log over b7965cd57 (110 focused nodes)
@@ -22,40 +23,40 @@
 # Recorded from: cadence.log over b7965cd57 (1 focused nodes)
 # Collected tests: 316147; with a reported duration: 117218
 # Module-scoped fixture costs recorded: 259
-#
+# 
 # Recorded from: measured test run (11 node(s) measured once, 222504 banked, 0 stale row(s) dropped)
 # Collected tests: 316059; with a reported duration: 117159
 # Module-scoped fixture costs recorded: 260
-#
+# 
 # Previous measurement receipts
 # Recorded from: measured test run (2 node(s) measured once, 222510 banked, 0 stale row(s) dropped)
 # Collected tests: 316057; with a reported duration: 117156
 # Module-scoped fixture costs recorded: 260
-#
+# 
 # Recorded from: measured test run (27 node(s) measured once, 222485 banked, 2 stale row(s) dropped)
 # Collected tests: 316057; with a reported duration: 117155
 # Module-scoped fixture costs recorded: 260
-#
+# 
 # Recorded from: measured test run (5 node(s) measured once, 222492 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117154
 # Module-scoped fixture costs recorded: 260
-#
+# 
 # Recorded from: measured test run (11 node(s) measured once, 222486 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117154
 # Module-scoped fixture costs recorded: 260
-#
+# 
 # Recorded from: measured test run (13 node(s) measured once, 222483 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117153
 # Module-scoped fixture costs recorded: 260
-#
+# 
 # Recorded from: measured test run (9 node(s) measured once, 222482 banked, 11 stale row(s) dropped)
 # Collected tests: 316040; with a reported duration: 117150
 # Module-scoped fixture costs recorded: 259
-#
+# 
 # Recorded from: measured test run (48 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
 # Collected tests: 316043; with a reported duration: 117146
 # Module-scoped fixture costs recorded: 258
-#
+# 
 # Recorded from: focused native test run locale-base-final.log
 # Collected tests: 316079; with a reported duration: 117143
 # Module-scoped fixture costs recorded: 258
@@ -156,7 +157,8 @@
 # Recorded from: one serial doctest --duration=true run of the three background estimate bound cases
 # Recorded from: one serial pytest --durations=0 run of each renderer of the table values after a fit
 # Recorded from: CoSiO expected-red release Qt host; no pytest duration credited
-#
+# 
+# 
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -171,12 +173,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316146
+# inventory_python = 316145
 # inventory_cpp = 78
-# inventory_measured = 222583
+# inventory_measured = 222582
 # inventory_unmeasured = 93641
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 39255
+# inventory_pr_python = 39254
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -299536,14 +299538,14 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_e09_t74_ci_source_consumption
 0.160	tests/system/py/test_e09_t74_ci_source_consumption.py::test_source_use_counterfactuals_reject_unused_common_values[known-unused-env]
 0.080	tests/system/py/test_e09_t74_ci_source_consumption.py::test_source_use_counterfactuals_reject_unused_common_values[unknown-action]
 0.310	tests/system/py/test_e09_t74_ci_source_consumption.py::test_source_use_counterfactuals_reject_unused_common_values[unused-build-env]
-0.340	tests/system/py/test_e09_t75_ci_scratch.py::test_currency_clone_lifetime_crosses_the_public_check[fail]
-0.380	tests/system/py/test_e09_t75_ci_scratch.py::test_currency_clone_lifetime_crosses_the_public_check[finish]
-0.360	tests/system/py/test_e09_t75_ci_scratch.py::test_currency_clone_lifetime_crosses_the_public_check[kill]
-0.340	tests/system/py/test_e09_t75_ci_scratch.py::test_currency_clone_lifetime_crosses_the_public_check[term]
-0.270	tests/system/py/test_e09_t75_ci_scratch.py::test_download_staging_lifetime_crosses_the_public_sdk_entry[fail]
-0.380	tests/system/py/test_e09_t75_ci_scratch.py::test_download_staging_lifetime_crosses_the_public_sdk_entry[finish]
-0.610	tests/system/py/test_e09_t75_ci_scratch.py::test_download_staging_lifetime_crosses_the_public_sdk_entry[kill]
-0.250	tests/system/py/test_e09_t75_ci_scratch.py::test_download_staging_lifetime_crosses_the_public_sdk_entry[term]
+0.730	tests/system/py/test_e09_t75_ci_scratch.py::test_archive_download_scratch_is_contained_in_runner_temp[fail]
+0.500	tests/system/py/test_e09_t75_ci_scratch.py::test_archive_download_scratch_is_contained_in_runner_temp[finish]
+0.330	tests/system/py/test_e09_t75_ci_scratch.py::test_archive_download_scratch_is_contained_in_runner_temp[kill]
+0.300	tests/system/py/test_e09_t75_ci_scratch.py::test_archive_download_scratch_is_contained_in_runner_temp[term]
+0.330	tests/system/py/test_e09_t75_ci_scratch.py::test_source_fetch_scratch_is_contained_in_runner_temp[fail]
+0.810	tests/system/py/test_e09_t75_ci_scratch.py::test_source_fetch_scratch_is_contained_in_runner_temp[finish]
+0.300	tests/system/py/test_e09_t75_ci_scratch.py::test_source_fetch_scratch_is_contained_in_runner_temp[kill]
+0.250	tests/system/py/test_e09_t75_ci_scratch.py::test_source_fetch_scratch_is_contained_in_runner_temp[term]
 0.710	tests/system/py/test_e09_t75_code_sdk.py::test_f10_app_lock_consumes_the_same_independent_sdk_abi[linux-64]
 0.730	tests/system/py/test_e09_t75_code_sdk.py::test_f10_app_lock_consumes_the_same_independent_sdk_abi[osx-arm64]
 0.030	tests/system/py/test_e09_t75_code_sdk.py::test_f13_direct_sdk_dependency_cannot_mutate_prefix_outside_writer_boundary[held-lock]
@@ -299557,10 +299559,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_e09_t74_ci_source_consumption
 1.560	tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[cache-cli]
 1.540	tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[cache-tests]
 1.040	tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[parent-member]
-2.050	tests/system/py/test_e09_t75_code_update.py::test_f17_retained_squash_pin_and_partial_dispatch_remain_updatable[lost-dispatch]
-1.550	tests/system/py/test_e09_t75_code_update.py::test_f17_retained_squash_pin_and_partial_dispatch_remain_updatable[squashed-pin]
-0.920	tests/system/py/test_e09_t75_currency_unknown.py::test_required_currency_refuses_unknown_before_main_pin_fallback[history]
-0.890	tests/system/py/test_e09_t75_currency_unknown.py::test_required_currency_refuses_unknown_before_main_pin_fallback[tree]
+0.450	tests/system/py/test_e09_t75_code_update.py::test_archive_take_retries_an_interrupted_download
+0.620	tests/system/py/test_e09_t75_currency_unknown.py::test_archive_take_refuses_an_unproven_index[unreadable]
+0.610	tests/system/py/test_e09_t75_currency_unknown.py::test_archive_take_refuses_an_unproven_index[wrong-index]
 0.060	tests/system/py/test_e09_t75_form_semantics.py::test_f1_download_does_not_invent_create_dirs
 0.160	tests/system/py/test_e09_t75_form_semantics.py::test_f1_inherited_grant_output_destination_is_observed
 0.130	tests/system/py/test_e09_t75_form_semantics.py::test_f1_inherited_grant_reader_cannot_swallow_transport_refusal
@@ -300005,8 +300006,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e09_t75_native_executi
 0.080	tests/system/py/test_e09_t75_staging_scratch.py::test_python_ci_staging_obeys_the_job_boundary[term-cli-execution]
 0.070	tests/system/py/test_e09_t75_staging_scratch.py::test_python_ci_staging_obeys_the_job_boundary[term-cli-settings]
 0.170	tests/system/py/test_e09_t75_staging_scratch.py::test_python_ci_staging_obeys_the_job_boundary[term-corpus-policy]
-0.210	tests/system/py/test_e09_t75_update_refusal.py::test_admitted_field_pagination_changes_the_requested_page
-3.880	tests/system/py/test_e09_t75_update_refusal.py::test_successful_updater_retry_cannot_erase_a_transport_refusal
+0.670	tests/system/py/test_e09_t75_update_refusal.py::test_archive_take_checks_downloaded_bytes_before_reporting_success
+0.680	tests/system/py/test_e09_t75_update_refusal.py::test_archive_take_refuses_an_exhausted_transport_with_existing_bytes
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_desktop_availability.py::test_desktop_ai_preferences_stay_available_with_actual_main
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_integration_source.py::test_port_does_not_restore_retired_local_gui_components
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_integration_source.py::test_port_preserves_current_estimator_and_existing_adr_identities[core/include/edi/background_estimate.hpp-a4aeb2902b2455a479908be47257e5f10a02a6feb05cb58b70b7c685ff59c9f0]
