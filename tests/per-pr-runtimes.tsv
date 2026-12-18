@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T14:21:33Z
+# measured_utc = 2026-12-18T22:52:10Z
 #
 # Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
 # Collected tests: 316372; with a reported duration: 117279
@@ -22,6 +22,8 @@
 # Recorded from: focused serial pytest --durations=0 of the independent-reference hold checker tests (2 nodes, 2026-12-18)
 #
 # Recorded from: isolated FullProf population checks with edi a1eb6ba90
+#
+# Recorded from: isolated FullProf catalogue provenance checks over edi ecbf3b236
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -202658,8 +202660,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_example_catalogue.py::te
 0.030	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-cwl_lbco-hrpt_start-4]
 0.020	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-cwl_pbso4_beba-asymmetry]
 0.020	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-cwl_y2o3_beta-adp]
-0.020	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-cwl_yap-spodi_3k]
-0.030	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-tof_cecoal-polaris_chebyshev]
+0.070	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-cwl_yap-spodi_3k]
+0.050	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-tof_cecoal-polaris_chebyshev]
 0.030	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-tof_ceo2-pearl_polynomial]
 0.020	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-tof_diamond-dream_basic]
 0.030	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-neut-tof_fe_pseudo-voigt]
@@ -207038,7 +207040,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_python_path_round
 0.040	tests/integration/py/test_relation_derived_values.py::test_shared_ratio_weight_fraction_uses_the_leader_covariance[False-member]
 0.120	tests/integration/py/test_relation_derived_values.py::test_shared_ratio_weight_fraction_uses_the_leader_covariance[True-leader]
 0.110	tests/integration/py/test_relation_derived_values.py::test_shared_ratio_weight_fraction_uses_the_leader_covariance[True-member]
-0.050	tests/integration/py/test_release_pin_source_bytes.py::test_complete_release_source_pairs_retain_their_archived_byte_identities
+0.070	tests/integration/py/test_release_pin_source_bytes.py::test_complete_release_source_pairs_retain_their_archived_byte_identities
 0.000	tests/integration/py/test_release_pin_source_bytes.py::test_iteration_classification_exception_is_bound_to_its_exact_source
 0.060	tests/integration/py/test_release_pin_source_bytes.py::test_rebinding_a_source_hash_cannot_launder_reference_changes[docs/user/cli/pd-neut-cwl_cosio-d20/expected.json]
 0.000	tests/integration/py/test_release_pin_source_bytes.py::test_rebinding_a_source_hash_cannot_launder_reference_changes[docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/expected.json]
