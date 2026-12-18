@@ -77,3 +77,20 @@ def test_the_retry_receipt_and_origin_are_checked_in_every_outcome():
         assert 'its physical check held' in matrix.accepted_stage_problem(
             _stage(accepted=[X, ADP], tried=[X, ADP]), set(), held
         )
+
+
+def test_a_hold_in_a_case_without_a_reference_count_is_noted_not_failed():
+    # LiF's FullProf archive refines nothing, so its catalogue has no count a hold could reduce.
+    matrix = _matrix()
+    held = {'path': 'experiment.absorption.mu_r', 'rule': 'absorption:no_anchor', 'value': 0.7}
+    report = {'parameters': [], 'held': [held]}
+    failed, questions = [], []
+    credited, owned = matrix.hold_dispositions(
+        'pd-xray-cwl_lif_single', report, {'quantities': {}}, failed, questions
+    )
+    assert (credited, owned, failed) == (0, set(), [])
+    assert questions and 'no free-parameter count' in questions[0]
+    counted = {'quantities': {'n_free': {'value': 3, 'kind': 'reference', 'tol_abs': 0}}}
+    failed, questions = [], []
+    matrix.hold_dispositions('pd-xray-cwl_lif_single', report, counted, failed, questions)
+    assert failed and 'no reference value' in failed[0]

@@ -259,7 +259,10 @@ def hold_dispositions(
     committed project gives it, agrees with it. Anything else fails: a direction the catalogue
     does not record cannot be credited from the run alone. Returns the credited count and the
     catalogue keys the holds own, which the ordinary comparison leaves to this judgement.
+    A case whose catalogue records no free-parameter count (FullProf refined nothing there)
+    has no deficit a hold could hide: its holds are noted, not credited or failed.
     """
+    counted = reference_spec(expected, 'n_free') is not None
     project = CASES / case / 'project'
     structures = len(list((project / 'structures').glob('*.edi'))) or 1
     experiments = len(experiment_names(case)) or 1
@@ -269,6 +272,12 @@ def hold_dispositions(
     for row in report.get('held', []):
         rule, path = str(row.get('rule', '')), str(row.get('path', ''))
         if not rule:
+            continue
+        if not counted:
+            questions.append(
+                f'{case} {path}: held by {rule}; the reference records no free-parameter '
+                f'count, so there is no deficit to reconcile'
+            )
             continue
         label = held_label(path, structures, experiments)
         key = f'param.{label}.value' if label else ''
