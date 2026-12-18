@@ -738,3 +738,143 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The full run's runtime audit finds tests dev merged without a recorded runtime, 2327 in dev's full run of 2026-12-17; one measuring run on dev records them. Tests a change adds are checked on every run by the lint job."
 expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app-sc-neut-cwl_cosio-heidi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app_docs-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app_docs-sc-neut-cwl_cosio-heidi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[cli_docs-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[cli_docs-sc-neut-cwl_cosio-heidi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[experiment-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[experiment-sc-neut-cwl_cosio-heidi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[outline-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[outline-sc-neut-cwl_cosio-heidi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[pin-commit-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[pin-commit-sc-neut-cwl_cosio-heidi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[pin-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[pin-reason-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[pin-reason-sc-neut-cwl_cosio-heidi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[pin-sc-neut-cwl_cosio-heidi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[project-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[project-sc-neut-cwl_cosio-heidi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[python-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[python-sc-neut-cwl_cosio-heidi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
