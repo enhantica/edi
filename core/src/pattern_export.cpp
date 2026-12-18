@@ -319,10 +319,28 @@ std::vector<Edit::ScanValue> scan_dataset_values(const Project& scan, const Scan
     return values;
 }
 
+std::string results_stamp(const Project& scan) {
+    // Every file of the analysis folder, with its size and time: a fit appending a row or record, or publishing a new
+    // set, changes one of them. The patterns folder is the output, not a result.
+    const std::string& root = scan.path.empty() ? scan.scan_data_root : scan.path;
+    std::map<std::string, std::string> files;
+    std::error_code error;
+    for (fs::directory_iterator it(fs::path(root) / "analysis", error), end; !error && it != end; it.increment(error)) {
+        std::error_code ignored;
+        if (!it->is_regular_file(ignored)) continue;
+        const auto size = it->file_size(ignored);
+        const auto time = it->last_write_time(ignored).time_since_epoch().count();
+        files[it->path().filename().string()] = std::to_string(size) + "/" + std::to_string(time);
+    }
+    std::string stamp = error && error != std::errc::no_such_file_or_directory ? "unreadable" : "";
+    for (const auto& [name, state] : files) stamp += name + "=" + state + "\n";
+    return stamp;
+}
+
 ScanPatterns::ScanPatterns(const Project& scan) : ScanPatterns(scan, scan_datasets(scan)) {}
 
 ScanPatterns::ScanPatterns(const Project& scan, ScanDatasets listing)
-    : scan_(scan), listing_(std::move(listing)), index_(index_scan_results(scan_, listing_)) {
+    : scan_(scan), listing_(std::move(listing)), stamp_(results_stamp(scan_)), index_(index_scan_results(scan_, listing_)) {
     if (!index_.error.empty()) throw std::invalid_argument(index_.error);
     if (listing_.joint()) rule_ = SeriesBankRule(scan_);
     names_ = pattern_file_names(listing_.files, experiment_names(scan_, listing_));
@@ -334,14 +352,7 @@ bool ScanPatterns::fitted(std::size_t place) const {
            std::isfinite(index_.rows[place].reduced_chi_square);
 }
 
-bool ScanPatterns::unchanged() const {
-    const ScanResultIndex now = index_scan_results(scan_, listing_);
-    if (!now.error.empty() || now.rows.size() != index_.rows.size()) return false;
-    for (std::size_t place = 0; place < now.rows.size(); ++place)
-        if (now.rows[place].offset != index_.rows[place].offset || now.rows[place].digest != index_.rows[place].digest)
-            return false;
-    return true;
-}
+bool ScanPatterns::unchanged() const { return results_stamp(scan_) == stamp_; }
 
 std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
     const std::string& file = listing_.files.at(place);
@@ -405,6 +416,11 @@ PatternsWritten export_scan_patterns(const ScanPatterns& patterns,
         } catch (const std::exception& refusal) {
             out.failed.emplace_back(patterns.dataset(place), refusal.what());
         }
+        // Checked after the reading and before the writing: a file written was read from one set of results.
+        if (!patterns.unchanged()) {
+            out.changed = true;
+            return out;
+        }
         for (std::size_t e = 0; e < texts.size(); ++e) {
             write(patterns.names(place)[e], texts[e]);
             ++out.files;
@@ -424,11 +440,10 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
     }
 }
 
-FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root, bool held)
-    : root_(std::move(root)), held_(held) {
-    const ScanDatasets listing = scan_datasets(scan);
-    names_ = pattern_file_names(listing.files, experiment_names(scan, listing));
-    places_ = scan_places(listing);
+FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root)
+    : root_(std::move(root)), listing_(scan_datasets(scan)) {
+    names_ = pattern_file_names(listing_.files, experiment_names(scan, listing_));
+    places_ = scan_places(listing_);
     for (const auto& experiment : scan.experiments) axes_.push_back(axis_name(*experiment));
 }
 
@@ -442,19 +457,36 @@ void FittedPatternFiles::write(const std::string& name, const std::string& text)
     }
 }
 
-void FittedPatternFiles::commit() {
-    for (const auto& [name, text] : held_texts_) write(name, text);
-    held_texts_.clear();
-}
-
 void FittedPatternFiles::fitted(const std::string& dataset, const std::vector<PatternSource>& patterns) {
     const auto place = places_.find(dataset);
     if (place == places_.end()) return;
     const std::vector<std::string>& names = names_[place->second];
     for (std::size_t e = 0; e < names.size() && e < patterns.size() && e < axes_.size(); ++e) {
-        std::string text = pattern_csv(patterns[e], axes_[e]);
-        if (held_) held_texts_.emplace_back(names[e], std::move(text));
-        else write(names[e], text);
+        try {
+            write(names[e], pattern_csv(patterns[e], axes_[e]));
+        } catch (const std::exception& refusal) {
+            if (problem_.empty()) problem_ = dataset + ": " + refusal.what();
+        }
+    }
+}
+
+void FittedPatternFiles::published(const Project& scan, const std::function<bool()>& cancelled) {
+    if (!problem_.empty()) return;
+    try {
+        const ScanPatterns patterns(scan, listing_);
+        const PatternsWritten done = export_scan_patterns(
+            patterns,
+            [this](const std::string& name, const std::string& text) {
+                write(name, text);
+                if (!problem_.empty()) throw std::runtime_error(problem_);
+            },
+            cancelled);
+        if (done.changed)
+            problem_ = "the results changed while their patterns were saved: save them again with Save data";
+        else if (!done.failed.empty())
+            problem_ = done.failed.front().first + ": " + done.failed.front().second;
+    } catch (const std::exception& refusal) {
+        if (problem_.empty()) problem_ = refusal.what();
     }
 }
 

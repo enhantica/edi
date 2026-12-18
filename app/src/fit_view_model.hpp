@@ -458,8 +458,9 @@ class FitViewModel : public QObject {
 
    private:
     void startUserFit(bool save_patterns);
-    // Asks about a large set of pattern files (patternOutputAsked) and says whether it did.
-    bool askPatternOutput();
+    // Asks about a large set of pattern files (patternOutputAsked) and says whether it did. `downloaded`: after a
+    // linked scan's download, when a count still unknown is asked about as -1.
+    bool askPatternOutput(bool downloaded = false);
     bool ask_after_download_ = false;  // the listing needed the linked data: ask once it is downloaded
     bool save_patterns_ = true;  // false: this fit saves no patterns, whatever the setting says
     int patterns_saved_ = 0;

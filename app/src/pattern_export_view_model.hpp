@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -56,9 +55,9 @@ class PatternExport : public QObject {
     Q_INVOKABLE QString captureShown();
     // Drops what captureShown took, when its dialog was cancelled.
     Q_INVOKABLE void forgetShown() { captured_.reset(); }
-    // Takes the scan as it is now, its datasets as listed now and the name of every file saveAll will write, and
-    // returns the plan's number: the size, folder and replace answers that follow name it, and saveAll writes exactly
-    // its datasets under its names, whatever changes in the meantime. 0 when there is no scan.
+    // Takes the scan as it is now and its datasets as the session lists them, and returns the plan's number: the size
+    // and folder answers that follow name it, and saveAll writes exactly its datasets, whatever changes in the
+    // meantime. 0 when there is no scan. Reads no file.
     Q_INVOKABLE int planAll();
     // Files every dataset's patterns take, and whether they are enough to ask first; `allSize` is their size in words.
     Q_INVOKABLE int allFiles() const;
@@ -67,13 +66,9 @@ class PatternExport : public QObject {
     // Writes the captured pattern (captureShown; captured now when there is none) to `file`, or downloads it when
     // `file` is empty (the browser).
     Q_INVOKABLE void saveShown(const QUrl& file);
-    // How many of plan `plan`'s files are already in `folder` (the desktop asks before replacing them). Those are the
-    // files saveAll may then replace there; any other file there by the time it is written is kept, never replaced.
-    // -1 when `plan` is not the current plan.
-    Q_INVOKABLE int allExisting(const QUrl& folder, int plan);
-    // Writes the datasets of plan `plan` into `folder`, or downloads them as one zip when it is empty; with `plan` 0,
-    // a plan made now. Refuses a plan that is not the current one, or whose scan has since been closed or replaced,
-    // and the scan's own data folder, whose files are the measurements.
+    // Writes the datasets of plan `plan` into a new folder `<scan>-patterns` it makes in `folder`, or downloads them as
+    // `<scan>-patterns.zip` when `folder` is empty; with `plan` 0, a plan made now. Refuses a plan that is not the
+    // current one, or whose scan has since been closed or replaced, a running fit, and the scan's own data folder.
     Q_INVOKABLE void saveAll(const QUrl& folder, int plan = 0);
     Q_INVOKABLE void cancel();
     // The shown structure alone, by the CIF report's writer.
@@ -109,13 +104,8 @@ class PatternExport : public QObject {
         const ScanSession* session = nullptr;
         std::string directory;  // the scan's data folder, which tells a later session at the same address apart
         std::size_t datasets = 0;
-        std::vector<std::string> names;
-        QString folder;                // where allExisting looked
-        std::set<std::string> replace;  // the files there the user agreed to replace
     };
     std::optional<Plan> plan_;
-    bool watching_fit_ = false;
-    bool fit_ran_ = false;  // a fit started while patterns were being saved
     int plans_ = 0;
     int done_ = 0;
     int total_ = 0;

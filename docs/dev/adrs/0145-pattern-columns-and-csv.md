@@ -57,15 +57,17 @@ join three places to know what a number is.
    the app, Python and the command line. The pattern is the one the fit left, from that fit's own result, not read
    back or calculated again. A fit writes files only for the datasets it fits: those fitted before, by an earlier run,
    get theirs from Save data. Each file is written whole under a temporary name and then put in place, so a stopped
-   write never leaves part of one. Files are replaced and never deleted. A file that cannot be written does not stop the
-   fit; the fit says why. A parametric fit publishes its results together when it ends, so its patterns wait in memory
-   and are written once they are published; a cancelled or refused one leaves the files that were there. The setting
-   is an output choice: changing it does not make the fitted rows out of date.
-7. Saving all datasets refuses the scan's own data folder, and asks before replacing files already in the chosen one.
-   The size, folder and replace answers are about the scan as it was when Save was chosen, its datasets as listed then,
-   and the files written are those: a file there that the user was not asked about is kept. The results are read in
-   the background, never while a fit of the open project runs; when a fit publishes other results while they are read,
-   the save says so and asks for it again. Saving the shown dataset saves the one shown when asked, under its name, as
+   write never leaves part of one. Files are replaced and never deleted. A file that cannot be made or written does not
+   stop the fit; the fit says why. A parametric fit publishes its results together when it ends, so its patterns are
+   calculated from the published results once they are there, one at a time; a cancelled or refused one leaves the
+   files that were there. The setting is an output choice: changing it does not make the fitted rows out of date.
+7. Saving all datasets writes into a new folder, `<scan>-patterns` (`_2`, `_3` when taken), made in the chosen one,
+   so no file already there is replaced; the browser downloads `<scan>-patterns.zip`. It refuses the scan's own data
+   folder. The size and folder answers are about the scan as it was when Save was chosen, its datasets as listed then,
+   and the files written are those. The results are read in the background, never while a fit of the open project
+   runs. Before each file is written the results files are checked against their sizes and times when the save began:
+   after a change, from any fit, nothing more is written and the save asks to be run again, so every file written comes
+   from one set of results. The fit's own saving of a parametric fit's patterns checks the same way. Saving the shown dataset saves the one shown when asked, under its name, as
    the chart shows it: a single crystal's calculated F² of a running fit's shown iteration included.
 8. Changing the scan's Files to a group that leaves out the template's file makes the group's first file the
    template, as building a scan does; one Undo brings back both. A series of joint fits shows one Files per
@@ -74,6 +76,7 @@ join three places to know what a number is.
 6. A calculation or a fit that would write more than 500 files or about 100 MB asks first in the app. The count comes
    from what the app already holds, the scan's datasets and those its fit has processed, so asking reads no files. A
    fit that may take a new pass over every file, a parametric one or one with pending start values, is counted as one.
+   A linked scan whose datasets are known only once its data is downloaded is asked about then, without a count.
 
 ## Alternatives
 

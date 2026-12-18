@@ -744,22 +744,28 @@ void FitViewModel::start() {
     startUserFit(true);
 }
 
-bool FitViewModel::askPatternOutput() {
+bool FitViewModel::askPatternOutput(bool downloaded) {
     if (!edi::fits_a_scan(project_)) return false;
     const edi::Project& scan = owner_.scanTemplateOrModel();
     if (!scan.sequential_fit.save_patterns) return false;
-    edi::PatternOutput output;
-    try {
-        // Counts the scan view already holds: nothing is listed or read here, on the GUI thread.
-        const std::size_t files = static_cast<std::size_t>(std::max(0, scan_.files));
-        const std::size_t processed = static_cast<std::size_t>(std::max(0, scan_.processed()));
-        output = edi::estimate_fit_patterns(scan, files, processed, processed == 0 || out_of_date_ || processed >= files);
-    } catch (const std::exception&) {
-        // Linked data not downloaded yet: asked once it is (startWithData). Any other scan that cannot be listed is
-        // refused, with its reason, as the fit starts.
-        ask_after_download_ = owner_.hasOnlineLinks();
-        return false;
+    // Counts already held, the scan session's datasets and the fit's processed ones: nothing is listed or read here,
+    // on the GUI thread.
+    const ScanSession* session = owner_.scanSession();
+    const std::size_t files = std::max(static_cast<std::size_t>(std::max(0, scan_.files)),
+                                       session != nullptr ? session->datasets().files.size() : std::size_t{0});
+    if (files == 0) {
+        // Linked data not downloaded yet: asked once it is (startWithData). Its datasets are listed only by the fit
+        // itself, so then the question is asked without a count.
+        if (!downloaded) {
+            ask_after_download_ = owner_.hasOnlineLinks();
+            return false;
+        }
+        emit patternOutputAsked(-1, QString());
+        return true;
     }
+    const std::size_t processed = static_cast<std::size_t>(std::max(0, scan_.processed()));
+    const edi::PatternOutput output =
+        edi::estimate_fit_patterns(scan, files, processed, processed == 0 || out_of_date_ || processed >= files);
     if (!output.large()) return false;
     emit patternOutputAsked(static_cast<int>(output.files), PatternExport::sizeText(output.bytes));
     return true;
@@ -833,7 +839,7 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         self->setWaitingForData(false);
         if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
         // A user fit that could not count its pattern files before the download asks now, and starts once answered.
-        if (refusal.isEmpty() && std::exchange(self->ask_after_download_, false) && self->askPatternOutput()) return;
+        if (refusal.isEmpty() && std::exchange(self->ask_after_download_, false) && self->askPatternOutput(true)) return;
         if (refusal.isEmpty()) {
             try {
                 self->startPrepared(attempt, std::move(sequence));

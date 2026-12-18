@@ -660,7 +660,8 @@ EaElements.StatusBar {
         objectName: "statusBar.fit.patternsDialog"
         parent: Overlay.overlay
         modal: true
-        title: qsTr("Save %1 pattern files?").arg(files)
+        // -1 files: a linked scan whose datasets are counted only as its fit reads them.
+        title: files < 0 ? qsTr("Save the pattern files?") : qsTr("Save %1 pattern files?").arg(files)
         standardButtons: Dialog.Yes | Dialog.No | Dialog.Cancel
         contentWidth: AppSizes.messagesDialogContentWidth
         contentHeight: patternOutputText.implicitHeight
@@ -681,7 +682,7 @@ EaElements.StatusBar {
             objectName: "statusBar.fit.patternsDialog.text"
             width: patternOutputDialog.contentWidth
             wrapMode: Text.Wrap
-            text: qsTr("This fit will write %1 CSV files, %2, to analysis/patterns/.").arg(patternOutputDialog.files).arg(patternOutputDialog.size)
+            text: patternOutputDialog.files < 0 ? qsTr("This fit will write a CSV file for each dataset it fits to analysis/patterns/.") : qsTr("This fit will write %1 CSV files, %2, to analysis/patterns/.").arg(patternOutputDialog.files).arg(patternOutputDialog.size)
         }
     }
     FitResultsDialog {

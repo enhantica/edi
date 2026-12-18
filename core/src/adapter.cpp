@@ -15859,13 +15859,13 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 }
             };
         // ADR-0145: each fitted pattern saved as CSV, here, so the app, Python and the command line save the same files,
-        // each from the fit's own result. A parametric fit publishes its results as one set at its end: its patterns
-        // wait in memory until then, so a refused or cancelled fit leaves the earlier files.
+        // each from the fit's own result. A parametric fit publishes its results as one set at its end: its patterns are
+        // calculated from that set once it is published, so a refused or cancelled fit leaves the earlier files.
         const bool parametric = fit_kind(*this) == "parametric";
         std::optional<FittedPatternFiles> pattern_files;
-        if (sequential_fit.save_patterns) pattern_files.emplace(*this, working_root, parametric);
+        if (sequential_fit.save_patterns) pattern_files.emplace(*this, working_root);
         crysta::FileFittedCallback engine_file_fitted;
-        if (on_file_fitted || pattern_files) {
+        if (on_file_fitted || (pattern_files && !parametric)) {
             engine_file_fitted = [this, &on_file_fitted, &pattern_files, parametric](
                                      const std::vector<std::string>& row, const crysta::Project& fitted) {
                 if (row.empty()) {
@@ -15874,7 +15874,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 // The name the file's completion event carries, which the followed pattern is
                 // matched to.
                 const std::string file = scan_file_name(row[0]);
-                if (pattern_files) pattern_files->fitted(file, fitted_scan_patterns(*this, fitted));
+                if (pattern_files && !parametric) pattern_files->fitted(file, fitted_scan_patterns(*this, fitted));
                 // A parametric fit's points are shown from its iterations; its solved patterns are only saved.
                 if (on_file_fitted && !parametric)
                     on_file_fitted(file, [this, &fitted] { return fitted_scan_patterns(*this, fitted); });
@@ -15921,17 +15921,19 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 }
             }
         } return_starts{*this, cproject};
+        // crysta tells a parametric fit's publication by its first file event.
+        bool published = false;
         crysta::FileCompleteCallback engine_file_complete;
         if (pattern_files && parametric) {
-            engine_file_complete = [&pattern_files](const std::vector<std::string>&) { pattern_files->commit(); };
+            engine_file_complete = [&published](const std::vector<std::string>&) { published = true; };
         }
         const crysta::FitResultBase result = crysta::fit_project(
             cproject, engine_callback, should_cancel, engine_file_complete, engine_file_fitted, engine_file_result);
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - fit_start)
                                       .count();
-        // A stopped run keeps the files it wrote. A parametric fit's held patterns were written at its publication;
-        // any still held (nothing was published) are dropped.
+        // A stopped run keeps the files it wrote.
+        if (pattern_files && published && !result.cancelled) pattern_files->published(*this, should_cancel);
         // crysta has committed the run by now: its rows are on disk and are the fit's. The outcome's own transfer
         // below (labels, history, the record) never turns that into a failed fit: if it fails, the outcome says what
         // crysta's result says, and the values are read from the results files.

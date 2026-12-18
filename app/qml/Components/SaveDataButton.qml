@@ -40,7 +40,7 @@ Row {
             fileDialog.ask(false, name);
     }
     function saveAll(): void {
-        // One plan for the size, folder and replace answers and the files written.
+        // One plan for the size and folder answers and the files written.
         save.planned = save.patterns;
         save.plan = save.planned.planAll();
         if (save.plan === 0)
@@ -156,48 +156,13 @@ Row {
     FolderDialog {
         id: folderDialog
 
-        title: qsTr("Choose the folder for the pattern files")
+        // The files go into a new folder made in the chosen one, so no file there is replaced.
+        title: qsTr("Choose where to save the pattern files")
         currentFolder: DialogFolders.folder("saveData", "")
         onAccepted: {
             DialogFolders.store.setValue("saveData", selectedFolder.toString());
-            if (!save.planOpen)
-                return;
-            // Files of the same names already there are replaced only when the user says so; a refused plan
-            // (-1) is refused again, with its reason, by saveAll.
-            const existing = save.planned.allExisting(selectedFolder, save.plan);
-            if (existing > 0) {
-                replaceDialog.folder = selectedFolder;
-                replaceDialog.existing = existing;
-                replaceDialog.open();
-            } else {
-                save.planned.saveAll(selectedFolder, save.plan);
-            }
-        }
-    }
-    AppDialog {
-        id: replaceDialog
-
-        property url folder
-        property int existing: 0
-
-        objectName: "mainArea.saveData.replaceDialog"
-        parent: Overlay.overlay
-        modal: true
-        title: qsTr("Replace %1 files?").arg(existing)
-        standardButtons: Dialog.Yes | Dialog.Cancel
-        contentWidth: AppSizes.messagesDialogContentWidth
-        contentHeight: replaceText.implicitHeight
-        onAboutToShow: standardButton(Dialog.Yes).text = qsTr("Replace")
-        onAccepted: {
             if (save.planOpen)
-                save.planned.saveAll(replaceDialog.folder, save.plan);
-        }
-        EaElements.Label {
-            id: replaceText
-            objectName: "mainArea.saveData.replaceDialog.text"
-            width: replaceDialog.contentWidth
-            wrapMode: Text.Wrap
-            text: qsTr("%1 of the pattern files are already in this folder. Saving replaces them.").arg(replaceDialog.existing)
+                save.planned.saveAll(selectedFolder, save.plan);
         }
     }
     AppDialog {

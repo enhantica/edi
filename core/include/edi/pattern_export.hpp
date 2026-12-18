@@ -88,12 +88,13 @@ class ScanPatterns {
     bool fitted(std::size_t place) const;
     /// One CSV text per experiment; throws when the dataset cannot be read or calculated.
     std::vector<std::string> csv(std::size_t place) const;
-    /// Whether the results still hold the rows read when this was made: false once a fit has published others.
+    /// Whether the scan's results files are as they were when this was made: false once a fit has written to them.
     bool unchanged() const;
 
    private:
     Project scan_;
     ScanDatasets listing_;
+    std::string stamp_;  // the results files' sizes and times, taken before they were read
     ScanResultIndex index_;
     SeriesBankRule rule_;
     std::vector<std::vector<std::string>> names_;
@@ -104,9 +105,13 @@ struct PatternsWritten {
     std::size_t files = 0;
     bool cancelled = false;
     std::vector<std::pair<std::string, std::string>> failed;  ///< (dataset, why) for each one not written
+    bool changed = false;  ///< a fit wrote to the results while they were read: what is written is from before
 };
+/// A stamp of the scan's results files, their names, sizes and times; equal stamps, the same results.
+std::string results_stamp(const Project& scan);
 /// Writes every dataset's patterns through `write` (a file's name and text), telling `progress` the datasets done. A
-/// dataset that cannot be read or calculated is left out and reported; a failed write ends the export.
+/// dataset that cannot be read or calculated is left out and reported; a failed write ends the export, and so does a
+/// change to the results, before anything read after it is written (`changed`).
 PatternsWritten export_scan_patterns(const ScanPatterns& patterns,
                                      const std::function<void(const std::string& name, const std::string& text)>& write,
                                      const std::function<bool()>& cancelled = {},
@@ -117,27 +122,24 @@ PatternsWritten export_scan_patterns(const ScanPatterns& patterns,
 void write_pattern_file(const std::string& root, const std::string& folder, const std::string& name,
                         const std::string& text);
 
-/// Saves the patterns of a running scan fit into `analysis/patterns` of the project at `root`, as each file's fit left
-/// them, each file replaced whole. A file that cannot be written never stops the fit: the first reason is kept in
+/// Saves the patterns of a running scan fit into `analysis/patterns` of the project at `root`, each file replaced
+/// whole. A sequential fit saves each file's pattern as its fit left it (`fitted`). A parametric fit publishes its
+/// results as one set at its end, so its patterns are calculated from the published set once it is there
+/// (`published`), one at a time. A file that cannot be made or written never stops the fit: the first reason is kept in
 /// `problem`.
-///
-/// A `held` one (a parametric fit, whose results are published as one set at its end) keeps its patterns in memory and
-/// writes them on `commit`, which the fit calls once its set is published, so a refused or cancelled fit leaves the
-/// earlier files.
 class FittedPatternFiles {
    public:
-    FittedPatternFiles(const Project& scan, std::string root, bool held = false);
+    FittedPatternFiles(const Project& scan, std::string root);
     void fitted(const std::string& dataset, const std::vector<PatternSource>& patterns);
-    /// Writes the held patterns. Nothing for one that holds none.
-    void commit();
+    /// Writes every fitted dataset's patterns from the results now published. Stops at a change to the results.
+    void published(const Project& scan, const std::function<bool()>& cancelled);
     std::size_t files() const { return written_.size(); }
     const std::string& problem() const { return problem_; }
 
    private:
     void write(const std::string& name, const std::string& text);
     std::string root_;
-    bool held_ = false;
-    std::vector<std::pair<std::string, std::string>> held_texts_;  // (file name, text) until the set is published
+    ScanDatasets listing_;
     std::vector<std::string> axes_;
     std::vector<std::vector<std::string>> names_;
     std::unordered_map<std::string, std::size_t> places_;
