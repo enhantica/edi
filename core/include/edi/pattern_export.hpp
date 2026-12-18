@@ -33,6 +33,9 @@ std::string pattern_axis_name(const Project& project, std::size_t index);
 /// `sin_theta_over_lambda`, F² measured with its s.u. and calculated, in the order the experiment holds them). Empty
 /// when there is nothing to write. Owner thread.
 std::string experiment_csv(const Project& project, std::size_t index);
+/// A single crystal's reflections as a running fit's chart shows them: F² calculated is `frame`, the fit's iteration,
+/// and the nuclear and magnetic parts, which belong to the model's own calculation, are left out. Owner thread.
+std::string shown_reflections_csv(const Project& project, std::size_t index, const std::vector<double>& frame);
 
 /// File names, without a folder, for the patterns of `datasets` (file names, or a series' point keys): each dataset's
 /// name without its file extension, then `_<experiment>` when `experiments` lists more than one. A character a file
@@ -52,7 +55,9 @@ struct PatternOutput {
     bool large() const { return files > 500 || bytes > 100'000'000; }
 };
 PatternOutput estimate_scan_patterns(const Project& scan, std::size_t datasets);
-/// The same for a fit of the scan: every dataset of a `fresh` one, else those without a file yet. Throws as
+/// The same for a fit of the scan: every dataset of a `fresh` one, else those without a file yet. A run the fit may
+/// make a new pass over every file counts as fresh: a parametric one (Joint over a scan too), which always is, and one
+/// with pending start values, which is when a start is on a fitted point or needs a new input column. Throws as
 /// scan_datasets does.
 PatternOutput estimate_fit_patterns(const Project& scan, bool fresh);
 
@@ -111,9 +116,10 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
 /// them. After the fit `finish` adds the datasets an earlier run fitted that have no file yet. A file that cannot be
 /// written never stops the fit: the first reason is kept in `problem`.
 ///
-/// A `staged` one (a parametric fit, whose results are published as one set at its end) writes into
-/// `analysis/patterns/.staging` and moves its files into place only on `commit`, after the set is published; a refused
-/// or cancelled fit leaves the earlier files, and the staging folder is removed when this ends.
+/// A `staged` one (a parametric fit, whose results are published as one set at its end) writes into a staging folder
+/// of its own, `analysis/patterns/.staging-<token>`, and moves its files into place only on `commit`, which the fit
+/// calls once its set is published and while it still holds the project's results. A refused or cancelled fit leaves
+/// the earlier files, another fit's staging folder is never touched, and this one's is removed when this ends.
 class FittedPatternFiles {
    public:
     FittedPatternFiles(const Project& scan, std::string root, bool staged = false);
@@ -123,8 +129,9 @@ class FittedPatternFiles {
     FittedPatternFiles(FittedPatternFiles&&) = delete;
     FittedPatternFiles& operator=(FittedPatternFiles&&) = delete;
     void fitted(const std::string& dataset, const std::vector<PatternSource>& patterns);
-    /// Moves the staged files into `analysis/patterns`. Nothing for one that is not staged.
+    /// Moves the staged files into `analysis/patterns`. Nothing for one that is not staged, or already committed.
     void commit();
+    /// Writes the files of fitted datasets that have none yet; a dataset's existing files are kept.
     void finish(const Project& scan, const std::function<bool()>& cancelled);
     std::size_t files() const { return written_.size(); }
     const std::string& problem() const { return problem_; }
@@ -133,6 +140,7 @@ class FittedPatternFiles {
     void write(const std::string& name, const std::string& text);
     void remove_staging() noexcept;
     std::string root_;
+    std::string staging_;  // the folder this writer stages into, inside root_
     bool staged_ = false;
     std::vector<std::string> staged_names_;
     std::vector<std::string> axes_;

@@ -35,6 +35,8 @@ Row {
             fileDialog.ask(false, name);
     }
     function saveAll(): void {
+        // One plan for the size, folder and replace answers and the files written.
+        save.patterns.planAll();
         if (save.patterns.allLarge())
             sizeDialog.open();
         else

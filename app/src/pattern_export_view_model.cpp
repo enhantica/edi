@@ -55,7 +55,38 @@ QString PatternExport::shownName() const {
     return QString::fromStdString(edi::pattern_file_names({project.experiments[shown]->name.value()}, {}).front().front());
 }
 
+namespace {
+
+std::vector<std::string> planned_names(const edi::ScanDatasets& listing, const edi::Project& project) {
+    std::vector<std::string> out;
+    for (const auto& names :
+         edi::pattern_file_names(listing.files, listing.joint() ? experiment_names(project) : std::vector<std::string>()))
+        out.insert(out.end(), names.begin(), names.end());
+    return out;
+}
+
+bool same_folder(const QString& a, const QString& b) {
+    const QString first = QFileInfo(a).canonicalFilePath();
+    return !first.isEmpty() && first == QFileInfo(b).canonicalFilePath();
+}
+
+}  // namespace
+
+void PatternExport::planAll() {
+    plan_.reset();
+    const ScanSession* session = project_.scanSession();
+    if (session == nullptr) return;
+    Plan plan;
+    plan.scan = std::make_shared<const edi::Project>(project_.scanTemplateOrModel());
+    plan.session = session;
+    plan.directory = session->datasets().directory;
+    plan.datasets = session->datasets().files.size();
+    plan.names = planned_names(session->datasets(), *plan.scan);
+    plan_ = std::move(plan);
+}
+
 int PatternExport::allFiles() const {
+    if (plan_) return static_cast<int>(edi::estimate_scan_patterns(*plan_->scan, plan_->datasets).files);
     const ScanSession* session = project_.scanSession();
     if (session == nullptr) return 0;
     return static_cast<int>(
@@ -63,12 +94,14 @@ int PatternExport::allFiles() const {
 }
 
 bool PatternExport::allLarge() const {
+    if (plan_) return edi::estimate_scan_patterns(*plan_->scan, plan_->datasets).large();
     const ScanSession* session = project_.scanSession();
     return session != nullptr &&
            edi::estimate_scan_patterns(project_.scanTemplateOrModel(), session->datasets().files.size()).large();
 }
 
 QString PatternExport::allSize() const {
+    if (plan_) return sizeText(edi::estimate_scan_patterns(*plan_->scan, plan_->datasets).bytes);
     const ScanSession* session = project_.scanSession();
     if (session == nullptr) return {};
     return sizeText(edi::estimate_scan_patterns(project_.scanTemplateOrModel(), session->datasets().files.size()).bytes);
@@ -102,11 +135,15 @@ QString PatternExport::captureShown() {
     }
     std::string text;
     try {
-        // A single crystal's reflections, by the experiment's own form; a powder's pattern as drawn, a running fit's
-        // included.
-        text = project.experiments[place]->reflections.has_value()
-                   ? edi::experiment_csv(project, place)
-                   : edi::pattern_csv(experiment->patternSource(), edi::pattern_axis_name(project, place));
+        // What the chart shows: a single crystal's reflections, by the experiment's own form, with a running fit's F²
+        // calculated when its frame is shown; a powder's pattern as drawn, a running fit's included.
+        const edi::PatternSource& source = experiment->patternSource();
+        if (!project.experiments[place]->reflections.has_value())
+            text = edi::pattern_csv(source, edi::pattern_axis_name(project, place));
+        else if (source.refln_calc)
+            text = edi::shown_reflections_csv(project, place, *source.refln_calc);
+        else
+            text = edi::experiment_csv(project, place);
     } catch (const std::exception& refusal) {
         emit failed(QString::fromUtf8(refusal.what()));
         return {};
@@ -127,65 +164,66 @@ void PatternExport::saveShown(const QUrl& file) {
     write(file, shown.name, shown.bytes);
 }
 
-namespace {
-
-std::vector<std::string> planned_names(const edi::ScanDatasets& listing, const edi::Project& project) {
-    std::vector<std::string> out;
-    for (const auto& names :
-         edi::pattern_file_names(listing.files, listing.joint() ? experiment_names(project) : std::vector<std::string>()))
-        out.insert(out.end(), names.begin(), names.end());
-    return out;
-}
-
-bool same_folder(const QString& a, const QString& b) {
-    const QString first = QFileInfo(a).canonicalFilePath();
-    return !first.isEmpty() && first == QFileInfo(b).canonicalFilePath();
-}
-
-}  // namespace
-
-int PatternExport::allExisting(const QUrl& folder) const {
-    const ScanSession* session = project_.scanSession();
-    if (session == nullptr || folder.isEmpty()) return 0;
-    const QDir target(folder.toLocalFile());
-    int found = 0;
-    for (const std::string& name : planned_names(session->datasets(), project_.scanTemplateOrModel()))
-        if (target.exists(QString::fromStdString(name))) ++found;
-    return found;
+int PatternExport::allExisting(const QUrl& folder) {
+    if (!plan_) planAll();
+    if (!plan_ || folder.isEmpty()) return 0;
+    plan_->folder = folder.toLocalFile();
+    plan_->replace.clear();
+    const QDir target(plan_->folder);
+    for (const std::string& name : plan_->names)
+        if (target.exists(QString::fromStdString(name))) plan_->replace.insert(name);
+    return static_cast<int>(plan_->replace.size());
 }
 
 void PatternExport::saveAll(const QUrl& folder) {
-    if (saving() || project_.scanSession() == nullptr) return;
-    if (!folder.isEmpty() &&
-        same_folder(folder.toLocalFile(), QString::fromStdString(project_.scanSession()->datasets().directory))) {
+    if (saving()) return;
+    if (!plan_) planAll();
+    if (!plan_) return;
+    Plan plan = std::move(*plan_);
+    plan_.reset();
+    const ScanSession* session = project_.scanSession();
+    if (session != plan.session || session->datasets().directory != plan.directory) {
+        emit failed(tr("The scan changed since you chose to save it: choose Save again"));
+        return;
+    }
+    if (!folder.isEmpty() && same_folder(folder.toLocalFile(), QString::fromStdString(plan.directory))) {
         emit failed(tr("This is the scan's data folder: choose another folder for the pattern files"));
         return;
     }
+    // The answer about existing files holds only for the folder it was asked about.
+    if (folder.isEmpty() || !same_folder(folder.toLocalFile(), plan.folder)) plan.replace.clear();
     if (!worker_) {
         worker_ = std::make_unique<edi::work::Worker>([this](edi::work::Delivery delivery) {
             QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
         });
     }
-    total_ = static_cast<int>(project_.scanSession()->datasets().files.size());
+    total_ = static_cast<int>(plan.datasets);
     done_ = 0;
-    // The project as it is now; the export never touches the open one.
-    auto scan = std::make_shared<const edi::Project>(project_.scanTemplateOrModel());
+    // The project as it was planned; the export never touches the open one.
+    const std::shared_ptr<const edi::Project> scan = plan.scan;
     const QString target = folder.toLocalFile();
     const QString zip = QString::fromStdString(scan->metadata.name) + QStringLiteral("-patterns.zip");
-    ticket_ = worker_->submit("patterns", [this, scan, target, zip](const edi::work::CancelToken& token,
-                                                                    const edi::work::Emit& emit_delivery) -> edi::work::Delivery {
+    ticket_ = worker_->submit("patterns", [this, scan, target, zip, replace = std::move(plan.replace)](
+                                              const edi::work::CancelToken& token,
+                                              const edi::work::Emit& emit_delivery) -> edi::work::Delivery {
         edi::PatternsWritten result;
         QString error;
         QByteArray archive;
         bool unpacked = false;  // the browser's zip could not be made
+        std::vector<std::string> kept;  // files already in the folder that the user was not asked about
         try {
             const edi::ScanPatterns patterns(*scan);
             QList<QPair<QString, QByteArray>> entries;
             result = edi::export_scan_patterns(
                 patterns,
                 [&](const std::string& name, const std::string& text) {
-                    if (target.isEmpty()) entries.append({QString::fromStdString(name), QByteArray::fromStdString(text)});
-                    else edi::write_pattern_file(target.toStdString(), {}, name, text);
+                    if (target.isEmpty()) {
+                        entries.append({QString::fromStdString(name), QByteArray::fromStdString(text)});
+                    } else if (!replace.contains(name) && QDir(target).exists(QString::fromStdString(name))) {
+                        kept.push_back(name);
+                    } else {
+                        edi::write_pattern_file(target.toStdString(), {}, name, text);
+                    }
                 },
                 [&token] { return token.cancelled(); },
                 [this, &emit_delivery](std::size_t done) {
@@ -201,7 +239,8 @@ void PatternExport::saveAll(const QUrl& folder) {
         } catch (const std::exception& refusal) {
             error = QString::fromUtf8(refusal.what());
         }
-        return [this, result = std::move(result), error, archive, unpacked, target, zip] {
+        result.files -= std::min(result.files, kept.size());
+        return [this, result = std::move(result), error, archive, unpacked, target, zip, kept = std::move(kept)] {
             ticket_ = 0;
             emit savingChanged();
             if (!error.isEmpty()) {
@@ -211,6 +250,14 @@ void PatternExport::saveAll(const QUrl& folder) {
             if (result.cancelled) return;
             if (unpacked) {
                 emit failed(tr("%1 could not be made").arg(zip));
+                return;
+            }
+            if (!kept.empty()) {
+                emit failed(tr("%1 files were saved. %2 files were already in the folder and were kept, the first %3: "
+                               "save again to replace them")
+                                .arg(result.files)
+                                .arg(kept.size())
+                                .arg(QString::fromStdString(kept.front())));
                 return;
             }
             if (result.files == 0 && result.failed.empty()) {

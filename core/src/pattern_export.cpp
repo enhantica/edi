@@ -6,13 +6,17 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
+#include <random>
 #include <stdexcept>
 
 #include "crysta/project_output.hpp"
@@ -20,6 +24,7 @@
 #include "edi/hdf5_blocks.hpp"
 #include "edi/io.hpp"
 #include "edi/safe_names.hpp"
+#include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 
 namespace edi {
@@ -73,11 +78,11 @@ std::string axis_name(const ExperimentBase& experiment) {
     return experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH ? "two_theta" : "time_of_flight";
 }
 
-std::string reflections_csv(const Project& project, std::size_t index) {
+std::string reflections_csv(const Project& project, std::size_t index, const std::vector<double>* frame = nullptr) {
     const ExperimentBase& experiment = *project.experiments[index];
     const ReflnDataBase& refln = *experiment.reflections;
     const bool measured = refln.size() > 0;
-    const bool current = experiment.computed_current();
+    const bool current = frame != nullptr || experiment.computed_current();
     const std::size_t rows = measured ? refln.size() : current ? refln.generated_index_h.size() : 0;
     if (rows == 0 || (measured && !refln.rectangular())) return {};
     const auto numbers = [rows](const auto& from) {
@@ -91,7 +96,7 @@ std::string reflections_csv(const Project& project, std::size_t index) {
                               numbers(refln.generated_index_l)};
     std::vector<CsvColumn> columns{{"index_h", &hkl[0]}, {"index_k", &hkl[1]}, {"index_l", &hkl[2]}};
     const std::vector<double>& s = refln.sin_theta_over_lambda.values();
-    const std::vector<double>& calc = refln.intensity_calc.values();
+    const std::vector<double>& calc = frame != nullptr ? *frame : refln.intensity_calc.values();
     if (current && s.size() == rows) columns.push_back({"sin_theta_over_lambda", &s});
     if (measured) {
         columns.push_back({"intensity_meas", &refln.intensity_meas.get()});
@@ -101,7 +106,8 @@ std::string reflections_csv(const Project& project, std::size_t index) {
     std::vector<double> magnetic;
     if (current && calc.size() == rows) {
         columns.push_back({"intensity_calc", &calc});
-        const std::vector<double> share = single_crystal_nuclear_share(project, index);
+        const std::vector<double> share =
+            frame != nullptr ? std::vector<double>() : single_crystal_nuclear_share(project, index);
         if (share.size() == rows && !experiment.linked_structures.empty()) {
             nuclear.resize(rows);
             magnetic.resize(rows);
@@ -193,6 +199,12 @@ std::string experiment_csv(const Project& project, std::size_t index) {
     return pattern_csv(capture_pattern(project, index), axis_name(experiment));
 }
 
+std::string shown_reflections_csv(const Project& project, std::size_t index, const std::vector<double>& frame) {
+    const ExperimentBase& experiment = *project.experiments[index];
+    if (!experiment.reflections.has_value() || frame.size() != experiment.reflections->size()) return {};
+    return reflections_csv(project, index, &frame);
+}
+
 std::vector<std::vector<std::string>> pattern_file_names(const std::vector<std::string>& datasets,
                                                          const std::vector<std::string>& experiments) {
     std::vector<std::vector<std::string>> out;
@@ -239,6 +251,8 @@ PatternOutput estimate_scan_patterns(const Project& scan, std::size_t datasets) 
 }
 
 PatternOutput estimate_fit_patterns(const Project& scan, bool fresh) {
+    // The fit decides its pass only as it starts: any run that may take a new one is asked about as one.
+    fresh = fresh || fit_kind(scan) == "parametric" || !scan.sequential_fit.starts.empty();
     const ScanDatasets listing = scan_datasets(scan);
     std::size_t datasets = listing.files.size();
     const std::string& root = scan.path.empty() ? scan.scan_data_root : scan.path;
@@ -422,12 +436,18 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
 }
 
 namespace {
-constexpr const char* kStagingFolder = "analysis/patterns/.staging";
+// A staging folder no other writer uses, so a fit that is refused, or one that starts while another runs, cannot
+// remove or promote the other's files.
+std::string staging_folder() {
+    std::random_device device;
+    const std::uint64_t token = (static_cast<std::uint64_t>(device()) << 32U) ^ device() ^
+                                static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    return std::format("{}/.staging-{:016x}", kPatternsFolder, token);
+}
 }  // namespace
 
 FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root, bool staged)
-    : root_(std::move(root)), staged_(staged) {
-    if (staged_) remove_staging();  // what an earlier run left behind if it was stopped hard
+    : root_(std::move(root)), staging_(staged ? staging_folder() : std::string()), staged_(staged) {
     const ScanDatasets listing = scan_datasets(scan);
     datasets_ = listing.files;
     names_ = pattern_file_names(listing.files, experiment_names(scan, listing));
@@ -441,13 +461,13 @@ FittedPatternFiles::~FittedPatternFiles() {
 
 void FittedPatternFiles::remove_staging() noexcept {
     std::error_code ignored;
-    fs::remove_all(fs::path(root_) / kStagingFolder, ignored);
+    if (!staging_.empty()) fs::remove_all(fs::path(root_) / staging_, ignored);
 }
 
 void FittedPatternFiles::write(const std::string& name, const std::string& text) {
     if (!problem_.empty()) return;  // a full or read-only disk is reported once, not tried again for every file
     try {
-        write_pattern_file(root_, staged_ ? kStagingFolder : kPatternsFolder, name, text);
+        write_pattern_file(root_, staged_ ? staging_ : kPatternsFolder, name, text);
         if (staged_) staged_names_.push_back(name);
         else written_.insert(name);
     } catch (const std::exception& refusal) {
@@ -460,7 +480,7 @@ void FittedPatternFiles::commit() {
     for (const std::string& name : staged_names_) {
         if (!problem_.empty()) break;
         try {
-            const fs::path from = fs::path(root_) / kStagingFolder / name;
+            const fs::path from = fs::path(root_) / staging_ / name;
             std::ifstream in(from, std::ios::binary);
             if (!in.is_open()) throw std::runtime_error("cannot read " + from.string());
             const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -498,8 +518,14 @@ void FittedPatternFiles::finish(const Project& scan, const std::function<bool()>
         try {
             if (!patterns) patterns.emplace(scan);
             if (!patterns->fitted(place)) continue;
+            // Only the missing files: a bank whose file is there keeps it, written from the fit's own values.
             const std::vector<std::string> texts = patterns->csv(place);
-            for (std::size_t e = 0; e < texts.size(); ++e) write(patterns->names(place).at(e), texts[e]);
+            for (std::size_t e = 0; e < texts.size(); ++e) {
+                const std::string& name = patterns->names(place).at(e);
+                std::error_code ignored;
+                if (written_.contains(name) || fs::exists(fs::path(root_) / kPatternsFolder / name, ignored)) continue;
+                write(name, texts[e]);
+            }
         } catch (const std::exception& refusal) {
             problem_ = datasets_[place] + ": " + refusal.what();
         }

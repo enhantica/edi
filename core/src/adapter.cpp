@@ -15859,8 +15859,10 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 }
             };
         // ADR-0145: each fitted pattern saved as CSV, here, so the app, Python and the command line save the same files.
-        // A parametric fit publishes its results as one set at its end: its files wait in a staging folder until
-        // then, so a refused or cancelled fit leaves the earlier ones.
+        // A parametric fit publishes its results as one set at its end: its files wait in a staging folder of their
+        // own until then, so a refused or cancelled fit leaves the earlier ones. They move into place at the first
+        // event crysta sends after publishing, while the fit still holds the project's results, so no other fit can
+        // write patterns between the publication and the move.
         const bool parametric = fit_kind(*this) == "parametric";
         std::optional<FittedPatternFiles> pattern_files;
         if (sequential_fit.save_patterns) pattern_files.emplace(*this, working_root, parametric);
@@ -15921,17 +15923,19 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 }
             }
         } return_starts{*this, cproject};
+        crysta::FileCompleteCallback engine_file_complete;
+        if (pattern_files && parametric) {
+            engine_file_complete = [&pattern_files](const std::vector<std::string>&) { pattern_files->commit(); };
+        }
         const crysta::FitResultBase result = crysta::fit_project(
-            cproject, engine_callback, should_cancel, crysta::FileCompleteCallback{}, engine_file_fitted,
-            engine_file_result);
+            cproject, engine_callback, should_cancel, engine_file_complete, engine_file_fitted, engine_file_result);
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - fit_start)
                                       .count();
         // A stopped run keeps the files it wrote; a finished one has a file for every dataset with a result.
-        if (pattern_files && !result.cancelled) {
-            pattern_files->commit();
-            pattern_files->finish(*this, should_cancel);
-        }
+        // A parametric fit's staged files were moved at its publication; any left staged (no point was published)
+        // go with the staging folder.
+        if (pattern_files && !result.cancelled) pattern_files->finish(*this, should_cancel);
         // crysta has committed the run by now: its rows are on disk and are the fit's. The outcome's own transfer
         // below (labels, history, the record) never turns that into a failed fit: if it fails, the outcome says what
         // crysta's result says, and the values are read from the results files.
