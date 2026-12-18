@@ -143,13 +143,16 @@ Structure structure_model(const Maud& maud, std::size_t phase, std::vector<Track
         AtomSite site;
         site.id = detail::imported_name(maud.at(atom, "_atom_site_label").value.text, "atom_");
         const auto scatterers = maud.holding(atom, "_atom_type_symbol");
-        if (scatterers.size() != 1) {
-            maud.file.fail("atom " + site.id.value() + " holds " + std::to_string(scatterers.size()) +
+        // A site may name its one scatterer itself, which MAUD turns into the scatterer as it reads (AtomSite).
+        const MaudItem* own = maud.item(atom, "_atom_site_type_symbol");
+        const bool named = own && !lower(own->value.text).starts_with("dum");
+        if (scatterers.size() + (named ? 1 : 0) != 1) {
+            maud.file.fail("atom " + site.id.value() + " holds " + std::to_string(scatterers.size() + (named ? 1 : 0)) +
                                " scatterers; one is read", maud.objects[atom].first);
         }
-        std::string type = maud.at(scatterers.front(), "_atom_type_symbol").value.text;
+        std::string type = named ? own->value.text : maud.at(scatterers.front(), "_atom_type_symbol").value.text;
         site.type_symbol = type;
-        const MaudItem* share = maud.item(scatterers.front(), "_atom_site_occupancy");
+        const MaudItem* share = named ? nullptr : maud.item(scatterers.front(), "_atom_site_occupancy");
         const double fraction = share ? maud.number(*share) : 1.;
         if (share && Maud::free(*share)) maud.file.fail("a refined scatterer share is not read", share->line);
         const auto set = [&](Parameter& parameter, const char* tag, const char* field, double factor) {
@@ -528,7 +531,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
 
     // `#ref<n>` names a value; `#equalTo c + r * #ref<n>` makes another follow it (MAUD Parameter).
     static const std::regex ref(R"(#ref(\d+))");
-    static const std::regex equal(R"(#equalTo\s+(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*([-+])\s*)?(?:([0-9.]+(?:[eE][-+]?\d+)?)\s*\*\s*)?#ref(\d+)\s*(?:#|$))");
+    static const std::regex equal(R"(#equalTo\s+(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*([-+])\s*)?(?:([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*\*\s*)?#ref(\d+)\s*(?:#|$))");
     std::map<std::string, std::pair<Parameter*, const Tracked*>> leaders;
     struct Follower {
         Parameter* parameter;

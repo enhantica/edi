@@ -31,6 +31,7 @@
 #include "edi/fullprof.hpp"
 #include "fullprof_project_io.hpp"
 #include "gsas_export.hpp"
+#include "maud_export.hpp"
 #include "topas_export.hpp"
 #include "program_export.hpp"
 #include "gsas_project.hpp"
@@ -204,6 +205,9 @@ std::vector<ProjectExporter> project_exporters() {
          }},
         {"TOPAS", ".inp", [](const Project& project, const std::string& directory, bool fixed) {
              return export_topas_project(project, directory, fixed);
+         }},
+        {"MAUD", ".par", [](const Project& project, const std::string& directory, bool fixed) {
+             return export_maud_project(project, directory, fixed);
          }},
     };
 }
