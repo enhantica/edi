@@ -132,7 +132,14 @@ not the project being read (measured with the app's software renderer, as on the
    Chrome and Edge, where the File System Access API exists, Open takes a folder or a `.zip` on the disk, which stays the project's place: Save writes it back, the files a save removed from the folder are removed
    there too, and an archive is rewritten whole. Save project as… always opens edi's own dialog. In Chrome and Edge it
    is the desktop's: a folder or a `.zip` the user picks becomes the place (or, with *Save a copy*, only receives
-   one), the chooser starting where the project is and suggesting its name. In Firefox and Safari, Folder is shown
+   one), the chooser starting where the project is and suggesting its name. The browser's folder picker names no
+   new folder, so a picked folder is read as the desktop's Create and Save as read theirs (edi issue 461): one that
+   holds `project.edi` is the place itself; any other is the folder in which the project folder, named as the
+   suggestion, is made or, when it is already there, used if it is empty or a project folder and refused otherwise.
+   Create project's Location is such a folder too, chosen with *Choose…* and shown by its name, the project folder
+   made inside it when the project is named. A folder the browser cannot read or write yet, a cloud folder
+   (OneDrive) still syncing, answers *NotFoundError*, *NotReadableError* or *InvalidStateError*: the save is refused
+   with a message that says so and asks to wait or choose another folder. In Firefox and Safari, Folder is shown
    disabled with a tooltip saying why, Zip archive is chosen and Save a copy is checked and disabled: OK hands a copy
    of the project, as a Save writes it, to the browser as a `.zip` named as the project came, leaving the project and
    the browser's storage as they are. The browser decides where downloads go, so replacing the original file goes

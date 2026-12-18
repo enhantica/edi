@@ -194,6 +194,9 @@ class Session : public QObject {
     // An untitled project (the owner, 2026-11-19): the one the Project page holds in memory before the user names it.
     // Structure and Experiment work on it at once; its first Save opens Create project, which names and saves it.
     Q_PROPERTY(bool untitled READ untitled NOTIFY untitledChanged)
+    // The folder on the disk picked for the next project the browser creates (pickWebParentFolder), by name; empty
+    // when none is picked.
+    Q_PROPERTY(QString webParentName READ webParentName NOTIFY webParentChanged)
     // The open untitled operation's id (ADR-0100), 0 when none is open.
     Q_PROPERTY(quint64 untitledOperationId READ untitledOperationId NOTIFY untitledOperationChanged)
     // The selected figure palette (Preferences): a project created or opened takes its first colour positions in it
@@ -386,6 +389,12 @@ class Session : public QObject {
     // Save as onto the disk, where the browser can write it: a "folder" or a "zip" the user picks becomes the
     // project's place, or with `copy` only receives a copy.
     Q_INVOKABLE void saveWebProjectAs(const QString& kind, bool copy, const QJSValue& tutorialOwnsSave = {});
+    // The Create dialog's Location in a browser that can write the disk: the user picks the folder in which the project
+    // folder is made (edi issue 461); its name shows in the dialog, and the next Create names and saves the project
+    // there, through the untitled operation (ADR-0100).
+    Q_INVOKABLE void pickWebParentFolder();
+    Q_INVOKABLE void clearWebParentFolder();
+    QString webParentName() const { return web_parent_.name; }
     // Save as where the browser cannot write the disk: a copy of the project, as saved, handed to the browser as a
     // .zip; the project and the browser's storage are left as they are.
     Q_INVOKABLE void downloadWebProject(const QJSValue& tutorialOwnsSave = {}, const QString& tutorialDownloadName = {},
@@ -496,6 +505,7 @@ class Session : public QObject {
     void webStorageUnavailable();
     // A write to the project's place, or a download, failed: why.
     void webSaveFailed(const QString& message);
+    void webParentChanged();
     // A Save or a moving Save as in the web app finished: `saved` once its place holds the project. A replacement
     // or a quit waiting on the Save goes on only then.
     void webSaveFinished(bool saved);
@@ -645,6 +655,9 @@ class Session : public QObject {
     void supersedeUntitled(const std::shared_ptr<UntitledOperation>& op);
     void untitledSave(const std::shared_ptr<UntitledOperation>& op);
     void untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint64 id, const SaveOperation& operation);
+    // The browser's disk: the named project goes into the folder made inside the picked one (ADR-0100, edi issue 461).
+    void untitledWriteToDisk(const std::shared_ptr<UntitledOperation>& op, const std::weak_ptr<UntitledOperation>& weak,
+                             quint64 id, const SaveOperation& named);
     // `adopted` false: the project changed after its snapshot was published, so nothing that waited for it runs.
     void untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool adopted = true);
     QString next_save_data_;  // setNextSaveData's answer for the next save, then cleared
@@ -720,6 +733,8 @@ class Session : public QObject {
         QString name;
     };
     WebPlace web_place_;
+    // The folder picked for the next Create (kind "parent"); cleared once a project is made in it.
+    WebPlace web_parent_;
     // The project a tutorial set aside, with everything the session knew of it, its browser copy and place included, so
     // it comes back exactly as it was (edi ADR-0064).
     struct SetAside {
@@ -784,6 +799,8 @@ class Session : public QObject {
     // the caller's).
     enum class WebTake { Refused, Taken, Lost };
     WebTake takeWebSave(const Staged& staged, quint64 revision);
+    void untitledDiskWritten(const std::weak_ptr<UntitledOperation>& weak, quint64 id, const Staged& staged,
+                             quint64 revision, const WebPlace& place, bool written);
     // A web open request: its answer replaces the project only if no later request or open came meanwhile, and the
     // project was not edited while it was read.
     std::function<bool(const WebStorageAnswer&)> openRequest(const QString& root);

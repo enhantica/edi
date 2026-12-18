@@ -46,6 +46,9 @@ AppDialog {
     property int inputFieldWidth: EaStyle.Sizes.fontPixelSize * 35
     // False for a project that is not saved when it is made (a tutorial's): no location to show.
     property bool showsLocation: true
+    // In a browser that can write the disk, Location is a folder picked with the browser's folder picker, named by the
+    // session (edi issue 461); a browser that cannot keeps the project in its own storage and shows no location.
+    readonly property bool webFolders: WebFiles.available && WebStorage.diskAccess
 
     title: qsTr("Create project")
     contentWidth: inputFieldWidth
@@ -62,6 +65,8 @@ AppDialog {
     // owner, 2026-11-04); Replace comes back through accept() with replaceExisting set.
     // Where Create saves: the short-name folder inside the Location field's folder, joined once; none without a folder.
     function chosenLocation() {
+        if (webFolders)
+            return "";  // the session holds the picked folder; the project folder is made inside it
         const folder = projectLocationField.text.trim();
         return folder === "" ? "" : joinedPath(folder, projectName);
     }
@@ -69,7 +74,7 @@ AppDialog {
     function startOver() {
         for (const field of [projectNameField, projectTitleField, projectAuthorsField, projectDescriptionField])
             field.text = "";
-        projectLocationField.text = Qt.binding(projectLocationField.parentFolder);
+        projectLocationField.text = Qt.binding(projectLocationField.shownFolder);
         projectLocation = "";
     }
     function tryAccept() {
@@ -201,7 +206,7 @@ AppDialog {
         // Project location field
 
         Column {
-            visible: dialog.showsLocation
+            visible: dialog.showsLocation && (!WebFiles.available || WebStorage.diskAccess)
             EaElements.Label {
                 color: EaStyle.Colors.textTitle
                 font.pixelSize: EaStyle.Sizes.textMinorPixelSize
@@ -216,11 +221,16 @@ AppDialog {
                 rightPadding: chooseParentDirectoryButton.width
                 horizontalAlignment: TextInput.AlignLeft
 
-                placeholderText: qsTr("The folder in which the project folder is created")
+                placeholderText: dialog.webFolders ? qsTr("Choose the folder on your disk in which the project folder is created")
+                                                   : qsTr("The folder in which the project folder is created")
+                readOnly: dialog.webFolders
                 function parentFolder() {
                     return dialog.projectParentDirectory ? EaLogic.Utils.urlToLocalFile(dialog.projectParentDirectory) : dialog.defaultProjectParentDirectory;
                 }
-                text: parentFolder()
+                function shownFolder() {
+                    return dialog.webFolders ? Session.webParentName : parentFolder();
+                }
+                text: shownFolder()
 
                 Keys.onReturnPressed: dialog.tryAccept()
                 Keys.onEnterPressed: dialog.tryAccept()
@@ -249,6 +259,10 @@ AppDialog {
     // `locationPicker`: the current showing, `{picker, generation}`, or null.
     property var locationPicker: null
     function openLocationPicker() {
+        if (webFolders) {
+            Session.pickWebParentFolder();
+            return;
+        }
         retirePickers();
         const picker = locationPickerComponent.createObject(dialog.contentItem, {
             selectedFolder: projectParentDirectory

@@ -2254,11 +2254,22 @@ bool Session::acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, 
             if (receiver) settleUntitled(op, UntitledOperation::State::Refused);
             return false;
         }
-        // A stage of its own, unique across tabs, never the untitled place's key.
-        op->destination.stage = QStringLiteral("stage-%1-%2")
-                                    .arg(id)
-                                    .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
-        op->untitledKey = web_place_.key;
+        if (!web_parent_.key.isEmpty()) {
+            // The Location picked on the disk: the project folder is made inside it when the save writes; the pick
+            // serves one Create.
+            op->destination.parentKey = web_parent_.key;
+            op->destination.parentName = web_parent_.name;
+            op->untitledKey = web_place_.key;
+            web_parent_ = {};
+            emit webParentChanged();
+            if (!receiver || op->state() != UntitledOperation::State::Asking) return false;
+        } else {
+            // A stage of its own, unique across tabs, never the untitled place's key.
+            op->destination.stage = QStringLiteral("stage-%1-%2")
+                                        .arg(id)
+                                        .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            op->untitledKey = web_place_.key;
+        }
     } else {
         const QFileInfo existing(location);
         const QString path = existing.absoluteFilePath();
@@ -2365,6 +2376,7 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
     copy->metadata.title = op->form.title.toStdString();
     copy->metadata.authors = op->form.authors.toStdString();
     named.snapshot = copy;
+    if (!op->destination.parentKey.isEmpty()) return untitledWriteToDisk(op, weak, id, named);
     if (op->destination.stage.isEmpty()) {
         const bool saved = saveProjectAsFreshWith(named, QUrl::fromLocalFile(op->destination.path),
                                                   op->destination.zip, false, false, op);
@@ -2437,6 +2449,76 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
             if (adopted) emit receiver->webSaved(QStringLiteral("browser"));
             if (holds()) receiver->untitledSaved(live, adopted);
         });
+}
+
+void Session::untitledWriteToDisk(const std::shared_ptr<UntitledOperation>& op, const std::weak_ptr<UntitledOperation>& weak,
+                                  quint64 id, const SaveOperation& named) {
+    const QPointer<Session> receiver(this);
+    const auto refuse = [&](const QString& why) {
+        if (!receiver) return;
+        if (!why.isEmpty()) setLastError(why);
+        if (receiver) settleUntitled(op, UntitledOperation::State::Refused);
+    };
+    if (web_writing_) return refuse(tr("The project is still being saved: save again once it is written."));
+    const QString folder = folderNameFor(op->form.name);
+    Staged staged;
+    if (!stageCopy(named, "web", folder, staged) || !readyToWrite(named, staged)) return refuse({});
+    if (!receiver) return;
+    const quint64 revision = project_->revision();
+    web_writing_ = true;
+    qCInfo(lcApp, "project save queued");
+    // The project folder is made inside the picked folder first, then written as a Save as writes a folder place; the
+    // untitled place in the browser gives way to it, its kept copy included (ADR-0100).
+    WebStorage::instance()->createIn(
+        op->destination.parentKey, folder,
+        [receiver, weak, id, staged, revision, held = named.hold](const WebStorageAnswer& made) {
+            const auto drop = [&staged] { QDir(staged.root).removeRecursively(); };
+            if (!receiver) return drop();
+            const auto live = weak.lock();
+            const auto holds = [&] { return receiver && live && !live->settled() && receiver->resumeUntitled(live, id); };
+            if (!made.ok) {
+                receiver->web_writing_ = false;
+                drop();
+                if (!holds()) return;
+                const QString why = made.cancelled ? tr("No folder was chosen: nothing was saved.") : made.message;
+                receiver->setLastError(why);
+                if (!holds()) return;
+                emit receiver->webSaveFailed(why);
+                if (holds()) receiver->settleUntitled(live, UntitledOperation::State::Refused);
+                return;
+            }
+            const WebPlace place{made.key, QStringLiteral("folder"), made.name};
+            receiver->writeWebPlace(place, staged.folder, [receiver, weak, id, staged, revision, place, held](bool written) {
+                if (receiver) receiver->untitledDiskWritten(weak, id, staged, revision, place, written);
+            });
+        });
+}
+
+void Session::untitledDiskWritten(const std::weak_ptr<UntitledOperation>& weak, quint64 id, const Staged& staged,
+                                  quint64 revision, const WebPlace& place, bool written) {
+    const QPointer<Session> receiver(this);
+    const auto drop = [&staged] { QDir(staged.root).removeRecursively(); };
+    web_writing_ = false;
+    const auto live = weak.lock();
+    const auto holds = [&] { return receiver && live && !live->settled() && receiver->resumeUntitled(live, id); };
+    if (!written) {
+        drop();  // writeWebPlace said why
+        if (holds()) settleUntitled(live, UntitledOperation::State::Refused);
+        return;
+    }
+    if (!holds()) return drop();
+    // The folder is the project's place now; the untitled place in the browser and its kept copy go (ADR-0100).
+    const QString untitledKey = live->untitledKey;
+    setWebPlace(place);
+    if (!holds()) return drop();
+    if (!untitledKey.isEmpty() && untitledKey != place.key) WebStorage::instance()->forget(untitledKey);
+    if (!holds()) return drop();
+    const auto take = takeWebSave(staged, revision);
+    if (take == WebTake::Refused) drop();
+    if (take == WebTake::Lost || !holds()) return;
+    const bool adopted = take == WebTake::Taken;
+    if (adopted) emit webSaved(QStringLiteral("folder"));
+    if (holds()) untitledSaved(live, adopted);
 }
 
 void Session::untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool adopted) {
@@ -3465,6 +3547,25 @@ QString Session::downloadName(bool h5) const {
     return name + (h5 ? QStringLiteral(".h5") : QStringLiteral(".zip"));
 }
 
+void Session::pickWebParentFolder() {
+    const QPointer<Session> receiver(this);
+    WebStorage::instance()->pickFolder([this, receiver](const WebStorageAnswer& answer) {
+        if (!receiver) return;
+        if (!answer.ok) {
+            if (!answer.cancelled) emit webSaveFailed(answer.message);
+            return;
+        }
+        web_parent_ = {answer.key, answer.kind, answer.name};
+        emit webParentChanged();
+    });
+}
+
+void Session::clearWebParentFolder() {
+    if (web_parent_.key.isEmpty() && web_parent_.name.isEmpty()) return;
+    web_parent_ = {};
+    emit webParentChanged();
+}
+
 void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& tutorialOwnsSave) {
     if (project_ == nullptr) {
         return;
@@ -3516,7 +3617,10 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
     // A NeXus file is one file like the .zip: the same place kind, told apart by its name.
     const bool h5 = kind == QStringLiteral("h5");
     const QString placeKind = h5 ? QStringLiteral("zip") : kind;
-    WebStorage::instance()->pickSave(placeKind, downloadName(h5), web_place_.key, [this, before, kind = placeKind, copy, busy, waiting, tutorialOwnsSave](
+    // A folder is made inside the folder the user picks, under the project's name (as the desktop's Save as does).
+    QString suggested = downloadName(h5);
+    if (placeKind == QStringLiteral("folder")) suggested.chop(4);  // the ".zip"
+    WebStorage::instance()->pickSave(placeKind, suggested, web_place_.key, [this, before, kind = placeKind, copy, busy, waiting, tutorialOwnsSave](
                                                                                const WebStorageAnswer& answer) mutable {
         SaveOperation resumed = std::move(waiting);
         if (answer.ok && owns(resumed) && !hold(resumed)) {

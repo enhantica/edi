@@ -110,8 +110,17 @@ class WebStorage : public QObject {
     // the disk; without it the copy is the browser's (kind "browser", no key yet).
     void pickOpen(const QString& kind, const QString& root, Answer answer);
     // Asks the user where on the disk to save, a "folder" or a "zip" named `suggested`, starting where the place
-    // `startKey` is. The answer's `key` names the new place, recorded once it is first written.
+    // `startKey` is. For a folder the user picks the folder to save in and the project folder named `suggested` is
+    // made inside it (a picked folder that holds a project is the place itself). The answer's `key` names the new
+    // place, recorded once it is first written.
     void pickSave(const QString& kind, const QString& suggested, const QString& startKey, Answer answer);
+    // Asks the user for a folder on the disk in which a new project's folder is made (the Create dialog's Location);
+    // the answer's `key` and `name` are that folder's, for createIn.
+    void pickFolder(Answer answer);
+    // Makes the project folder `name` inside the picked folder `parentKey` (or takes an empty one, or a project folder,
+    // already there) as a new "folder" place: the answer's `key` names it. A folder the system has not made
+    // available yet (a cloud folder still syncing) answers with a message saying so.
+    void createIn(const QString& parentKey, const QString& name, Answer answer);
     // Writes the project folder `folder` (in memory) into the place `key` of `kind`, named `name`: every file, then
     // the files the place had from it before and no longer has are removed. A "zip" place gets the folder's archive.
     // With `recovery` the folder is the project's unsaved state, kept beside the place until it is dropped.

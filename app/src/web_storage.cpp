@@ -251,6 +251,48 @@ EM_JS(int, edi_storage_install, (), {
         const mode = {mode : "readwrite"};
         return (await handle.queryPermission(mode)) === "granted" || (await handle.requestPermission(mode)) === "granted";
     };
+    // What went wrong with a folder on the disk, in the user's terms: a cloud folder (OneDrive) the system has not
+    // made available yet answers with a not-found or state error, and a folder the browser may not write with a
+    // permission error; anything else is passed on as it came.
+    S.folderProblem = (error, name) => {
+        const code = error && error.name;
+        if (code === "NotFoundError" || code === "NotReadableError" || code === "InvalidStateError" || code === "InvalidModificationError")
+            return new Error("The folder " + name + " is not available yet: a cloud folder (OneDrive, for example) may still be syncing. Wait until it is available, or choose another folder.");
+        if (code === "NotAllowedError" || code === "SecurityError")
+            return new Error("the browser was not allowed to write to the folder " + name);
+        return error;
+    };
+    S.isProjectFolder = async folder => {
+        try {
+            await folder.getFileHandle("project.edi");
+            return true;
+        } catch (error) {
+            if (S.missing(error)) return false;
+            throw S.folderProblem(error, folder.name);
+        }
+    };
+    // The project folder `name` inside the folder the user picked, as the desktop's Create and Save as make it in
+    // the chosen folder: made when it is not there; one already there is used when it is empty or holds a project
+    // (its documents the save does not write again are then removed, as for any project folder); anything else at
+    // that name is refused.
+    S.projectFolderIn = async (parent, name) => {
+        let folder;
+        try {
+            folder = await parent.getDirectoryHandle(name);
+        } catch (error) {
+            if (!S.missing(error)) throw S.folderProblem(error, parent.name);
+            try {
+                return await parent.getDirectoryHandle(name, {create : true});
+            } catch (made) {
+                throw S.folderProblem(made, parent.name);
+            }
+        }
+        if (await S.isProjectFolder(folder)) return folder;
+        for await (const entry of folder.keys()) {
+            throw new Error("The folder " + name + " in " + parent.name + " already exists and is not a project folder (" + entry + " is in it); choose another name or folder.");
+        }
+        return folder;
+    };
     S.handle = async key => {
         let handle = S.handles.get(key);
         if (!handle) {
@@ -453,6 +495,37 @@ EM_JS(void, edi_storage_pick_open, (int job, const char* kind_utf8, const char* 
     })().then(value => S.answer(job, value), error => S.fail(job, error));
 });
 
+// The folder on the disk in which a new project's folder is made (the Create dialog's Location): the user picks it,
+// and the answer names it by its key, for edi_storage_create_in.
+EM_JS(void, edi_storage_pick_folder, (int job), {
+    const S = globalThis.ediStorage;
+    (async () => {
+        const handle = await showDirectoryPicker({id : "edi-project", mode : "readwrite"});
+        const key = S.key();
+        S.handles.set(key, handle);
+        return {ok : true, key : key, kind : "parent", name : handle.name};
+    })().then(value => S.answer(job, value), error => S.fail(job, error));
+});
+
+// The project folder `name` inside the picked folder `parent_key`, made or taken as S.projectFolderIn does, as a new
+// folder place; a folder the system has not made available yet (OneDrive) answers with S.folderProblem's message.
+EM_JS(void, edi_storage_create_in, (int job, const char* parent_key_utf8, const char* name_utf8), {
+    const S = globalThis.ediStorage;
+    const parentKey = UTF8ToString(parent_key_utf8);
+    const name = UTF8ToString(name_utf8);
+    (async () => {
+        const parent = await S.handle(parentKey);
+        if (!(await S.permitted(parent))) {
+            throw new Error("the browser was not allowed to write to the folder " + parent.name);
+        }
+        const handle = await S.projectFolderIn(parent, name);
+        const key = S.key();
+        S.handles.set(key, handle);
+        S.policy(2, {key : key, paths : await S.owned(handle)});
+        return {ok : true, key : key, kind : "folder", name : handle.name};
+    })().then(value => S.answer(job, value), error => S.fail(job, error));
+});
+
 EM_JS(void, edi_storage_pick_save, (int job, const char* kind_utf8, const char* suggested_utf8, const char* start_utf8), {
     const S = globalThis.ediStorage;
     const kind = UTF8ToString(kind_utf8);
@@ -463,8 +536,11 @@ EM_JS(void, edi_storage_pick_save, (int job, const char* kind_utf8, const char* 
     (async () => {
         let handle;
         if (kind === "folder") {
+            // The user picks the folder to save in, and the project folder named `suggested` is made inside it, as
+            // the desktop's Save as does; a picked folder that is itself a project is the place (a save over it).
             options.mode = "readwrite";
-            handle = await showDirectoryPicker(options);
+            const picked = await showDirectoryPicker(options);
+            handle = (await S.isProjectFolder(picked)) ? picked : await S.projectFolderIn(picked, suggested);
         } else {
             options.suggestedName = suggested;
             options.types = suggested.toLowerCase().endsWith(".h5") ? [ {description : "NeXus project", accept : {"application/x-hdf5" : [".h5"]}} ]
@@ -1056,6 +1132,26 @@ void WebStorage::pickOpen(const QString& kind, const QString& root, Answer answe
     Q_UNUSED(kind);
     Q_UNUSED(root);
     answer(refused(QStringLiteral("opening through the browser is the browser build's")));
+#endif
+}
+
+// NOLINTNEXTLINE(performance-unnecessary-value-param): the browser build moves `answer` into its job.
+void WebStorage::pickFolder(Answer answer) {
+#if defined(Q_OS_WASM)
+    edi_storage_pick_folder(begin(std::move(answer)));
+#else
+    answer(refused(QStringLiteral("choosing a folder through the browser is the browser build's")));
+#endif
+}
+
+// NOLINTNEXTLINE(performance-unnecessary-value-param): the browser build moves `answer` into its job.
+void WebStorage::createIn(const QString& parentKey, const QString& name, Answer answer) {
+#if defined(Q_OS_WASM)
+    edi_storage_create_in(begin(std::move(answer)), parentKey.toUtf8().constData(), name.toUtf8().constData());
+#else
+    Q_UNUSED(parentKey);
+    Q_UNUSED(name);
+    answer(refused(QStringLiteral("making a folder through the browser is the browser build's")));
 #endif
 }
 
