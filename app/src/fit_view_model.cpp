@@ -747,7 +747,8 @@ void FitViewModel::start() {
 bool FitViewModel::askPatternOutput(bool downloaded) {
     if (!edi::fits_a_scan(project_)) return false;
     const edi::Project& scan = owner_.scanTemplateOrModel();
-    if (!scan.sequential_fit.save_patterns) return false;
+    // A parametric fit saves no pattern files (ADR-0145).
+    if (!scan.sequential_fit.save_patterns || edi::fit_kind(scan) == "parametric") return false;
     // Counts already held, the scan session's datasets and the fit's processed ones: nothing is listed or read here,
     // on the GUI thread.
     const ScanSession* session = owner_.scanSession();

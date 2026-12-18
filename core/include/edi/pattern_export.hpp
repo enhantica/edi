@@ -60,9 +60,9 @@ struct PatternOutput {
 };
 PatternOutput estimate_scan_patterns(const Project& scan, std::size_t datasets);
 /// The same for a fit of the scan, from counts the caller holds: `datasets` of a `fresh` one, else those not yet
-/// `processed`. A run the fit may make a new pass over every file counts as fresh: a parametric one (Joint over a scan
-/// too), which always is, and one with pending start values, which is when a start is on a fitted point or needs a new
-/// input column.
+/// `processed`; none for a parametric fit, which writes no pattern file. A run that may make a new pass over every
+/// file counts as fresh: one with pending start values, which is when a start is on a fitted point or needs a new input
+/// column.
 PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, std::size_t processed, bool fresh);
 
 /// A scan dataset's parameter values as its results row records them, over the template's: a parameter the results do
@@ -115,37 +115,31 @@ struct PatternsWritten {
 /// A hash of the names and contents of the scan's results files; none when one cannot be read.
 std::optional<std::uint64_t> results_stamp(const Project& scan);
 /// Writes every dataset's patterns through `write` (a file's name and text), telling `progress` the datasets done. A
-/// dataset that cannot be read or calculated is left out and reported; a failed write ends the export. `fitted_only`:
-/// only the datasets the fit fitted, not those it skipped or never reached. The caller compares the results before and
-/// after (ScanPatterns::unchanged).
+/// dataset that cannot be read or calculated is left out and reported; a failed write ends the export. The caller
+/// compares the results before and after (ScanPatterns::unchanged).
 PatternsWritten export_scan_patterns(const ScanPatterns& patterns,
                                      const std::function<void(const std::string& name, const std::string& text)>& write,
                                      const std::function<bool()>& cancelled = {},
-                                     const std::function<void(std::size_t)>& progress = {}, bool fitted_only = false);
+                                     const std::function<void(std::size_t)>& progress = {});
 
 /// Writes a file into `folder` (made when missing), inside `root`: a write that fails leaves the file that was there.
 /// Throws std::runtime_error.
 void write_pattern_file(const std::string& root, const std::string& folder, const std::string& name,
                         const std::string& text);
 
-/// Saves the patterns of a running scan fit into `analysis/patterns` of the project at `root`, each file replaced
-/// whole. A sequential fit saves each file's pattern as its fit left it (`fitted`). A parametric fit publishes its
-/// results as one set at its end, so its patterns are calculated from the published set once it is there
-/// (`published`), one at a time. A file that cannot be made or written never stops the fit: the first reason is kept in
-/// `problem`.
+/// Saves the patterns of a running sequential scan fit into `analysis/patterns` of the project at `root`, each file's
+/// pattern as its fit left it (`fitted`), each file replaced whole. A file that cannot be made or written never stops
+/// the fit: the first reason is kept in `problem`.
 class FittedPatternFiles {
    public:
     FittedPatternFiles(const Project& scan, std::string root);
     void fitted(const std::string& dataset, const std::vector<PatternSource>& patterns);
-    /// Writes every fitted dataset's patterns from the results now published. Stops at a change to the results.
-    void published(const Project& scan, const std::function<bool()>& cancelled);
     std::size_t files() const { return written_.size(); }
     const std::string& problem() const { return problem_; }
 
    private:
     void write(const std::string& name, const std::string& text);
     std::string root_;
-    ScanDatasets listing_;
     std::vector<std::string> axes_;
     std::vector<std::vector<std::string>> names_;
     std::unordered_map<std::string, std::size_t> places_;

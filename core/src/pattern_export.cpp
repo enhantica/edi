@@ -250,9 +250,11 @@ PatternOutput estimate_scan_patterns(const Project& scan, std::size_t datasets) 
 }
 
 PatternOutput estimate_fit_patterns(const Project& scan, std::size_t datasets, std::size_t processed, bool fresh) {
-    // The fit decides its pass only as it starts: any run that may take a new one is asked about as one. A resumed
-    // run writes a file for each dataset it fits.
-    fresh = fresh || fit_kind(scan) == "parametric" || !scan.sequential_fit.starts.empty();
+    // A parametric fit writes none (Save data saves its patterns after it). A sequential one decides its pass only as it
+    // starts: any run that may take a new one is asked about as one. A resumed run writes a file for each dataset it
+    // fits.
+    if (fit_kind(scan) == "parametric") return estimate_scan_patterns(scan, 0);
+    fresh = fresh || !scan.sequential_fit.starts.empty();
     return estimate_scan_patterns(scan, fresh ? datasets : datasets - std::min(processed, datasets));
 }
 
@@ -428,16 +430,12 @@ std::vector<std::string> ScanPatterns::csv(std::size_t place) const {
 PatternsWritten export_scan_patterns(const ScanPatterns& patterns,
                                      const std::function<void(const std::string&, const std::string&)>& write,
                                      const std::function<bool()>& cancelled,
-                                     const std::function<void(std::size_t)>& progress, bool fitted_only) {
+                                     const std::function<void(std::size_t)>& progress) {
     PatternsWritten out;
     for (std::size_t place = 0; place < patterns.datasets(); ++place) {
         if (cancelled && cancelled()) {
             out.cancelled = true;
             return out;
-        }
-        if (fitted_only && !patterns.fitted(place)) {
-            if (progress) progress(place + 1);
-            continue;
         }
         std::vector<std::string> texts;
         try {
@@ -464,10 +462,10 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
     }
 }
 
-FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root)
-    : root_(std::move(root)), listing_(scan_datasets(scan)) {
-    names_ = pattern_file_names(listing_.files, experiment_names(scan, listing_));
-    places_ = scan_places(listing_);
+FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root) : root_(std::move(root)) {
+    const ScanDatasets listing = scan_datasets(scan);
+    names_ = pattern_file_names(listing.files, experiment_names(scan, listing));
+    places_ = scan_places(listing);
     for (const auto& experiment : scan.experiments) axes_.push_back(axis_name(*experiment));
 }
 
@@ -491,26 +489,6 @@ void FittedPatternFiles::fitted(const std::string& dataset, const std::vector<Pa
         } catch (const std::exception& refusal) {
             if (problem_.empty()) problem_ = dataset + ": " + refusal.what();
         }
-    }
-}
-
-void FittedPatternFiles::published(const Project& scan, const std::function<bool()>& cancelled) {
-    if (!problem_.empty()) return;
-    try {
-        const ScanPatterns patterns(scan, listing_);
-        const PatternsWritten done = export_scan_patterns(
-            patterns,
-            [this](const std::string& name, const std::string& text) {
-                write(name, text);
-                if (!problem_.empty()) throw std::runtime_error(problem_);
-            },
-            cancelled, {}, true);
-        if (!patterns.unchanged())
-            problem_ = "the results changed while their patterns were saved: save them again with Save data";
-        else if (!done.failed.empty())
-            problem_ = done.failed.front().first + ": " + done.failed.front().second;
-    } catch (const std::exception& refusal) {
-        if (problem_.empty()) problem_ = refusal.what();
     }
 }
 

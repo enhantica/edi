@@ -103,7 +103,7 @@ Column {
             objectName: "sequentialFit.savePatterns"
             width: group.half
             label: qsTr("Save patterns")
-            toolTip: qsTr("After each dataset's fit, save its measured and calculated pattern as a CSV file in the project's analysis/patterns folder")
+            toolTip: qsTr("After each dataset's fit, save its measured and calculated pattern as a CSV file in the project's analysis/patterns folder. A parametric fit saves none: after it, use Save data as CSV, All datasets, on the pattern chart")
             hint: qsTr("CSV in analysis/patterns")
             checked: group.fit ? group.fit.savePatterns : false
             onToggled: checked => group.fit.savePatterns = checked

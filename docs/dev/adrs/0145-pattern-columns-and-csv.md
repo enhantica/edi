@@ -58,9 +58,10 @@ join three places to know what a number is.
    back or calculated again. A fit writes files only for the datasets it fits: those fitted before, by an earlier run,
    get theirs from Save data. Each file is written whole under a temporary name and then put in place, so a stopped
    write never leaves part of one. Files are replaced and never deleted. A file that cannot be made or written does not
-   stop the fit; the fit says why. A parametric fit publishes its results together when it ends, so its patterns are
-   calculated from the published results once they are there, one at a time, for the datasets the fit fitted only; a
-   cancelled or refused one leaves the files that were there. The setting is an output choice: changing it does not make the fitted rows out of date.
+   stop the fit; the fit says why. Only a sequential fit writes them. A parametric fit (Joint over a scan) writes none:
+   its points are solved together and published as one set at its end, so there is no per-file result to save as it
+   goes, and after it the user saves the patterns with Save data as CSV, All datasets; the setting's tooltip says so
+   (decision of 2026-12-18). The setting is an output choice: changing it does not make the fitted rows out of date.
 7. Saving all datasets writes into a new folder, `<scan>-patterns` (`_2`, `_3` when taken), made in the chosen one,
    so no file already there is replaced; the browser downloads `<scan>-patterns.zip`. It refuses the scan's own data
    folder. The size and folder answers are about the scan as it was when Save was chosen, its datasets as listed then,
@@ -76,7 +77,8 @@ join three places to know what a number is.
    selects is refused, since each measured file belongs to one bank.
 6. A calculation or a fit that would write more than 500 files or about 100 MB asks first in the app. The count comes
    from what the app already holds, the scan's datasets and those its fit has processed, so asking reads no files. A
-   fit that may take a new pass over every file, a parametric one or one with pending start values, is counted as one.
+   fit that may take a new pass over every file, one with pending start values, is counted as one. A parametric fit is
+   not asked about, since it writes no files.
    A linked scan whose datasets are known only once its data is downloaded is asked about then, without a count.
 
 ## Alternatives
@@ -84,6 +86,9 @@ join three places to know what a number is.
 - Keeping the calculated patterns of a scan in the project: they can always be calculated from the stored parameters,
   and 324 patterns are about 180 MB.
 - One CSV for the whole scan: datasets may have different points, and a spreadsheet opens one pattern more easily.
+- Saving a parametric fit's patterns during the fit, from the solved values or from the published results: each form
+  either held every pattern until the set was published or calculated again from the published rows. Save data after
+  the fit gives the user the same files.
 
 ## Consequences
 
