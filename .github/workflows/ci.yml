@@ -1575,7 +1575,7 @@ jobs:
     environment: crysta-sdk
     # System shards can wait hours for a runner. Keep their inputs in the producer's run artifact (ADR-0121).
     # The tutorial wheel and the built site are inputs too; a part runs without them if their jobs failed.
-    needs: [changes, build-linux, wheel-linux, docs]
+    needs: [changes, build-linux, wheel-linux, wheelhouse-linux, docs]
     env:
       APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
       APP_PLATFORM: Linux
@@ -1636,12 +1636,18 @@ jobs:
           path: build/test-durations.json
           key: test-durations-${{ runner.os }}-${{ github.run_id }}
           restore-keys: test-durations-${{ runner.os }}-
-      - name: Fetch the tutorial wheel and its wheelhouse
+      - name: Fetch the tutorial wheel
         if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' && needs.wheel-linux.result == 'success' }}
         uses: actions/download-artifact@v4
         with:
           name: tutorial-wheel-${{ github.run_attempt }}
           path: build/tutorial-wheel
+      - name: Fetch the wheels the offline lesson run installs
+        if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' && needs.wheelhouse-linux.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: tutorial-wheelhouse-${{ github.run_attempt }}
+          path: build/tutorial-wheel/wheelhouse
       - name: Fetch the built site
         if: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'Linux' && needs.docs.result == 'success' }}
         uses: actions/download-artifact@v4
@@ -1654,8 +1660,10 @@ jobs:
           for wheel in build/tutorial-wheel/*.whl; do
             [ -f "$wheel" ] || continue
             echo "EDI_TUTORIAL_WHEEL=$GITHUB_WORKSPACE/$wheel" >>"$GITHUB_ENV"
-            echo "EDI_TUTORIAL_WHEELHOUSE=$GITHUB_WORKSPACE/build/tutorial-wheel/wheelhouse" >>"$GITHUB_ENV"
           done
+          if [ -d build/tutorial-wheel/wheelhouse ]; then
+            echo "EDI_TUTORIAL_WHEELHOUSE=$GITHUB_WORKSPACE/build/tutorial-wheel/wheelhouse" >>"$GITHUB_ENV"
+          fi
           if [ -d website/_build ]; then echo "EDI_DOCS_SITE=$GITHUB_WORKSPACE/website/_build" >>"$GITHUB_ENV"; fi
       - name: Tests (declared group, system part)
         timeout-minutes: ${{ runner.os == 'macOS' && 345 || 25 }}
@@ -1999,8 +2007,8 @@ jobs:
           LESSON_RECEIPT: ${{ inputs.lesson_receipt }}
 
 
-  # The tutorial wheel as the release builds it, with the qualified SDK, and the wheels its offline lesson runs need,
-  # for the system parts' clean-wheel gate (EDI_TUTORIAL_WHEEL, EDI_TUTORIAL_WHEELHOUSE).
+  # The tutorial wheel as the release builds it, with the qualified SDK, for the system parts' clean-wheel gate
+  # (EDI_TUTORIAL_WHEEL); wheelhouse-linux fetches the wheels its offline lesson run installs (EDI_TUTORIAL_WHEELHOUSE).
   wheel-linux:
     timeout-minutes: 30
     name: wheel · Linux
@@ -2050,21 +2058,39 @@ jobs:
           printf '%s\n' "$CRYSTA_SOURCE_SHA" >.crysta/CRYSTA_SOURCE_SHA
       - name: Build and qualify the CLI and the wheel with the qualified SDK
         run: pixi run --manifest-path tools/installer/pixi.toml python tools/installer/build.py --cli-only --version "$EDI_WHEEL_VERSION" --crysta-source .crysta --work build/installer
-      # The gate's run has no package index, so its kernel packages and the wheel's dependencies are fetched here.
-      - name: Fetch the wheels the offline lesson run installs
-        run: |
-          mkdir -p build/tutorial-wheel/wheelhouse
-          cp build/installer/easydiffraction-*.whl build/tutorial-wheel/
-          # The packaging environment has no pip; a venv of its Python brings one.
-          pixi run --manifest-path tools/installer/pixi.toml python -m venv "$RUNNER_TEMP/wheelhouse-env"
-          "$RUNNER_TEMP/wheelhouse-env/bin/python" -m pip download --only-binary=:all: \
-            --dest build/tutorial-wheel/wheelhouse ipykernel nbclient \
-            $("$RUNNER_TEMP/wheelhouse-env/bin/python" -c 'import tomllib; print(" ".join(tomllib.load(open("pyproject.toml", "rb"))["tool"]["edi"]["wheel"]["dependencies"]))')
-      - name: Keep the wheel and its wheelhouse for the system parts
+      - name: Keep the wheel for the system parts
         uses: ./.github/actions/store
         with:
           artifact: tutorial-wheel-${{ github.run_attempt }}
-          path: build/tutorial-wheel
+          path: build/installer/easydiffraction-*.whl
+          retention-days: 3
+          if-no-files-found: error
+
+  # The wheels the offline lesson run installs: the gate's run has no package index. A job of its own, without crysta's
+  # source, since third-party packages hold lines that crysta's source holds too.
+  wheelhouse-linux:
+    timeout-minutes: 15
+    name: wheelhouse · Linux
+    if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    needs: [changes]
+    runs-on: *linux
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up the locked packaging environment
+        uses: ./.github/actions/setup-pixi
+        with:
+          manifest-path: tools/installer/pixi.toml
+      - name: Fetch the wheels the offline lesson run installs
+        run: |
+          # The packaging environment has no pip; a venv of its Python, the wheel's, brings one.
+          pixi run --manifest-path tools/installer/pixi.toml python -m venv "$RUNNER_TEMP/wheelhouse-env"
+          "$RUNNER_TEMP/wheelhouse-env/bin/python" -m pip download --only-binary=:all: \
+            --dest wheelhouse ipykernel nbclient \
+            $("$RUNNER_TEMP/wheelhouse-env/bin/python" -c 'import tomllib; print(" ".join(tomllib.load(open("pyproject.toml", "rb"))["tool"]["edi"]["wheel"]["dependencies"]))')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tutorial-wheelhouse-${{ github.run_attempt }}
+          path: wheelhouse
           retention-days: 3
           if-no-files-found: error
 
