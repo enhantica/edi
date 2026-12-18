@@ -4,7 +4,8 @@
     python3 tools/ci/qt_tier.py RUNNER [--part K/N]     run this part's files
     python3 tools/ci/qt_tier.py RUNNER --list FILE      list every function for the build job
 
-The parts take the files by their measured seconds in app-durations.json. EDI_APP_GROUP names a
+The parts take the files by their measured seconds in app-durations.json; a file longer than PIECE
+runs in pieces, each a share of its functions, in different parts. EDI_APP_GROUP names a
 group of tests/test-groups.json when a run takes only that group's files (the candidate on macOS).
 
 A process for each file means a crash or a hang costs that file alone. Qt Test's own report gives
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -40,6 +42,8 @@ WORST = {'passed': 0, 'skipped': 1, 'failed': 2}
 OUTCOME = {'PASS': 'passed', 'BPASS': 'passed', 'SKIP': 'skipped', 'BFAIL': 'skipped'}
 # Qt Test's own set-up functions are in no list. They are reported only when they fail.
 OWN = ('initTestCase', 'cleanupTestCase')
+# Seconds: a file measured longer runs in pieces, so no part spends most of its time on one file.
+PIECE = 360
 
 
 def parse(report: str) -> tuple[dict[str, tuple[str, str]], bool]:
@@ -100,15 +104,29 @@ def cases() -> list[Path]:
     return [case for case in found if group is None or case.relative_to(ROOT).as_posix() in group]
 
 
-def split(found: list[Path], seconds: dict[str, float], count: int) -> list[list[Path]]:
-    """Longest file first, each to the part with the least; a new file counts as the average."""
+# A file, and which of its pieces: piece j of m runs every m-th function from the j-th.
+Unit = tuple[Path, int, int]
+
+
+def pieces(found: list[Path], seconds: dict[str, float]) -> list[tuple[Unit, float]]:
+    """Each file's pieces and the seconds of each; a new file counts as the average."""
     average = mean(seconds.values()) if seconds else 1.0
-    parts: list[list[Path]] = [[] for _ in range(count)]
+    units = []
+    for case in found:
+        took = seconds.get(case.name, average)
+        count = max(1, math.ceil(took / PIECE))
+        units += [((case, piece, count), took / count) for piece in range(count)]
+    return units
+
+
+def split(found: list[Path], seconds: dict[str, float], count: int) -> list[list[Unit]]:
+    """Longest piece first, each to the part with the least."""
+    parts: list[list[Unit]] = [[] for _ in range(count)]
     sums = [0.0] * count
-    for case in sorted(found, key=lambda case: (-seconds.get(case.name, average), case.name)):
+    for unit, took in sorted(pieces(found, seconds), key=lambda u: (-u[1], u[0][0].name, u[0][1])):
         least = sums.index(min(sums))
-        sums[least] += seconds.get(case.name, average)
-        parts[least].append(case)
+        sums[least] += took
+        parts[least].append(unit)
     return parts
 
 
@@ -122,27 +140,32 @@ def measured(platform: str) -> dict[str, float]:
 def loads(platform: str, count: int) -> list[float]:
     """The seconds of Qt Quick files in each part."""
     seconds = measured(platform)
-    average = mean(seconds.values()) if seconds else 1.0
-    return [
-        sum(seconds.get(case.name, average) for case in part)
-        for part in split(cases(), seconds, count)
-    ]
+    took = dict(pieces(cases(), seconds))
+    return [sum(took[unit] for unit in part) for part in split(cases(), seconds, count)]
 
 
 def name(case: Path, function: str) -> str:
     return f'{case.relative_to(ROOT).as_posix()}::{function}'
 
 
-def run(runner: str, case: Path, target: outcomes.Writer | None) -> tuple[int, bool]:
-    """Run one file; how many functions ended, and whether all of them are well."""
-    expected = functions(runner, case)
+def shown(unit: Unit) -> str:
+    case, piece, count = unit
+    return case.name if count == 1 else f'{case.name} ({piece + 1}/{count})'
+
+
+def run(runner: str, unit: Unit, target: outcomes.Writer | None) -> tuple[int, bool]:
+    """Run one file or piece; how many functions ended, and whether all of them are well."""
+    case = unit[0]
+    expected = functions(runner, case)[unit[1] :: unit[2]]
+    # A piece names its functions; a whole file runs as it is.
+    chosen = expected if unit[2] > 1 else []
     if target:
         for function in expected:
             target.start(name(case, function))
     began, left = time.monotonic(), outcomes.seconds_left()
     with tempfile.TemporaryDirectory() as folder:
         log = Path(folder) / 'report.txt'
-        command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt']
+        command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *chosen]
         try:
             status = subprocess.run(
                 command, check=False, timeout=None if left is None else max(left, 1)
@@ -162,7 +185,9 @@ def run(runner: str, case: Path, target: outcomes.Writer | None) -> tuple[int, b
     missing = [function for function in expected if function not in found]
     if status != 0 or missing:
         why = 'reached the time limit' if status is None else f'exited {status}'
-        print(f'qt-tier: {case.name} {why}; no result: {", ".join(missing) or "none"}', flush=True)
+        print(
+            f'qt-tier: {shown(unit)} {why}; no result: {", ".join(missing) or "none"}', flush=True
+        )
     return len(found), status == 0 and not missing
 
 
@@ -201,16 +226,16 @@ def main() -> int:
     target = outcomes.writer(f'qt {args.part}')
     ran, failed = 0, []
     platform = outcomes.platform()
-    for case in split(files, measured(platform), n)[k - 1]:
+    for unit in split(files, measured(platform), n)[k - 1]:
         left = outcomes.seconds_left()
         if left is not None and left <= 0:
-            print(f'qt-tier: stopped before {case.name} at the job time limit', flush=True)
-            failed.append(case.name)
+            print(f'qt-tier: stopped before {shown(unit)} at the job time limit', flush=True)
+            failed.append(shown(unit))
             break
-        count, good = run(args.runner, case, target)
+        count, good = run(args.runner, unit, target)
         ran += count
         if not good:
-            failed.append(case.name)
+            failed.append(shown(unit))
     print(f'qt-tier: {ran} functions, {len(failed)} files not well: {", ".join(failed) or "none"}')
     return 1 if failed or not ran else 0
 
