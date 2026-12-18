@@ -256,6 +256,28 @@ when `--fixed` is given:
 easydiffraction export-fullprof path/to/project path/to/fullprof-copy --fixed
 ```
 
+### Export to GSAS-II
+
+**Save project as > As GSAS-II...** writes a copy and leaves the open project as it is. Choose a parent folder.
+EasyDiffraction creates a new `<project-name>-gsas-ii` folder with `project.gpx`, which GSAS-II opens as its own
+project. The export takes constant-wavelength neutron and X-ray patterns and time-of-flight neutron patterns, with
+several phases and patterns. Free parameters stay free, and a parameter that follows another through symmetry or a
+constraint follows it in GSAS-II too; what GSAS-II cannot hold stops the export and is named, for example a line-segment
+background with free heights, extinction or preferred orientation. `export_notes.txt` beside the file says what was
+converted, what GSAS-II calculates differently and what was not checked, and `fit_results.txt` keeps the last fit's
+values and uncertainties. The file is checked against GSAS-II revision `46b3d7b5`; another GSAS-II may read it
+differently.
+
+The same copy from Python and from the command line, here with every parameter fixed:
+
+```python
+project.export('GSAS-II', 'path/to/gsas-ii-copy', fixed=True)
+```
+
+```sh
+easydiffraction export GSAS-II path/to/project path/to/gsas-ii-copy --fixed
+```
+
 ## Importing a CIF {#cif-files}
 
 A CIF file can bring in a structure or an experiment wherever a `.edi` file can. EasyDiffraction reads both CIF 1.1 and CIF 2.0, and goes by the names inside the file rather than by its suffix.

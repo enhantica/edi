@@ -5893,6 +5893,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "export": {
+     "need": {
+      "by": "deviation",
+      "ref": "D115",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "export_zip": {
      "need": {
       "by": "deviation",
@@ -10217,6 +10226,7 @@
     "experiment",
     "experiment_sets",
     "experiments",
+    "export",
     "export_zip",
     "fit",
     "fit_independent",

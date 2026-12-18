@@ -1,3 +1,7 @@
+## ➕ Added
+
+- Save project as exports a GSAS-II project, `project.gpx`, from the app, Python (`project.export`) and both command lines (`export`). `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+
 ## 🔄 Changed
 
 - The web app downloads faster: its files are built for size. `web` <!-- interfaces: web -->
