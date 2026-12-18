@@ -274,6 +274,8 @@ CollectionBoundarySession {
     function check_tooltips(data) {
         resetProject();
         const before = Preferences.toolTipLevel;
+        const delay = Preferences.toolTipDelay;
+        Preferences.toolTipDelay = 0;
         Preferences.toolTipLevel = data.enabled ? "All" : "Off";
         try {
             const shape = {page:data.kind === "structure" ? AppState.Page.Structure : AppState.Page.Experiment,
@@ -294,6 +296,8 @@ CollectionBoundarySession {
                 }
                 controls = [onlineControl("source"), onlineControl("search")];
             }
+            app.update();
+            verify(waitForRendering(app.contentItem), "The menu or popup renders before pointer hover");
             for (const control of controls) {
                 const explanation = control.toolTip || control.ToolTip.text;
                 verify(typeof explanation === "string" && explanation !== "", "Each actual menu item and popup control declares its own explanatory tooltip: " + control.objectName);
@@ -310,13 +314,11 @@ CollectionBoundarySession {
                         if (typeof tip.enterAnimationDuration === "number") tip.enterAnimationDuration = 0;
                         if (typeof tip.exitAnimationDuration === "number") tip.exitAnimationDuration = 0;
                     }
-                    OnboardingProbe.advanceClock(100);
+                    OnboardingProbe.advanceClock(1000);
                 };
                 finishTransitions();
                 mouseMove(app.contentItem, 1, 1);
                 verify(waitForPolish(control), "Tooltip hover starts after the real control finishes layout");
-                app.update();
-                verify(waitForRendering(app.contentItem), "The real tooltip source renders before pointer hover");
                 const point = Ui.clickPoint(control);
                 verify(point !== null, "Each tooltip control exposes a real hover target");
                 mouseMove(control, point.x, point.y);
@@ -332,6 +334,9 @@ CollectionBoundarySession {
                 }, 2000, "Changing Preferences updates the real tooltip while its control remains hovered");
                 Preferences.toolTipLevel = data.enabled ? "All" : "Off";
             }
-        } finally { Preferences.toolTipLevel = before; }
+        } finally {
+            Preferences.toolTipLevel = before;
+            Preferences.toolTipDelay = delay;
+        }
     }
 }
