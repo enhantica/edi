@@ -57,44 +57,44 @@
 # Recorded from: focused native test run locale-base-final.log
 # Collected tests: 316079; with a reported duration: 117143
 # Module-scoped fixture costs recorded: 258
-# Recorded from: seq5-final.log on edi 883aad2c0 (three scoped cases, four OpenMP threads)
-# Recorded from: seq4-verified.log on edi 9c80a9ea9 (11 scoped cases, four OpenMP threads)
+# Recorded from: focused duration run on edi 883aad2c0 (three scoped cases, four OpenMP threads)
+# Recorded from: focused duration run on edi 9c80a9ea9 (11 scoped cases, four OpenMP threads)
 # Recorded from: BEER serial durations on edi 4b92adaee with the live-path repairs (one OpenMP thread)
-# Recorded from: tests-seq28 BEER serial durations on edi 116525492 (3 BEER nodes)
-# Recorded from: tests-seq79-final-measure.log on edi 0b68397b3 with crysta 09e0b0dee (2 verified release gate measurements)
-# Recorded from: tests-seq78-release-rebase.log on edi 29b581ea0 with crysta 47566c4b (58 release gate nodes)
-# Recorded from: tests-seq20-tiered.log (CW width mode, focused serial replay)
+# Recorded from: BEER serial durations on edi 116525492 (3 BEER nodes)
+# Recorded from: release gate measurements on edi 0b68397b3 with crysta 09e0b0dee (2 verified release gate measurements)
+# Recorded from: release rebase gate measurements on edi 29b581ea0 with crysta 47566c4b (58 release gate nodes)
+# Recorded from: focused duration run (CW width mode, focused serial replay)
 # Recorded from: m239-durations.txt on edi 7bea5e879 with crysta 6738e1fd0 (5 new top-level calc, fit and results-file nodes)
-# Recorded from: tests-seq77-system.log on release branch 25d524121 (LBCO fit/save)
-# Recorded from: focused fast-descent release gates (tests-seq75-measure.log, seq75-schema-measure.log)
+# Recorded from: focused system duration run on release branch 25d524121 (LBCO fit/save)
+# Recorded from: focused fast-descent and schema release gate measurements
 # Collected tests: 316047; with a reported duration: 117118
 # Module-scoped fixture costs recorded: 255
-# Recorded from: seq73-evidence/scoped.log on edi 2fe74aa16 with crysta 47566c4b
-# Recorded from: tests-seq70/final.log on edi daed2fcb5 and crysta 375eebde (publication witnesses and controls)
-# Recorded from: tests-seq70/interruption.log on edi daed2fcb5 and crysta 375eebde (interrupted folder Save)
-# Recorded from: tests-seq69/final.log on edi daed2fcb5 and crysta 375eebde (15 project lock nodes)
-# Recorded from: tests-seq66/exact.log on edi 55b586c88 and crysta 464bebe2
-# Recorded from: tests-seq66/prebuilt.log (scoped product publication replay)
-# Recorded from: seq65-final-baseline.log on edi 1c3c27c8b (publication gates)
+# Recorded from: scoped duration run on edi 2fe74aa16 with crysta 47566c4b
+# Recorded from: publication replay on edi daed2fcb5 and crysta 375eebde (publication witnesses and controls)
+# Recorded from: interrupted folder Save replay on edi daed2fcb5 and crysta 375eebde (interrupted folder Save)
+# Recorded from: project lock replay on edi daed2fcb5 and crysta 375eebde (15 project lock nodes)
+# Recorded from: exact replay on edi 55b586c88 and crysta 464bebe2
+# Recorded from: prebuilt replay (scoped product publication replay)
+# Recorded from: baseline replay on edi 1c3c27c8b (publication gates)
 # Collected tests: 316011; with a reported duration: 117089
 # Module-scoped fixture costs recorded: 253
-# Recorded from: seq65-cpp-final.log on edi 1c3c27c8b (scoped linked-scan replay)
-# Recorded from: tests-seq64/publication-final.log on edi 70a4e7a09 (3 changed fit nodes)
+# Recorded from: native linked-scan measurement on edi 1c3c27c8b (scoped linked-scan replay)
+# Recorded from: publication replay on edi 70a4e7a09 (3 changed fit nodes)
 # Collected tests: 315969; with a reported duration: 117086
 # Module-scoped fixture costs recorded: 253
-# Recorded from: tests-seq63/example-membership-qt.log (four reclassified nodes unmeasured)
+# Recorded from: example-membership Qt replay (four reclassified nodes unmeasured)
 # Collected tests: 315966; with a reported duration: 117083
 # Module-scoped fixture costs recorded: 253
-# Recorded from: tests-seq63/candidate-final-python.log and output-final.log
+# Recorded from: candidate Python and output measurements
 # Collected tests: 315966; with a reported duration: 117084
 # Module-scoped fixture costs recorded: 253
-# Recorded from: tests-seq62/after-smoke-final.log on edi dfa6b7098 (31 changed output nodes)
+# Recorded from: post-smoke measurement on edi dfa6b7098 (31 changed output nodes)
 # Collected tests: 315931; with a reported duration: 117054
 # Module-scoped fixture costs recorded: 252
-# Recorded from: tests-seq61/after-bank.log on edi 2a0c9b2a4 (34 scoped output nodes)
+# Recorded from: runtime bank measurement on edi 2a0c9b2a4 (34 scoped output nodes)
 # Collected tests: 315932; with a reported duration: 117026
 # Module-scoped fixture costs recorded: 252
-# Recorded from: tests-seq60/focused.log on edi c1418a169 (renamed calc output node)
+# Recorded from: focused duration run on edi c1418a169 (renamed calc output node)
 # Collected tests: 315911; with a reported duration: 117006
 # Module-scoped fixture costs recorded: 252
 # Recorded from: candidate-green.log on edi 4dbcba8ba (14 scoped calc output nodes)
@@ -134,8 +134,8 @@
 # Three-way bank join of Edi 27bc79283 and 2fa68b3cb using 3cb809d6b as the base.
 # Retain the higher observed fixture cost when both parents changed the same key.
 # Keep existing measurement receipts and declared holes from both branches.
-# Recorded from: build/seq45-lamn-tests.log
-# Recorded from: focused seq49 fixed Edi Python replay (E04-T76-seq49-green.log)
+# Recorded from: lamn test duration run
+# Recorded from: focused Edi Python replay after the fix
 # D1B high-temperature scoped replay exceeded the integration timing bound.
 # Both parent inventories retained by case identity; overlapping timings use an observed parent value.
 # Three focused From web regression nodes failed on the pre-fix app; runtime stays unmeasured until green.
@@ -159,11 +159,11 @@
 # Recorded from: focused collection of new FullProf and chart tests, baseline runtime pending
 # Recorded from: focused Lab6 checker baseline pytest at ca6532ae9
 # Recorded from: isolated FullProf baseline replay and slow cadence selection
-# Recorded from: e04t106-tests-seq2-bank.log at 3cfc56ece
+# Recorded from: focused FullProf duration run on edi 3cfc56ece
 #
-# Recorded from: e04t106-tests-seq3-focused.log, isolated native replay on c0829882e
+# Recorded from: focused isolated native chart replay on edi c0829882e
 #
-# Recorded from: e04t106-tests-seq4-isolated.log, isolated save-dialog replay over 5f5e53018
+# Recorded from: isolated save-dialog replay over edi 5f5e53018
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state

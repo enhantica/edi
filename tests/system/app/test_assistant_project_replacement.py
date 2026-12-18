@@ -1,4 +1,4 @@
-"""E04-T106 #339: the assistant answers the ordinary save dialog when creating a project."""
+"""The assistant answers the ordinary save dialog when creating a project."""
 
 import json
 
