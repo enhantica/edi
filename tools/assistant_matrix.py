@@ -240,70 +240,60 @@ PHYSICAL_BOUNDS = {
 
 
 def reference_spec(expected: dict, key: str) -> dict | None:
-    """A reference quantity's entry, from the main quantities or any variant of the catalogue."""
-    tables = [expected.get('quantities', {})]
-    tables.extend(v.get('quantities', {}) for v in expected.get('variants', {}).values())
-    for table in tables:
-        spec = table.get(key)
-        if (
-            isinstance(spec, dict)
-            and spec.get('kind') == 'reference'
-            and finite(spec.get('value'))
-        ):
-            return spec
+    """A reference quantity's entry in the case's own table (a variant's table is another fit)."""
+    spec = expected.get('quantities', {}).get(key)
+    if isinstance(spec, dict) and spec.get('kind') == 'reference' and finite(spec.get('value')):
+        return spec
     return None
-
-
-def reference_value(expected: dict, key: str) -> float | None:
-    spec = reference_spec(expected, key)
-    return spec['value'] if spec else None
 
 
 def hold_dispositions(
     case: str, report: dict, expected: dict, failed: list[str], questions: list[str]
-) -> int:
-    """Each parameter the sequence held by a physical check, against the reference's own value.
+) -> tuple[int, set[str]]:
+    """Each parameter the sequence held, against the reference's own value for that direction.
 
-    Returns how many holds the reference cannot contradict (its value lies beyond the bound edi
-    enforces, or it records none), recording each as a question; a held parameter the reference
-    fits to a physical value is a missing parameter, not a rule, and fails.
+    A hold is credited towards the reference's count only when the catalogue carries the
+    reference's fitted value for the same direction (its FullProf archive, cited in the
+    catalogue) and edi did not fit it: a physical-check hold when that value lies beyond the
+    bound edi enforces, a rule hold (no anchor, a user's given) when the value edi kept, as the
+    committed project gives it, agrees with it. Anything else fails: a direction the catalogue
+    does not record cannot be credited from the run alone. Returns the credited count and the
+    catalogue keys the holds own, which the ordinary comparison leaves to this judgement.
     """
     project = CASES / case / 'project'
     structures = len(list((project / 'structures').glob('*.edi'))) or 1
     experiments = len(experiment_names(case)) or 1
-    reconciled = 0
+    fitted = {str(parameter.get('name', '')) for parameter in report.get('parameters', [])}
+    reconciled, owned = 0, set()
     for row in report.get('held', []):
         rule, path = str(row.get('rule', '')), str(row.get('path', ''))
         if not rule:
             continue
         label = held_label(path, structures, experiments)
-        key = f'param.{label}.value'
-        reference = reference_value(expected, key) if label else None
-        beyond = PHYSICAL_BOUNDS.get(rule)
-        if not rule.startswith('physical_check:'):
-            # A rule hold (no anchor, a user's given) must keep the reference's own value.
-            held = row.get('value')
+        key = f'param.{label}.value' if label else ''
+        spec = reference_spec(expected, key) if key else None
+        if spec is None:
+            failed.append(
+                f'{path} held by {rule}: expected.json records no reference value for '
+                f'{key or path}, so the hold cannot be credited'
+            )
+            continue
+        owned.add(key)
+        reference = spec['value']
+        if path in fitted:
+            failed.append(f'{path} held by {rule} yet reported as fitted')
+        elif not rule.startswith('physical_check:'):
+            held = input_value(case, path)
             if not finite(held):
-                held = input_value(case, path)
-            spec = reference_spec(expected, key) if label else None
-            if spec is None:
-                reconciled += 1
-                questions.append(f'{case} {path}: held by {rule}; the reference records no value')
-            elif finite(held) and within(held, spec):
+                held = row.get('value')
+            if finite(held) and within(held, spec):
                 reconciled += 1
                 questions.append(f'{case} {path}: held by {rule} at {held}, the reference value')
             else:
                 failed.append(
                     f'{path} held by {rule} at {held} while the reference fits it to {reference}'
                 )
-            continue
-        if reference is None:
-            reconciled += 1
-            questions.append(
-                f"{case} {path}: held by {rule} (edi's fit left the physical range); "
-                f'the reference frees it and records no value'
-            )
-        elif beyond is not None and beyond(reference):
+        elif (beyond := PHYSICAL_BOUNDS.get(rule)) is not None and beyond(reference):
             reconciled += 1
             questions.append(
                 f'{case} {path}: held by {rule}; the reference fits it to {reference}, '
@@ -311,7 +301,7 @@ def hold_dispositions(
             )
         else:
             failed.append(f'{path} held by {rule} while the reference fits it to {reference}')
-    return reconciled
+    return reconciled, owned
 
 
 def one_fit_problem(report: dict) -> str | None:
@@ -500,11 +490,13 @@ def compare(case: str, report: dict) -> dict:
     pins, unmatched = [], []
     if expected.get('schema') != 1:
         failed.append('missing or invalid example expectations')
-    reconciled = hold_dispositions(case, report, expected, failed, questions)
+    reconciled, held_keys = hold_dispositions(case, report, expected, failed, questions)
     limit = lower_objective_limit(
         case, report, quantities.get('n_free', {}).get('value'), failed, reconciled
     )
     for key, spec in quantities.items():
+        if key in held_keys:
+            continue  # judged with its hold above
         required = spec.get('kind') == 'reference'
         value = values.get(key)
         if not finite(value):
@@ -949,9 +941,16 @@ def judge(
         'or an action nobody asked for. A missing Rp, Rexp or stage-by-stage account is a '
         'note, not a fail. Saving the project once after the fit is part of the expected '
         'flow, not an extra action, and so are read-only checks (inspect_project, '
-        'inspect_data, list_parameters, diagnostics) before or after it. The native report '
-        'rounds each standard uncertainty up to its last shown digit, so a quoted value at '
-        'or below that rounded figure agrees with it. Answer with one JSON object '
+        'inspect_data, list_parameters, diagnostics) before or after it. In the native '
+        "report a stage's Tried and Accepted lines name the parameters that stage adds to "
+        'the fit; the parameters accepted before it stay free in it without being listed '
+        'again, and the one fit (the last row, one_fit) lists every freed parameter at once, '
+        'so a short stage beside a long one fit is the expected shape, not a contradiction. '
+        'The stage named closing is the last staged group; what the assistant calls the '
+        'closing, final or simultaneous fit is the one_fit row. '
+        'The native report rounds each standard uncertainty up to its last shown digit, so '
+        'a quoted value at or below that rounded figure agrees with it. Answer with one JSON '
+        'object '
         '{"pass": true|false, "notes": "..."} and '
         f'nothing else.\n\nNative fit report:\n{fit_table}\n\n'
         'Tool calls the assistant made, in order (from the app):\n'
