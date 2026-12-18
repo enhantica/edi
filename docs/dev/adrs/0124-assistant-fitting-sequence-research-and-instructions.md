@@ -144,6 +144,10 @@ the pooled result is the stage's objective.
   correlation is `one_fit.pair` (all three kept, 2026-12-18). The
   desktop panel shows it as its own card, the same for every provider; numbers come from the fit records, never from
   model text.
+- **Undo.** One Undo returns the project to its state before the sequence, whichever stage's fit the published result
+  came from: on publication every parameter and extracted intensity row the sequence moved takes its live value as
+  its start, one it left alone carries none, and rows a Le Bail or Pawley sequence replaced come back whole, without
+  the starts a fit before the sequence had left on them (ADR-0114; 2026-12-18).
 - **Effect on the project.** A completed sequence or a hand-back publishes the last accepted state as one Undo step.
   The values, relations, pooled fit record, dataset and phase shares, and computed curves belong to that same fit.
   A dataset outside the accepted fit has no share. A cancellation, an early refusal or an error restores the project

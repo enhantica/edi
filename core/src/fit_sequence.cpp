@@ -1042,11 +1042,13 @@ struct SequenceAdoption {
             if (!live.experiments[i]->extracted_intensities.empty() || !image.experiments[i]->extracted_intensities.empty())
                 extracted.push_back(i);
         }
-        // The rows before the sequence are the live ones: a Le Bail or Pawley sequence that replaced them keeps
-        // them whole for Undo (ADR-0114 §1), as a single fit does; rows it only moved come back from their starts.
+        // One Undo returns the rows to what they were before the sequence (ADR-0114 §1), whichever stage's fit the
+        // published result came from: a Le Bail or Pawley sequence that replaced the rows keeps the live ones whole,
+        // a row it only moved starts from its live value, and a start left by a fit before the sequence is not
+        // replayed.
         for (const auto i : extracted) {
             const auto& before = live.experiments[i]->extracted_intensities;
-            const auto& after = image.experiments[i]->extracted_intensities;
+            auto& after = image.experiments[i]->extracted_intensities;
             bool same = before.size() == after.size();
             for (std::size_t row = 0; same && row < before.size(); ++row)
                 same = before[row]->structure_id.value() == after[row]->structure_id.value() &&
@@ -1055,10 +1057,27 @@ struct SequenceAdoption {
                        before[row]->index_l.get() == after[row]->index_l.get();
             auto& snapshot = image.experiments[i]->extracted_intensities_before_fit;
             snapshot.reset();
-            if (same) continue;
+            if (same) {
+                for (std::size_t row = 0; row < before.size(); ++row) {
+                    Parameter& fitted = after[row]->f_squared;
+                    const Parameter& was = before[row]->f_squared;
+                    if (fitted.value.get() != was.value.get()) {
+                        fitted.start_value = was.value.get();
+                        fitted.start_uncertainty = was.uncertainty.get();
+                    } else {
+                        fitted.start_value.reset();
+                        fitted.start_uncertainty.reset();
+                    }
+                }
+                continue;
+            }
             std::vector<ExtractedIntensity> rows;
             rows.reserve(before.size());
-            for (const auto& row : before) rows.push_back(*row);
+            for (const auto& row : before) {
+                rows.push_back(*row);
+                rows.back().f_squared.start_value.reset();
+                rows.back().f_squared.start_uncertainty.reset();
+            }
             snapshot = std::move(rows);
         }
         for (std::size_t i = 0; i < image_entries.size(); ++i) {
@@ -1076,6 +1095,17 @@ struct SequenceAdoption {
             if (found == live_paths.end() || !found->second)
                 throw std::logic_error("The fit image has a parameter outside its prepared rows");
             parameters.emplace_back(found->second, entry.parameter);
+            // The start one Undo returns to is the live value, whichever stage's fit the published result came
+            // from; a parameter the sequence left as it was carries no start.
+            Parameter& fitted = *entry.parameter;
+            const Parameter& was = *found->second;
+            if (fitted.value.get() != was.value.get() || fitted.uncertainty.get() != was.uncertainty.get()) {
+                fitted.start_value = was.value.get();
+                fitted.start_uncertainty = was.uncertainty.get();
+            } else {
+                fitted.start_value.reset();
+                fitted.start_uncertainty.reset();
+            }
         }
         // An auto-mode background the fit refined is the background now (ADR-0040), as after a single fit: the record
         // is taken on the adopted points and flags, or the next calculation reads them as edited by hand.
