@@ -73,8 +73,7 @@ Item {
                         [
                             "experiments.instrument.cif", "experiments.instrument.export",
                             "experiments.instrument.fullprof-irf",
-                            "experiments.instrument.gsas-ii-instprm",
-                            "experiments.instrument.gsas-prm", "experiments.instrument.maud"
+                            "experiments.instrument.gsas", "experiments.instrument.maud"
                         ],
                         "Both rows offer the same instrument load and save actions");
                 const load = actions.find(
