@@ -89,6 +89,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(check-fallback-fonts)
     fi
+    # The web app carries every built-in font in its main file.
+    if ! python3 tools/ci/web_size.py; then
+        status=1
+        failed+=(web-size)
+    fi
 fi
 for task in "${tasks[@]}"; do
     if ! pixi run "$task"; then
