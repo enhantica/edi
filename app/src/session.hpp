@@ -527,6 +527,7 @@ class Session : public QObject {
         std::shared_ptr<const edi::Project> snapshot;
         quint64 revision = 0;
         QString inputs;
+        QJsonObject frames;  // the scan frames as the save started, by place (linkedInputsKey)
         bool wholeTree = false;
         // The receipt covers every carried file (every save is staged whole).
         bool treeReceipt = true;

@@ -99,6 +99,10 @@
 #include "ui_probe.hpp"
 #include "web_files.hpp"
 
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
+
 namespace edi_app {
 
 // ---- StructureListModel / ExperimentListModel ---------------------------------------------------
@@ -2333,12 +2337,35 @@ QString carried_text_sha256(const std::string& text) {
     return QString::fromLatin1(QCryptographicHash::hash(kept, QCryptographicHash::Sha256).toHex());
 }
 
-// A series' HDF5 file as a save identifies it without reading it: where it is, its size and when it last changed.
+// A series' HDF5 file as a save identifies it without reading it: where it is, its size, when its bytes last changed
+// and, where the system keeps one, when the file itself last changed. A file put in its place with the same size and
+// write time still gets a new change time, which no program can set. All three come from one stat call.
 QJsonObject series_file_state(const QString& path) {
     const QFileInfo info(path);
-    return {{QStringLiteral("physical"), info.canonicalFilePath()},
-            {QStringLiteral("size"), static_cast<double>(info.size())},
-            {QStringLiteral("modified"), static_cast<double>(info.lastModified().toMSecsSinceEpoch())}};
+    QJsonObject state{{QStringLiteral("physical"), info.canonicalFilePath()},
+                      {QStringLiteral("size"), static_cast<double>(info.size())},
+                      {QStringLiteral("modified"), static_cast<double>(info.lastModified().toMSecsSinceEpoch())}};
+#if !defined(_WIN32)
+    struct stat status {};
+    if (::stat(QFile::encodeName(path).constData(), &status) == 0) {
+#if defined(__APPLE__)
+        const timespec written = status.st_mtimespec, changed = status.st_ctimespec;
+#else
+        const timespec written = status.st_mtim, changed = status.st_ctim;
+#endif
+        // Whole numbers of nanoseconds as text: a double cannot hold them exactly.
+        const auto nanoseconds = [](const timespec& time) {
+            return QString::number(static_cast<qint64>(time.tv_sec)) + QLatin1Char('.') +
+                   QStringLiteral("%1").arg(static_cast<qint64>(time.tv_nsec), 9, 10, QLatin1Char('0'));
+        };
+        state.insert(QStringLiteral("size"), static_cast<double>(status.st_size));
+        state.insert(QStringLiteral("modified"), nanoseconds(written));
+        state.insert(QStringLiteral("changed"), nanoseconds(changed));
+    } else {
+        state.insert(QStringLiteral("changed"), QJsonValue());
+    }
+#endif
+    return state;
 }
 
 // The same for a record file; empty when it cannot be read.
@@ -2366,7 +2393,52 @@ QString ProjectViewModel::seriesFileChanged(const QString& receipt, bool copiedO
     return {};
 }
 
-QString ProjectViewModel::linkedInputsKey(bool wholeTree) const {
+QString ProjectViewModel::freezeCarriedFrames(const QJsonObject& frames, const QString& stage) const {
+    const edi::Project& project = scan_template_ ? *scan_template_ : *project_;
+    const QDir base(QString::fromStdString(project.scan_data_root.empty() ? project.path : project.scan_data_root));
+    for (auto entry = frames.begin(); entry != frames.end(); ++entry) {
+        const QJsonObject start = entry.value().toObject();
+        const QString planned = start.value(QStringLiteral("sha256")).toString();
+        if (planned.isEmpty() || start.value(QStringLiteral("outside")).toBool()) continue;  // checked as it is copied in
+        const QString relative = base.relativeFilePath(entry.key());
+        const QString staged = QDir(stage).filePath(relative);
+        if (relative.startsWith(QLatin1String("..")) || !QFileInfo::exists(staged)) continue;
+        // The writer may have linked the frame into the stage, which then is the project's own file: the stage gets a
+        // copy of its own, checked against the frame's SHA-256 as the save started, so a frame rewritten at any point
+        // of the save is refused and one rewritten later is not published.
+        QString changed = tr("%1 changed while the project was being saved: save again").arg(relative);
+        QFile from(staged);
+        QFile to(staged + QStringLiteral(".frozen"));
+        if (!from.open(QIODevice::ReadOnly) || !to.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+            return tr("%1 could not be copied: nothing was written").arg(relative);
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        while (!from.atEnd()) {
+            const QByteArray block = from.read(1 << 20);
+            if (from.error() != QFileDevice::NoError || to.write(block) != block.size()) {
+                to.remove();
+                return tr("%1 could not be copied: nothing was written").arg(relative);
+            }
+            hash.addData(block);
+        }
+        to.close();
+        to.setPermissions(from.permissions());
+        // Closed before its copy takes its name: Windows replaces no file that is still open.
+        from.close();
+        if (QString::fromLatin1(hash.result().toHex()) != planned) {
+            to.remove();
+            return changed;
+        }
+        std::error_code error;
+        std::filesystem::rename(to.fileName().toStdString(), staged.toStdString(), error);
+        if (error) {
+            to.remove();
+            return tr("%1 could not be copied: nothing was written").arg(relative);
+        }
+    }
+    return {};
+}
+
+QString ProjectViewModel::linkedInputsKey(bool wholeTree, QJsonObject* frames) const {
     // Every input the save reads from disk, as a receipt (JSON, so any path is spelled exactly): a linked file by its
     // absolute place with its physical place, size and SHA-256; with `wholeTree`, every carried file by its place in the
     // project with its size and SHA-256, or, for a link, what it points at. A scan's files are not read: its folder is
@@ -2390,6 +2462,19 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree) const {
         linked.insert(folder, QJsonObject{{QStringLiteral("scan_folder"), QFileInfo(folder).canonicalFilePath()},
                                           {QStringLiteral("pattern"), QString::fromStdString(project.sequential_fit.file_pattern)},
                                           {QStringLiteral("files"), static_cast<double>(scan_session_->datasets().files.size())}});
+        // A scan folder outside the project, a project not saved yet included, which a save may copy in: each frame's
+        // SHA-256 as the save starts, which its copy must have (includeDataInto). A scan linked online has its saved
+        // file list for that, and frames still to download.
+        const bool listed = std::any_of(project.experiments.begin(), project.experiments.end(), [](const auto& each) {
+            return each->data_file_count && *each->data_file_count > 1;
+        });
+        if (frames != nullptr && !listed && outside_project(base, folder)) {
+            for (const std::string& file : edi::scan_data_files(scan_session_->datasets())) {
+                const QString each = QDir::cleanPath(QDir(folder).filePath(QString::fromStdString(file)));
+                frames->insert(each, QJsonObject{{QStringLiteral("sha256"), file_sha256(each)},
+                                                 {QStringLiteral("outside"), true}});
+            }
+        }
     }
     QSet<QString> scanFiles;
     for (const auto& experiment : project.experiments) {
@@ -2409,7 +2494,7 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree) const {
         }
         linked.insert(path, describe(path));
     }
-    // A scan's folder or file inside the project is carried as a plain copy: named with its size, never hashed.
+    // A scan's folder or file inside the project is carried as a plain copy: named in the key with its size only.
     const QString scanFolder = scan_session_ != nullptr && project.sequential_fit.declared()
                                    ? QDir::cleanPath(QString::fromStdString(scan_session_->datasets().directory))
                                    : QString();
@@ -2421,6 +2506,9 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree) const {
                 !QFileInfo(file).isSymLink()) {
                 tree.insert(relative, QJsonObject{{QStringLiteral("scan_file"), true},
                                                   {QStringLiteral("size"), static_cast<double>(QFileInfo(file).size())}});
+                // Its SHA-256 as the save starts, which the stage's own copy of it must have (freezeCarriedFrames).
+                // Kept out of the key, which is compared again while the save runs.
+                if (frames != nullptr) frames->insert(clean, QJsonObject{{QStringLiteral("sha256"), file_sha256(clean)}});
                 return;
             }
             // The project record is written again as a document of its own with the save's fields merged, even when
@@ -2769,7 +2857,7 @@ void ProjectViewModel::setIncludeDataOnSave(const QString& mode) {
 
 
 QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& directory, QString* linked,
-                                          bool* changed, const QString* /*receipt: a scan's copy is plain, no hashes*/) const {
+                                          bool* changed, const QJsonObject* frames) const {
     if (changed != nullptr) *changed = false;
     const std::string where = directory.toStdString();
     // Linked experiment files: the copy holds their data, read when the project opened, so it is
@@ -2912,21 +3000,35 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
         }
         target = QDir::cleanPath(root.filePath(folder));
         std::vector<edi::online::ListedFile> copied;
+        // A scan linked online is checked against the file list the project saved, below: its files may still be
+        // downloading when the save begins.
+        const auto link = std::find_if(embedded.begin(), embedded.end(), [](const Embedded& each) {
+            return each.file_count && *each.file_count > 1;
+        });
         // Every file of every point: a series of joint fits has one per experiment.
         for (const std::string& file : edi::scan_data_files(scan_session_->datasets())) {
             const QString each = QString::fromStdString(file);
             const QString to = QDir(target).filePath(each);
-            if (!QFile::copy(QDir(source).filePath(each), to)) {
+            // The copy must have the SHA-256 the frame had as the save started (linkedInputsKey): a frame rewritten
+            // since, even to the same size and time, is not included (ADR-0069). One the save did not see is not either.
+            const QString from = QDir::cleanPath(QDir(source).filePath(each));
+            const QString started = frames != nullptr
+                                        ? frames->value(from).toObject().value(QStringLiteral("sha256")).toString()
+                                        : QString();
+            if (!QFile::copy(from, to)) {
                 QDir(target).removeRecursively();
                 restore();
                 return tr("%1 could not be copied into the saved project").arg(each);
             }
-            copied.push_back({file, hash_or_empty(to.toStdString()), QFileInfo(to).size()});
+            const std::string hash = hash_or_empty(to.toStdString());
+            if (link == embedded.end() && (started.isEmpty() || hash.empty() || QString::fromStdString(hash) != started)) {
+                QDir(target).removeRecursively();
+                restore();
+                return tr("%1 changed while the project was being saved: save again").arg(each);
+            }
+            copied.push_back({file, hash, QFileInfo(to).size()});
         }
         // A scan linked online: the copied files must be the ones its saved file list names before its link goes.
-        const auto link = std::find_if(embedded.begin(), embedded.end(), [](const Embedded& each) {
-            return each.file_count && *each.file_count > 1;
-        });
         if (link != embedded.end()) {
             std::string digest;
             try {

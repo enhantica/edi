@@ -923,7 +923,7 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
     const SaveDataPlan& plan = operation.plan;
     const bool linked = plan.value(QStringLiteral("linked")).toBool();
     operation.treeReceipt = true;
-    operation.inputs = project_->linkedInputsKey(operation.treeReceipt);
+    operation.inputs = project_->linkedInputsKey(operation.treeReceipt, &operation.frames);
     // Save as already answered for its linked data: no question about it.
     const QString answered = std::exchange(next_save_data_, QString());
     if (linked && (answered == QLatin1String("copy") || answered == QLatin1String("linked"))) {
@@ -1095,7 +1095,8 @@ QString Session::writeBackReports() {
     if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) return failed.arg(archive_location_, refusal);
     folder_wait_left_ = folder_wait_per_save;
     const auto hold = holdProject();
-    const QString receipt = project_->linkedInputsKey(true);
+    QJsonObject frames;
+    const QString receipt = project_->linkedInputsKey(true, &frames);
     QString root;
     const auto release = qScopeGuard([&root] {
         if (!root.isEmpty()) remove_archive_directory_quietly(root);
@@ -1106,6 +1107,8 @@ QString Session::writeBackReports() {
         if (const QString refused = project_->copyFolderAs(project_->path(), folder); !refused.isEmpty())
             return failed.arg(archive_location_, refused);
         if (const QString changed = project_->carriedBytesDiffer(receipt, folder, {}, true); !changed.isEmpty())
+            return failed.arg(archive_location_, changed);
+        if (const QString changed = project_->freezeCarriedFrames(frames, folder); !changed.isEmpty())
             return failed.arg(archive_location_, changed);
         if (const QString refused = project_->freezeLinks(receipt, folder); !refused.isEmpty())
             return failed.arg(archive_location_, refused);
@@ -1596,7 +1599,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         // Linked data the save includes goes into the staged copy only (edi ADR-0069).
         if (operation.include) {
             if (const QString refusal =
-                    project_->includeDataInto(*copy, staged.folder, &included, &includedAny, &operation.inputs);
+                    project_->includeDataInto(*copy, staged.folder, &included, &includedAny, &operation.frames);
                 !refusal.isEmpty())
                 throw edi::IoError(refusal.toStdString());
             if (const QString changed = project_->seriesFileChanged(operation.inputs, false); !changed.isEmpty())
@@ -1648,6 +1651,13 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     staged.scan.included = included;
     staged.scan.includedData = includedAny;
     staged.written = written;
+    // A frame the writer linked into the stage is the same file as in the project: the stage gets a copy of its own,
+    // checked against the frame as the save started, so nothing written to the project's frame later is published.
+    if (const QString changed = project_->freezeCarriedFrames(operation.frames, staged.folder); !changed.isEmpty()) {
+        edi::remove_archive_directory(staged.root.toStdString());
+        setLastError(changed);
+        return false;
+    }
     return true;
 }
 
