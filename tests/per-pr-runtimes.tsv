@@ -10,8 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T11:16:50Z
+# measured_utc = 2026-12-18T11:19:17Z
 #
+# Recorded from: focused MAUD gate collection; exporter pending
 # Recorded from: focused TOPAS gate collection; exporter pending
 # Recorded from: focused GSAS-II export gate collection; exporter pending
 # Recorded from: two focused serial Linux pytest duration records for CSV and CIF
@@ -169,6 +170,7 @@
 #
 #
 #
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -182,12 +184,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316232
+# inventory_python = 316253
 # inventory_cpp = 78
 # inventory_measured = 222591
-# inventory_unmeasured = 93719
+# inventory_unmeasured = 93740
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120151
+# inventory_pr_python = 120172
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -303014,6 +303016,27 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inven
 0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[protected-current]
 0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[writable-2026.11.27]
 0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[writable-current]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_background_segments_have_the_expected_fixed_projection[False]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_background_segments_have_the_expected_fixed_projection[True]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_doublet_and_the_three_measured_exclusion_regions
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_fixed_cli_matches_the_python_copy[native]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_fixed_cli_matches_the_python_copy[python]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_names_unsupported_beam_modes[neutron]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_names_unsupported_beam_modes[tof]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_points_scales_size_strain_zero_and_background
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_preserves_distinct_phase_scales_and_flags
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_a_doublet_with_wavelength_dependent_widths[instrument]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_a_doublet_with_wavelength_dependent_widths[size]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_a_doublet_with_wavelength_dependent_widths[strain]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_background_projection_over_the_error_bound
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_calibrated_zero_with_a_measured_mask[free]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_calibrated_zero_with_a_measured_mask[nonzero]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_terms_its_instrument_cannot_represent[absorption]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_terms_its_instrument_cannot_represent[displacement]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_terms_its_instrument_cannot_represent[fcj]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_terms_its_instrument_cannot_represent[lorentz-tan]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_terms_its_instrument_cannot_represent[polarisation]
+UNMEASURED:MAUD exporter pending; scoped red-first collection	tests/system/py/test_maud_project_export.py::test_maud_refuses_two_pattern_scales_for_one_phase
 0.030	tests/system/py/test_metadata_build_policy.py::test_an_innocently_named_target_cannot_hide_app_compilation[cmake]
 0.020	tests/system/py/test_metadata_build_policy.py::test_an_innocently_named_target_cannot_hide_app_compilation[ninja]
 0.090	tests/system/py/test_metadata_build_policy.py::test_metadata_permission_follows_commands_even_with_an_app_target_name[cmake-edi_app]
