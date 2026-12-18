@@ -35,8 +35,10 @@ std::string title(const Project& project) {
 std::string publish(const std::string& tag, const std::string& directory, const std::string& main_file,
                     const std::function<void(const fs::path& folder)>& write) {
     const auto destination = fs::absolute(directory).lexically_normal();
-    if (destination.filename().empty() || fs::exists(destination)) {
-        throw IoError(tag + " export: choose a new output directory");
+    if (destination.filename().empty()) throw IoError(tag + " export: choose a new output directory");
+    // An export is a copy: it never writes into a folder that is already there.
+    if (fs::exists(destination)) {
+        throw IoError(tag + " export: " + destination.string() + " already exists; choose a new folder");
     }
     const auto stage = detail::fresh_archive_directory_at(tag, destination.parent_path().string());
     try {

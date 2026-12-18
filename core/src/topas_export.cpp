@@ -629,7 +629,7 @@ std::string export_topas_project(const Project& source, const std::string& direc
         program_export::text_file(folder / "project.inp") << job.inp;
         for (const auto& [file, text] : job.data) program_export::text_file(folder / file) << text;
         notes.write(folder, "TOPAS", project);
-        program_export::write_fit_results(project, folder, "project.inp", "TOPAS");
+        program_export::write_fit_results(source, folder, "project.inp", "TOPAS");
     });
 }
 
