@@ -891,6 +891,10 @@ EaComponents.ApplicationWindow {
         }
         function onImportProjectRequested(importer) {
             AppState.afterChanges(() => {
+                if (WebFiles.available) {
+                    Session.expectImport(WebFiles.openFiles(importer.webAccept, importer.webSeveral), importer.program);
+                    return;
+                }
                 importDialog.importer = importer;
                 Qt.callLater(() => importDialog.open());
             });
@@ -1257,6 +1261,7 @@ EaComponents.ApplicationWindow {
             let place = window.assistantSaveIntent === "" ? DialogFolders.retarget("saveProject", target) : target;
             if (saveAsChoice.h5)
                 place = place.toString().replace(/\.zip$/, ".h5");
+            selectedNameFilter.index = 0;  // the format asked for, not the one last looked through
             ApplicationInfo.openProjectSavePicker(place);
         }
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as one file") : qsTr("Save the project as one file")
@@ -1288,6 +1293,9 @@ EaComponents.ApplicationWindow {
         target: WebFiles
         function onFailed(request, message) {
             ApplicationInfo.windowFailure(0, message);
+        }
+        function onFilesOpened(request, files) {
+            Session.importUploaded(request, files);
         }
     }
     // The web app's saves (edi ADR-0052 §9): where the project went, and what a failed write says.

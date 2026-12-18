@@ -13,8 +13,11 @@
 #include <QPointer>
 #include <QScopeGuard>
 #include <QStandardPaths>
+#include <algorithm>
 #include <cstdlib>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #if defined(Q_OS_WASM)
@@ -148,6 +151,105 @@ QString memory_root() {
 
 bool WebFiles::holds(const QString& path) {
     return QDir::cleanPath(QFileInfo(path).absoluteFilePath()).startsWith(QDir::cleanPath(memory_root()) + u'/');
+}
+
+// The folders uploads are written to, known while something holds them. Held and let go on the GUI thread and on the
+// workers that read the files.
+class WebUpload {
+   public:
+    explicit WebUpload(QString folder) : folder_(std::move(folder)) {}
+    ~WebUpload();
+    WebUpload(const WebUpload&) = delete;
+    WebUpload& operator=(const WebUpload&) = delete;
+
+   private:
+    friend class WebFiles;
+    struct Known {
+        std::mutex guard;
+        std::map<QString, std::weak_ptr<WebUpload>> uploads;  // by folder
+        QString reported;  // the file a problem report names
+        QString left;      // the folder of an upload let go, left with that file
+    };
+    static Known& known() {
+        static auto* shared = new Known;  // never destroyed: a worker may let an upload go while the app ends
+        return *shared;
+    }
+    const QString folder_;
+};
+
+namespace {
+QString clean_path(const QString& path) { return QDir::cleanPath(QFileInfo(path).absoluteFilePath()); }
+bool within(const QString& path, const QString& folder) { return path == folder || path.startsWith(folder + u'/'); }
+}  // namespace
+
+WebUpload::~WebUpload() {
+    Known& all = known();
+    const std::scoped_lock lock(all.guard);
+    all.uploads.erase(folder_);
+    if (!within(all.reported, folder_) || !QFileInfo(all.reported).isFile()) {
+        QDir(folder_).removeRecursively();
+        return;
+    }
+    all.left = folder_;
+    QDirIterator files(folder_, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        const QString file = files.next();
+        if (clean_path(file) != all.reported) QFile::remove(file);
+    }
+}
+
+std::shared_ptr<WebUpload> WebFiles::adopt(const QString& directory) {
+    const QString folder = clean_path(directory);
+    WebUpload::Known& all = WebUpload::known();
+    auto upload = std::make_shared<WebUpload>(folder);
+    const std::scoped_lock lock(all.guard);
+    all.uploads[folder] = upload;
+    return upload;
+}
+
+WebUploads WebFiles::heldBy(const QList<QUrl>& files) {
+    WebUploads held;
+    WebUpload::Known& all = WebUpload::known();
+    const std::scoped_lock lock(all.guard);
+    if (all.uploads.empty()) return held;
+    for (const QUrl& file : files) {
+        const QString path = clean_path(file.toLocalFile());
+        for (const auto& [folder, known] : all.uploads) {
+            if (!within(path, folder)) continue;
+            if (auto upload = known.lock(); upload && std::ranges::find(held, upload) == held.end())
+                held.push_back(std::move(upload));
+        }
+    }
+    return held;
+}
+
+void WebFiles::holdWhile(QObject* dialog, QObject* page, const QList<QUrl>& files) {
+    if (dialog == nullptr || page == nullptr) return;
+    auto held = std::make_shared<WebUploads>(heldBy(files));
+    if (held->empty()) return;
+    for (const QObject* holder : {dialog, page})
+        connect(holder, &QObject::destroyed, holder, [held] { held->clear(); });
+}
+
+void WebFiles::keepReported(const QString& path) {
+    if (path.isEmpty()) return;
+    WebUpload::Known& all = WebUpload::known();
+    const std::scoped_lock lock(all.guard);
+    const QString file = clean_path(path);
+    if (std::ranges::none_of(all.uploads, [&file](const auto& known) { return within(file, known.first); })) return;
+    if (!all.left.isEmpty()) QDir(all.left).removeRecursively();
+    all.left.clear();
+    all.reported = file;
+}
+
+void WebFiles::deliverFiles(int request, std::shared_ptr<WebUpload> upload, const QList<QUrl>& files) {
+    const auto held = std::move(upload);
+    emit filesOpened(request, files);
+}
+
+void WebFiles::deliverFolder(int request, std::shared_ptr<WebUpload> upload, const QString& folder) {
+    const auto held = std::move(upload);
+    emit folderOpened(request, QUrl::fromLocalFile(folder));
 }
 
 QString WebFiles::freshDirectory(const QString& kind) {
@@ -307,7 +409,7 @@ int WebFiles::openFolder(bool datasets) {
     const int request = begin();
     if (request == 0) return 0; // Receiver retirement/reentry admitted no request.
     const QString root = freshDirectory(QStringLiteral("open"));
-    m_folders.insert(request, FolderRequest{root, datasets});
+    m_folders.insert(request, FolderRequest{root, adopt(root), datasets});
     folder_owner() = this;
     edi_web_pick_folder(request, root.toUtf8().constData(),
                         web_data_file_bytes > 0 ? static_cast<double>(web_data_file_bytes)
@@ -340,8 +442,7 @@ void WebFiles::folderRefused(int request, const QString& name, qint64 bytes) {
         owner.data(),
         [owner, request, name, bytes] {
             if (owner.isNull() || !owner->m_folders.contains(request)) return;
-            const FolderRequest pending = owner->m_folders.take(request);
-            QDir(pending.root).removeRecursively();
+            owner->m_folders.remove(request);  // and what was copied
             if (owner->finish(request)) emit owner->failed(request, too_large(name, bytes, true));
         },
         Qt::QueuedConnection);
@@ -349,17 +450,10 @@ void WebFiles::folderRefused(int request, const QString& name, qint64 bytes) {
 
 void WebFiles::answerFolder(int request, int count) {
     if (!m_folders.contains(request)) return;
-    const FolderRequest pending = m_folders.take(request);
+    FolderRequest pending = m_folders.take(request);  // its copy goes with it, unless a receiver holds it
     const QString root = pending.root;
-    if (!finish(request)) {
-        // A superseded request's copy: nobody waits for it.
-        if (!root.isEmpty()) {
-            QDir(root).removeRecursively();
-        }
-        return;
-    }
+    if (!finish(request)) return;  // superseded: nobody waits for it
     if (count < 0) {
-        QDir(root).removeRecursively();
         if (count == -1) emit cancelled(request);
         else emit failed(request, QStringLiteral("Some files in the chosen folder could not be read"));
         return;
@@ -369,7 +463,7 @@ void WebFiles::answerFolder(int request, int count) {
         const QStringList folders = upload.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
         const QString chosen = folders.size() == 1 && upload.entryList(QDir::Files).isEmpty()
                                    ? upload.filePath(folders.constFirst()) : root;
-        emit folderOpened(request, QUrl::fromLocalFile(chosen));
+        deliverFolder(request, std::move(pending.upload), chosen);
         return;
     }
     QString error;
@@ -387,6 +481,7 @@ int WebFiles::openFiles(const QString& accept, bool multiple) {
         int expected = 0;
         bool refused = false;  // a file over the bound: the batch is answered and nothing more is read
         QString directory;
+        std::shared_ptr<WebUpload> upload;
         std::vector<Incoming> files;
         QList<QUrl> written;
     };
@@ -394,12 +489,13 @@ int WebFiles::openFiles(const QString& accept, bool multiple) {
     if (request == 0) return 0; // Receiver retirement/reentry admitted no request.
     auto batch = std::make_shared<Batch>();
     batch->directory = freshDirectory(QStringLiteral("files"));
+    batch->upload = adopt(batch->directory);
     // A batch that is not handed out (cancelled, refused, unwritable or superseded) reads no more bytes, and the copies
     // it already wrote go with their folder, as a refused folder's do.
     const auto retire = [](Batch& batch) {
         batch.refused = true;
         batch.files.clear();
-        if (!batch.directory.isEmpty()) QDir(batch.directory).removeRecursively();
+        batch.upload.reset();
     };
     const QPointer<WebFiles> self(this);
     QString qtFilter = accept;
@@ -454,7 +550,7 @@ int WebFiles::openFiles(const QString& accept, bool multiple) {
             }
             batch->written.append(QUrl::fromLocalFile(path));
             if (batch->written.size() == batch->expected && self->finish(request)) {
-                emit self->filesOpened(request, batch->written);
+                self->deliverFiles(request, std::move(batch->upload), batch->written);
             }
         });
     return request;

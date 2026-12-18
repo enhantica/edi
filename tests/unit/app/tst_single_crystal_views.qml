@@ -1044,9 +1044,9 @@ TestCase {
         let action;
         tryVerify(() => {
             action = Probe.objectsWithProperty(appWindow, "objectName")
-                .find(item => item.objectName === "experiments.load.dataFile" && item.enabled && Ui.exposed(item));
+                .find(item => item.objectName === "experiments.load.data.reflections" && item.enabled && Ui.exposed(item));
             return action !== undefined;
-        }, 2000, "The created experiment's data cell opens an enabled From file action");
+        }, 2000, "The created experiment's data cell opens an enabled Reflections action");
         const point = Ui.clickPoint(action);
         mouseClick(action, point.x, point.y);
         let dialog;

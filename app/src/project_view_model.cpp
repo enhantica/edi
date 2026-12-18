@@ -2170,7 +2170,9 @@ QString ProjectViewModel::takeRefusedFile(const QString& message) {
     // (a fit, a selector, a background listing) attaches none, even while a load's refusal is being announced; never
     // guessed from the refusal's wording.
     Q_UNUSED(message);
-    return RefusalAnnouncement::file(this);
+    const QString file = RefusalAnnouncement::file(this);
+    WebFiles::keepReported(file);
+    return file;
 }
 
 qint64 ProjectViewModel::filesBytes(const QList<QUrl>& files) const {
@@ -3912,7 +3914,8 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
     listing_dataset_folder_ = true;
     emit listingDatasetFolderChanged();
     if (!self || retired_ || !target) return;
-    run_in_background([self, target, folder, copy] {
+    // A browser's copies are held by the job and by its answer, until the load that follows holds them.
+    run_in_background([self, target, folder, copy, uploads = WebFiles::heldBy({folder})] {
         const QDir directory(folder.toLocalFile());
         QList<QUrl> files;
         std::vector<std::string> paths;
@@ -3926,7 +3929,7 @@ void ProjectViewModel::loadDatasetFolder(ExperimentViewModel* experiment, const 
                                                  : QString::fromStdString(edi::scan_folder_refusal(paths));
         // All of one kind by now, and GSAS files are always copied.
         const bool copied = copy || (refusal.isEmpty() && edi::is_gsas_data_file(paths.front()));
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, files = std::move(files), refusal, copied] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, target, files = std::move(files), refusal, copied, uploads] {
             if (!self || self->retired_) return;
             self->listing_dataset_folder_ = false;
             emit self->listingDatasetFolderChanged();
@@ -3950,13 +3953,13 @@ int ProjectViewModel::countFilePatterns(const QUrl& file) {
     const QPointer<ProjectViewModel> self(this);
     const auto wanted = std::make_shared<std::atomic<bool>>(true);
     counting_[request] = wanted;
-    run_in_background([self, request, path, wanted] {
+    run_in_background([self, request, path, wanted, uploads = WebFiles::heldBy({file})] {
         int patterns = 1;
         try {
             if (wanted->load()) patterns = static_cast<int>(edi::nexus::layout(path).points());
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the load reads the file again and says why
         }
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, patterns, wanted] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, patterns, wanted, uploads] {
             if (!self || self->retired_) return;
             self->counting_.erase(request);
             if (wanted->load()) emit self->filePatternsCounted(request, patterns);
@@ -3979,7 +3982,7 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow
     static int requests = 0;
     const int request = ++requests;
     const QPointer<ProjectViewModel> self(this);
-    run_in_background([self, request, paths, inWindow] {
+    run_in_background([self, request, paths, inWindow, uploads = WebFiles::heldBy(files)] {
         QString refusal;
         for (const QString& path : paths) {
             if (!edi::nexus::has_hdf5_extension(path.toStdString())) continue;
@@ -3994,7 +3997,7 @@ int ProjectViewModel::checkFilesTogether(const QList<QUrl>& files, bool inWindow
             }
         }
         const bool gsas = refusal.isEmpty() && std::ranges::any_of(paths, [](const QString& path) { return edi::is_gsas_data_file(path.toStdString()); });
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, refusal, inWindow, gsas] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, request, refusal, inWindow, gsas, uploads] {
             if (!self || self->retired_) return;
             if (gsas) emit self->filesHoldGsas(request);
             if (!self || self->retired_) return;
@@ -4059,7 +4062,7 @@ int ProjectViewModel::previewSeriesGroups(const QList<QUrl>& files) {
     }
     const std::string folder = files.isEmpty() ? std::string() : QFileInfo(files.front().toLocalFile()).absolutePath().toStdString();
     const QPointer<ProjectViewModel> self(this);
-    run_in_background([self, request, folder, banks = seriesBanks(), names = std::move(names)] {
+    run_in_background([self, request, folder, banks = seriesBanks(), names = std::move(names), uploads = WebFiles::heldBy(files)] {
         QString text;
         bool valid = false;
         try {
@@ -4160,6 +4163,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
     pending.id = load_serial_;
     pending.text = reading_text(paths);
+    pending.uploads = WebFiles::heldBy(files);
+    const WebUploads uploads = pending.uploads;  // the worker's own: it may still read after the load is dropped
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     const int id = pending.id;
     const auto cancelled = pending.cancelled;
@@ -4177,7 +4182,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     if (!self || retired_) return false;
     auto base = std::make_shared<const edi::Project>(*project_);
     const quint64 revision = revision_;
-    run_in_background([self, base, revision, folder, names = std::move(names), banks, copy, id, cancelled]() mutable {
+    run_in_background([self, base, revision, folder, names = std::move(names), banks, copy, id, cancelled, uploads]() mutable {
         auto next = std::make_shared<edi::Project>(*base);
         QString error, freshRoot, target;
         // The series' experiments as the load's options path asks about them (edi ADR-0126).
@@ -6154,6 +6159,10 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
         pending.id = load_serial_;
     }
     pending.text = reading_text(order.files);
+    QList<QUrl> chosen;
+    for (const QString& file : std::as_const(order.files)) chosen.append(QUrl::fromLocalFile(file));
+    pending.uploads = WebFiles::heldBy(chosen);
+    const WebUploads uploads = pending.uploads;  // the job's own: it may still read after the load is dropped
     pending.copy.scan = order.scan;  // the job writes it: owned once the job is done (finishDataLoad)
     pending.job_copies = order.scan.has_value();
     pending.second = std::move(order.second);
@@ -6190,7 +6199,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     }
     const QPointer<ProjectViewModel> self(this);
     run_in_background([self, id, cancelled, reads = std::move(order.reads), copies, linked, into, link = order.link,
-                       scan = order.scan]() mutable {
+                       scan = order.scan, uploads]() mutable {
         std::map<std::string, ReadOutcome> outcomes;
         QString copy_error;
         const bool gsas = scan && edi::is_gsas_data_file(reads.front().reader);

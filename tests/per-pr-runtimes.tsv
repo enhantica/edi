@@ -12,6 +12,11 @@
 # measurement_source = local
 # measured_utc = 2026-12-18T02:11:14Z
 #
+# Recorded from: focused serial pytest --durations=0 of the file menu lint cases
+# 6 measured structural cases. 24 GUI cases await the matching Qt runner.
+# Recorded from: isolated serial pytest replay of the release presentation cases
+# Focused collection: 10 cases measured, 0 stale row(s) dropped
+#
 # Recorded from: identity-final.log over b7965cd57 (36 focused nodes)
 # Recorded from: cli-path-geometry.log over b7965cd57 (1 focused nodes)
 # Recorded from: clean-bank.log over b7965cd57 (110 focused nodes)
@@ -178,12 +183,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316150
+# inventory_python = 316186
 # inventory_cpp = 78
-# inventory_measured = 222585
-# inventory_unmeasured = 93643
+# inventory_measured = 222597
+# inventory_unmeasured = 93667
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120069
+# inventory_pr_python = 120105
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -754,6 +759,30 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_linux_number_format.py:
 UNMEASURED:failed-in-this-run	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[nio_magnetic_bragg_peak-german]
 0.000	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[report_and_table_use_decimal_point-english]
 0.000	tests/integration/app/test_linux_number_format.py::test_native_number_and_date_formats[report_and_table_use_decimal_point-german]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_datasets_add_opens_the_shared_measured_menu
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[cif]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[foreign-instrument-suffix]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[gsas-under-text]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[gsas]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[instprm]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[irf]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[maud-under-cif]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[maud]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[nexus-under-text]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[nexus]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[prm]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[raw]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[reflections]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_and_all_files_use_the_same_reader[text]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_choices_limit_the_real_file_dialog[instrument]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_choices_limit_the_real_file_dialog[powder]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_family_choices_limit_the_real_file_dialog[single crystal]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_load_file_entry_points_show_shared_family_rows[create-data]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_load_file_entry_points_show_shared_family_rows[create-instrument]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_load_file_entry_points_show_shared_family_rows[instrument-cell]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_load_file_entry_points_show_shared_family_rows[reflections]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_load_file_entry_points_show_shared_family_rows[table-load]
+UNMEASURED:not-completed-in-this-run	tests/integration/app/test_load_file_families.py::test_load_file_entry_points_show_shared_family_rows[table-replace]
 0.000	tests/integration/app/test_magnetic_preview.py::test_both_magnetic_starts_reach_the_independent_fullprof_interval[baseline]
 0.000	tests/integration/app/test_magnetic_preview.py::test_both_magnetic_starts_reach_the_independent_fullprof_interval[fromZero]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[analysis_contains_only_independent_magnetic_components]
@@ -204507,6 +204536,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::tes
 0.210	tests/integration/py/test_likes_timing.py::test_prompt_eligibility_uses_sessions_age_and_activity[changes7-100-False]
 0.120	tests/integration/py/test_likes_timing.py::test_prompt_eligibility_uses_sessions_age_and_activity[changes8-8-False]
 0.140	tests/integration/py/test_likes_timing.py::test_prompt_eligibility_uses_sessions_age_and_activity[changes9-50-False]
+0.000	tests/integration/py/test_load_menu_ownership.py::test_experiment_choosers_use_the_shared_menu_component
+0.140	tests/integration/py/test_load_menu_ownership.py::test_lint_refuses_a_second_file_loading_menu[chooser-outside-shared-menu]
+0.118	tests/integration/py/test_load_menu_ownership.py::test_lint_refuses_a_second_file_loading_menu[literal-suffixes]
+0.130	tests/integration/py/test_load_menu_ownership.py::test_lint_refuses_a_second_file_loading_menu[second-menu-using-core-table]
+0.010	tests/integration/py/test_load_menu_ownership.py::test_menu_family_inventory_covers_existing_reader_aliases
+0.680	tests/integration/py/test_load_menu_ownership.py::test_shipped_qml_passes_the_shared_menu_lint
 0.000	tests/integration/py/test_load_project_controls.py::test_get_started_declares_exactly_the_three_project_actions
 0.000	tests/integration/py/test_load_project_controls.py::test_load_popup_declares_the_native_and_program_choices_in_order
 0.010	tests/integration/py/test_load_project_controls.py::test_save_as_popup_declares_the_five_destination_choices_in_order
@@ -315678,6 +315713,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_alias
 0.000	tests/unit/py/test_publication_transport_mapping.py::test_native_atomic_publication_requires_its_actual_platform_import[missing-linux-syscall-publication_syscall]
 0.000	tests/unit/py/test_release_presentation.py::test_generated_notes_start_at_the_first_change_section_without_an_inner_title
 0.000	tests/unit/py/test_release_presentation.py::test_interface_pills_and_legend_use_short_labels_and_the_public_label_descriptions
+0.000	tests/unit/py/test_release_presentation.py::test_release_authoring_still_refuses_unrecognized_sections
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2026.11.14-2026-11-13-v2026.11.14 \xb7 13 Nov 2026-False]
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2026.11.14-2026-11-13-v2026.11.14 \xb7 13 Nov 2026-True]
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2026.12.4-2027-01-03-v2026.12.4 \xb7 3 Jan 2027-False]
@@ -315686,10 +315722,15 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_alias
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2027.12.0-2027-12-31-v2027.12.0 \xb7 31 Dec 2027-True]
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2028.02.9-2028-02-29-v2028.02.9 \xb7 29 Feb 2028-False]
 0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2028.02.9-2028-02-29-v2028.02.9 \xb7 29 Feb 2028-True]
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_excludes_prereleases_and_drafts[draft-only]
+0.020	tests/unit/py/test_release_presentation.py::test_whats_new_excludes_prereleases_and_drafts[recorded]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-False]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-True]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-False]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-True]
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_orders_published_releases_by_version
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_preserves_handwritten_sections_from_published_notes
+0.000	tests/unit/py/test_release_presentation.py::test_whats_new_renders_separate_list_items_with_their_own_chips
 0.000	tests/unit/py/test_release_promotion.py::test_cli_delivery_requires_the_executed_identity_and_unchanged_zip
 0.010	tests/unit/py/test_release_promotion.py::test_component_archive_keeps_the_repository_paths_and_is_verified
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::test_component_identity_and_original_checksums_are_verified[archive]
@@ -316474,6 +316515,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.146	tests/integration/py/test_e09_t75_sdk_consumer.py
 # module-cost: 4.867	tests/integration/py/test_example_variants.py
 # module-cost: 0.574	tests/integration/py/test_independent_experiments.py
+# module-cost: 0.012	tests/integration/py/test_load_menu_ownership.py
 # module-cost: 30.446	tests/integration/py/test_loaded_correlation_cache.py
 # module-cost: 0.191	tests/integration/py/test_native_serialized_source_admission.py
 # module-cost: 14.337	tests/integration/py/test_parameter_table_notation.py

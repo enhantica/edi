@@ -39,6 +39,7 @@
 
 #include "edi/ascii_text.hpp"
 #include "edi/constants.hpp"
+#include "edi/file_families.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/online_link.hpp"
@@ -5086,24 +5087,39 @@ std::string lower_extension(const std::string& name) {
 }
 }  // namespace
 
+namespace {
+// The extensions of the listed powder families, then the ones only a single crystal's family has.
+std::vector<std::string> family_extensions(std::initializer_list<std::string_view> keys, bool reflections) {
+    std::vector<std::string> extensions;
+    for (const FileFamily& family : measured_file_families(SampleFormEnum::POWDER))
+        if (std::ranges::find(keys, std::string_view(family.key)) != keys.end())
+            extensions.insert(extensions.end(), family.extensions.begin(), family.extensions.end());
+    if (!reflections) return extensions;
+    for (const FileFamily& family : measured_file_families(SampleFormEnum::SINGLE_CRYSTAL))
+        for (const std::string& extension : family.extensions)
+            if (std::ranges::find(extensions, extension) == extensions.end()) extensions.push_back(extension);
+    return extensions;
+}
+}  // namespace
+
 const std::vector<std::string>& text_data_extensions() {
-    static const std::vector<std::string> extensions{".xye", ".xy", ".dat", ".txt", ".csv", ".int", ".hkl"};
+    static const std::vector<std::string> extensions = family_extensions({"text"}, true);
     return extensions;
 }
 
 const std::vector<std::string>& gsas_data_extensions() {
-    static const std::vector<std::string> extensions{".gss", ".gsa", ".gda", ".gsas", ".fxye", ".raw", ".xra"};
+    static const std::vector<std::string> extensions = family_extensions({"gsas", "raw"}, false);
     return extensions;
 }
 
 MeasuredFileType measured_file_type(const std::string& name) {
-    const std::string extension = lower_extension(name);
-    if (extension == ".int" || extension == ".hkl") return MeasuredFileType::Reflections;
-    const std::vector<std::string>& text = text_data_extensions();
-    if (std::find(text.begin(), text.end(), extension) != text.end()) return MeasuredFileType::Text;
-    if (nexus::has_hdf5_extension(name)) return MeasuredFileType::Hdf5;
-    const std::vector<std::string>& gsas = gsas_data_extensions();
-    return std::find(gsas.begin(), gsas.end(), extension) != gsas.end() ? MeasuredFileType::Gsas : MeasuredFileType::None;
+    if (const FileFamily* family = file_family_of(measured_file_families(SampleFormEnum::POWDER), name)) {
+        if (family->key == "text") return MeasuredFileType::Text;
+        return family->key == "nexus" ? MeasuredFileType::Hdf5 : MeasuredFileType::Gsas;
+    }
+    // .dat and .txt hold either, and count as text.
+    return file_family_of(measured_file_families(SampleFormEnum::SINGLE_CRYSTAL), name) != nullptr ? MeasuredFileType::Reflections :
+                                                                                                      MeasuredFileType::None;
 }
 
 bool is_folder_measurement(const std::string& name, SampleFormEnum sample) {

@@ -339,6 +339,16 @@
           "proof": "tests/system/py/test_held_edit_loss_guards.py",
           "overloads": 1
         },
+        "expectImport": {
+          "domain": "browser-open",
+          "proof": "tests/fixtures/app_cases/tst_web_uploads.qml",
+          "overloads": 1
+        },
+        "importUploaded": {
+          "domain": "browser-open",
+          "proof": "tests/fixtures/app_cases/tst_web_uploads.qml",
+          "overloads": 1
+        },
         "clearError": {
           "domain": "error-state",
           "proof": "tests/system/py/test_request_owner_boundaries.py",

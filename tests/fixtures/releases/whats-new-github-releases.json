@@ -1,0 +1,77 @@
+{
+  "source": "https://api.github.com/repos/enhantica/edi/releases",
+  "captured_on": "2026-12-17",
+  "selection": "Selected release records with opening body excerpts. The draft body is omitted.",
+  "releases": [
+    {
+      "id": 483364817,
+      "tag_name": "v26.19.1",
+      "name": "v26.19.1 · 15 Dec 2026 preview",
+      "published_at": null,
+      "draft": true,
+      "prerelease": true,
+      "html_url": "https://github.com/enhantica/edi/releases/tag/untagged-2e5057780a27f6fba44e",
+      "body": null
+    },
+    {
+      "id": 485703342,
+      "tag_name": "v26.20",
+      "name": "v26.20 · 17 Dec 2026",
+      "published_at": "2026-12-17T03:28:39Z",
+      "draft": false,
+      "prerelease": false,
+      "html_url": "https://github.com/enhantica/edi/releases/tag/v26.20",
+      "body": "## 🔄 Changed\n\n- The web app downloads faster: its files are built for size. `web` <!-- interfaces: web -->\n- Lessons 5.7, 5.8 and 5.10, which repeat another program's results, moved from the tutorials to the verification cases. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->\n\n## 🐞 Fixed\n\n- On Windows, the structure view draws bonds, axes and other cylinders again. `desktop` <!-- interfaces: desktop -->\n- After a fit, a cell length the file writes in full is shown rounded by its uncertainty, like every other parameter. `desktop` `web` <!-- interfaces: desktop,web -->\n"
+    },
+    {
+      "id": 483030656,
+      "tag_name": "v26.19",
+      "name": "v26.19 · 15 Dec 2026",
+      "published_at": "2026-12-15T10:26:24Z",
+      "draft": false,
+      "prerelease": false,
+      "html_url": "https://github.com/enhantica/edi/releases/tag/v26.19",
+      "body": "## ➕ Added\n\n- View magnetic groups’ irreps and isotropy subgroups, filter by isotropy and see why subgroups are unavailable. `desktop` `web` <!-- interfaces: desktop,web -->\n- Choose commensurate magnetic structures with several propagation vectors in the magnetic symmetry dialog. `desktop` `web` <!-- interfaces: desktop,web -->\n- Use Modes to switch families between atoms and parent-relative amplitudes in Parameters, with one-step undo. `desktop` `web` <!-- interfaces: desktop,web -->\n"
+    },
+    {
+      "id": 479368721,
+      "tag_name": "v26.18.2",
+      "name": "v26.18.2 · 12 Dec 2026 preview",
+      "published_at": "2026-12-12T16:01:49Z",
+      "draft": false,
+      "prerelease": true,
+      "html_url": "https://github.com/enhantica/edi/releases/tag/v26.18.2",
+      "body": "## ➕ Added\n- View magnetic groups’ irreps and isotropy subgroups, filter by isotropy and see why subgroups are unavailable. `desktop` `web` <!-- interfaces: desktop,web -->\n- Choose commensurate magnetic structures with several propagation vectors in the magnetic symmetry dialog. `desktop` `web` <!-- interfaces: desktop,web -->\n"
+    },
+    {
+      "id": 467059859,
+      "tag_name": "v26.18.1",
+      "name": "v26.18.1 · 3 Dec 2026 preview",
+      "published_at": "2026-12-12T16:04:13Z",
+      "draft": false,
+      "prerelease": true,
+      "html_url": "https://github.com/enhantica/edi/releases/tag/v26.18.1",
+      "body": "## ➕ Added\n- Fit projects with the standalone command-line tool on macOS, Windows and Linux. `cli` <!-- interfaces: cli-standalone -->\n\n## 🐞 Fixed\n- The installer shows a sharp, transparent logo and aligns the folder field with Browse. `desktop` <!-- interfaces: desktop -->\n- The macOS Dock icon stays the same when EasyDiffraction opens. `desktop` <!-- interfaces: desktop -->\n\n<!-- edi release date 2026-12-03 -->\n\n"
+    },
+    {
+      "id": 465368847,
+      "tag_name": "v26.18",
+      "name": "v26.18 · 1 Dec 2026",
+      "published_at": "2026-12-01T23:14:26Z",
+      "draft": false,
+      "prerelease": false,
+      "html_url": "https://github.com/enhantica/edi/releases/tag/v26.18",
+      "body": "## ➕ Added\n- Install any combination of ChatGPT, Claude and GitHub Copilot (including Enterprise Cloud) and sign in with your plan. `desktop` <!-- interfaces: desktop -->\n- Switch between assistant accounts under Connect, with separate conversations for each account. `desktop` <!-- interfaces: desktop -->\n- Enable on-device voice input in the installer or Maintenance Tool, then dictate and edit assistant messages. `desktop` <!-- interfaces: desktop -->\n- Use type IV magnetic space groups with anti-translations, BNS Wyckoff letters and symmetry ties. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->\n"
+    },
+    {
+      "id": 458250733,
+      "tag_name": "v2026.11.31",
+      "name": "v2026.11.31 · 25 Nov 2026",
+      "published_at": "2026-11-25T16:42:17Z",
+      "draft": false,
+      "prerelease": false,
+      "html_url": "https://github.com/enhantica/edi/releases/tag/v2026.11.31",
+      "body": "## 🐞 Fixed\n- Typing a value replaces the old one. `desktop` `web` <!-- interfaces: desktop,web -->\n\n<!-- edi release date 2026-11-25 -->\n\n"
+    }
+  ]
+}

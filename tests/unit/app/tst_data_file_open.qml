@@ -87,16 +87,16 @@ TestCase {
         let menu;
         tryVerify(() => {
             menu = Probe.objectsWithProperty(app, "objectName")
-                .find(item => item.objectName === "experiments.load.dataFile" && Ui.exposed(item));
+                .find(item => item.objectName === "experiments.load.data.text" && Ui.exposed(item));
             return !!menu;
-        }, 2000, "The existing experiment's menu shows the From file action");
+        }, 2000, "The existing experiment's menu shows the Text columns action");
         const point = Ui.clickPoint(menu);
         mouseClick(menu, point.x, point.y);
         let dialogs;
         tryVerify(() => {
             dialogs = Array.from(SettingsProof.projectFileDialogs(app, false));
             return dialogs.length === 1;
-        }, 2000, "From file opens one native chooser");
+        }, 2000, "Text columns opens one native chooser");
 
         let between = null;
         let onReturn;
