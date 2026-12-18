@@ -167,7 +167,9 @@ qt_add_resources(edi_gui_style "edi_gui_base_fonts"
     PREFIX "/qt/qml/EasyApplication/Gui/Resources/Fonts"
     BASE "${EDI_GUI_BASE_DIR}/Gui/Resources/Fonts"
     FILES ${_edi_gui_font_files})
-# edi's faces and their source licences live in app/resources/fonts.
+# edi's faces and their source licences live in app/resources/fonts. Only the faces the app loads are packed: the PT
+# and Noto files are the sources tools/fonts/build_fallback_fonts.py builds them from. tools/ci/web_size.py holds
+# their total to a budget.
 qt_add_resources(edi_gui_style "edi_fonts"
     PREFIX "/qt/qml/EasyApplication/Gui/Resources/Fonts"
     BASE "${PROJECT_SOURCE_DIR}/app/resources/fonts"
@@ -178,9 +180,6 @@ qt_add_resources(edi_gui_style "edi_fonts"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/PT_Mono/EdiMono-Regular.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/EdiSans-Light.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/EdiSans-ExtraLight.ttf"
-          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/NotoSans-Regular.ttf"
-          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/NotoSans-Light.ttf"
-          "${PROJECT_SOURCE_DIR}/app/resources/fonts/Noto_Sans/NotoSans-ExtraLight.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Baloo_2/Baloo2-Regular.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/Baloo_2/Baloo2-SemiBold.ttf"
           "${PROJECT_SOURCE_DIR}/app/resources/fonts/FontAwesome/Font Awesome 5 Free-Regular-400.otf"
