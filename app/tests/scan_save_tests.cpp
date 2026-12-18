@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
 #include <map>
 #include <numbers>
 #include <functional>
@@ -2974,58 +2973,98 @@ private slots:
         QVERIFY(project->carriedBytesDiffer(receipt, stage, {}, true).contains(QStringLiteral("run.h5 changed")));
     }
 
-    // A plain scan's frame inside the project, rewritten to the same size and modification time while the project is
-    // copied, is noticed by its change time.
-    void saveRefusesAScanFrameRewrittenWithTheSameTime() {
+    // Three scan frames in `folder`, loaded into the spodi example saved at `saved`; `copy` carries them into it.
+    static QString openWithFrames(edi_app::Session& session, const QString& folder, const QString& saved, bool copy) {
+        if (!QDir().mkpath(folder)) return QStringLiteral("no folder");
+        for (const char* name : {"a.xye", "b.xye", "c.xye"}) {
+            QFile file(folder + u'/' + QString::fromLatin1(name));
+            if (!file.open(QIODevice::WriteOnly) || file.write("20 10 1\n30 12 1\n40 11 1\n50 10 1\n") < 0)
+                return QStringLiteral("no frame");
+        }
+        if (!session.openProject(QUrl::fromLocalFile(
+                QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))) ||
+            !session.saveProjectAs(QUrl::fromLocalFile(saved), false, false))
+            return session.lastError();
+        auto* project = session.project();
+        if (!QTest::qWaitFor([&] { return project->readyForEdit(); }, 60000)) return QStringLiteral("not ready");
+        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(folder));
+        if (!QTest::qWaitFor([&] { return project->dataLoadQuestion().active; }, 60000)) return QStringLiteral("no question");
+        QSignalSpy settled(project, &edi_app::ProjectViewModel::dataLoadSettled);
+        if (!project->applyDataLoad({}, false, false, false, copy)) return project->lastError();
+        if (!QTest::qWaitFor([&] { return settled.size() == 1; }, 60000) || !settled.constFirst().at(1).toBool())
+            return project->lastError();
+        if (!QTest::qWaitFor([&] { return project->readyForEdit(); }, 60000)) return QStringLiteral("not ready");
+        if (copy && !session.save()) return session.lastError();
+        return QTest::qWaitFor([&] { return project->readyForEdit(); }, 60000) ? QString() : QStringLiteral("not ready");
+    }
+
+    // A scan frame rewritten to the same size and modification time after a Save as began, while it asks its question,
+    // is not published: an outside frame is copied in only as it was when the save began, and a frame carried in the
+    // project only with the content it had then, whatever the stage shares with it.
+    void saveAsKeepsTheFramesAsTheSaveBegan_data() {
+        QTest::addColumn<bool>("carried");
+        QTest::addColumn<bool>("rewrite");
+        for (const bool carried : {false, true})
+            for (const bool rewrite : {false, true})
+                QTest::addRow("%s-%s", carried ? "carried" : "outside", rewrite ? "rewritten" : "unchanged")
+                    << carried << rewrite;
+    }
+    void saveAsKeepsTheFramesAsTheSaveBegan() {
 #if defined(_WIN32)
         QSKIP("Windows reads no change time (ADR-0069)");
 #endif
+        QFETCH(bool, carried);
+        QFETCH(bool, rewrite);
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        const QString source = root.filePath(QStringLiteral("frames"));
-        QVERIFY(QDir().mkpath(source));
-        for (const char* name : {"a.xye", "b.xye", "c.xye"}) {
-            QFile file(source + u'/' + QString::fromLatin1(name));
-            QVERIFY(file.open(QIODevice::WriteOnly));
-            file.write("20 10 1\n30 12 1\n40 11 1\n50 10 1\n");
-        }
-        edi_app::Session session(nullptr);
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(
-                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
-                 qPrintable(session.lastError()));
         const QString saved = root.filePath(QStringLiteral("saved"));
-        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithFrames(session, root.filePath(QStringLiteral("frames")), saved, carried), QString());
         auto* project = session.project();
+        QString frame;
+        for (QDirIterator it(carried ? saved : root.filePath(QStringLiteral("frames")), {QStringLiteral("c.xye")},
+                             QDir::Files, QDirIterator::Subdirectories);
+             it.hasNext();)
+            frame = it.next();
+        QVERIFY2(!frame.isEmpty(), "the frame c.xye");
+        if (carried) {
+            // Over the size at which a Save as asks first, taking no room on disk.
+            QFile big(saved + QStringLiteral("/big.bin"));
+            QVERIFY(big.open(QIODevice::WriteOnly) && big.resize(101LL * 1024 * 1024));
+        } else {
+            project->setIncludeDataOnSave(QStringLiteral("ask"));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        }
+        QSignalSpy asked(&session, &edi_app::Session::saveDataChoiceNeeded);
+        const QString copy = root.filePath(QStringLiteral("copy"));
+        QVERIFY(!session.saveProjectAs(QUrl::fromLocalFile(copy), false, false));
+        QCOMPARE(asked.size(), 1);
+        const qint64 size = QFileInfo(frame).size();
+        const QDateTime written = QFileInfo(frame).lastModified();
+        if (rewrite) {
+            QVERIFY(rewriteKeepingTime(frame));
+            QCOMPARE(QFileInfo(frame).size(), size);
+            QCOMPARE(QFileInfo(frame).lastModified(), written);
+        }
+        session.answerSaveData(asked.constFirst().at(0).toInt(), QStringLiteral("copy"));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
-        project->loadDatasetFolder(project->experimentModels().constFirst(), QUrl::fromLocalFile(source));
-        QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 60000);
-        QSignalSpy settled(project, &edi_app::ProjectViewModel::dataLoadSettled);
-        QVERIFY(project->applyDataLoad({}, false, false, false, true));
-        QTRY_COMPARE_WITH_TIMEOUT(settled.size(), 1, 60000);
-        QVERIFY2(settled.constFirst().at(1).toBool(), qPrintable(project->lastError()));
-        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
-        QVERIFY2(session.save(), qPrintable(session.lastError()));
-        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
-        QString copied;
-        for (QDirIterator it(saved, {QStringLiteral("b.xye")}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();)
-            copied = it.next();
-        QVERIFY2(!copied.isEmpty(), "the copied frame b.xye");
-        QJsonObject frames;
-        const QString receipt = project->linkedInputsKey(true, &frames);
-        QVERIFY(frames.contains(QDir::cleanPath(copied)));
-        const QString stage = root.filePath(QStringLiteral("stage"));
-        QCOMPARE(project->copyFolderAs(saved, stage), QString());
-        QCOMPARE(project->carriedBytesDiffer(receipt, stage, {}, true), QString());
-        QCOMPARE(project->framesChanged(frames), QString());
-        // A link the writer makes moves the change time with the number of links: not a change.
-        std::error_code linking;
-        std::filesystem::create_hard_link(copied.toStdString(), root.filePath(QStringLiteral("hard.xye")).toStdString(),
-                                          linking);
-        QVERIFY(!linking);
-        QCOMPARE(project->framesChanged(frames), QString());
-        const QJsonObject staged = project->framesNow(frames);
-        QVERIFY(rewriteKeepingTime(copied));
-        QVERIFY(project->framesChanged(staged).contains(QStringLiteral("b.xye changed")));
+        QString published;
+        for (QDirIterator it(copy, {QStringLiteral("c.xye")}, QDir::Files, QDirIterator::Subdirectories); it.hasNext();)
+            published = it.next();
+        if (rewrite) {
+            QVERIFY2(session.lastError().contains(QStringLiteral("c.xye changed")), qPrintable(session.lastError()));
+            QVERIFY(!QFileInfo::exists(copy));
+            return;
+        }
+        QVERIFY2(!published.isEmpty(), qPrintable(session.lastError()));
+        QFile file(published);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        // The published frame is a file of its own: writing the project's frame later does not change it.
+        QVERIFY(rewriteKeepingTime(frame));
+        file.close();
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
     }
 
     // Two files of one name in two folders, and one file that grew, each list their own datasets.

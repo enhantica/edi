@@ -994,8 +994,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The inputs a save reads from disk as found now, to tell whether they changed: the linked files and, for a save
     /// writing the whole project, every file it carries over; each by its physical place, size and SHA-256. A scan's
     /// files are not read: the one HDF5 file of a series counts by its place, size and modification time.
-    // `frames`, when given, takes each carried scan frame's state by its place: its size and times from one stat, and
-    // its number of links.
+    // `frames`, when given, takes as the save starts each carried scan frame's SHA-256, and each frame's state (size and
+    // times from one stat) of a scan folder outside the project, by its place.
     QString linkedInputsKey(bool wholeTree = false, QJsonObject* frames = nullptr) const;
     /// Why the bytes a save copied are not the ones its receipt (`linkedInputsKey`) planned, else empty: each carried
     /// file under `stagedFolder` (the regenerated ones excepted) against the hash recorded for it.
@@ -1005,12 +1005,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// Why a series' HDF5 file is not the one the receipt planned (moved, resized or changed since), else empty; with
     /// `copiedOnly`, only a file inside the project, which every save copies.
     QString seriesFileChanged(const QString& receipt, bool copiedOnly) const;
-    /// Why a scan frame is not as `frames` (linkedInputsKey) found it, else empty: its size, modification time or
-    /// change time moved, so it was rewritten, even to the same size and time. A change time moved with its number of
-    /// links (a link made or removed) is not a change.
-    QString framesChanged(const QJsonObject& frames) const;
-    /// The frames of `frames` as they are now, taken once the save's writer has copied or linked them into its stage.
-    QJsonObject framesNow(const QJsonObject& frames) const;
+    /// Gives each scan frame of `frames` (linkedInputsKey) in the stage `stage` a copy of its own, which must have the
+    /// SHA-256 the frame had as the save started; else why not (the frame changed, or could not be copied).
+    QString freezeCarriedFrames(const QJsonObject& frames, const QString& stage) const;
     void setIncludeDataOnSave(const QString& mode);
     /// What a save of the project writes (edi ADR-0069): `linked` (a scan or an experiment reads files outside the
     /// project), their `linkedFiles` and `linkedBytes`, the save's `files` and `bytes` (its generated texts, every file
@@ -1032,7 +1029,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// place. The open project is not touched. Empty, or the refusal (then nothing copied stays and `written` still
     /// links its data). `linked` is the scan folder copied, `changed` whether anything was included.
     QString includeDataInto(edi::Project& written, const QString& directory, QString* linked = nullptr,
-                            bool* changed = nullptr, const QString* receipt = nullptr) const;
+                            bool* changed = nullptr, const QJsonObject* frames = nullptr) const;
     /// After a save that included the data: the open project reads what `written` declares.
     void pointAtIncluded(const edi::Project& written);
     /// And one Undo links it again as `linkedState` did (`linkedScan` the scan folder, if it was copied).

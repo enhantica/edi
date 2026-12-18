@@ -64,12 +64,11 @@ load several files at once and to keep large data where it is. crysta now lets a
    own. An HDF5 file the save copies must still have that place, size and both times after the copy and until the
    project is published, else the save refuses. The change time catches a file put in its place with the same size and
    a copied modification time, since no program can set it. On Windows the save reads no change time, so there a
-   same-size file with a copied write time is not noticed. A plain scan's frames carried in the project are taken the
-   same way, with their number of links, once the save's stage is complete, and checked again right before the stage
-   is published: the writer links a frame, so the stage holds the same file and a frame
-   rewritten in between would be published. A frame copied into the project is checked before and after its copy. A
-   link made or removed moves the change time alone, so a change time that moved with the number of links is not a
-   change.
+   same-size file with a copied write time is not noticed. A plain scan's frames carried in the project are hashed
+   when the save begins. The writer links a frame into the stage, so the stage holds the project's own file: the stage
+   gets a copy of its own, which must have the hash the frame had when the save began, so a frame rewritten at any
+   point of the save is refused and one rewritten after that copy is not published. Frames copied in from a scan folder
+   outside the project are taken by state when the save begins and checked against it before and after each copy.
    A moving save of a changed project is planned again; bytes copied that differ from the receipt refuse the save. The
    assistant's save, unless it names untitled work, runs that second save once
    before it answers, so it reports what was saved. The app writes the assistant's work report into the project's

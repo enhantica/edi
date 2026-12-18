@@ -1108,7 +1108,7 @@ QString Session::writeBackReports() {
             return failed.arg(archive_location_, refused);
         if (const QString changed = project_->carriedBytesDiffer(receipt, folder, {}, true); !changed.isEmpty())
             return failed.arg(archive_location_, changed);
-        if (const QString changed = project_->framesChanged(frames); !changed.isEmpty())
+        if (const QString changed = project_->freezeCarriedFrames(frames, folder); !changed.isEmpty())
             return failed.arg(archive_location_, changed);
         if (const QString refused = project_->freezeLinks(receipt, folder); !refused.isEmpty())
             return failed.arg(archive_location_, refused);
@@ -1602,7 +1602,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         // Linked data the save includes goes into the staged copy only (edi ADR-0069).
         if (operation.include) {
             if (const QString refusal =
-                    project_->includeDataInto(*copy, staged.folder, &included, &includedAny, &operation.inputs);
+                    project_->includeDataInto(*copy, staged.folder, &included, &includedAny, &operation.frames);
                 !refusal.isEmpty())
                 throw edi::IoError(refusal.toStdString());
             if (const QString changed = project_->seriesFileChanged(operation.inputs, false); !changed.isEmpty())
@@ -1654,9 +1654,13 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     staged.scan.included = included;
     staged.scan.includedData = includedAny;
     staged.written = written;
-    // A frame the writer linked into the stage is the same file as in the project: its state is taken once the stage
-    // is complete and checked again right before it is published (sealed).
-    staged.frames = project_->framesNow(operation.frames);
+    // A frame the writer linked into the stage is the same file as in the project: the stage gets a copy of its own,
+    // checked against the frame as the save started, so nothing written to the project's frame later is published.
+    if (const QString changed = project_->freezeCarriedFrames(operation.frames, staged.folder); !changed.isEmpty()) {
+        edi::remove_archive_directory(staged.root.toStdString());
+        setLastError(changed);
+        return false;
+    }
     return true;
 }
 
@@ -1709,12 +1713,10 @@ void Session::moveZipStageToTemporary(Staged& staged) {
 }
 
 bool Session::sealed(const SaveOperation& operation, const Staged& staged) {
-    QString changed = project_ != nullptr && owns(operation)
-                          ? project_->carriedBytesDiffer(operation.inputs, staged.folder, staged.written)
-                          : tr("The project changed before the save could go on: nothing was saved.");
-    // A frame linked into the stage is the same file as in the project: rewritten since, the stage holds the new bytes.
-    if (changed.isEmpty()) changed = project_->framesChanged(staged.frames);
-    if (!changed.isEmpty()) {
+    if (const QString changed = project_ != nullptr && owns(operation)
+                                    ? project_->carriedBytesDiffer(operation.inputs, staged.folder, staged.written)
+                                    : tr("The project changed before the save could go on: nothing was saved.");
+        !changed.isEmpty()) {
         edi::remove_archive_directory(staged.root.toStdString());
         setLastError(changed);
         return false;
