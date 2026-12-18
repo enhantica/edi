@@ -1259,17 +1259,7 @@
      "Check independent publication": {},
      "Prepare notebooks": {},
      "Check contributor docs": {},
-     "Run the tutorial notebooks": {},
-     "Run the lesson notebooks on the published wheel": {
-      "if": [
-       "env.EDI_DOCS_TAG != ''"
-      ]
-     },
-     "Run preview lesson notebooks": {
-      "if": [
-       "env.EDI_DOCS_TAG == ''"
-      ]
-     },
+     "Run the tutorial and lesson notebooks": {},
      "Build the public site": {},
      "Check and stamp the public site": {}
     }

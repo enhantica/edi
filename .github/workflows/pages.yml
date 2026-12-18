@@ -77,6 +77,20 @@ jobs:
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+      # The native jobs' compiler cache, read only: when no native build of this commit is kept (a release
+      # whose main run was cancelled), core-build compiles from it instead of from scratch.
+      - id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 400M
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}main-${{ github.run_id }}
+          restore-keys: |
+            ccache2-core-${{ steps.ccache.outputs.key-prefix }}main-
+            ccache2-core-${{ steps.ccache.outputs.key-prefix }}dev-
+            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
       - name: Find a native build of this commit
         id: native
         env:
@@ -109,20 +123,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/edi-releases.json"
-      - name: Run the tutorial notebooks
-        env:
-          EDI_SOURCE_BUILD: '1'
-        run: pixi run --skip-deps notebooks-run
-      - name: Run the lesson notebooks on the published wheel
-        if: env.EDI_DOCS_TAG != ''
+      # Tutorials and lessons side by side: different notebooks, each in its own kernel. A release runs the lessons
+      # on the published wheel in a clean environment of their own.
+      - name: Run the tutorial and lesson notebooks
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 website/notebook_wheel.py --published "$RUNNER_TEMP/edi-releases.json"
-      - name: Run preview lesson notebooks
-        if: env.EDI_DOCS_TAG == ''
-        env:
-          EDI_SOURCE_BUILD: '1'
-        run: pixi run --skip-deps lessons-run
+        run: |
+          EDI_SOURCE_BUILD=1 pixi run --skip-deps notebooks-run > "$RUNNER_TEMP/tutorials.log" 2>&1 &
+          tutorials=$!
+          lessons=0
+          if [ -n "$EDI_DOCS_TAG" ]; then
+            python3 website/notebook_wheel.py --published "$RUNNER_TEMP/edi-releases.json" || lessons=$?
+          else
+            EDI_SOURCE_BUILD=1 pixi run --skip-deps lessons-run || lessons=$?
+          fi
+          status=0
+          wait "$tutorials" || status=$?
+          echo "::group::Tutorial notebooks (exit $status)"
+          cat "$RUNNER_TEMP/tutorials.log"
+          echo "::endgroup::"
+          [ "$status" -eq 0 ] && [ "$lessons" -eq 0 ]
       - name: Build the public site
         env:
           GH_TOKEN: ${{ github.token }}

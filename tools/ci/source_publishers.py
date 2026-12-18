@@ -136,6 +136,8 @@ CRYSTA_PYTHON_FULL = {
 }
 CACHES = {
     **dict.fromkeys([f'ci.yml/{job}' for job in ('audit', 'notebooks', 'docs')], CORE),
+    # The docs build reads the native jobs' cache when no native build of its commit is kept.
+    'pages.yml/docs': CORE,
     'focused-replay.yml/replay': {'~/.cache/edi-ccache': APP['~/.cache/edi-ccache']},
     # The native jobs keep the native compiler cache, the build jobs the app's (ADR-0121).
     **dict.fromkeys([f'ci.yml/native-{job}' for job in ('linux', 'macos', 'windows')], CORE),
