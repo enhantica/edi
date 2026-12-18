@@ -10,11 +10,18 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T10:25:35Z
+# measured_utc = 2026-12-18T14:21:33Z
 #
 # Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
 # Collected tests: 316372; with a reported duration: 117279
 # Module-scoped fixture costs recorded: 264
+# Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the replaced-rows undo test (2 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the kept-result and prior-fit undo tests (2 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the physical-retry checker tests (4 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the independent-reference hold checker tests (2 nodes, 2026-12-18)
+#
+# Recorded from: isolated FullProf population checks with edi a1eb6ba90
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +36,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316372
+# inventory_python = 316392
 # inventory_cpp = 78
-# inventory_measured = 222756
-# inventory_unmeasured = 93694
+# inventory_measured = 222774
+# inventory_unmeasured = 93696
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120291
+# inventory_pr_python = 120311
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1991,16 +1998,19 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_anisotropic_shipment.py:
 0.000	tests/integration/py/test_assistant_matrix.py::test_judge_requires_a_successful_process_and_boolean[0-{"pass": false}-fail]
 0.000	tests/integration/py/test_assistant_matrix.py::test_judge_requires_a_successful_process_and_boolean[0-{"pass": true}-pass]
 0.000	tests/integration/py/test_assistant_matrix.py::test_judge_requires_a_successful_process_and_boolean[1-{"pass": true}-unavailable]
+0.010	tests/integration/py/test_assistant_matrix.py::test_lab6_reference_accounts_for_the_held_wavelength
 0.280	tests/integration/py/test_assistant_matrix.py::test_lower_comparable_objective_waives_only_present_fitted_values
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra0-pass-False-0]
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra1-not run-False-1]
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra2-pass-True-1]
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra3-not run-False-0]
 0.000	tests/integration/py/test_assistant_matrix.py::test_objective_change_uses_the_reported_destination
+UNMEASURED:failed-in-this-run	tests/integration/py/test_assistant_matrix.py::test_one_fit_can_replace_a_validated_hand_back
 0.000	tests/integration/py/test_assistant_matrix.py::test_pair_requires_both_modes_and_canonical_parity
 0.000	tests/integration/py/test_assistant_matrix.py::test_process_exit_is_part_of_each_row_verdict
 0.000	tests/integration/py/test_assistant_matrix.py::test_recordings_require_the_approved_model
 0.000	tests/integration/py/test_assistant_matrix.py::test_release_cannot_request_only_one_mode
+UNMEASURED:failed-in-this-run	tests/integration/py/test_assistant_matrix.py::test_scan_pair_compares_the_published_file_counts
 0.000	tests/integration/py/test_assistant_matrix.py::test_stale_app_is_refused_before_capture
 0.010	tests/integration/py/test_assistant_matrix.py::test_standard_fit_requires_order_and_a_real_correlation_retry
 0.010	tests/integration/py/test_assistant_voice_installer.py::test_core_installer_prepares_without_a_voice_model[linux]
@@ -211106,8 +211116,10 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[iso-8859-1]
 0.005	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[utf-8]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_binary_cif_refusal_explains_why_it_is_unreadable
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[quiet]
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[shown]
+0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-never_saved]
+0.007	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[quiet-saved]
+0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[shown-never_saved]
+0.000	tests/system/app/test_assistant_project_replacement.py::test_assistant_answers_project_replacement_dialog[shown-saved]
 0.000	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[empty]
 0.000	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[new]
 0.009	tests/system/app/test_assistant_save_as_collision.py::test_assistant_save_as_preserves_an_external_destination[notes]
@@ -211652,11 +211664,12 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisat
 UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[structure-extras-2]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[tof]
 UNMEASURED:failed-in-this-run	tests/system/app/test_rendered_caption_capitalisation.py::test_rendered_probe_reaches_each_runtime_caption_escape
-0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:powder]
+0.001	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:powder]
 0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:single]
 0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[b_first_load_recalculates_on_the_measured_grid]
-0.000	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[b_replacement_recalculates_on_the_new_grid]
 UNMEASURED:failed-in-this-run	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[c_replacement_retires_old_quality_and_status]
+UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[d_linking_first_structure_refreshes_the_visible_curve]
+UNMEASURED:baseline-native-replay-pending	tests/system/app/test_replaced_data_drawn.py::test_replaced_data[e_first_measured_file_rescales_the_visible_chart]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_assistant_create_draft.py::test_shown_create_leaves_previous_project_draft_behind
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-cover]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-decoration]
@@ -211982,6 +211995,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_app_collection_referen
 0.010	tests/system/py/test_approved_palettes.py::test_actual_role_colours_match_approved_light_and_dark[Main]
 0.011	tests/system/py/test_approved_palettes.py::test_exact_catalogue_order_and_natural_default
 0.000	tests/system/py/test_approved_palettes.py::test_independent_oklab_observer_reaches_neutral_and_nonidentity_controls
+2.100	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_cosio-d20]
+1.470	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lab6-11b-echidna_tch-fcj]
+2.490	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lmo-echidna]
 0.700	tests/system/py/test_assistant_fit_sequence.py::test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation
 0.270	tests/system/py/test_assistant_fit_sequence.py::test_invalid_scope_leaves_the_project_untouched
 4.940	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
@@ -312747,6 +312763,12 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.010	tests/system/py/test_yap_fullprof.py::test_fullprof_reference_retains_every_non_asymmetry_parameter_and_occupancy
 0.010	tests/system/py/test_yap_fullprof.py::test_yalo3_single_phase_control_calculates_from_the_external_structure
 0.270	tests/test_archive_export_checksum.py::test_export_zip_after_save_as_keeps_the_linked_checksum
+0.000	tests/test_assistant_matrix_physical_retry.py::test_a_completed_sequence_lists_the_direction_as_held_or_freed_again
+0.010	tests/test_assistant_matrix_physical_retry.py::test_a_hand_back_after_a_physical_retry_lists_no_holds
+0.000	tests/test_assistant_matrix_physical_retry.py::test_a_hold_in_a_case_without_an_independent_reference_is_noted_not_failed
+0.000	tests/test_assistant_matrix_physical_retry.py::test_a_hold_in_a_fitted_reference_case_without_a_count_needs_its_value
+0.000	tests/test_assistant_matrix_physical_retry.py::test_an_adopted_one_fit_accounts_for_the_direction_it_frees_again
+0.000	tests/test_assistant_matrix_physical_retry.py::test_the_retry_receipt_and_origin_are_checked_in_every_outcome
 0.000	tests/test_bruker_data.py::test_a_brml_file_takes_counts_times_the_absorber_factor_and_the_time_of_each_point
 0.000	tests/test_bruker_data.py::test_a_brml_file_that_cannot_be_decided_is_refused[<lambda>-Bruker BRML\\).*detector frame]
 0.000	tests/test_bruker_data.py::test_a_brml_file_that_cannot_be_decided_is_refused[<lambda>-Bruker BRML\\).*incomplete]
@@ -313099,6 +313121,11 @@ UNMEASURED:not-measured-in-this-join	tests/test_linked_scan_refit.py::test_a_lin
 0.160	tests/test_saved_magnetic_results.py::test_saves_keep_the_calculated_results[True]
 0.670	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[load]
 1.110	tests/test_threaded_project_lock.py::test_a_thread_waiting_for_a_held_project_lets_the_holder_finish[save_as]
+4.580	tests/test_undo_fit_restores_intensities.py::test_undo_restores_the_fitted_intensities
+8.260	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_kept_stage_result_restores_the_rows_before_the_sequence
+5.350	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_replacement_following_a_prior_fit_stops_at_that_fit
+0.530	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[independent]
+3.970	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[sequence]
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
 UNMEASURED:scoped-native-replay-without-runner-timing	tests/unit/cpp/test_e04_t9_presentation.cpp::E04-T9 gate 1 every CLI presentation equals crysta's independently loaded categories
@@ -316566,6 +316593,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 2.933	tests/integration/py/test_weight_fraction_app.py
 # module-cost: 15.223	tests/system/app/test_archive_linked_data.py
 # module-cost: 4.815	tests/system/app/test_assistant_cif_attachment.py
+# module-cost: 101.383	tests/system/app/test_assistant_project_replacement.py
 # module-cost: 41.084	tests/system/app/test_assistant_save_as_collision.py
 # module-cost: 183.858	tests/system/app/test_assistant_sequence_capture_replay.py
 # module-cost: 6.696	tests/system/app/test_assistant_sequence_models.py
