@@ -113,45 +113,6 @@ def unwrap_expression(value):
     return str(value).strip().removeprefix('${{').removesuffix('}}').strip()
 
 
-# Cache hit, verification outcome, download outcome, downloaded archive validity.
-SDK_ARCHIVE_CASES = (
-    ('true', 'success', 'skipped', False),
-    ('true', 'failure', 'skipped', False),
-    ('true', 'failure', 'success', True),
-    ('false', 'skipped', 'success', True),
-    ('false', 'skipped', 'success', False),
-    ('false', 'skipped', 'failure', False),
-)
-
-
-def sdk_archive_outputs(steps, case):
-    hit, cached, reuse, downloaded_valid = case
-    outputs = {
-        ('cache', 'cache-hit'): hit,
-        ('cached', 'outcome'): cached,
-        ('reuse', 'outcome'): reuse,
-    }
-    verify = next(step for step in steps if step.get('id') == 'cached')
-    have = next(step for step in steps if step.get('id') == 'have')
-    assert active(verify, 'pull_request', outputs=outputs) == (hit == 'true'), (
-        'A cache hit attempts archive verification before it can be reused'
-    )
-    assert verify.get('continue-on-error') is True, (
-        'An invalid cache archive permits fallback instead of ending the SDK job'
-    )
-    cached_ok, downloaded = (
-        expression_value(have['env'][name], 'pull_request', outputs=outputs)
-        for name in ('CACHED', 'DOWNLOADED')
-    )
-    assert (cached_ok, downloaded) == (cached == 'success', reuse == 'success'), (
-        'Availability consumes cache verification and the download outcome'
-    )
-    return {
-        **outputs,
-        ('have', 'sdk'): str(cached_ok or (downloaded and downloaded_valid)).lower(),
-    }
-
-
 def macos_plan_outputs(replay_app_from=''):
     """The normal planner receipt or the receipt from the replay-only branch."""
     if replay_app_from:

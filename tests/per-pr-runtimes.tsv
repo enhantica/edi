@@ -10,7 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T12:54:03Z
+# measured_utc = 2026-12-18T11:32:04Z
+#
+# Recorded from: focused serial pytest replay for 18 added identities, 12 retired.
 #
 # Recorded from: identity-final.log over b7965cd57 (36 focused nodes)
 # Recorded from: cli-path-geometry.log over b7965cd57 (1 focused nodes)
@@ -135,7 +137,7 @@
 # Retain the higher observed fixture cost when both parents changed the same key.
 # Keep existing measurement receipts and declared holes from both branches.
 # Recorded from: build/seq45-lamn-tests.log
-# Recorded from: focused seq49 fixed Edi Python replay (E04-T76-seq49-green.log)
+# Recorded from: focused seq49 fixed Edi Python replay (the passing replay log)
 # D1B high-temperature scoped replay exceeded the integration timing bound.
 # Both parent inventories retained by case identity; overlapping timings use an observed parent value.
 # Three focused From web regression nodes failed on the pre-fix app; runtime stays unmeasured until green.
@@ -169,12 +171,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316140
+# inventory_python = 316146
 # inventory_cpp = 78
-# inventory_measured = 222577
+# inventory_measured = 222583
 # inventory_unmeasured = 93641
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 39249
+# inventory_pr_python = 39255
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -201688,13 +201690,11 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t1_app_contra
 0.080	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_builds_once_and_recovery_is_change_scoped
 0.880	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[dev-push-Linux]
 0.530	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[main-push-Linux]
-0.480	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[main-push-macOS]
 0.530	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[manual-dev-Linux]
 0.470	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[manual-dev-macOS]
 0.570	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[release-dispatch-Linux]
 0.550	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[release-dispatch-macOS]
 0.520	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[release-pr-Linux]
-0.480	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[release-pr-macOS]
 0.530	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[scheduled-dev-Linux]
 0.460	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[scheduled-dev-macOS]
 0.870	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[task-pr-Linux]
@@ -204463,19 +204463,22 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-dev-False-True]
 0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-dev-True-False]
 0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-topic-False-False]
+0.000	tests/integration/py/test_known_red_cadence.py::test_known_red_expiry_has_a_thirty_day_limit[30-True]
+0.000	tests/integration/py/test_known_red_cadence.py::test_known_red_expiry_has_a_thirty_day_limit[31-False]
 0.270	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes0-test_calls[old]-True-0-True-Linux]
 0.280	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes1-test_calls-True-1-True-Linux]
 0.970	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes2-test_calls[old]-True-1-False-Linux]
 0.340	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes3-test_setup-True-1-False-Linux]
 0.270	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes4-test_calls[old]-False-1-False-Linux]
 0.280	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes5-test_calls[old]-True-1-False-macOS]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[pull_request-dev-None-inputs2-True]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[pull_request-main-None-inputs3-False]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[push--refs/heads/dev-inputs0-True]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[push--refs/heads/main-inputs1-False]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs4-True]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs5-True]
-0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs6-False]
+0.030	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[pull_request-dev-None-inputs2-True]
+0.030	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[pull_request-main-None-inputs3-True]
+0.030	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[push--refs/heads/dev-inputs0-True]
+0.030	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[push--refs/heads/main-inputs1-True]
+0.030	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[workflow_dispatch--refs/heads/dev-inputs4-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[workflow_dispatch--refs/heads/dev-inputs5-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[workflow_dispatch--refs/heads/dev-inputs7-False]
+0.030	tests/integration/py/test_known_red_cadence.py::test_trusted_ci_routes_load_the_registry_except_focused_replay[workflow_dispatch--refs/heads/next-release-inputs6-True]
 0.000	tests/integration/py/test_latp_reference.py::test_latp_reference_quantities_are_fullprof_values_not_scan_regression_pins
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_notebook_execution_is_a_required_step_of_notebook_ci
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_sidebar_tab_order_in_the_workflow_page
@@ -208450,9 +208453,14 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_scan_notes_diagnostics.p
 0.120	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs[9-osx-arm64]
 0.130	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs[9-win-64]
 0.020	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_producer_serializes_platform_pin_and_recipe_without_cancelling_waiters
-0.090	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_recipe_invalidates_every_local_producer_build_input[.github/actions/setup-pixi/action.yml]
 0.100	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_recipe_invalidates_every_local_producer_build_input[.github/workflows/crysta-sdk.yml]
+0.270	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_recipe_invalidates_every_local_producer_build_input[pixi.lock]
+0.290	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_recipe_invalidates_every_local_producer_build_input[tools/ci/crysta-compile.sh]
 0.120	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_recipe_invalidates_every_local_producer_build_input[tools/ci/crysta_sdk.py]
+0.270	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_recipe_invalidates_every_local_producer_build_input[tools/ci/crysta_sdk_record.py]
+0.400	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_recipe_invalidates_every_local_producer_build_input[tools/ci/pixi-launcher.sh]
+0.260	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_recipe_invalidates_every_local_producer_build_input[tools/ci/wasm-env.sh]
+0.260	tests/integration/py/test_sdk_sharing_contract.py::test_sdk_recipe_invalidates_every_local_producer_build_input[tools/ci/wasm-toolchain.sh]
 0.030	tests/integration/py/test_sdk_sharing_contract.py::test_windows_checkout_enables_long_paths_with_ntfs_protection
 0.030	tests/integration/py/test_sdk_sharing_contract.py::test_windows_sdk_workflows_refuse_case_ambiguous_platform_environment_routes[.github/workflows/crysta-sdk.yml]
 0.060	tests/integration/py/test_sdk_sharing_contract.py::test_windows_sdk_workflows_refuse_case_ambiguous_platform_environment_routes[.github/workflows/installers.yml]
@@ -210405,9 +210413,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_gate_repair_models.py
 0.000	tests/integration/py/test_unified_native_packaging.py::test_shared_process_qualification_uses_outer_locked_python_and_exact_installed_wheel[windows]
 0.110	tests/integration/py/test_unified_native_packaging.py::test_wheel_carries_nested_runtime_notices_and_hashes_every_one_in_record
 0.210	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-dev-None-False-False]
-0.200	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-main-None-False-True]
+0.240	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-main-None-False-False]
 0.190	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[push--refs/heads/dev-False-False]
-0.250	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[push--refs/heads/main-False-True]
+0.290	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[push--refs/heads/main-False-False]
 0.190	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[workflow_dispatch--refs/heads/dev-False-True]
 0.190	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[workflow_dispatch--refs/heads/dev-True-True]
 0.080	tests/integration/py/test_wasm_ci_inputs.py::test_every_wasm_route_uses_shared_toolchain_and_compiler_caches_and_rejects_partial_restore

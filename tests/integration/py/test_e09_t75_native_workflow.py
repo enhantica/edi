@@ -106,7 +106,7 @@ def require_hosted_platform(job, name, platform):
         if name == 'system':
             matrix = job['strategy']['matrix']
             if platform == 'linux-64':
-                count = 16
+                count = 24
                 valid = matrix == {'part': list(range(1, count + 1))}
                 valid = valid and job['env'].get('APP_PLATFORM') == expected_os
             else:
@@ -1385,7 +1385,7 @@ def test_browser_diagnostics_wait_for_native_completion_without_requiring_native
         'A failed browser producer must prevent its test job from starting'
     )
     waiter = next(step for step in browser['steps'] if 'crysta_sdk_wait.py' in step.get('run', ''))
-    assert "--job edi-native-linux-64 'native · Linux'" in waiter['run'], (
+    assert "--job edi-native-linux-64 'build · Linux'" in waiter['run'], (
         'The browser step waits for the Linux native artifact from its named producer'
     )
 

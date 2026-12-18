@@ -55,17 +55,18 @@ def qualification_steps(job, shard, platform):
     assert len(sdk) == 1 and selects_sdk(sdk[0], platform, env=job.get('env', {})), (
         'Each platform selects its own SDK once'
     )
-    assert not any(step.get('uses') == './.github/actions/edi-native' for step in steps), (
-        'Core work uses the same-job native build without a download'
+    assert any(step.get('uses') == './.github/actions/edi-native' for step in shard['steps']), (
+        'Each test shard restores its platform native artifact'
     )
     assert any(s.get('uses') == 'ilammy/msvc-dev-cmd@v1' for s in steps), (
         'Windows core uses its own SDK, native shell and completed build.'
     )
-    assert any(s.get('run') == 'pixi run core-build' for s in steps), (
+    assert any('EDI_NATIVE_ARTIFACT=1 pixi run core-build' in s.get('run', '') for s in steps), (
         'Windows core uses its own SDK, native shell and completed build.'
     )
     assert all(
-        step.get('id') in {'previous-app', 'previous-app-fetch', 'previous-app-verify', 'tests'}
+        step.get('name') in {'Print the machine', 'Print the machine after the build'}
+        or step.get('id') in {'previous-app', 'previous-app-fetch', 'previous-app-verify', 'tests'}
         or (
             platform != 'win-64'
             and (
@@ -89,7 +90,8 @@ def qualification_steps(job, shard, platform):
         s
         for s in steps
         if s.get('uses') == './.github/actions/store'
-        and s.get('with', {}).get('path') == '~/.cache/edi-ccache'
+        and s.get('with', {}).get('path')
+        == ('${{ runner.temp }}/edi-ccache' if platform == 'win-64' else '~/.cache/edi-ccache')
         and s.get('with', {}).get('ccache')
     ]
     assert len(saves) == 1 and '!cancelled()' in saves[0]['if'], (
@@ -108,27 +110,28 @@ def test_all_three_hosts_share_the_native_qualification_path():
     raw = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
     boundary(ci_jobs(raw))
     for event, base in CI_ROUTES:
-        fast = base == 'dev' or event == 'schedule'
         selected = ci_jobs(raw, event, base)
         app_boundary(selected)
         route = ci_route(raw, event, base)
+        full = event == 'workflow_dispatch'
+        content = event == 'pull_request' and base == 'main'
+        assert active(selected[SDK_JOB], event, **route) is not content, (
+            'Release merge pulls need no SDK archives'
+        )
         archives = expression_value(selected[SDK_JOB]['with']['platforms'], event, **route).split()
-        expected = (
-            {'linux-64'}
-            if fast
-            else {'linux-64', 'osx-arm64', 'win-64', 'wasm32', 'linux-64-tsan'}
-        )
-        assert set(archives) == expected and len(archives) == len(expected), (
-            'The shared handoff selects each archive required by the route once'
-        )
+        if not content:
+            expected = (
+                {'linux-64', 'osx-arm64', 'win-64', 'wasm32', 'linux-64-tsan'}
+                if full
+                else {'linux-64'}
+            )
+            assert set(archives) == expected and len(archives) == len(expected), (
+                'The archive handoff requests each platform required on its route once'
+            )
         for os_key in ('macos', 'windows'):
-            states = {
-                'changes': 'success',
-                SDK_JOB: 'success',
-                f'build-{os_key}': 'skipped' if fast else 'success',
-            }
-            for key in (f'build-{os_key}', f'test-{os_key}', f'static-{os_key}'):
-                assert active(selected[key], event, states=states, **route) is (not fast), (
+            states = {SDK_JOB: 'success', f'build-{os_key}': 'success' if full else 'skipped'}
+            for key in (f'build-{os_key}', f'test-{os_key}'):
+                assert active(selected[key], event, states=states, **route) is full, (
                     f'{key} remains exclusive to the full platform routes'
                 )
 
@@ -170,11 +173,12 @@ def test_native_platform_omission_or_sibling_sdk_cannot_pass(name, damage):
         app_boundary(broken)
     public_build_boundary(data, name, 'win-64')
     changed = copy.deepcopy(data)
-    key = 'build-windows'
+    key = 'native-windows'
     win = changed[key]
     if damage == 'omitted':
         changed.pop(key)
     elif damage == 'foreign-sdk':
+        win['steps'] = copy.deepcopy(win['steps'])
         step = next(s for s in win['steps'] if s.get('uses') == './.github/actions/crysta-sdk')
         step['with']['platform'] = 'linux-64'
     else:
