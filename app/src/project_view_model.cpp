@@ -2840,7 +2840,8 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
             QString folder = QStringLiteral("scans/") + name;
             for (int n = 2; root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
             std::string leaf = QFileInfo(file).fileName().toStdString();
-            if (!edi::admitted_name(leaf)) leaf = experiment.name.value() + ".h5";
+            // The file keeps its own name, which names a DanMAX series' points (the template's and the fitted rows').
+            if (!edi::admitted_name(leaf, false, edi::NameRule::project)) leaf = experiment.name.value() + ".h5";
             const QString target = root.filePath(folder + QLatin1Char('/') + QString::fromStdString(leaf));
             if (!root.mkpath(folder) || !QFile::copy(file, target)) {
                 restore();
@@ -3265,7 +3266,12 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
         return refuse(tr("%1 could not be read: %2").arg(path, QString::fromUtf8(problem.what())));
     }
     auto before = std::make_shared<const edi::Project>(*project_);
-    const QString error = apply(edi::Edit::replace_project(*project_, std::move(next)), true);
+    QString error;
+    {
+        const bool was = std::exchange(locating_missing_, unproven);
+        error = apply(edi::Edit::replace_project(*project_, std::move(next)), true);
+        if (self) locating_missing_ = was;
+    }
     if (!self || retired_) return false;
     if (!error.isEmpty()) return refuse(error);
     undo_history_.emplace_back(AppliedText{std::move(before), {}});
@@ -11520,7 +11526,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     // recover the publication fence; dataset readiness remains authoritative.
     if (const QString critical = criticalEditRefusal(restoring, scan_projection); !critical.isEmpty())
         return refuse(critical);
-    if (const QString pending = editReadinessRefusal(restoring); !applying_view_ && !pending.isEmpty())
+    if (const QString pending = editReadinessRefusal(restoring);
+        !applying_view_ && !locating_missing_ && !pending.isEmpty())
         return refuse(pending);
     const QPointer<ProjectViewModel> self(this);
     editing_ = true;

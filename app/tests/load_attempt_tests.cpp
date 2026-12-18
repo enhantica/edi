@@ -2713,6 +2713,44 @@ private slots:
         if (!folder) QVERIFY(!loaded(beside).isEmpty() && !loaded(beside).startsWith(QStringLiteral("scans/")));
         QCOMPARE(opened(beside), recorded);
         QCOMPARE(loaded(beside).contains(QStringLiteral(".edi-link-not-found")), folder);
+        // Copied into a project folder, a series keeps its own name, which names its points: the template's point and
+        // the listing are the same when the copy opens without the original.
+        if (!folder) {
+            const QString copy = root.filePath(QStringLiteral("copied-") + format);
+            QStringList keys;
+            std::string chosen;
+            {
+                Session session(nullptr);
+                QVERIFY2(session.openProject(QUrl::fromLocalFile(beside)), qPrintable(session.lastError()));
+                ProjectViewModel* project = session.project();
+                QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+                chosen = project->project().sequential_fit.template_file;
+                for (const auto& file : edi::scan_datasets(project->project()).files) keys << QString::fromStdString(file);
+                project->setIncludeDataOnSave(QStringLiteral("all"));
+                QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+                session.setNextSaveData(QStringLiteral("copy"));
+                QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copy), false, true), qPrintable(session.lastError()));
+            }
+            QVERIFY2(keys.contains(QString::fromStdString(chosen)), chosen.c_str());
+            const QString away = root.filePath(QStringLiteral("away.h5"));
+            QVERIFY(QFile::rename(source, away));
+            QDirIterator copied(copy + QStringLiteral("/scans"), {QStringLiteral("*.h5")}, QDir::Files,
+                                QDirIterator::Subdirectories);
+            QVERIFY(copied.hasNext());
+            QCOMPARE(QFileInfo(copied.next()).fileName(), name);
+            {
+                Session session(nullptr);
+                QVERIFY2(session.openProject(QUrl::fromLocalFile(copy)), qPrintable(session.lastError()));
+                ProjectViewModel* project = session.project();
+                QCOMPARE(project->missingDataFile(), QString());
+                QStringList reopened;
+                for (const auto& file : edi::scan_datasets(project->project()).files)
+                    reopened << QString::fromStdString(file);
+                QCOMPARE(reopened, keys);
+                QCOMPARE(project->project().sequential_fit.template_file, chosen);
+            }
+            QVERIFY(QFile::rename(away, source));
+        }
 
         // Moved alone beside the same names with other content.
         const QString alone = root.filePath(QStringLiteral("a/b/alone.") + format);
@@ -2780,11 +2818,15 @@ private slots:
             QVERIFY2(session.lastError().contains(QStringLiteral("Data not found")), qPrintable(session.lastError()));
             const QString back = root.filePath(QStringLiteral("back/")) + name;
             QVERIFY(QDir().mkpath(QFileInfo(back).path()) && place(back, false));
-            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            // Another dataset chosen now cannot be read; Locate still repairs the series, and it reads again.
+            project->setCurrentExperimentIndex(1);
+            QTRY_VERIFY_WITH_TIMEOUT(!project->readyForEdit(), 15000);
             QVERIFY2(project->locateDataFile(project->experimentModels().constFirst(), QUrl::fromLocalFile(back)),
                      qPrintable(project->lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(project->missingDataFile().isEmpty(), 15000);
             QCOMPARE(edi::scan_datasets(project->project()).files.size(), points->keys.size());
+            project->setCurrentExperimentIndex(1);
+            QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), qPrintable(project->editRefusal()), 15000);
             QVERIFY(place(source, false));
         }
 

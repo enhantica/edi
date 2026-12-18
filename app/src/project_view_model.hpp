@@ -1947,6 +1947,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<edi::Project> scan_template_;
     std::function<void(edi::Project&)> template_change_;  // what the edit being applied changes in the template itself
     bool applying_view_ = false;
+    bool locating_missing_ = false;  // Locate repairing a series that went missing: a failed dataset read waits on it
     bool applying_setting_ = false;
     // The newest dataset view asked for, and the last request shown or refused.
     std::uint64_t view_request_ = 0, view_applied_ = 0;
