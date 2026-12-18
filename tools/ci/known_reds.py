@@ -16,6 +16,8 @@ LONGEST = timedelta(days=30)
 NODE = re.compile(r'(?:tests|docs)/[^:\r\n]+::[^\r\n]+')
 ISSUE = re.compile(r'https?://|\b[A-Z]+\d*-T\d+\b|#\d+|\bI-\d+\b', re.IGNORECASE)
 PLATFORMS = ('Linux', 'macOS', 'Windows', 'WebAssembly')
+# The CI checks a [[check]] entry may name, each read by its own check.
+CHECKS = ('per-pr-audit',)
 
 
 @dataclass(frozen=True)
@@ -32,11 +34,17 @@ class KnownRed:
 def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]:
     """Refuse malformed, duplicate or expired entries, even if a test is deselected."""
     document = tomllib.loads(path.read_text(encoding='utf-8'))
-    if document.keys() - {'test'} or not isinstance(document.get('test', []), list):
+    if document.keys() - {'test', 'check'} or not isinstance(document.get('test', []), list):
         raise ValueError('expected a list of test entries')
+    read_checks(path, today=today)
+    return read_rows(document.get('test', []), today=today)
+
+
+def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
+    """Validate test entries: exact node, owner, a reason with no issue link, a near expiry."""
     today = today or datetime.now(UTC).date()
     found = {}
-    for row in document.get('test', []):
+    for row in rows:
         fields = ('nodeid', 'owner', 'reason', 'expires', 'platforms')
         if not isinstance(row, dict) or set(row) - {'setup_error'} != set(fields):
             raise ValueError('each test needs nodeid, owner, reason, expires and platforms')
@@ -66,6 +74,33 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
         ):
             raise ValueError(f'{nodeid}: setup_error must be an exception class name')
         found[nodeid] = KnownRed(owner, reason, expires, tuple(platforms), setup_error)
+    return found
+
+
+def read_checks(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]:
+    """The [[check]] entries: a CI check, not a test, red for a known reason until its expiry."""
+    document = tomllib.loads(path.read_text(encoding='utf-8'))
+    rows = document.get('check', [])
+    if not isinstance(rows, list):
+        raise ValueError('expected a list of check entries')  # noqa: TRY004 - callers catch ValueError
+    found = {}
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {
+            'check',
+            'owner',
+            'reason',
+            'expires',
+            'platforms',
+        }:
+            raise ValueError('each check needs check, owner, reason, expires and platforms')
+        name = row['check']
+        if name not in CHECKS or name in found:
+            raise ValueError(f'unknown or duplicate check: {name!r}; known: {", ".join(CHECKS)}')
+        test = {
+            **{key: row[key] for key in row if key != 'check'},
+            'nodeid': f'tests/{name}::check',
+        }
+        found[name] = read_rows([test], today=today)[f'tests/{name}::check']
     return found
 
 

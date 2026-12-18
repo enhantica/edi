@@ -253,6 +253,12 @@ jobs:
         env:
           MOTIF_OFFLINE: '1'
         run: bash tools/ci/lint.sh policy
+      # Read from the source, so it needs no build; the full run's audit job covers every collected test.
+      - name: Every test this change adds has a recorded runtime
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event_name == 'workflow_dispatch' && 'HEAD' || 'HEAD^1' }}
+        run: pixi run python tools/checks/per_pr_runtimes.py --added-since "$(git rev-parse "$BASE")"
       # The installer workflow's offline release and installer checks, here too so a pull request cannot merge with
       # them red: installers.yml runs only on main and when dispatched.
       - name: Release policy checks offline

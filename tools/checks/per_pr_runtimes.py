@@ -33,6 +33,10 @@ Two subcommands:
     an entry point that cannot prove completion REFUSES BEFORE WRITING ANYTHING rather than
     defaulting.
 
+``--added-since BASE``
+    The pull request half, run by the lint job without a build: every test function a test
+    file gains against BASE (read from the source, so a new parameter of an existing function
+    is not seen) needs a banked row or a declared hole.
 ``--added-nodes``
     Print the collected nodes with no banked row or hole (what a focused measurement must run);
     empty output means the collection is unchanged and nothing needs measuring.
@@ -856,6 +860,70 @@ def _marker_deselection_errors() -> list[str]:
     return errors
 
 
+HIDDEN_TIERS = ('tests/unit/', 'tests/integration/', 'tests/system/')
+# Module-level functions and methods one class deep; a nested helper is never collected.
+_TEST_DEF_RE = re.compile(r'^(?: {4})?(?:async\s+)?def\s+(test\w*)\s*\(', re.MULTILINE)
+
+
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(['git', *args], cwd=ROOT, capture_output=True, text=True, check=False)
+
+
+def added_tests(base: str) -> list[tuple[str, str]]:
+    """The (file, function) pairs the PR test files gain against `base`, read from the source."""
+    listed = _git('diff', '--name-only', '--diff-filter=AMR', base, 'HEAD', '--', *HIDDEN_TIERS)
+    if listed.returncode != 0:
+        raise ManifestError(f'git diff against {base} failed: {listed.stderr.strip()}')
+    excluded = nightly_paths()
+    found = []
+    for path in sorted(set(listed.stdout.split())):
+        if not Path(path).name.startswith('test_') or not path.endswith('.py') or path in excluded:
+            continue
+        before = _git('show', f'{base}:{path}')
+        old = set(_TEST_DEF_RE.findall(before.stdout)) if before.returncode == 0 else set()
+        new = _TEST_DEF_RE.findall((ROOT / path).read_text(encoding='utf-8'))
+        found += [(path, name) for name in dict.fromkeys(new) if name not in old]
+    return found
+
+
+def check_added(base: str) -> int:
+    """Refuse a test the change adds without a banked row or a declared hole."""
+    try:
+        _tiers, runtimes = load_manifest()
+        known = set(runtimes) | load_unmeasured()
+        added = added_tests(base)
+    except ManifestError as exc:
+        print(f'per-PR runtime audit: FAIL\n  {exc}', file=sys.stderr)
+        return 1
+    recorded = {
+        (node.split('::', 1)[0], node.rsplit('::', 1)[-1].split('[', 1)[0]) for node in known
+    }
+    missing = [f'{path}::{name}' for path, name in added if (path, name) not in recorded]
+    if missing:
+        print(
+            f'per-PR runtime audit: FAIL\n  {len(missing)} test(s) this change adds have no '
+            'recorded runtime:\n    ' + '\n    '.join(missing) + '\n'
+            '  Remediation: `pixi run per-pr-measure` measures the added tests and banks them.',
+            file=sys.stderr,
+        )
+        return 1
+    print(
+        f'per-PR runtime audit: OK — {len(added)} test(s) added against {base[:12]}, all recorded'
+    )
+    return 0
+
+
+def _known_missing() -> str | None:
+    """The dated known-red entry that carries dev's unrecorded tests, if one is live."""
+    sys.path.insert(0, str(ROOT / 'tools' / 'ci'))
+    import known_reds  # noqa: PLC0415
+
+    entry = known_reds.read_checks().get('per-pr-audit')
+    if entry is None or 'Linux' not in entry.platforms:
+        return None
+    return f'{entry.owner} until {entry.expires}: {entry.reason}'
+
+
 def check() -> int:
     try:
         _tiers, runtimes = load_manifest()
@@ -877,6 +945,10 @@ def check() -> int:
         {path: seconds for path, seconds in module_costs.items() if path not in excluded},
         {node for node in declared_holes if node.split('::', 1)[0] not in excluded},
     )
+    unrecorded = [error for error in errors if 'have no recorded runtime' in error]
+    if unrecorded and (known := _known_missing()):
+        print(f'per-PR runtime audit: known red, listed for {known}\n  {unrecorded[0]}')
+        errors = [error for error in errors if error not in unrecorded]
 
     if errors:
         joined = '\n  '.join(errors)
@@ -1379,7 +1451,14 @@ def main(argv: list[str] | None = None) -> int:
         help='print nodes with no banked row or hole and explicitly requested nodes, one per line '
         'in collection order (what a focused measurement must run)',
     )
+    parser.add_argument(
+        '--added-since',
+        metavar='BASE',
+        help='check only the tests this change adds against BASE, from the source, with no build',
+    )
     args = parser.parse_args(argv)
+    if args.added_since:
+        return check_added(args.added_since)
     if args.added_nodes:
         try:
             nodes = added_nodes(args.remeasure)
