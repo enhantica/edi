@@ -10,6 +10,7 @@
 
 #include "edi/pattern_export.hpp"
 #include "edi/report_save.hpp"
+#include "experiment_models.hpp"
 #include "experiment_view_model.hpp"
 #include "project_view_model.hpp"
 #include "scan_session.hpp"
@@ -72,17 +73,20 @@ bool same_folder(const QString& a, const QString& b) {
 
 }  // namespace
 
-void PatternExport::planAll() {
+int PatternExport::planAll() {
     plan_.reset();
     const ScanSession* session = project_.scanSession();
-    if (session == nullptr) return;
+    if (session == nullptr) return 0;
     Plan plan;
+    plan.id = ++plans_;
     plan.scan = std::make_shared<const edi::Project>(project_.scanTemplateOrModel());
+    plan.listing = std::make_shared<const edi::ScanDatasets>(session->datasets());
     plan.session = session;
-    plan.directory = session->datasets().directory;
-    plan.datasets = session->datasets().files.size();
-    plan.names = planned_names(session->datasets(), *plan.scan);
+    plan.directory = plan.listing->directory;
+    plan.datasets = plan.listing->files.size();
+    plan.names = planned_names(*plan.listing, *plan.scan);
     plan_ = std::move(plan);
+    return plan_->id;
 }
 
 int PatternExport::allFiles() const {
@@ -136,12 +140,15 @@ QString PatternExport::captureShown() {
     std::string text;
     try {
         // What the chart shows: a single crystal's reflections, by the experiment's own form, with a running fit's F²
-        // calculated when its frame is shown; a powder's pattern as drawn, a running fit's included.
-        const edi::PatternSource& source = experiment->patternSource();
+        // calculated when the reflection model shows one of its frames (a calculation's own column is the model's);
+        // a powder's pattern as drawn, a running fit's included.
+        const auto frame = experiment->singleCrystalReflections() != nullptr
+                               ? experiment->singleCrystalReflections()->shownFrame()
+                               : nullptr;
         if (!project.experiments[place]->reflections.has_value())
-            text = edi::pattern_csv(source, edi::pattern_axis_name(project, place));
-        else if (source.refln_calc)
-            text = edi::shown_reflections_csv(project, place, *source.refln_calc);
+            text = edi::pattern_csv(experiment->patternSource(), edi::pattern_axis_name(project, place));
+        else if (frame)
+            text = edi::shown_reflections_csv(project, place, *frame);
         else
             text = edi::experiment_csv(project, place);
     } catch (const std::exception& refusal) {
@@ -164,9 +171,9 @@ void PatternExport::saveShown(const QUrl& file) {
     write(file, shown.name, shown.bytes);
 }
 
-int PatternExport::allExisting(const QUrl& folder) {
-    if (!plan_) planAll();
-    if (!plan_ || folder.isEmpty()) return 0;
+int PatternExport::allExisting(const QUrl& folder, int plan) {
+    if (!plan_ || plan_->id != plan) return -1;
+    if (folder.isEmpty()) return 0;
     plan_->folder = folder.toLocalFile();
     plan_->replace.clear();
     const QDir target(plan_->folder);
@@ -175,10 +182,14 @@ int PatternExport::allExisting(const QUrl& folder) {
     return static_cast<int>(plan_->replace.size());
 }
 
-void PatternExport::saveAll(const QUrl& folder) {
+void PatternExport::saveAll(const QUrl& folder, int planned) {
     if (saving()) return;
-    if (!plan_) planAll();
-    if (!plan_) return;
+    if (planned == 0) planned = planAll();
+    if (planned == 0) return;
+    if (!plan_ || plan_->id != planned) {
+        emit failed(tr("The scan changed since you chose to save it: choose Save again"));
+        return;
+    }
     Plan plan = std::move(*plan_);
     plan_.reset();
     const ScanSession* session = project_.scanSession();
@@ -201,9 +212,10 @@ void PatternExport::saveAll(const QUrl& folder) {
     done_ = 0;
     // The project as it was planned; the export never touches the open one.
     const std::shared_ptr<const edi::Project> scan = plan.scan;
+    const std::shared_ptr<const edi::ScanDatasets> listing = plan.listing;
     const QString target = folder.toLocalFile();
     const QString zip = QString::fromStdString(scan->metadata.name) + QStringLiteral("-patterns.zip");
-    ticket_ = worker_->submit("patterns", [this, scan, target, zip, replace = std::move(plan.replace)](
+    ticket_ = worker_->submit("patterns", [this, scan, listing, target, zip, replace = std::move(plan.replace)](
                                               const edi::work::CancelToken& token,
                                               const edi::work::Emit& emit_delivery) -> edi::work::Delivery {
         edi::PatternsWritten result;
@@ -212,17 +224,17 @@ void PatternExport::saveAll(const QUrl& folder) {
         bool unpacked = false;  // the browser's zip could not be made
         std::vector<std::string> kept;  // files already in the folder that the user was not asked about
         try {
-            const edi::ScanPatterns patterns(*scan);
+            const edi::ScanPatterns patterns(*scan, *listing);
             QList<QPair<QString, QByteArray>> entries;
             result = edi::export_scan_patterns(
                 patterns,
                 [&](const std::string& name, const std::string& text) {
                     if (target.isEmpty()) {
                         entries.append({QString::fromStdString(name), QByteArray::fromStdString(text)});
-                    } else if (!replace.contains(name) && QDir(target).exists(QString::fromStdString(name))) {
-                        kept.push_back(name);
-                    } else {
+                    } else if (replace.contains(name)) {
                         edi::write_pattern_file(target.toStdString(), {}, name, text);
+                    } else if (!edi::create_pattern_file(target.toStdString(), {}, name, text)) {
+                        kept.push_back(name);  // made by someone else since the question: not the user's to lose
                     }
                 },
                 [&token] { return token.cancelled(); },

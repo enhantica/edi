@@ -77,12 +77,17 @@ class ScanPatterns {
     /// Reads the scan's listing and its results index. Throws as scan_datasets does, and when analysis/results.csv is
     /// there but cannot be read.
     explicit ScanPatterns(const Project& scan);
+    /// The same over `listing`, the datasets and names as they were listed before, so a dataset added to the folder
+    /// since is not written.
+    ScanPatterns(const Project& scan, ScanDatasets listing);
     std::size_t datasets() const { return listing_.files.size(); }
     const std::string& dataset(std::size_t place) const { return listing_.files.at(place); }
     /// One file name per experiment.
     const std::vector<std::string>& names(std::size_t place) const { return names_.at(place); }
     /// Whether the dataset's fit stored values: not one never fitted, skipped or refused.
     bool fitted(std::size_t place) const;
+    /// The dataset's results row as indexed (`ScanResultIndex::Row::digest`); 0 without a row.
+    std::uint64_t row_digest(std::size_t place) const;
     /// One CSV text per experiment; throws when the dataset cannot be read or calculated.
     std::vector<std::string> csv(std::size_t place) const;
 
@@ -111,9 +116,14 @@ PatternsWritten export_scan_patterns(const ScanPatterns& patterns,
 /// Throws std::runtime_error.
 void write_pattern_file(const std::string& root, const std::string& folder, const std::string& name,
                         const std::string& text);
+/// The same for a file that must not replace one: creates it only when nothing has that name, in one step, so a file
+/// another writer makes meanwhile is kept. False when one is there. Throws std::runtime_error.
+bool create_pattern_file(const std::string& root, const std::string& folder, const std::string& name,
+                         const std::string& text);
 
 /// Saves the patterns of a running scan fit into `analysis/patterns` of the project at `root`, as each file's fit left
-/// them. After the fit `finish` adds the datasets an earlier run fitted that have no file yet. A file that cannot be
+/// them. After the fit `finish` adds the files of datasets an earlier run fitted that have none yet: only of results
+/// rows the fit found when it began and that still hold the same values, and only where no file is there. A file that cannot be
 /// written never stops the fit: the first reason is kept in `problem`.
 ///
 /// A `staged` one (a parametric fit, whose results are published as one set at its end) writes into a staging folder
@@ -131,7 +141,7 @@ class FittedPatternFiles {
     void fitted(const std::string& dataset, const std::vector<PatternSource>& patterns);
     /// Moves the staged files into `analysis/patterns`. Nothing for one that is not staged, or already committed.
     void commit();
-    /// Writes the files of fitted datasets that have none yet; a dataset's existing files are kept.
+    /// Writes the missing files of datasets fitted before this run whose rows are unchanged; never replaces a file.
     void finish(const Project& scan, const std::function<bool()>& cancelled);
     std::size_t files() const { return written_.size(); }
     const std::string& problem() const { return problem_; }
@@ -144,6 +154,8 @@ class FittedPatternFiles {
     bool staged_ = false;
     std::vector<std::string> staged_names_;
     std::vector<std::string> axes_;
+    ScanDatasets listing_;
+    std::vector<std::uint64_t> start_rows_;  // each dataset's results row digest when the fit began; 0: none
     std::vector<std::string> datasets_;
     std::vector<std::vector<std::string>> names_;
     std::unordered_map<std::string, std::size_t> places_;

@@ -55,19 +55,22 @@ join three places to know what a number is.
    and a repeated name gets `_2`, `_3`. A joint series adds the experiment's name.
 5. `_sequential_fit.save_patterns`, off by default, saves each pattern as its fit ends, in `analysis/patterns`, from
    the app, Python and the command line. The pattern is the one the fit left, not calculated again. When the fit ends,
-   datasets that were fitted before the setting was on, and have no file, are calculated from their stored parameters;
-   only the missing files are written, and a bank whose file is there keeps it. Files are replaced and never deleted. A file that cannot be written does not stop the fit; the fit says why. A
+   datasets that were fitted before the setting was on, and have no file, are calculated from their stored parameters:
+   only rows the fit found when it began and that still hold the same values, and only the missing files, each created
+   only when no file has its name by then, so a file there, or one another fit writes meanwhile, is kept. Files are replaced and never deleted. A file that cannot be written does not stop the fit; the fit says why. A
    parametric fit publishes its results together when it ends, so its patterns wait in a staging folder of its own and
    move into place at the publication, while the fit still holds the project's results; a cancelled or refused one
    leaves the files that were there, and no fit touches another's staging folder. The setting is an output choice: changing it does not make the
    fitted rows out of date.
 7. Saving all datasets refuses the scan's own data folder, and asks before replacing files already in the chosen one.
-   The size, folder and replace answers are about the scan as it was when Save was chosen, and only the files the user
-   agreed to replace are replaced. Saving the shown dataset saves the one shown when asked, under its name, as the
+   The size, folder and replace answers are about the scan as it was when Save was chosen, its datasets as listed then,
+   and the files written are those: only the files the user agreed to replace are replaced, and any other is created
+   only when no file has its name by then. Saving the shown dataset saves the one shown when asked, under its name, as the
    chart shows it: a single crystal's calculated F² of a running fit's shown iteration included.
 8. Changing the scan's Files to a group that leaves out the template's file makes the group's first file the
    template, as building a scan does; one Undo brings back both. A series of joint fits shows one Files per
-   experiment, the pattern that picks that experiment's files.
+   experiment, the pattern that picks that experiment's files; a pattern selecting a file another experiment's pattern
+   selects is refused, since each measured file belongs to one bank.
 6. A calculation or a fit that would write more than 500 files or about 100 MB asks first in the app. A fit that may
    take a new pass over every file, a parametric one or one with pending start values, is counted as one.
 

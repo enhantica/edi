@@ -680,6 +680,11 @@
           "proof": "tests/fixtures/app_cases/tst_sequential_data_directory.qml",
           "overloads": 1
         },
+        "setScanBankPattern": {
+          "domain": "dataset-admission",
+          "proof": "tests/fixtures/app_cases/tst_series_bank_files.qml",
+          "overloads": 1
+        },
         "previewSeriesGroups": {
           "domain": "dataset-admission",
           "proof": "tests/integration/py/test_scan_app_contract.py",

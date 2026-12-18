@@ -21,6 +21,10 @@ Row {
     property bool pattern: false
     property bool structure: false
     readonly property bool scan: project !== null && project.scan
+    // The export every dataset's answers are about: the project's exporter and its plan when Save was chosen. Each
+    // dialog acts on this one, never on whichever project is open when it is answered.
+    property PatternExport planned: null
+    property int plan: 0
 
     spacing: AppSizes.toolbarSpacing
 
@@ -36,19 +40,22 @@ Row {
     }
     function saveAll(): void {
         // One plan for the size, folder and replace answers and the files written.
-        save.patterns.planAll();
-        if (save.patterns.allLarge())
+        save.planned = save.patterns;
+        save.plan = save.planned.planAll();
+        if (save.plan === 0)
+            return;
+        if (save.planned.allLarge())
             sizeDialog.open();
         else
             save.chooseFolder();
     }
     function chooseFolder(): void {
-        if (WebFiles.available) {
-            save.patterns.saveAll("");
-        } else {
-            folderDialog.patterns = save.patterns;
+        if (save.planned === null)
+            return;
+        if (WebFiles.available)
+            save.planned.saveAll("", save.plan);
+        else
             folderDialog.open();
-        }
     }
 
     ChartToolButton {
@@ -148,22 +155,21 @@ Row {
     FolderDialog {
         id: folderDialog
 
-        property PatternExport patterns: null
-
         title: qsTr("Choose the folder for the pattern files")
         currentFolder: DialogFolders.folder("saveData", "")
         onAccepted: {
             DialogFolders.store.setValue("saveData", selectedFolder.toString());
-            if (patterns === null || patterns !== save.patterns)
+            if (save.planned === null)
                 return;
-            // Files of the same names already there are replaced only when the user says so.
-            const existing = patterns.allExisting(selectedFolder);
+            // Files of the same names already there are replaced only when the user says so; a refused plan
+            // (-1) is refused again, with its reason, by saveAll.
+            const existing = save.planned.allExisting(selectedFolder, save.plan);
             if (existing > 0) {
                 replaceDialog.folder = selectedFolder;
                 replaceDialog.existing = existing;
                 replaceDialog.open();
             } else {
-                patterns.saveAll(selectedFolder);
+                save.planned.saveAll(selectedFolder, save.plan);
             }
         }
     }
@@ -182,8 +188,8 @@ Row {
         contentHeight: replaceText.implicitHeight
         onAboutToShow: standardButton(Dialog.Yes).text = qsTr("Replace")
         onAccepted: {
-            if (save.patterns !== null)
-                save.patterns.saveAll(replaceDialog.folder);
+            if (save.planned !== null)
+                save.planned.saveAll(replaceDialog.folder, save.plan);
         }
         EaElements.Label {
             id: replaceText
@@ -199,7 +205,7 @@ Row {
         objectName: "mainArea.saveData.sizeDialog"
         parent: Overlay.overlay
         modal: true
-        title: save.patterns ? qsTr("Save %1 pattern files?").arg(save.patterns.allFiles()) : ""
+        title: save.planned ? qsTr("Save %1 pattern files?").arg(save.planned.allFiles()) : ""
         standardButtons: Dialog.Yes | Dialog.Cancel
         contentWidth: AppSizes.messagesDialogContentWidth
         contentHeight: sizeText.implicitHeight
@@ -210,7 +216,7 @@ Row {
             objectName: "mainArea.saveData.sizeDialog.text"
             width: sizeDialog.contentWidth
             wrapMode: Text.Wrap
-            text: save.patterns ? qsTr("This will write %1 CSV files, %2.").arg(save.patterns.allFiles()).arg(save.patterns.allSize()) : ""
+            text: save.planned ? qsTr("This will write %1 CSV files, %2.").arg(save.planned.allFiles()).arg(save.planned.allSize()) : ""
         }
     }
     // While every dataset is calculated and written.

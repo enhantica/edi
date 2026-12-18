@@ -20,6 +20,7 @@
 
 namespace edi {
 class Project;
+struct ScanDatasets;
 }
 
 namespace edi_app {
@@ -55,9 +56,10 @@ class PatternExport : public QObject {
     Q_INVOKABLE QString captureShown();
     // Drops what captureShown took, when its dialog was cancelled.
     Q_INVOKABLE void forgetShown() { captured_.reset(); }
-    // Takes the scan as it is now, with the names of every file saveAll will write: the size, folder and replace
-    // answers that follow are about this plan, and saveAll writes it, whatever changes in the meantime.
-    Q_INVOKABLE void planAll();
+    // Takes the scan as it is now, its datasets as listed now and the name of every file saveAll will write, and
+    // returns the plan's number: the size, folder and replace answers that follow name it, and saveAll writes exactly
+    // its datasets under its names, whatever changes in the meantime. 0 when there is no scan.
+    Q_INVOKABLE int planAll();
     // Files every dataset's patterns take, and whether they are enough to ask first; `allSize` is their size in words.
     Q_INVOKABLE int allFiles() const;
     Q_INVOKABLE bool allLarge() const;
@@ -65,13 +67,14 @@ class PatternExport : public QObject {
     // Writes the captured pattern (captureShown; captured now when there is none) to `file`, or downloads it when
     // `file` is empty (the browser).
     Q_INVOKABLE void saveShown(const QUrl& file);
-    // How many of the planned files are already in `folder` (the desktop asks before replacing them). Those are the
-    // files saveAll may then replace there; any other file already there is kept.
-    Q_INVOKABLE int allExisting(const QUrl& folder);
-    // Writes every dataset's patterns of the plan (planAll; made now when there is none) into `folder`, or downloads
-    // them as one zip when it is empty. Refuses the scan's own data folder, whose files are the measurements, and a
-    // plan whose scan has since been closed or replaced.
-    Q_INVOKABLE void saveAll(const QUrl& folder);
+    // How many of plan `plan`'s files are already in `folder` (the desktop asks before replacing them). Those are the
+    // files saveAll may then replace there; any other file there by the time it is written is kept, never replaced.
+    // -1 when `plan` is not the current plan.
+    Q_INVOKABLE int allExisting(const QUrl& folder, int plan);
+    // Writes the datasets of plan `plan` into `folder`, or downloads them as one zip when it is empty; with `plan` 0,
+    // a plan made now. Refuses a plan that is not the current one, or whose scan has since been closed or replaced,
+    // and the scan's own data folder, whose files are the measurements.
+    Q_INVOKABLE void saveAll(const QUrl& folder, int plan = 0);
     Q_INVOKABLE void cancel();
     // The shown structure alone, by the CIF report's writer.
     Q_INVOKABLE QString structureName() const;
@@ -100,7 +103,9 @@ class PatternExport : public QObject {
     };
     std::optional<Captured> captured_;
     struct Plan {
+        int id = 0;
         std::shared_ptr<const edi::Project> scan;
+        std::shared_ptr<const edi::ScanDatasets> listing;  // the datasets the plan writes, as listed when it was made
         const ScanSession* session = nullptr;
         std::string directory;  // the scan's data folder, which tells a later session at the same address apart
         std::size_t datasets = 0;
@@ -109,6 +114,7 @@ class PatternExport : public QObject {
         std::set<std::string> replace;  // the files there the user agreed to replace
     };
     std::optional<Plan> plan_;
+    int plans_ = 0;
     int done_ = 0;
     int total_ = 0;
 };
