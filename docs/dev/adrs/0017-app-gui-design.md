@@ -284,7 +284,14 @@ disabled** rather than left out, so the layout is final:
 program or kind of file, with every file type it takes at the right, as Load project lists its importers. The file
 chooser then shows that line's types, with *All files* as its second choice. The line only narrows what the chooser
 shows: the file itself says which reader opens it, so a file picked through *All files* loads as before. A line
-this build has no reader for is shown, disabled, with the reason in its tool tip.
+this build has no reader for is shown, disabled, with the reason in its tool tip. GSAS and GSAS-II share one line,
+*GSAS / GSAS-II…*, in the measured-data and the instrument file menus (the owner, 2026-12-18): both programs read the same
+data files, and a user knows the program, not which of its instrument file types they have.
+
+**"…" means it asks first (the owner, 2026-12-19).** A menu item or button ends with "…" only when it asks for more input
+before it acts: it opens a file chooser or a dialog. One that acts at once has none. This is the rule of Apple's Human
+Interface Guidelines and of Microsoft's menu guidelines. A text that reports progress, *Searching…*, names no action and
+keeps its "…". `tools/checks/label_registry.py` refuses a "…" on a control whose handler asks for nothing.
 
 The lists are the core's (`edi/file_families.hpp`; instrument files from the reader registry of
 [ADR-0129](0129-instrument-resolution-and-sample-broadening.md)), and the online search reads the same ones. Every such
@@ -1408,7 +1415,7 @@ the start, since the cell's tool tip names both parameters and the matrix then t
 labelled by each parameter's number in the Analysis table instead (the owner, 2026-10-27); **full matrix** mirrors
 the lower triangle above the diagonal, off at the start. The diagonal stays blank in both. Like the boxes, both buttons
 are disabled while the shown experiment has no correlations, and the space below the matrix equals the space between
-the toolbar and the matrix (the owner, 2026-10-13).
+the toolbar and the matrix (the owner, 2026-10-13). The numbers stand in that space; the names count with the matrix.
 
 ### 21. Standard uncertainties follow the project's rule
 

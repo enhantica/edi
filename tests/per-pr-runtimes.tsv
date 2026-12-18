@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T10:25:35Z
+# measured_utc = 2026-12-18T20:52:38Z
 #
-# Recorded from: measured test run (125 node(s) measured once, 222631 banked, 0 stale row(s) dropped)
-# Collected tests: 316372; with a reported duration: 117279
+# Recorded from: scoped serial measurement of fourteen browser omitted input cases
+# Collected tests: 344400; with a reported duration: 117342
 # Module-scoped fixture costs recorded: 264
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316372
+# inventory_python = 316432
 # inventory_cpp = 78
-# inventory_measured = 222756
-# inventory_unmeasured = 93694
+# inventory_measured = 222819
+# inventory_unmeasured = 93691
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120291
+# inventory_pr_python = 120305
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1601,6 +1601,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_transformed_control_extent_is_independent_of_ink_and_clip[populated]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_transformed_control_extent_is_independent_of_ink_and_clip[unclipped]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_visual_children_remain_discoverable_without_qobject_parentage
+UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_cold_nexus_download_keeps_each_pattern
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_experiment_index_address_imports_its_listed_structure
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_import_experiment_keeps_and_discloses_the_existing_structure[different-address]
 UNMEASURED:awaiting-candidate-run	tests/integration/app/test_web_folder_reopen.py::test_import_experiment_keeps_and_discloses_the_existing_structure[different-database]
@@ -203431,6 +203432,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.030	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-2]
 0.030	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-3]
 0.020	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-4]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-phase-pv]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-res1-pv-header]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-sg-225]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-sg-62]
 0.050	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res5-table]
 0.040	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res5]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res6-file]
@@ -203455,6 +203460,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::t
 0.000	tests/integration/py/test_gsas_measured_data.py::test_plain_pattern_can_mention_bank_in_a_comment
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_ralf_centres_obey_header_edge_and_width_across_rebin_sections[step-changes]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_ralf_centres_obey_header_edge_and_width_across_rebin_sections[uniform-centre-spacing-with-unequal-edges]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_slight_first_bin_width_disagreement_uses_tabulated_edges
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_tof_gsas_units_warning_is_once_per_python_load[plain-banks]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_tof_gsas_units_warning_is_once_per_python_load[plain-factory]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_tof_gsas_units_warning_is_once_per_python_load[plain-project]
@@ -304439,9 +304445,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_online_popup_contract.py::tes
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_popup_contract.py::test_each_popup_lists_only_its_kind[data]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_popup_contract.py::test_each_popup_lists_only_its_kind[experiment]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_popup_contract.py::test_each_popup_lists_only_its_kind[structure]
-UNMEASURED:failed-in-this-run	tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[False-menu-data]
-UNMEASURED:failed-in-this-run	tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[False-menu-experiment]
-UNMEASURED:failed-in-this-run	tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[False-menu-structure]
+1.590	tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[False-menu-data]
+1.240	tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[False-menu-experiment]
+0.680	tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[False-menu-structure]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[False-popup-data]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[False-popup-experiment]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[False-popup-structure]
@@ -305986,7 +305992,53 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 0.170	tests/system/py/test_project_transactions.py::test_app_save_to_preserves_every_due_background_cell_and_publishes_only_current_arrays[stale-points-web-line-segment]
 0.180	tests/system/py/test_project_transactions.py::test_app_save_to_preserves_every_due_background_cell_and_publishes_only_current_arrays[stale-points-web-polynomial]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_archive_links_keep_lexical_member_identity_or_refuse_with_an_explanation
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_browser_save_as_replaces_old_entities_and_preserves_unrelated_destination_content
+1.110	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[added-experiment]
+0.990	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[added-structure]
+0.780	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[again]
+0.790	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[appearing]
+0.940	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-finder]
+0.970	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-history]
+1.150	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-joint]
+0.990	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-like-scan]
+1.940	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-linked]
+1.030	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-report-settings]
+0.990	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-results]
+1.130	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-scan-beside]
+0.990	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-scan-note]
+0.990	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-scan-whole]
+1.050	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-scan]
+0.980	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[arrived-unused-files]
+0.960	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[carried-member]
+0.940	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[changed-linked-measurement]
+0.970	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[changed-scan-measurement]
+1.750	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[interrupted]
+0.990	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[missing-archive]
+1.090	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[missing-member]
+1.060	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-finder-added]
+1.150	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-git-config-edited]
+1.110	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-git-index-added]
+1.000	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-hidden-scan-added]
+1.020	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-link-added]
+1.080	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-link-edited]
+2.840	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-link-removed]
+1.120	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-neighbor-added]
+2.370	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-neighbor-edited]
+1.030	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-neighbor-removed]
+1.800	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-notes-added]
+1.010	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-scan-added]
+1.080	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-scan-edited]
+1.000	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-scan-removed]
+0.900	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[outside-removal]
+1.300	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[outside-replacement]
+1.060	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[overlapping-saves]
+1.080	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[recovered-removal]
+0.990	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[same-archive-metadata]
+1.050	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[same-file-metadata]
+1.980	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[stale-archive]
+1.120	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[stale-tab]
+0.790	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[together]
+1.010	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[unrecorded]
+1.800	tests/system/py/test_project_transactions.py::test_browser_save_replaces_old_entities_and_preserves_unrelated_destination_content
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_browser_save_waits_for_durable_success_and_preserves_refused_state
 1.000	tests/system/py/test_project_transactions.py::test_browser_untitled_publication_binds_outcome_to_bytes[adopted]
 1.000	tests/system/py/test_project_transactions.py::test_browser_untitled_publication_binds_outcome_to_bytes[refused]
@@ -305999,7 +306051,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.p
 0.600	tests/system/py/test_project_transactions.py::test_dataset_read_uses_the_template_generation_adopted_by_save[web-during-write-first]
 0.680	tests/system/py/test_project_transactions.py::test_dataset_read_uses_the_template_generation_adopted_by_save[zip-before-write-first]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_desktop_refusal_preserves_location_origin_and_unsaved_state_then_retries
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_discard_during_a_pending_recovery_write_cannot_resurrect_recovery
+2.100	tests/system/py/test_project_transactions.py::test_discard_during_a_pending_recovery_write_cannot_resurrect_recovery
 0.230	tests/system/py/test_project_transactions.py::test_edit_during_moving_save_keeps_new_values_and_recovery[False-folder]
 0.220	tests/system/py/test_project_transactions.py::test_edit_during_moving_save_keeps_new_values_and_recovery[False-zip]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_edit_during_moving_save_keeps_new_values_and_recovery[True-folder]
@@ -306120,24 +306172,24 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-as-folder-dirty]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-clean]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_publication_is_followed_only_by_an_infallible_prepared_live_commit[zip-save-zip-dirty]
-1.050	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-NotAllowedError]
-1.040	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-UnknownError]
-0.990	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-structures-NotAllowedError]
-1.010	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-structures-UnknownError]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-experiments-NotAllowedError]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-experiments-UnknownError]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-structures-NotAllowedError]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-structures-UnknownError]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-Error]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-NoModificationAllowedError]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-NotAllowedError]
-1.000	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-NotFoundError]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-UnknownError]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-Error]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NoModificationAllowedError]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NotAllowedError]
-0.990	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NotFoundError]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-UnknownError]
+0.970	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-NotAllowedError]
+0.820	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-experiments-UnknownError]
+0.770	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-structures-NotAllowedError]
+0.830	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[list-structures-UnknownError]
+0.790	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-experiments-NotAllowedError]
+0.800	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-experiments-UnknownError]
+0.830	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-structures-NotAllowedError]
+0.780	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[lookup-structures-UnknownError]
+0.730	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-Error]
+0.840	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-NoModificationAllowedError]
+0.770	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-NotAllowedError]
+0.670	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-NotFoundError]
+0.820	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-experiments-UnknownError]
+1.120	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-Error]
+1.270	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NoModificationAllowedError]
+1.140	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NotAllowedError]
+0.900	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-NotFoundError]
+1.560	tests/system/py/test_project_transactions.py::test_required_browser_cleanup_failures_retain_inventory_and_retry[remove-structures-UnknownError]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_save_as_preserves_a_file_created_at_publication[copy-folder]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_save_as_preserves_a_file_created_at_publication[copy-h5]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_transactions.py::test_save_as_preserves_a_file_created_at_publication[copy-zip]
@@ -313047,6 +313099,14 @@ UNMEASURED:not-measured-in-this-join	tests/test_fullprof_calibration_interchange
 0.020	tests/test_fullprof_mode_import.py::test_displacive_modes_move_the_reference_positions
 0.980	tests/test_fullprof_mode_import.py::test_magnetic_modes_give_fullprofs_moments_and_amplitudes
 3.010	tests/test_fullprof_mode_import.py::test_refinement_codes_free_exactly_the_coded_amplitudes
+UNMEASURED:not-measured-in-this-join	tests/test_fullprof_shared_profile.py::test_a_resolution_file_sets_the_profile_unless_the_phase_names_another[0-5]
+UNMEASURED:not-measured-in-this-join	tests/test_fullprof_shared_profile.py::test_a_resolution_file_sets_the_profile_unless_the_phase_names_another[0-7]
+UNMEASURED:not-measured-in-this-join	tests/test_fullprof_shared_profile.py::test_a_resolution_file_sets_the_profile_unless_the_phase_names_another[5-5]
+UNMEASURED:not-measured-in-this-join	tests/test_fullprof_shared_profile.py::test_a_resolution_file_sets_the_profile_unless_the_phase_names_another[5-7]
+UNMEASURED:not-measured-in-this-join	tests/test_fullprof_shared_profile.py::test_a_resolution_file_sets_the_profile_unless_the_phase_names_another[7-5]
+UNMEASURED:not-measured-in-this-join	tests/test_fullprof_shared_profile.py::test_a_resolution_file_sets_the_profile_unless_the_phase_names_another[7-7]
+UNMEASURED:not-measured-in-this-join	tests/test_fullprof_shared_profile.py::test_a_tof_phase_refines_its_own_width_beside_the_shared_one
+UNMEASURED:not-measured-in-this-join	tests/test_fullprof_shared_profile.py::test_a_tof_width_that_shares_its_codeword_follows_by_a_constraint
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_shared_profile.py::test_cw_shared_asymmetry_reopens_after_removing_a_fixed_phase_term
 UNMEASURED:not-measured-in-this-join	tests/test_fullprof_shared_profile.py::test_tof_shared_widths_reopen_with_each_phases_own_directions
 UNMEASURED:not-completed-in-this-run	tests/test_fullprof_tof_extinction_special.py::test_each_bank_carries_its_extinction
@@ -316667,7 +316727,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 28.190	tests/system/py/test_onboarding_extra_tables.py
 # module-cost: 1.011	tests/system/py/test_online_collection.py
 # module-cost: 2.041	tests/system/py/test_online_file_loading.py
-# module-cost: 0.899	tests/system/py/test_online_popup_contract.py
+# module-cost: 1.400	tests/system/py/test_online_popup_contract.py
 # module-cost: 1.061	tests/system/py/test_online_search_continuation.py
 # module-cost: 2.601	tests/system/py/test_operation_contracts.py
 # module-cost: 0.530	tests/system/py/test_parametric_sharing_controls.py

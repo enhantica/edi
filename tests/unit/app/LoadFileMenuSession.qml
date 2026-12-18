@@ -257,21 +257,21 @@ OnlineLoadSession {
             {tag: "nexus", family: "nexus", file: "values.hdf", rows: "nexus"},
             {tag: "gsas-under-text", family: "text", file: "bank.txt", rows: "gsas"},
             {tag: "nexus-under-text", family: "text", file: "renamed.dat", refusal: true},
-            {tag: "instprm", family: "gsas-ii-instprm", file: "beam.instprm", instrument: true},
+            {tag: "instprm", family: "gsas", file: "beam.instprm", instrument: true},
             {tag: "irf", family: "fullprof-irf", file: "beam.irf", instrument: true, radiation: "xray"},
-            {tag: "prm", family: "gsas-prm", file: "beam.prm", instrument: true},
+            {tag: "prm", family: "gsas", file: "beam.prm", instrument: true},
             {tag: "maud", family: "maud", file: "beam.par", instrument: true, radiation: "xray"},
             {tag: "cif", family: "cif", file: "beam.cif", instrument: true, radiation: "xray"},
             {tag: "maud-under-cif", family: "cif", file: "maud.cif", instrument: true, radiation: "xray"},
             {tag: "reflections", family: "reflections", file: "values.hkl", reflections: true},
-            {tag: "foreign-instrument-suffix", family: "gsas-ii-instprm", file: "beam.foreign",
+            {tag: "foreign-instrument-suffix", family: "gsas", file: "beam.foreign",
              instrument: true, refusal: true}
         ];
     }
 
     function actionFor(menu, kind, key) {
         const action = familyRows(menu, kind).find(row => row.objectName === menu.namePrefix + "." + key);
-        verify(action !== undefined, "The requested format has its own action in the open menu");
+        verify(action !== undefined, "The requested file family has an action in the open menu");
         return action;
     }
 
@@ -291,10 +291,10 @@ OnlineLoadSession {
             } else if (data.instrument) {
                 choose(chooser, data.file, allFiles, accept => accept());
                 tryCompare(project.currentExperiment, "instrumentFile", data.file, 5000,
-                           "The selected GSAS-II instrument is applied to the experiment");
+                           "The selected instrument file is applied to the experiment");
                 for (const [name, value] of Object.entries(input().instrument[data.tag])) {
                     const parameter = project.currentExperiment.instrument.parameterNamed(name);
-                    verify(parameter !== null, "The project exposes the imported GSAS-II parameter " + name);
+                    verify(parameter !== null, "The project exposes the imported instrument parameter " + name);
                     fuzzyCompare(parameter.value, value, 1e-9,
                                  "The instrument value agrees with the independent reference");
                 }

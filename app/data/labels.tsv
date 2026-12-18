@@ -389,11 +389,10 @@ experiments.header.type	Type
 experiments.instrument.cif	CIF…		ed:data-source
 experiments.instrument.export	Save instrument file as…		ed:save
 experiments.instrument.fullprof-irf	FullProf…		ed:data-source
-experiments.instrument.gsas-ii-instprm	GSAS-II…		ed:data-source
-experiments.instrument.gsas-prm	GSAS…		ed:data-source
+experiments.instrument.gsas	GSAS / GSAS-II…		ed:data-source
 experiments.instrument.maud	MAUD…		ed:data-source
 experiments.load	Load experiment	Load	upload
-experiments.load.data.gsas	GSAS…		ed:data-source
+experiments.load.data.gsas	GSAS / GSAS-II…		ed:data-source
 experiments.load.data.nexus	NeXus / HDF5…		ed:data-source
 experiments.load.data.raw	Instrument raw…		ed:data-source
 experiments.load.data.reflections	Reflections…		ed:data-source
@@ -549,10 +548,8 @@ header.change	Change
 header.component	Component		
 header.data_file	Data file		
 header.dataset	Dataset		
-header.formula	Formula		
 header.group	Group		
 header.h_k_l	h k l		
-header.id	ID		
 header.indexed	Indexed		
 header.irrep	Irrep		
 header.last_modified	Last modified		

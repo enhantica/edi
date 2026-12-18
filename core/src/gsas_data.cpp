@@ -449,7 +449,8 @@ std::size_t section_length(const Bank& bank, const std::vector<double>& x, std::
     return good;
 }
 
-// The largest part of its width by which the rounding of the centres can change a bin.
+// The largest part of its width by which the rounding of the centres can change a bin, and by which the first bin
+// of the BANK record may differ from the one the x give: the record is a summary of the data, and the x are the data.
 constexpr double width_tolerance = 0.05;
 
 // The widths of touching bins from their centres and the first bin in the BANK record. Evenly spaced centres alone do not
@@ -545,10 +546,14 @@ void to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
         if (widths.empty()) {
             // Starts: the last record only closes the bin before it.
             if (x.size() < 2) bank.refuse("has too few points to give its bin widths" + std::string(undecided));
+            // The x give every width, so the record's first bin only has to agree with them within the tolerance
+            // (GSAS-II reads the x alone); a record further off describes other bins than the file holds.
             const Measured width = first_bin(bank).width;
-            if (std::abs(x[1] - x[0] - width.value) > width.error + 2. * bank.rounding.at(x[1]) + 1e-9 * x[1])
+            if (std::abs(x[1] - x[0] - width.value) >
+                width.error + 2. * bank.rounding.at(x[1]) + 1e-9 * x[1] + width_tolerance * (x[1] - x[0]))
                 bank.refuse("has a first bin of width " + std::to_string(width.value) + " in its BANK record and of width " +
-                            std::to_string(x[1] - x[0]) + " in its x" + undecided);
+                            std::to_string(x[1] - x[0]) + " in its x, more than " + std::to_string(width_tolerance * 100.) +
+                            "% apart" + undecided);
             for (std::size_t i = 0; i + 1 < x.size(); ++i) widths.push_back(x[i + 1] - x[i]);
             for (auto* column : {&points.x, &points.y, &points.sigma}) column->pop_back();
         }

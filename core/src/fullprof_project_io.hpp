@@ -8,6 +8,8 @@
 
 namespace edi::detail {
 std::optional<SpaceGroupSettingName> fullprof_default_space_group(const std::string& symbol);
+// The standard setting of a group FullProf names by its number (1 to 230), else nothing.
+std::optional<SpaceGroupSettingName> fullprof_numbered_space_group(const std::string& symbol);
 Project import_fullprof_project(const std::string& path, const WarningSink& on_warning = {});
 double fullprof_range_tolerance(double value);
 double native_tof_cutoff_from_fullprof(double cutoff);

@@ -60,14 +60,7 @@ RUNS = {
     'run01.xye': TEXT_PATTERNS['01-first.dat'],
     'run02.xye': TEXT_PATTERNS['02-second.dat'],
 }
-JOINT_FILES = {
-    f'run{run:02d}.bank{bank}.xye': ''.join(
-        f'{x} {100 * run + 10 * bank + point} {point + 1}\n'
-        for point, x in enumerate((20, 35, 50), start=1)
-    ).encode()
-    for run in (1, 2)
-    for bank in (1, 2)
-}
+JOINT_FILES = cases.MIXED_CASE_BANK_FILES
 REVIEW_FOLDERS = {
     'header-only': {**RUNS, 'run02.xye': HEADER_ONLY},
     'mixed-case': {
@@ -313,21 +306,7 @@ def test_linked_series_refuses_both_spellings_of_one_file(tmp_path, online_proje
 
 def test_joint_fit_of_all_linked_mixed_case_points_retains_its_refusal(tmp_path):
     library = importlib.import_module('edi')
-    root = cases.base_project(tmp_path / 'project')
-    data = tmp_path / 'linked-patterns'
-    data.mkdir()
-    for leaf, content in JOINT_FILES.items():
-        name = 'run02.bank1.XYE' if leaf == 'run02.bank1.xye' else leaf
-        (data / name).write_bytes(content)
-    cases.declare_series(root, mode='joint')
-    analysis = root / 'analysis/analysis.edi'
-    analysis.write_text(
-        analysis
-        .read_text()
-        .replace('_sequential_fit.data_dir scan', '_sequential_fit.data_dir ../linked-patterns')
-        .replace('"*_b5.xy"', '"run*.bank1.xye"')
-        .replace('"*_b1.xy"', '"run*.bank2.xye"')
-    )
+    root = cases.mixed_case_linked_project(tmp_path / 'linked-mixed-case')
     project = library.Project.load(root)
     with pytest.raises(
         (ValueError, RuntimeError),

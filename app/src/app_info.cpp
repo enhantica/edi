@@ -7248,12 +7248,18 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     double fixed = 0, texts = 0, shrinkable = 0;
     const double cap = std::max(0.0, width * share);
     const double textLimit = std::max(0.0, cap - padding);
+    // A table that drops text columns keeps the others at least this wide, so no title is cut (DataTable.columnMinimums).
+    const auto minimums = tableNumbers(panelUsageContextRead(f, "columnMinimums"));
+    const auto minimumOf = [&](std::size_t index) { return index < minimums.size() ? std::min(minimums[index], fitted[index]) : 0.0; };
+    const auto textOf = [&](std::size_t index) { return std::max(capped(fitted[index], index, textLimit), minimumOf(index)); };
+    double leastTexts = 0;
     for (std::size_t index = 0; index < count; ++index) {
         fits[index] = columns[index] == -1;
         if (fits[index]) {
             ++fitting;
-            const double text = capped(fitted[index], index, textLimit);
+            const double text = textOf(index);
             texts += text;
+            leastTexts += minimumOf(index);
             if (index < caps.size() && caps[index]) shrinkable += text;
         } else if (columns[index] > 0) fixed += columns[index];
     }
@@ -7277,16 +7283,19 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     // A name keeps its start and an ellipsis.
     const double textFloor = 5 * panelUsageRead(f, sizes, "fontPixelSize").toNumber();
     const double textScale = texts > room && shrinkable > 0 ? std::clamp((room - (texts - shrinkable)) / shrinkable, 0.0, 1.0) : 1;
+    // Columns with a minimum share what is left above it.
+    const double aboveMinimum = texts > room && texts > leastTexts ? std::clamp((room - leastTexts) / (texts - leastTexts), 0.0, 1.0) : 1;
     // Rounded down, a column loses up to a pixel and cuts its widest text; rounded up where every column has the room.
     const bool roomy = texts + (margin + 1) * fitting <= room;
     const double spread = !spreadColumns.empty() ? std::max(0.0, room - texts - margin * fitting) / static_cast<double>(spreadColumns.size()) : 0;
     for (std::size_t index = 0; index < count; ++index) {
         if (!fits[index]) { widths[index] = columns[index]; continue; }
         const bool spreads = std::find(spreadColumns.cbegin(), spreadColumns.cend(), static_cast<double>(index)) != spreadColumns.cend();
-        double text = capped(fitted[index], index, textLimit);
-        if (index < caps.size() && caps[index]) text = std::max(std::min(text, textFloor), text * textScale);
+        double text = textOf(index);
+        if (minimumOf(index) > 0) text = minimumOf(index) + (text - minimumOf(index)) * aboveMinimum;
+        else if (index < caps.size() && caps[index]) text = std::max(std::min(text, textFloor), text * textScale);
         // The cap bounds a column's own text; the spare width a spread column is given comes on top of it, as on main.
-        widths[index] = capped(roomy ? std::ceil(text + margin) : std::floor(text + margin), index, cap) + (spreads ? std::floor(spread) : 0);
+        widths[index] = capped(roomy ? std::ceil(text + margin) : std::floor(text + margin), index, std::max(cap, minimumOf(index))) + (spreads ? std::floor(spread) : 0);
     }
     if (fillerIndex >= 0 && static_cast<std::size_t>(fillerIndex) < count) {
         double used = 0;
@@ -12019,7 +12028,9 @@ QJSValue lifecycleCallback(const PanelUsageFrame& f, uint op,
         const auto outcome = panelUsageDeferredMemberCall(f, session, "createProjectWithOutcome", [&] {
             QJSValueList args{saved(2), saved(3), saved(4), assistantContextField(f, "Preferences", "newProjectSuRule"), saved(5), saved(6), QJSValue(assistantContextField(f, "Preferences", "newReportLibraries").strictlyEquals(QJSValue(QStringLiteral("embedded")))), !panelUsageRead(f, original, "assistant").isNull() ? panelUsageRead(f, panelUsageRead(f, original, "assistant"), "id") : QJSValue(QStringLiteral("")), saved(8)};
             // Only a dialog that answers an untitled request sends its id: an ordinary Create carries none.
-            if (saved(7).toNumber() > 0) args.append(saved(7));
+            const bool picked = !saved(10).toString().isEmpty();  // a folder the browser picked
+            if (saved(7).toNumber() > 0 || picked) args.append(saved(7));
+            if (picked) args.append(saved(10));
             return args;
         });
         if (!panelUsageTruth(panelUsageRead(f, outcome, "success")) && panelUsageTruth(panelUsageRead(f, outcome, "current")) && panelUsageTruth(projectInvoke(f, "Session", "creationOutcomeCurrent", {outcome})) && assistantRelation(f, panelUsageRead(f, panelUsageRead(f, outcome, "error"), "length"), QJSValue(0), 1) && panelUsageRead(f, original, "assistant").isNull()) return projectInvoke(f, "AppState", "createFailed");
@@ -12243,11 +12254,12 @@ void ApplicationInfo::createProjectDialogEvent(int kind) const {
     const bool unsaved = panelUsageTruth(assistantContextField(f, "WebFiles", "available")) || assistantContextField(f, "createDialog", "showsLocation").strictlyEquals(QJSValue(false));
     const auto location = unsaved ? QJSValue(QStringLiteral("")) : assistantContextField(f, "createDialog", "projectLocation");
     const auto title = assistantContextField(f, "createDialog", "projectTitle"), authors = assistantContextField(f, "createDialog", "projectAuthors");
+    const auto folder = assistantContextField(f, "createDialog", "projectWebFolder");
     assistantMemberWrite(f, panelUsageRead(f, panelUsageContextRead(f, "EaGlobals"), "Vars"), "showProjectDescriptionDialog", QJSValue(false));
     // The untitled operation this dialog answered and its Replace confirmation, as they were at its OK (ADR-0100).
     const auto untitled = assistantContextField(f, "createDialog", "untitledId");
     const auto replace = QJSValue(panelUsageTruth(assistantContextField(f, "createDialog", "replaceExisting")));
-    const auto qt = panelUsageContextRead(f, "Qt"); panelUsageMemberCall(f, qt, "callLater", {panelUsageClosure(f, 387, {life, original, name, description, location, title, authors, untitled.isNumber() ? untitled : QJSValue(0), replace, createGeneration(f)})});
+    const auto qt = panelUsageContextRead(f, "Qt"); panelUsageMemberCall(f, qt, "callLater", {panelUsageClosure(f, 387, {life, original, name, description, location, title, authors, untitled.isNumber() ? untitled : QJSValue(0), replace, createGeneration(f), folder.isString() ? folder : QJSValue(QStringLiteral(""))})});
 }
 void ApplicationInfo::windowSaveChoiceOpened() const {
     const auto f = panelUsageEngine(this); if (panelUsageTruth(panelUsageContextRead(f, "nativeAcceptButton"))) assistantMemberWrite(f, panelUsageContextRead(f, "nativeAcceptButton"), "objectName", QJSValue(QStringLiteral("saveAs.accept")));

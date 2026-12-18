@@ -176,7 +176,8 @@ they are needed.
    - each such registration has an id the project keeps beside the file's path, and every read of the series for
      that project (open, missing block, fetch and retry, on any thread) keeps to it: another project serving the
      same cache path never answers it, and a read whose registration has gone refuses;
-   - Download completes the series through `complete_served_series`, the same blocks and checks.
+   - Download completes the series through `complete_served_series`, the same blocks and checks, and the project then
+     reads the whole file: its scan datasets are listed again from it, since the sparse copy is no longer served.
 
    The app runs it off the GUI thread on a copy of the project and applies the result. The single-thread web build
    runs it on the page's thread, where a read that has not arrived ends the run, which starts again once it has.

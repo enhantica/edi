@@ -3855,11 +3855,27 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
                                             bool& filled) {
     edi::Project& target = scan_template_ ? *scan_template_ : *project_;
     QString changed = tr("The project changed while its data was downloaded");
-    if (target.experiments.size() != ran.size() || prepared.files.size() != ran.size()) return changed;
+    if (prepared.files.size() != ran.size()) return changed;
+    // Where each experiment it ran for is now: one added or moved meanwhile does not part the others from their data.
+    // One that left or names another file takes none, and its own request is told so (fetchCollectionFor).
+    constexpr std::size_t gone = std::numeric_limits<std::size_t>::max();
+    std::vector<std::size_t> places(ran.size(), gone);
     for (std::size_t i = 0; i < ran.size(); ++i) {
-        const edi::ExperimentBase& now = *target.experiments[i];
-        if (&now != ran[i].first || prepared_identity(target, now) != ran[i].second) return changed;
+        for (std::size_t at = 0; at < target.experiments.size(); ++at) {
+            const edi::ExperimentBase& now = *target.experiments[at];
+            if (&now == ran[i].first && prepared_identity(target, now) == ran[i].second) places[i] = at;
+        }
     }
+    // The series and the scan belong to the whole project, so what was prepared for one goes only to that one.
+    const auto still = [&](const edi::ExperimentBase* before, const edi::ExperimentBase* now) {
+        if (before == nullptr) return now == nullptr;
+        for (std::size_t i = 0; i < copy.experiments.size() && i < places.size(); ++i)
+            if (copy.experiments[i].get() == before) return places[i] != gone && target.experiments[places[i]].get() == now;
+        return false;
+    };
+    if (!still(edi::hdf5_series_experiment(copy), edi::hdf5_series_experiment(target)) ||
+        !still(edi::linked_scan_experiment(copy), edi::linked_scan_experiment(target)))
+        return changed;
     // A series served block by block stays served from its sparse copy while this project holds the handle; one
     // read whole needs no serving.
     serving_ = prepared.serving;
@@ -3898,11 +3914,13 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
             }
         }
     }
-    for (std::size_t i = 0; i < ran.size() && i < project_->experiments.size(); ++i) {
-        if (prepared.files[i].empty() || edi::holds_measured_data(*project_->experiments[i])) continue;
+    for (std::size_t i = 0; i < ran.size(); ++i) {
+        const std::size_t at = places[i];
+        if (at >= project_->experiments.size()) continue;
+        if (prepared.files[i].empty() || edi::holds_measured_data(*project_->experiments[at])) continue;
         // A single file takes the pattern the preparation read from the bytes it checked, never a second read of the
         // cached file by its name; a series reads through its serving (fillCollectionData).
-        edi::BraggPdExperiment& live = *project_->experiments[i];
+        edi::BraggPdExperiment& live = *project_->experiments[at];
         const edi::BraggPdExperiment* read = i < copy.experiments.size() ? copy.experiments[i].get() : nullptr;
         if (read != nullptr && read->data_member.empty() && live.data_member.empty() && edi::holds_measured_data(*read) &&
             edi::online::data_link(*read).digest == edi::online::data_link(live).digest) {
@@ -3921,8 +3939,8 @@ QString ProjectViewModel::applyPreparedData(const std::vector<std::pair<const ed
             filled = true;
             continue;
         }
-        if (!fillCollectionData(i, QString::fromStdString(prepared.files[i])))
-            return tr("%1 could not be read").arg(QString::fromStdString(download_source(*project_->experiments[i])));
+        if (!fillCollectionData(at, QString::fromStdString(prepared.files[i])))
+            return tr("%1 could not be read").arg(QString::fromStdString(download_source(*project_->experiments[at])));
         filled = true;
     }
     const QPointer<ProjectViewModel> self(this);
@@ -4029,9 +4047,12 @@ void ProjectViewModel::downloadCollectionData() {
         if (!self || self->retired_) return;
         if (!error.isEmpty()) return announce(error);
         self->completeServedSeries([self, announce](const QString& failed) {
-            // The whole series, now in the cache, is kept for the next page load in the browser.
-            if (self && !self->retired_ && failed.isEmpty()) self->keepCacheEntries();
-            announce(failed);
+            if (!self || self->retired_) return;
+            if (!failed.isEmpty()) return announce(failed);
+            // The whole series, now in the cache, is kept for the next page load in the browser, and the scan's
+            // datasets are listed from it: the sparse copy they were read from in blocks is no longer served.
+            self->keepCacheEntries();
+            if (self && !self->retired_) self->publishPreparedScan();
         });
     });
 }
@@ -8636,11 +8657,12 @@ std::string ProjectViewModel::seriesFile(const edi::Project& project) {
 
 std::string ProjectViewModel::scanDeclaration(const edi::Project& project) {
     const edi::SequentialFitConfig& scan = project.sequential_fit;
-    // The prepared folder of a linked scan too, and whether a linked series' file is ready: the datasets are listed once
-    // their files are in the cache (ADR-0130).
+    // The prepared folder of a linked scan too, and the file a linked series is read from: the datasets are listed once
+    // their files are in the cache (ADR-0130), and again when a Download replaces the sparse copy a series was read
+    // from in blocks with the whole file.
     std::string declared = scan.data_dir + '\x1f' + scan.file_pattern + '\x1f' + (scan.reverse ? "1" : "0") + '\x1f' +
                            scan.template_file + '\x1f' + project.linked_scan_folder + '\x1f' +
-                           (project.linked_series_file.empty() ? "" : "series") + '\x1f' + seriesFile(project);
+                           project.linked_series_file + '\x1f' + seriesFile(project);
     for (const auto& bank : scan.experiments) {
         declared += '\x1e' + bank->experiment_id.value() + '\x1f' + bank->file_pattern.value();
     }

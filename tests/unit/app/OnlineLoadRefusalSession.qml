@@ -368,12 +368,15 @@ WebAddressSession {
         const location = prepareMeasured();
         const project = Session.project;
         const files = ["run01.xye", "run02.XYE"];
+        const uncheck = ["excludedRegions", "background", "scale"];
+        if (!data.copy)
+            uncheck.push("copy");
         MeasuredLoad.run(this, app, project,
                          () => project.loadDatasetFolder(project.currentExperiment, folderPath("mixed-case"), data.copy),
-                         {uncheck: ["excludedRegions", "background", "scale"]});
+                         {uncheck});
         checkLoadedFolder(project, 0, files, true);
         if (!data.copy)
-            project.includeDataOnSave = "linked";
+            Session.setNextSaveData("linked");
         verify(Session.save(), "The scan saves using the requested storage mode");
         const analysis = SettingsProof.text(location, "analysis/analysis.edi");
         const match = analysis.match(/^_sequential_fit\.data_dir\s+([^\r\n]+)$/m);
@@ -566,13 +569,14 @@ WebAddressSession {
             confirm = () => chooseLocalFolder(folderPath("gsas-only"));
         } else {
             const address = openAddress("data");
+            verify(storageControls(address)[0]?.checked, "The web address offers copying as its initial storage choice");
             const folder = data.tag === "web-raw" ? "/raw-folder/" : "/gsas-only/";
             submitAddress(address, origin() + folder);
             const question = openChoice("datasets.choice", "Load 2 datasets as");
             const scan = findChild(question.contentItem, "datasets.scan");
             verify(scan?.visible && scan.enabled, "The web GSAS folder offers loading as a scan");
             click(scan);
-            verify(storageControls(question)[0]?.checked, "The web GSAS folder sets copy without editing the storage choice");
+            compare(storageControls(question).length, 0, "The GSAS scan does not ask for storage again after the default copy choice");
             confirm = () => click(question.standardButton(Dialog.Ok));
         }
         MeasuredLoad.run(this, app, project, confirm, {uncheck: ["excludedRegions", "background", "scale"]});

@@ -126,7 +126,8 @@ load several files at once and to keep large data where it is. crysta now lets a
    checked against a receipt of every file, and writes the .zip from that stage.
    Fit and Download wait for the collection files of exactly the experiments that need them, each by its entry and
    digest, through every retry; a request is told it succeeded only once those experiments hold their data, and is
-   refused when one of them leaves the project or names another entry.
+   refused when one of them leaves the project or names another entry. An experiment added, moved or
+   removed meanwhile does not part the others from their data.
 6. A save that would write more than 100 MB asks first, counting what it writes: its generated files; every file
    it carries over when it writes the whole project (another place, a .zip, a browser place), a regenerated file
    counted once; and the linked files when they are included. With linked data: "This save writes 1.2 GB

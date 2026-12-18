@@ -408,8 +408,15 @@ AppDialog {
             sourceModel: dialog.search.results
             defaultInfoText: dialog.search.searched ? qsTr("No entries") : qsTr("Search to list entries")
             readonly property bool structures: dialog.kind === "structure"
-            columns: [numberColumnWidth, -1, -1, structures ? 0.001 : -1, -1, -1, -1, -1]
-            spreadColumns: structures ? [1, 6, 7] : [1, 3, 6]
+            columnTitles: structures ? ["", qsTr("ID"), qsTr("Name"), "", qsTr("Formula"), Session.categoryTitle("space_group"), Session.categoryTitle("cell"), qsTr("Reference")] : ["", qsTr("ID"), qsTr("Name"), qsTr("Description"), qsTr("Formula"), qsTr("Radiation"), qsTr("Technique"), Session.categoryTitle("instrument")]
+            readonly property var titledColumns: [1, 2, 3, 4, 5, 6, 7].filter(column => columnTitles[column] !== "")
+            // ID and Name stay at every width (ADR-0103 decision 2).
+            dropOrder: structures ? [[7], [6], [5], [4]] : [[7], [3], [6], [5], [4]]
+            readonly property var droppedColumns: droppedFor(titledColumns, column => columnMinimums[column], dropped => width - rowPadding * 2 - numberColumnWidth - EaStyle.Sizes.tableColumnSpacing * (titledColumns.length - dropped.length))
+            readonly property var shownColumns: titledColumns.filter(column => !droppedColumns.includes(column))
+            // A column not shown holds its place at almost nothing, its cells hidden.
+            columns: [numberColumnWidth].concat([1, 2, 3, 4, 5, 6, 7].map(column => shownColumns.includes(column) ? -1 : 0.001))
+            spreadColumns: (structures ? [1, 6, 7] : [1, 3, 6]).filter(column => shownColumns.includes(column))
             columnTypes: ["", "text", "text", "text", "text", "short", "text", structures ? "text" : "short"]
             clip: true
             // A long COD answer loads 100 at a time: the next chunk is asked for one chunk ahead of the end.
@@ -424,37 +431,37 @@ AppDialog {
                 EaComponents.ListViewLabel {}
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
-                    text: qsTr("ID")
+                    text: results.columnTitles[1]
                     horizontalAlignment: Text.AlignLeft
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
-                    text: qsTr("Name")
+                    text: results.columnTitles[2]
                     horizontalAlignment: Text.AlignLeft
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
-                    text: results.structures ? "" : qsTr("Description")
+                    text: results.columnTitles[3]
                     horizontalAlignment: Text.AlignLeft
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
-                    text: qsTr("Formula")
+                    text: results.columnTitles[4]
                     horizontalAlignment: Text.AlignLeft
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
-                    text: results.structures ? Session.categoryTitle("space_group") : qsTr("Radiation")
+                    text: results.columnTitles[5]
                     horizontalAlignment: Text.AlignLeft
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
-                    text: results.structures ? Session.categoryTitle("cell") : qsTr("Technique")
+                    text: results.columnTitles[6]
                     horizontalAlignment: Text.AlignLeft
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
-                    text: results.structures ? qsTr("Reference") : Session.categoryTitle("instrument")
+                    text: results.columnTitles[7]
                     horizontalAlignment: Text.AlignLeft
                 }
             }

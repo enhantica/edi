@@ -201,6 +201,31 @@ def check_original_scan_link(link, route, base, series):
         )
 
 
+def test_cold_nexus_download_keeps_each_pattern(tmp_path, web_fixture):
+    base, payloads, requests, cache = web_fixture
+    leaf = 'series_two_theta.h5'
+    series = (FIXTURE / leaf).read_bytes()
+    payloads[f'/{leaf}'] = series
+    project = tmp_path / 'block-linked-nexus'
+    with folder_host(tmp_path / 'creation', base, project) as qt:
+        qt.check('save_block_linked_nexus')
+    check_original_scan_link(saved_scan_link(project), 'nexus', base, series)
+
+    shutil.rmtree(cache)
+    downloaded = cache / 'data' / digest(series)
+    before_open = len(requests)
+    with folder_host(tmp_path / 'cold-reopen', base, project) as qt:
+        download_address = qt.mailbox / 'downloaded-file-directory'
+        download_address.write_text(downloaded.as_uri(), encoding='utf-8')
+        qt.check('download_block_linked_nexus')
+    assert any(path == f'/{leaf}' and span for path, span in requests[before_open:]), (
+        'The cold scan actually reads verified blocks before Download'
+    )
+    assert (downloaded / leaf).read_bytes() == series, (
+        'Download preserves the exact bytes supplied by the linked source'
+    )
+
+
 @pytest.mark.parametrize('route', ['nexus', 'web', 'database'])
 def test_undo_save_as_copy_restores_the_complete_link(tmp_path, web_fixture, route):
     tmp_path = tmp_path.resolve()

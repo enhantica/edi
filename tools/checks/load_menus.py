@@ -70,10 +70,15 @@ def families(root: Path = ROOT) -> list[tuple[str, dict[str, list[str]]]]:
     text = (root / INSTRUMENT_TABLE).read_text(encoding='utf-8')
     start = text.index('formats{')
     tables.append(('instrument', text[start : text.index('};', start)]))
-    return [
-        (name, {key: re.findall(r'\.\w+', types) for key, _, types in FAMILY.findall(table)})
-        for name, table in tables
-    ]
+    listed = []
+    for name, table in tables:
+        held: dict[str, list[str]] = {}
+        for key, program, types in FAMILY.findall(table):
+            # One line holds both programs' instrument files, as in file_families.cpp.
+            line = 'gsas' if program in {'"GSAS"', '"GSAS-II"'} else key
+            held.setdefault(line, []).extend(re.findall(r'\.\w+', types))
+        listed.append((name, held))
+    return listed
 
 
 def line_names(root: Path = ROOT) -> set[str]:

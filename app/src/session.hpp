@@ -257,7 +257,8 @@ class Session : public QObject {
                               const QString& action = QString());
     Q_INVOKABLE bool acceptUntitled(quint64 id, const QString& name, const QString& description,
                                     const QString& location = QString(), const QString& title = QString(),
-                                    const QString& authors = QString(), bool replace = false);
+                                    const QString& authors = QString(), bool replace = false,
+                                    const QString& webFolder = QString());
     Q_INVOKABLE void rejectUntitled(quint64 id);
     // The Replace confirmation for operation `id`: records which folder at `location` the user agreed to replace (its
     // identity, and its project.edi's). False, with nothing recorded, when that cannot be read.
@@ -299,7 +300,8 @@ class Session : public QObject {
                                    const QString& authors = QString(), bool reportLibraries = false, const QString& assistantIntent = QString(),
                                    bool replace = false);
     // `untitledId`: the untitled operation the Create dialog answered; 0 for a Create that came without one.
-    Q_INVOKABLE edi_app::ProjectCreationResult createProjectWithOutcome(const QString&,const QString&,const QString&,const QString&,const QString&,const QString&,bool,const QString&,bool replace = false,quint64 untitledId = 0);
+    // `webFolder`: the key of the folder the dialog picked in the browser (pickWebFolder).
+    Q_INVOKABLE edi_app::ProjectCreationResult createProjectWithOutcome(const QString&,const QString&,const QString&,const QString&,const QString&,const QString&,bool,const QString&,bool replace = false,quint64 untitledId = 0,const QString& webFolder = QString());
     Q_INVOKABLE bool creationOutcomeCurrent(const edi_app::ProjectCreationResult&) const;
     Q_INVOKABLE void closeProject();
     // A tutorial's project (edi ADR-0064): the open project, unsaved changes and all, is set aside rather than closed
@@ -386,6 +388,9 @@ class Session : public QObject {
     // Save as onto the disk, where the browser can write it: a "folder" or a "zip" the user picks becomes the
     // project's place, or with `copy` only receives a copy.
     Q_INVOKABLE void saveWebProjectAs(const QString& kind, bool copy, const QJSValue& tutorialOwnsSave = {});
+    // The Create dialog's Location in a browser that can write the disk (ADR-0052): the user picks the folder in which
+    // the project folder is made, and `answered` gets its key and name, both empty when none was picked.
+    Q_INVOKABLE void pickWebFolder(const QJSValue& answered);
     // Save as where the browser cannot write the disk: a copy of the project, as saved, handed to the browser as a
     // .zip; the project and the browser's storage are left as they are.
     Q_INVOKABLE void downloadWebProject(const QJSValue& tutorialOwnsSave = {}, const QString& tutorialDownloadName = {},
@@ -550,7 +555,7 @@ class Session : public QObject {
     const AssistantWorkReportOptions work_report_options_;
     void initializeSession();
     struct ProjectCreationOutcome;
-    bool createProjectImpl(const QString&,const QString&,const QString&,const QString&,const QString&,const QString&,bool,const QString&,ProjectCreationOutcome*,bool replace = false,quint64 untitledId = 0);
+    bool createProjectImpl(const QString&,const QString&,const QString&,const QString&,const QString&,const QString&,bool,const QString&,ProjectCreationOutcome*,bool replace = false,quint64 untitledId = 0,const QString& webFolder = QString());
     friend class AssistantViewModel;
     quint64 assistantEpoch() const noexcept { return assistant_epoch_; }
     bool assistantOwner(quint64 epoch,ProjectViewModel* expected) const noexcept;
@@ -720,6 +725,12 @@ class Session : public QObject {
         QString name;
     };
     WebPlace web_place_;
+    // The place of a project folder `name` to be made in the picked folder `parentKey` by its first write.
+    static WebPlace newWebFolder(const QString& parentKey, const QString& name);
+    // Saves the project just created into a folder of its own in the picked one.
+    void saveNewWebProject(const QString& webFolder);
+    // Writes the project, or with `copy` a copy of it, to the place the user chose.
+    void saveWebProjectInto(const SaveOperation& operation, const WebPlace& place, bool copy, const QJSValue& tutorialOwnsSave);
     // The project a tutorial set aside, with everything the session knew of it, its browser copy and place included, so
     // it comes back exactly as it was (edi ADR-0064).
     struct SetAside {
