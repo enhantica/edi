@@ -227,7 +227,7 @@ def source_key_problems(filename: str, workflow: dict) -> list[str]:
         name = assigned.get('name') if isinstance(assigned, dict) else assigned
         named = set(re.findall(r"'([^']+)'", name)) if '${{' in str(name) else {name}
         if not named or not named <= SOURCE_ENVIRONMENTS:
-            found.append(f'{filename}: {key} reads the source in {name!r}, which has no source key')
+            found.append(f'{filename}: {key} reads the source in {name!r}, without the source key')
     return found
 
 
