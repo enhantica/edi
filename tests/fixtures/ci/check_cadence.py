@@ -130,9 +130,10 @@ def planned(*, macos_only: bool = False, cif: bool = False, **inputs) -> dict:
         (planned(), EVERYWHERE | SINGLE, {'cif', 'system-macos', 'fast-gate'}),
         (
             planned(macos_full=True, macos_only=True),
-            {'build-macos', 'test-macos', 'report-macos', 'system-macos'},
+            {'build-macos', 'test-macos', 'report-macos'},
             {name for name in EVERYWHERE if not name.endswith('macos')}
-            | {'audit', 'docs', 'notebooks', 'system', 'cif', 'motif-check', 'fast-gate'},
+            | {'audit', 'docs', 'notebooks', 'system', 'cif', 'motif-check', 'fast-gate'}
+            | {'system-macos'},
         ),
     ],
     ids=['candidate', 'nightly', 'by hand', 'macOS full'],
