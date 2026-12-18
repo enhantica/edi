@@ -327,36 +327,72 @@ std::string relation_number(double value) {
     return text.str();
 }
 
+namespace {
+// The aliases and constraints that make parameters follow others' shifts. A parameter that has an alias keeps it.
+class ShiftRelations {
+public:
+    ShiftRelations(Project& project, const std::function<void(const std::string& path)>& refuse)
+        : project_(project), refuse_(refuse) {
+        for (const auto& slot : named_slots(project)) names_.emplace(slot.parameter, slot.unique_name);
+        for (const auto& row : project.aliases) aliased_.emplace(row->parameter_unique_name.value(), row->id.value());
+    }
+
+    std::string alias(Parameter* parameter, const std::string& id, const std::string& path) {
+        const auto name = names_.find(parameter);
+        if (name == names_.end()) refuse_(path);
+        const auto [known, added] = aliased_.emplace(name->second, id);
+        if (added) {
+            auto row = std::make_shared<ParameterAlias>();
+            row->id = id;
+            row->parameter_unique_name = name->second;
+            project_.aliases.push_back(row);
+        }
+        return known->second;
+    }
+
+    void follow(Parameter* parameter, const std::string& id, const std::string& path,
+                const std::vector<FollowedShift>& shifts) {
+        std::string expression = " = " + relation_number(parameter->value.get());
+        for (const auto& shift : shifts) {
+            expression += " + " + relation_number(shift.factor) + " * (" + alias(shift.leader, shift.id, shift.path) +
+                          " - (" + relation_number(shift.leader->value.get()) + "))";
+        }
+        auto constraint = std::make_shared<ParameterConstraint>();
+        const std::string target = alias(parameter, id, path);
+        constraint->id = target;
+        constraint->expression = target + expression;
+        parameter->free = false;
+        parameter->uncertainty = 0.;
+        project_.constraints.push_back(constraint);
+    }
+
+private:
+    Project& project_;
+    const std::function<void(const std::string& path)>& refuse_;
+    std::map<Parameter*, std::string> names_;
+    std::map<std::string, std::string> aliased_;
+};
+}  // namespace
+
 void add_shared_shift_relations(Project& project, const std::vector<SharedShiftGroup>& groups,
                                 const std::function<void(const std::string& path)>& refuse) {
-    std::map<Parameter*, std::string> names;
-    for (const auto& slot : named_slots(project)) {
-        names.emplace(slot.parameter, slot.unique_name);
-    }
+    ShiftRelations relations(project, refuse);
     for (const auto& group : groups) {
-        const auto& members = group.members;
-        for (std::size_t i = 0; i < members.size(); ++i) {
-            const auto& member = members[i];
-            auto alias = std::make_shared<ParameterAlias>();
-            alias->id = group.id + "_" + std::to_string(i);
-            const auto name = names.find(member.parameter);
-            if (name == names.end()) refuse(member.path);
-            alias->parameter_unique_name = name->second;
-            project.aliases.push_back(alias);
-            if (i == 0) {
-                continue;
-            }
-            const auto& leader = members.front();
-            auto constraint = std::make_shared<ParameterConstraint>();
-            constraint->id = alias->id.value();
-            constraint->expression = alias->id.value() + " = " + relation_number(member.parameter->value.get()) +
-                " + " + relation_number(member.direction / leader.direction) + " * (" + group.id + "_0 - (" +
-                relation_number(leader.parameter->value.get()) + "))";
-            member.parameter->free = false;
-            member.parameter->uncertainty = 0.;
-            project.constraints.push_back(constraint);
+        if (group.members.empty()) continue;
+        const auto& leader = group.members.front();
+        relations.alias(leader.parameter, group.id + "_0", leader.path);
+        for (std::size_t i = 1; i < group.members.size(); ++i) {
+            const auto& member = group.members[i];
+            relations.follow(member.parameter, group.id + "_" + std::to_string(i), member.path,
+                             {{leader.parameter, member.direction / leader.direction, group.id + "_0", leader.path}});
         }
     }
+}
+
+void add_followed_shifts(Project& project, Parameter* parameter, const std::string& id, const std::string& path,
+                         const std::vector<FollowedShift>& shifts,
+                         const std::function<void(const std::string& path)>& refuse) {
+    ShiftRelations(project, refuse).follow(parameter, id, path, shifts);
 }
 
 double cell_volume(const Structure& structure) {
