@@ -42,7 +42,11 @@ A new public repository named `crysta` holds no source. It only builds, tests an
    prove that edi works with the archives.
 6. **Credentials.** Only the public repository's `main` workflows get a key. Reading the source uses a token for the private
    repository alone with read access; publishing uses a separate app installed only on the public repository. The source is
-   neither stored nor printed, by the same filter and store check as in ADR-0083.
+   neither stored nor printed, by the same filter and store check as in ADR-0083. Until edi stops reading the source, its
+   key is an environment secret of each environment whose jobs read the source (`crysta-source`, `codesign`, `public-site`,
+   `testing-feed`), never a repository secret; `tools/ci/ci_shape.py` refuses a job that reads the source anywhere else.
+   Every source read checks that GitHub answers with the private source's id, since an old name keeps answering after
+   a rename.
 7. **Retired in edi:** `crysta-pin.yml`, `crysta-sdk.yml`, `crysta.yml` and every other crysta build or test, through ADR-0145's
    two-step removal of required steps.
 
