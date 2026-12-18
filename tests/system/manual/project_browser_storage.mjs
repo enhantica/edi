@@ -37,6 +37,13 @@ const fixture = join(repo, 'tests/fixtures/project_archive/sc-neut-cwl_tb2ti2o7-
 const documents = spawnSync('python', ['-c', 'import base64,json,sys,zipfile\nwith zipfile.ZipFile(sys.argv[1]) as z: print(json.dumps({n:base64.b64encode(z.read(n)).decode() for n in z.namelist() if not n.endswith("/")}))', fixture], {encoding:'utf8'});
 assert.equal(documents.status, 0, 'Browser input comes from Python zipfile, independently of the app');
 const initial = JSON.parse(documents.stdout);
+const omittedFromStoredCopy = Object.fromEntries(Object.entries({
+  '.git/config': '[core]\n\tbare = false\n',
+  'build/notes.txt': 'Build notes written outside the app',
+  'tools/cache.pyc': 'Local cache written outside the app',
+}).map(([name, text]) => [name, Buffer.from(text).toString('base64')]));
+const unrelatedName = 'local-notes.txt';
+const unrelatedText = 'Notes added outside the app after Open';
 const observation=JSON.parse(await readFile(join(repo,'tests/fixtures/project_archive/browser_save_observation.json'),'utf8')).controls;
 const offersProjectRecord=options=>options?.types?.some(type=>
   Object.values(type.accept??{}).some(extensions=>Array.isArray(extensions)&&
@@ -138,7 +145,7 @@ try {
         window.showSaveFilePicker=async options=>{window.__storageSaveOptions=await pickerFacts(options);++window.__storagePicks.save;return await (await window.__storageExportHandles).getFileHandle('destination.zip',{create:true});};
 
       }
-    },{initial,scenario,fallback,boundary});
+    },{initial:scenario==='disk-folder'?{...initial,...omittedFromStoredCopy}:initial,scenario,fallback,boundary});
     const navigationError=error=>/Execution context was destroyed|Cannot find context|navigated/i.test(error.message);
     const evaluate=async(expression,arg)=>{
       const deadline=Date.now()+45000;
@@ -389,7 +396,15 @@ try {
       }
     }
     await control(/^Analysis$/,'tab');
-    if(scenario==='disk-folder')assert((await page.evaluate(()=>window.__storagePicks.directory))>0,'The disk-folder case actually reaches the directory picker');
+    if(scenario==='disk-folder'){
+      assert((await page.evaluate(()=>window.__storagePicks.directory))>0,'The disk-folder case actually reaches the directory picker');
+      await page.evaluate(async ({name,text})=>{
+        const folder=await window.__storageHandles;
+        const stream=await (await folder.getFileHandle(name,{create:true})).createWritable();
+        await stream.write(text);
+        await stream.close();
+      },{name:unrelatedName,text:unrelatedText});
+    }
     if(scenario==='disk-record'||scenario==='disk-zip')assert((await page.evaluate(()=>window.__storagePicks.open))>0,'Each ZIP Open regression route reaches the actual file-handle picker');
     if(chooserScenario){
       const folder=scenario.includes('-folder-'),copy=scenario.endsWith('-copy');
@@ -533,6 +548,13 @@ try {
       assert(candidates.length>0,'Chromium ordinary Save writes the opened real file or folder in place');stored=candidates;await location((scenario==='disk-zip'||scenario==='disk-record')?/^picked\.zip$/:/^test-picked-output$/);
     }
     await clean();
+    if(scenario==='disk-folder'){
+      const disk=await readFiles(true);
+      const retained={...omittedFromStoredCopy,[unrelatedName]:Buffer.from(unrelatedText).toString('base64')};
+      for(const [path,bytes] of Object.entries(retained))
+        assert.equal(disk['selected-folder/'+path],bytes,'Ordinary Save preserves the original bytes of '+path);
+      stored=stored.map(members=>Object.fromEntries(Object.entries(members).filter(([path])=>!Object.hasOwn(retained,path))));
+    }
     assert.deepEqual(events,before,'Ordinary Save has no download, file chooser or browser dialog');
     assert.deepEqual(await page.evaluate(()=>window.__storagePicks),picksBefore,'Ordinary Save never asks for another disk location');
     if(fallback){
