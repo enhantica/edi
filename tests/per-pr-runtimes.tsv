@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T20:47:06Z
+# measured_utc = 2026-12-18T20:52:38Z
 #
-# Recorded from: scoped serial measurement of twelve browser disk arrival cases
-# Collected tests: 344386; with a reported duration: 117328
+# Recorded from: scoped serial measurement of fourteen browser omitted input cases
+# Collected tests: 344400; with a reported duration: 117342
 # Module-scoped fixture costs recorded: 264
 #
 # Breaches are decided PER TIER against the table
@@ -29,9 +29,9 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316418
+# inventory_python = 316432
 # inventory_cpp = 78
-# inventory_measured = 222805
+# inventory_measured = 222819
 # inventory_unmeasured = 93691
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 120305
@@ -306014,6 +306014,20 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.p
 1.750	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[interrupted]
 0.990	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[missing-archive]
 1.090	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[missing-member]
+1.060	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-finder-added]
+1.150	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-git-config-edited]
+1.110	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-git-index-added]
+1.000	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-hidden-scan-added]
+1.020	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-link-added]
+1.080	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-link-edited]
+2.840	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-link-removed]
+1.120	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-neighbor-added]
+2.370	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-neighbor-edited]
+1.030	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-neighbor-removed]
+1.800	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-notes-added]
+1.010	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-scan-added]
+1.080	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-scan-edited]
+1.000	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[omitted-scan-removed]
 0.900	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[outside-removal]
 1.300	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[outside-replacement]
 1.060	tests/system/py/test_project_transactions.py::test_browser_new_folder_publication[overlapping-saves]

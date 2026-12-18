@@ -52,11 +52,13 @@ async function install(page) {
     invoke('edi_storage_install');
     const S = globalThis.ediStorage;
     const paths = new Map();
+    const excludedFromCopy = path => path.split('/').some(part => part.startsWith('.') || part === 'build');
     // Only the app's data marshalling is stood in for; the files, records and locks are the browser's.
     S.policy = (operation, args) => {
       if (operation === 0) return crypto.randomUUID();
       if (operation === 2) return void paths.set(args.key, args.paths);
-      if (operation === 3) return (paths.get(args.key) ?? []).filter(path => !args.paths.includes(path));
+      if (operation === 3)
+        return (paths.get(args.key) ?? []).filter(path => !args.paths.includes(path) && !excludedFromCopy(path));
       if (operation === 5)
         return {...args.record, key: args.key, kind: args.kind, name: args.name, saved: true,
                 ...(args.handle ? {handle: args.handle} : {})};
@@ -70,7 +72,7 @@ async function install(page) {
       if (operation === 16) return args.record.kind === 'folder';
       if (operation === 17) return {ok: true};
       if (operation === 18) return {ok: true, key: args.key};
-      if (operation === 22) return args.path.split('/').some(part => part.startsWith('.') || part === 'build');
+      if (operation === 22) return excludedFromCopy(args.path);
       if (operation === 21) return verdicts.shift() ?? {outcome: 'go'};
       throw new Error('Unexpected storage marshalling operation ' + operation);
     };
@@ -622,6 +624,65 @@ async function arrived(first, second, name, {declared, conflict, content = frame
   }
 }
 
+const buildScan = scan('build/scan');
+const scanFrame = 'build/scan/1.dat';
+const linkedFrame = 'build/Data/x.xye';
+const buildLink = {'experiments/linked.edi': "data_linked\n_data_source.file_name './build/Data/x.xye'\n"};
+const metadata = {'experiments/metadata.edi': "data_metadata\n_note 'The Git config is maintained separately'\n"};
+const omittedCases = {
+  'omitted-scan-added': {declared: buildScan, present: scanFrame, path: 'build/scan/4.dat', refuse: true},
+  'omitted-scan-edited': {
+    declared: scan("'./build/other/../scan/'"), present: scanFrame, path: scanFrame, refuse: true,
+  },
+  'omitted-scan-removed': {declared: buildScan, present: scanFrame, path: scanFrame, remove: true, refuse: true},
+  'omitted-hidden-scan-added': {
+    declared: scan('.scans'), present: '.scans/1.dat', path: '.scans/2.dat', refuse: true,
+  },
+  'omitted-link-added': {declared: buildLink, present: scanFrame, path: linkedFrame, refuse: true},
+  'omitted-link-edited': {declared: buildLink, present: linkedFrame, path: linkedFrame, refuse: true},
+  'omitted-link-removed': {declared: buildLink, present: linkedFrame, path: linkedFrame, remove: true, refuse: true},
+  'omitted-notes-added': {declared: buildScan, present: scanFrame, path: 'notes.txt', content: 'New notes'},
+  'omitted-neighbor-added': {declared: buildScan, present: scanFrame, path: 'build/other/4.dat'},
+  'omitted-neighbor-edited': {declared: scan('data'), present: scanFrame, path: scanFrame},
+  'omitted-neighbor-removed': {present: scanFrame, path: scanFrame, remove: true},
+  'omitted-git-config-edited': {
+    declared: {...scan('.'), ...metadata}, present: '.git/config', path: '.git/config', content: 'New Git config',
+  },
+  'omitted-git-index-added': {declared: metadata, present: '.git/HEAD', path: '.git/index', content: 'New Git index'},
+  'omitted-finder-added': {
+    declared: buildScan, present: scanFrame, path: 'build/scan/.DS_Store', content: 'New Finder metadata',
+  },
+};
+
+async function omitted(first, second, name, {declared, present, path, remove, refuse, content = '1 144 12\n2 97 10\n'}) {
+  const members = {...project('Opened bytes'), ...declared};
+  const disk = {...members, [present]: frame};
+  const key = await openProject(first, second, name, disk);
+  if (remove) {
+    await call(second, 'drop', name + '/' + path);
+    delete disk[path];
+  } else {
+    await call(second, 'place', name, path, content);
+    disk[path] = content;
+  }
+  // The stored copy omits the build or hidden member that was on disk at Open.
+  const staged = {...members, ...project('Edited bytes')};
+  const {answer, writes} = await call(first, 'writeObserved', key, name, staged);
+  const files = await call(second, 'files', name);
+  if (refuse) {
+    assert.deepEqual({saved: answer.ok, writes, files}, {saved: false, writes: [], files: disk},
+      'Save refuses the changed input omitted from the stored copy before opening any member for writing: ' + path);
+    assert(answer.message?.includes(path), 'The refusal identifies the omitted input that changed on disk: ' + path);
+  } else {
+    assert(saved(answer), 'Save succeeds when the change is outside the project inputs: ' + answer.message);
+    assert.deepEqual(files, {...disk, ...staged}, 'Save preserves the external change while publishing the staged edits');
+    const next = {...members, ...project('Edited again')};
+    assert(saved(await call(first, 'write', key, name, next)), 'A subsequent Save still accepts the external change');
+    assert.deepEqual(await call(second, 'files', name), {...disk, ...next},
+      'A subsequent Save still preserves the external change');
+  }
+}
+
 const controls = {
   together, appearing, unrecorded, interrupted, again,
   'stale-tab': staleTab,
@@ -644,11 +705,13 @@ const controls = {
 };
 try {
   const arrival = Object.hasOwn(arrivedCases, scenario) ? arrivedCases[scenario] : null;
-  assert(arrival || Object.hasOwn(controls, scenario), 'The browser runs one named control');
+  const omission = Object.hasOwn(omittedCases, scenario) ? omittedCases[scenario] : null;
+  assert(arrival || omission || Object.hasOwn(controls, scenario), 'The browser runs one named control');
   const context = await browser.newContext();
   const first = await context.newPage(), second = await context.newPage();
   await Promise.all([install(first), install(second)]);
   if (arrival) await arrived(first, second, scenario, arrival);
+  else if (omission) await omitted(first, second, scenario, omission);
   else await controls[scenario](first, second, context);
 } finally {
   await browser.close();
