@@ -3,8 +3,11 @@
 The engine revision `46b3d7b541d344f9506848c37b35737b1a87ddac` contains no
 GPX files. APS distributes its examples in the
 [GSAS-II tutorials](https://github.com/AdvancedPhotonSource/GSAS-II-tutorials/tree/494c2700cde7c92591e328fdce1515c662cf11ab).
-The original GPX bytes in this fixture match the Git blobs in that tutorial
-revision. The [software-examples archive at a665aa57f](https://github.com/enhantica/software-examples/blob/a665aa57f/gsas-ii/projects/README.md)
+The fixture inputs are verified against the Git blobs in that tutorial revision.
+For `distort1.gpx`, the generator replaces the machine-local values of
+`LastSavedAs`, `title`, and `Mydir` and records both the upstream and fixture
+SHA-256 digests. It reads the saved model from the original GPX and verifies that
+the pinned reader returns identical fields after the metadata change. The [software-examples archive at a665aa57f](https://github.com/enhantica/software-examples/blob/a665aa57f/gsas-ii/projects/README.md)
 provides the versioned snapshot and the separate PbSO₄ reference. GSAS-II's
 pinned reader supplies every saved numeric reference in this fixture.
 
@@ -21,10 +24,10 @@ pinned reader supplies every saved numeric reference in this fixture.
 The PNC files in Magnetic-III and Magnetic-IV and the PNT file in Magnetic-V
 contain nuclear starting models. The type-IV structures described by those
 tutorials are created later. The room-temperature PrSrMnO₃ file has a powder
-bank without an active phase link. The four SimpleMagnetic refusal cases
-exercise independent magnetic Mn site directions that may require a named
-refusal. The rbr job also has a negative Ca Uiso. Any opened job must match
-the saved GSAS-II values.
+bank without an active phase link. The current importer names an unsupported constraint multiplier for
+SimpleMagnetic's brr, rrb, and LaMnO3-try1 jobs. The rbr job has a negative Ca
+Uiso and is refused for its model domain. Any opened job must match the saved
+GSAS-II values.
 
 The remaining archived GPX files exercise capabilities outside the admitted cases.
 

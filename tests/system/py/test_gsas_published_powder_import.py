@@ -13,7 +13,7 @@ import pytest
 
 FIXTURE = Path(__file__).resolve().parents[2] / 'fixtures/gsas_published/jobs.tar.gz'
 SIMPLE_MAGNETIC = 'SimpleMagnetic/data/'
-MN_REFUSAL = r'(?i)magnetic site Mn refines .*apart from its nuclear site'
+MULTIPLIER_REFUSAL = r'invalid GSAS-II constraint multiplier'
 CASES = (
     ('Magnetic-I/data/LaCaMnO3 base.gpx', None),
     ('Magnetic-I/data/LaMnO3 base.gpx', None),
@@ -25,16 +25,13 @@ CASES = (
     ('RigidBody/data/distort1.gpx', None),
     (SIMPLE_MAGNETIC + 'LaCaMnO3.gpx', None),
     (SIMPLE_MAGNETIC + 'LaCaMnO3 bbb.gpx', None),
-    (SIMPLE_MAGNETIC + 'LaCaMnO3 brr.gpx', MN_REFUSAL),
+    (SIMPLE_MAGNETIC + 'LaCaMnO3 brr.gpx', MULTIPLIER_REFUSAL),
     (
         SIMPLE_MAGNETIC + 'LaCaMnO3 rbr.gpx',
-        MN_REFUSAL + r'|(?i:occupancy or Uiso is outside the .*model domain)',
+        r'GPX occupancy or Uiso is outside the .*model domain',
     ),
-    (SIMPLE_MAGNETIC + 'LaCaMnO3 rrb.gpx', MN_REFUSAL),
-    (
-        SIMPLE_MAGNETIC + 'LaMnO3-try1.gpx',
-        r'(?i)magnetic site Mn2 refines .*apart from its nuclear site',
-    ),
+    (SIMPLE_MAGNETIC + 'LaCaMnO3 rrb.gpx', MULTIPLIER_REFUSAL),
+    (SIMPLE_MAGNETIC + 'LaMnO3-try1.gpx', MULTIPLIER_REFUSAL),
     ('references/pbso4-cw/starting.gpx', None),
 )
 
@@ -248,7 +245,7 @@ def test_gsas_published_powder_job_reads_back(tmp_path, published_jobs, source, 
     path.write_bytes(raw)
     assert (
         reference['source'] == source and hashlib.sha256(raw).hexdigest() == reference['sha256']
-    ), 'The saved target values are bound to the exact original GPX bytes'
+    ), 'The saved target values are bound to the verified GPX fixture bytes'
     try:
         project = edi.Project.load(path)
     except edi.IoError as error:

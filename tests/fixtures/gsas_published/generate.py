@@ -1,4 +1,4 @@
-"""Freeze original APS GPX bytes and saved values from the pinned GSAS-II reader.
+"""Freeze APS GPX inputs and saved values from the pinned GSAS-II reader.
 
 Pass the gsas-ii directory at software-examples a665aa57f and the output
 archive. Run with tools/deps/gsas-ii's Python from the edi root. The optional
@@ -10,8 +10,11 @@ import gzip
 import hashlib
 import io
 import json
+import pickletools
+import struct
 import tarfile
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 from GSASII.GSASIIscriptable import G2Project
@@ -37,6 +40,8 @@ CASES = (
     'SimpleMagnetic/data/LaMnO3-try1.gpx',
 )
 PBSO4 = 'references/pbso4-cw/starting.gpx'
+RIGID_BODY = 'RigidBody/data/distort1.gpx'
+PATH_METADATA = {'LastSavedAs': 'distort1.gpx', 'title': 'distort1.gpx', 'Mydir': '.'}
 INSTRUMENT_FIELDS = (
     'Lam',
     'Lam1',
@@ -121,6 +126,47 @@ def fields(path):
     }
 
 
+def scrub_rigid_body_paths(raw):
+    """Replace three path metadata values without serializing any model data."""
+    stream = io.BytesIO(raw)
+    edits = {}
+    seen = set()
+    while stream.tell() < len(raw):
+        ops = list(pickletools.genops(stream))
+        if ops[0][0].name != 'PROTO' or ops[0][1] != 2:
+            raise ValueError('The original GPX must use unframed pickle protocol two')
+        for index in range(2, len(ops)):
+            op, value, offset = ops[index]
+            key = ops[index - 2][1]
+            if op.name != 'BINUNICODE' or not value.startswith('/') or key not in PATH_METADATA:
+                continue
+            if key in seen:
+                raise ValueError(f'The GPX repeats path metadata field {key}')
+            seen.add(key)
+            replacement = PATH_METADATA[key].encode()
+            end = offset + 5 + len(value.encode())
+            edits[offset] = (end, b'X' + struct.pack('<I', len(replacement)) + replacement)
+    if seen != PATH_METADATA.keys():
+        raise ValueError('The original GPX must contain the three documented path fields')
+    result = bytearray(raw)
+    for offset, (end, payload) in reversed(edits.items()):
+        result[offset:end] = payload
+    return bytes(result)
+
+
+def verified_payload(name, raw, reference):
+    if name != RIGID_BODY:
+        return raw
+    reference['upstream_sha256'] = hashlib.sha256(raw).hexdigest()
+    payload = scrub_rigid_body_paths(raw)
+    with TemporaryDirectory() as work:
+        candidate = Path(work) / 'distort1.gpx'
+        candidate.write_bytes(payload)
+        if fields(candidate) != {key: reference[key] for key in ('phases', 'banks')}:
+            raise ValueError('The path metadata must leave the saved GSAS-II model unchanged')
+    return payload
+
+
 def add_member(archive, name, data):
     member = tarfile.TarInfo(name)
     member.size = len(data)
@@ -163,7 +209,9 @@ def main():
                 'sha256': hashlib.sha256(raw).hexdigest(),
                 **fields(source),
             }
-            add_member(archive, name, raw)
+            payload = verified_payload(name, raw, reference)
+            reference['sha256'] = hashlib.sha256(payload).hexdigest()
+            add_member(archive, name, payload)
             add_member(
                 archive,
                 f'{name}.json',
