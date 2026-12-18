@@ -1464,6 +1464,10 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
         tables.back().id = ids.take();
         for (std::size_t i = 0; i < structure->atom_sites.size(); ++i) tables.back().atom_ids.push_back(ids.take());
         magnetics.push_back(magnetic_tables(*structure, tables.back(), ids, relations));
+        // GSAS-II pairs a magnetic site with the nuclear site of the same name and type, so both carry the ion.
+        if (magnetics.back()) {
+            for (const auto& [i, symbol] : magnetics.back()->sites) tables.back().symbols[i] = symbol;
+        }
         if (magnetics.back()) {
             for (const auto& other : project.structures) {
                 if (other->name.value() == magnetics.back()->name) {

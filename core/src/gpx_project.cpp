@@ -222,9 +222,9 @@ Object magnetic_model(const Records& record, Id phase, const Object& standard) {
         }
         require(std::abs(record.number(row[13]) - atom[6].number("isotropic displacement")) < 1e-8,
                 "independent magnetic site displacement is not representable");
+        // The site's position, occupancy and Uiso are the nuclear site's, which edi holds once; their flags are
+        // the nuclear site's to set, and an equivalence that ties the copy to them is read as that pairing.
         const auto& flags = record.text(row[2]);
-        require(flags.find('X') == std::string::npos && flags.find('F') == std::string::npos,
-                "independent magnetic site refinement is not representable");
         moments.emplace_back(Array{name, type, record.number(row[7]), record.number(row[8]),
                                    record.number(row[9]),
                                    Array(3, flags.find('M') != std::string::npos)});
@@ -411,17 +411,29 @@ Object background_model(const Records& record, Id input) {
         require(!active(record, extra, key),
                 std::string("unsupported additional background: ") + key);
     }
+    // A fixed background pattern: another histogram, added times a multiplier and not refined.
+    json::Value pattern, multiplier;
     if (const auto link = record.find(extra, "background PWDR")) {
         const auto& values = record.sequence(*link);
-        require(!values.empty() && !record.truth(values[0]),
-                "unsupported linked powder background");
+        require(!values.empty(), "unsupported linked powder background");
+        if (record.truth(values[0])) {
+            require(values.size() == 3 && !record.truth(values[2]),
+                    "a refined background pattern is not read");
+            pattern = std::string(record.text(values[0]));
+            multiplier = record.number(values[1]);
+        }
     }
     Array coefficients;
     for (std::size_t i = 3; i < terms.size(); ++i)
         coefficients.emplace_back(record.number(terms[i]));
-    return {{"refine", record.truth(terms[1])},
-            {"coefficients", std::move(coefficients)},
-            {"basis", kind}};
+    Object out{{"refine", record.truth(terms[1])},
+               {"coefficients", std::move(coefficients)},
+               {"basis", kind}};
+    if (!pattern.is_null()) {
+        out.emplace_back("pattern", std::move(pattern));
+        out.emplace_back("pattern_multiplier", std::move(multiplier));
+    }
+    return out;
 }
 
 Array observations(const Records& record, Id input) {
@@ -463,166 +475,169 @@ Array observations(const Records& record, Id input) {
     }
     return output;
 }
-void require_paired_constraints(const Records& record, Id input, Id nuclear_phase,
-                                Id magnetic_phase, Id histogram, Object& magnetic_model) {
-    const auto random_id = [&](Id object, const char* field) {
-        const auto* value = std::get_if<std::int64_t>(&record.value(record.field(object, field)));
-        require(value != nullptr, std::string("invalid paired phase identifier ") + field);
+// GSAS-II's equivalences as edi relations. Each variable is resolved to a phase (by index, or the paired magnetic
+// phase), a histogram (by index) and a site label. A paired magnetic phase repeats its nuclear phase's sites, scale
+// and widths, so its copies of them are read as the nuclear values: a row that then names one value only is the
+// pairing itself. Equal isotropic displacements in the Phase group stay ADP ties, as before; every other row is a
+// relation the import resolves (`relations`), and a moment hold clears the moment's flag.
+struct ReadConstraints {
+    Array adp_ties;
+    Array relations;
+};
+
+ReadConstraints read_constraints(const Records& record, Id input, const std::vector<Id>& phases,
+                                 std::optional<Id> magnetic, const std::vector<Id>& histograms,
+                                 Object* magnetic_model) {
+    const auto random_id = [&](Id object) {
+        const auto* value = std::get_if<std::int64_t>(&record.value(record.field(object, "ranId")));
+        require(value != nullptr, "invalid GSAS-II random identifier");
         return *value;
     };
-    const auto nuclear_id = random_id(nuclear_phase, "ranId");
-    const auto magnetic_id = random_id(magnetic_phase, "ranId");
-    const auto histogram_id = random_id(histogram, "ranId");
-    const auto label = [&](Id phase, std::int64_t identifier) {
+    std::vector<std::int64_t> phase_ids, histogram_ids;
+    for (const auto phase : phases) phase_ids.push_back(random_id(phase));
+    for (const auto histogram : histograms) histogram_ids.push_back(random_id(histogram));
+    const std::optional<std::int64_t> magnetic_id =
+        magnetic ? std::optional<std::int64_t>(random_id(*magnetic)) : std::nullopt;
+    // A site's row in `phase` by its random id.
+    const auto site = [&](Id phase, std::int64_t identifier) -> const Sequence& {
         for (const auto atom : record.sequence(record.field(phase, "Atoms"))) {
             const auto& fields = record.sequence(atom);
             const auto* key = std::get_if<std::int64_t>(&record.value(fields.back()));
-            if (key && *key == identifier) return record.text(fields[0]);
+            if (key && *key == identifier) return fields;
         }
-        refuse("unresolved paired constraint site");
+        refuse("unresolved GSAS-II constraint site");
     };
+    struct Term {
+        double multiplier = 0.;
+        Object variable;
+        std::string key;
+        bool moment = false;
+    };
+    const auto resolve = [&](Id term_id) {
+        const auto& term = record.sequence(term_id);
+        require(term.size() == 2, "invalid GSAS-II constraint term");
+        const auto* variable = std::get_if<ObjectState>(&record.value(term[1]));
+        if (!variable || variable->type != Factory::Variable || !variable->state) {
+            refuse("invalid GSAS-II constraint variable");
+        }
+        const auto state = *variable->state;
+        Term out;
+        out.multiplier = record.number(term[0]);
+        require(std::isfinite(out.multiplier) && out.multiplier != 0., "invalid GSAS-II constraint multiplier");
+        const auto name = std::string(record.text(record.field(state, "name")));
+        const auto* phase = std::get_if<std::int64_t>(&record.value(record.field(state, "phase")));
+        const auto* histogram = std::get_if<std::int64_t>(&record.value(record.field(state, "histogram")));
+        const auto* atom = std::get_if<std::int64_t>(&record.value(record.field(state, "atom")));
+        require((phase || record.none(record.field(state, "phase"))) &&
+                    (histogram || record.none(record.field(state, "histogram"))) &&
+                    (atom || record.none(record.field(state, "atom"))),
+                "invalid GSAS-II constraint identifiers");
+        json::Value phase_index, histogram_index, label;
+        out.moment = name == "AMx" || name == "AMy" || name == "AMz";
+        if (phase) {
+            Id phase_record = 0;
+            if (magnetic_id && *phase == *magnetic_id) {
+                phase_record = *magnetic;
+                // A copy of a nuclear value is that value; a moment is the magnetic site's own.
+                phase_index = out.moment ? json::Value(-1.) : json::Value(0.);
+            } else {
+                const auto found = std::find(phase_ids.begin(), phase_ids.end(), *phase);
+                require(found != phase_ids.end(), "GSAS-II constraint names an unknown phase");
+                phase_record = phases[static_cast<std::size_t>(found - phase_ids.begin())];
+                phase_index = static_cast<double>(found - phase_ids.begin());
+                require(!out.moment, "GSAS-II constraint names a moment of a nuclear phase");
+            }
+            if (atom) label = std::string(record.text(site(phase_record, *atom)[0]));
+        } else {
+            require(!atom, "GSAS-II constraint names a site without its phase");
+        }
+        if (histogram) {
+            const auto found = std::find(histogram_ids.begin(), histogram_ids.end(), *histogram);
+            require(found != histogram_ids.end(), "GSAS-II constraint names an unknown histogram");
+            histogram_index = static_cast<double>(found - histogram_ids.begin());
+        }
+        out.variable = Object{{"name", name}, {"phase", phase_index}, {"histogram", histogram_index},
+                              {"atom", label}};
+        out.key = json::write(out.variable);
+        return out;
+    };
+    ReadConstraints out;
+    std::vector<std::string> written;
     const auto& groups = record.dictionary(input).pairs;
     for (std::size_t i = 0; i < groups.size(); i += 2) {
         const auto& scope = record.text(groups[i]);
         if (scope.starts_with('_') || !record.truth(groups[i + 1])) continue;
-        require(scope == "HAP" || scope == "Phase", "unsupported paired magnetic constraint");
-        for (const auto id : record.sequence(groups[i + 1])) {
-            const auto& terms = record.sequence(id);
-            if (scope == "Phase" && terms.size() == 4 && record.text(terms.back()) == "h") {
-                const auto& term = record.sequence(terms.front());
-                require(term.size() == 2, "invalid held magnetic variable");
-                const auto* variable = std::get_if<ObjectState>(&record.value(term[1]));
-                if (!variable || variable->type != Factory::Variable || !variable->state) {
-                    refuse("invalid held magnetic variable");
-                }
-                const auto state = *variable->state;
-                const auto& name = record.text(record.field(state, "name"));
-                const auto axis =
-                    name == "AMx" ? 0 : (name == "AMy" ? 1 : (name == "AMz" ? 2 : -1));
-                const auto atom_id =
-                    std::get_if<std::int64_t>(&record.value(record.field(state, "atom")));
-                const auto phase =
-                    std::get_if<std::int64_t>(&record.value(record.field(state, "phase")));
-                const auto expected = std::get_if<std::int64_t>(
-                    &record.value(record.field(magnetic_phase, "ranId")));
-                require(axis >= 0 && atom_id && phase && expected && *phase == *expected,
-                        "unsupported held magnetic variable");
-                const auto& atoms = record.sequence(record.field(magnetic_phase, "Atoms"));
+        require(scope == "Hist" || scope == "HAP" || scope == "Phase", "unsupported GSAS-II " +
+                                                                           std::string(scope) + " constraints");
+        for (const auto row : record.sequence(groups[i + 1])) {
+            const auto& terms = record.sequence(row);
+            require(!terms.empty(), "empty GSAS-II constraint");
+            if (terms.size() == 4 && record.text(terms.back()) == "h") {
+                const auto held = resolve(terms.front());
+                require(magnetic_model != nullptr && held.moment,
+                        "unsupported GSAS-II hold: only a magnetic moment component is held");
+                const auto& name = held.variable.front().second.string("name");
+                const auto& label = held.variable.back().second.string("atom");
                 auto& moments = std::get<Array>(
-                    std::find_if(magnetic_model.begin(), magnetic_model.end(),
+                    std::find_if(magnetic_model->begin(), magnetic_model->end(),
                                  [](const auto& entry) { return entry.first == "moments"; })
                         ->second.data);
+                const auto& atoms = record.sequence(record.field(*magnetic, "Atoms"));
                 bool found = false;
-                for (std::size_t k = 0; k < atoms.size(); ++k) {
-                    const auto& site = record.sequence(atoms[k]);
-                    const auto* ref = std::get_if<std::int64_t>(&record.value(site.back()));
-                    if (!ref || *ref != *atom_id) continue;
+                for (std::size_t k = 0; k < atoms.size() && !found; ++k) {
+                    if (record.text(record.sequence(atoms[k])[0]) != label) continue;
                     auto& flags = std::get<Array>(std::get<Array>(moments[k].data)[5].data);
-                    flags[static_cast<std::size_t>(axis)] = false;
+                    flags[static_cast<std::size_t>(name.back() - 'x')] = false;
                     found = true;
-                    break;
                 }
                 require(found, "unresolved held magnetic variable");
                 continue;
             }
-            require(terms.size() == 5 && record.text(terms.back()) == "e",
-                    "unsupported magnetic hold or parameter constraint");
-            std::string_view name;
-            std::array<Id, 2> states{};
-            for (std::size_t j = 0; j < 2; ++j) {
-                const auto& term = record.sequence(terms[j]);
-                require(term.size() == 2 && record.number(term[0]) == 1.,
-                        "unsupported magnetic constraint multiplier");
-                const auto* variable = std::get_if<ObjectState>(&record.value(term[1]));
-                if (!variable || variable->type != Factory::Variable || !variable->state) {
-                    refuse("invalid magnetic constraint variable");
-                }
-                states[j] = *variable->state;
-                const auto& item = record.text(record.field(states[j], "name"));
-                if (j == 0) name = item;
-                require(item == name, "paired constraint mixes parameters");
-            }
-            const bool hap = name == "Scale" || name == "Size;i" || name == "Mustrain;i";
-            const bool atomic = name == "Afrac" || name == "AUiso" || name == "AU11" ||
-                                name == "AU22" || name == "AU33" || name == "AU12" ||
-                                name == "AU13" || name == "AU23";
-            const bool cell =
-                name.size() == 2 && name[0] == 'A' && name[1] >= '0' && name[1] <= '5';
-            require(scope == "HAP" ? hap : (atomic || cell), "unsupported paired constraint");
-            const auto first = random_id(states[0], "phase");
-            const auto second = random_id(states[1], "phase");
-            require((first == nuclear_id && second == magnetic_id) ||
-                        (first == magnetic_id && second == nuclear_id),
-                    "paired constraint does not tie the two source phases");
-            if (hap) {
-                require(random_id(states[0], "histogram") == histogram_id &&
-                            random_id(states[1], "histogram") == histogram_id,
-                        "paired constraint has a different histogram");
-            } else if (atomic) {
-                require(label(first == nuclear_id ? nuclear_phase : magnetic_phase,
-                              random_id(states[0], "atom")) ==
-                            label(second == nuclear_id ? nuclear_phase : magnetic_phase,
-                                  random_id(states[1], "atom")),
-                        "paired constraint refers to distinct sites");
-            }
-        }
-    }
-}
-
-Array adp_ties(const Records& record, Id constraints, const std::vector<Id>& phases) {
-    const auto& groups = record.dictionary(constraints).pairs;
-    Array result;
-    for (std::size_t i = 0; i < groups.size(); i += 2) {
-        const auto& scope = record.text(groups[i]);
-        if (scope.starts_with('_') || !record.truth(groups[i + 1])) continue;
-        require(scope == "Phase", "unsupported GSAS-II non-phase constraints");
-        for (const auto row : record.sequence(groups[i + 1])) {
-            const auto& terms = record.sequence(row);
             require(terms.size() >= 5 && record.text(terms.back()) == "e",
-                    "unsupported GSAS-II phase constraint type");
-            Array group;
+                    "unsupported GSAS-II constraint type");
+            std::vector<Term> distinct;
             for (std::size_t j = 0; j + 3 < terms.size(); ++j) {
-                const auto& term = record.sequence(terms[j]);
-                require(term.size() == 2 && record.number(term[0]) == 1.,
-                        "unsupported GSAS-II constraint multiplier");
-                const auto* variable = std::get_if<ObjectState>(&record.value(term[1]));
-                if (!variable || variable->type != Factory::Variable || !variable->state) {
-                    refuse("invalid GSAS-II constraint variable");
+                auto term = resolve(terms[j]);
+                const auto same = std::find_if(distinct.begin(), distinct.end(),
+                                               [&](const Term& t) { return t.key == term.key; });
+                if (same == distinct.end()) {
+                    distinct.push_back(std::move(term));
+                } else {
+                    require(same->multiplier == term.multiplier,
+                            "a paired GSAS-II constraint scales a value against its own copy");
                 }
-                const auto state = *variable->state;
-                require(record.text(record.field(state, "name")) == "AUiso" &&
-                            record.none(record.field(state, "histogram")),
-                        "unsupported GSAS-II phase constraint variable");
-                const auto& phase_id = record.value(record.field(state, "phase"));
-                const auto& atom_id = record.value(record.field(state, "atom"));
-                const auto* pid = std::get_if<std::int64_t>(&phase_id);
-                const auto* aid = std::get_if<std::int64_t>(&atom_id);
-                require(pid && aid, "invalid GSAS-II atom constraint identifiers");
-                bool found = false;
-                for (std::size_t k = 0; k < phases.size(); ++k) {
-                    const auto* candidate =
-                        std::get_if<std::int64_t>(&record.value(record.field(phases[k], "ranId")));
-                    if (!candidate || *candidate != *pid) continue;
-                    for (const auto atom : record.sequence(record.field(phases[k], "Atoms"))) {
-                        const auto& fields = record.sequence(atom);
-                        const auto* num = std::get_if<std::int64_t>(&record.value(fields.back()));
-                        if (num && *num == *aid) {
-                            require(record.text(fields.at(9)) == "I",
-                                    "cannot tie a derived isotropic ADP");
-                            group.emplace_back(
-                                Array{static_cast<double>(k), record.text(fields[0])});
-                            found = true;
-                            break;
-                        }
-                    }
-                    break;
-                }
-                require(found, "unresolved GSAS-II atom constraint variable");
             }
-            result.emplace_back(std::move(group));
+            if (distinct.size() < 2) continue;  // the magnetic phase's copy of a nuclear value
+            // Equal isotropic displacements, the ties edi read before.
+            const bool adp = scope == "Phase" && !magnetic &&
+                             std::ranges::all_of(distinct, [&](const Term& t) {
+                                 return t.multiplier == 1. && t.variable.front().second.string("name") == "AUiso";
+                             });
+            if (adp) {
+                Array group;
+                for (const auto& t : distinct) {
+                    const auto index = static_cast<std::size_t>(t.variable[1].second.number("phase"));
+                    const auto& label = t.variable[3].second.string("atom");
+                    for (const auto atom : record.sequence(record.field(phases[index], "Atoms"))) {
+                        const auto& fields = record.sequence(atom);
+                        if (record.text(fields[0]) != label) continue;
+                        require(record.text(fields.at(9)) == "I", "cannot tie a derived isotropic ADP");
+                    }
+                    group.emplace_back(Array{static_cast<double>(index), label});
+                }
+                out.adp_ties.emplace_back(std::move(group));
+                continue;
+            }
+            Array relation;
+            for (const auto& t : distinct) relation.emplace_back(Array{t.multiplier, t.variable});
+            // A magnetic copy that follows a tied nuclear value repeats the nuclear tie.
+            const auto text = json::write(relation);
+            if (std::find(written.begin(), written.end(), text) != written.end()) continue;
+            written.push_back(text);
+            out.relations.emplace_back(Object{{"group", std::string(scope)}, {"terms", std::move(relation)}});
         }
     }
-    return result;
+    return out;
 }
 
 Array fit_limits(const Records& record, Id limits_id) {
@@ -672,10 +687,34 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
     }
     require(phases && phases->size() > 1 && !powders.empty() && controls,
             "expected at least one phase and powder histogram");
+    // Histograms another one adds as its fixed background are read with it, not as patterns of their own.
+    std::vector<std::pair<std::string, const Sequence*>> backgrounds;
+    for (const auto& [name, members] : powders) {
+        const auto model = background_model(record, entry(record, *members, "Background"));
+        for (const auto& [key, value] : model) {
+            if (key != "pattern") continue;
+            const auto& target = value.string("background pattern");
+            const auto found = std::find_if(powders.begin(), powders.end(),
+                                            [&](const auto& item) { return item.first == target; });
+            require(found != powders.end() && target != name, "missing GSAS-II background pattern " + target);
+            if (std::none_of(backgrounds.begin(), backgrounds.end(),
+                             [&](const auto& item) { return item.first == target; })) {
+                backgrounds.push_back(*found);
+            }
+        }
+    }
+    std::erase_if(powders, [&](const auto& item) {
+        return std::any_of(backgrounds.begin(), backgrounds.end(),
+                           [&](const auto& other) { return other.first == item.first; });
+    });
+    require(!powders.empty(), "expected a measured powder histogram");
     require(phases->size() <= 129 && powders.size() <= 128, "too many GPX phases or banks");
 
     json::Array structures, experiments;
-    std::vector<Id> phase_ids;
+    std::vector<Id> phase_ids, histogram_ids;
+    for (const auto& [name, members] : powders) {
+        histogram_ids.push_back(record.sequence(entry(record, *members, name)).at(0));
+    }
     std::optional<Id> magnetic;
     for (std::size_t i = 1; i < phases->size(); ++i) {
         const auto& phase = record.sequence((*phases)[i]);
@@ -689,18 +728,16 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
             phase_ids.push_back(phase[1]);
         }
     }
+    ReadConstraints read;
     if (magnetic) {
         require(structures.size() == 1 && powders.size() == 1,
                 "unsupported GPX magnetic phase arrangement");
         auto& phase = std::get<Object>(structures.front().data);
         auto model = magnetic_model(record, *magnetic, phase);
-        if (constraints) {
-            const auto& [name, members] = powders.front();
-            const auto histogram = record.sequence(entry(record, *members, name)).at(0);
-            require_paired_constraints(record, *constraints, phase_ids.front(), *magnetic,
-                                       histogram, model);
-        }
+        if (constraints) read = read_constraints(record, *constraints, phase_ids, magnetic, histogram_ids, &model);
         phase.emplace_back("magnetic", std::move(model));
+    } else if (constraints) {
+        read = read_constraints(record, *constraints, phase_ids, std::nullopt, histogram_ids, nullptr);
     }
     for (const auto& [name, members] : powders) {
         std::string mode;
@@ -725,13 +762,22 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
             links.emplace_back(std::move(model));
         }
 
+        auto background = background_model(record, entry(record, *members, "Background"));
+        for (auto& [key, value] : background) {
+            if (key != "pattern") continue;
+            const auto& target = value.string("background pattern");
+            const auto& other = *std::find_if(backgrounds.begin(), backgrounds.end(),
+                                              [&](const auto& item) { return item.first == target; })->second;
+            background.emplace_back("pattern_observations", observations(record, entry(record, other, target)));
+            break;
+        }
         experiments.emplace_back(
             Object{{"name", name},
                    {"type", mode},
                    {"instrument", std::move(instrument)},
                    {"sample", std::move(sample)},
                    {"links", std::move(links)},
-                   {"background", background_model(record, entry(record, *members, "Background"))},
+                   {"background", std::move(background)},
                    {"observations", observations(record, entry(record, *members, name))},
                    {"fit_limits", fit_limits(record, entry(record, *members, "Limits"))}});
     }
@@ -739,7 +785,7 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
                   {"source", Object{{"filename", filename}}},
                   {"phases", std::move(structures)},
                   {"histograms", std::move(experiments)},
-                  {"adp_ties", constraints && !magnetic ? adp_ties(record, *constraints, phase_ids)
-                                                        : json::Array{}}};
+                  {"adp_ties", std::move(read.adp_ties)},
+                  {"relations", std::move(read.relations)}};
 }
 }  // namespace edi::gpx
