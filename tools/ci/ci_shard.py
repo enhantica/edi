@@ -33,6 +33,8 @@ sys.path.insert(0, str(TABLE.parent))
 import qt_tier  # noqa: E402 - beside this script
 
 CADENCES = ('pr', 'push', 'night')
+# A platform's nightly and candidate parts: only what tests that platform's behaviour (ADR-0145).
+PLATFORM = 'platform'
 
 
 def table() -> dict:
@@ -45,6 +47,8 @@ def count(data: dict, platform: str, cadence: str = 'pr') -> int:
     shards = data['shards']
     if platform not in shards:
         raise SystemExit(f'ci_shard: no shard count for {platform} in {TABLE.name}')
+    if cadence == PLATFORM:
+        return int(data['platform_shards'][platform])
     if cadence != 'pr':
         return int(data.get('full_shards', {}).get(platform, shards[platform]))
     return int(shards[platform])
@@ -70,6 +74,8 @@ def runs(unit: dict, cadence: str) -> bool:
 
 def plan(data: dict, platform: str, cadence: str) -> list[dict]:
     """Each shard's units, whether it restores the app, and its expected seconds."""
+    if cadence == PLATFORM:
+        return platform_plan(data, platform)
     if cadence not in CADENCES:
         raise SystemExit(f'ci_shard: cadence {cadence!r} is not one of {", ".join(CADENCES)}')
     n = count(data, platform, cadence)
@@ -102,6 +108,23 @@ def plan(data: dict, platform: str, cadence: str) -> list[dict]:
     return shards
 
 
+def platform_plan(data: dict, platform: str) -> list[dict]:
+    """The platform's own units and its app group, the units balanced by their seconds."""
+    names = data['platform_units'][platform]
+    if unknown := set(names) - set(data['units']):
+        raise SystemExit(f'ci_shard: {platform} platform units {sorted(unknown)} are not units')
+    shards = [
+        {'units': [], 'app': True, 'app_python': True, 'seconds': 0.0}
+        for _ in range(count(data, platform, PLATFORM))
+    ]
+    units = sorted((-float(data['units'][name]['seconds'][platform]), name) for name in names)
+    for seconds, name in units:
+        best = min(range(len(shards)), key=lambda i: (shards[i]['seconds'], i))
+        shards[best]['seconds'] -= seconds
+        shards[best]['units'].append(name)
+    return shards
+
+
 def crysta_matrix(data: dict, platform: str, groups: list[str]) -> list[dict[str, str]]:
     """One runtime-balanced Crysta shard per group and slot."""
     counts = data['crysta_python_full'][platform]
@@ -125,7 +148,7 @@ def main(argv: list[str]) -> int:
     """Print the matrix, one shard's step switches, or the whole plan."""
     data = table()
     if (len(argv) == 2 and argv[0] in {'matrix', 'static-matrix'}) or (
-        len(argv) == 3 and argv[0] == 'matrix' and argv[2] in CADENCES
+        len(argv) == 3 and argv[0] == 'matrix' and argv[2] in {*CADENCES, PLATFORM}
     ):
         n = static_count(data, argv[1]) if argv[0] == 'static-matrix' else count(data, *argv[1:])
         print(json.dumps([f'{k}/{n}' for k in range(1, n + 1)]))

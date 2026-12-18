@@ -29,13 +29,17 @@ and two nightlies a day waited for each other.
 | Route | Started by | Contents |
 | --- | --- | --- |
 | fast | a pull request into `dev`, a push to `dev` | Linux build, lint and the selected tests (ADR-0128) |
-| candidate | by hand on `dev` with `release=true` | Linux: every test, both CIF matrices included. Windows: build, C++, command line, app cases and the Python tests of the `windows-platform` group. macOS: build, core, C++, command line, assistant and the app tests of the `macos-platform` group. The browser build and its checks |
+| candidate | by hand on `dev` with `release=true` | Linux: every test, both CIF matrices included. Windows: build, C++, command line, app cases and the Python tests of the `windows-platform` group. macOS: build and only what tests macOS: the C++ tests, the crysta consumer, the surface checks and the app tests of the `macos-platform` group, in two parts. The browser build and its checks |
 | nightly | 05:00 UTC on `dev` | the candidate without the CIF matrices |
-| macOS full | Sunday after the nightly starts, and by hand with `macos_full=true` | the candidate's macOS jobs, and no other platform |
+| macOS full | Sunday after the nightly starts, and by hand with `macos_full=true` | every macOS test: core, C++, command line, assistant and all the app tests, and no other platform. It runs outside the nightly's two hours, and its reds are routed like any other |
 
 - The pull request from `dev` to `main` runs the content check alone, and a push to `main` runs no tests: `main` receives
   the tree the candidate tested.
 - A release needs a macOS full run at the same commit, so it is started the evening before.
+- A test runs on one platform unless it tests that platform. The macOS parts of the nightly and the candidate get the
+  `platform` cadence (`tools/ci/ci_shard.py`, `platform_units` in `ci-shards.json`) and `EDI_CORE_GROUP` and
+  `EDI_APP_GROUP` set to `macos-platform`; all of macOS fits two 30-minute parts that way, where the whole suite needed
+  about 13 (decision of 2026-12-18).
 - The system tier and the CIF matrices run on Linux only: none of their files is in the `macos-platform` group, whose
   system files are app cases and run with the app's tests (owner, 2026-12-17).
 - clang-tidy and cppcheck run on Linux only, in seven parts: the same code would be analysed again on each platform,

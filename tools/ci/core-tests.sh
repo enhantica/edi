@@ -13,8 +13,9 @@ fi
 # A platform's group (EDI_CORE_GROUP) keeps only its Python files: a test runs on one platform unless it tests that
 # platform's behaviour (ADR-0145).
 if [ -n "${EDI_CORE_GROUP:-}" ]; then
-  mapfile -t files < <(python -c 'import json, sys; sys.stdout.reconfigure(newline="\n"); print("\n".join(p for p in json.load(open("tests/test-groups.json"))["groups"][sys.argv[1]]["paths"] if p.endswith(".py")))' "$EDI_CORE_GROUP" | tr -d '\r' | sed '/^$/d')
-  [ "${#files[@]}" -gt 0 ] || { echo "core-tests: the $EDI_CORE_GROUP group names no Python file" >&2; exit 2; }
+  mapfile -t files < <(python -c 'import json, sys; sys.stdout.reconfigure(newline="\n"); print("\n".join(p for p in json.load(open("tests/test-groups.json"))["groups"][sys.argv[1]]["paths"] if p.endswith(".py") and "/app/" not in p))' "$EDI_CORE_GROUP" | tr -d '\r' | sed '/^$/d')
+  # The group's app tests run in the app environment's own step.
+  if [ "${#files[@]}" -eq 0 ]; then echo "core-tests: the $EDI_CORE_GROUP group has no core test file"; exit 0; fi
   command=("${command[@]:0:5}" "${files[@]}" -q)
 fi
 # These system tests apply to Windows alone, where the system tier does not run.

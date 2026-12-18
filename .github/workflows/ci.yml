@@ -159,8 +159,10 @@ jobs:
           if [ "$MODE" = full ] && [ "$PR_CADENCE" != true ]; then test_cadence=night; fi
           # Every full run, the macOS full run included, runs the app tests of the macos-platform group on macOS
           # and no other app test: a test runs on one platform unless it tests that platform (ADR-0145).
+          # The nightly and the candidate run only what tests macOS; the macOS full run runs everything (ADR-0145).
           macos_cadence=pr
-          if [ "$MODE" = full ]; then macos_cadence=push; fi
+          if [ "$MODE" = full ]; then macos_cadence=platform; fi
+          if [ "$MODE" = full ] && [ "$MACOS_FULL" = true ]; then macos_cadence=push; fi
           {
             echo "mode=$MODE"
             echo "test_cadence=$test_cadence"
@@ -191,9 +193,11 @@ jobs:
           MACOS_CADENCE: ${{ steps.cadence.outputs.macos_cadence }}
         run: |
           for platform in Linux macOS Windows WebAssembly; do
-            echo "$platform=$(python3 tools/ci/ci_shard.py matrix "$platform" "$CADENCE")" >> "$GITHUB_OUTPUT"
+            cadence=$CADENCE
+            if [ "$platform" = macOS ] && [ "$MACOS_CADENCE" = platform ]; then cadence=platform; fi
+            echo "$platform=$(python3 tools/ci/ci_shard.py matrix "$platform" "$cadence")" >> "$GITHUB_OUTPUT"
             static=$(python3 tools/ci/ci_shard.py static "$platform")
-            if [ "$platform" = macOS ] && [ "$MACOS_CADENCE" = push ]; then static=0; fi
+            if [ "$platform" = macOS ] && [ "$MACOS_CADENCE" != pr ]; then static=0; fi
             echo "static_$platform=$static" >> "$GITHUB_OUTPUT"
           done
           for platform in Linux macOS; do
@@ -496,7 +500,8 @@ jobs:
           APP_TIERS: ${{ needs.changes.outputs.mode == 'full' && (runner.os == 'macOS' || needs.changes.outputs.test_cadence == 'night') }}
           # The system tier and the CIF matrices, where this route runs them.
           SYSTEM_TIERS: ${{ runner.os == 'macOS' && 'none' || needs.changes.outputs.cif == 'true' && 'all' || 'system' }}
-          EDI_APP_GROUP: &app-group ${{ runner.os == 'macOS' && needs.changes.outputs.macos_cadence == 'push' && 'macos-platform' || '' }}
+          EDI_APP_GROUP: &app-group ${{ runner.os == 'macOS' && needs.changes.outputs.macos_cadence == 'platform' && 'macos-platform' || '' }}
+          EDI_CORE_GROUP: ${{ runner.os == 'macOS' && needs.changes.outputs.macos_cadence == 'platform' && 'macos-platform' || '' }}
           FAST_CORE: ${{ needs.changes.outputs.fast_core }}
           FAST_LESSONS: ${{ needs.changes.outputs.fast_lessons == 'true' && (needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') }}
         run: bash tools/ci/list-tests.sh "build/test-lists/$APP_PLATFORM.jsonl"
@@ -1426,6 +1431,8 @@ jobs:
       EDI_WERROR: 'ON'
       SHARD: ${{ matrix.shard }}
       CI_CADENCE: ${{ needs.changes.outputs.macos_cadence }}
+      # Only the macOS platform files in the nightly and the candidate (tests/test-groups.json, ADR-0145).
+      EDI_CORE_GROUP: ${{ needs.changes.outputs.macos_cadence == 'platform' && 'macos-platform' || '' }}
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
       JOB_MINUTES: 30
     strategy:
