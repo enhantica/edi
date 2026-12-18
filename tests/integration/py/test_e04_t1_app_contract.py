@@ -569,12 +569,17 @@ NIGHTLY_APP_CONDITION = (
     "${{ runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') "
     "&& steps.apphost.outcome == 'success') }}"
 )
+QT_SHARD_CONDITION = (
+    "${{ steps.shard.outputs.app_tiers == 'true' && env.CI_CADENCE != 'pr' && ("
+    + NIGHTLY_APP_CONDITION.removeprefix('${{ ').removesuffix(' }}')
+    + ') }}'
+)
 APP_EVENTS = ('pull_request', 'push', 'schedule', 'workflow_dispatch')
 CADENCE_ROUTES = {
-    'main-push': ('push', '', 'refs/heads/main', {}, True),
+    'main-push': ('push', '', 'refs/heads/main', {}, False),
     'scheduled-dev': ('workflow_dispatch', '', 'refs/heads/dev', {'inputs.scheduled': True}, True),
     'manual-dev': ('workflow_dispatch', '', 'refs/heads/dev', {}, True),
-    'release-pr': ('pull_request', 'main', None, {}, True),
+    'release-pr': ('pull_request', 'main', None, {}, False),
     'release-dispatch': (
         'workflow_dispatch',
         '',
@@ -593,7 +598,7 @@ def cadence_route(jobs, name, *, groups=None):
 
 
 def producer_runs(jobs, name, event, route):
-    sdk = name.replace('build-', 'sdk-')
+    sdk = 'crysta-sdk'
     states = {}
     if sdk in jobs:
         states[sdk] = 'success' if active(jobs[sdk], event, **route) else 'skipped'
@@ -683,7 +688,8 @@ def assert_nightly_app_steps(job):
             f'owner decision: each nightly app tier is present once; title={title!r}, '
             f'actual count={len(steps)}'
         )
-        assert steps[0].get('if') == condition, (
+        expected = QT_SHARD_CONDITION if task == 'app-test' and sharded else condition
+        assert steps[0].get('if') == expected, (
             'owner decision: app tiers run on the full cadence, including '
             f'after earlier failures; title={title!r}, actual if={steps[0].get("if")!r}'
         )
@@ -761,7 +767,7 @@ def assert_nightly_app_step_escape_controls():
             *[
                 {
                     'name': title,
-                    'if': native_condition,
+                    'if': QT_SHARD_CONDITION if task == 'app-test' else native_condition,
                     'run': f'pixi run -e app --skip-deps {task}',
                 }
                 for title, task in APP_TIER_STEPS
@@ -900,7 +906,11 @@ def test_local_and_ci_gates_reach_app_tests():
         for route_name in CADENCE_ROUTES:
             event, route, full = cadence_route(workflow['jobs'], route_name)
             assert producer_runs(workflow['jobs'], name, event, route) is (
-                full or platform == 'Linux'
+                full
+                or (
+                    platform == 'Linux'
+                    and route['bindings']['needs.changes.outputs.mode'] == 'fast'
+                )
             ), f'gate 7: {platform} has the expected build on {route_name}'
         if platform == 'Windows':
             continue
@@ -915,6 +925,7 @@ def test_local_and_ci_gates_reach_app_tests():
             'steps.shard.outputs.app_tiers': 'true',
             'steps.shard.outputs.app_nightly': 'true',
             'steps.shard.outputs.qml': 'true',
+            'env.CI_CADENCE': 'night',
         }
         build_steps = [step for step in job['steps'] if step.get('id') == 'apphost']
         assert len(build_steps) == 1, f'gate 6/7: {name} has a single app executable producer'

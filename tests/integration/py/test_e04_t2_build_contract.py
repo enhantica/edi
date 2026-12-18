@@ -258,20 +258,19 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
     }
     if public_profile(jobs()):
         desktop_platforms = ('Linux', 'macOS', 'Windows')
-        required |= {f'moc · {platform}' for platform in desktop_platforms}
-        # Parallel system parts and their duration collector identify
-        # the same area/platform, with a concrete part suffix on every test job.
-        required |= {f'crysta SDK ready · {platform}' for platform in desktop_platforms}
-        required |= (
-            {'system time'}
-            | {
-                f'system · {platform} · {part}/3'
-                for platform in ('Linux', 'macOS')
-                for part in (1, 2, 3)
-            }
-            | {f'system durations · {platform}' for platform in ('Linux', 'macOS')}
-        )
-        required |= {'crysta', 'motif · Linux', 'Fast gate', 'Report'}
+        required |= {f'native · {platform}' for platform in desktop_platforms}
+        required |= {f'system · Linux · {part}/24' for part in range(1, 25)}
+        required |= {f'CIF · Linux · {part}/8' for part in range(1, 9)}
+        required |= {
+            'system time',
+            'system durations · Linux',
+            'app inputs · Linux · onboarding',
+            'app inputs · Linux · watchdog',
+            'motif · Linux',
+            'Fast gate',
+            'Report',
+            'older caches',
+        }
         replay_names = {f'replay · {platform}' for platform in desktop_platforms}
         required |= replay_names | {'Qualify App cases · Linux'}
         replay_rows = [(key, name, job) for key, name, job in rows if name.startswith('replay · ')]
@@ -335,13 +334,14 @@ def assert_linux_qualification(jobs, replay):
 def assert_platform_routes(workflow_jobs):
     for route_name in CADENCE_ROUTES:
         event, route, full = cadence_route(workflow_jobs, route_name)
-        assert active(workflow_jobs['fast-gate'], event, **route) is not full, (
+        mode = route['bindings']['needs.changes.outputs.mode']
+        assert active(workflow_jobs['fast-gate'], event, **route) is (mode == 'fast'), (
             f'Only the fast cadence has the Fast gate on {route_name}'
         )
         for key in ('linux', 'macos', 'windows', 'webassembly'):
             build = f'build-{key}'
             test = workflow_jobs[f'test-{key}']
-            expected = full or key == 'linux'
+            expected = full or (mode == 'fast' and key == 'linux')
             builds = producer_runs(workflow_jobs, build, event, route)
             assert builds is expected, f'{build} has the prescribed scope on {route_name}'
             assert build in test['needs'], f'{test["name"]} waits for its own platform build'
@@ -801,7 +801,8 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
     )
     matrix_step = next(step for step in changes['steps'] if step.get('id') == 'shards')
     assert (
-        'echo "$platform=$(python3 tools/ci/ci_shard.py matrix "$platform")"' in matrix_step['run']
+        'echo "$platform=$(python3 tools/ci/ci_shard.py matrix "$platform" "$cadence")"'
+        in matrix_step['run']
     ), 'The changes job emits a matrix from the committed planner for each platform'
     shard_step = next(step for step in job['steps'] if step.get('id') == 'shard')
     planner_command = (
@@ -813,11 +814,11 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
         'echo "k=${SHARD%%/*}" >> "$GITHUB_OUTPUT"',
     ], 'The shard calls the planner with the workflow platform, matrix row and cadence'
     cadence = expression_value(settings['CI_CADENCE'], event, **route)
-    assert cadence == ('night' if full else 'pr'), (
+    assert cadence == (('platform' if platform == 'macOS' else 'night') if full else 'pr'), (
         'The workflow passes full or fast cadence to the actual shard planner'
     )
     with redirect_stdout(StringIO()) as output:
-        matrix_result = ci_shard.main(['matrix', platform])
+        matrix_result = ci_shard.main(['matrix', platform, cadence])
     matrix = json.loads(output.getvalue())
     assert matrix_result == 0 and matrix and len(matrix) == len(set(matrix)), (
         'The platform planner publishes distinct shard rows'
@@ -850,6 +851,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             **route['bindings'],
             'runner.os': platform,
             'env.APP_PLATFORM': platform,
+            'env.CI_CADENCE': ('platform' if platform == 'macOS' else 'night') if full else 'pr',
             **switches,
         }
         assert switches['steps.shard.outputs.app_tiers'] == str(full).lower(), (
@@ -866,7 +868,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             'app-lint': full and qml_shard,
             'app-format-check': full and qml_shard,
             'group-app': full,
-            'app-test': native_due,
+            'app-test': full,
             'app-ui-test': native_due,
             'app-test-scan-save': scan_due,
             'images': native_due,
@@ -878,10 +880,12 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             assert not active(
                 step, event, outputs=APP_OUTPUTS, bindings={**bindings, 'runner.os': 'Windows'}
             ), f'{task} stays on its hosted Unix platform'
-    assert qml_cohorts == 1, 'The planner identifies one QML shard at each cadence'
-    assert scan_save_cohorts == int(full), 'One nightly shard exercises native scan/save'
-    assert cohorts == int(full), (
-        'Qt Quick Test, UI Test and image upload share one shard on each full-route host'
+    assert qml_cohorts == int(platform == 'Linux'), 'Only the Linux planner assigns the QML lint'
+    assert scan_save_cohorts == int(full and platform == 'Linux'), (
+        'One nightly Linux shard exercises native scan and save'
+    )
+    assert cohorts == int(full and platform == 'Linux'), (
+        'The full Linux route runs the UI image test and stores its images'
     )
 
 
@@ -901,6 +905,11 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, route
     shard = jobs[producer.replace('build-', 'test-')]
     assert producer in shard['needs'], 'App checks wait for the producer on their own platform'
     event, route, full = cadence_route(jobs, route_name)
+    if route['bindings']['needs.changes.outputs.mode'] == 'content':
+        assert not producer_runs(jobs, producer, event, route), (
+            'The release merge pull request leaves the tested candidate artifacts untouched'
+        )
+        return
     assert producer_runs(jobs, producer, event, route), 'The witnessed producer is selected'
     bindings = {
         **route['bindings'],
@@ -908,12 +917,15 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, route
         'env.APP_PLATFORM': platform,
     }
     outcomes = {**APP_OUTPUTS, ('build', 'outcome'): 'success'}
-    native = next(step for step in producer_steps if step.get('run') == 'pixi run core-build')
+    native = next(step for step in producer_steps if step.get('id') == 'build')
+    assert 'EDI_NATIVE_ARTIFACT=1 pixi run core-build' in native['run'], (
+        'The app build restores native output without recompiling it'
+    )
     apphost = next(step for step in producer_steps if step.get('id') == 'apphost')
     lint = next(step for step in producer_steps if step.get('id') == 'app-lint')
     assert (
-        producer_steps.index(native) < producer_steps.index(apphost) < producer_steps.index(lint)
-    ), 'Native and App builds finish in producer order before the QML lint'
+        producer_steps.index(apphost) < producer_steps.index(native) < producer_steps.index(lint)
+    ), 'The app build and native artifact restore both precede the QML lint'
     assert all(
         active(step, event, outputs=outcomes, bindings=bindings)
         for step in (
@@ -922,9 +934,9 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, route
             lint,
         )
     ), 'The owed App build and its lint run with their preceding outputs'
-    assert not active(
+    assert active(
         apphost, event, outputs={**outcomes, ('build', 'outcome'): 'failure'}, bindings=bindings
-    ), 'A failed native build cannot start the App producer'
+    ), 'The independent app build reports even when the native build fails'
     assert not active(
         apphost, event, outputs={**outcomes, ('inputs', 'run'): 'false'}, bindings=bindings
     ), 'The App producer keeps the changed-input guard'
@@ -933,7 +945,7 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, route
     fast = expression_value(apphost['env']['FAST'], event, **route)
     assert fast is (not full), 'The App producer takes the cold branch for the selected cadence'
     fast_checks = assert_fast_qml_producer(producer_steps, lint, event, outcomes, bindings, fast)
-    assert_cold_desktop_order(tmp_path, env, platform, fast, (native, apphost, lint, *fast_checks))
+    assert_cold_desktop_order(tmp_path, env, platform, fast, (apphost, native, lint, *fast_checks))
 
 
 def assert_fast_qml_producer(producer_steps, lint, event, outcomes, bindings, fast):
@@ -971,6 +983,7 @@ def assert_cold_desktop_order(tmp_path, env, platform, fast, steps):
         FAST=str(fast).lower(),
         REUSED='false',
         GITHUB_WORKSPACE=str(tmp_path),
+        GITHUB_ENV=str(tmp_path / 'github-env'),
     )
     (tmp_path / 'bin/cmake').write_text('#!/bin/sh\ntest "$1" = --install\n')
     for step in steps:
@@ -993,11 +1006,11 @@ def assert_cold_desktop_order(tmp_path, env, platform, fast, steps):
         )
     observed = calls(tmp_path)
     assert observed.count('build:core-build') == 1 and observed.index(
-        'build:core-build'
-    ) < observed.index('build:app-build'), 'The platform builds native once before the App'
+        'build:app-build'
+    ) < observed.index('build:core-build'), 'The app build runs before the app job restores native'
     assert_sequence(observed, ('app-lint', 'app-format-check') if fast else ('app-lint',))
     result = subprocess.run(
-        [environment_bash(), '-e', '-c', steps[1]['run']],
+        [environment_bash(), '-e', '-c', steps[0]['run']],
         cwd=tmp_path,
         env={**env, 'REUSED': 'true'},
         capture_output=True,

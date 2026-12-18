@@ -64,7 +64,14 @@ def _planner_outputs(producer, step_id, directory, counts):
     tools.mkdir(exist_ok=True)
     shutil.copytree(ROOT / 'tools/ci', tools / 'ci', dirs_exist_ok=True)
     table = json.loads((ROOT / TABLE).read_text(encoding='utf-8'))
-    (directory / TABLE).write_text(json.dumps({**table, 'shards': counts}), encoding='utf-8')
+    (directory / TABLE).write_text(
+        json.dumps({
+            **table,
+            'shards': counts.get('shards', counts),
+            **{key: value for key, value in counts.items() if key != 'shards' and key in table},
+        }),
+        encoding='utf-8',
+    )
     output_path = directory / 'outputs'
     output_path.unlink(missing_ok=True)
     inputs = {
@@ -82,6 +89,8 @@ def _planner_outputs(producer, step_id, directory, counts):
             key: inputs.get(value, value if '${{' not in value else '')
             for key, value in step.get('env', {}).items()
         },
+        'CADENCE': 'pr',
+        'MACOS_CADENCE': 'pr',
         'GITHUB_EVENT_NAME': 'push',
         'GITHUB_WORKSPACE': str(directory),
         'GITHUB_OUTPUT': str(output_path),
@@ -211,8 +220,11 @@ def test_edi_platforms_have_the_same_build_test_static_report_graph(platform, tm
     stages = _platform_stages(jobs, tmp_path, _counts())
     assert set(stages) == set(PLATFORMS), 'The shard table must cover every supported edi platform'
     roles = stages[platform]
-    assert roles.keys() == {'build', 'tests', 'static', 'report'}, (
-        f'{platform} needs a build, parallel tests and static checks, and a report'
+    expected_roles = {'build', 'tests', 'report'}
+    if platform != 'macOS':
+        expected_roles.add('static')
+    assert roles.keys() == expected_roles, (
+        f'{platform} needs a build, its selected tests and static checks, and a report'
     )
     assert len(roles['build']) == 1, f'{platform} must build and upload once'
     producer, _, build, row = roles['build'][0]
@@ -222,9 +234,9 @@ def test_edi_platforms_have_the_same_build_test_static_report_graph(platform, tm
         if (options := artifact_options(step)).get('name')
     }
     assert uploads, f'{platform} build must upload an artifact for its consumers'
-    checks = [*roles['tests'], *roles['static']]
+    checks = [*roles['tests'], *roles.get('static', [])]
     check_keys = {key for key, _, _, _ in checks}
-    static_keys = {key for key, _, _, _ in roles['static']}
+    static_keys = {key for key, _, _, _ in roles.get('static', [])}
     for key, name, job, row in checks:
         is_static = key in static_keys
         needs = _needs(job)
@@ -256,7 +268,7 @@ def test_edi_platforms_have_the_same_build_test_static_report_graph(platform, tm
 def test_edi_shard_fanout_follows_changed_counts_in_the_one_table(platform, tmp_path):
     jobs = _workflow('ci.yml')
     counts = _counts()
-    route = ci_route(jobs, 'push')
+    route = ci_route(jobs, 'workflow_dispatch')
     for total in (counts[platform], counts[platform] + 1):
         roles = _platform_stages(jobs, tmp_path, {**counts, platform: total})[platform]
         shards = roles.get('tests', [])
@@ -266,28 +278,37 @@ def test_edi_shard_fanout_follows_changed_counts_in_the_one_table(platform, tmp_
         )
         producer, _, _, _ = roles['build'][0]
         for key in {key for key, _, _, _ in shards}:
-            assert active(jobs[key], 'push', **route), (
+            assert active(jobs[key], 'workflow_dispatch', **route), (
                 f'{platform} must run its table-backed shards after a successful build'
             )
-            assert not active(jobs[key], 'push', states={producer: 'skipped'}, **route), (
-                f'{platform} must keep its shards out of a run without a build'
-            )
+            assert not active(
+                jobs[key], 'workflow_dispatch', states={producer: 'skipped'}, **route
+            ), f'{platform} must keep its shards out of a run without a build'
 
 
 def test_crysta_linux_python_fanout_follows_the_shared_table(tmp_path):
     jobs = _workflow('crysta.yml')
-    python = jobs['python']
+    python = jobs['python-full']
     assert python['strategy']['fail-fast'] is False, (
         'Crysta Python failures must leave every sibling shard running'
     )
-    counts = _counts()
-    for total in (counts['Linux'], counts['Linux'] + 1):
-        rows = _rows(jobs, python, tmp_path, {**counts, 'Linux': total}, {})
-        assert rows == [{'shard': f'{part}/{total}'} for part in range(1, total + 1)], (
-            'The actual crysta Linux Python matrix must react to the same committed table'
-        )
-    test = _first_step(python, lambda step: ' pixi run -e cpp-ci suite-pr' in step.get('run', ''))
-    assert test and test['env'].get('CRYSTA_PYTEST_SHARD') == '${{ matrix.shard }}', (
+    table = json.loads((ROOT / TABLE).read_text(encoding='utf-8'))
+    counts = table['crysta_python_full']['Linux']
+    for others in (counts['others'], counts['others'] + 1):
+        totals = {'nightly': counts['nightly'], 'others': others}
+        table_override = {'crysta_python_full': {**table['crysta_python_full'], 'Linux': totals}}
+        rows = _rows(jobs, python, tmp_path, {'shards': _counts(), **table_override}, {})
+        expected = [
+            {'group': group, 'select': select, 'shard': f'{part}/{total}'}
+            for (group, total), select in zip(totals.items(), ('nightly', '!nightly'), strict=True)
+            for part in range(1, total + 1)
+        ]
+        assert rows == expected, 'The actual crysta Linux matrix follows both table-backed groups'
+    test = _first_step(
+        python,
+        lambda step: step.get('env', {}).get('CRYSTA_PYTEST_SHARD') == '${{ matrix.shard }}',
+    )
+    assert test and 'cpp-ci suite-coverage' in test.get('run', ''), (
         'Every crysta shard must pass its own assigned slice to the numerical suite'
     )
 
@@ -403,12 +424,13 @@ def _require_report_route(jobs, platform, report, checks):
         assert not active(report, 'push', states=states, **fast), (
             'An unselected WebAssembly platform does not publish an empty report'
         )
-    route = ci_route(jobs, 'push')
+    event = 'workflow_dispatch'
+    route = ci_route(jobs, event)
     for key in deps - {'changes'}:
         for conclusion in ('success', 'failure', 'skipped', 'cancelled'):
             states = dict.fromkeys(deps, 'success')
             states[key] = conclusion
-            assert active(report, 'push', states=states, **route), (
+            assert active(report, event, states=states, **route), (
                 f'{platform} report must run when a check concludes {conclusion}'
             )
     step = _first_step(

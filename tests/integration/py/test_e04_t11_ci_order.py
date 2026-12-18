@@ -41,7 +41,7 @@ def test_platform_cores_wait_only_for_their_own_native_build():
         public_build_boundary(jobs, 'core')
         cores = [jobs[name] for name in TEST_JOBS.values()]
         cores.extend(jobs[name] for name in SYSTEM_JOBS.values())
-        for sdk in ('linux-64', 'osx-arm64'):
+        for sdk in SYSTEM_JOBS:
             public_build_boundary(jobs, 'system', sdk)
     else:
         cores = []
@@ -73,7 +73,9 @@ def test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs(tm
                 downstream.extend(('cli-python', 'app'))
             for key in downstream:
                 assert active(jobs[key], event, **route, states=states) == (
-                    not public or (base != 'dev' and event != 'schedule') or key == 'lint'
+                    not public
+                    or event == 'workflow_dispatch'
+                    or (key == 'lint' and base != 'main')
                 ), 'Fast routes retain lint and full routes activate all downstream checks'
                 repair = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.core_only': True})
                 assert not active(jobs[key], 'workflow_dispatch', **repair, states=states), (
@@ -260,7 +262,8 @@ def assert_core_failure_reporting(core):
         required = [
             step
             for step in core['steps']
-            if step.get('run', '').strip() == 'pixi run system-tests-part ${{ matrix.part }} 3'
+            if step.get('run', '').strip()
+            == 'pixi run system-tests-part ${{ matrix.part }} "$SYSTEM_PARTS" "$SYSTEM_TIER"'
         ]
         assert len(required) == 1 and 'if' not in required[0], (
             'The system tier retains its full event-selected scope'
@@ -283,12 +286,16 @@ def assert_core_failure_reporting(core):
         )
         assert 'if' not in required[0], 'The core tier retains its full event-selected scope'
     optional = [step for step in core['steps'] if step.get('continue-on-error')]
-    assert len(optional) <= 1 and all(
-        step.get('name') == 'Check assistant UI witnesses after app artifact transfer'
-        and './build/app/app/edi_assistant_ui_tests' in step.get('run', '')
+    allowed = {
+        'Print the machine': 'machine.sh',
+        'Print the machine after the build': 'machine.sh',
+        'Check assistant UI witnesses after app artifact transfer': 'edi_assistant_ui_tests',
+    }
+    assert len(optional) <= 2 and all(
+        step.get('name') in allowed and allowed[step['name']] in step.get('run', '')
         for step in optional
-    ), 'core commands must propagate failures rather than convert or skip a red result'
-    if optional:
+    ), 'Only machine and transfer diagnostics may continue after a failure'
+    if any('edi_assistant_ui_tests' in step.get('run', '') for step in optional):
         assert any(
             'app-test-assistant-ui' in step.get('run', '') and not step.get('continue-on-error')
             for step in core['steps']
@@ -307,7 +314,7 @@ def test_later_jobs_report_after_core_and_native_results(event, upstream):
             states = {
                 'changes': 'success',
                 **dict.fromkeys(APP_JOBS.values(), upstream),
-                SDK_JOB: 'success',
+                SDK_JOB: 'success' if active(jobs[SDK_JOB], event, **route) else 'skipped',
             }
             for name in (
                 'audit',
@@ -317,9 +324,15 @@ def test_later_jobs_report_after_core_and_native_results(event, upstream):
                 *SYSTEM_JOBS.values(),
                 *APP_JOBS.values(),
             ):
-                expected = not ((base == 'dev' or event == 'schedule') and name != 'build-linux')
+                desktop = name in APP_JOBS.values()
+                full = event == 'workflow_dispatch'
+                expected = (
+                    full if not desktop else full or (name == 'build-linux' and base != 'main')
+                )
+                if name in SYSTEM_JOBS.values():
+                    expected = full and upstream == 'success'
                 assert active(jobs[name], event, states=states, **route) == expected, (
-                    'Desktop jobs and later checks keep reporting after unrelated failures'
+                    'The route selects each due build; system requires the Linux build'
                 )
                 assert not jobs[name].get('continue-on-error'), (
                     'Later reporting retains each job failure in the overall conclusion'
@@ -343,11 +356,12 @@ def test_reporting_keeps_source_cancellation_and_repair_boundaries(event, block)
             states=states,
             cancelled=block == 'cancelled',
             bindings={
+                'needs.changes.outputs.macos_only': 'false',
                 'needs.changes.outputs.mode': {
                     'core-only': 'core',
                     'changes-failed': '',
                     'changes-skipped': '',
-                }.get(block, 'full')
+                }.get(block, 'full'),
             },
         ), (
             'later reporting must refuse cancelled runs, failed source resolution '
@@ -389,9 +403,15 @@ def test_newer_heads_still_cancel_superseded_runs():
         assert expression_value(tests['queue'], event, ref=ref) == queue, (
             'A full run retains its queued predecessors'
         )
-    assert shared in tests['group'] and 'github.event.pull_request.number' in tests['group'], (
-        'Main publication and PRs retain their intended concurrency identities'
-    )
+    assert all(
+        key in tests['group']
+        for key in (
+            'edi-tests-',
+            'github.event.pull_request.number',
+            'inputs.scheduled',
+            'inputs.macos_full',
+        )
+    ), 'PR, nightly and weekly macOS test runs retain independent concurrency groups'
     assert installers == {
         'group': (
             f"${{{{ {release} && '{shared}' || "
@@ -423,7 +443,12 @@ def test_red_core_reporting_refuses_success_conversion_and_run_cancel_escapes(es
         elif escape == 'optional-job':
             damaged['continue-on-error'] = True
         elif escape == 'optional-step':
-            damaged['steps'][0]['continue-on-error'] = True
+            required = next(
+                step
+                for step in damaged['steps']
+                if {'cpp-test', 'system-tests-part'} & set(step.get('run', '').split())
+            )
+            required['continue-on-error'] = True
         else:
             damaged.setdefault('strategy', {})['fail-fast'] = True
         with pytest.raises(AssertionError):
@@ -462,7 +487,12 @@ def test_split_test_step_propagates_each_real_command_failure(tmp_path, failed_t
                 '-c',
                 cmd.replace('${{ matrix.part }}', '2'),
             ],
-            env={**os.environ, 'PATH': str(tmp_path) + os.pathsep + os.environ['PATH']},
+            env={
+                **os.environ,
+                'PATH': str(tmp_path) + os.pathsep + os.environ['PATH'],
+                'SYSTEM_PARTS': '24',
+                'SYSTEM_TIER': 'system',
+            },
             capture_output=True,
             text=True,
             timeout=2,
@@ -520,9 +550,13 @@ def test_browser_work_is_full_only_even_when_browser_sources_change(changed):
         wasm_build=changed,
         **ci_route(jobs, 'pull_request', 'dev'),
     ), 'Ordinary pull requests leave browser work to the full runs'
-    release = ci_route(jobs, 'pull_request', 'main')
-    assert active(job, 'pull_request', states=states, wasm_build=changed, **release), (
-        'Trusted release pull requests always qualify the browser'
+    release = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.release': True})
+    assert active(job, 'workflow_dispatch', states=states, wasm_build=changed, **release), (
+        'The release candidate dispatch always qualifies the browser'
+    )
+    merge = ci_route(jobs, 'pull_request', 'main')
+    assert not active(job, 'pull_request', states=states, **merge), (
+        'The release merge pull request does not allocate a browser build'
     )
     assert not active(job, 'pull_request', states=states, fork=True, **release), (
         'Forks cannot request protected browser source'

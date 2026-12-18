@@ -321,7 +321,7 @@ def test_c11_t41_two_pytest_workers_cannot_enter_the_shared_core_build(
         assert 'build' in output.lower() or 'artifact' in output.lower()
 
 
-def _partition_transport(groups, omitted, *, core=False, weekly_omitted=True):
+def _partition_transport(groups, omitted, *, core=False, tier='system'):
     with tempfile.TemporaryDirectory(prefix='system-part-contract-') as scratch:
         replay = Path(scratch)
         (replay / 'tests').mkdir()
@@ -341,7 +341,7 @@ def _partition_transport(groups, omitted, *, core=False, weekly_omitted=True):
             **os.environ,
             'PATH': str(bindir) + os.pathsep + os.defpath,
             'EDI_RUN_NIGHTLY_ONLY': 'false' if omitted else 'true',
-            'EDI_RUN_WEEKLY_ONLY': 'false' if weekly_omitted else 'true',
+            'EDI_TEST_LIST': '',
             'EDI_TEST_DURATIONS': str(replay / 'no-prior-durations.json'),
             'EDI_TEST_SHARD': '',
             'RUNNER_OS': 'Linux',
@@ -350,7 +350,13 @@ def _partition_transport(groups, omitted, *, core=False, weekly_omitted=True):
             (
                 [environment_bash(), str(ROOT / 'tools/ci/core-tests.sh'), '--collect-only']
                 if core
-                else [environment_bash(), str(ROOT / 'tools/ci/system-tests-part.sh'), '1', '3']
+                else [
+                    environment_bash(),
+                    str(ROOT / 'tools/ci/system-tests-part.sh'),
+                    '1',
+                    '24',
+                    tier,
+                ]
             ),
             cwd=replay,
             env=env,
@@ -381,7 +387,7 @@ def _assert_nightly_inclusion(switch, seeded, active):
             cadence == 'night'
         ), 'Only night cadence selects the nightly cohort, even with a full PR-cadence matrix'
         for part in (1, 2, 3):
-            part_bindings = {**bindings, 'matrix.part': part}
+            part_bindings = {**bindings, 'matrix.part': part, 'env.SYSTEM_TIER': 'system'}
             assert active(seeded, 'workflow_dispatch', bindings=part_bindings) is (
                 cadence == 'night' and part == 1
             ), 'The first system shard alone runs the seeded series at night cadence'
@@ -544,7 +550,7 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
         for step in jobs['test-linux']['steps']
         if step.get('run') == 'pixi run --skip-deps core-tests'
     )
-    for name in ('system', 'system-macos'):
+    for name in ('system', 'cif'):
         parts = [
             step
             for step in jobs[name]['steps']
@@ -563,64 +569,67 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
         assert len(seeded) == 1 and not seeded[0].get('continue-on-error'), (
             'Each system job retains exactly one required seeded-series step'
         )
-        _assert_nightly_inclusion(switch, seeded[0], active)
+        if name == 'system':
+            _assert_nightly_inclusion(switch, seeded[0], active)
+        else:
+            assert not active(
+                seeded[0],
+                'workflow_dispatch',
+                bindings={
+                    'needs.changes.outputs.test_cadence': 'night',
+                    'matrix.part': 1,
+                    'env.SYSTEM_TIER': 'cif',
+                },
+            ), 'The CIF check never repeats the slow seeded series'
     weekly_paths = groups['weekly-only']['paths']
     for omitted in (False, True):
         result = _partition_transport(groups, omitted)
         ignores = ['--ignore=' + path for path in nightly_paths] if omitted else []
-        for weekly_omitted in (False, True):
-            core_result = _partition_transport(
-                groups, omitted, core=True, weekly_omitted=weekly_omitted
-            )
-            weekly_ignores = (
-                ['--ignore=' + path for path in weekly_paths] if weekly_omitted else []
-            )
-            assert json.loads(core_result.stdout) == [
-                '-m',
-                'pytest',
-                'tests/unit',
-                'tests/integration',
-                'tests/system/py/test_runtime_publication_reuse.py',
-                'tests/system/py/test_phase_scan_parity.py',
-                'tests/system/py/test_public_content_workflows.py',
-                'tests/system/py/test_cylinder_size_fit.py',
-                'tests/system/py/test_crystallite_shape_freedom.py',
-                'tests/system/py/test_microstructure_switch.py',
-                '--ignore=tests/integration/app',
-                '-q',
-                'tests/test_calc_and_fit_records.py',
-                'tests/test_crysta_results_file.py',
-                *ignores,
-                *weekly_ignores,
-                '--collect-only',
-            ], (
-                'The Linux core runner includes the top-level tests and excludes the declared '
-                'nightly and weekly files unless explicitly enabled'
-            )
-        ignores.extend([
-            '--ignore=tests/system/app',
-            '--ignore=' + LICENCE_MODULE,
-            '--ignore=tests/system/py/test_survey_events.py',
-        ])
-        assert json.loads(result.stdout) == [
+        core_result = _partition_transport(groups, omitted, core=True)
+        weekly_ignores = ['--ignore=' + path for path in weekly_paths]
+        assert json.loads(core_result.stdout) == [
             '-m',
             'pytest',
-            'tests/system',
+            '-p',
+            'tools.ci.outcomes',
+            'tests/unit',
+            'tests/integration',
+            'tests/system/py/test_runtime_publication_reuse.py',
+            'tests/system/py/test_phase_scan_parity.py',
+            'tests/system/py/test_public_content_workflows.py',
+            'tests/system/py/test_cylinder_size_fit.py',
+            'tests/system/py/test_crystallite_shape_freedom.py',
+            'tests/system/py/test_microstructure_switch.py',
+            '--ignore=tests/integration/app',
             '-q',
+            'tests/test_calc_and_fit_records.py',
+            'tests/test_crysta_results_file.py',
             *ignores,
-            '--splits',
-            '3',
-            '--group',
-            '1',
-            '--splitting-algorithm',
-            'least_duration',
-            '--durations-path',
-            'build/test-durations-1.json',
-            '--store-durations',
-        ], (
-            'Production partitions retain the complete tier '
-            'with exactly the nightly omissions, staged licences and browser-job delegation'
-        )
+            *weekly_ignores,
+            '--collect-only',
+        ], 'The core runner keeps its ordinary selections and delegates both CIF matrices'
+        for tier, selections in (
+            ('system', ['tests/system', *weekly_ignores]),
+            ('cif', weekly_paths),
+        ):
+            result = _partition_transport(groups, omitted, tier=tier)
+            assert json.loads(result.stdout) == [
+                '-m',
+                'pytest',
+                '-p',
+                'tools.ci.outcomes',
+                '-p',
+                'tools.ci.system_split',
+                '-q',
+                *selections,
+                *ignores,
+                '--ignore=tests/system/app',
+                '--ignore=' + LICENCE_MODULE,
+                '--ignore=tests/system/py/test_survey_events.py',
+                '--durations-path',
+                f'build/test-durations-{tier}-1.json',
+                '--store-durations',
+            ], 'Each partition keeps its own selected tests, delegated modules and timing output'
 
     assert tasks['nightly-only-tests']['cmd'] == [
         'python',
@@ -648,99 +657,54 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
     for sdk, name in TEST_JOBS.items():
         core = jobs[name]
         assert_core_failure_reporting(core)
-        assert set(core['needs']) == {'changes', APP_JOBS[sdk]}, (
-            'Core waits for source selection and only its platform native build'
+        expected = {'changes', APP_JOBS[sdk]}
+        if sdk == 'linux-64':
+            expected.add('app-inputs-linux')
+        assert set(core['needs']) == expected, (
+            'Each core shard waits for its platform build and any Linux app inputs'
         )
     assert triggers['workflow_dispatch']['inputs']['release']['type'] == 'boolean' and (
         triggers['workflow_dispatch']['inputs']['release']['default'] is False
     ), 'The full release matrix requires an explicit Boolean dispatch input'
-    for name, app, platform, sdk in (
-        ('system', 'build-linux', 'Linux', 'linux-64'),
-        ('system-macos', 'build-macos', 'macOS', 'osx-arm64'),
-    ):
+    app, sdk = 'build-linux', 'linux-64'
+    assert 'system-macos' not in jobs, 'The generic system tier runs on Linux'
+    for name, count in (('system', 24), ('cif', 8)):
         job = jobs[name]
         assert_core_failure_reporting(job)
         assert set(job['needs']) == {'changes', app}, (
-            f'{platform} system shards wait only for changes and their own app'
+            f'{name} waits for changes and its Linux build'
         )
-        legs = job['strategy']['matrix']['include']
-        assert len(legs) == 3 and {(leg['platform'], leg['sdk'], leg['part']) for leg in legs} == {
-            (platform, sdk, part) for part in (1, 2, 3)
-        }, f'{platform} system job keeps all three shards on its SDK platform'
-        public_system_app_route(job, sdk, app)
-        require_public_steps(job, 'system', sdk)
-        assert not job.get('continue-on-error'), 'A red system shard must remain a red gate'
-        assert job['env']['CRYSTA_SOURCE_SHA'] == '${{ needs.changes.outputs.crysta_sha }}', (
-            'Each system shard keeps the resolved crysta source identity'
+        assert job['strategy']['matrix'] == {'part': list(range(1, count + 1))}, (
+            f'{name} assigns every published part once'
         )
+        if name == 'system':
+            public_system_app_route(job, sdk, app)
+            require_public_steps(job, 'system', sdk)
         transfers = [
             step
             for step in job['steps']
             if step.get('uses') in {'./.github/actions/crysta-sdk', './.github/actions/edi-native'}
         ]
         assert len(transfers) == 2 and all(selects_sdk(step, sdk) for step in transfers), (
-            f'{platform} system shards restore both artifacts for their own platform'
+            f'{name} restores both Linux artifacts'
         )
         for event, base in CI_ROUTES:
             route = ci_route(jobs, event, base)
-            fast = base == 'dev' or event == 'schedule'
-            states = {
-                'changes': 'success',
-                app: 'skipped' if fast and sdk != 'linux-64' else 'success',
-            }
-            assert active(jobs[TEST_JOBS[sdk]], event, states=states, **route) is (
-                not fast or sdk == 'linux-64'
-            ), 'Core executes on full routes and selected Linux fast checks'
-            assert active(job, event, states=states, **route) is (not fast), (
-                f'{platform} system shards execute only in the full matrix'
+            assert active(job, event, **route) is (
+                name == 'system' and event == 'workflow_dispatch'
+            ), f'{name} obeys the ordinary full cadence'
+            assert not active(job, event, cancelled=True, **route), (
+                f'{name} stops when the run is cancelled'
             )
-            assert not active(job, event, states=states, **route, cancelled=True), (
-                f'{platform} system shards stop when the run is cancelled'
-            )
-        assert not active(
-            jobs[app],
-            'pull_request',
-            states={'changes': 'success'},
-            **ci_route(jobs, 'pull_request', 'main'),
-            fork=True,
-        ), 'The private SDK build is absent for fork pull requests'
-        for node in (job, jobs[TEST_JOBS[sdk]]):
-            assert not active(
-                node,
-                'pull_request',
-                states={'changes': 'success', app: 'skipped'},
-                **ci_route(jobs, 'pull_request', 'main'),
-                fork=True,
-            ), 'Private SDK consumers exclude forked pull requests'
-    durations = jobs['system-durations']
-    assert set(durations['needs']) == {'system', 'system-macos'}, (
-        'Nightly duration refresh follows all system parts on both platforms'
+        candidate = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.release': True})
+        assert active(job, 'workflow_dispatch', **candidate), f'The full release candidate includes {name}'
+    assert set(jobs['system-durations']['needs']) == {'changes', 'system', 'cif'}, (
+        'Duration refresh observes the ordinary and CIF part sets'
     )
-    for scheduled in (False, True):
-        assert (
-            active(
-                durations,
-                'workflow_dispatch',
-                bindings={'inputs.scheduled': scheduled},
-            )
-            is scheduled
-        ), 'Timing refresh stays scoped to scheduled dispatches'
-    weekly = next(
-        step['env']['EDI_RUN_WEEKLY_ONLY']
-        for step in jobs['test-linux']['steps']
-        if 'EDI_RUN_WEEKLY_ONLY' in step.get('env', {})
-    )
-    for ref, requested, expected in (
-        ('refs/heads/dev', True, True),
-        ('refs/heads/dev', False, False),
-        ('refs/heads/main', True, False),
-    ):
-        assert (
-            active(
-                {'if': weekly}, 'workflow_dispatch', ref=ref, bindings={'inputs.weekly': requested}
-            )
-            is expected
-        ), 'Only an explicitly weekly dev dispatch includes the weekly CIF cases'
+    for status in ('success', 'failure', 'skipped'):
+        assert active(
+            jobs['system-durations'], 'workflow_dispatch', states={'system': status}
+        ) is (status == 'success'), 'Duration refresh requires a successful system run'
 
 
 def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
@@ -766,16 +730,16 @@ def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
     )
     scheduler = yaml.safe_load((ROOT / '.github/workflows/dev-nightly.yml').read_text())
     schedule = scheduler.get('on', scheduler.get(True))['schedule']
-    assert [row['cron'] for row in schedule] == ['0 5 * * *', '0 13 * * *'], (
-        'The scheduler dispatches from the default branch twice on a UTC day'
+    assert [row['cron'] for row in schedule] == ['0 5 * * *'], (
+        'The scheduler dispatches from the default branch once daily at 05:00 UTC'
     )
     dispatch = scheduler['jobs']['dispatch']['steps'][0]['run']
-    assert '--ref dev -f scheduled=true -f weekly=' in dispatch and 'date -u +%u' in dispatch, (
-        'The scheduler sends the full test request to dev, with a separate Sunday flag'
-    )
-    assert set(triggers['push']['branches']) == {'main', 'dev'}, (
-        'The protected push route covers main and dev'
-    )
+    assert (
+        '--ref dev -f scheduled=true' in dispatch
+        and 'if [ "$(date -u +%u)" = 7 ]' in dispatch
+        and '--ref dev -f macos_full=true' in dispatch
+    ), 'The scheduler sends the full test request to dev, with a separate full macOS run on Sunday'
+    assert triggers['push']['branches'] == ['dev'], 'A dev push runs the fast test route'
     for jobs_by_sdk in (APP_JOBS, TEST_JOBS):
         runners = [
             runner
@@ -854,17 +818,12 @@ def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
             'before real survey browsers'
         )
         partition = (ROOT / 'tools/ci/system-tests-part.sh').read_text()
-        assert re.search(r'exec python -m pytest tests/system -q "\$@"\s*\\', partition), (
-            'the actual partition runner must execute the complete system tier'
+        assert (
+            'exec python -m pytest -p tools.ci.outcomes -p tools.ci.system_split' in partition
+        ), 'The partition runner invokes pytest with outcome and file-shard plugins'
+        assert 'EDI_SYSTEM_PART="$part/$parts"' in partition, (
+            'The production partition runner supplies the requested part and count'
         )
-        for option in (
-            '--splits "$parts"',
-            '--group "$part"',
-            '--splitting-algorithm least_duration',
-        ):
-            assert option in partition, (
-                'system partitioning retains the complete duration-based split'
-            )
         _assert_platform_nightly_partition(groups, tasks, jobs, active)
         _assert_licence_delivery(jobs, active)
         _assert_licence_delivery_controls(jobs, active)
