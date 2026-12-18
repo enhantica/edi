@@ -35,7 +35,12 @@ PRODUCER = (
     'tools/ci/crysta_sdk.py',
     'tools/ci/crysta_sdk_record.py',
     'tools/ci/wasm-env.sh',
+    'tools/ci/wasm-toolchain.sh',
 )
+# wasm32 and linux-64-tsan compile in edi's own app environment, so its locked Linux packages
+# decide their bytes as crysta's lock decides the native archives'.
+LOCK = 'pixi.lock'
+LOCK_ENVIRONMENT = 'app'
 # The workflow counts without its comments and without the steps that only fetch, set up, cache or
 # hand files on; what stays is what runs: the jobs' runners, matrix and settings, and each command.
 WORKFLOW_FILE = '.github/workflows/crysta-sdk.yml'
@@ -45,6 +50,40 @@ PASSIVE = re.compile(
     rb')(?:@\S+)?\s*$'
 )
 QUIET_KEY = re.compile(rb'^\s*(?:- )?(?:name|timeout-minutes):')
+
+
+def locked_packages(
+    text: str, environment: str = LOCK_ENVIRONMENT, subdir: str = 'linux-64'
+) -> bytes:
+    """The package entries the lock holds for one environment on one platform, or a refusal."""
+    lines = text.splitlines()
+    name = subdir
+    for at, line in enumerate(lines):
+        if (
+            line.startswith('- name: ')
+            and at + 1 < len(lines)
+            and lines[at + 1].strip() == f'subdir: {subdir}'
+        ):
+            name = line.removeprefix('- name: ').strip()
+    found: list[str] = []
+    where = ''
+    for line in lines:
+        if line in {'environments:', 'packages:'} or not line.startswith(' '):
+            where = line if line == 'environments:' else ''
+            continue
+        if where.startswith('environments:') and line == f'  {environment}:':
+            where = 'environment'
+        elif where == 'environment' and line.startswith('  ') and not line.startswith('   '):
+            where = 'environments:'
+        elif where == 'environment' and line == f'      {name}:':
+            where = 'platform'
+        elif where == 'platform' and line.startswith('      - '):
+            found.append(line.strip())
+        elif where == 'platform':
+            where = 'environment'
+    if not found:
+        raise SystemExit(f'crysta-archives: {LOCK} holds no {environment} packages for {subdir}')
+    return '\n'.join(found).encode()
 
 
 def workflow_recipe(text: bytes) -> bytes:
@@ -84,6 +123,8 @@ def recipe() -> str:
     digest = hashlib.sha256()
     workflow = workflow_recipe((ROOT / WORKFLOW_FILE).read_bytes())
     digest.update(WORKFLOW_FILE.encode() + b'\0' + workflow + b'\0')
+    packages = locked_packages((ROOT / LOCK).read_text(encoding='utf-8'))
+    digest.update(LOCK.encode() + b'\0' + packages + b'\0')
     for name in PRODUCER:
         digest.update(name.encode() + b'\0' + (ROOT / name).read_bytes() + b'\0')
     return digest.hexdigest()

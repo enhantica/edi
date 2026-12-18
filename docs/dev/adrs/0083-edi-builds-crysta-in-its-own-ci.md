@@ -121,7 +121,9 @@ can restore a cache of main. CI therefore keeps built crysta only.
 
 The producer is only called, with the crysta commit as its input; a person runs it by hand through
 `crysta-pin.yml`, for any crysta commit. Its resolving job records the engine pin and hashes what decides an
-archive's bytes before the platform jobs queue: the compile, pack and record scripts, the Pixi launcher, and the SDK
+archive's bytes before the platform jobs queue: the compile, pack and record scripts, the Pixi launcher, the
+WebAssembly toolchain script, edi's locked `app` packages for linux-64 (wasm32 and linux-64-tsan compile in that
+environment, not crysta's), and the SDK
 workflow without its comments, step names, time limits and the steps that only fetch, set up, cache or hand files on
 (`tools/ci/crysta_archives.py`). Editing those leaves the recipe alone, so it builds nothing again; a full set of
 archives takes hours (macOS about 2.5 h on 2026-12-18). Identical platform, pin and recipe requests serialize, then
