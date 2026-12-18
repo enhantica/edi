@@ -254,28 +254,43 @@ EM_JS(int, edi_storage_install, (), {
         (paths.length ? " (" + paths.slice(0, 3).join(", ") + (paths.length > 3 ? " and " + (paths.length - 3) + " more" : "") + ")" : "") +
         ". The version on the disk was kept" + (begun ? ", but some other files were already saved." : " and nothing was saved.") +
         " Use Save project as to keep your version under another name, or open the project again to continue from the one on the disk.");
-    // Whether the project surely never reads a file, as notes beside it: it is outside the project's own folders, no
-    // project text names it, and no scan folder is set, which reads files by a pattern.
-    S.neverRead = (path, files) => {
+    // Says of a path whether the project these files are surely never reads it, as notes beside it: a stored copy leaves
+    // it out (a hidden file, a build folder), or it is no project text, lies outside the project's own folders and its scan
+    // folder, and no project text names it.
+    S.neverRead = files => {
         const plain = text => text.normalize("NFC").toLowerCase();
-        const text = name => name.endsWith(".edi") || name.endsWith(".cif");
-        const name = plain(path);
-        if (text(name) || ["structures", "experiments", "analysis"].includes(name.split("/")[0])) return false;
-        const leaf = name.split("/").pop();
-        return files.every(([other, data]) => {
-            if (!text(plain(other))) return true;
-            const body = plain(new TextDecoder().decode(data));
-            return !body.includes(leaf) && !body.includes("data_dir");
-        });
+        const parts = path => path.split("/").filter(part => part && part !== ".");
+        const texts = files.filter(([path]) => plain(path).endsWith(".edi") || plain(path).endsWith(".cif"))
+                          .map(([, data]) => plain(new TextDecoder().decode(data)));
+        const folders = [["structures"], ["experiments"], ["analysis"]];
+        for (const text of texts) {
+            for (const after of text.split("_sequential_fit.data_dir").slice(1)) {
+                // The value, quoted or up to the next space. One that names no folder in the project counts as all of it.
+                let value = after.trim();
+                const quote = value[0] === "'" || value[0] === '"' ? value[0] : "";
+                let end = quote ? 1 : 0;
+                while (end < value.length && (quote ? value[end] !== quote : value[end].trim())) ++end;
+                const folder = parts(value.slice(quote ? 1 : 0, end));
+                folders.push(folder.includes("..") ? [] : folder);
+            }
+        }
+        return path => {
+            if (S.policy(22, {path : path})) return true;
+            const names = parts(plain(path));
+            const name = names[names.length - 1];
+            return !name.endsWith(".edi") && !folders.some(folder => folder.every((part, at) => names[at] === part)) &&
+                !texts.some(text => text.includes(name));
+        };
     };
     // Saves into the project's own folder. Every file is checked before the first is changed and again at its turn: one
-    // another tab or program changed or removed meanwhile refuses the save. So does a structure or an experiment added there,
-    // which the next Open would read. Only a file the project never reads (S.neverRead), and that this save would put back
-    // as it was read, stays as the disk has it. Returns those files.
+    // another tab or program changed, removed or added meanwhile refuses the save, as the next Open would read another project
+    // than this one. Only a file the project never reads (S.neverRead) does not: an added one stays, and one that this save
+    // would put back as it was read stays as the disk has it. Returns the latter.
     S.saveInto = async (folder, key, files) => {
         const seen = S.seen.get(key) || new Map();
         S.seen.set(key, seen);
         const written = new Map(files);
+        const neverRead = S.neverRead(files);
         const paths = [...written.keys(), ...S.policy(3, {key : key, paths : files.map(file => file[0])})];
         // What is left to do for a file: "write", "remove" or "none"; "stale" when the disk has another version, "kept" when that stays.
         const step = async path => {
@@ -285,16 +300,14 @@ EM_JS(int, edi_storage_install, (), {
             if (!written.has(path) && now === undefined) return "none";
             if (now === seen.get(path)) return written.has(path) ? "write" : "remove";
             const carried = written.has(path) && seen.get(path) === await S.digest(written.get(path));
-            return carried && S.neverRead(path, files) ? "kept" : "stale";
+            return carried && neverRead(path) ? "kept" : "stale";
         };
         const stale = [];
         for (const path of paths) {
             if (await step(path) === "stale") stale.push(path);
         }
         for (const [path] of await S.walk(folder, "", [])) {
-            const lower = path.toLowerCase();
-            const read = (lower.startsWith("structures/") || lower.startsWith("experiments/")) && (lower.endsWith(".edi") || lower.endsWith(".cif"));
-            if (read && !seen.has(path) && !written.has(path)) stale.push(path);
+            if (!seen.has(path) && !written.has(path) && !neverRead(path)) stale.push(path);
         }
         if (stale.length) throw S.stale(folder.name, stale, false);
         const kept = [];
@@ -1143,6 +1156,7 @@ emscripten::val WebStorage::policy(int operation, const emscripten::val& args) {
         out.set("message", verdict.message.toStdString());
         return out;
     }
+    if (operation == 22) return val(edi::stored_member_excluded(storage_text(args["path"]).toStdString()));
     if (operation == 20) {
         val record = args["record"];
         if (!record || !record["recovery"]) return val(false);

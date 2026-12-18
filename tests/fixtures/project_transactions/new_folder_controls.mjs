@@ -70,6 +70,7 @@ async function install(page) {
       if (operation === 16) return args.record.kind === 'folder';
       if (operation === 17) return {ok: true};
       if (operation === 18) return {ok: true, key: args.key};
+      if (operation === 22) return args.path.split('/').some(part => part.startsWith('.') || part === 'build');
       if (operation === 21) return verdicts.shift() ?? {outcome: 'go'};
       throw new Error('Unexpected storage marshalling operation ' + operation);
     };
@@ -565,7 +566,40 @@ async function changedMeasurement(first, second, member, declaration) {
     {...original, [path]: changed}, path);
 }
 
+// A file that arrives after Open refuses the Save if the project would read it, and stays if not.
+async function arrived(first, second) {
+  const scan = folder => ({'analysis/analysis.edi': '_sequential_fit.data_dir ' + folder + '\n_sequential_fit.file_pattern *.dat\n'});
+  const loop = {'analysis/analysis.edi': "_sequential_fit.data_dir 'My Scans/d20'\nloop_\n_sequential_fit_experiment.id\n"
+    + '_sequential_fit_experiment.file_pattern\nbank1 *_1.dat\nbank2 *_2.dat\n'};
+  const link = {'experiments/linked.edi': "_data_source.file_name 'data/Late.xye'\n"};
+  for (const [name, declared, path, read] of [
+    ['scan', scan('experiments/d20_scan'), 'experiments/d20_scan/4.dat', true],
+    ['scan-beside', scan('./data/'), 'data/4.dat', true],
+    ['scan-whole', scan('.'), '4.dat', true],
+    ['joint', loop, 'My Scans/d20/4_2.dat', true],
+    ['linked', link, 'data/Late.xye', true],
+    ['results', {}, 'analysis/results.csv', true],
+    ['report-settings', {}, 'reports/report.edi', true],
+    ['scan-note', scan('data'), 'notes.txt', false],
+    ['like-scan', scan('data'), 'data-old/4.dat', false],
+    ['unused-cif', {}, 'downloads/other.cif', false],
+    ['history', scan('data'), '.git/index', false],
+    ['finder', scan('experiments/d20_scan'), 'experiments/.DS_Store', false],
+  ]) {
+    const files = {...project('Opened'), ...declared};
+    for (const [file, text] of Object.entries(files)) await call(second, 'place', name, file, text);
+    const key = await call(first, 'open', name);
+    await call(second, 'place', name, path, 'arrived');
+    const saves = {...files, 'project.edi': 'Edited'};
+    const answer = await call(first, 'write', key, name, saves);
+    assert.equal(saved(answer), !read, name + ': ' + answer.message);
+    if (read) assert(answer.message.includes(path), name + ': the refusal names the file');
+    assert.deepEqual(await call(first, 'files', name), {...(read ? files : saves), [path]: 'arrived'}, name);
+  }
+}
+
 const controls = {
+  arrived,
   together, appearing, unrecorded, interrupted, again,
   'stale-tab': staleTab,
   'outside-replacement': (first, second) => outsideMember(first, second, 'replace'),
