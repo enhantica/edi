@@ -4,6 +4,7 @@ import QtQuick.Window
 import QtTest
 import edi.app
 import EasyApplication.Gui.Style as Style
+import ReportAcceptance 1.0
 import "RenderedTable.js" as Render
 
 Item {
@@ -119,7 +120,8 @@ Item {
         }
         function test_options(data) {
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-            verify(Session.openProject(Qt.resolvedUrl("../../fixtures/correlations/polynomial-3")), "Independent polynomial observations supply a nontrivial correlation matrix");
+            const fixture = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/correlations/polynomial-3"));
+            verify(Session.openProject(fixture), "A disposable copy supplies the independent polynomial observations for fitting");
             tryVerify(() => !Session.project.calculating, 3000, "The input dataset finishes calculation before fitting");
             Session.project.fit.start();
             tryCompare(Session.project.fit, "running", false, 5000, "The independently supplied small polynomial fit completes");
