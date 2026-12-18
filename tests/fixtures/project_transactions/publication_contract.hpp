@@ -443,6 +443,7 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
     const auto route = spec[1], phase = spec[2], mutation = spec[3], spelling = spec[4];
     const bool carried = phase == "carried-stage";
     SavePolicyInput input(source, carried ? "carried" : "linked");
+    const auto originalExternalData = sealTree(input.data);
     auto& session = input.session;
     if (route.startsWith("web-"))
         openBrowserInput(session, input.input,
@@ -610,7 +611,7 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
             {"recordPrivateSource", privateWorkingSource},
             {"recordPublications", probe.recordPublications},
             {"originalUserSourceConserved", sealTree(input.input) == originalUserSource},
-            {"externalDataConserved", dataHashes(input.data) == input.hashes},
+            {"externalDataConserved", sealTree(input.data) == originalExternalData},
             {"role", spec.size() == 6 ? spec[5] : "plain"},
             {"injected", probe.changed},
             {"boundaries", QJsonArray::fromStringList(probe.boundaries)},
