@@ -52,6 +52,10 @@ and two nightlies a day waited for each other.
   calculation library's source files and its package holds some of them, which no stored file may (ADR-0083).
 - Every full run reads `tools/ci/known-reds.toml`, the candidate too. An entry expires after at most 30 days, and any
   red that is not listed stops the release.
+- A `[[check]]` entry in the same list names a CI check that is not a test, under the same expiry and owner rules.
+  Only `per-pr-audit` reads one: the full run's runtime audit then passes its tests without a recorded runtime, and
+  only those, until the entry expires. Every run's lint job refuses a test function that the change adds without a
+  recorded runtime, reading the test files' source against the base, so the gap cannot grow while the entry stands.
 
 ### Required jobs and steps
 
