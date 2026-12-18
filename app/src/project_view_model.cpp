@@ -5756,11 +5756,29 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     } catch (const std::exception& refusal) {
         return refuse(QString::fromUtf8(refusal.what()));
     }
+    if (input) {
+        // The assistant's load opens no options dialog, so a value the file does not give refuses it here, naming
+        // the item the assistant has to set first (its cards ask for it, edi ADR-0058).
+        QStringList labels;
+        QString item;
+        for (const std::size_t at : plan.produced) {
+            if (at >= plan.next->experiments.size()) continue;
+            for (const edi::EssentialValue& value : edi::missing_essential_values(*plan.next->experiments[at])) {
+                if (value.optional) continue;
+                const QString label = QString::fromStdString(value.label);
+                if (!labels.contains(label)) labels.append(label);
+                if (item.isEmpty()) item = QString::fromStdString(value.item);
+            }
+        }
+        if (!item.isEmpty()) {
+            input->missing = item;
+            return refuse(tr("%1 is not known for this experiment: set it first, then load the data").arg(labels.join(", ")));
+        }
+    }
     plan.files.assign(plan.produced.size(), file.toLocalFile().toStdString());
     const QString summary = load_summary(load, reflection_rows, datasets).arg(file_name, loaded_name);
     plan.gsas.experiment = QString::fromStdString(name);
     plan.gsas.add(load, file_name);
-    if (input) plan.assistant_refuse = [input, refuse](const QString& item, const QString& why) { input->missing = item; refuse(why); };
     const std::size_t patterns = series && !replace_project ? series->points() : 1;
     plan.publish = [this, self, refuse, input, index, name, replace_project, summary, patterns, file_name,
                     loaded_name](const LoadPlan& done, const LoadNotes& notes) {
@@ -6359,29 +6377,6 @@ void ProjectViewModel::askOrProceed(PendingLoad pending, std::map<std::string, R
         return;
     }
     DataLoadQuestion question = dataLoadQuestionFor(pending);
-    if (question.active && !question.essentials.isEmpty() && pending.plan && pending.plan->assistant_refuse) {
-        // The assistant's load gets no dialog to answer: the value the file does not give is the refusal, and the
-        // assistant is told which item to set first.
-        QStringList labels;
-        QString item;
-        for (const ReadPreview& preview : pending.previews)
-            for (const edi::EssentialValue& value : preview.missing) {
-                const QString label = QString::fromStdString(value.label);
-                if (!labels.contains(label)) labels.append(label);
-                if (item.isEmpty()) item = QString::fromStdString(value.item);
-            }
-        const QString refusal = tr("%1 is not known for this experiment: set it first, then load the data").arg(labels.join(", "));
-        const QPointer<ProjectViewModel> self(this);
-        pending.plan->assistant_refuse(item, refusal);
-        if (!self || retired_) return;
-        pending.copy.release();
-        disconnect(pending.watch);
-        emit loadingDataChanged();
-        endLoadWork();
-        if (!self || retired_) return;
-        emit dataLoadSettled(pending.id, false);
-        return;
-    }
     if (question.active) {
         pending.asking = true;
         pending.text.clear();

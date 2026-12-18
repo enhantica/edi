@@ -2186,8 +2186,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         GsasNotes gsas;
         bool linked = false;  // the user chose to link the files: the next save keeps them so (publishPlan)
         std::function<bool(const LoadPlan&, const LoadNotes&)> publish;
-        // An assistant's load opens no dialog: a value the read lacks refuses the load through this, naming the item.
-        std::function<void(const QString&, const QString&)> assistant_refuse;
     };
     struct PreparedScan {  // a copied scan's folder, made by the first phase and filled by the job
         QString directory;

@@ -1915,6 +1915,13 @@ mappings. Schemas/options, ordinary setters/Undo and identifiability guards stay
 authoritative. No local exception text, new fit-reason code or scientific control
 change is part of this guidance.
 
+A load_data call whose file does not give a value the experiment needs (the
+wavelength of constant-wavelength data, a time-of-flight bank's DIFC) opens no
+options dialog and is refused before any edit with input_required/parameter, the
+parameter's path in `path` and the message naming it: the assistant sets that
+parameter, then loads again (2026-12-18). A file the reader cannot read stays
+reader_refused/file_id.
+
 
 ### Closed actual-origin fit reason
 

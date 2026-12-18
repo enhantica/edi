@@ -3243,6 +3243,77 @@ private slots:
                 QCOMPARE(actual->data(actual->index(row), role), manual->data(manual->index(row), role));
         assistant->clearHistory();
     }
+    // A load through the assistant of a file that lacks an essential value, the wavelength here, is refused with the
+    // item to set first, in both modes: the model sets it and loads again instead of guessing a value from the file.
+    void loadDataLackingAValueNamesTheItem_data() {
+        QTest::addColumn<bool>("show");
+        QTest::newRow("shown") << true;
+        QTest::newRow("ordinary") << false;
+    }
+    void loadDataLackingAValueNamesTheItem() {
+        QFETCH(bool, show);
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        const QString receipt = home.filePath(QStringLiteral("receipt"));
+        const auto restore = offlinePeer({}, receipt);
+        const auto previousArguments = qgetenv("EDI_UI_LOAD_ARGUMENTS");
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unrecorded = qScopeGuard([previousArguments] {
+            qunsetenv("EDI_UI_RECORD_RESULTS");
+            if (previousArguments.isNull()) qunsetenv("EDI_UI_LOAD_ARGUMENTS");
+            else qputenv("EDI_UI_LOAD_ARGUMENTS", previousArguments);
+        });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        if (!session->hasProject()) QVERIFY(session->startUntitledProject());
+        auto* project = session->project();
+        QVERIFY(project->loadStructure(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif")));
+        project->createExperiment();
+        QTRY_VERIFY(project->currentExperiment());
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
+        // The three-column fixture has no wavelength in its header, and the experiment is left without one.
+        auto* assistant = session->assistant();
+        assistant->setActionWindow(window);
+        assistant->setShowActions(show);
+        const auto path = home.filePath(QStringLiteral("pattern.xye"));
+        QVERIFY(QFile::copy(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/plain_data/cwl/three_columns/pattern.xye", path));
+        const auto token = assistant->beginFileSelection();
+        QVERIFY2(!token.isEmpty(), qPrintable(assistant->lastError()));
+        QVERIFY2(assistant->addSelectedFiles(token, {QUrl::fromLocalFile(path)}), qPrintable(assistant->lastError()));
+        const auto file = assistant->selectedFiles()->text(0, "id");
+        QVERIFY(!file.isEmpty());
+        const QJsonObject arguments{{"purpose", "Load the selected measurements"},
+            {"experiment", project->experiments()->text(0, "name")}, {"file_id", file}};
+        qputenv("EDI_UI_LOAD_ARGUMENTS", QJsonDocument(arguments).toJson(QJsonDocument::Compact));
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        assistant->send("Load the attached measurements into this experiment.");
+        QFile results(receipt + QStringLiteral(".results"));
+        QTRY_VERIFY2_WITH_TIMEOUT(results.exists(), qPrintable(assistant->lastError()), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QVERIFY(results.open(QIODevice::ReadOnly));
+        const auto answer = QJsonDocument::fromJson(results.readLine()).object();
+        QCOMPARE(answer.value("status").toString(), QString("refused"));
+        QCOMPARE(answer.value("action_error").toString(), QString("input_required"));
+        QCOMPARE(answer.value("action_field").toString(), QString("parameter"));
+        QCOMPARE(answer.value("path").toString(), QString("instrument.setup_wavelength"));
+        QVERIFY2(answer.value("message").toString().contains(wavelengthLabel()), qPrintable(answer.value("message").toString()));
+        QVERIFY2(project->assistantProject()->experiments[0]->calculation_only, "A refused load leaves the experiment without data");
+        qInfo().noquote() << "load_data lacking the wavelength" << (show ? "shown:" : "ordinary:") << answer.value("message").toString();
+        assistant->clearHistory();
+    }
     // The user chose a new project in the assistant's question: create_project saves the open project in its own
     // folder, closes it and creates the new one, with no second question, with Show actions on and off. When that
     // save fails, the project stays open, nothing is created, and the model is told the save failed.
