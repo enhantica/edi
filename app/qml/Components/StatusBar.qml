@@ -21,8 +21,6 @@ EaElements.StatusBar {
     objectName: "statusBar"
 
     readonly property ProjectViewModel project: Session.project
-    property alias downloadLocal: progress.downloadLocal
-    property alias downloadTotal: progress.downloadTotal
     // The assistant, in a build that carries it (ADR-0023 §6); null on the web, where its group never shows.
     readonly property var assistant: ApplicationInfo.assistantBuilt ? Session.assistant : null
     // Whether the assistant's working indicator is active; false without the assistant.
@@ -468,6 +466,8 @@ EaElements.StatusBar {
             objectName: "statusBar.fit.progress"
             fitting: fitArea.running
             fittedCount: !progress.fitting ? 0 : bar.fit.parametric ? bar.fit.roundDone : fitArea.scanning ? bar.fit.scanProcessed : 0
+            downloadLocal: bar.project ? bar.project.downloadLocal : 0
+            downloadTotal: bar.project ? bar.project.downloadTotal : 0
             width: EaStyle.Sizes.fontPixelSize * 20
             // As tall as the status item's hover frame (the owner, 2026-10-13).
             height: statusItem.frameHeight
