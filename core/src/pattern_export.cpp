@@ -8,6 +8,8 @@
 #include <charconv>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
@@ -65,10 +67,6 @@ std::string table_csv(const std::vector<CsvColumn>& columns, std::size_t rows) {
         out += '\n';
     }
     return out;
-}
-
-std::string contribution_name(const PatternSource::Component& part) {
-    return (part.magnetic ? "intensity_calc_magnetic[" : "intensity_calc_nuclear[") + part.structure_id + "]";
 }
 
 std::string axis_name(const ExperimentBase& experiment) {
@@ -175,9 +173,13 @@ std::string pattern_csv(const PatternSource& source, std::string_view axis) {
     add("intensity_meas_su", source.su);
     add("intensity_calc", source.calc);
     add("intensity_bkg", source.bkg);
-    for (const bool magnetic : {false, true})
-        for (const PatternSource::Component& part : source.components)
-            if (part.magnetic == magnetic) add(contribution_name(part), part.net);
+    // The same parts as the .edi lists: every structure's nuclear part, then the magnetic part of each that has one,
+    // zeros included.
+    const PatternSource::Contributions& parts = source.contributions;
+    for (std::size_t k = 0; k < parts.structures.size(); ++k)
+        add("intensity_calc_nuclear[" + parts.structures[k] + "]", parts.nuclear[k]);
+    for (std::size_t k = 0; k < parts.structures.size(); ++k)
+        add("intensity_calc_magnetic[" + parts.structures[k] + "]", parts.magnetic[k]);
     return table_csv(columns, rows);
 }
 
@@ -226,7 +228,9 @@ PatternOutput estimate_scan_patterns(const Project& scan, std::size_t datasets) 
             if (!link->enabled.get()) continue;
             ++contributions;
             for (const auto& structure : scan.structures)
-                if (structure->name.value() == link->structure_id.value() && structure_magnetic(*structure)) ++contributions;
+                if (structure->name.value() == link->structure_id.value() && structure_magnetic(*structure) &&
+                    structure->calc_method.empty())
+                    ++contributions;
         }
         const std::uint64_t row = (2 * kShort) + kLong + (kLong * (2 + contributions));
         out.bytes += datasets * experiment.data->axis().size() * row;
@@ -239,11 +243,21 @@ PatternOutput estimate_fit_patterns(const Project& scan, bool fresh) {
     std::size_t datasets = listing.files.size();
     const std::string& root = scan.path.empty() ? scan.scan_data_root : scan.path;
     if (!fresh && !root.empty()) {
+        // A resumed fit writes a file for every dataset it fits, whether one is there or not, and then one for each
+        // dataset fitted before that misses any of its files.
+        const ScanResultIndex index = index_scan_results(scan, listing);
+        if (!index.error.empty()) return estimate_scan_patterns(scan, datasets);
         const auto names = pattern_file_names(listing.files, experiment_names(scan, listing));
-        datasets = static_cast<std::size_t>(std::count_if(names.begin(), names.end(), [&](const auto& own) {
-            std::error_code ignored;
-            return !fs::exists(fs::path(root) / kPatternsFolder / own.front(), ignored);
-        }));
+        datasets = 0;
+        for (std::size_t place = 0; place < names.size(); ++place) {
+            const bool done = place < index.rows.size() && index.rows[place].offset >= 0;
+            const bool fitted = done && std::isfinite(index.rows[place].reduced_chi_square);
+            const bool missing = std::any_of(names[place].begin(), names[place].end(), [&](const std::string& name) {
+                std::error_code ignored;
+                return !fs::exists(fs::path(root) / kPatternsFolder / name, ignored);
+            });
+            if (!done || (fitted && missing)) ++datasets;
+        }
     }
     return estimate_scan_patterns(scan, datasets);
 }
@@ -407,7 +421,13 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
     }
 }
 
-FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root) : root_(std::move(root)) {
+namespace {
+constexpr const char* kStagingFolder = "analysis/patterns/.staging";
+}  // namespace
+
+FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root, bool staged)
+    : root_(std::move(root)), staged_(staged) {
+    if (staged_) remove_staging();  // what an earlier run left behind if it was stopped hard
     const ScanDatasets listing = scan_datasets(scan);
     datasets_ = listing.files;
     names_ = pattern_file_names(listing.files, experiment_names(scan, listing));
@@ -415,14 +435,45 @@ FittedPatternFiles::FittedPatternFiles(const Project& scan, std::string root) : 
     for (const auto& experiment : scan.experiments) axes_.push_back(axis_name(*experiment));
 }
 
+FittedPatternFiles::~FittedPatternFiles() {
+    if (staged_) remove_staging();
+}
+
+void FittedPatternFiles::remove_staging() noexcept {
+    std::error_code ignored;
+    fs::remove_all(fs::path(root_) / kStagingFolder, ignored);
+}
+
 void FittedPatternFiles::write(const std::string& name, const std::string& text) {
     if (!problem_.empty()) return;  // a full or read-only disk is reported once, not tried again for every file
     try {
-        write_pattern_file(root_, kPatternsFolder, name, text);
-        written_.insert(name);
+        write_pattern_file(root_, staged_ ? kStagingFolder : kPatternsFolder, name, text);
+        if (staged_) staged_names_.push_back(name);
+        else written_.insert(name);
     } catch (const std::exception& refusal) {
         problem_ = refusal.what();
     }
+}
+
+void FittedPatternFiles::commit() {
+    if (!staged_) return;
+    for (const std::string& name : staged_names_) {
+        if (!problem_.empty()) break;
+        try {
+            const fs::path from = fs::path(root_) / kStagingFolder / name;
+            std::ifstream in(from, std::ios::binary);
+            if (!in.is_open()) throw std::runtime_error("cannot read " + from.string());
+            const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            if (in.bad()) throw std::runtime_error("cannot read " + from.string());
+            write_pattern_file(root_, kPatternsFolder, name, text);
+            written_.insert(name);
+        } catch (const std::exception& refusal) {
+            problem_ = refusal.what();
+        }
+    }
+    staged_names_.clear();
+    remove_staging();
+    staged_ = false;  // what finish adds goes straight into place
 }
 
 void FittedPatternFiles::fitted(const std::string& dataset, const std::vector<PatternSource>& patterns) {

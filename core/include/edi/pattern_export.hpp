@@ -110,17 +110,31 @@ void write_pattern_file(const std::string& root, const std::string& folder, cons
 /// Saves the patterns of a running scan fit into `analysis/patterns` of the project at `root`, as each file's fit left
 /// them. After the fit `finish` adds the datasets an earlier run fitted that have no file yet. A file that cannot be
 /// written never stops the fit: the first reason is kept in `problem`.
+///
+/// A `staged` one (a parametric fit, whose results are published as one set at its end) writes into
+/// `analysis/patterns/.staging` and moves its files into place only on `commit`, after the set is published; a refused
+/// or cancelled fit leaves the earlier files, and the staging folder is removed when this ends.
 class FittedPatternFiles {
    public:
-    FittedPatternFiles(const Project& scan, std::string root);
+    FittedPatternFiles(const Project& scan, std::string root, bool staged = false);
+    ~FittedPatternFiles();
+    FittedPatternFiles(const FittedPatternFiles&) = delete;
+    FittedPatternFiles& operator=(const FittedPatternFiles&) = delete;
+    FittedPatternFiles(FittedPatternFiles&&) = delete;
+    FittedPatternFiles& operator=(FittedPatternFiles&&) = delete;
     void fitted(const std::string& dataset, const std::vector<PatternSource>& patterns);
+    /// Moves the staged files into `analysis/patterns`. Nothing for one that is not staged.
+    void commit();
     void finish(const Project& scan, const std::function<bool()>& cancelled);
     std::size_t files() const { return written_.size(); }
     const std::string& problem() const { return problem_; }
 
    private:
     void write(const std::string& name, const std::string& text);
+    void remove_staging() noexcept;
     std::string root_;
+    bool staged_ = false;
+    std::vector<std::string> staged_names_;
     std::vector<std::string> axes_;
     std::vector<std::string> datasets_;
     std::vector<std::vector<std::string>> names_;
