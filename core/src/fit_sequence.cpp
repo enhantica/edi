@@ -1063,7 +1063,7 @@ struct SequenceAdoption {
                 for (std::size_t row = 0; row < before.size(); ++row) {
                     Parameter& fitted = after[row]->f_squared;
                     const Parameter& was = before[row]->f_squared;
-                    if (fitted.value.get() != was.value.get()) {
+                    if (fitted.value.get() != was.value.get() || fitted.uncertainty.get() != was.uncertainty.get()) {
                         fitted.start_value = was.value.get();
                         fitted.start_uncertainty = was.uncertainty.get();
                     } else {

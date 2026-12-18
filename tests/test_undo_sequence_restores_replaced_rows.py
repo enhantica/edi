@@ -35,9 +35,13 @@ def _truncate_data(project: Path) -> None:
     file.write_text(text[:start] + ''.join(kept), 'utf-8')
 
 
-def _rows(experiment) -> dict[tuple[str, int, int, int], float]:
+def _rows(experiment) -> dict[tuple[str, int, int, int], tuple[float, float | None]]:
+    # Each row's value and standard uncertainty: Undo returns both.
     return {
-        (row.structure_id, row.index_h, row.index_k, row.index_l): row.f_squared
+        (row.structure_id, row.index_h, row.index_k, row.index_l): (
+            row.f_squared,
+            row.f_squared_su,
+        )
         for row in experiment.extracted_intensities
     }
 
@@ -83,7 +87,7 @@ def test_undo_restores_the_replaced_rows(tmp_path, door):
     assert 'lab.extracted_intensity.rows' in restored
     undone = _rows(experiment)
     assert set(undone) == set(before)
-    assert all(abs(undone[key] - before[key]) < 1e-12 for key in before)
+    assert _same(undone, before)
     assert project.structures[0].cell.length_a.value == cell_a
     # A second Undo has nothing left to restore.
     assert project._undo_fit()[1] is True
@@ -95,7 +99,9 @@ def _state(project):
 
 
 def _same(rows, other) -> bool:
-    return set(rows) == set(other) and all(abs(rows[key] - other[key]) < 1e-9 for key in rows)
+    return set(rows) == set(other) and all(
+        abs(rows[key][0] - other[key][0]) < 1e-9 and rows[key][1] == other[key][1] for key in rows
+    )
 
 
 def _keep_rows(project_dir, keys):
@@ -142,7 +148,7 @@ def test_undo_after_a_kept_stage_result_restores_the_rows_before_the_sequence(tm
     assert len(accepted) >= 2, [(stage['name'], stage['status']) for stage in report['stages']]
     after, _ = _state(project)
     assert set(after) == set(before)
-    assert sum(1 for key in before if abs(before[key] - after[key]) > 1e-9) > 10
+    assert sum(1 for key in before if abs(before[key][0] - after[key][0]) > 1e-9) > 10
     _, no_op = project._undo_fit()
     assert not no_op
     back, cell_back = _state(project)

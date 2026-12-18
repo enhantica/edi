@@ -14591,8 +14591,10 @@ void adopt_extracted_intensities(Project& project, const crysta::Project& conver
                 const double was = held.value.get();
                 const std::optional<double> was_su = held.uncertainty.get();
                 take(held, row.f_squared);
-                // The fit's start is the value it moved the row from, recorded the first time it moves.
-                if (fitted && !held.start_value.has_value() && held.value.get() != was) {
+                // The fit's start is the state it moved the row from, recorded the first time the value or its
+                // uncertainty moves, so Undo returns both.
+                if (fitted && !held.start_value.has_value() &&
+                    (held.value.get() != was || held.uncertainty.get() != was_su)) {
                     held.start_value = was;
                     held.start_uncertainty = was_su;
                 }
