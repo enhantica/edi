@@ -445,7 +445,7 @@ SideBarGroup {
             // Change, Max, Min, Start, then the unit (a width mode narrower than the base). The row number, Name, Value,
             // s.u. and Free stay at every width (the owner, 2026-11-22 and 2026-11-23, "Compact with s.u."). The header
             // and the rows show the same columns.
-            readonly property var dropOrder: [[6], [8], [7], [2], [4]]
+            dropOrder: [[6], [8], [7], [2], [4]]
             readonly property real freeWidth: group.freeColumnWidth
             // The name's room before a column drops: its icons (about 5 em) and an ordinary label (Na1 B iso, about
             // 7 em). At the full sidebar width every column shows and only a longer name is cut, in its middle (the
@@ -499,21 +499,12 @@ SideBarGroup {
             }
             readonly property real fittedRoom: roomAt(width, droppedColumns)
             function droppedAt(tableWidth: real): var {
-
                 // Every column shows while there is room, empty or not (the owner, 2026-11-22). The columns' widths are
                 // their kinds' (T5), known before any row is measured, so the first frame already shows them (T6: the
                 // base alone, then every column, moved the table on its first show).
-                let dropped = [];
-                for (let step = 0; step < dropOrder.length; ++step) {
-                    const kept = fittedColumns.filter(column => !dropped.includes(column));
-                    // The name never gives way below its minimum: columns drop first, so no name is cut to dots.
-                    const room = roomAt(tableWidth, dropped);
-                    // Every column at its fixed content width; a column that does not fit drops, never narrows.
-                    if (kept.reduce((total, column) => total + columnWidth(column), 0) <= room)
-                        break;
-                    dropped = dropped.concat(dropOrder[step].filter(column => !dropped.includes(column)));
-                }
-                return dropped;
+                // The name never gives way below its minimum: columns drop first, so no name is cut to dots. Every column
+                // is at its fixed content width; a column that does not fit drops, never narrows.
+                return droppedFor(fittedColumns, columnWidth, dropped => roomAt(tableWidth, dropped));
             }
             // A named width mode shows exactly its columns, whatever room is left (W6: Compact is Name, Value, s.u. and
             // Free; the owner, 2026-11-23); Auto, Full and Manual drop by the room.

@@ -7248,12 +7248,18 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     double fixed = 0, texts = 0, shrinkable = 0;
     const double cap = std::max(0.0, width * share);
     const double textLimit = std::max(0.0, cap - padding);
+    // A table that drops text columns keeps the others at least this wide, so no title is cut (DataTable.columnMinimums).
+    const auto minimums = tableNumbers(panelUsageContextRead(f, "columnMinimums"));
+    const auto minimumOf = [&](std::size_t index) { return index < minimums.size() ? std::min(minimums[index], fitted[index]) : 0.0; };
+    const auto textOf = [&](std::size_t index) { return std::max(capped(fitted[index], index, textLimit), minimumOf(index)); };
+    double leastTexts = 0;
     for (std::size_t index = 0; index < count; ++index) {
         fits[index] = columns[index] == -1;
         if (fits[index]) {
             ++fitting;
-            const double text = capped(fitted[index], index, textLimit);
+            const double text = textOf(index);
             texts += text;
+            leastTexts += minimumOf(index);
             if (index < caps.size() && caps[index]) shrinkable += text;
         } else if (columns[index] > 0) fixed += columns[index];
     }
@@ -7277,16 +7283,19 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     // A name keeps its start and an ellipsis.
     const double textFloor = 5 * panelUsageRead(f, sizes, "fontPixelSize").toNumber();
     const double textScale = texts > room && shrinkable > 0 ? std::clamp((room - (texts - shrinkable)) / shrinkable, 0.0, 1.0) : 1;
+    // Columns with a minimum share what is left above it.
+    const double aboveMinimum = texts > room && texts > leastTexts ? std::clamp((room - leastTexts) / (texts - leastTexts), 0.0, 1.0) : 1;
     // Rounded down, a column loses up to a pixel and cuts its widest text; rounded up where every column has the room.
     const bool roomy = texts + (margin + 1) * fitting <= room;
     const double spread = !spreadColumns.empty() ? std::max(0.0, room - texts - margin * fitting) / static_cast<double>(spreadColumns.size()) : 0;
     for (std::size_t index = 0; index < count; ++index) {
         if (!fits[index]) { widths[index] = columns[index]; continue; }
         const bool spreads = std::find(spreadColumns.cbegin(), spreadColumns.cend(), static_cast<double>(index)) != spreadColumns.cend();
-        double text = capped(fitted[index], index, textLimit);
-        if (index < caps.size() && caps[index]) text = std::max(std::min(text, textFloor), text * textScale);
+        double text = textOf(index);
+        if (minimumOf(index) > 0) text = minimumOf(index) + (text - minimumOf(index)) * aboveMinimum;
+        else if (index < caps.size() && caps[index]) text = std::max(std::min(text, textFloor), text * textScale);
         // The cap bounds a column's own text; the spare width a spread column is given comes on top of it, as on main.
-        widths[index] = capped(roomy ? std::ceil(text + margin) : std::floor(text + margin), index, cap) + (spreads ? std::floor(spread) : 0);
+        widths[index] = capped(roomy ? std::ceil(text + margin) : std::floor(text + margin), index, std::max(cap, minimumOf(index))) + (spreads ? std::floor(spread) : 0);
     }
     if (fillerIndex >= 0 && static_cast<std::size_t>(fillerIndex) < count) {
         double used = 0;
