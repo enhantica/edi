@@ -26,6 +26,9 @@ def _rows(project: Path) -> dict[tuple[str, int, int, int], str]:
 def test_undo_restores_the_fitted_intensities(tmp_path):
     target = tmp_path / 'project'
     shutil.copytree(CASE, target)
+    # One iteration moves the intensities; the full fit is the example's business, not this test's.
+    analysis = target / 'analysis/analysis.edi'
+    analysis.write_text(analysis.read_text('utf-8').replace('_minimizer.type crysta\n', '_minimizer.type crysta\n_minimizer.max_iterations 1\n', 1), 'utf-8')
     before = _rows(target)
     assert before
 
