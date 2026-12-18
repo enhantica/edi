@@ -53,6 +53,8 @@
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
 #include "edi/fit_sequence.hpp"
+#include "edi/bruker_data.hpp"
+#include "edi/instrument_data.hpp"
 #include "edi/io.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/model.hpp"
@@ -1333,14 +1335,16 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
         candidate.metadata.update_last_modified();
         // The save waits for the project's lock: another Python thread may hold it while it needs the interpreter.
         const nb::gil_scoped_release unlocked;
+        // The project keeps the checksum of each outside file the archive links, so later saves keep that file.
+        edi::record_linked_file_digests(candidate);
         edi::save_project(candidate, stage);
         edi::adopt_saved_project(candidate, stage);
         modified = candidate.metadata.last_modified;
         if (fresh) {
             publish_to_new_name(new_name_target(archive),
-                                [&] { edi::detail::write_project_archive_fresh(stage, archive); });
+                                [&] { edi::detail::write_project_archive_fresh(stage, archive, candidate); });
         } else {
-            edi::write_project_archive(stage, archive);
+            edi::write_project_archive(stage, archive, candidate);
         }
     } catch (...) {
         edi::remove_archive_directory(stage);
@@ -3178,6 +3182,8 @@ NB_MODULE(_edi, m) {
         },
         "experiment"_a, "path"_a);
     m.def("_is_gsas_data_file", [](const std::string& path) { return edi::is_gsas_data_file(core_path_text(path)); }, "path"_a);
+    m.def("_is_bruker_data_file", [](const std::string& path) { return edi::is_bruker_data_file(core_path_text(path)); }, "path"_a);
+    m.def("_instrument_data_maker", [](const std::string& path) { return edi::instrument_data_maker(core_path_text(path)); }, "path"_a);
     // Every pattern of a NeXus or GSAS file, one experiment per bank (`<name>_bank<k>`), or the one pattern it holds.
     m.def(
         "_experiments_with_data_file",
@@ -7313,7 +7319,8 @@ NB_MODULE(_edi, m) {
                 }
                 const std::filesystem::path target = new_name_target(archive);
                 refuse_taken_name(target);
-                publish_to_new_name(target, [&] { edi::detail::write_project_archive_fresh(folder, core_path(target)); });
+                // The open project's checksums of its outside files too: its folder's text keeps none (ADR-0069).
+                publish_to_new_name(target, [&] { edi::detail::write_project_archive_fresh(folder, core_path(target), self); });
             },
             "archive"_a,
             "Write the project's folder, as last saved and with its reports, as one .zip archive at `archive` "

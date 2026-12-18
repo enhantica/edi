@@ -16,6 +16,7 @@
 #include "crysta/symmetry.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/io.hpp"
+#include "edi/project_import.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include "gpx_project.hpp"
@@ -138,11 +139,6 @@ crysta::SpaceGroup standard_group(const Value& phase) {
     gpx::refuse("No EasyDiffraction space-group setting matches GPX operators for " + name);
 }
 
-std::string edi_ion(const std::string& type) {
-    const auto charge = type.find_first_of("+-");
-    if (charge == std::string::npos || charge + 1 == type.size()) return type;
-    return type.substr(0, charge) + type.substr(charge + 1) + type[charge];
-}
 
 void apply_magnetic_model(Structure& structure, const crysta::SpaceGroup& group,
                           const Value& model) {
@@ -206,7 +202,7 @@ void apply_magnetic_model(Structure& structure, const crysta::SpaceGroup& group,
             axes[i]->free = flags[i].boolean("moment refine flag");
         }
         structure.atom_site_moment.push_back(moment);
-        const auto type = edi_ion(values[1].string("magnetic ion"));
+        const auto type = detail::gsas_ion_symbol(values[1].string("magnetic ion"));
         const auto& element = (*site)->type_symbol.value();
         MagneticFormFactor factor;
         factor.id = element;
@@ -270,7 +266,7 @@ Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
                 "invalid GPX atom type");
         site.id = id;
         site.type_symbol = nuclear_neutron_only ? element.substr(0, element.find_first_of("+-"))
-                                                : edi_ion(element);
+                                                : detail::gsas_ion_symbol(element);
         site.adp_type = row.size() == 7 ? "Uiso" : "Uani";
         const auto atomic = site.parameters();
         for (std::size_t i = 0; i < atomic.size(); ++i) {
@@ -816,17 +812,6 @@ void set_observations(BraggPdExperiment& experiment, const Value& histogram) {
     experiment.data = std::move(observations);
 }
 
-double cell_volume(const Structure& structure) {
-    const auto& cell = structure.cell;
-    const auto cosine = [](const Parameter& angle) {
-        return std::cos(angle.value.get() * std::numbers::pi / 180);
-    };
-    const double a = cosine(cell.angle_alpha), b = cosine(cell.angle_beta),
-                 c = cosine(cell.angle_gamma);
-    return cell.length_a.value.get() * cell.length_b.value.get() * cell.length_c.value.get() *
-           std::sqrt(1 - a * a - b * b - c * c + 2 * a * b * c);
-}
-
 BraggPdExperiment experiment_model(const Value& histogram, const std::vector<Structure>& structures,
                                    const json::Array& phases) {
     shape(histogram, {"name", "type", "instrument", "sample", "background", "observations"},
@@ -878,8 +863,8 @@ BraggPdExperiment experiment_model(const Value& histogram, const std::vector<Str
         require(std::min(scale.value.get(), phase_scale.value.get()) >= 1e-12 &&
                     !(scale.free.get() && phase_scale.free.get()),
                 "unsupported GSAS-II scale state");
-        const double combined = scale.value.get() * phase_scale.value.get() /
-                                (cell_volume(structure) * (tof ? 1 : 100));
+        const double combined =
+            detail::gsas_phase_scale(scale.value.get(), phase_scale.value.get(), structure, tof);
         require(std::isfinite(combined) && combined > 0, "invalid converted scale");
         LinkedStructure link;
         link.structure_id = structure.name.value();
@@ -1003,6 +988,18 @@ Project convert(const Value& bundle) {
 }
 
 }  // namespace
+
+namespace detail {
+std::string gsas_ion_symbol(const std::string& type) {
+    const auto charge = type.find_first_of("+-");
+    if (charge == std::string::npos || charge + 1 == type.size()) return type;
+    return type.substr(0, charge) + type.substr(charge + 1) + type[charge];
+}
+
+double gsas_phase_scale(double histogram, double phase, const Structure& structure, bool tof) {
+    return histogram * phase / (cell_volume(structure) * (tof ? 1 : 100));
+}
+}  // namespace detail
 
 Project load_gsas_project(const std::string& path, const WarningSink& on_warning) {
     struct NotesScope {

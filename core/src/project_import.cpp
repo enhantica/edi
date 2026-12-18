@@ -6,15 +6,21 @@
 #include "edi/project_import.hpp"
 
 #include <algorithm>
+#include <numeric>
+#include <numbers>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
+#include <iomanip>
 #include <iostream>
+#include <limits>
 #include <locale>
 #include <map>
 #include <mutex>
+#include <set>
 #include <sstream>
 
+#include "edi/categories.hpp"
 #include "edi/edits.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
@@ -26,6 +32,9 @@
 #include "gsas_export.hpp"
 #include "program_export.hpp"
 #include "gsas_project.hpp"
+#include "jana_project.hpp"
+#include "maud_objects.hpp"
+#include "topas_project.hpp"
 
 namespace edi {
 namespace fs = std::filesystem;
@@ -51,6 +60,18 @@ std::vector<ProjectImporter>& importers() {
          }, true},
         {"GSAS-II", {".gpx", ".gsas.json"}, [](const std::string& path, const WarningSink& on_warning) {
              return load_gsas_project(path, on_warning);
+         }},
+        {"GSAS", {".exp"}, [](const std::string& path, const WarningSink& on_warning) {
+             return detail::import_gsas_exp_project(path, on_warning);
+         }},
+        {"MAUD", {".par"}, [](const std::string& path, const WarningSink& on_warning) {
+             return detail::import_maud_project(path, on_warning);
+         }},
+        {"TOPAS", {".inp"}, [](const std::string& path, const WarningSink& on_warning) {
+             return detail::import_topas_project(path, on_warning);
+         }},
+        {"Jana", {".m50", ".m40", ".m41"}, [](const std::string& path, const WarningSink& on_warning) {
+             return detail::import_jana_project(path, on_warning);
          }},
     };
     return list;
@@ -297,6 +318,191 @@ void finish_imported_project(Project& project, const ProjectImporter& importer, 
                           " without its metadata");
         }
     }
+}
+
+std::optional<SpaceGroupSettingName> space_group_with_setting(const std::string& symbol) {
+    const auto colon = symbol.find(':');
+    const auto setting = space_group_setting_for_name(symbol.substr(0, colon));
+    if (!setting || colon == std::string::npos) return setting;
+    return space_group_setting_for_code(setting->it_number, lowercase(symbol.substr(colon + 1)));
+}
+
+std::string relation_number(double value) {
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
+    return text.str();
+}
+
+void add_shared_shift_relations(Project& project, const std::vector<SharedShiftGroup>& groups,
+                                const std::function<void(const std::string& path)>& refuse) {
+    std::map<Parameter*, std::string> names;
+    for (const auto& slot : named_slots(project)) {
+        names.emplace(slot.parameter, slot.unique_name);
+    }
+    for (const auto& group : groups) {
+        const auto& members = group.members;
+        for (std::size_t i = 0; i < members.size(); ++i) {
+            const auto& member = members[i];
+            auto alias = std::make_shared<ParameterAlias>();
+            alias->id = group.id + "_" + std::to_string(i);
+            const auto name = names.find(member.parameter);
+            if (name == names.end()) refuse(member.path);
+            alias->parameter_unique_name = name->second;
+            project.aliases.push_back(alias);
+            if (i == 0) {
+                continue;
+            }
+            const auto& leader = members.front();
+            auto constraint = std::make_shared<ParameterConstraint>();
+            constraint->id = alias->id.value();
+            constraint->expression = alias->id.value() + " = " + relation_number(member.parameter->value.get()) +
+                " + " + relation_number(member.direction / leader.direction) + " * (" + group.id + "_0 - (" +
+                relation_number(leader.parameter->value.get()) + "))";
+            member.parameter->free = false;
+            member.parameter->uncertainty = 0.;
+            project.constraints.push_back(constraint);
+        }
+    }
+}
+
+double cell_volume(const Structure& structure) {
+    const auto& cell = structure.cell;
+    const auto cosine = [](const Parameter& angle) { return std::cos(angle.value.get() * std::numbers::pi / 180); };
+    const double a = cosine(cell.angle_alpha), b = cosine(cell.angle_beta), c = cosine(cell.angle_gamma);
+    return cell.length_a.value.get() * cell.length_b.value.get() * cell.length_c.value.get() *
+           std::sqrt(1 - a * a - b * b - c * c + 2 * a * b * c);
+}
+
+void add_volume_scale_relations(Project& project, const std::string& id, const std::vector<VolumeScaleMember>& members,
+                                int power, bool shared, const std::function<void(const std::string& path)>& refuse) {
+    std::map<Parameter*, std::string> names;
+    for (const auto& slot : named_slots(project)) names.emplace(slot.parameter, slot.unique_name);
+    const auto structure_of = [&](const std::string& name) -> Structure& {
+        for (auto& structure : project.structures) {
+            if (structure->name.value() == name) return *structure;
+        }
+        throw std::invalid_argument("no structure " + name);
+    };
+    // A cell moves when one of its values is refined or follows another value through a relation.
+    std::map<std::string, std::string> aliased;
+    for (const auto& row : project.aliases) aliased.emplace(row->id.value(), row->parameter_unique_name.value());
+    std::set<std::string> followers;
+    for (const auto& constraint : project.constraints) {
+        const std::string& expression = constraint->expression.value();
+        const auto lhs = aliased.find(expression.substr(0, expression.find(" =")));
+        if (lhs != aliased.end()) followers.insert(lhs->second);
+    }
+    const auto moves = [&](Structure& structure) {
+        for (Parameter* parameter : structure.cell.parameters()) {
+            const auto name = names.find(parameter);
+            if (parameter->free.get() || (name != names.end() && followers.contains(name->second))) return true;
+        }
+        return false;
+    };
+    int count = 0;
+    const auto alias = [&](Parameter* parameter, const std::string& path) {
+        const auto name = names.find(parameter);
+        if (name == names.end()) refuse(path);
+        auto row = std::make_shared<ParameterAlias>();
+        row->id = id + "_" + std::to_string(count++);
+        row->parameter_unique_name = name->second;
+        project.aliases.push_back(row);
+        return row->id.value();
+    };
+    // The volume as crysta's relations write it, the angles turned to radians.
+    const auto volume = [&](Structure& structure, const std::string& path) {
+        auto cell = structure.cell.parameters();
+        std::string v[6];
+        for (std::size_t i = 0; i < 6; ++i) v[i] = alias(cell[i], path);
+        const std::string r = " * " + relation_number(std::numbers::pi / 180) + ")";
+        const std::string ca = "cos(" + v[3] + r, cb = "cos(" + v[4] + r, cg = "cos(" + v[5] + r;
+        return "(" + v[0] + " * " + v[1] + " * " + v[2] + " * sqrt(1 - " + ca + "**2 - " + cb + "**2 - " + cg +
+               "**2 + 2 * " + ca + " * " + cb + " * " + cg + "))";
+    };
+    const auto relate = [&](Parameter* target, const std::string& path, const std::string& expression) {
+        const std::string name = alias(target, path);
+        auto constraint = std::make_shared<ParameterConstraint>();
+        constraint->id = name;
+        constraint->expression = name + " = " + expression;
+        target->free = false;
+        target->uncertainty = 0.;
+        project.constraints.push_back(constraint);
+    };
+    const std::string p = std::to_string(power);
+    if (shared) {
+        if (members.size() < 2) return;
+        Structure& first = structure_of(members.front().structure);
+        const double v0 = cell_volume(first), s0 = members.front().scale->value.get();
+        const std::string leader = alias(members.front().scale, members.front().path);
+        const std::string V0 = volume(first, members.front().path);
+        for (std::size_t k = 1; k < members.size(); ++k) {
+            Structure& own = structure_of(members[k].structure);
+            const double c = members[k].scale->value.get() / s0 * std::pow(cell_volume(own) / v0, power);
+            relate(members[k].scale, members[k].path,
+                   relation_number(c) + " * " + leader + " * (" + V0 + " / " + volume(own, members[k].path) + ")**" + p);
+        }
+        return;
+    }
+    for (const auto& member : members) {
+        Structure& own = structure_of(member.structure);
+        const auto name = names.find(member.scale);
+        if (member.scale->free.get() || !moves(own) || (name != names.end() && followers.contains(name->second))) continue;
+        const double c = member.scale->value.get() * std::pow(cell_volume(own), power);
+        relate(member.scale, member.path, relation_number(c) + " / " + volume(own, member.path) + "**" + p);
+    }
+}
+
+BraggPdExperiment imported_cw_powder_experiment(RadiationProbeEnum probe) {
+    BraggPdExperiment experiment;
+    experiment.experiment_type.sample_form = SampleFormEnum::POWDER;
+    experiment.experiment_type.beam_mode = BeamModeEnum::CONSTANT_WAVELENGTH;
+    experiment.experiment_type.radiation_probe = probe;
+    experiment.experiment_type.scattering_type = ScatteringTypeEnum::BRAGG;
+    experiment.linked_structures.clear();
+    Parameter zero;
+    zero.spec = &spec::instrument_twotheta_offset;
+    experiment.instrument.calib_twotheta_offset = zero;
+    return experiment;
+}
+
+bool exclude_unfitted(BraggPdExperiment& experiment, const std::vector<double>& x, const std::vector<bool>& fitted) {
+    const std::size_t n = x.size();
+    if (std::find(fitted.begin(), fitted.end(), true) == fitted.end()) return false;
+    for (std::size_t i = 0; i < n;) {
+        if (fitted[i]) {
+            ++i;
+            continue;
+        }
+        std::size_t end = i;
+        while (end < n && !fitted[end]) ++end;
+        const double from = i == 0 ? x.front() : std::midpoint(x[i - 1], x[i]);
+        const double to = end == n ? x.back() : std::midpoint(x[end - 1], x[end]);
+        experiment.excluded_regions.push_back(ExcludedRegion{from, to});
+        i = end;
+    }
+    return true;
+}
+
+fs::path sibling_file(const fs::path& project, const fs::path& name, const std::function<void()>& on_several) {
+    const auto directory = project.parent_path();
+    if (fs::is_regular_file(directory / name)) {
+        return directory / name;
+    }
+    const auto key = lowercase(name.string());
+    fs::path match;
+    for (const auto& entry : fs::directory_iterator(directory.empty() ? fs::path(".") : directory)) {
+        if (entry.is_regular_file() && lowercase(entry.path().filename().string()) == key) {
+            if (!match.empty()) on_several();
+            match = entry.path();
+        }
+    }
+    return match;
+}
+
+std::string referenced_basename(const std::string& reference) {
+    const auto separator = reference.find_last_of("/\\");
+    return separator == std::string::npos ? reference : reference.substr(separator + 1);
 }
 
 }  // namespace detail

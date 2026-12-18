@@ -2,6 +2,9 @@
 // Which file an error report attaches (ADR-0063): every load route, each failure carrying only the file its own attempt
 // failed on. Each route is tried against an earlier attempt's file (a later refusal that read nothing), an attempt
 // started while another is being reported, and an example whose download answers after another open failed.
+// Before Qt, which defines slots as a macro.
+#include "crysta/analysis.hpp"
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QRegularExpression>
@@ -43,6 +46,7 @@
 #include "edi/report_model.hpp"
 #include "edi/report_save.hpp"
 #include "edi/scan.hpp"
+#include "edi/selectors.hpp"
 #include "edi/version.hpp"
 #include "collection_examples.hpp"
 #include "collection_origin.hpp"
@@ -2123,6 +2127,10 @@ private slots:
         for (const char* name : {"a.nxs", "a.nx5", "a.h5", "a.HDF5"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Hdf5);
         for (const char* name : {"a.gss", "a.GSA", "a.gda", "a.gsas", "a.fxye", "a.raw"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Gsas);
         QVERIFY(!edi::is_folder_measurement("a.raw", edi::SampleFormEnum::POWDER));  // often a diffractometer's binary file
+        for (const char* name : {"a.brml", "a.BRML"}) {
+            QCOMPARE(edi::measured_file_type(name), MeasuredFileType::Bruker);
+            QVERIFY(edi::is_folder_measurement(name, edi::SampleFormEnum::POWDER));
+        }
         for (const char* name : {"README.md", "a.irf", "a.cif", "xye"}) QCOMPARE(edi::measured_file_type(name), MeasuredFileType::None);
 
         QTemporaryDir root;
@@ -2151,7 +2159,11 @@ private slots:
         QCOMPARE(refusal({text, other}), QString());
         const std::string raw = held("i.raw", "title\nBANK 1 3 3 RALF 1 1 1 1 FXYE\n" + rows);
         QVERIFY(edi::is_folder_measurement_file(raw, edi::SampleFormEnum::POWDER));
-        QVERIFY(!edi::is_folder_measurement_file(held("j.raw", QByteArray("RAW1.01\0\0", 9)), edi::SampleFormEnum::POWDER));
+        // A Bruker .raw is told by its magic; another program's binary .raw stays out.
+        const std::string bruker = held("j.raw", QByteArray("RAW1.01\0\0", 9));
+        QVERIFY(edi::is_folder_measurement_file(bruker, edi::SampleFormEnum::POWDER));
+        QVERIFY(!edi::is_folder_measurement_file(held("k.raw", QByteArray("RAW_1.06STADI\0\0", 15)), edi::SampleFormEnum::POWDER));
+        QVERIFY(refusal({a, b, bruker}).startsWith(QStringLiteral("j.raw is a Bruker data file")));
         QVERIFY(refusal({a, b, packed}).startsWith(QStringLiteral("e.h5 is a GSAS data file")));
         QVERIFY(refusal({a, b, nexus}).startsWith(QStringLiteral("q_without_wavelength.h5 is a NeXus or HDF5 file")));
     }
@@ -3110,6 +3122,577 @@ private slots:
         QCOMPARE(edi::scan_datasets(project->project()).files.size(), std::size_t{3});
     }
 
+    // A .zip or .h5 whose data stays linked finds it from where the archive lies: beside the project, elsewhere, and
+    // after both moved together. Moved alone, it opens, says what is missing, and Locate repairs it. A scan folder has no
+    // recorded checksum, so each archive opens it as not found until Locate confirms the folder.
+    void anArchiveFindsItsLinkedData_data() {
+        QTest::addColumn<bool>("scan");
+        QTest::addColumn<QString>("format");
+        for (const bool scan : {true, false})
+            for (const char* format : {"zip", "h5"})
+                QTest::addRow("%s-%s", scan ? "scan" : "powder", format) << scan << QString::fromLatin1(format);
+    }
+    void anArchiveFindsItsLinkedData() {
+        QFETCH(bool, scan);
+        QFETCH(QString, format);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QString tree = root.filePath(QStringLiteral("tree"));
+        const auto data = [&] { return tree + QStringLiteral("/measured data"); };
+        QVERIFY(QDir().mkpath(data()));
+        for (const char* name : {"a.xye", "b.xye", "c.xye"})
+            QVERIFY(write(data() + u'/' + QString::fromLatin1(name), "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        const auto found = [&](const QString& archive) {
+            Session session(nullptr);
+            if (!session.openProject(QUrl::fromLocalFile(archive))) return session.lastError();
+            ProjectViewModel* project = session.project();
+            const QString missing = scan ? project->missingDataFolder() : project->missingDataFile();
+            QString located;
+            if (scan && missing.contains(QStringLiteral(".edi-link-not-found"))) {
+                if (!project->locateDataFolder(QUrl::fromLocalFile(data()), missing)) return project->lastError();
+                located = QStringLiteral("located ");
+            } else if (!missing.isEmpty()) {
+                return QStringLiteral("missing ") + missing;
+            }
+            if (!scan) return QString::number(project->project().experiments[0]->data->axis().size());
+            return located + QString::number(edi::scan_datasets(project->project()).files.size());
+        };
+        const QString all = scan ? QStringLiteral("located 3") : QStringLiteral("4");
+        const auto at = [&](const char* place) { return tree + u'/' + QString::fromLatin1(place) + u'.' + format; };
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     qPrintable(session.lastError()));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(tree + QStringLiteral("/project")), false, false),
+                     qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            auto* experiment = project->experimentModels().constFirst();
+            if (scan) project->loadDatasetFolder(experiment, QUrl::fromLocalFile(data()));
+            else QVERIFY(project->loadDataStored(experiment, QUrl::fromLocalFile(data() + QStringLiteral("/a.xye")), {}, false));
+            QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+            const int load = project->startedDataLoad();
+            QVERIFY(project->applyDataLoad({}, false, false, false, false));
+            QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            project->setIncludeDataOnSave(QStringLiteral("linked"));
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QVERIFY(QDir().mkpath(tree + QStringLiteral("/far/away")));
+            for (const char* place : {"beside", "far/away/copy"})
+                QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(at(place)), true, true), qPrintable(session.lastError()));
+            // The project moves into an archive of its own, and Save writes that again.
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(at("far/own")), true, false), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+            session.project()->setName(QStringLiteral("saved again"));
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+        }
+        for (const char* place : {"beside", "far/away/copy", "far/own"}) QCOMPARE(found(at(place)), all);
+        // Opened and saved again, it keeps its link.
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(at("far/own"))), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+            QCOMPARE(session.project()->name(), QStringLiteral("saved again"));
+            session.project()->setIncludeDataOnSave(QStringLiteral("linked"));
+            session.project()->setName(QStringLiteral("and again"));
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+        }
+        const QString moved = root.filePath(QStringLiteral("moved"));
+        QVERIFY(QDir().rename(tree, moved));
+        tree = moved;
+        for (const char* place : {"beside", "far/away/copy", "far/own"}) QCOMPARE(found(at(place)), all);
+
+        const QString alone = root.filePath(QStringLiteral("a/b/alone.") + format);
+        QVERIFY(QDir().mkpath(QFileInfo(alone).path()) && QFile::rename(at("beside"), alone));
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(alone)), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            const QString missing = scan ? project->missingDataFolder() : project->missingDataFile();
+            QCOMPARE(missing, root.filePath(scan ? QStringLiteral("a/b/measured data") : QStringLiteral("a/b/measured data/a.xye")));
+            if (scan) QVERIFY2(project->locateDataFolder(QUrl::fromLocalFile(data()), missing), qPrintable(project->lastError()));
+            else {
+                QVERIFY2(project->locateDataFile(project->experimentModels().constFirst(), QUrl::fromLocalFile(data() + QStringLiteral("/a.xye"))),
+                         qPrintable(project->lastError()));
+                QTRY_VERIFY2_WITH_TIMEOUT(project->missingDataFile().isEmpty(), qPrintable(project->lastError()), 15000);
+            }
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            project->setIncludeDataOnSave(QStringLiteral("linked"));
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+        }
+        QCOMPARE(found(alone), all);
+    }
+
+    // A linked file named as a user names one, with a space and an accent, opens with its own data from an archive.
+    void anArchiveKeepsALinkedFileOfAnyName_data() {
+        QTest::addColumn<QString>("format");
+        QTest::newRow("zip") << QStringLiteral("zip");
+        QTest::newRow("h5") << QStringLiteral("h5");
+    }
+    void anArchiveKeepsALinkedFileOfAnyName() {
+        QFETCH(QString, format);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString tree = root.filePath(QStringLiteral("tree"));
+        const QString data = tree + QStringLiteral("/Sample \u00e9 1.xye");
+        QVERIFY(QDir().mkpath(tree));
+        QVERIFY(write(data, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        const std::vector<double> authored{10, 12, 11, 10};
+        const QString beside = tree + QStringLiteral("/beside.") + format;
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     qPrintable(session.lastError()));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(tree + QStringLiteral("/project")), false, false),
+                     qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QVERIFY(project->loadDataStored(project->experimentModels().constFirst(), QUrl::fromLocalFile(data), {}, false));
+            QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+            const int load = project->startedDataLoad();
+            QVERIFY(project->applyDataLoad({}, false, false, false, false));
+            QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            project->setIncludeDataOnSave(QStringLiteral("linked"));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(beside), true, true), qPrintable(session.lastError()));
+        }
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(beside)), qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QCOMPARE(project->missingDataFile(), QString());
+        const auto& experiment = *project->project().experiments[0];
+        QVERIFY(!experiment.data_digest.empty());
+        if (!experiment.data) QFAIL("no measured data");
+        else QCOMPARE(experiment.data->intensity_meas, authored);
+    }
+
+    // An archive uses a linked file only while it is the one it was written with: a file of the same name, size and
+    // number of points but other intensities opens as Data not found, as does any outside link of an archive written
+    // before the archive marked its links. A report written back and a description quoting a link keep it all as it was.
+    void anArchiveUsesOnlyItsOwnLinkedData_data() {
+        QTest::addColumn<QString>("format");
+        QTest::newRow("zip") << QStringLiteral("zip");
+        QTest::newRow("h5") << QStringLiteral("h5");
+    }
+    void anArchiveUsesOnlyItsOwnLinkedData() {
+        QFETCH(QString, format);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString tree = root.filePath(QStringLiteral("tree"));
+        const QString data = tree + QStringLiteral("/measured data/a.xye");
+        QVERIFY(QDir().mkpath(QFileInfo(data).path()));
+        QVERIFY(write(data, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+        const std::vector<double> authored{10, 12, 11, 10};
+        const QString description = QStringLiteral("Notes\n_data_source.path ../elsewhere/run.xye\nend of notes");
+        const QString beside = tree + QStringLiteral("/beside.") + format;
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     qPrintable(session.lastError()));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(tree + QStringLiteral("/project")), false, false),
+                     qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QVERIFY(project->loadDataStored(project->experimentModels().constFirst(), QUrl::fromLocalFile(data), {}, false));
+            QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+            const int load = project->startedDataLoad();
+            QVERIFY(project->applyDataLoad({}, false, false, false, false));
+            QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            project->setDescription(description);
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            project->setIncludeDataOnSave(QStringLiteral("linked"));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(beside), true, true), qPrintable(session.lastError()));
+        }
+        // What an archive opens with: the measured intensities, or the place it misses.
+        const auto opened = [&](const QString& archive, QString* text = nullptr) {
+            Session session(nullptr);
+            if (!session.openProject(QUrl::fromLocalFile(archive))) return QStringLiteral("refused ") + session.lastError();
+            ProjectViewModel* project = session.project();
+            if (text) *text = project->description();
+            if (const QString missing = project->missingDataFile(); !missing.isEmpty()) return QStringLiteral("missing");
+            const auto& experiment = *project->project().experiments[0];
+            if (!experiment.data) return QStringLiteral("no data");
+            const std::vector<double>& read = experiment.data->intensity_meas;
+            return read == authored ? QStringLiteral("authored") : QStringLiteral("other intensities");
+        };
+        QString text;
+        QCOMPARE(opened(beside, &text), QStringLiteral("authored"));
+        QCOMPARE(text, description);
+
+        // A report written back into the archive keeps its link and its description.
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(beside)), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+            QCOMPARE(session.writeBackReports(), QString());
+        }
+        QCOMPARE(opened(beside, &text), QStringLiteral("authored"));
+        QCOMPARE(text, description);
+
+        // Moved alone beside a file of the same name and size with other intensities: that file is not used.
+        const QString alone = root.filePath(QStringLiteral("a/b/alone.") + format);
+        QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("a/measured data"))));
+        QVERIFY(write(root.filePath(QStringLiteral("a/measured data/a.xye")), "20 90 1\n30 92 1\n40 91 1\n50 90 1\n"));
+        QCOMPARE(QFileInfo(root.filePath(QStringLiteral("a/measured data/a.xye"))).size(), QFileInfo(data).size());
+        QVERIFY(QDir().mkpath(QFileInfo(alone).path()) && QFile::copy(beside, alone));
+        QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("a/b/measured data"))));
+        QVERIFY(QFile::copy(root.filePath(QStringLiteral("a/measured data/a.xye")), root.filePath(QStringLiteral("a/b/measured data/a.xye"))));
+        QCOMPARE(opened(alone), QStringLiteral("missing"));
+        // Located again, it is used and the archive records it.
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(alone)), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QVERIFY2(project->locateDataFile(project->experimentModels().constFirst(), QUrl::fromLocalFile(data)),
+                     qPrintable(project->lastError()));
+            QTRY_VERIFY2_WITH_TIMEOUT(project->missingDataFile().isEmpty(), qPrintable(project->lastError()), 15000);
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            project->setIncludeDataOnSave(QStringLiteral("linked"));
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+        }
+        QCOMPARE(opened(alone), QStringLiteral("authored"));
+
+        // In one session: Save As moves the project into an archive, its linked file changes (same size, other
+        // intensities), then a Save, or reports written back, record nothing new: reopened, the archive does not read
+        // the changed file.
+        for (const bool reports : {false, true}) {
+            const QString own = tree + (reports ? QStringLiteral("/reports.") : QStringLiteral("/own.")) + format;
+            QVERIFY(write(data, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+            {
+                Session session(nullptr);
+                QVERIFY2(session.openProject(QUrl::fromLocalFile(tree + QStringLiteral("/project"))),
+                         qPrintable(session.lastError()));
+                ProjectViewModel* project = session.project();
+                QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+                QVERIFY(project->loadDataStored(project->experimentModels().constFirst(), QUrl::fromLocalFile(data), {},
+                                                false));
+                QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+                const int load = project->startedDataLoad();
+                QVERIFY(project->applyDataLoad({}, false, false, false, false));
+                QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+                QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+                project->setIncludeDataOnSave(QStringLiteral("linked"));
+                QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(own), true, false), qPrintable(session.lastError()));
+                QTRY_VERIFY2_WITH_TIMEOUT(session.project()->readyForEdit(), qPrintable(session.project()->editRefusal()),
+                                          15000);
+                QVERIFY(write(data, "20 90 1\n30 92 1\n40 91 1\n50 90 1\n"));
+                if (reports) {
+                    QCOMPARE(session.writeBackReports(), QString());
+                } else {
+                    session.project()->setName(QStringLiteral("saved again"));
+                    session.project()->setIncludeDataOnSave(QStringLiteral("linked"));
+                    QVERIFY2(session.save(), qPrintable(session.lastError()));
+                }
+            }
+            QCOMPARE(opened(own), QStringLiteral("missing"));
+        }
+        QVERIFY(write(data, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"));
+
+        if (format != QLatin1String("zip")) return;
+        // The same archive as an older edi wrote it, without the mark: its outside link is not followed, though the
+        // authored file is where the link leads.
+        QFile in(beside);
+        QVERIFY(in.open(QIODevice::ReadOnly));
+        QByteArray bytes = in.readAll();
+        in.close();
+        const QByteArray mark("edi links: archive");
+        QVERIFY(bytes.endsWith(mark));
+        bytes.chop(mark.size());
+        bytes[bytes.size() - 2] = 0;
+        bytes[bytes.size() - 1] = 0;
+        const QString old = tree + QStringLiteral("/old.zip");
+        QVERIFY(write(old, bytes));
+        QCOMPARE(opened(old, &text), QStringLiteral("missing"));
+        QCOMPARE(text, description);
+    }
+
+    // An HDF5 series' file is used from an archive only while its SHA-256 is the recorded one; a scan folder records
+    // none and opens as not found until Locate. A same-size series with other bytes, or a folder of the same names
+    // with other intensities, is never read, by the app or by the loader the command line uses. A report written back
+    // after the file changed keeps the recorded checksum and the not-found mark, even once the file is back.
+    void anArchiveChecksLinkedScansAndSeries_data() {
+        QTest::addColumn<bool>("folder");
+        QTest::addColumn<QString>("format");
+        for (const bool folder : {true, false})
+            for (const char* format : {"zip", "h5"})
+                QTest::addRow("%s-%s", folder ? "folder" : "series", format) << folder << QString::fromLatin1(format);
+    }
+    void anArchiveChecksLinkedScansAndSeries() {
+        QFETCH(bool, folder);
+        QFETCH(QString, format);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString tree = root.filePath(QStringLiteral("tree"));
+        // A series file with a space and an accent in its name, as a user names one.
+        const QString name = folder ? QStringLiteral("measured data") : QStringLiteral("s\u00e9ries 1.h5");
+        const QString source = tree + u'/' + name;
+        const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5");
+        // The scan's files, or the series, as authored; `other` gives the same names and sizes with other content.
+        const auto place = [&](const QString& at, bool other) {
+            if (!folder) {
+                QFile::remove(at);
+                if (!QFile::copy(series, at)) return false;
+                QFile::setPermissions(at, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+                if (!other) return true;
+                QFile file(at);
+                if (!file.open(QIODevice::ReadWrite) || !file.seek(file.size() / 2)) return false;
+                const char byte = file.read(1).at(0);
+                return file.seek(file.size() / 2) && file.write(QByteArray(1, static_cast<char>(byte ^ 0x5a))) == 1;
+            }
+            if (!QDir().mkpath(at)) return false;
+            for (const char* member : {"a.xye", "b.xye", "c.xye"})
+                if (!write(at + u'/' + QString::fromLatin1(member),
+                           other ? "20 90 1\n30 92 1\n40 91 1\n50 90 1\n" : "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"))
+                    return false;
+            return true;
+        };
+        QVERIFY(QDir().mkpath(tree));
+        QVERIFY(place(source, false));
+        const QString beside = tree + QStringLiteral("/beside.") + format;
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                         QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                     qPrintable(session.lastError()));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(tree + QStringLiteral("/project")), false, false),
+                     qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            auto* experiment = project->experimentModels().constFirst();
+            if (folder) {
+                project->loadDatasetFolder(experiment, QUrl::fromLocalFile(source));
+                QTRY_VERIFY_WITH_TIMEOUT(project->dataLoadQuestion().active, 15000);
+                const int load = project->startedDataLoad();
+                QVERIFY(project->applyDataLoad({}, false, false, false, false));
+                QVERIFY2(wait_for_settled(*project, load), qPrintable(project->lastError()));
+            } else {
+                const int load = project->loadDatasets(experiment, {QUrl::fromLocalFile(source)}, true, false);
+                QVERIFY2(wait_for_load_answered(*project, load), qPrintable(project->lastError()));
+            }
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            session.setNextSaveData(QStringLiteral("linked"));
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            project->setIncludeDataOnSave(QStringLiteral("linked"));
+            session.setNextSaveData(QStringLiteral("linked"));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(beside), true, true), qPrintable(session.lastError()));
+        }
+        // What the app opens: the data, or the place it misses.
+        const auto opened = [&](const QString& archive) {
+            Session session(nullptr);
+            if (!session.openProject(QUrl::fromLocalFile(archive))) return QStringLiteral("refused ") + session.lastError();
+            ProjectViewModel* project = session.project();
+            QString missing = project->missingDataFolder();
+            if (missing.isEmpty()) missing = project->missingDataFile();
+            if (missing.contains(QStringLiteral(".edi-link-not-found"))) return QStringLiteral("not found");
+            if (!missing.isEmpty()) return QStringLiteral("missing");
+            const edi::ScanDatasets datasets = edi::scan_datasets(project->project());
+            if (datasets.files.empty()) return QStringLiteral("no data");
+            if (!folder) return QStringLiteral("series");
+            for (const auto& file : datasets.files) {
+                QFile read(QString::fromStdString(datasets.directory) + u'/' + QString::fromStdString(file));
+                if (!read.open(QIODevice::ReadOnly) || read.readAll().contains("20 90 1")) return QStringLiteral("other intensities");
+            }
+            return QStringLiteral("authored");
+        };
+        // The link the loader the command line uses reads from an archive.
+        const auto loaded = [&](const QString& archive) {
+            const QString unpacked = root.filePath(QStringLiteral("unpacked-") + QFileInfo(archive).fileName());
+            QDir(unpacked).removeRecursively();
+            const std::string at = edi::unpack_project_file(archive.toStdString(), unpacked.toStdString());
+            const edi::Project project = edi::load_project(at, edi::ProjectLoadMode::Construction);
+            return QString::fromStdString(folder ? project.sequential_fit.data_dir : project.experiments.front()->data_path);
+        };
+        const QString recorded = folder ? QStringLiteral("not found") : QStringLiteral("series");
+        if (!folder) QVERIFY(!loaded(beside).isEmpty() && !loaded(beside).startsWith(QStringLiteral("scans/")));
+        QCOMPARE(opened(beside), recorded);
+        QCOMPARE(loaded(beside).contains(QStringLiteral(".edi-link-not-found")), folder);
+        // Copied into a project folder, a series keeps its own name, which names its points: the template's point and
+        // the listing are the same when the copy opens without the original.
+        if (!folder) {
+            const QString copy = root.filePath(QStringLiteral("copied-") + format);
+            QStringList keys;
+            std::string chosen;
+            {
+                Session session(nullptr);
+                QVERIFY2(session.openProject(QUrl::fromLocalFile(beside)), qPrintable(session.lastError()));
+                ProjectViewModel* project = session.project();
+                QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+                chosen = project->project().sequential_fit.template_file;
+                for (const auto& file : edi::scan_datasets(project->project()).files) keys << QString::fromStdString(file);
+                project->setIncludeDataOnSave(QStringLiteral("all"));
+                QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+                session.setNextSaveData(QStringLiteral("copy"));
+                QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copy), false, true), qPrintable(session.lastError()));
+            }
+            QVERIFY2(keys.contains(QString::fromStdString(chosen)), chosen.c_str());
+            const QString away = root.filePath(QStringLiteral("away.h5"));
+            QVERIFY(QFile::rename(source, away));
+            QDirIterator copied(copy + QStringLiteral("/scans"), {QStringLiteral("*.h5")}, QDir::Files,
+                                QDirIterator::Subdirectories);
+            QVERIFY(copied.hasNext());
+            QCOMPARE(QFileInfo(copied.next()).fileName(), name);
+            {
+                Session session(nullptr);
+                QVERIFY2(session.openProject(QUrl::fromLocalFile(copy)), qPrintable(session.lastError()));
+                ProjectViewModel* project = session.project();
+                QCOMPARE(project->missingDataFile(), QString());
+                QStringList reopened;
+                for (const auto& file : edi::scan_datasets(project->project()).files)
+                    reopened << QString::fromStdString(file);
+                QCOMPARE(reopened, keys);
+                QCOMPARE(project->project().sequential_fit.template_file, chosen);
+            }
+            QVERIFY(QFile::rename(away, source));
+        }
+
+        // Moved alone beside the same names with other content.
+        const QString alone = root.filePath(QStringLiteral("a/b/alone.") + format);
+        QVERIFY(QDir().mkpath(QFileInfo(alone).path()) && QFile::copy(beside, alone));
+        QVERIFY(place(root.filePath(QStringLiteral("a/b/")) + name, true));
+        QVERIFY(place(root.filePath(QStringLiteral("a/")) + name, true));
+        QCOMPARE(opened(alone), QStringLiteral("not found"));
+        QVERIFY(loaded(alone).contains(QStringLiteral(".edi-link-not-found")));
+        if (folder) return;
+
+        // A fit of an archive's series checks the file first: one replaced after opening is not fitted.
+        {
+            const QString fresh = root.filePath(QStringLiteral("fit2-") + format);
+            edi::Project project = edi::load_project(
+                edi::unpack_project_file(beside.toStdString(), fresh.toStdString()), edi::ProjectLoadMode::Construction);
+            QVERIFY(!project.experiments.front()->data_digest.empty());
+            QVERIFY(!project.experiments.front()->data_path.starts_with(".edi-link-not-found"));
+            QVERIFY(place(source, true));
+            project.minimizer_max_iterations = 1;
+            edi::set_fitting_mode(project, "sequential");
+            QString refusal;
+            try {
+                project.fit_sequential();
+            } catch (const std::exception& error) {
+                refusal = QString::fromUtf8(error.what());
+            }
+            QVERIFY2(refusal.contains(QStringLiteral("Data not found")), qPrintable(refusal));
+            QVERIFY(place(source, false));
+        }
+
+        // While the archive is open the series is read only as the copy that was checked. Replaced afterwards: a
+        // fit's point reader stops at its next block, the listing that reports, dataset views and Use as
+        // template read refuses it, the app shows it not found, Save with Copy data into the project refuses it, and
+        // Locate takes a file that is the recorded one again.
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(beside)), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+            QCOMPARE(project->missingDataFile(), QString());
+            const auto points = edi::hdf5_series_points(project->project());
+            QVERIFY(points->keys.size() > 1);
+            QVERIFY(!points->read(points->keys.back()).y.empty());
+            QVERIFY(place(source, true));
+            QVERIFY(edi::online::file_sha256(source.toStdString()) != project->project().experiments.front()->data_digest);
+            // A fit that began before the change stops at its next block, never reading the replacement.
+            QString stopped;
+            try {
+                (void)points->read(points->keys.back());
+            } catch (const std::exception& error) {
+                stopped = QString::fromUtf8(error.what());
+            }
+            QVERIFY2(stopped.contains(QStringLiteral("Data not found")), qPrintable(stopped));
+            QString refusal;
+            try {
+                (void)edi::scan_datasets(project->project());
+            } catch (const std::exception& error) {
+                refusal = QString::fromUtf8(error.what());
+            }
+            QVERIFY2(refusal.contains(QStringLiteral("Data not found")), qPrintable(refusal));
+            QVERIFY(!project->missingDataFile().isEmpty());
+            project->setIncludeDataOnSave(QStringLiteral("all"));
+            session.setNextSaveData(QStringLiteral("all"));
+            QVERIFY(!session.save());
+            QVERIFY2(session.lastError().contains(QStringLiteral("Data not found")), qPrintable(session.lastError()));
+            const QString back = root.filePath(QStringLiteral("back/")) + name;
+            QVERIFY(QDir().mkpath(QFileInfo(back).path()) && place(back, false));
+            // Another dataset chosen now cannot be read; Locate still repairs the series, and it reads again.
+            project->setCurrentExperimentIndex(1);
+            QTRY_VERIFY_WITH_TIMEOUT(!project->readyForEdit(), 15000);
+            QVERIFY2(project->locateDataFile(project->experimentModels().constFirst(), QUrl::fromLocalFile(back)),
+                     qPrintable(project->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->missingDataFile().isEmpty(), 15000);
+            QCOMPARE(edi::scan_datasets(project->project()).files.size(), points->keys.size());
+            project->setCurrentExperimentIndex(1);
+            QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), qPrintable(project->editRefusal()), 15000);
+            QVERIFY(place(source, false));
+        }
+
+        // The series changes while the archive is open and a report is written back: the recorded checksum stays and
+        // the link is written as not found, which it stays when the file is put back.
+        const auto digest_line = [&](const QString& archive) {
+            const QString unpacked = root.filePath(QStringLiteral("read-") + QFileInfo(archive).fileName());
+            QDir(unpacked).removeRecursively();
+            const QString at = QString::fromStdString(edi::unpack_project_file(archive.toStdString(), unpacked.toStdString()));
+            QDirIterator files(at + QStringLiteral("/experiments"), {QStringLiteral("*.edi")}, QDir::Files);
+            while (files.hasNext()) {
+                for (const QByteArray& line : bytes(files.next()).split('\n'))
+                    if (line.startsWith("_data_source.digest")) return line;
+            }
+            return QByteArray();
+        };
+        const QByteArray before = digest_line(beside);
+        QVERIFY(!before.isEmpty());
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(beside)), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+            QVERIFY(place(source, true));
+            QCOMPARE(session.writeBackReports(), QString());
+        }
+        QCOMPARE(digest_line(beside), before);
+        QCOMPARE(opened(beside), QStringLiteral("not found"));
+        QVERIFY(place(source, false));
+        QCOMPARE(opened(beside), QStringLiteral("not found"));
+
+        QVERIFY(place(source, false));
+    }
+
+    // A link no system reads alike, or an absolute one, is kept in an archive exactly as written, for Locate.
+    void foreignLinksStayAsWrittenInAnArchive() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QStringList links{QStringLiteral("D:run.xye"), QStringLiteral("D:/data/run.xye"), QStringLiteral("C:\\data\\run.xye"),
+                                QStringLiteral("\\\\server\\share\\run.xye"), QStringLiteral("//server/share/run.xye"),
+                                QStringLiteral("/elsewhere/run.xye")};
+        for (const QString& link : links) {
+            const QString folder = root.filePath(QStringLiteral("project"));
+            QDir(folder).removeRecursively();
+            const QDir example(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"));
+            QDirIterator files(example.path(), QDir::Files, QDirIterator::Subdirectories);
+            while (files.hasNext()) {
+                const QString file = files.next();
+                const QString copy = folder + u'/' + example.relativeFilePath(file);
+                QVERIFY(QDir().mkpath(QFileInfo(copy).path()) && QFile::copy(file, copy));
+            }
+            const QByteArray line = "_data_source.path " + link.toUtf8() + '\n';
+            QVERIFY(write(folder + QStringLiteral("/experiments/linked.edi"), "data_linked\n" + line));
+            for (const char* format : {"zip", "h5"}) {
+                const QString archive = root.filePath(QStringLiteral("linked.") + QString::fromLatin1(format));
+                QFile::remove(archive);
+                edi::write_project_archive(folder.toStdString(), archive.toStdString());
+                const QString unpacked = root.filePath(QStringLiteral("unpacked-") + QString::fromLatin1(format));
+                QDir(unpacked).removeRecursively();
+                const QString opened = QString::fromStdString(edi::unpack_project_file(archive.toStdString(), unpacked.toStdString()));
+                QFile back(opened + QStringLiteral("/experiments/linked.edi"));
+                QVERIFY(back.open(QIODevice::ReadOnly));
+                QCOMPARE(back.readAll(), "data_linked\n" + line);
+            }
+        }
+    }
+
     // A project opened without its measured data says once which experiments lack it, and Fit says the same; loaded data
     // takes the message away. A saved simulation has a range to calculate over, and gets none.
     void experimentsWithoutMeasuredDataAreNamed() {
@@ -3866,13 +4449,13 @@ private slots:
         }
     }
 
-    // A folder at a web address whose only data file is a .raw one: a GSAS file is loaded, a diffractometer's binary file is
-    // not. Named by its own address, the file is taken whatever it holds.
+    // A folder at a web address whose only data file is a .raw one: a GSAS file is loaded, another program's binary file
+    // is not. Named by its own address, the file is taken whatever it holds.
     void aWebFolderWithOneRawFileIsStillAFolder() {
         const QByteArray gsas = "title\nBANK 1 3 1 CONST 1000 2 0 0 ESD\n    10.0     1.0    20.0     2.0    30.0     3.0\n";
         FolderServer host;
         host.files = {{QStringLiteral("/gsas/run.raw"), gsas}, {QStringLiteral("/gsas/notes.md"), "notes"},
-                      {QStringLiteral("/binary/run.raw"), QByteArray("RAW1.01\0\1\2", 10)}, {QStringLiteral("/binary/notes.md"), "notes"}};
+                      {QStringLiteral("/binary/run.raw"), QByteArray("RAW_1.06STADI\0\1\2", 16)}, {QStringLiteral("/binary/notes.md"), "notes"}};
         for (const auto& [address, taken] : {std::pair{"/gsas/", true}, std::pair{"/binary/", false}, std::pair{"/binary/run.raw", true}}) {
             Session session(nullptr);
             ProjectViewModel* project = freshProject(session);
@@ -3884,7 +4467,7 @@ private slots:
             search->loadAddress(host.url(QString::fromLatin1(address)), project, project->experimentModels().constFirst());
             QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 15000);
             QCOMPARE(ready.size(), taken ? 1 : 0);
-            QCOMPARE(search->message().contains(QStringLiteral("not a GSAS data file")), !taken);
+            QCOMPARE(search->message().contains(QStringLiteral("not a GSAS or Bruker data file")), !taken);
         }
     }
 
@@ -3967,7 +4550,7 @@ private slots:
         QCOMPARE(edi::scan_datasets(project->project()).files, (std::vector<std::string>{"run_1.xye", "run_2.xye"}));
     }
 
-    // A downloaded folder's .raw files count only when they are GSAS files, as in a folder on this computer.
+    // A downloaded folder's .raw files count only when they are GSAS or Bruker files, as in a folder on this computer.
     void aDownloadedFolderLeavesOutBinaryRawFiles() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -3976,7 +4559,7 @@ private slots:
         QList<CollectionOrigin> origins;
         for (const char* name : {"run_1.raw", "detector.raw", "run_2.RAW"}) {
             const QString path = root.filePath(QString::fromLatin1(name));
-            QVERIFY(write(path, qstrcmp(name, "detector.raw") == 0 ? QByteArray("RAW1.01\0\0\1\2", 11) : gsas));
+            QVERIFY(write(path, qstrcmp(name, "detector.raw") == 0 ? QByteArray("RAW_1.06STADI\0\0\1\2", 17) : gsas));
             files.append(QUrl::fromLocalFile(path));
             origins.append(CollectionOrigin{{}, {}, QString::fromLatin1(name), QStringLiteral("https://example.org/runs")});
         }
