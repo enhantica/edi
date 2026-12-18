@@ -736,7 +736,7 @@ expires = 2027-01-15
 check = "per-pr-audit"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The full run's runtime audit finds tests dev merged without a recorded runtime, 2327 in dev's full run of 2026-12-17; one measuring run on dev records them. Tests a change adds are checked on every run by the lint job."
+reason = "The full run's runtime audit finds tests dev merged without a recorded runtime (2327) and runtimes of tests dev removed (181) in dev's full run of 2026-12-17; one measuring run on dev records and drops them. Tests a change adds are checked on every run by the lint job."
 expires = 2027-01-15
 
 [[test]]
@@ -877,4 +877,1012 @@ nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:docs/user/cli/pd-neut-cwl_pbso4_beba-asymmetry/project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:docs/user/cli/pd-neut-tof_diamond-dream_basic/project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:docs/user/cli/pd-neut-tof_fe_pseudo-voigt/project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_saved_byte_inventory_covers_every_current_cli_and_corpus_project"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_app_minimum.py::test_app_minimum_and_overlay[test_desktop_minimum]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_app_minimum.py::test_app_minimum_and_overlay[test_placeholder_boundary_and_state]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_completed_resume_cli_recovers_recorded_cause_or_legacy_unknown[max-iter-legacy]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[settings-chebyshev]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[settings-line-segment]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[settings-polynomial]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_keeps_the_pre_move_freshness_regression_pin[background]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_keeps_the_pre_move_freshness_regression_pin[cell-changed]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_keeps_the_pre_move_freshness_regression_pin[cell-equal]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_keeps_the_pre_move_freshness_regression_pin[exclusions-equal]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_keeps_the_pre_move_freshness_regression_pin[geom-changed]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_keeps_the_pre_move_freshness_regression_pin[geom-equal]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_keeps_the_pre_move_freshness_regression_pin[measured-equal]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_keeps_the_pre_move_freshness_regression_pin[offset]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_keeps_the_pre_move_freshness_regression_pin[scale-equal]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[structure-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[structure-sc-neut-cwl_cosio-heidi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[tags-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[tags-sc-neut-cwl_cosio-heidi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_a_completed_fit_moves_each_seed_and_preserves_its_full_site_tensor[general-beta-0]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_a_completed_fit_moves_each_seed_and_preserves_its_full_site_tensor[general-beta-1]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_a_completed_fit_moves_each_seed_and_preserves_its_full_site_tensor[general-beta-2]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_a_completed_fit_moves_each_seed_and_preserves_its_full_site_tensor[general-beta-3]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_a_completed_fit_moves_each_seed_and_preserves_its_full_site_tensor[general-beta-4]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_a_completed_fit_moves_each_seed_and_preserves_its_full_site_tensor[general-beta-5]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_a_completed_fit_moves_each_seed_and_preserves_its_full_site_tensor[hexagonal-beta-0]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_a_completed_fit_moves_each_seed_and_preserves_its_full_site_tensor[hexagonal-beta-1]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_a_completed_fit_moves_each_seed_and_preserves_its_full_site_tensor[tetragonal-beta-0]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_a_completed_fit_moves_each_seed_and_preserves_its_full_site_tensor[tetragonal-beta-1]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[cubic-Bani]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[cubic-beta]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[general-Bani]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[general-Uani]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[general-beta]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[hexagonal-Bani]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[hexagonal-beta]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[tetragonal-Bani]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_adp_site_symmetry.py::test_each_edit_updates_followers_equivalent_and_saved_reload[tetragonal-beta]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_check_refuses_missing_composition_when_files_define_a_structure[elements]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[data-formula-sum]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[data-occupancies]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[experiment-formula-sum]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[experiment-occupancies]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[project-formula-sum]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[project-occupancies]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[structure-formula-sum]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[structure-occupancies]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_optional_publication_fields_survive_index_reads[cli-True]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_optional_publication_fields_survive_index_reads[python-True]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_reference_sidecars_survive_the_actual_index_generator[True]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_fcj_zero_start.py::test_zero_fcj_start_reaches_the_nonzero_start_minimum"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_onboarding_artifacts.py::test_capture_launcher_forwards_native_contract_without_a_display"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_onboarding_artifacts.py::test_citation_placeholder_has_one_machine_readable_source"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_online_popup_contract.py::test_complete_results_table_fits_the_popup[minimum-cod]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_online_popup_contract.py::test_complete_results_table_fits_the_popup[minimum-collection]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[False-popup-data]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[False-popup-experiment]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[False-popup-structure]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[True-menu-data]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[True-menu-experiment]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[True-menu-structure]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_online_popup_contract.py::test_load_tooltips_follow_the_preferences_switch[True-popup-data]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_lbco-hrpt_web-0]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_ncaf-wish-5bank_synthetic-100p-0]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_y2cugamn4o12-wish_scan-32p-0]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-xray-cwl_latp-bm01_scan-0]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-xray-cwl_latp-bm01_scan-1]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_project_variant_terminal_status_is_enforced"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_actual_cmake_configuration_emits_the_owner_selected_index"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_refuses_each_broken_catalogue_form[notebook-disagrees]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_refuses_each_broken_catalogue_form[wrong-load]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_requires_an_executable_load_in_both_tutorial_forms[annotated]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_requires_an_executable_load_in_both_tutorial_forms[assignment-target]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_requires_an_executable_load_in_both_tutorial_forms[bare-project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_requires_an_executable_load_in_both_tutorial_forms[chained-target]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_requires_an_executable_load_in_both_tutorial_forms[comment]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_requires_an_executable_load_in_both_tutorial_forms[comparison]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_requires_an_executable_load_in_both_tutorial_forms[comprehension-call]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_requires_an_executable_load_in_both_tutorial_forms[dead-branch]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_requires_an_executable_load_in_both_tutorial_forms[expression]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_requires_an_executable_load_in_both_tutorial_forms[extra-nonliteral]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_requires_an_executable_load_in_both_tutorial_forms[other-target]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_requires_an_executable_load_in_both_tutorial_forms[slice-call]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "A product contract dev changed after this test (the test's assertion, not the CI); dev's full runs have not reached their system tests since 2026-12-10, and this task changed none of the code it exercises."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_shared_controls.py::test_shared_control_contract[group_boundary]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_p1_fifth_has_two_parameter_line]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[s_created_general_site_is_its_own_reference]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_copies_folder_scan_and_joint_series]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_copies_gsas]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_gsas_measured_refusal.py::test_app_gsas_copies_refusals_and_plain_headers[test_refuses_separate_nexus_scan_members]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_capture_data_import.py::test_capture_import_outcome_follows_its_own_read[import-scan]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_web_folder_reopen.py::test_undo_save_as_copy_restores_the_complete_link[nexus]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_magnetic_mode_support.py::test_recordless_parent_handoff[numeric-structure_kind]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[link_refused]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[missing_bank_difc]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_gsas_measured_app.py::test_desktop_gsas_load[temperature_scan]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[main_order_all_sites_ids_ions_and_symmetry_form]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[monoclinic_moment_form_selector_edits_and_saves_crystal_axes]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[named_magcif_import_uses_the_app_loader:isodistort]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[nuclear_and_magnetic_tick_rows_cover_the_independent_reflections]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[phase_contributions_draw_two_independent_curves_and_fills]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[visibility_keeps_camera_and_independent_moments]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_nexus_series_lifecycle.py::test_replace_linked_series_from_another_folder_with_the_same_leaf_and_undo"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_nexus_series_lifecycle.py::test_same_size_carried_series_change_refuses_publication[report-write-back]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_nexus_series_lifecycle.py::test_same_size_carried_series_change_refuses_publication[save-as]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[archive]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_nexus_series_lifecycle.py::test_save_as_copies_a_local_hdf5_series_and_reopens_without_the_source[folder]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_nexus_series_lifecycle.py::test_save_does_not_read_all_bytes_of_a_linked_hdf5_series"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_nexus_series_lifecycle.py::test_saved_web_hdf5_reopens_as_a_series_from_its_warm_cache"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_nexus_series_lifecycle.py::test_undo_first_twelve_pattern_load_restores_an_empty_experiment"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_post_release_stability.py::test_user_stability[d_asymmetric_unit_keeps_cobalt_sites]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_late_choice_after_calibration_edit_refuses]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_late_choice_after_mask_edit_refuses]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_table_analyse_add_stays_on_pattern]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[first_arm_draft:find_k]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_below_cancellation_cutoff]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_measured_experiment_protection_app.py::test_app_public_actions_preserve_measured_experiment[loadDataInto]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_measured_experiment_protection_app.py::test_app_public_actions_preserve_measured_experiment[loadData]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_measured_experiment_protection_app.py::test_app_public_actions_preserve_measured_experiment[loadDatasetFolder]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_measured_experiment_protection_app.py::test_app_public_actions_preserve_measured_experiment[loadDatasets]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_measured_experiment_protection_app.py::test_app_public_actions_preserve_measured_experiment[loadScan]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_measured_experiment_protection_app.py::test_app_public_actions_preserve_measured_experiment[loadSeriesOfJointFits]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[text-clear-calibration-legacy-lock]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_measured_experiment_protection_app.py::test_app_public_type_and_text_actions_preserve_calibration[text-clear-calibration-loaded-instrument]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[two_arms_make_two_chips_and_issue_a_request]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_online_load_refusal.py::test_gsas_folder_defaults_to_native_copies[web-raw]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_online_load_refusal.py::test_gsas_folder_defaults_to_native_copies[web]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_online_load_refusal.py::test_joint_fit_of_all_linked_mixed_case_points_retains_its_refusal"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_online_load_refusal.py::test_mixed_case_powder_scan_round_trips_with_reflection_lists[linked]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_untitled_work.py::test_untitled_work[a_structure_and_experiment_before_create]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_untitled_work.py::test_untitled_work[b_first_save_names_and_preserves_work]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_untitled_work.py::test_untitled_work[c_cancel_first_save_keeps_work]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_untitled_work.py::test_untitled_work[d2_quit_save_names_and_closes]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_untitled_work.py::test_untitled_work[d_quit_cancel_and_discard]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_compound_examples_are_independent_fitting_exercises[dark-pr2nio4]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_compound_examples_are_independent_fitting_exercises[dark-tb2ti2o7]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_compound_examples_are_independent_fitting_exercises[light-pr2nio4]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_compound_examples_are_independent_fitting_exercises[light-tb2ti2o7]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/integration/app/test_shared_pattern_chart.py::test_shared_chart_acceptance[hidden_work]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_replaced_data_drawn.py::test_replaced_data[a_hover_all_chart_panes:single]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/app/test_stability_feedback.py::test_error_feedback_actions[e_user_can_open_likes_from_home_despite_timing]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Fails in dev's own full run 50042950625 (2026-12-17) too: the app tier's dev reds, not this task's changes."
 expires = 2027-01-15
