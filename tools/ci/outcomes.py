@@ -17,6 +17,7 @@ test starts records nothing.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import os
@@ -237,6 +238,17 @@ class Recorder:
         def leave() -> None:
             import faulthandler  # noqa: PLC0415
 
+            # os._exit skips Python's buffers and pytest's capture: hand back the job's own output
+            # and write out what the running test printed, or the log loses all of it.
+            capture = self.config.pluginmanager.getplugin('capturemanager')
+            with contextlib.suppress(Exception):
+                capture.suspend_global_capture(in_=False)
+                out, err = capture.read_global_capture()
+                sys.stdout.write(out)
+                sys.stderr.write(err)
+            for stream in (sys.stdout, sys.stderr, sys.__stdout__, sys.__stderr__):
+                with contextlib.suppress(AttributeError, OSError, ValueError):
+                    stream.flush()
             faulthandler.dump_traceback(file=sys.__stderr__)
             print(
                 'outcomes: the running test did not end in time', file=sys.__stderr__, flush=True
