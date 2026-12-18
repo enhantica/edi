@@ -211133,6 +211133,24 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedo
 0.004	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_uniaxial_axis_admission[axis-zero]
 UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_uniaxial_offers_all_three_physical_forms[cw--orthorhombic--2--size--catalogue]
 UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_uniaxial_offers_all_three_physical_forms[tof--orthorhombic--2--size--catalogue]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[beside-h5-powder]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[beside-h5-scan]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[beside-zip-powder]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[beside-zip-scan]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[elsewhere-h5-powder]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[elsewhere-h5-scan]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[elsewhere-zip-powder]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[elsewhere-zip-scan]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[moved-h5-powder]
+4.640	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[moved-h5-scan]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[moved-zip-powder]
+4.960	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[moved-zip-scan]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_moved_26_20_archive_ignores_different_data_with_the_same_name
+4.990	tests/system/app/test_archive_linked_data.py::test_moved_26_20_scan_archive_ignores_a_same_inventory_decoy
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_release_linked_archive_open_and_locate[h5-26.19]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_release_linked_archive_open_and_locate[h5-26.20]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_release_linked_archive_open_and_locate[zip-26.19]
+UNMEASURED:failed-in-this-run	tests/system/app/test_archive_linked_data.py::test_release_linked_archive_open_and_locate[zip-26.20]
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[iso-8859-1]
 0.005	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[utf-8]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_binary_cif_refusal_explains_why_it_is_unreadable
@@ -316570,6 +316588,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 1.020	tests/integration/py/test_tutorial_fit_stages.py
 # module-cost: 6.489	tests/integration/py/test_tutorial_strategy.py
 # module-cost: 2.933	tests/integration/py/test_weight_fraction_app.py
+# module-cost: 15.223	tests/system/app/test_archive_linked_data.py
 # module-cost: 4.815	tests/system/app/test_assistant_cif_attachment.py
 # module-cost: 41.084	tests/system/app/test_assistant_save_as_collision.py
 # module-cost: 183.858	tests/system/app/test_assistant_sequence_capture_replay.py
