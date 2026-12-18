@@ -149,7 +149,8 @@ TestCase {
         }
 
         open(entry.archive);
-        if (entry.phase === "repair")
+        // This scan fixture has no file list to verify its linked frames (ADR-0069).
+        if (entry.phase === "repair" || entry.scan)
             repair();
         else
             checkData();
