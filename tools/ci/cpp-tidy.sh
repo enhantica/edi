@@ -5,7 +5,8 @@
 # bindings, which that tree leaves out, come from the core's tree (core-build).
 #
 #   cpp-tidy.sh           every file the selection below gives
-#   cpp-tidy.sh <k>/<n>   part k of n: every n-th of those files, from the k-th (CI's `static · <platform> · k/n`)
+#   cpp-tidy.sh <k>/<n>   part k of n: an even share of those files by tools/ci/static-costs.tsv (CI's
+#                         `static · <platform> · k/n`)
 #   cpp-tidy.sh list      those files as units (tools/ci/static_checks.py), without running clang-tidy
 #   cpp-tidy.sh capture   every file, keeping run-clang-tidy's output and both databases in build/static-capture
 #   cpp-tidy.sh apart     only the Clang Static Analyzer, on the files tools/ci/static-checks-apart.txt lists
@@ -57,8 +58,11 @@ report="$out/clang-tidy.txt"
 mkdir -p "$out"
 rm -f "$out"/clang-tidy-*.log
 printf '%s\n' "$header" >"$report"
-# The parts count the files across both calls, in their order.
-taken=0
+# The parts place the files of every call in turn, each part reading the same earlier calls' files.
+# A path under the repository: Windows' Python cannot open an MSYS temporary file.
+earlier=build/static-earlier.txt
+mkdir -p build
+: >"$earlier"
 # One run-clang-tidy call on a database and the regex of its files, or this mode's share of it. A part always names
 # its files, since run-clang-tidy given none takes every file of the database.
 tidy() {
@@ -84,8 +88,8 @@ tidy() {
             if [ -n "${EDI_STATIC_BASE:-}" ]; then
                 selected="$(python3 tools/ci/static_scope.py <<<"$selected")" || return 1
             fi
-            patterns_text="$(static_checks part "$mode" "$taken" <<<"$selected" | static_checks regexes | tr -d '\r')" || return 1
-            taken=$((taken + $(grep -c . <<<"$selected" || true)))
+            patterns_text="$(static_checks part "$mode" "$root" "$earlier" <<<"$selected" | static_checks regexes | tr -d '\r')" || return 1
+            printf '%s\n' "$selected" >>"$earlier"
             [ -n "$patterns_text" ] || return 0
             mapfile -t patterns <<<"$patterns_text"
             ;;
