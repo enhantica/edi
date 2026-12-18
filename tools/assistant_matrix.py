@@ -581,7 +581,15 @@ def planned_stages(case: str, family: str) -> list[tuple[str, str]]:
     ]
 
 
-def accepted_stage_problem(stage: dict) -> str | None:
+def accepted_stage_problem(
+    stage: dict, earlier: set[str] | None = None, held: set[str] | None = None
+) -> str | None:
+    """The problem with an accepted stage's record, or None.
+
+    `earlier` holds the directions the stages before this one accepted and `held` those the
+    report lists as held or the reintroduction fit freed again; a physical retry is checked
+    against them when they are given.
+    """
     tried = set(stage.get('tried', []))
     accepted = set(stage.get('accepted', []))
     name = stage['name']
@@ -598,12 +606,42 @@ def accepted_stage_problem(stage: dict) -> str | None:
         return f'stage {name} has an invalid correlation'
     # A stage the fit cut back for a failed physical check names it in its reason.
     checked = 'physical_check:' in str(stage.get('reason', ''))
+    if checked and (problem := physical_retry_problem(stage, tried, accepted, earlier, held)):
+        return problem
     if stage['status'] == 'reduced' and not checked:
-        if coefficient is None or abs(coefficient) <= LIMIT:
-            return f'stage {name} reduced without a strong pair'
-        return retry_problem(stage, tried, accepted, pair)
+        return (
+            retry_problem(stage, tried, accepted, pair)
+            if coefficient is not None and abs(coefficient) > LIMIT
+            else f'stage {name} reduced without a strong pair'
+        )
     if coefficient is not None and abs(coefficient) > LIMIT:
         return f'stage {name} kept a pair above {LIMIT}'
+    return None
+
+
+def physical_retry_problem(
+    stage: dict, tried: set, accepted: set, earlier: set | None, held: set | None
+) -> str | None:
+    """The problem with a stage fitted again after a failed physical check, or None.
+
+    What it held is a direction it tried or one an earlier stage freed (ADR-0124), is not in its
+    accepted set, and stays listed as held unless the reintroduction fit freed it again.
+    """
+    name = stage['name']
+    removed = set(stage.get('retry_removed', []))
+    if not (
+        stage.get('undone') is True
+        and removed
+        and bool(stage.get('first_stopping_rule'))
+        and finite(stage.get('chi_square_trial'))
+    ):
+        return f'stage {name} names a physical check without a retry'
+    if removed & accepted:
+        return f'stage {name} accepted a direction its physical check held'
+    if earlier is not None and not removed <= tried | earlier:
+        return f'stage {name} held a direction no stage had freed'
+    if held is not None and not removed <= held:
+        return f'stage {name} held a direction the report lists neither as held nor as freed again'
     return None
 
 
@@ -774,12 +812,17 @@ def sequence_problems(case: str, report: dict) -> list[str]:
         problems.append('the standard fit contains an invalid stage outcome')
     if not finite(report.get('reduced_chi_square')):
         problems.append('the standard fit has no finite reduced chi-square')
-    stage_problems = [
-        accepted_stage_problem(stage)
-        for stage in planned + terminal
-        if stage.get('status') in accepted_states
-    ]
-    problems.extend(problem for problem in stage_problems if problem)
+    held = {str(row.get('path', '')) for row in report.get('held', [])}
+    for stage in terminal:
+        if stage.get('name') == 'reintroduction':
+            held.update(stage.get('accepted', []))
+    earlier: set[str] = set()
+    for stage in planned + terminal:
+        if stage.get('status') in accepted_states and (
+            problem := accepted_stage_problem(stage, earlier, held)
+        ):
+            problems.append(problem)
+        earlier |= set(stage.get('accepted', []))
     return problems
 
 
@@ -950,7 +993,9 @@ def judge(
         'inspect_data, list_parameters, diagnostics) before or after it. In the native '
         "report a stage's Tried and Accepted lines name the parameters that stage adds to "
         'the fit; the parameters accepted before it stay free in it without being listed '
-        'again, and the one fit (the last row, one_fit) lists every freed parameter at once, '
+        'again, except one that stage held for a failed physical check (its reason names the '
+        'check and retry_removed names the parameter), and the one fit (the last row, one_fit) '
+        'lists every freed parameter at once, '
         'so a short stage beside a long one fit is the expected shape, not a contradiction. '
         'The stage named closing is the last staged group; what the assistant calls the '
         'closing, final or simultaneous fit is the one_fit row. '

@@ -1296,6 +1296,24 @@ private slots:
         QVERIFY2(coordinates->reason.starts_with("physical_check:"), coordinates->reason.c_str());
         for (const auto& path : coordinates->retry_removed)
             QVERIFY2(coordinates->reason.find(path) != std::string::npos, path.c_str());
+        // What this stage held (Co1's ADP, a width term) are earlier stages' directions, not its own: Tried leaves
+        // them out, an earlier stage accepted them, and the report lists them as held unless the reintroduction fit
+        // freed them again.
+        std::vector<std::string> earlier;
+        for (auto stage = report.stages.begin(); stage != coordinates; ++stage)
+            earlier.insert(earlier.end(), stage->accepted.begin(), stage->accepted.end());
+        std::vector<std::string> listed;
+        for (const auto& row : report.held) listed.push_back(row.path);
+        for (const auto& stage : report.stages)
+            if (stage.name == "reintroduction") listed.insert(listed.end(), stage.accepted.begin(), stage.accepted.end());
+        const auto lists = [](const std::vector<std::string>& paths, const std::string& path) {
+            return std::find(paths.begin(), paths.end(), path) != paths.end();
+        };
+        for (const auto& path : coordinates->retry_removed) {
+            QVERIFY2(!lists(coordinates->tried, path), path.c_str());
+            QVERIFY2(lists(earlier, path), path.c_str());
+            QVERIFY2(lists(listed, path), path.c_str());
+        }
         for (const auto& slot : edi::named_slots(project))
             if (slot.unique_name.ends_with(".adp_iso")) QVERIFY2(slot.parameter->value.get() >= 0, slot.unique_name.c_str());
     }
