@@ -298,6 +298,15 @@ def test_browser_untitled_publication_binds_outcome_to_bytes(mode):
         'carried-member',
         'stale-archive',
         'overlapping-saves',
+        'same-file-metadata',
+        'same-archive-metadata',
+        'missing-member',
+        'missing-archive',
+        'recovered-removal',
+        'added-structure',
+        'added-experiment',
+        'changed-linked-measurement',
+        'changed-scan-measurement',
     ],
 )
 def test_browser_new_folder_publication(scenario):

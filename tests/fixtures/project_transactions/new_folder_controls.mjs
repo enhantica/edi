@@ -34,13 +34,18 @@ async function install(page) {
   await page.goto('http://127.0.0.1:' + server.address().port);
   await page.evaluate(async bodies => {
     const jobs = new Map();
+    const restored = new Map();
+    const fs = {
+      mkdirTree() {},
+      writeFile(path, bytes) { restored.set(path, new TextDecoder().decode(bytes)); },
+    };
     const Module = {
       _edi_storage_answered: (job, value) => jobs.get(job)(JSON.parse(value)),
       _edi_storage_serial_finished: () => {},
     };
     function invoke(name, args = {}) {
       new Function('FS', 'Module', 'UTF8ToString', 'stringToNewUTF8', ...Object.keys(args), bodies[name])(
-        {mkdirTree() {}, writeFile() {}}, Module, value => value, value => value, ...Object.values(args));
+        fs, Module, value => value, value => value, ...Object.values(args));
     }
     for (const method of ['queryPermission', 'requestPermission'])
       FileSystemHandle.prototype[method] = async () => 'granted';
@@ -93,6 +98,13 @@ async function install(page) {
       {parent_utf8: 'parent', name_utf8: name, key_utf8: key});
     const {put} = IDBObjectStore.prototype;
     const {getDirectoryHandle, getFileHandle} = FileSystemDirectoryHandle.prototype;
+    async function entry(path) {
+      const parts = path.split('/');
+      const leaf = parts.pop();
+      let folder = parent;
+      for (const part of parts) folder = await getDirectoryHandle.call(folder, part);
+      return [folder, leaf];
+    }
     let verdicts = [];
     globalThis.folderTest = {
       write,
@@ -115,6 +127,23 @@ async function install(page) {
         await stream.close();
       },
       text: async name => (await (await getFileHandle.call(parent, name)).getFile()).text(),
+      async drop(path) {
+        const [folder, leaf] = await entry(path);
+        await folder.removeEntry(leaf);
+      },
+      async observeFile(path) {
+        try {
+          const [folder, leaf] = await entry(path);
+          const file = await (await getFileHandle.call(folder, leaf)).getFile();
+          return {size: file.size, time: file.lastModified, text: await file.text()};
+        } catch (error) {
+          if (error.name === 'NotFoundError') return null;
+          throw error;
+        }
+      },
+      restoredFiles: name => Object.fromEntries([...restored]
+        .filter(([path]) => path.startsWith('/opened/' + name + '/'))
+        .map(([path, text]) => [path.slice(('/opened/' + name + '/').length), text])),
       save(key, name, text) {
         newFolder(key, name);
         return write(key, name, text);
@@ -422,6 +451,120 @@ async function overlappingSaves(first, second) {
     'The folder contains the whole project from the Save that won');
 }
 
+async function openProject(first, second, name, files) {
+  for (const [path, body] of Object.entries(files)) await call(second, 'place', name, path, body);
+  const key = await call(first, 'open', name);
+  assert(key, 'The first tab opens the already populated project folder');
+  return key;
+}
+
+async function checkFolderRefusal(first, key, name, staged, disk, conflict) {
+  const result = await call(first, 'write', key, name, staged);
+  assert.deepEqual({saved: result.ok, files: await call(first, 'files', name)}, {saved: false, files: disk},
+    'Save must refuse the conflict and preserve every disk member: ' + conflict);
+  assert(result.message?.includes(conflict), 'The refusal identifies the conflicting member: ' + conflict);
+}
+
+async function holdFileTimestamp(first) {
+  // Model a sync that preserves timestamps while replacing file contents.
+  await first.evaluate(() => {
+    Object.defineProperty(File.prototype, 'lastModified', {get: () => Date.UTC(2026, 0, 1)});
+  });
+}
+
+async function sameFileMetadata(first, second) {
+  const name = 'same-file-metadata';
+  const path = 'structures/a.edi';
+  const original = {'project.edi': 'Original title', [path]: '_cell.length_a 4.12\n'};
+  await holdFileTimestamp(first);
+  const key = await openProject(first, second, name, original);
+  const before = await call(first, 'observeFile', name + '/' + path);
+  const changed = '_cell.length_a 4.18\n';
+  await call(second, 'place', name, path, changed);
+  assert.deepEqual(await call(first, 'observeFile', name + '/' + path), {...before, text: changed},
+    'The replacement changes the member bytes while preserving its visible size and timestamp');
+  await checkFolderRefusal(first, key, name, {...original, 'project.edi': 'Local title'},
+    {...original, [path]: changed}, path);
+}
+
+async function sameArchiveMetadata(first, second) {
+  const name = 'same-archive-metadata.zip';
+  const key = await call(second, 'pickArchive', name);
+  assert(saved(await call(second, 'archive', key, name, 'Archive revision 1')), 'The archive exists before Open');
+  await holdFileTimestamp(first);
+  const opened = await call(first, 'openArchive', name);
+  assert(opened.ok && opened.key, 'The first tab opens the original archive');
+  const before = await call(first, 'observeFile', name);
+  const changed = 'Archive revision 2';
+  await call(second, 'placeFile', name, changed);
+  assert.deepEqual(await call(first, 'observeFile', name), {...before, text: changed},
+    'The replacement changes the archive bytes while preserving its visible size and timestamp');
+  const result = await call(first, 'archive', opened.key, name, 'Local project edit');
+  assert.deepEqual({saved: result.ok, text: await call(first, 'text', name)}, {saved: false, text: changed},
+    'A Save must refuse the changed archive and preserve its exact bytes');
+}
+
+async function missingMember(first, second) {
+  const name = 'missing-member';
+  const path = 'structures/b.edi';
+  const remaining = {'project.edi': 'Original title', 'structures/a.edi': 'Phase A'};
+  const original = {...remaining, [path]: 'Phase B'};
+  const key = await openProject(first, second, name, original);
+  await call(second, 'drop', name + '/' + path);
+  await checkFolderRefusal(first, key, name, {...original, 'project.edi': 'Local title'}, remaining, path);
+
+  const staged = {...remaining, 'project.edi': 'Local title'};
+  assert(saved(await call(first, 'write', key, name, staged)), 'Save succeeds when the tab also removed the member');
+  assert.deepEqual(await call(first, 'files', name), staged, 'The removed member stays absent after a successful Save');
+}
+
+async function missingArchive(first, second) {
+  const name = 'missing-archive.zip';
+  const key = await call(second, 'pickArchive', name);
+  assert(saved(await call(second, 'archive', key, name, 'Original archive')), 'The archive exists before Open');
+  const opened = await call(first, 'openArchive', name);
+  assert(opened.ok && opened.key, 'The first tab opens the original archive');
+  await call(second, 'drop', name);
+  const result = await call(first, 'archive', opened.key, name, 'Local project edit');
+  assert.equal(result.ok, false, 'Save must refuse a deleted archive');
+  assert.equal(await call(first, 'observeFile', name), null, 'Save must leave a deleted archive absent');
+  assert(result.message?.includes(name), 'Save explains which archive was removed');
+}
+
+async function recoveredRemoval(first, second) {
+  const name = 'recovered-removal';
+  const staged = {'project.edi': 'Original title', 'structures/a.edi': 'Phase A'};
+  const original = {...staged, 'structures/b.edi': 'Phase B'};
+  const key = await openProject(first, second, name, original);
+  assert(saved(await call(first, 'keep', key, name, staged)), 'The tab keeps its local removal for recovery');
+  assert.deepEqual(await call(first, 'files', name), original, 'Keeping the working copy leaves the disk project intact');
+  await install(first);
+  assert((await call(first, 'load', key, 1)).ok, 'A reloaded tab continues the locally kept project');
+  assert.deepEqual(await call(first, 'restoredFiles', name), staged, 'The restored working copy still omits Phase B');
+  assert(saved(await call(first, 'write', key, name, staged)), 'The recovered tab can publish the removal');
+  assert.deepEqual(await call(first, 'files', name), staged, 'Save after recovery removes the correct file on disk');
+}
+
+async function addedMember(first, second, path, body) {
+  const name = 'added-member';
+  const original = {'project.edi': 'Original title', 'structures/a.edi': 'Phase A'};
+  const key = await openProject(first, second, name, original);
+  await call(second, 'place', name, path, body);
+  await checkFolderRefusal(first, key, name, {...original, 'project.edi': 'Local title'},
+    {...original, [path]: body}, path);
+}
+
+async function changedMeasurement(first, second, member, declaration) {
+  const name = 'changed-measurement';
+  const path = 'observations/frame.xye';
+  const original = {'project.edi': 'Original title', [member]: declaration, [path]: '1 120 11\n2 90 9\n'};
+  const key = await openProject(first, second, name, original);
+  const changed = '1 143.5 12\n2 98 10\n';
+  await call(second, 'place', name, path, changed);
+  await checkFolderRefusal(first, key, name, {...original, 'project.edi': 'Local title'},
+    {...original, [path]: changed}, path);
+}
+
 const controls = {
   together, appearing, unrecorded, interrupted, again,
   'stale-tab': staleTab,
@@ -430,6 +573,17 @@ const controls = {
   'carried-member': carriedMember,
   'stale-archive': staleArchive,
   'overlapping-saves': overlappingSaves,
+  'same-file-metadata': sameFileMetadata,
+  'same-archive-metadata': sameArchiveMetadata,
+  'missing-member': missingMember,
+  'missing-archive': missingArchive,
+  'recovered-removal': recoveredRemoval,
+  'added-structure': (first, second) => addedMember(first, second, 'structures/extra.CIF', 'data_extra\n'),
+  'added-experiment': (first, second) => addedMember(first, second, 'experiments/extra.edi', 'data_extra\n'),
+  'changed-linked-measurement': (first, second) => changedMeasurement(first, second, 'experiments/linked.edi',
+    "data_linked\n_data_source.file_name 'observations/frame.xye'\n"),
+  'changed-scan-measurement': (first, second) => changedMeasurement(first, second, 'analysis/analysis.edi',
+    'data_analysis\n_sequential_fit.data_dir observations\n_sequential_fit.file_pattern *.xye\n'),
 };
 try {
   assert(Object.hasOwn(controls, scenario), 'The browser runs one named control');
