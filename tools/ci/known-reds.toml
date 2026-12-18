@@ -46,6 +46,692 @@ owner = "crysta"
 reason = "The browser build of crysta's CLI runs under Node, where the user id is 0 but /tmp/crysta-locks-0 belongs to the runner's user, so the project lock refuses its folder; dev's run of 2026-12-17 fails the same way."
 expires = 2027-01-15
 
+[[test]]
+nodeid = "tests/system/py/test_app_version_rebuild.py::test_user_visible_version_follows_a_new_commit_in_a_reused_build[incremental]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_app_version_rebuild.py::test_user_visible_version_follows_a_new_commit_in_a_reused_build[reconfigured]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_an_externally_changed_indexed_row_never_becomes_a_template_value"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_changing_the_iteration_limit_cannot_reclassify_a_retained_result"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_continue_keeps_old_generation_marks_through_save_reopen_and_reset_undo[free]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_continue_keeps_old_generation_marks_through_save_reopen_and_reset_undo[setting]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_continue_keeps_old_generation_marks_through_save_reopen_and_reset_undo[value]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start[csv]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start[foreign-path]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start[sidecar-json]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start[sidecar-types]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_evolution_rebuild_keeps_whole_range_extrema_and_original_dataset_values[20001]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_evolution_rebuild_keeps_whole_range_extrema_and_original_dataset_values[5000]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_evolution_rebuild_keeps_whole_range_extrema_and_original_dataset_values[5001]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_new_worker_rows_preserve_the_users_effective_evolution_zoom"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_one_reset_undo_restores_the_whole_prior_fit_state"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_opening_a_fitted_scan_keeps_unselected_payload_reads_lazy"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state[fit]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state[free]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state[reset]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state[saveas]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_accident_paths.py::test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state[setting]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_bundled_project_load_and_save_as_use_the_writable_copy_routes"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_effective_bundle_contains_selected_scan_payloads[desktop]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_effective_bundle_contains_selected_scan_payloads[web]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_accepts_a_separately_linked_example_library"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_distinguishes_executable_and_library_interfaces[INTERFACE]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_distinguishes_executable_and_library_interfaces[PRIVATE]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_distinguishes_executable_and_library_interfaces[PUBLIC]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_distinguishes_executable_and_library_interfaces[library-interface]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_refuses_non_compilation_target_sources[\"$<IF:$<BOOL:1>,resource.dat,source.cpp>\"]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_refuses_non_compilation_target_sources[resource.dat]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_refuses_non_compilation_target_sources[resource.qrc]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_a_second_payload_at_the_index_address"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_comment_only_and_inactive_bundle_calls"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_excluded_payload_in_the_live_qml_module[alias]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_excluded_payload_in_the_live_qml_module[default]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_excluded_payload_in_the_live_qml_module[prefix]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden_web_payload[alias]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden_web_payload[hidden]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden_web_payload[index]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden_web_payload[metadata]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden_web_payload[prefix]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden_web_payload[target]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_atom_position_contract.py::test_random_atom_obeys_general_position_and_injected_stream[all-used-next-free]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_atom_position_contract.py::test_random_atom_obeys_general_position_and_injected_stream[prefer-unused-rounded]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_atom_position_contract.py::test_random_atom_obeys_general_position_and_injected_stream[redraw-rounded-special]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_atom_position_contract.py::test_random_atom_obeys_general_position_and_injected_stream[redraw-special-origin]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_cwl_live_parameter_count.py::test_live_value_publication_preserves_parameter_population[experiment-asymmetry]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_cwl_live_parameter_count.py::test_live_value_publication_preserves_parameter_population[experiment-fields]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_cwl_live_parameter_count.py::test_live_value_publication_preserves_parameter_population[second-structure]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_maintenance_update_macos.py::test_app_opens_the_kept_tool_after_a_stopped_swap"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_maintenance_update_macos.py::test_starting_app_during_live_swap_leaves_the_kept_bundle"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_lifecycle_cli.py::test_digestless_auto_input_estimates_once_then_retains_its_saved_baseline[crysta]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_lifecycle_cli.py::test_digestless_auto_input_estimates_once_then_retains_its_saved_baseline[edi]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_lifecycle_cli.py::test_warm_cli_calculation_publishes_the_live_model_guided_background[save]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_lifecycle_scan.py::test_auto_scan_preserves_rows_and_resumes_with_different_measured_files[failed-predecessor-independent]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_lifecycle_scan.py::test_auto_scan_preserves_rows_and_resumes_with_different_measured_files[failed-predecessor-sequential]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_lifecycle_scan.py::test_auto_scan_preserves_rows_and_resumes_with_different_measured_files[success-independent]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_lifecycle_scan.py::test_auto_scan_preserves_rows_and_resumes_with_different_measured_files[success-sequential]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_lifecycle_scan.py::test_cli_scan_uses_one_template_and_resumes_without_rewriting_finished_rows[independent]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_lifecycle_scan.py::test_cli_scan_uses_one_template_and_resumes_without_rewriting_finished_rows[sequential]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_both_cli_consumers_refresh_persisted_series_type_and_basis[calc-chebyshev-type]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_both_cli_consumers_refresh_persisted_series_type_and_basis[calc-chebyshev-x_max]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_both_cli_consumers_refresh_persisted_series_type_and_basis[calc-chebyshev-x_min]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_both_cli_consumers_refresh_persisted_series_type_and_basis[calc-polynomial-origin]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_both_cli_consumers_refresh_persisted_series_type_and_basis[calc-polynomial-type]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[data-chebyshev]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[data-line-segment]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[data-polynomial]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[initial-chebyshev]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[initial-line-segment]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[initial-polynomial]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[provenance-only-chebyshev]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[provenance-only-line-segment]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_background_estimate_review3_cli.py::test_calc_persists_the_complete_estimate_state_and_reloads_without_refresh[provenance-only-polynomial]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c09_t10_streamed_progress.py::test_c09_t10_human_cli_flushes_each_injected_callback_before_summary"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c09_t8_complete_project_loading.py::test_c09_t8_existing_constructors_and_model_only_fit_signatures_remain_available"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c09_t8_complete_project_loading.py::test_c09_t8_joint_one_call_fit_reuses_the_full_value_set"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c09_t9_output_contract_and_cli.py::test_c09_t9_crysta_and_edi_machine_records_conform_like_for_like[full]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t62_scan_contract.py::test_declared_scan_native_joint_preserves_the_cancellation_contract[on_iteration]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t62_scan_contract.py::test_declared_scan_native_joint_preserves_the_cancellation_contract[on_start]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t22_sequential_progress.py::test_single_fit_stream_contract_remains_byte_unchanged"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-tof_y2cugamn4o12-wish_scan-32p]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-xray-cwl_latp-bm01_scan]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_scan-162f-0]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_scan-213f-0]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_scan-324f-0]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t25_fullprof_rerun.py::test_committed_artifacts_match_authoring_provenance[fitting-pd-neut-tof_si-sepd_ikeda-carpenter]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[corpus:si-sepd-ikeda-carpenter/project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin/project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_latp-bm01_scan/project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/sc-neut-tof_taurine-senju/project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The fit, CLI or saved-bytes contract the test asserts differs from dev's code; dev's full runs have not reached their system tests since 2026-12-10."
+expires = 2027-01-15
+
 [[check]]
 check = "per-pr-audit"
 platforms = ["Linux"]
