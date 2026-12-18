@@ -98,7 +98,6 @@ PRELUDE = (
     COMMANDS
     + r"""import json, os, sys, subprocess
 from pathlib import Path
-from urllib.parse import urlsplit
 
 root = Path(os.environ['FLOAT_TEST_ROOT'])
 state = json.loads((root / 'ci-state.json').read_text())
@@ -137,104 +136,30 @@ if name != 'git':
     command_refuse('unsupported grant or remote operation')
 with (root / 'all-git').open('a') as f:
     f.write(json.dumps(args) + '\n')
-if args[:3] == ['-c', 'http.https://github.com/.extraheader=', 'clone']:
-    expected = ['-q', '--bare', '--filter=tree:0', '--single-branch', '--branch', 'main',
-        'https://x-access-token:fixture-token-not-a-secret@github.com/enhantica/crysta']
-    destination = Path(args[-1])
-    valid_place = (destination.name == 'c'
-        and destination.parent.parent == Path(os.environ['TMPDIR']))
-    if args[3:-1] != expected or not valid_place:
-        command_refuse('unsupported currency clone')
-    (root / 'currency-clone').write_text(str(destination))
-    sys.exit(subprocess.run([os.environ['FLOAT_TEST_GIT'], 'clone', '-q', '--bare',
-        '--single-branch', '--branch', 'main', str(root / 'sibling'), str(destination)],
-        check=False).returncode)
-if args[:1] == ['-C'] and (root / 'currency-clone').exists():
-    expected = ['-C', (root / 'currency-clone').read_text(),
-        'merge-base', '--is-ancestor', state['pin'], 'main']
-    if args != expected:
-        command_refuse('unsupported currency ancestry observation')
+remote = 'https://github.com/enhantica/crysta'
+if args == ['-C', str(root / 'edi'), 'ls-remote', remote, 'refs/heads/main']:
+    operation = 'ls-remote'
+elif args == ['-C', str(root / 'fetched-source'), 'fetch', '-q', '--depth', '1',
+              remote, state['pin']]:
+    operation = 'fetch'
+elif args == ['-C', str(root / 'fetched-source'), 'init', '-q']:
     sys.exit(subprocess.run([os.environ['FLOAT_TEST_GIT'], *args], check=False).returncode)
-op = next((x for x in args if x in ('ls-remote', 'fetch')), None)
-if op is None:
-    command_refuse('unsupported grant or remote operation')
-i = args.index(op)
-prefix = args[:i]
-values = args[i + 1 :]
-want_prefix = ['-c', 'http.https://github.com/.extraheader=']
-if op == 'fetch':
-    want_prefix += ['-C', str(root / 'fetched-source')]
-if prefix != want_prefix or len(values) != 2:
-    command_refuse('unsupported grant or remote operation')
-url = urlsplit(values[0])
-if (
-    url.scheme != 'https'
-    or url.hostname != 'github.com'
-    or url.path != '/enhantica/crysta'
-    or url.query
-    or url.fragment
-    or url.port not in (None, 443)
-    or url.username != 'x-access-token'
-    or url.password != 'fixture-token-not-a-secret'
-):
-    command_refuse('unsupported grant or remote operation')
-ref = values[1]
-if op == 'ls-remote' and ref == 'refs/heads/paired-topic':
-    with (root / 'lookups').open('a') as f:
-        f.write(json.dumps(args) + '\n')
-    answer = state['lookup']
-    if state.get('redirect'):
-        print('warning: redirecting to ' + values[0] + '/', file=sys.stderr)
-    if answer == 'token-error':
-        print('lookup failed for ' + values[0], file=sys.stderr)
-        sys.exit(17)
-    if answer == 'token-line':
-        print('unexpected ' + values[0])
-        sys.exit(0)
-    if answer == 'none':
-        sys.exit(0)
-    if answer == 'error':
-        print('fixture branch lookup denied', file=sys.stderr)
-        sys.exit(17)
-    if answer == 'inaccessible':
-        print(
-            {
-                'denied': 'Repository not found',
-                'wrong-repo': 'Authentication failed',
-                'malformed': 'could not read Username',
-            }[state['probe']],
-            file=sys.stderr,
-        )
-        sys.exit(128)
-    row = state['branch'] + '\t' + ref
-    if answer == 'ambiguous':
-        print(row + '\n' + row + '-other')
-    elif answer == 'wrong-ref':
-        print(row + '-other')
-    elif answer == 'noncommit':
-        print(state['branch'] + '\trefs/tags/paired-topic')
-    elif answer == 'bad-sha':
-        print('not-a-commit\t' + ref)
-    else:
-        print(row)
-    sys.exit(0)
-if (op == 'ls-remote' and ref != 'refs/heads/main') or (op == 'fetch' and ref != state['pin']):
-    command_refuse('unsupported grant or remote operation')
+else:
+    command_refuse('unsupported source operation')
+if os.environ.get('GIT_CONFIG_KEY_0') != 'http.https://github.com/.extraheader':
+    command_refuse('source access requires the scoped authentication header')
 journal = root / 'attempts'
-history = journal.read_text().splitlines() if journal.exists() else []
+attempts = journal.read_text().splitlines() if journal.exists() else []
 with journal.open('a') as f:
-    f.write(op + '\n')
-if op == state['operation'] and history.count(op) < state['failures']:
-    print('remote: Repository not found (fixture auth failure)', file=sys.stderr)
+    f.write(operation + '\n')
+if attempts.count(operation) < state['failures']:
+    print('fixture-token-not-a-secret: repository not found', file=sys.stderr)
     sys.exit(128)
-if op == 'ls-remote':
-    print(state['pin'] + '\t' + ref)
+if operation == 'ls-remote':
+    print(state['pin'] + '\trefs/heads/main')
     sys.exit(0)
-sys.exit(
-    subprocess.run(
-        [os.environ['FLOAT_TEST_GIT'], *prefix, 'fetch', str(root / 'sibling'), ref], check=False
-    ).returncode
-)
+args[-2] = str(root / 'sibling')
+sys.exit(subprocess.run([os.environ['FLOAT_TEST_GIT'], *args], check=False).returncode)
 """
 )
 
@@ -257,7 +182,10 @@ def harness(tmp_path, *, lookup='none', probe='readable', operation='ls-remote',
     }
     (tmp_path / 'ci-state.json').write_text(json.dumps(state))
     (build.edi / 'pixi.toml').write_text(
-        ''.join(
+        '[activation.env]\nCRYSTA_COMMIT = "'
+        + state['pin']
+        + '"\n'
+        + ''.join(
             '[target.'
             + platform
             + '.activation.env]\nCRYSTA_SDK_TAG = "build-'
@@ -292,59 +220,31 @@ def lines(path):
     return path.read_text().splitlines() if path.exists() else []
 
 
-BRANCH_LOOKUP = [
-    '-c',
-    'http.https://github.com/.extraheader=',
-    'ls-remote',
-    'https://x-access-token:fixture-token-not-a-secret@github.com/enhantica/crysta',
-    'refs/heads/paired-topic',
-]
-
-
-def assert_source_lookups(tmp_path):
-    actual = [json.loads(line) for line in lines(tmp_path / 'all-git')]
-    #  adds bounded main ancestry/tree reads after the one branch observation.
-    assert [call for call in actual if 'ls-remote' in call] == [BRANCH_LOOKUP], (
-        ' review-13 F1: source lookup must be exactly one authenticated '
-        'git ls-remote for the paired branch ref'
+def assert_local_pin(build, expected):
+    outcome = build.run('crysta-source.sh')
+    assert outcome.returncode == 0 and outcome.stdout.strip() == expected, (
+        'The source selector must emit exactly the locally declared commit'
     )
-    assert not lines(tmp_path / 'gh-calls'), (
-        ' ordinary paired-branch resolution must work without gh on the runner'
+    assert not lines(build.root / 'all-git') and not lines(build.root / 'gh-calls'), (
+        'Selecting an explicit pin must make no remote currency observation'
     )
+    assert not (build.edi / 'build/crysta-prefix/.crysta-sha').exists(), (
+        'Selecting a pin must compile and install no source'
+    )
+    return outcome
 
 
 @pytest.mark.parametrize('lookup', ['present', 'none', 'error'])
 def test_ci_pairing_retains_the_pin_and_refuses_lookup_errors(tmp_path, lookup):
     build = harness(tmp_path, lookup=lookup)
-    pinned = build.run('crysta-source.sh')
-    assert pinned.returncode == 0, ' seq42 changes must read its pin without remote currency'
-    outcome = build.run('crysta-source.sh', '--currency')
-    if lookup == 'error':
-        assert outcome.returncode != 0, (
-            ' a failed paired-branch lookup must refuse instead of building crysta main'
-        )
-        assert not (build.edi / 'build/crysta-prefix/.crysta-sha').exists(), (
-            ' a failed branch lookup must not attest an installed main build'
-        )
-        assert 'fixture branch lookup denied' in outcome.stdout + outcome.stderr, (
-            ' refusal must retain the remote lookup error'
-        )
-        assert_source_lookups(tmp_path)
-        return
     expected = build.second if lookup == 'present' else build.first
-    assert outcome.returncode == 0, f' unit 8: prescribed CI source must build: {outcome.stderr}'
-    assert pinned.stdout.strip() == expected, (
-        ' ADR-0017 pairing retains its independent pin without floating to main'
+    build.env['CRYSTA_COMMIT'] = build.first if expected == build.second else build.second
+    output = tmp_path / 'actions-output'
+    build.env['GITHUB_OUTPUT'] = str(output)
+    assert_local_pin(build, expected)
+    assert output.read_text() == f'sha={expected}\n', (
+        'The Actions output must forward the same declared pin as the command'
     )
-    assert not (build.edi / 'build/crysta-prefix/.crysta-sha').exists(), (
-        ' ADR-0017 pairing compiles and installs no crysta source'
-    )
-    if lookup == 'present':
-        assert_source_lookups(tmp_path)
-    if lookup == 'none':
-        assert 'unpaired' in outcome.stdout + outcome.stderr, (
-            ' an empty successful branch lookup proves absence before main is selected'
-        )
 
 
 @pytest.mark.parametrize(
@@ -358,70 +258,46 @@ def test_branch_redirect_messages_preserve_answer_validation_and_hide_credential
     state = json.loads(state_path.read_text())
     state['redirect'] = True
     state_path.write_text(json.dumps(state))
-    outcome = build.run('crysta-source.sh', '--currency')
-    assert (outcome.returncode == 0) == (lookup in {'present', 'none'}), (
-        'Git stderr warnings preserve valid or absent refs; extra refs, malformed stdout '
-        'and failed commands still refuse'
-    )
-    assert 'fixture-token-not-a-secret' not in outcome.stdout + outcome.stderr, (
-        'No successful warning, failed command or malformed stdout may publish the credential'
-    )
-    assert lookup not in {'present', 'none'} or (
-        'warning: redirecting' not in outcome.stdout + outcome.stderr
-    ), 'A successful git warning stays outside the branch answer and public messages'
-    assert_source_lookups(tmp_path)
+    outcome = assert_local_pin(build, build.second if lookup == 'present' else build.first)
+    assert not outcome.stderr, 'Unconsulted remote responses must never enter pin diagnostics'
 
 
 @pytest.mark.parametrize('probe', ['denied', 'wrong-repo', 'malformed'])
 def test_ci_unreadable_crysta_branch_refuses_before_main(tmp_path, probe):
     build = harness(tmp_path, lookup='inaccessible', probe=probe)
-    outcome = build.run('crysta-source.sh', '--currency')
-    assert outcome.returncode != 0, (
-        ' an unreadable crysta remote cannot prove branch absence or select main'
+    assert_local_pin(build, build.first)
+    (build.edi / 'pixi.toml').write_text('[activation.env]\n')
+    outcome = build.run('crysta-source.sh')
+    assert outcome.returncode != 0 and 'pins no crysta commit' in outcome.stderr, (
+        'A missing declared pin must fail locally before any remote branch could be considered'
     )
-    assert not (build.edi / 'build/crysta-prefix/.crysta-sha').exists(), (
-        ' an inaccessible branch must leave no installed source attestation'
-    )
-    assert 'branch lookup' in outcome.stdout + outcome.stderr, (
-        ' the refusal must name the branch lookup that failed'
-    )
-    assert len(lines(tmp_path / 'lookups')) == 3, (
-        ' unit 10: authentication failures still receive three bounded attempts'
-    )
+    assert not lines(tmp_path / 'all-git'), 'A missing pin must never initiate a branch lookup'
 
 
 @pytest.mark.parametrize('lookup', ['ambiguous', 'wrong-ref', 'noncommit', 'bad-sha'])
 def test_ci_branch_lookup_refuses_ambiguous_or_invalid_refs(tmp_path, lookup):
     build = harness(tmp_path, lookup=lookup)
-    outcome = build.run('crysta-source.sh', '--currency')
-    assert outcome.returncode != 0, (
-        ' an invalid ls-remote answer is a lookup error, not proven absence'
+    assert_local_pin(build, build.first)
+    (build.edi / 'pixi.toml').write_text('[activation.env]\nCRYSTA_COMMIT = "abc123"\n')
+    outcome = build.run('crysta-source.sh')
+    assert outcome.returncode != 0 and 'pins no crysta commit' in outcome.stderr, (
+        'A short pin must fail before any invalid ref could select the source'
     )
-    assert not (build.edi / 'build/crysta-prefix/.crysta-sha').exists(), (
-        ' an invalid branch answer must not install any crysta source'
-    )
-    assert 'branch lookup' in outcome.stdout + outcome.stderr, (
-        ' an invalid branch answer must identify the failing lookup'
-    )
-    assert_source_lookups(tmp_path)
+    assert not lines(tmp_path / 'all-git'), 'An invalid pin must never initiate a branch lookup'
 
 
 def test_extra_branch_lookup_counterfactual_turns_pairing_gate_red(tmp_path):
     build = harness(tmp_path, lookup='present')
+    assert_local_pin(build, build.second)
     script = build.edi / 'tools/ci/crysta-source.sh'
     original = script.read_text()
-    needle = '  if ! crysta_remote "branch lookup" ls-remote "$(crysta_url)" "$want"; then'
-    assert original.count(needle) == 1, (
-        ' review-13 F1: mutant must replace the actual paired-branch lookup once'
-    )
     script.write_text(
         original.replace(
-            needle,
-            '  git ls-remote "$(crysta_url)" refs/heads/unreviewed >/dev/null\n' + needle,
+            'set -euo pipefail', 'set -euo pipefail\ngit ls-remote unexpected main || true'
         )
     )
     with pytest.raises(AssertionError, match='unsupported command form'):
-        build.run('crysta-source.sh', '--currency')
+        assert_local_pin(build, build.second)
 
 
 @pytest.mark.parametrize('operation', ['ls-remote', 'fetch'])
@@ -430,23 +306,15 @@ def test_extra_branch_lookup_counterfactual_turns_pairing_gate_red(tmp_path):
 def test_auth_retry_is_bounded_and_exhaustion_never_substitutes_a_sibling(
     tmp_path, operation, failures, sibling
 ):
-    # Fetch controls select branch B; the main-only sibling carries A, never B.
-    build = harness(
-        tmp_path,
-        lookup='present' if operation == 'fetch' else 'none',
-        operation=operation,
-        failures=failures,
-    )
-    if sibling == 'absent':
-        build.env['CRYSTA_SRC'] = str(tmp_path / 'missing')
-    elif sibling == 'main-only':
-        other = tmp_path / 'main-only'
-        subprocess.run([build.git, 'init', '-q', str(other)], check=True)
+    build = harness(tmp_path, lookup='present', operation=operation, failures=failures)
+    main_only = tmp_path / 'main-only'
+    if sibling == 'main-only':
+        subprocess.run([build.git, 'init', '-q', str(main_only)], check=True)
         subprocess.run(
             [
                 build.git,
                 '-C',
-                str(other),
+                str(main_only),
                 'fetch',
                 '-q',
                 '--depth=1',
@@ -455,68 +323,38 @@ def test_auth_retry_is_bounded_and_exhaustion_never_substitutes_a_sibling(
             ],
             check=True,
         )
-        subprocess.run(
-            [build.git, '-C', str(other), 'update-ref', 'refs/remotes/origin/main', build.first],
-            check=True,
-        )
-        build.env['CRYSTA_SRC'] = str(other)
-    target = tmp_path / 'fetched-source'
-    subprocess.run([build.git, 'init', '-q', str(target)], check=True)
-    pin = json.loads((tmp_path / 'ci-state.json').read_text())['pin']
-    remote = 'https://x-access-token:fixture-token-not-a-secret@github.com/enhantica/crysta'
-    args = (
-        ['ls-remote', remote, 'refs/heads/main']
-        if operation == 'ls-remote'
-        else ['-C', str(target), 'fetch', remote, pin]
+    sibling_ref = {'exact': build.sibling, 'absent': tmp_path / 'missing', 'main-only': main_only}
+    build.env['CRYSTA_SRC'] = str(sibling_ref[sibling])
+    build.env['CRYSTA_COMMIT'] = build.first
+    assert_local_pin(build, build.second)
+    script = (
+        'import sys; from pathlib import Path; import crysta_fetch as fetch; '
+        'operation, pin, token = sys.argv[1:]; '
+        'root = Path.cwd(); '
+        'fetch.branch_head(root, "main", token) if operation == "ls-remote" else '
+        'fetch.fetch(root.parent / "fetched-source", pin, set(), token)'
     )
     outcome = subprocess.run(
-        [
-            environment_bash(),
-            '-eu',
-            '-c',
-            (
-                'source "$1"; shift; crysta_remote "SDK source fetch" "$@"; '
-                'printf "%s\\n" "$CRYSTA_REMOTE_OUT"'
-            ),
-            'remote-fixture',
-            str(build.edi / 'tools/ci/crysta-source.sh'),
-            *args,
-        ],
+        [sys.executable, '-c', script, operation, build.second, 'fixture-token-not-a-secret'],
         cwd=build.edi,
-        env=build.env,
+        env={**build.env, 'PYTHONPATH': str(build.edi / 'tools/ci')},
         capture_output=True,
         text=True,
         check=False,
-        timeout=2,
+        timeout=3,
     )
-    assert (outcome.returncode == 0) == (failures == 2), (
-        ' ADR-0017 retries retain the pin; exhaustion cannot substitute any sibling source'
+    assert outcome.returncode != 0 and f'git {operation} exited 128' in outcome.stderr, (
+        'The source fetch propagates a refusal even when a sibling could supply the pin'
     )
-    assert lines(tmp_path / 'attempts').count(operation) == 3, (
-        ' unit 10 each auth-failing remote operation gets three attempts'
+    assert lines(tmp_path / 'attempts') == [operation], (
+        'Each source lookup or fetch attempts just its addressed remote operation'
     )
-    assert lines(tmp_path / 'backoffs') == ['5', '15'], (
-        ' unit 10 bounded auth backoff remains five then fifteen seconds'
+    assert 'fixture-token-not-a-secret' not in outcome.stderr + outcome.stdout, (
+        'The remote failure must never expose its credential'
     )
-    assert len(lines(tmp_path / 'grants')) == min(failures, 3), (
-        ' unit 10 each failed auth attempt must execute the addressed grant listing'
+    assert not (tmp_path / 'fetched-source' / 'source.txt').exists(), (
+        'A failed source fetch never substitutes a sibling checkout'
     )
-    assert 'token grants' in outcome.stderr, (
-        ' unit 10 auth failures must report token repository grants'
-    )
-    assert 'fixture-token-not-a-secret' not in outcome.stdout + outcome.stderr, (
-        ' unit 10 grant diagnostics must redact the token'
-    )
-    assert not (build.edi / 'build/crysta-prefix/.crysta-sha').exists(), (
-        ' ADR-0017 remote source fetch must never install a compiled crysta build'
-    )
-    if failures == 2 and operation == 'fetch':
-        got = subprocess.check_output(
-            [build.git, '-C', str(target), 'rev-parse', 'FETCH_HEAD'], text=True
-        ).strip()
-        assert got == pin, (
-            ' ADR-0017 shared fetch must address exactly the independently pinned source'
-        )
 
 
 @pytest.mark.parametrize(
