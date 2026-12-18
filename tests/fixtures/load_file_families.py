@@ -2,15 +2,17 @@
 
 POWDER = [
     ('text', 'Text columns', '.xye .xy .dat .txt .csv'),
-    ('gsas', 'GSAS', '.gss .gsa .gda .gsas .fxye'),
+    ('gsas', 'GSAS / GSAS-II', '.gss .gsa .gda .gsas .fxye'),
     ('raw', 'Instrument raw', '.raw .xra'),
+    ('bruker', 'Bruker', '.brml'),
+    ('panalytical', 'PANalytical', '.xrdml'),
+    ('rigaku', 'Rigaku', '.ras .rasx'),
     ('nexus', 'NeXus / HDF5', '.nxs .nx5 .h5 .hdf5 .hdf'),
 ]
 REFLECTIONS = [('reflections', 'Reflections', '.int .hkl .dat .txt')]
 INSTRUMENT = [
     ('fullprof-irf', 'FullProf', '.irf'),
-    ('gsas-ii-instprm', 'GSAS-II', '.instprm'),
-    ('gsas-prm', 'GSAS', '.prm .iparm'),
+    ('gsas', 'GSAS / GSAS-II', '.instprm .prm .iparm'),
     ('maud', 'MAUD', '.par .mdb'),
     ('cif', 'CIF', '.cif'),
 ]

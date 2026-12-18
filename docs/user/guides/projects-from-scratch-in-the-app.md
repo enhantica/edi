@@ -23,7 +23,7 @@ simulation: choose its type, and the start, end and step of the range its patter
 **Load ▾** in the experiment's Datasets cell reads a plain text file with two or three columns,
 `x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The menu has a line for
-each kind of file: **Text columns…**, **GSAS…**, **Instrument raw…**, **Bruker…**, **PANalytical…**, **Rigaku…** and
+each kind of file: **Text columns…**, **GSAS / GSAS-II…**, **Instrument raw…**, **Bruker…**, **PANalytical…**, **Rigaku…** and
 **NeXus / HDF5…**, with the file types it takes beside it. The file dialog shows those types, or all files. GSAS data
 files are always copied into the project, and one of several detector banks gives one dataset per bank.
 Bruker data files (`.raw` versions 1 to 4, and `.brml`) are always copied too. A file of several ranges gives one dataset

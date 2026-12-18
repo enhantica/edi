@@ -31,6 +31,7 @@
 - FullProf files whose resolution comes from an .irf file (Res=1), whose space group is given by number or whose peak shape is set per phase import. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - FullProf time-of-flight files whose phases refine their own Gaussian or Lorentzian widths, such as FullProf's WISH example, import. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A GSAS data file whose header's first bin width differs slightly from its x values loads; the x values win. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- The load menus for measured data and instrument files each have one GSAS / GSAS-II entry. `desktop` `web` <!-- interfaces: desktop,web -->
 - In a narrow window, the Load online results show fewer columns with whole titles instead of cutting the last ones. `desktop` `web` <!-- interfaces: desktop,web -->
 - In Chrome and Edge, Save no longer overwrites a project on your disk that another tab or program changed since you opened it; it says so and keeps the version on the disk. `web` <!-- interfaces: web -->
 - In Chrome and Edge, Save no longer removes hidden files and folders, such as a `.git`, or a `build` folder from a project folder on your disk. `web` <!-- interfaces: web -->

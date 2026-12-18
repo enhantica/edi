@@ -284,7 +284,9 @@ disabled** rather than left out, so the layout is final:
 program or kind of file, with every file type it takes at the right, as Load project lists its importers. The file
 chooser then shows that line's types, with *All files* as its second choice. The line only narrows what the chooser
 shows: the file itself says which reader opens it, so a file picked through *All files* loads as before. A line
-this build has no reader for is shown, disabled, with the reason in its tool tip.
+this build has no reader for is shown, disabled, with the reason in its tool tip. GSAS and GSAS-II share one line,
+*GSAS / GSAS-II…*, in the measured-data and the instrument file menus (the owner, 2026-12-18): both programs read the same
+data files, and a user knows the program, not which of its instrument file types they have.
 
 The lists are the core's (`edi/file_families.hpp`; instrument files from the reader registry of
 [ADR-0129](0129-instrument-resolution-and-sample-broadening.md)), and the online search reads the same ones. Every such

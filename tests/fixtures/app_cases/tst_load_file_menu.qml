@@ -50,14 +50,15 @@ TestCase {
         data.sampleForm = "powder";
     }
 
-    function test_measured_data() {
-        compare(names(data), [".text", ".gsas", ".raw", ".nexus", "Series", "Folder", "Web", "Address"]);
+    // Not a name ending in _data: QtTest takes that for another test's rows and never runs it.
+    function test_measured_lines() {
+        compare(names(data), [".text", ".gsas", ".raw", ".bruker", ".panalytical", ".rigaku", ".nexus", "Series", "Folder", "Web", "Address"]);
         const gsas = line(data, "probe.data.gsas");
-        compare(gsas.text, "GSAS…");
+        compare(gsas.text, "GSAS / GSAS-II…");
         verify(gsas.hint.startsWith("."), gsas.hint);
         gsas.triggered();
         compare(chosen.key, "gsas");
-        compare(chosen.nameFilter, "GSAS (*" + chosen.extensions.join(" *") + ")");
+        compare(chosen.nameFilter, "GSAS / GSAS-II (*" + chosen.extensions.join(" *") + ")");
         data.sampleForm = "single crystal";
         compare(names(data)[0], ".reflections");
         compare(line(data, "probe.data.reflections").text, Session.categoryTitle("refln") + "…");
@@ -75,5 +76,10 @@ TestCase {
         const first = instrument.itemAt(1);
         first.triggered();
         compare("probe.instrument." + chosen.key, first.objectName);
+        // One line for GSAS and GSAS-II files.
+        compare(names(instrument), [".fullprof-irf", ".gsas", ".maud", ".cif"]);
+        const gsas = line(instrument, "probe.instrument.gsas");
+        compare(gsas.text, "GSAS / GSAS-II…");
+        compare(gsas.hint, ".instprm .prm .iparm");
     }
 }
