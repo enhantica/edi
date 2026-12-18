@@ -605,7 +605,7 @@ jobs:
           pixi run -e app --skip-deps app-build-recovery
 
   test-linux:
-    timeout-minutes: 45
+    timeout-minutes: 30
     name: test · Linux · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-linux.result == 'success' && (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -622,7 +622,7 @@ jobs:
       CI_CADENCE: ${{ needs.changes.outputs.test_cadence }}
       # Every test's outcome, and the limit of this job, before which its tests stop (tools/ci/outcomes.py).
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 40
+      JOB_MINUTES: 30
     strategy:
       fail-fast: false
       matrix:
@@ -1414,7 +1414,7 @@ jobs:
   test-macos:
     name: test · macOS · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 255
+    timeout-minutes: 30
     environment: crysta-sdk
     needs: [changes, build-macos]
     env:
@@ -1427,7 +1427,7 @@ jobs:
       SHARD: ${{ matrix.shard }}
       CI_CADENCE: ${{ needs.changes.outputs.macos_cadence }}
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 255
+      JOB_MINUTES: 30
     strategy:
       fail-fast: false
       matrix:
@@ -1527,8 +1527,8 @@ jobs:
   # keeps its durations as an artifact, and the `system durations` job merges them for the
   # next run's split.
   system:
-    timeout-minutes: 120
-    name: system · Linux · ${{ matrix.part }}/16
+    timeout-minutes: 30
+    name: system · Linux · ${{ matrix.part }}/24
     # System shards run at night and for releases (ADR-0121).
     if: ${{ !cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -1538,14 +1538,14 @@ jobs:
       APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
       APP_PLATFORM: Linux
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-      SYSTEM_PARTS: 16
+      SYSTEM_PARTS: 24
       SYSTEM_TIER: system
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 120
+      JOB_MINUTES: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1593,7 +1593,7 @@ jobs:
           key: test-durations-${{ runner.os }}-${{ github.run_id }}
           restore-keys: test-durations-${{ runner.os }}-
       - name: Tests (declared group, system part)
-        timeout-minutes: ${{ runner.os == 'macOS' && 345 || 115 }}
+        timeout-minutes: ${{ runner.os == 'macOS' && 345 || 25 }}
         run: pixi run system-tests-part ${{ matrix.part }} "$SYSTEM_PARTS" "$SYSTEM_TIER"
         env:
           # Name every test over a second, so a slow one shows in the log.

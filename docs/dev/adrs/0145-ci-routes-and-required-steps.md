@@ -79,7 +79,9 @@ run them. `Report` compares that list with what the parts recorded.
 - Each test writes a line when it starts and one when it ends, with its outcome, time and failure text
   (`tools/ci/outcomes.py`). pytest, the C++ programs, the Qt Quick files, the lessons and the browser checks all
   write the same form. A Qt function has the worst outcome of its data rows.
-- Tests stop 15 minutes before the job's limit, so the record is uploaded and the failures are in the log.
+- Tests stop 5 minutes before the job's limit, so the record is uploaded and the failures are in the log. A test
+  that runs past 10 minutes (`EDI_TEST_MINUTES`) fails with the line it was on, and its part goes on with the next
+  test. The system parts and the Linux and macOS test parts have 30 minutes each.
 - A listed test with no outcome, an unfinished one, and one that ran unlisted fail `Report`. The newest attempt of
   a part counts.
 - A skipped test must pass on another platform at the same commit. One that passed on that platform in the last
