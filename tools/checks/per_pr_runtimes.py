@@ -914,7 +914,7 @@ def check_added(base: str) -> int:
 
 
 def _known_missing() -> str | None:
-    """The dated known-red entry that carries dev's unrecorded tests, if one is live."""
+    """The live known-red entry that carries dev's unrecorded and stale runtimes, if any."""
     sys.path.insert(0, str(ROOT / 'tools' / 'ci'))
     import known_reds  # noqa: PLC0415
 
@@ -945,10 +945,17 @@ def check() -> int:
         {path: seconds for path, seconds in module_costs.items() if path not in excluded},
         {node for node in declared_holes if node.split('::', 1)[0] not in excluded},
     )
-    unrecorded = [error for error in errors if 'have no recorded runtime' in error]
-    if unrecorded and (known := _known_missing()):
-        print(f'per-PR runtime audit: known red, listed for {known}\n  {unrecorded[0]}')
-        errors = [error for error in errors if error not in unrecorded]
+    # Dev's manifest lags its tests both ways: tests without a runtime, runtimes of removed tests.
+    lagging = [
+        error
+        for error in errors
+        if 'have no recorded runtime' in error or 'name tests that no longer exist' in error
+    ]
+    if lagging and (known := _known_missing()):
+        print(f'per-PR runtime audit: known red, listed for {known}')
+        for error in lagging:
+            print(f'  {error.splitlines()[0]}')
+        errors = [error for error in errors if error not in lagging]
 
     if errors:
         joined = '\n  '.join(errors)
