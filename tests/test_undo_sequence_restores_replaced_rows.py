@@ -100,7 +100,7 @@ def _state(project):
 
 def _same(rows, other) -> bool:
     return set(rows) == set(other) and all(
-        abs(rows[key][0] - other[key][0]) < 1e-9 and rows[key][1] == other[key][1] for key in rows
+        abs(rows[key][0] - other[key][0]) < 1e-12 and rows[key][1] == other[key][1] for key in rows
     )
 
 
@@ -122,11 +122,25 @@ def _keep_rows(project_dir, keys):
     file.write_text(''.join(kept), encoding='utf-8')
 
 
+def _give_zero_rows_an_uncertainty(project_dir):
+    """Write the saved zero intensities as 0.0(1): the fit leaves them at zero without one."""
+    file = next((project_dir / 'experiments').glob('*.edi'))
+    lines = file.read_text(encoding='utf-8').splitlines(keepends=True)
+    file.write_text(
+        ''.join(
+            line.replace(' 0()', ' 0.0(1)') if line.startswith('pbso4 ') else line
+            for line in lines
+        ),
+        encoding='utf-8',
+    )
+
+
 def test_undo_after_a_kept_stage_result_restores_the_rows_before_the_sequence(tmp_path):
     # Three iterations let the stages converge in their continuations but not the closing one
     # fit, which is rejected as not converged, so the published result is the stages', whose
     # last fit began from an earlier stage's rows. The saved list is first settled to the one the
-    # sequence produces, so the sequence keeps it. One Undo still returns to the rows before it.
+    # sequence produces, so the sequence keeps it. One Undo still returns to the rows before it,
+    # the rows whose uncertainty alone changed included.
     seed = _project(tmp_path / 'seed', None, 1)
     seed.fit()
     settling = tmp_path / 'settling'
@@ -138,6 +152,7 @@ def test_undo_after_a_kept_stage_result_restores_the_rows_before_the_sequence(tm
     target = tmp_path / 'kept'
     _project(target, None, 3)
     _keep_rows(target / 'project', kept)
+    _give_zero_rows_an_uncertainty(target / 'project')
     project = edi.Project.load(str(target / 'project'))
     before, cell_before = _state(project)
     assert set(before) == kept
@@ -149,6 +164,9 @@ def test_undo_after_a_kept_stage_result_restores_the_rows_before_the_sequence(tm
     after, _ = _state(project)
     assert set(after) == set(before)
     assert sum(1 for key in before if abs(before[key][0] - after[key][0]) > 1e-9) > 10
+    assert any(
+        before[key][0] == after[key][0] and before[key][1] != after[key][1] for key in before
+    ), 'a row whose uncertainty alone changed is part of this case'
     _, no_op = project._undo_fit()
     assert not no_op
     back, cell_back = _state(project)
