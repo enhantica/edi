@@ -3,7 +3,7 @@
 
     ci_shard.py matrix PLATFORM [CADENCE]   the shard names, ["1/4", ..., "4/4"]
     ci_shard.py static PLATFORM             its static part count, 0 without static checks
-    ci_shard.py static-matrix PLATFORM      the static part names
+    ci_shard.py static-matrix PLATFORM      the static part names, then any `apart` part
     ci_shard.py crysta PLATFORM GROUP...    the full Crysta Python shard matrix
     ci_shard.py steps PLATFORM K/N CADENCE  key=true|false lines for $GITHUB_OUTPUT
     ci_shard.py plan PLATFORM CADENCE       every shard's steps and seconds
@@ -59,6 +59,12 @@ def static_count(data: dict, platform: str) -> int:
     if platform not in data.get('static', []):
         return 0
     return data.get('static_shards', {}).get(platform, count(data, platform))
+
+
+def static_apart() -> list[str]:
+    """The files tools/ci/static-checks-apart.txt lists."""
+    lines = (TABLE.parent / 'static-checks-apart.txt').read_text(encoding='utf-8').splitlines()
+    return [line for line in lines if line.strip() and not line.startswith('#')]
 
 
 def qt_loads(platform: str, n: int) -> list[float]:
@@ -151,7 +157,11 @@ def main(argv: list[str]) -> int:
         len(argv) == 3 and argv[0] == 'matrix' and argv[2] in {*CADENCES, PLATFORM}
     ):
         n = static_count(data, argv[1]) if argv[0] == 'static-matrix' else count(data, *argv[1:])
-        print(json.dumps([f'{k}/{n}' for k in range(1, n + 1)]))
+        parts = [f'{k}/{n}' for k in range(1, n + 1)]
+        # The analyzer on the files listed apart runs in a part of its own (cpp-tidy.sh apart).
+        if argv[0] == 'static-matrix' and n and static_apart():
+            parts.append('apart')
+        print(json.dumps(parts))
     elif len(argv) >= 3 and argv[0] == 'crysta':
         print(json.dumps(crysta_matrix(data, argv[1], argv[2:])))
     elif len(argv) == 2 and argv[0] == 'static':

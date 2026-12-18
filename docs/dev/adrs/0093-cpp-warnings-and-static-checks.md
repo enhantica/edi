@@ -83,6 +83,11 @@ formatting & static analysis (Python + C++)". The owner asked for the same check
    and compile-command hashes the analyzers processed with the selected commands and checks the full build inventory
    against the committed baseline. CI on `dev`, nightly CI and release CI analyze the full inventory. Ordinary runs use
    the static shards once. The manual `static_capture` input is for measuring an unsplit run.
+10. **A file too slow for one job is analysed apart.** `tools/ci/static-checks-apart.txt` lists files whose Clang
+    Static Analyzer run alone would hold a shard past the 30-minute job limit (`app/src/app_info.cpp`: 2224 s of its
+    2560 s in one local run on 2026-12-18). The numbered shards run their other clang-tidy checks; the
+    `apart` shard runs only the analyzer's checks, as `.clang-tidy` enables them, on those files. The report counts
+    the two halves as the file's one unit of the committed baseline.
 
 ## Consequences
 
