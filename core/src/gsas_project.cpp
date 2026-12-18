@@ -145,7 +145,7 @@ crysta::SpaceGroup standard_group(const Value& phase) {
 void apply_magnetic_model(Structure& structure, const crysta::SpaceGroup& group,
                           const Value& model) {
     if (model.is_null()) return;
-    shape(model, {"operations", "moments", "group"}, {"paired", "d_min"});
+    shape(model, {"operations", "moments", "group"}, {"paired", "d_min", "site_flags"});
     const auto& rows = model.at("operations").array("magnetic operations");
     std::map<SymmetryRow, int> signs;
     for (const auto& op : rows) {
@@ -1187,9 +1187,10 @@ void apply_relations(Project& project, const Value& relations, const json::Array
     }
 }
 
-// A paired magnetic site holds the nuclear site's position, occupancy and displacement, which edi keeps once: each
-// of them the nuclear site refines needs the equivalence that makes the magnetic copy follow it, or the two sites
-// would move apart in GSAS-II. The magnetic phase's d limit becomes the links' manual limit, 0 none.
+// A paired magnetic site holds the nuclear site's position, occupancy and displacement, which edi keeps once. Each
+// of them GSAS-II refines (its X, F and U flags, which the reader has required equal on both sites) needs an
+// equivalence holding the magnetic copy to the nuclear value, or the two would move apart in GSAS-II. Symmetry
+// decides which coordinates X refines. The magnetic phase's d limit becomes the links' manual limit, 0 none.
 void check_magnetic_pairs(Project& project, const json::Array& phases) {
     for (std::size_t p = 0; p < phases.size(); ++p) {
         const auto& model = phases[p].get("magnetic");
@@ -1200,29 +1201,37 @@ void check_magnetic_pairs(Project& project, const json::Array& phases) {
         if (!rows.is_null()) {
             for (const auto& row : rows.array("magnetic pairings")) {
                 const auto& pair = row.array("magnetic pairing");
-                require(pair.size() == 2, "invalid magnetic pairing");
+                require(pair.size() == 3, "invalid magnetic pairing");
+                if (pair[1].is_null()) continue;  // a cell or pattern term, which the reader checked
                 paired.emplace(pair[0].string("paired variable"), pair[1].string("paired site"));
             }
         }
-        for (const auto& moment : structure.atom_site_moment) {
-            const auto& label = moment->id.value();
+        const auto& site_flags = model.get("site_flags");
+        const json::Array no_flags;
+        for (const auto& entry : site_flags.is_null() ? no_flags : site_flags.array("magnetic site flags")) {
+            const auto& row = entry.array("magnetic site flags");
+            require(row.size() == 2, "invalid magnetic site flags");
+            const auto& label = row[0].string("magnetic site");
+            const auto& flags = row[1].string("magnetic site flags");
             const auto site = std::find_if(structure.atom_sites.begin(), structure.atom_sites.end(),
                                            [&](const auto& item) { return item->id.value() == label; });
-            require(site != structure.atom_sites.end(), "magnetic moment has no nuclear site");
-            const std::array<std::pair<const char*, const Parameter*>, 5> values{{
-                {"dAx", &(*site)->fract_x},
-                {"dAy", &(*site)->fract_y},
-                {"dAz", &(*site)->fract_z},
-                {"Afrac", &(*site)->occupancy},
-                {"AUiso", &(*site)->adp_iso},
-            }};
-            for (const auto& [name, parameter] : values) {
-                const bool own = parameter->free.get() && parameter->dependence != Dependence::SymmetryFixed &&
-                                 parameter->dependence != Dependence::SymmetryTied;
-                require(!own || paired.contains({name, label}),
-                        "the magnetic site " + label + " refines " + name +
-                            " without an equivalence to its nuclear site");
+            require(site != structure.atom_sites.end(), "magnetic site has no nuclear site");
+            const auto need = [&](const char* name) {
+                require(paired.contains({name, label}), "the magnetic site " + label + " refines " + name +
+                                                            " without an equivalence to its nuclear site");
+            };
+            if (flags.find('X') != std::string::npos) {
+                const std::array<std::pair<const char*, const Parameter*>, 3> axes{{
+                    {"dAx", &(*site)->fract_x}, {"dAy", &(*site)->fract_y}, {"dAz", &(*site)->fract_z}}};
+                for (const auto& [name, parameter] : axes) {
+                    if (parameter->dependence != Dependence::SymmetryFixed &&
+                        parameter->dependence != Dependence::SymmetryTied) {
+                        need(name);
+                    }
+                }
             }
+            if (flags.find('F') != std::string::npos) need("Afrac");
+            if (flags.find('U') != std::string::npos) need("AUiso");
         }
         const auto& d_min = model.get("d_min");
         if (d_min.is_null()) continue;
