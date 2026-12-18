@@ -440,6 +440,7 @@ void SequentialFitViewModel::sync() {
         bank_experiments_ = std::move(experiments);
         bank_patterns_ = std::move(patterns);
         emit bankPatternsChanged();
+        emit bankExperimentsChanged();
     }
     update(reverse_, fit.reverse, &SequentialFitViewModel::reverseChanged);
     update(save_patterns_, fit.save_patterns, &SequentialFitViewModel::savePatternsChanged);

@@ -149,7 +149,7 @@ class SequentialFitViewModel : public QObject {
     Q_PROPERTY(QString filePattern READ filePattern NOTIFY filePatternChanged)
     // A series of joint fits selects its files by one pattern per experiment, and the scan's own pattern is unused:
     // the experiments' names, and their patterns in the same order. Empty for a scan of one experiment.
-    Q_PROPERTY(QStringList bankExperiments READ bankExperiments NOTIFY bankPatternsChanged)
+    Q_PROPERTY(QStringList bankExperiments READ bankExperiments NOTIFY bankExperimentsChanged)
     Q_PROPERTY(QStringList bankPatterns READ bankPatterns NOTIFY bankPatternsChanged)
     Q_PROPERTY(bool reverse READ reverse NOTIFY reverseChanged)
     // Each fitted pattern saved as CSV in analysis/patterns (edi ADR-0145).
@@ -174,6 +174,7 @@ class SequentialFitViewModel : public QObject {
     void dataDirChanged();
     void filePatternChanged();
     void bankPatternsChanged();
+    void bankExperimentsChanged();
     void reverseChanged();
     void savePatternsChanged();
     void extractRulesChanged();
