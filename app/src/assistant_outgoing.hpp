@@ -114,10 +114,10 @@ inline const Field* fields(Role role, std::size_t& count) {
     case Role::SequenceBank: { ROWS(T("name"),N("n_points"),N("rp"),N("rwp"),N("rexp"),N("rf_squared"),N("wrf_squared"),N("chi_square")); }
     case Role::SequenceParameter: { ROWS(T("path"),T("name"),T("label"),T("unit"),T("scope"),T("stage"),N("start"),N("value"),N("su"),T("su_reason")); }
     case Role::SequenceMoment: { ROWS(T("path"),T("name"),T("label"),T("unit"),T("scope"),T("stage"),N("value"),T("set_by")); }
-    case Role::SequenceHeld: { ROWS(T("path"),T("rule")); }
+    case Role::SequenceHeld: { ROWS(T("path"),T("rule"),N("value")); }
     case Role::SequenceOneFit: { ROWS(Field{"tried",Type::TextArray},Field{"accepted",Type::TextArray},T("status"),T("reason"),N("chi_square_sequence"),N("chi_square"),N("weighted_sum_of_squares"),T("stopping_rule"),O("pair",SequencePair)); }
     case Role::SequenceStage: { ROWS(T("name"),T("scope"),Field{"tried",Type::TextArray},Field{"accepted",Type::TextArray},T("status"),N("chi_square_before"),N("chi_square_after"),O("pair",SequencePair),B("undone"),T("reason"),T("stopping_rule"),T("first_stopping_rule"),N("chi_square_trial"),Field{"retry_removed",Type::TextArray},N("retry_n_free"),N("retry_max_abs_correlation"),A("residual_windows",Misfit),A("cell_anchors",SequenceCellAnchor)); }
-    case Role::SequenceCellAnchor: { ROWS(T("bank"),Field{"paths",Type::TextArray}); }
+    case Role::SequenceCellAnchor: { ROWS(T("bank"),Field{"paths",Type::TextArray},T("skipped")); }
     case Role::SequencePair: { ROWS(T("first"),T("second"),N("r")); }
     case Role::SequenceRelation: { ROWS(T("id"),T("expression"),B("enabled")); }
     case Role::SequenceAction: { ROWS(T("kind"),T("message")); }
