@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "9a7dca458405601cb9a92d4e3da6b8527e2cfc61"
+CRYSTA_COMMIT = "5100466f89f5e93895f510ac449fbe1870c11728"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -329,9 +329,13 @@ plot-bench-compare = { cmd = ["python", "app/tools/plot_bench_compare.py"] }
 # app-build's recovery from a stale build/app (another environment's compilers): CI's last app step.
 app-build-recovery = { cmd = ["bash", "tools/ci/app-build-recovery.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
 # ADR-0023: the multithreaded WebAssembly site. `wasm-toolchain` installs Emscripten and Qt's wasm kit once
-# (~/.cache/edi-wasm); `wasm-build` builds crysta and the app and packs the site zip into
+# (~/.cache/edi-wasm); `wasm-build` builds the app and packs the site zip into
 # build/wasm (`wasm-build multithread` builds without packing).
 wasm-toolchain = { cmd = ["bash", "tools/ci/wasm-toolchain.sh"] }
+# crysta compiled for the browser or with ThreadSanitizer, packed for wasm-build and tsan-worker (ADR-0145):
+# `CRYSTA_SRC=<crysta checkout> pixi run -e app crysta-compile wasm32`.
+crysta-compile = { cmd = ["bash", "tools/ci/crysta-compile.sh"] }
+crysta-browser-observers = { cmd = ["bash", "tools/ci/crysta-browser-observers.sh"] }
 wasm-build = { cmd = ["bash", "tools/ci/wasm-build.sh"], depends-on = [{ task = "crysta-sdk", environment = "default" }, { task = "wasm-toolchain", environment = "app" }] }
 # Every app gate, for verify-quick / verify-full, which reach it through `app-verify` in the default
 # environment (so the default environment stays Qt-free).
@@ -453,16 +457,17 @@ nightly-only-tests = { cmd = [
     "tests/system/slow/fullprof_held_pawley.py",
     "-q",
 ], depends-on = ["core-build"] }
-# The weekly-only group is the CIF import matrix: about 140,000 short tests, two hours serial.
+# The weekly-only group is the two CIF matrices: about 215,000 short tests, six hours serial.
 weekly-only-tests = { cmd = [
     "python", "-m", "pytest",
     "tests/integration/py/test_cif_import_contract.py",
+    "tests/system/py/test_cif_public_entrances.py",
     "-q",
 ], depends-on = ["core-build"] }
 # CI runs the same selection as parallel jobs (owner, 2026-10-08): `core-tests` (unit and integration) in
-# the core job, and `system-tests-part <part>` for each third of the system tier, split by recorded test
+# the core job, and `system-tests-part <part>` for each part of the system tier, split by recorded test
 # times (tools/ci/system-tests-part.sh). Together they are exactly quick-tests' selection, except that only the
-# nightly schedule runs the nightly-only group and the Sunday schedule the weekly-only group.
+# full runs take the nightly-only group, and the release candidate and the macOS full run the weekly-only group.
 core-tests = { cmd = ["bash", "tools/ci/core-tests.sh"], depends-on = ["core-build"] }
 system-tests-part = { cmd = ["bash", "tools/ci/system-tests-part.sh"], depends-on = ["joint-series-prepare", "core-build", { task = "onboarding-probes", environment = "app" }, { task = "tutorial-transactions-ready", environment = "app" }] }
 # The integration tests whose wiring vectors need the real app, on the test runner the app job built

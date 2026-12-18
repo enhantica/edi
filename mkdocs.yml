@@ -179,6 +179,8 @@ nav:
           - "ADR-0139 Parameter names": dev/adrs/0139-parameter-names.md
           - "ADR-0140 Text roles": dev/adrs/0140-text-roles.md
           - "ADR-0143 Peak width model: combined or separate": dev/adrs/0143-peak-width-model.md
+          - "ADR-0144 Numbers and dates without the user's language": dev/adrs/0144-neutral-number-and-date-formats.md
+          - "ADR-0145 CI routes and required steps": dev/adrs/0145-ci-routes-and-required-steps.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

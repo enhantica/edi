@@ -2,9 +2,7 @@
 
 from tests.fixtures.e09_t75_workflow import STORE_ACTION, artifact_options
 
-CRYSTA_SDK_ARTIFACT = (
-    "edi-crysta-sdk-${{ matrix.platform }}${{ inputs.diagnostic && '-diagnostic' || '' }}"
-)
+CRYSTA_SDK_ARTIFACT = 'edi-crysta-sdk-${{ matrix.platform }}'
 
 # Calendar routes are the published v2026.11.14 contract (ADRs 0071/0072).
 # Native and SDK transport extend those routes under ADR 0083.

@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 COUNTS = (0, 1, 3, 9)
 
 
-def observation(backend, scratch, escape=None):
+def compiled_receipt(backend, scratch):
     scratch.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
     key = 'EDI_THREAD_SELECTOR_' + backend.upper() + '_RECEIPT'
@@ -50,6 +50,7 @@ def observation(backend, scratch, escape=None):
             str(crysta_reference_source()),
             '--backend',
             backend,
+            '--receipt-only',
         ]
 
         def prepare():
@@ -81,6 +82,11 @@ def observation(backend, scratch, escape=None):
     executable = Path(receipt['executable'])
     if hashlib.sha256(executable.read_bytes()).hexdigest() != receipt['binary']:
         raise RuntimeError('Selector gates refuse a replaced observation executable')
+    return receipt, receipt_path
+
+
+def observation(backend, scratch, escape=None):
+    receipt, receipt_path = compiled_receipt(backend, scratch)
     captured = receipt_path.parent / 'observations.json'
     if captured.is_file():
         data = json.loads(captured.read_text())
@@ -96,7 +102,7 @@ def observation(backend, scratch, escape=None):
             'receipt': receipt,
             'receipt_path': str(receipt_path),
         }
-    result = capture(receipt, scratch, env, escape)
+    result = capture(receipt, scratch, dict(os.environ), escape)
     validate_dependencies(receipt, 'selector', ROOT)
     validate_bundle(receipt)
     result['receipt_path'] = str(receipt_path)

@@ -1,4 +1,6 @@
 name: Desktop installers
+# The release command finds its run by this title; every other run keeps GitHub's own.
+run-name: ${{ inputs.release_plan_run && format('Release installers · plan {0}', inputs.release_plan_run) || '' }}
 
 on:
   workflow_dispatch:
@@ -103,16 +105,14 @@ jobs:
             echo 'runners={}' >> "$GITHUB_OUTPUT"
           fi
 
-  # The crysta SDK, built once per crysta commit (edi ADR-0083).
+  # The pinned crysta commit's archives, from the crysta-pin run that built them (ADR-0145).
   crysta-sdk:
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     needs: pin
-    uses: ./.github/workflows/crysta-sdk.yml
-    secrets: inherit
+    uses: ./.github/workflows/crysta-archives.yml
     with:
       crysta-sha: ${{ needs.pin.outputs.sha }}
-      # A Windows diagnostic builds and waits for the Windows SDK alone.
-      only: ${{ inputs.windows_only && 'win-64' || '' }}
+      platforms: ${{ inputs.windows_only && 'win-64' || 'linux-64 osx-arm64 win-64' }}
 
   preview-version:
     timeout-minutes: 3
@@ -325,7 +325,7 @@ jobs:
           SM_CLIENT_CERT_PASSWORD: ${{ env.EDI_CODESIGN == '1' && runner.os == 'Windows' && secrets.CODESIGN_WIN_CERT_P12_PASSWORD || '' }}
           EDI_CODESIGN_WIN_KEYPAIR_ALIAS: ${{ runner.os == 'Windows' && vars.CODESIGN_WIN_KEYLOCKER_KEYPAIR_ALIAS || '' }}
       - name: Save installer compiler objects
-        if: ${{ !cancelled() && steps.compiler-cache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.compiler-cache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --manifest-path tools/installer/pixi.toml python

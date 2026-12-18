@@ -5,7 +5,6 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && 'Focused replay' || 'D
 on:
   schedule:
     - cron: '0 5 * * *'
-    - cron: '0 13 * * *'
   workflow_dispatch:
     inputs:
       head:
@@ -55,12 +54,14 @@ jobs:
     timeout-minutes: 5
     runs-on: ubuntu-24.04
     steps:
-      - name: Run the full matrix at the dev head
+      - name: Run the nightly at the dev head, and on Sunday everything on macOS
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          CRON: ${{ github.event.schedule }}
         run: |
-          weekly=false
-          if [ "$CRON" = '0 5 * * *' ] && [ "$(date -u +%u)" = 7 ]; then weekly=true; fi
-          gh workflow run ci.yml --repo "$REPO" --ref dev -f scheduled=true -f weekly="$weekly"
+          gh workflow run ci.yml --repo "$REPO" --ref dev -f scheduled=true
+          if [ "$(date -u +%u)" = 7 ]; then
+            gh workflow run ci.yml --repo "$REPO" --ref dev -f macos_full=true
+            # crysta's own suite, at the commit dev pins.
+            gh workflow run crysta-pin.yml --repo "$REPO" --ref dev -f set=full -f again=true
+          fi

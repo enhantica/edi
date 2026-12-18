@@ -1,18 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
-# Build the edi app for the browser (edi ADR-0023): crysta and the app, with the multithreaded Qt wasm kit, then the site
-# zip (tools/ci/wasm-pack.sh). Run in the app environment, after wasm-toolchain:
+# Build the edi app for the browser (edi ADR-0023) with the multithreaded Qt wasm kit, then the site zip
+# (tools/ci/wasm-pack.sh). Run in the app environment, after wasm-toolchain:
 #   pixi run -e app wasm-build                 # the multithread build and zip
 #   pixi run -e app wasm-build multithread     # the build without packing
 #
-# crysta is compiled here for wasm — the second place edi compiles crysta after the ThreadSanitizer tree
-# (tools/ci/tsan-worker.sh), for the same reason: the prebuilt SDK is a native build. The source is the pinned
-# SDK's own (build/crysta-src, from `pixi run crysta-sdk`), so the browser computes with the crysta the
-# native app links. EDI_WASM_CRYSTA_SRC=<crysta checkout> builds a co-branch instead (a diagnostic, recorded in
-# the build's identity with its dirty state).
+# crysta comes compiled for wasm, as the pinned commit's `wasm32` archive (ADR-0145): in CI from the crysta-pin
+# run, at a desk from `pixi run -e app crysta-compile wasm32`. Nothing here compiles it.
 #
-# Trees: build/wasm/<kit>/{crysta,crysta-prefix,app}. crysta is rebuilt only when its identity (source,
-# kit, Emscripten) changes; the app configures incrementally per kit.
+# Trees: build/wasm/<kit>/{crysta-prefix,app}. The app configures incrementally per kit.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
@@ -52,24 +48,11 @@ fi
 HOST="$CONDA_PREFIX"
 unset CONDA_PREFIX
 
-# The crysta source and its identity.
-if [ -n "${EDI_WASM_CRYSTA_SRC:-}" ]; then
-  SRC="$(cd "$EDI_WASM_CRYSTA_SRC" && pwd)"
-  SHA="$(git -C "$SRC" rev-parse HEAD)"
-  if [ -n "$(git -C "$SRC" status --porcelain --untracked-files=no)" ]; then
-    SHA="$SHA+dirty-$(git -C "$SRC" diff HEAD | sha256sum | cut -c1-12)"
-  fi
-  echo "wasm-build: crysta from $SRC at $SHA (EDI_WASM_CRYSTA_SRC — a co-branch, not the pin)"
-else
-  SRC="$ROOT/build/crysta-src"
-  SHA="$(cat "$SRC/CRYSTA_SOURCE_SHA" 2>/dev/null)" \
-    || { echo "wasm-build: build/crysta-src is missing — run: pixi run crysta-sdk" >&2; exit 1; }
-  echo "wasm-build: crysta $SHA (the pinned SDK's source)"
-fi
+SHA="$(python "$ROOT/tools/ci/crysta_sdk.py" pins "$ROOT/pixi.toml")"
+KEY="$(bash "$ROOT/tools/ci/crysta-compile.sh" --key wasm32)"
 
 build_kit() {
-  local flavour=multithread kit threads=ON simd=ON out key
-  # Require SIMD and the thread pool; a missing vector backend must refuse configuration.
+  local flavour=multithread kit out crysta
   kit="$QT/wasm_$flavour"
   wasm_check_emsdk_pin "$kit"
   out="$ROOT/build/wasm/$flavour"
@@ -77,21 +60,12 @@ build_kit() {
   mkdir -p "$out"
   out="$(cd "$out" && pwd -P)"
 
-  key="crysta $SHA kit $EDI_WASM_QT/$flavour emsdk $EDI_WASM_EMSDK eigen $EDI_WASM_EIGEN_SHA256 fetched threads $threads"
-  key+=" simd $simd sleef $simd require-simd ON"
-  if [ "$(cat "$out/crysta-prefix/.edi-wasm-key" 2>/dev/null)" != "$key" ]; then
-    echo "wasm-build: crysta for $flavour"
-    rm -rf "$out/crysta" "$out/crysta-prefix"
-    # crysta takes Eigen from a conda environment only, and the app environment's is a host build, so crysta
-    # fetches its pinned release (the same version and sha256 as ours) for the wasm target.
-    emcmake cmake -S "$SRC" -B "$out/crysta" -G Ninja --no-warn-unused-cli -DCMAKE_BUILD_TYPE=Release \
-      -DCRYSTA_CXX_PACKAGE=ON -DCRYSTA_WASM_THREADS="$threads" -DCRYSTA_WASM_SIMD="$simd" -DCRYSTA_OPENMP=OFF \
-      -DCRYSTA_SLEEF="$simd" -DCRYSTA_REQUIRE_SIMD=ON \
-      -DCMAKE_DISABLE_FIND_PACKAGE_doctest=ON -DCRYSTA_EIGEN_FETCH=ON \
-      -DCMAKE_INSTALL_PREFIX="$out/crysta-prefix"
-    cmake --build "$out/crysta"
-    cmake --install "$out/crysta" >/dev/null
-    printf '%s\n' "$key" >"$out/crysta-prefix/.edi-wasm-key"
+  crysta="$(python "$ROOT/tools/ci/crysta_sdk.py" fetch --platform wasm32 --key "$KEY")"
+  echo "${crysta%%$'\n'*}"  # the archive's provenance line, then its folder
+  if [ "$(cat "$out/crysta-prefix/.edi-wasm-key" 2>/dev/null)" != "crysta $SHA $KEY" ]; then
+    rm -rf "$out/crysta-prefix"
+    cp -R "${crysta##*$'\n'}" "$out/crysta-prefix"
+    printf 'crysta %s %s\n' "$SHA" "$KEY" >"$out/crysta-prefix/.edi-wasm-key"
   fi
 
   echo "wasm-build: the app for $flavour"

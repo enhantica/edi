@@ -1,5 +1,6 @@
 """Public checks for workflow predecessor outputs and trusted runner routing."""
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -14,13 +15,19 @@ CRYSTA = load_workflow(WORKFLOWS / 'crysta.yml')['jobs']
 
 
 @pytest.mark.parametrize(
-    ('event', 'base'), [('push', ''), ('pull_request', 'main'), ('workflow_dispatch', '')]
+    ('event', 'base', 'lint', 'motif'),
+    [
+        ('push', '', True, False),
+        ('pull_request', 'main', False, False),
+        ('workflow_dispatch', '', True, True),
+    ],
+    ids=['push-', 'pull_request-main', 'workflow_dispatch-'],
 )
-def test_full_checks_run_after_the_changes_plan(event, base):
-    route = ci_route(CI, event, base)
-    assert active(CI['lint'], event, **route)
-    assert active(CI['motif-check'], event, **route)
-    assert active(CI['report'], event, **route)
+def test_full_checks_run_after_the_changes_plan(event, base, lint, motif):
+    route = ci_route(CI, event, base, ref='refs/heads/dev' if event == 'push' else None)
+    assert active(CI['lint'], event, **route) is lint, 'Lint runs on dev and full dispatches'
+    assert active(CI['motif-check'], event, **route) is motif, 'Motif runs on full dispatches'
+    assert active(CI['report'], event, **route), 'Report also summarizes the release pull request'
 
 
 def test_replay_route_uses_the_changes_plan():
@@ -76,12 +83,16 @@ def test_focused_app_qualification_reuses_linux_replay_only():
         )
     ), 'Protected qualification alone restores native inputs and runs strict cases'
     assert not active(CI['replay-app'], event, **route)
-    for job in ('crysta-sdk', 'sdk-linux', 'cli-native', 'fast-gate'):
+    for job in ('crysta-sdk', 'cli-native', 'fast-gate'):
         assert not active(CI[job], event, **route)
-    assert not active(CI['build-linux'], event, states={'sdk-linux': 'skipped'}, **route)
+    assert not active(CI['build-linux'], event, states={'crysta-sdk': 'skipped'}, **route)
     assert not active(CI['test-linux'], event, states={'build-linux': 'skipped'}, **route)
     assert 'qualify-app-linux' in CI['report']['needs']
-    assert not active(focused, event, **ci_route(CI, event, bindings={'inputs.scheduled': True}))
+    with pytest.raises(subprocess.CalledProcessError) as invalid:
+        ci_route(CI, event, bindings=enabled | {'inputs.scheduled': True})
+    assert 'requires a dev replay producer' in invalid.value.stderr, (
+        'Changes refuses focused qualification combined with a scheduled run'
+    )
 
 
 def test_changes_publishes_cadence_and_fast_groups():
@@ -89,12 +100,19 @@ def test_changes_publishes_cadence_and_fast_groups():
     assert outputs['mode'] == '${{ steps.cadence.outputs.mode }}'
     for group in ('core', 'cli', 'app', 'lessons'):
         assert outputs[f'fast_{group}'] == '${{ steps.fast-inputs.outputs.' + group + ' }}'
-    assert outputs['fast_crysta'] == '${{ steps.fast-crysta.outputs.run }}'
 
 
-@pytest.mark.parametrize('job', ['sdk-macos', 'moc-macos', 'static-macos', 'report-macos'])
+@pytest.mark.parametrize('job', ['build-macos', 'static-macos', 'report-macos'])
 def test_macos_reachable_only_on_full_native_routes(job):
-    assert active(CI[job], 'push', **ci_route(CI, 'push'))
+    event = 'workflow_dispatch'
+    expected = job != 'static-macos'
+    assert active(CI[job], event, **ci_route(CI, event)) is expected, (
+        'Full dev dispatch builds and reports on macOS, with static analysis disabled'
+    )
+    candidate = ci_route(CI, event, bindings={'inputs.release': True})
+    assert active(CI[job], event, **candidate) is expected, (
+        'The candidate builds and reports on macOS, with static analysis disabled'
+    )
     assert not active(CI[job], 'push', **ci_route(CI, 'push', ref='refs/heads/dev'))
     assert not active(
         CI[job],
@@ -104,12 +122,15 @@ def test_macos_reachable_only_on_full_native_routes(job):
 
 
 def test_macos_test_uses_its_build_result():
-    route = ci_route(CI, 'push')
-    assert active(CI['test-macos'], 'push', **route)
-    assert not active(CI['test-macos'], 'push', states={'build-macos': 'skipped'}, **route)
+    event = 'workflow_dispatch'
+    route = ci_route(CI, event)
+    assert active(CI['test-macos'], event, **route), 'The native build makes macOS tests reachable'
+    assert not active(CI['test-macos'], event, states={'build-macos': 'skipped'}, **route), (
+        'macOS tests require a successful build'
+    )
     report = CI['report-macos']
     step = next(s for s in report['steps'] if s.get('name') == 'C++ unit tests')
-    assert active(step, 'push', **route)
+    assert active(step, event, **route), 'macOS still reports its C++ tests'
 
 
 @pytest.mark.parametrize('selected', [True, False])
@@ -117,13 +138,13 @@ def test_fast_checks_use_the_declared_predecessor_receipts(selected):
     event, ref = 'push', 'refs/heads/dev'
     outputs = {
         ('cadence', 'mode'): 'fast',
+        ('cadence', 'macos_only'): 'false',
         ('fast-inputs', 'core'): str(selected).lower(),
         ('fast-inputs', 'cli'): 'false',
-        ('fast-crysta', 'run'): str(selected).lower(),
     }
-    assert active(CI['lint'], event, ref, outputs=outputs)
+    assert active(CI['lint'], event, ref, outputs=outputs), 'Fast dev still runs lint'
     assert active(CI['test-linux'], event, ref, outputs=outputs) is selected
-    assert active(CI['crysta'], event, ref, outputs=outputs) is selected
+    assert active(CI['crysta-sdk'], event, ref, outputs=outputs), 'Fast dev still needs the SDK'
     assert not active(CI['build-webassembly'], event, ref, outputs=outputs)
     assert not active(CI['notebooks'], event, ref, outputs=outputs)
 
@@ -152,7 +173,9 @@ def test_undelivered_and_unknown_outputs_remain_distinct():
     assert not active(CI['lint'], 'push', states={'changes': 'failure'})
     with pytest.raises(AssertionError, match='preceding outputs'):
         active(CI['lint'], 'push')
-    assert active(CI['report'], 'push', states={'changes': 'failure'})
+    assert active(CI['report'], 'push', states={'changes': 'failure'}), (
+        'Report stays reachable when Changes fails'
+    )
     with pytest.raises(AssertionError, match='preceding outputs'):
         active({'if': "needs.changes.outputs.mode == 'fast'"}, 'push')
     with pytest.raises(AssertionError, match='preceding outputs'):
@@ -167,25 +190,33 @@ def test_opted_in_mac_mini_still_requires_a_trusted_branch_event():
 @pytest.mark.parametrize('core_only', [True, False])
 def test_native_report_checks_only_the_planned_app_and_static_work(platform, core_only):
     event = 'workflow_dispatch'
-    route = ci_route(CI, event, ref='refs/heads/main', bindings={'inputs.core_only': core_only})
+    route = ci_route(CI, event, bindings={'inputs.core_only': core_only})
     report = CI[f'report-{platform.lower()}']
+    static = platform == 'Linux' and not core_only
     assert active(report, event, **route)
-    assert active(CI[f'static-{platform.lower()}'], event, **route) is not core_only
-    bindings = {**route['bindings'], 'env.APP_PLATFORM': platform, 'env.STATIC_PARTS': '3'}
+    assert active(CI[f'static-{platform.lower()}'], event, **route) is static, (
+        'The full native route runs static analysis only on Linux'
+    )
+    bindings = {
+        **route['bindings'],
+        'env.APP_PLATFORM': platform,
+        'env.STATIC_PARTS': '3' if platform == 'Linux' else '0',
+    }
     outputs = {('inputs', 'run'): str(not core_only).lower()}
+    report_route = {**route, 'outputs': outputs, 'bindings': bindings}
     steps = {step.get('name'): step for step in report['steps']}
     app = (
         'App cases on Windows'
         if platform == 'Windows'
         else "qmllint over edi's QML (zero warnings)"
     )
-    for name in (
-        app,
-        'The static parts processed every unit of the full build with zero findings',
-    ):
-        assert active(
-            steps[name], event, **{**route, 'outputs': outputs, 'bindings': bindings}
-        ) is (not core_only)
+    for name, expected in {
+        app: not core_only,
+        'The static parts processed every unit of the full build with zero findings': static,
+    }.items():
+        assert active(steps[name], event, **report_route) is expected, (
+            'The platform report checks only the work selected for the route'
+        )
     assert active(steps['C++ unit tests'], event, **route)
 
 

@@ -1,0 +1,1976 @@
+{
+ "about": "The jobs and steps each CI route must run. The lint job checks every pull request's workflows against the base branch's copy of this file (tools/ci/ci_shape.py --required), also for the routes the pull request does not run. `if` lists the accepted condition texts, `runs` how many matrix jobs share a name, `skipped_on` the routes on which no part runs the step. A route's `selected` jobs run only when the change needs them. To remove or rename a job or step, first merge a `retired` row with workflow, job, step, date and reason.",
+ "routes": {
+  "fast": {
+   "workflow": "ci.yml",
+   "jobs": [
+    "changes",
+    "lint",
+    "crysta-sdk / resolve",
+    "native · Linux",
+    "build · Linux",
+    "Fast gate",
+    "Report"
+   ],
+   "selected": [
+    "test · Linux"
+   ]
+  },
+  "candidate": {
+   "workflow": "ci.yml",
+   "jobs": [
+    "changes",
+    "crysta-sdk / resolve",
+    "lint",
+    "motif · Linux",
+    "native · Linux",
+    "build · Linux",
+    "test · Linux",
+    "static · Linux",
+    "report · Linux",
+    "native · macOS",
+    "build · macOS",
+    "test · macOS",
+    "report · macOS",
+    "audit",
+    "system · Linux",
+    "CIF · Linux",
+    "notebooks",
+    "docs",
+    "native · Windows",
+    "build · Windows",
+    "test · Windows",
+    "report · Windows",
+    "build · WebAssembly",
+    "test · WebAssembly",
+    "static · WebAssembly",
+    "report · WebAssembly",
+    "Report"
+   ],
+   "selected": []
+  },
+  "nightly": {
+   "workflow": "ci.yml",
+   "jobs": [
+    "changes",
+    "crysta-sdk / resolve",
+    "lint",
+    "motif · Linux",
+    "native · Linux",
+    "build · Linux",
+    "test · Linux",
+    "static · Linux",
+    "report · Linux",
+    "native · macOS",
+    "build · macOS",
+    "test · macOS",
+    "report · macOS",
+    "audit",
+    "system · Linux",
+    "notebooks",
+    "docs",
+    "native · Windows",
+    "build · Windows",
+    "test · Windows",
+    "report · Windows",
+    "build · WebAssembly",
+    "test · WebAssembly",
+    "static · WebAssembly",
+    "report · WebAssembly",
+    "Report",
+    "system time"
+   ],
+   "selected": []
+  },
+  "macOS full": {
+   "workflow": "ci.yml",
+   "jobs": [
+    "changes",
+    "crysta-sdk / resolve",
+    "lint",
+    "native · macOS",
+    "build · macOS",
+    "test · macOS",
+    "report · macOS",
+    "Report"
+   ],
+   "selected": []
+  },
+  "content": {
+   "workflow": "content.yml",
+   "jobs": [
+    "content check"
+   ]
+  },
+  "installers": {
+   "workflow": "installers.yml",
+   "jobs": [],
+   "selected": [
+    "pin",
+    "crysta-sdk / resolve",
+    "preview-version",
+    "installer",
+    "installer pages",
+    "record qualified release inputs",
+    "Create or update the prerelease draft",
+    "Remove the draft of a failed preview release",
+    "Assess the qualified macOS test build",
+    "Publish a test build",
+    "Wait for the published testing feed",
+    "Update through the public testing feed and capture the macOS app"
+   ]
+  },
+  "docs site": {
+   "workflow": "pages.yml",
+   "jobs": [],
+   "selected": [
+    "pin",
+    "crysta-sdk / resolve",
+    "build documentation",
+    "build WebAssembly",
+    "publish documentation",
+    "publish WebAssembly"
+   ]
+  },
+  "release plan": {
+   "workflow": "release-plan.yml",
+   "jobs": [],
+   "selected": [
+    "plan"
+   ]
+  },
+  "publish": {
+   "workflow": "release-publish.yml",
+   "jobs": [],
+   "selected": [
+    "publish",
+    "publish-docs",
+    "publish-webapp",
+    "publish-downloads"
+   ]
+  },
+  "crysta pin": {
+   "workflow": "crysta-pin.yml",
+   "jobs": [
+    "pin",
+    "crysta-sdk / resolve",
+    "crysta / plan",
+    "crysta / checks · Linux",
+    "crysta / tidy · Linux",
+    "crysta / Prepare Linux Python compiler cache",
+    "crysta / python full · Linux",
+    "crysta / avx512 · Linux",
+    "crysta / browser observers",
+    "crysta / edi verification",
+    "crysta / cpp full · Linux · cpp",
+    "crysta / cpp full · Linux · scalar",
+    "crysta / cpp full · Linux · lto",
+    "crysta / cpp full · Linux · seeded",
+    "crysta / cppcheck · Linux",
+    "crysta / asan · Linux",
+    "crysta / asan pool · Linux",
+    "crysta / release · Linux",
+    "crysta / performance · Linux",
+    "crysta / coverage",
+    "qualification"
+   ]
+  },
+  "crysta pin full": {
+   "workflow": "crysta-pin.yml",
+   "jobs": [
+    "pin",
+    "crysta-sdk / resolve",
+    "crysta-sdk / crysta SDK",
+    "crysta / plan",
+    "crysta / checks · Linux",
+    "crysta / checks · macOS",
+    "crysta / tidy · Linux",
+    "crysta / Prepare Linux Python compiler cache",
+    "crysta / python full · Linux",
+    "crysta / avx512 · Linux",
+    "crysta / browser observers",
+    "crysta / edi verification",
+    "crysta / cpp full · Linux · cpp",
+    "crysta / cpp full · Linux · scalar",
+    "crysta / cpp full · Linux · lto",
+    "crysta / cpp full · Linux · seeded",
+    "crysta / full · macOS",
+    "crysta / cppcheck · Linux",
+    "crysta / asan · Linux",
+    "crysta / asan pool · Linux",
+    "crysta / asan · macOS",
+    "crysta / release · Linux",
+    "crysta / performance · Linux",
+    "crysta / performance · macOS",
+    "crysta / coverage",
+    "qualification"
+   ]
+  }
+ },
+ "workflows": {
+  "ci.yml": {
+   "changes": {
+    "if": [
+     []
+    ],
+    "steps": {
+     "Validate the known-red list": {
+      "if": [
+       "env.PYTEST_PLUGINS != ''"
+      ]
+     },
+     "Read the crysta pin": {}
+    }
+   },
+   "lint": {
+    "if": [
+     [
+      "needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'fast'"
+     ]
+    ],
+    "steps": {
+     "Ruff lint + format, entity-path convention": {},
+     "Static policy checks (weakref, tutorial exclusions, generated regions, motif icons)": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "Release policy checks offline": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "Installer boundary checks offline": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "Check WebAssembly browser startup on the fast route": {
+      "if": [
+       "!cancelled() && needs.changes.outputs.mode == 'fast'"
+      ],
+      "skipped_on": [
+       "candidate",
+       "nightly"
+      ]
+     },
+     "The required jobs and steps of every route": {
+      "if": [
+       "!cancelled()"
+      ]
+     }
+    }
+   },
+   "motif · Linux": {
+    "if": [
+     [
+      "needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Compare the icon copies with motif's build": {}
+    }
+   },
+   "native · Linux": {
+    "if": [
+     [
+      "!cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Build the native code once (core-build, then edi_tests in the same tree)": {}
+    }
+   },
+   "build · Linux": {
+    "if": [
+     [
+      "!cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Build the app host, the test runner and the image comparator": {
+      "if": [
+       "!cancelled() && steps.inputs.outputs.run == 'true'"
+      ]
+     },
+     "The app producer passed QML lint": {
+      "if": [
+       "!cancelled() && steps.app-lint.outcome == 'success'"
+      ]
+     },
+     "Build the tutorial transaction observer for the system jobs": {
+      "if": [
+       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full')"
+      ]
+     },
+     "Compile the app for WebAssembly": {
+      "if": [
+       "runner.os != 'Windows' && (!cancelled() && env.APP_PLATFORM == 'Linux')"
+      ]
+     },
+     "Check the selected App area": {
+      "if": [
+       "!cancelled() && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success'"
+      ],
+      "skipped_on": [
+       "candidate",
+       "nightly"
+      ]
+     },
+     "Replay the changed lesson area": {
+      "if": [
+       "!cancelled() && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_lessons == 'true' && steps.apphost.outcome == 'success'"
+      ],
+      "skipped_on": [
+       "candidate",
+       "nightly"
+      ]
+     },
+     "Generate the platform's moc files": {
+      "if": [
+       "needs.changes.outputs.mode == 'full' && !cancelled() && steps.static-list.outcome == 'success'"
+      ]
+     }
+    }
+   },
+   "test · Linux": {
+    "if": [
+     [
+      "!cancelled() && needs.build-linux.result == 'success' && (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Verify the restored app executable set": {
+      "if": [
+       "!cancelled() && steps.app-artifact.outcome == 'success' && (steps.shard.outputs.app_tiers != 'true' || steps.app-group-configure.outcome == 'success')"
+      ]
+     },
+     "C++ unit tests": {
+      "if": [
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && steps.shard.outputs.cpp_unit == 'true' && (!cancelled() && steps.build.outcome == 'success')"
+      ]
+     },
+     "Standalone and Python fit output agree": {
+      "if": [
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && steps.shard.outputs.fit_agree == 'true' && (!cancelled() && steps.build.outcome == 'success')"
+      ]
+     },
+     "The crysta consumer proof": {
+      "if": [
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && steps.shard.outputs.consumer == 'true' && (!cancelled() && steps.build.outcome == 'success')"
+      ]
+     },
+     "Python surface, CLI vocabulary and label registry checks": {
+      "if": [
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && steps.shard.outputs.surface_checks == 'true' && (!cancelled() && steps.build.outcome == 'success')"
+      ]
+     },
+     "Tests (declared group, C++ unit, unit and integration)": {
+      "if": [
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && !cancelled() && steps.build.outcome == 'success'"
+      ]
+     },
+     "The two-thread witness (ThreadSanitizer)": {
+      "if": [
+       "steps.shard.outputs.tsan == 'true' && (!cancelled() && steps.build.outcome == 'success' && env.APP_PLATFORM == 'Linux' && (needs.changes.outputs.mode == 'full'))"
+      ]
+     },
+     "Execute the CLI projects through python -m edi fit": {
+      "if": [
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_cli == 'true') && steps.shard.outputs.cli_projects == 'true' && (!cancelled() && steps.build.outcome == 'success' && inputs.core_only != true)"
+      ]
+     },
+     "Run all CLI lessons and their declared result checks": {
+      "if": [
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_lessons == 'true') && steps.shard.outputs.cli_projects == 'true' && !cancelled() && steps.build.outcome == 'success' && env.APP_PLATFORM == 'Linux' && inputs.core_only != true"
+      ]
+     },
+     "Check assistant edits, controls and runtime lifetime": {
+      "if": [
+       "steps.shard.outputs.assistant == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
+      ]
+     },
+     "Native wiring vectors on this run's test runner": {
+      "if": [
+       "steps.shard.outputs.wiring == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
+      ]
+     },
+     "Voice input recogniser, request owner and Unicode install path": {
+      "if": [
+       "steps.shard.outputs.voice == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
+      ]
+     },
+     "Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)": {
+      "if": [
+       "steps.shard.outputs.voice == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
+      ]
+     },
+     "qmllint over edi's QML (zero warnings)": {
+      "if": [
+       "needs.changes.outputs.mode == 'full' && steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true'))"
+      ]
+     },
+     "Check that the bundled fonts cover the app's authored text": {
+      "if": [
+       "steps.shard.outputs.qml == 'true' && runner.os != 'Windows' && !cancelled() && steps.apphost.outcome == 'success'"
+      ]
+     },
+     "qmlformat changes nothing": {
+      "if": [
+       "needs.changes.outputs.mode == 'full' && steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true'))"
+      ]
+     },
+     "Fast replay of the documentation walkthroughs": {
+      "if": [
+       "steps.shard.outputs.replay == 'true' && runner.os == 'Linux' && !cancelled() && env.CI_CADENCE == 'night' && steps.apphost.outcome == 'success'"
+      ]
+     },
+     "The app group's Python tests (tests/integration/app)": {
+      "if": [
+       "steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.onboarding.outcome == 'success'))"
+      ]
+     },
+     "Native scan, save and workflow tests": {
+      "if": [
+       "steps.shard.outputs.scan_save == 'true' && runner.os != 'Windows' && !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.test_cadence == 'night' && steps.apphost.outcome == 'success'"
+      ]
+     },
+     "The app's Qt Quick Test tier": {
+      "if": [
+       "steps.shard.outputs.app_tiers == 'true' && env.CI_CADENCE != 'pr' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success'))"
+      ]
+     },
+     "The UI test against the one committed image set": {
+      "if": [
+       "steps.shard.outputs.app_nightly == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success'))"
+      ]
+     },
+     "Check those surfaces' notices": {
+      "if": [
+       "steps.shard.outputs.surfaces == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.surfaces.outcome == 'success'))"
+      ]
+     },
+     "Replay the CIF import lesson": {
+      "if": [
+       "steps.shard.outputs.replay == 'true' && runner.os == 'Linux' && !cancelled() && env.CI_CADENCE == 'pr' && steps.apphost.outcome == 'success'"
+      ],
+      "skipped_on": [
+       "candidate",
+       "nightly"
+      ]
+     }
+    }
+   },
+   "static · Linux": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.build-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Verify the generated moc files against the analyzer configuration": {
+      "if": [
+       "steps.inputs.outputs.run == 'true'"
+      ]
+     },
+     "clang-tidy with the Clang Static Analyzer (zero findings)": {
+      "if": [
+       "!cancelled() && steps.moc.outcome == 'success'"
+      ]
+     },
+     "cppcheck (zero findings)": {
+      "if": [
+       "!cancelled() && steps.moc.outcome == 'success'"
+      ]
+     }
+    }
+   },
+   "report · Linux": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Every job's and step's result on this platform": {
+      "if": [
+       "!cancelled()"
+      ]
+     }
+    }
+   },
+   "native · macOS": {
+    "if": [
+     [
+      "!cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Build the native code once (core-build, then edi_tests in the same tree)": {}
+    }
+   },
+   "build · macOS": {
+    "if": [
+     [
+      "!cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Build the app host, the test runner and the image comparator": {
+      "if": [
+       "!cancelled() && steps.inputs.outputs.run == 'true'"
+      ]
+     },
+     "The app producer passed QML lint": {
+      "if": [
+       "!cancelled() && steps.app-lint.outcome == 'success'"
+      ]
+     },
+     "Build the tutorial transaction observer for the system jobs": {
+      "if": [
+       "!cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full')"
+      ]
+     },
+     "Generate the platform's moc files": {
+      "if": [
+       "needs.changes.outputs.mode == 'full' && !cancelled() && steps.static-list.outcome == 'success'"
+      ],
+      "skipped_on": [
+       "candidate"
+      ]
+     }
+    }
+   },
+   "test · macOS": {
+    "if": [
+     [
+      "!cancelled() && needs.build-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Verify the restored app executable set": {
+      "if": [
+       "!cancelled() && steps.app-artifact.outcome == 'success' && (steps.shard.outputs.app_tiers != 'true' || steps.app-group-configure.outcome == 'success')"
+      ]
+     },
+     "C++ unit tests": {
+      "if": [
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && steps.shard.outputs.cpp_unit == 'true' && (!cancelled() && steps.build.outcome == 'success')"
+      ]
+     },
+     "Standalone and Python fit output agree": {
+      "if": [
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && steps.shard.outputs.fit_agree == 'true' && (!cancelled() && steps.build.outcome == 'success')"
+      ]
+     },
+     "The crysta consumer proof": {
+      "if": [
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && steps.shard.outputs.consumer == 'true' && (!cancelled() && steps.build.outcome == 'success')"
+      ]
+     },
+     "Python surface, CLI vocabulary and label registry checks": {
+      "if": [
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && steps.shard.outputs.surface_checks == 'true' && (!cancelled() && steps.build.outcome == 'success')"
+      ]
+     },
+     "Tests (declared group, C++ unit, unit and integration)": {
+      "if": [
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && !cancelled() && steps.build.outcome == 'success'"
+      ]
+     },
+     "Execute the CLI projects through python -m edi fit": {
+      "if": [
+       "(needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_cli == 'true') && steps.shard.outputs.cli_projects == 'true' && (!cancelled() && steps.build.outcome == 'success' && inputs.core_only != true)"
+      ]
+     },
+     "Check assistant edits, controls and runtime lifetime": {
+      "if": [
+       "steps.shard.outputs.assistant == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
+      ]
+     },
+     "Native wiring vectors on this run's test runner": {
+      "if": [
+       "steps.shard.outputs.wiring == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
+      ]
+     },
+     "Voice input recogniser, request owner and Unicode install path": {
+      "if": [
+       "steps.shard.outputs.voice == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
+      ]
+     },
+     "Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)": {
+      "if": [
+       "steps.shard.outputs.voice == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
+      ]
+     },
+     "qmllint over edi's QML (zero warnings)": {
+      "if": [
+       "needs.changes.outputs.mode == 'full' && steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true'))"
+      ]
+     },
+     "Check that the bundled fonts cover the app's authored text": {
+      "if": [
+       "steps.shard.outputs.qml == 'true' && runner.os != 'Windows' && !cancelled() && steps.apphost.outcome == 'success'"
+      ]
+     },
+     "qmlformat changes nothing": {
+      "if": [
+       "needs.changes.outputs.mode == 'full' && steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true'))"
+      ]
+     },
+     "The app group's Python tests (tests/integration/app)": {
+      "if": [
+       "steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.onboarding.outcome == 'success'))"
+      ]
+     },
+     "Native scan, save and workflow tests": {
+      "if": [
+       "steps.shard.outputs.scan_save == 'true' && runner.os != 'Windows' && !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.test_cadence == 'night' && steps.apphost.outcome == 'success'"
+      ],
+      "skipped_on": [
+       "candidate"
+      ]
+     },
+     "The app's Qt Quick Test tier": {
+      "if": [
+       "steps.shard.outputs.app_tiers == 'true' && env.CI_CADENCE != 'pr' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success'))"
+      ]
+     },
+     "The UI test against the one committed image set": {
+      "if": [
+       "steps.shard.outputs.app_nightly == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success'))"
+      ],
+      "skipped_on": [
+       "candidate"
+      ]
+     }
+    }
+   },
+   "static · macOS": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.static_macos != '0' && needs.build-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Verify the generated moc files against the analyzer configuration": {
+      "if": [
+       "steps.inputs.outputs.run == 'true'"
+      ]
+     },
+     "clang-tidy with the Clang Static Analyzer (zero findings)": {
+      "if": [
+       "!cancelled() && steps.moc.outcome == 'success'"
+      ]
+     },
+     "cppcheck (zero findings)": {
+      "if": [
+       "!cancelled() && steps.moc.outcome == 'success'"
+      ]
+     }
+    }
+   },
+   "report · macOS": {
+    "if": [
+     [
+      "!cancelled() && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Every job's and step's result on this platform": {
+      "if": [
+       "!cancelled()"
+      ]
+     }
+    }
+   },
+   "audit": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Build the native code": {},
+     "Runtime-manifest equality audit": {}
+    }
+   },
+   "system · Linux": {
+    "if": [
+     [
+      "!cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Build the native code": {},
+     "Verify the restored app executable set": {},
+     "Restore the recorded test durations": {},
+     "Tests (declared group, system part)": {},
+     "Seeded series (slow cadence)": {
+      "if": [
+       "!cancelled() && matrix.part == 1 && env.SYSTEM_TIER != 'cif' && needs.changes.outputs.test_cadence == 'night'"
+      ]
+     }
+    }
+   },
+   "CIF · Linux": {
+    "if": [
+     [
+      "!cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.cif == 'true' && github.repository == 'enhantica/edi'"
+     ]
+    ],
+    "steps": {
+     "Build the native code": {},
+     "Verify the restored app executable set": {},
+     "Restore the recorded test durations": {},
+     "Tests (declared group, system part)": {}
+    }
+   },
+   "system time": {
+    "if": [
+     [
+      "!cancelled() && inputs.scheduled == true && needs.system.result == 'success' [continue-on-error: true]"
+     ]
+    ],
+    "steps": {
+     "Fetch this run's and the last nightly's job records": {},
+     "Compare the system shards with the last nightly": {}
+    }
+   },
+   "notebooks": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Build the native code": {
+      "if": [
+       "env.NIGHTLY == 'true' && (github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)))"
+      ]
+     },
+     "Execute the verification notebooks": {
+      "if": [
+       "env.NIGHTLY == 'true' && (github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)))"
+      ]
+     }
+    }
+   },
+   "docs": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Prepare notebooks": {
+      "if": [
+       "env.NIGHTLY == 'true'"
+      ]
+     },
+     "Build the native code": {
+      "if": [
+       "env.NIGHTLY == 'true'"
+      ]
+     },
+     "Execute notebooks for rendering": {
+      "if": [
+       "env.NIGHTLY == 'true'"
+      ]
+     },
+     "Strict docs build": {
+      "if": [
+       "env.NIGHTLY == 'true'"
+      ]
+     },
+     "Run the tutorial notebooks": {
+      "if": [
+       "!cancelled() && steps.notebook-collection.outcome == 'success'"
+      ]
+     },
+     "Run the lesson notebooks": {
+      "if": [
+       "!cancelled() && steps.notebook-collection.outcome == 'success'"
+      ]
+     },
+     "Build the public site": {
+      "if": [
+       "env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success')"
+      ]
+     },
+     "Run the lessons with the installed candidate wheel": {
+      "if": [
+       "inputs.release == true && github.ref == 'refs/heads/dev' && inputs.lesson_installer_run != ''"
+      ],
+      "skipped_on": [
+       "nightly"
+      ]
+     },
+     "Validate candidate lesson release receipts": {
+      "if": [
+       "inputs.release == true && github.ref == 'refs/heads/dev' && inputs.lesson_receipt != ''"
+      ],
+      "skipped_on": [
+       "nightly"
+      ]
+     }
+    }
+   },
+   "native · Windows": {
+    "if": [
+     [
+      "!cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Build the native code once (core-build, then edi_tests in the same tree)": {}
+    }
+   },
+   "build · Windows": {
+    "if": [
+     [
+      "!cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Build the app with MSVC, warnings as errors": {
+      "if": [
+       "!cancelled() && steps.app-source.outcome == 'success'"
+      ]
+     },
+     "Generate the platform's moc files": {
+      "if": [
+       "needs.changes.outputs.mode == 'full' && !cancelled() && steps.static-list.outcome == 'success'"
+      ]
+     }
+    }
+   },
+   "test · Windows": {
+    "if": [
+     [
+      "!cancelled() && needs.build-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "C++ unit tests": {
+      "if": [
+       "steps.shard.outputs.cpp_unit == 'true' && (!cancelled() && steps.build.outcome == 'success')"
+      ]
+     },
+     "Standalone and Python fit output agree": {
+      "if": [
+       "steps.shard.outputs.fit_agree == 'true' && (!cancelled() && steps.build.outcome == 'success')"
+      ]
+     },
+     "The crysta consumer proof": {
+      "if": [
+       "steps.shard.outputs.consumer == 'true' && (!cancelled() && steps.build.outcome == 'success')"
+      ]
+     },
+     "Python surface, CLI vocabulary and label registry checks": {
+      "if": [
+       "steps.shard.outputs.surface_checks == 'true' && (!cancelled() && steps.build.outcome == 'success')"
+      ]
+     },
+     "Tests (declared group, C++ unit, unit and integration)": {
+      "if": [
+       "!cancelled() && steps.build.outcome == 'success'"
+      ]
+     },
+     "Execute the CLI projects through python -m edi fit": {
+      "if": [
+       "steps.shard.outputs.cli_projects == 'true' && (!cancelled() && steps.build.outcome == 'success' && inputs.core_only != true)"
+      ]
+     },
+     "Verify the restored Windows app executable set": {
+      "if": [
+       "!cancelled() && steps.app-artifact.outcome == 'success'"
+      ]
+     },
+     "App cases on Windows": {
+      "if": [
+       "steps.shard.outputs.windows_cases == 'true' && (!cancelled() && steps.windows-build.outcome == 'success')"
+      ]
+     }
+    }
+   },
+   "static · Windows": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.static_windows != '0' && needs.build-windows.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Verify the generated moc files against the analyzer configuration": {
+      "if": [
+       "steps.inputs.outputs.run == 'true'"
+      ]
+     },
+     "clang-tidy with the Clang Static Analyzer (zero findings)": {
+      "if": [
+       "!cancelled() && steps.moc.outcome == 'success'"
+      ]
+     },
+     "cppcheck (zero findings)": {
+      "if": [
+       "!cancelled() && steps.moc.outcome == 'success'"
+      ]
+     }
+    }
+   },
+   "report · Windows": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Every job's and step's result on this platform": {
+      "if": [
+       "!cancelled()"
+      ]
+     }
+    }
+   },
+   "build · WebAssembly": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Install the WebAssembly toolchain": {},
+     "Build the multithread kit and pack the site": {
+      "if": [
+       "!cancelled() && steps.toolchain.outcome == 'success'"
+      ]
+     }
+    }
+   },
+   "test · WebAssembly": {
+    "if": [
+     [
+      "!cancelled() && needs.build-webassembly.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Install the WebAssembly toolchain": {},
+     "Verify the browser package and extract the published site": {
+      "if": [
+       "success()"
+      ]
+     },
+     "Build the native code": {
+      "if": [
+       "!cancelled() && steps.toolchain.outcome == 'success'"
+      ]
+     },
+     "Check the site in the browser": {
+      "if": [
+       "!cancelled() && steps.site.outcome == 'success' && needs.changes.outputs.test_cadence == 'night'"
+      ]
+     },
+     "Check the first click after opening a project": {
+      "if": [
+       "!cancelled() && steps.site.outcome == 'success'"
+      ]
+     },
+     "Check the browser's kept data cache": {
+      "if": [
+       "!cancelled() && steps.toolchain.outcome == 'success'"
+      ]
+     },
+     "Check the parallel engine in the browser": {
+      "if": [
+       "!cancelled() && steps.site.outcome == 'success' && needs.changes.outputs.test_cadence == 'night'"
+      ]
+     },
+     "Check the browser fit routes and science": {
+      "if": [
+       "!cancelled() && steps.site.outcome == 'success' && needs.changes.outputs.test_cadence == 'night'"
+      ]
+     },
+     "Check the one-worker browser fits and science": {
+      "if": [
+       "!cancelled() && steps.site.outcome == 'success' && needs.changes.outputs.test_cadence == 'night'"
+      ]
+     },
+     "Check the web surface's notices": {
+      "if": [
+       "!cancelled() && steps.stage-web.outcome == 'success'"
+      ]
+     }
+    }
+   },
+   "static · WebAssembly": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Check browser startup script syntax": {},
+     "Check browser build and packaging shell syntax": {
+      "if": [
+       "!cancelled()"
+      ]
+     }
+    }
+   },
+   "report · WebAssembly": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Report the WebAssembly build and browser checks": {}
+    }
+   },
+   "Fast gate": {
+    "if": [
+     [
+      "!cancelled() && needs.changes.outputs.mode == 'fast' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+     ]
+    ],
+    "steps": {
+     "The Linux build and selected tests passed": {}
+    }
+   },
+   "Report": {
+    "if": [
+     [
+      "always()"
+     ]
+    ],
+    "steps": {
+     "Every job's and step's result": {},
+     "Every listed test has an outcome": {
+      "if": [
+       "always() && needs.changes.outputs.mode != 'replay' && needs.changes.outputs.mode != 'content'"
+      ]
+     }
+    }
+   },
+   "crysta-sdk / resolve": {
+    "if": [
+     [
+      "needs.changes.outputs.mode != 'replay' && needs.changes.outputs.mode != 'content' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Take the archives of the pinned commit": {}
+    }
+   }
+  },
+  "content.yml": {
+   "content check": {
+    "if": [
+     []
+    ],
+    "steps": {
+     "Check the change's files, commit messages and pull-request text": {}
+    }
+   }
+  },
+  "installers.yml": {
+   "pin": {
+    "if": [
+     [
+      "inputs.verify_published_preview == '' && (github.event_name != 'pull_request' || (github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {}
+   },
+   "preview-version": {
+    "if": [
+     [
+      "inputs.verify_published_preview == '' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.prepare_preview_release && inputs.preview_run == ''"
+     ]
+    ],
+    "steps": {
+     "Reserve this source's calendar version": {}
+    }
+   },
+   "installer": {
+    "if": [
+     [
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && !cancelled() && inputs.preview_run == '' && !inputs.capture_pages && inputs.verify_published_preview == '' && (needs.preview-version.result == 'success' || needs.preview-version.result == 'skipped') && (github.event_name != 'pull_request' || (github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "runs": 3,
+    "steps": {
+     "Validate calendar release policy offline": {},
+     "Check installer boundaries and native UTC conversion offline": {},
+     "Check installer transport before building the application": {},
+     "Require an immutable engine source": {},
+     "Check engine compiler portability before the full build": {},
+     "Build desktop bundle and CLI with the qualified SDK": {
+      "if": [
+       "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      ]
+     },
+     "Check assistant process-family shutdown on this platform": {},
+     "Check retired project ownership before packaging": {},
+     "Build and sign the maintenance tool": {
+      "if": [
+       "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && runner.os != 'Linux'"
+      ]
+     },
+     "Create the offline qualification installer": {},
+     "Sign the offline installer and its download": {
+      "if": [
+       "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && env.EDI_CODESIGN == '1' && runner.os != 'Linux'"
+      ]
+     },
+     "Install, launch, calculate, render and uninstall": {},
+     "Create the online distribution installer": {},
+     "Sign the online installer and its download": {
+      "if": [
+       "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && env.EDI_CODESIGN == '1' && runner.os != 'Linux'"
+      ]
+     },
+     "Qualify the online installer with local component transport": {},
+     "Check what the disk images hold": {}
+    }
+   },
+   "installer pages": {
+    "if": [
+     [
+      "github.event_name == 'workflow_dispatch' && inputs.capture_pages && inputs.verify_published_preview == ''"
+     ]
+    ],
+    "runs": 3,
+    "steps": {
+     "Capture every page, light and dark": {}
+    }
+   },
+   "record qualified release inputs": {
+    "if": [
+     [
+      "!cancelled() && needs.installers.result == 'success' && inputs.release_plan_run != '' && !inputs.windows_only && !inputs.prepare_preview_release && inputs.preview_run == ''"
+     ]
+    ],
+    "steps": {}
+   },
+   "Create or update the prerelease draft": {
+    "if": [
+     [
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release && inputs.verify_published_preview == '' && (needs.installers.result == 'success' || (inputs.preview_run != '' && needs.installers.result == 'skipped'))"
+     ]
+    ],
+    "steps": {
+     "The receipts of the installers' checked content": {},
+     "Check every file that is published": {},
+     "Attach qualified online installers to the draft": {
+      "if": [
+       "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+      ]
+     }
+    }
+   },
+   "Remove the draft of a failed preview release": {
+    "if": [
+     [
+      "always() && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release && inputs.preview_run == '' && needs.preview-version.result == 'success' && (needs.installers.result != 'success' || needs.draft-preview-release.result != 'success')"
+     ]
+    ],
+    "steps": {}
+   },
+   "Assess the qualified macOS test build": {
+    "if": [
+     [
+      "needs.pin.outputs.notarise_app == '1'"
+     ]
+    ],
+    "steps": {
+     "Verify the quarantined app's signature and notarisation": {}
+    }
+   },
+   "Publish a test build": {
+    "if": [
+     [
+      "!cancelled() && github.event_name == 'workflow_dispatch' && !inputs.windows_only && inputs.verify_published_preview == '' && github.repository == 'enhantica/edi' && inputs.publish_components && inputs.release_plan_run == '' && !github.event.repository.private && github.ref == 'refs/heads/dev' && (inputs.prepare_preview_release || inputs.preview_run != '') && ((needs.installers.result == 'success' && needs.macos-test-build-assessment.result == 'success') || (inputs.preview_run != '' && needs.installers.result == 'skipped'))"
+     ]
+    ],
+    "steps": {
+     "Require the testing feed credentials": {},
+     "Stage the test build": {},
+     "Verify an existing test-build pre-release before resuming": {},
+     "The receipts of the installers' checked content": {},
+     "Check every file that is published": {},
+     "Publish the pre-release": {
+      "if": [
+       "steps.existing.outputs.published == 'false'"
+      ]
+     }
+    }
+   },
+   "Wait for the published testing feed": {
+    "if": [
+     []
+    ],
+    "steps": {
+     "Wait for the public feed and macOS repository to offer this build": {}
+    }
+   },
+   "Update through the public testing feed and capture the macOS app": {
+    "if": [
+     [
+      "!cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.verify_published_preview != '') || (needs.publish-installers.result == 'success' && needs.wait-for-test-feed.result == 'success'))"
+     ]
+    ],
+    "steps": {}
+   },
+   "crysta-sdk / resolve": {
+    "if": [
+     [
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Take the archives of the pinned commit": {}
+    }
+   }
+  },
+  "pages.yml": {
+   "pin": {
+    "if": [
+     [
+      "github.event_name != 'release' || (!github.event.release.prerelease && startsWith(github.ref, 'refs/tags/v'))"
+     ]
+    ],
+    "steps": {}
+   },
+   "build documentation": {
+    "if": [
+     [
+      "github.event.pull_request.head.repo.fork == false && github.repository == 'enhantica/edi' && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' || inputs.component != 'wasm')"
+     ]
+    ],
+    "steps": {
+     "Check independent publication": {},
+     "Prepare notebooks": {},
+     "Check contributor docs": {},
+     "Run the tutorial notebooks": {},
+     "Run the lesson notebooks on the published wheel": {
+      "if": [
+       "env.EDI_DOCS_TAG != ''"
+      ]
+     },
+     "Run preview lesson notebooks": {
+      "if": [
+       "env.EDI_DOCS_TAG == ''"
+      ]
+     },
+     "Build the public site": {},
+     "Check and stamp the public site": {}
+    }
+   },
+   "build WebAssembly": {
+    "if": [
+     [
+      "github.event.pull_request.head.repo.fork == false && github.repository == 'enhantica/edi' && github.event_name != 'release' && github.ref_type == 'branch' && (github.event_name != 'workflow_dispatch' || inputs.component != 'docs')"
+     ]
+    ],
+    "steps": {
+     "Install the WebAssembly toolchain": {},
+     "Build the multithread kit and pack the web app": {}
+    }
+   },
+   "publish documentation": {
+    "if": [
+     [
+      "github.event.repository.private == false && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && startsWith(github.ref, 'refs/tags/v')"
+     ]
+    ],
+    "steps": {
+     "Preserve the deployed web app and assemble the site": {},
+     "Check every file that is published": {},
+     "Update the deploy-docs branch": {},
+     "Verify the served documentation version": {}
+    }
+   },
+   "publish WebAssembly": {
+    "if": [
+     [
+      "github.event.repository.private == false && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && github.ref == 'refs/heads/main'"
+     ]
+    ],
+    "steps": {
+     "Preserve the deployed documentation and assemble the site": {},
+     "Check every file that is published": {},
+     "Update the deploy-docs branch": {}
+    }
+   },
+   "crysta-sdk / resolve": {
+    "if": [
+     [
+      "github.event_name != 'release' || (!github.event.release.prerelease && startsWith(github.ref, 'refs/tags/v'))",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "Take the archives of the pinned commit": {}
+    }
+   }
+  },
+  "release-plan.yml": {
+   "plan": {
+    "if": [
+     [
+      "github.event.pull_request.head.repo.fork == false"
+     ]
+    ],
+    "steps": {}
+   }
+  },
+  "release-publish.yml": {
+   "publish": {
+    "if": [
+     [
+      "github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false"
+     ]
+    ],
+    "steps": {
+     "Check that the download host applies its redirect rules": {},
+     "Check the distribution builder on a fixture release": {},
+     "Stage immutable qualified artifacts": {},
+     "Check that the release's app reads the newer feed": {},
+     "Attach the crysta SDKs": {},
+     "Attach the web app": {},
+     "Write and check the three copies of the release": {},
+     "Check the update feeds the feed bases will serve": {},
+     "Attach every file of the release copy, component archives and SHA256SUMS included": {},
+     "The receipts of the installers' checked content": {},
+     "Check every file that is published": {},
+     "Prepare the release draft and verify its assets": {},
+     "Publish the verified download assets": {},
+     "The published release tag": {},
+     "Check the released web app": {}
+    }
+   },
+   "publish-downloads": {
+    "if": [
+     [
+      "github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false"
+     ]
+    ],
+    "steps": {
+     "Publish this release's download repositories": {}
+    }
+   },
+   "publish-docs": {
+    "if": [
+     [
+      "github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false"
+     ]
+    ],
+    "steps": {
+     "Publish the release documentation": {}
+    }
+   },
+   "publish-webapp": {
+    "if": [
+     [
+      "github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false"
+     ]
+    ],
+    "steps": {
+     "Unpack the released web app": {},
+     "Put the released web app on app.easydiffraction.org": {}
+    }
+   }
+  },
+  "crysta-pin.yml": {
+   "pin": {
+    "if": [
+     [
+      "github.repository == 'enhantica/edi' && github.event_name != 'schedule' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "The pull request this run checks": {
+      "if": [
+       "github.event_name == 'pull_request'"
+      ]
+     },
+     "Read the commit to test": {},
+     "Refuse a commit enhantica/crysta does not have": {},
+     "Whether the commit is still to build and test": {
+      "if": [
+       "steps.commit.outputs.set != 'wheels'"
+      ]
+     }
+    }
+   },
+   "crysta-sdk / resolve": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "The crysta commit asked for": {},
+     "The requested archives": {}
+    }
+   },
+   "crysta-sdk / crysta SDK": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ],
+     [
+      "needs.pin.outputs.run == 'true'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && needs.resolve.outputs.compile != '[]'"
+     ]
+    ],
+    "runs": 2,
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "The SDK's producer record": {},
+     "Index the SDK by its commit and recipe": {}
+    }
+   },
+   "crysta / plan": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'"
+     ]
+    ],
+    "steps": {
+     "The Python suite's parts on each platform": {}
+    }
+   },
+   "crysta / checks · Linux": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "This run's crysta SDK, for the consumer smoke": {},
+     "The SDK this job consumes": {},
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Spike-import guard": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "No-logging-in-parallel guard": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "One entity-path composition": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "Keyed item fields all exchanged": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "One write boundary": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "Computed-unit inputs classified and walked": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "One column table for every category": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "Token fields resolved through the vocabulary table": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "Each descent reads the same as id, label and guide entry": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "Symmetry operators keep the one-digit symmetry code": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "MAGNDATA examples carry their terms": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "Parameter dictionary sync": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "Build C++ extension + CLI": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "warnings-as-errors build": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "clang-format": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "Sanitizer-guard negative control (configure-only)": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "Unit coverage, PR subset (clang -O0 + LLVM)": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "LTO premise (configure-only, fail-closed IPO probe)": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "Boundary guard — empty grid raises ValueError": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "Contract checks (vocabulary, corpus, Python surface, nav, unit tier)": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "Runtime-manifest equality audit": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "Python-surface coverage of the unit tier": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "ruff lint + format (gating)": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "docs build --strict (gating)": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'Linux')"
+      ]
+     },
+     "SDK consumer smoke (find_package + crysta --perf-info)": {
+      "if": [
+       "!cancelled()"
+      ]
+     }
+    }
+   },
+   "crysta / checks · macOS": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "This run's crysta SDK, for the consumer smoke": {},
+     "The SDK this job consumes": {},
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Build C++ extension + CLI": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "warnings-as-errors build": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "clang-tidy": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'macOS')"
+      ]
+     },
+     "cppcheck": {
+      "if": [
+       "(!cancelled() && matrix.platform == 'macOS')"
+      ]
+     },
+     "clang-format": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "Sanitizer-guard negative control (configure-only)": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "LTO premise (configure-only, fail-closed IPO probe)": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "Boundary guard — empty grid raises ValueError": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "SDK consumer smoke (find_package + crysta --perf-info)": {
+      "if": [
+       "!cancelled()"
+      ]
+     }
+    }
+   },
+   "crysta / tidy · Linux": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "The build tree clang-tidy reads": {},
+     "clang-tidy": {}
+    }
+   },
+   "crysta / Prepare Linux Python compiler cache": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Prepare the numerical suite dependencies once": {
+      "if": [
+       "steps.warm-cache.outputs.cache-hit != 'true'"
+      ]
+     }
+    }
+   },
+   "crysta / python full · Linux": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "!cancelled() && needs.plan.result == 'success' && needs.python-full-cache.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Build C++ extension + CLI": {},
+     "Hidden numerical suite with coverage (Python tiers)": {}
+    }
+   },
+   "crysta / avx512 · Linux": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "Whether this machine has AVX-512 and is the first": {}
+    }
+   },
+   "crysta / browser observers": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Check the parallel worker observers": {},
+     "Check the scalar and SIMD observers": {
+      "if": [
+       "!cancelled()"
+      ]
+     }
+    }
+   },
+   "crysta / edi verification": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "This run's crysta SDK, the package under test": {},
+     "The SDK this job consumes": {},
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "edi verification against this crysta": {}
+    }
+   },
+   "crysta / cpp full · Linux · cpp": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Build C++ extension + CLI": {},
+     "Hidden numerical suite (cpp surface)": {
+      "if": [
+       "matrix.check == 'cpp' && !cancelled()"
+      ]
+     }
+    }
+   },
+   "crysta / cpp full · Linux · scalar": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Build C++ extension + CLI": {},
+     "Scalar fallback (CRYSTA_SLEEF=OFF) -Werror build + parity": {
+      "if": [
+       "matrix.check == 'scalar' && (!cancelled())"
+      ]
+     }
+    }
+   },
+   "crysta / cpp full · Linux · lto": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Build C++ extension + CLI": {},
+     "LTO correctness (-DCRYSTA_LTO=ON byte-identical build + parity)": {
+      "if": [
+       "matrix.check == 'lto' && (!cancelled())"
+      ]
+     }
+    }
+   },
+   "crysta / cpp full · Linux · seeded": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Build C++ extension + CLI": {},
+     "Seeded series (slow cadence)": {
+      "if": [
+       "(!cancelled() && matrix.check == 'seeded')"
+      ]
+     }
+    }
+   },
+   "crysta / full · macOS": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.macos"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Build C++ extension + CLI": {},
+     "Hidden numerical suite (cpp surface)": {
+      "if": [
+       "matrix.check == 'cpp'"
+      ]
+     },
+     "Hidden numerical suite with coverage (Python tiers)": {
+      "if": [
+       "matrix.shard != '' && !cancelled()"
+      ]
+     },
+     "LTO correctness (-DCRYSTA_LTO=ON byte-identical build + parity)": {
+      "if": [
+       "(!cancelled() && matrix.check == 'lto')"
+      ]
+     }
+    }
+   },
+   "crysta / cppcheck · Linux": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "cppcheck": {}
+    }
+   },
+   "crysta / asan · Linux": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "ASan + UBSan": {}
+    }
+   },
+   "crysta / asan pool · Linux": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "ASan + UBSan": {}
+    }
+   },
+   "crysta / asan · macOS": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "ASan + UBSan": {}
+    }
+   },
+   "crysta / release · Linux": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Full Release suite (GCC -O3, every case)": {}
+    }
+   },
+   "crysta / performance · Linux": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Build the engine under test": {},
+     "A/B performance gate": {}
+    }
+   },
+   "crysta / performance · macOS": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "Build the engine under test": {},
+     "A/B performance gate": {}
+    }
+   },
+   "crysta / coverage": {
+    "if": [
+     [
+      "needs.pin.outputs.run == 'true' || needs.pin.outputs.set == 'wheels'",
+      "github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.linux"
+     ]
+    ],
+    "steps": {
+     "crysta's source, whose lines no later step prints or stores": {},
+     "The crysta commit under test": {},
+     "C++ unit coverage, gated at cpp_lines_min (clang -O0 + LLVM)": {},
+     "Build C++ extension + CLI": {
+      "if": [
+       "!cancelled()"
+      ]
+     },
+     "Python surface coverage, gated at python_surface_min (unit tier)": {
+      "if": [
+       "!cancelled()"
+      ]
+     }
+    }
+   },
+   "qualification": {
+    "if": [
+     [
+      "!cancelled() && needs.pin.outputs.run == 'true'"
+     ]
+    ],
+    "steps": {
+     "Every archive was built and every job passed": {},
+     "crysta's source, whose lines no later step prints or stores": {},
+     "Every test has one outcome": {}
+    }
+   }
+  }
+ },
+ "retired": [],
+ "other_workflows": {
+  "branch-artifacts.yml": "cleans up the artifacts of deleted branches",
+  "coverage.yml": "a measurement, not a gate",
+  "dev-nightly.yml": "starts the nightly route of ci.yml",
+  "focused-replay.yml": "a diagnostic started by hand",
+  "installer-accessibility.yml": "a check started by hand",
+  "labels.yml": "keeps the issue labels"
+ }
+}

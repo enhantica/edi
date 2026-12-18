@@ -1149,11 +1149,10 @@ def test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt():
     steps = producer['steps']
     restore = next(step for step in steps if step.get('id') == 'warm-cache')
     key, prefix = (restore['with'][field] for field in ('key', 'restore-keys'))
-    scope = "${{ contains(fromJSON(needs.plan.outputs.rows), 'seeded') && 'all' || 'others' }}"
     assert restore['with']['path'] == '${{ runner.temp }}/crysta-ccache', (
         'The restored cache uses the runner directory that ccache reads'
     )
-    assert key == prefix + scope and re.fullmatch(
+    assert key + '-' == prefix and re.fullmatch(
         r'ccache2-crysta-python-full-v\d+-ubuntu22-'
         r"\$\{\{ hashFiles\('\.github/workflows/crysta\.yml', 'tools/ci/crysta_tasks\.py'\) \}\}-"
         r'\$\{\{ steps\.ccache\.outputs\.lock \}\}-\$\{\{ inputs\.crysta-sha \}\}-',
@@ -1163,8 +1162,8 @@ def test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt():
         'The cache producer exports its own exact run-local artifact identity'
     )
     names = next(step for step in steps if step.get('id') == 'cache-artifact')
-    assert '$CRYSTA_SHA-$GITHUB_RUN_ATTEMPT$DIAGNOSTIC' in names['run'], (
-        'A different pin, attempt or diagnostic cannot reuse a run-local cache name'
+    assert '$CRYSTA_SHA-$GITHUB_RUN_ATTEMPT' in names['run'], (
+        'A different pin or attempt cannot reuse a run-local cache name'
     )
     download = next(
         step
@@ -1200,18 +1199,19 @@ def assert_crysta_cache_publication(steps, key, path):
         and '"${options[@]}"' in install['run']
         and '--frozen' in install['run']
     ), 'An exact cache hit can install just the locked cache tooling'
-    for hit, diagnostic in itertools.product((False, True), repeat=2):
+    for hit, event, ref in itertools.product(
+        (False, True), ('workflow_dispatch', 'pull_request'), ('refs/heads/dev', 'refs/heads/main')
+    ):
         outputs = {('warm-cache', 'cache-hit'): str(hit).lower()}
-        bindings = {'inputs.diagnostic': diagnostic}
-        assert active(prepare, 'workflow_dispatch', outputs=outputs, bindings=bindings) is (
-            not hit
-        ), 'Only a miss warms the full suite dependency graph'
-        assert active(share, 'workflow_dispatch', outputs=outputs, bindings=bindings), (
-            'Every successful preparation publishes a run-local artifact, including diagnostics'
+        assert active(prepare, event, ref, outputs=outputs) is (not hit), (
+            'Only a miss warms the full suite dependency graph'
         )
-        assert active(save, 'workflow_dispatch', outputs=outputs, bindings=bindings) is (
-            not hit and not diagnostic
-        ), 'Only a regular miss saves the persistent cache'
+        assert active(share, event, ref, outputs=outputs), (
+            'Every successful preparation publishes a run-local artifact'
+        )
+        assert active(save, event, ref, outputs=outputs) is (
+            not hit and event != 'pull_request' and ref == 'refs/heads/dev'
+        ), 'Only a cache miss on dev outside a PR may save the persistent cache'
 
 
 def test_fast_app_build_makes_the_assistant_witness_executable(tmp_path):

@@ -5,8 +5,10 @@ import ast
 import copy
 import importlib.util
 import json
+import plistlib
 import re
 import subprocess
+import tempfile
 import xml.etree.ElementTree as ET  # noqa: S405 - locally generated IFW XML
 from functools import cache
 from pathlib import Path
@@ -32,6 +34,7 @@ VARIABLE_NAMES = {
     'CODESIGN_MAC_IDENTITY',
     'CODESIGN_WIN_KEYLOCKER_HOST',
     'CODESIGN_WIN_KEYLOCKER_KEYPAIR_ALIAS',
+    'CODESIGN_WIN_TEST_BUILDS',
 }
 
 
@@ -76,6 +79,10 @@ def executable_text():
 
 def expression(value, atoms):
     value = str(value).strip().removeprefix('${{').removesuffix('}}')
+    if 'signing.runner' in atoms:
+        value = value.replace(
+            'fromJSON(needs.pin.outputs.signing)[matrix.runner]', 'signing.runner'
+        )
     for name, item in sorted(atoms.items(), key=lambda pair: len(pair[0]), reverse=True):
         value = re.sub(r'\b' + re.escape(name) + r'\b', repr(item), value)
     value = value.replace('&&', ' and ').replace('||', ' or ')
@@ -106,15 +113,45 @@ def context_atoms(event, ref, release, platform, repository, *, preview=False, f
         'github.event_name': event,
         'github.repository': repository,
         'github.event.pull_request.head.repo.fork': fork if event == 'pull_request' else '',
+        'github.event.pull_request.head.repo.full_name': (
+            ('foreign/edi' if fork else repository) if event == 'pull_request' else ''
+        ),
         'github.ref': ref,
         'runner.os': platform,
         'inputs.release_plan_run': '1234' if release else '',
         'inputs.prepare_preview_release': preview,
+        'inputs.publish_components': False,
+        'inputs.preview_run': '',
+        'inputs.windows_only': False,
+        'inputs.capture_pages': False,
+        'vars.CODESIGN_WIN_TEST_BUILDS': '',
         'env.EDI_RELEASE_PLAN': '/release-plan' if release else '',
     }
     guard = workflow()['jobs']['installers'].get('env', {}).get('EDI_CODESIGN', '')
+    if 'needs.pin.outputs.signing' in guard:
+        step = next(s for s in workflow()['jobs']['pin']['steps'] if s.get('id') == 'signing')
+        inputs = tuple((name, expression(value, atoms)) for name, value in step['env'].items())
+        runner = {'macOS': 'macos-15', 'Windows': 'windows-2022', 'Linux': 'ubuntu-24.04'}[
+            platform
+        ]
+        atoms['signing.runner'] = signing_plan(step['run'], inputs).get(runner, False)
     atoms['env.EDI_CODESIGN'] = expression(guard, atoms) if guard else ''
     return atoms
+
+
+@cache
+def signing_plan(script, inputs):
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory) / 'signing'
+        env = {name: str(value).lower() for name, value in inputs}
+        subprocess.run(
+            ['bash', '-ec', script],
+            env=env | {'GITHUB_OUTPUT': str(output)},
+            check=True,
+            timeout=3,
+        )
+        receipt = dict(line.split('=', 1) for line in output.read_text().splitlines())
+        return json.loads(receipt['runners'])
 
 
 def condition(  # noqa: PLR0913 - each argument is an Actions context input
@@ -777,9 +814,21 @@ def observe_maintenance_package(  # noqa: PLR0914, PLR0915 - one packaging trans
                 executable = destination / 'Contents/MacOS' / destination.stem
                 executable.parent.mkdir(parents=True, exist_ok=True)
                 executable.write_bytes(b'IFW generated binary')
+                (destination / 'Contents/Info.plist').write_bytes(
+                    plistlib.dumps({'CFBundleExecutable': destination.stem})
+                )
             else:
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(b'IFW generated binary')
+        if Path(args[0]).name == 'repogen':
+            destination = Path(args[-1])
+            destination.mkdir()
+            updates = ET.Element('Updates')
+            for name in args[args.index('--sha-update') + 1].split(','):
+                row = ET.SubElement(updates, 'PackageUpdate')
+                ET.SubElement(row, 'Name').text = name
+                ET.SubElement(row, 'ContentSha1').text = 'a' * 40
+            ET.ElementTree(updates).write(destination / 'Updates.xml')
         if args[0] == 'ditto':
             if '-c' in args:
                 Path(args[-1]).write_bytes(b'notary archive')
@@ -797,13 +846,21 @@ def observe_maintenance_package(  # noqa: PLR0914, PLR0915 - one packaging trans
         path.write_bytes(b'archive')
         return path
 
+    real_run = subprocess.run
     with monkeypatch.context() as patch:
         patch.setattr(package, 'SYSTEM', 'macos')
         patch.setattr(package, 'PLATFORM_ID', 'macos-arm64')
         patch.setattr(package, 'run', command)
         patch.setattr(package.subprocess, 'run', command)
-        patch.setattr(package.subprocess, 'check_output', lambda *_a, **_kw: 'arm64')
-        patch.setattr(package, 'archive_installer', archive)
+
+        def check_output(argv, **kwargs):
+            if argv[0] == 'git':
+                return real_run(argv, check=True, stdout=subprocess.PIPE, **kwargs).stdout
+            return 'arm64' if kwargs.get('text') else b'arm64'
+
+        patch.setattr(package.subprocess, 'check_output', check_output)
+        patch.setattr(package, 'deliver_installer', archive)
+        patch.setattr(package, 'add_maintenance_resource', lambda *_args: None)
         patch.setenv('EDI_CODESIGN', '1' if release else '')
         patch.setenv('EDI_CODESIGN_MAC_IDENTITY', MAC_IDENTITY)
         for name in ('EDI_NOTARY_APPLE_ID', 'EDI_NOTARY_PASSWORD', 'EDI_NOTARY_TEAM_ID'):

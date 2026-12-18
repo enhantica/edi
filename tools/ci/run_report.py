@@ -5,6 +5,7 @@
                                    [--platform NAME] [--mode full|core]
                                    [--ran STEP [--app] [--test-shards JSON]]
                                    [--require-step STEP ...]
+                                   [--outcomes DIR [--one-platform] [--previous F] [--save F]]
 
 Reads the run's jobs from GitHub (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID and
 GITHUB_RUN_ATTEMPT by default), writes a Markdown table to the job summary and prints the failures.
@@ -17,6 +18,8 @@ one of the platform's jobs and red in none. A shard runs the step only when ci_s
 it the step. An --app step may be skipped everywhere when the build job says no app input
 changed. --test-shards requires green in every planned test shard.
 Repeat --require-step to require successful test-shard steps in the platform summary.
+--outcomes compares the tests each build job listed with what the parts recorded (ADR-0145).
+--one-platform leaves out the rule for skipped tests, which needs the other platforms.
 """
 
 from __future__ import annotations
@@ -28,10 +31,16 @@ import sys
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import known_reds
+import outcomes
+
 RED = {'failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'}
 SELF = 'Report'
 UNCHANGED = 'App inputs unchanged, so the app is not built or tested'
 STAGES = ('build', 'test', 'static')
+FINAL = ('passed', 'failed', 'skipped')
 
 
 def on_platform(name: str, platform: str) -> bool:
@@ -145,6 +154,214 @@ def ran(found: list[dict], step: str, *, app: bool, test_shards: tuple[str, ...]
     return f'{step!r} ran green on no shard ({", ".join(seen) or "absent"})'
 
 
+def newest(parts: list[dict]) -> tuple[list[dict], list[str]]:
+    """The newest execution of each platform's part, and what is wrong with the records."""
+    latest: dict[tuple[str, str], dict] = {}
+    problems = []
+    for part in parts:
+        key = part['platform'], part['part']
+        held = latest.get(key)
+        if held is not None and held['attempt'] == part['attempt']:
+            problems.append(f'{key[0]} {key[1]}: two records of attempt {part["attempt"]}')
+        if held is None or part['attempt'] > held['attempt']:
+            latest[key] = part
+    return list(latest.values()), problems
+
+
+def final_problem(row: dict) -> str:
+    """Why an outcome cannot be a test's last word, or ''."""
+    outcome, seconds = row.get('outcome'), row.get('duration')
+    if outcome not in FINAL:
+        return f'has no final outcome ({outcome or "none"})'
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or seconds < 0:
+        return 'has no duration'
+    if outcome == 'failed' and not str(row.get('message') or '').strip():
+        return 'failed without its failure text'
+    return ''
+
+
+def cut_failures(part: dict) -> list[str]:
+    """The failures a part recorded before it was cut short, which its own log never sums up."""
+    if all(row['outcome'] in FINAL for row in part['outcomes']):
+        return []
+    return [
+        f'{part["platform"]}: {row["id"]}: failed before {part["part"]} was cut: {row["message"]}'
+        for row in part['outcomes']
+        if row['outcome'] == 'failed'
+    ]
+
+
+def in_part(expected: str, actual: str) -> bool:
+    """Whether a test that ran in `core 3/4` was expected there, or anywhere in `core`."""
+    return actual == expected or actual.startswith(f'{expected} ')
+
+
+def passes(parts: list[dict], witnesses: list[dict], head: str) -> dict[str, set[str]]:
+    """The platforms each test passed on at this commit, in this run or in a witness."""
+    found: dict[str, set[str]] = {}
+    for part in newest(parts)[0]:
+        for row in part['outcomes']:
+            if row['outcome'] == 'passed':
+                found.setdefault(row['id'], set()).add(part['platform'])
+    for row in witnesses:
+        if row.get('head') == head and row['outcome'] == 'passed' and not final_problem(row):
+            found.setdefault(row['id'], set()).add(row['platform'])
+    return found
+
+
+def account(expected: list[dict], parts: list[dict]) -> tuple[list[str], list[tuple[str, str]]]:
+    """Tests without one final outcome, and the (platform, test) pairs that did not run there."""
+    latest, problems = newest(parts)
+    ran: dict[tuple[str, str], list[tuple[str, dict]]] = {}
+    for part in latest:
+        problems.extend(cut_failures(part))
+        for row in part['outcomes']:
+            ran.setdefault((part['platform'], row['id']), []).append((part['part'], row))
+    skipped, listed = [], set()
+    for want in expected:
+        key = platform, test = want['platform'], want['id']
+        name = f'{platform}: {test}'
+        if key in listed:
+            problems.append(f'{name}: listed twice by the build')
+            continue
+        listed.add(key)
+        rows = ran.get(key, [])
+        if len(rows) > 1:
+            problems.append(f'{name}: ran in {", ".join(part for part, _ in rows)}')
+            continue
+        if rows and not in_part(want['part'], rows[0][0]):
+            problems.append(f'{name}: expected in {want["part"]}, ran in {rows[0][0]}')
+        if rows and (why := final_problem(rows[0][1])):
+            problems.append(f'{name}: {why}')
+            continue
+        if not rows and want['applicable']:
+            problems.append(f'{name}: no outcome from {want["part"]}')
+            continue
+        if not rows or rows[0][1]['outcome'] == 'skipped':
+            skipped.append(key)
+    problems.extend(
+        f'{platform}: {test}: ran, and the build did not list it'
+        for platform, test in sorted(ran.keys() - listed)
+    )
+    return problems, skipped
+
+
+def reconcile(
+    *,
+    head: str,
+    expected: list[dict],
+    parts: list[dict],
+    witnesses: list[dict],
+    previous: list[dict],
+) -> list[str]:
+    """What is missing, unfinished or newly skipped between the build's test list and the parts.
+
+    A test that does not apply to its platform, or that skipped there, needs a pass on another
+    platform: in this run, or in a witness taken at the same commit. One that passed on its own
+    platform in the last accepted run cannot skip there now, whatever its declaration says.
+    """
+    problems, skipped = account(expected, parts)
+    passed = passes(parts, witnesses, head)
+    before = {(row['platform'], row['id']) for row in previous if row['outcome'] == 'passed'}
+    for platform, test in skipped:
+        if (platform, test) in before:
+            problems.append(f'{platform}: {test}: skipped here, and passed here in the last run')
+        elif not passed.get(test, set()) - {platform}:
+            problems.append(f'{platform}: {test}: skipped here, and no other platform passed it')
+    return problems
+
+
+def expand_files(expected: list[dict]) -> list[dict]:
+    """A file that skips itself stands for the tests that another platform lists in it."""
+    tests: dict[str, set[str]] = {}
+    for row in expected:
+        path, _, test = row['id'].partition('::')
+        if test:
+            tests.setdefault(path, set()).add(row['id'])
+    rows = []
+    for row in expected:
+        ids = sorted(tests.get(row['id'], ())) if '::' not in row['id'] else []
+        rows.extend([{**row, 'id': test} for test in ids] or [row])
+    return rows
+
+
+def gather(folder: Path) -> tuple[list[dict], list[dict]]:
+    """The newest list of each platform, and every part's record, from the run's artifacts."""
+    lists: dict[str, tuple[int, Path]] = {}
+    for path in folder.glob('tests-*/*.jsonl'):
+        attempt = int(path.parent.name.rpartition('-')[2])
+        if attempt > lists.get(path.stem, (0, path))[0]:
+            lists[path.stem] = attempt, path
+    expected = [
+        json.loads(line)
+        for _, path in lists.values()
+        for line in path.read_text(encoding='utf-8').splitlines()
+    ]
+    parts = [outcomes.read(path) for path in sorted(folder.glob('outcomes-*/**/*.jsonl'))]
+    return expand_files(expected), parts
+
+
+def report_outcomes(args: argparse.Namespace, found: list[dict]) -> int:
+    """Compare the lists with the records, save every outcome, and show what does not add up."""
+    folder, head = Path(args.outcomes), os.environ.get('GITHUB_SHA', '')
+    expected, parts = gather(folder)
+    previous = json.loads(Path(args.previous).read_text(encoding='utf-8')) if args.previous else []
+    if args.one_platform:
+        problems = account(expected, parts)[0]
+    else:
+        problems = reconcile(
+            head=head, expected=expected, parts=parts, witnesses=[], previous=previous
+        )
+    built = {
+        job['name'].removeprefix('build · ')
+        for job in found
+        if job.get('name', '').startswith('build · ') and result(job) == 'success'
+    }
+    lists = {path.stem for path in folder.glob('tests-*/*.jsonl')}
+    problems[:0] = [f'{name}: the build listed no tests' for name in sorted(built - lists)]
+    rows = [
+        {**row, 'platform': part['platform'], 'part': part['part'], 'head': head}
+        for part in newest(parts)[0]
+        for row in part['outcomes']
+    ]
+    if args.save:  # the release check tells a listed red from any other
+        listed = known_reds.read()
+        saved = [
+            {**row, 'outcome': 'known-red'}
+            if row['outcome'] == 'failed'
+            and row['platform'] in getattr(listed.get(row['id']), 'platforms', ())
+            else row
+            for row in rows
+        ]
+        Path(args.save).write_text(json.dumps(saved, ensure_ascii=False), encoding='utf-8')
+    counts: dict[tuple[str, str], dict] = {}
+    for row in rows:
+        held = counts.setdefault((row['platform'], row['part']), dict.fromkeys(FINAL, 0))
+        held[row['outcome']] = held.get(row['outcome'], 0) + 1
+        held['minutes'] = held.get('minutes', 0) + (row['duration'] or 0) / 60
+    lines = [
+        '',
+        f'## {len(problems)} tests without a counted result'
+        if problems
+        else '## Every test counted',
+        '',
+        *(f'- {cell(problem)}' for problem in problems[:100]),
+        '',
+        '| Platform | Part | Passed | Failed | Skipped | Minutes |',
+        '|---|---|---|---|---|---|',
+    ]
+    for (name, part), held in sorted(counts.items()):
+        numbers = ' | '.join(str(held[key]) for key in FINAL)
+        lines.append(f'| {name} | {part} | {numbers} | {held["minutes"]:.0f} |')
+    if args.summary:
+        with Path(args.summary).open('a', encoding='utf-8') as target:
+            target.write('\n'.join(lines) + '\n')
+    for problem in problems:
+        print(f'no result: {problem}')
+    print(f'run-report: {len(expected)} tests listed, {len(rows)} outcomes, {len(problems)} wrong')
+    return 1 if problems else 0
+
+
 def summarize(
     found: list[dict],
     *,
@@ -197,6 +414,12 @@ def main() -> int:
         '--require-step', action='append', default=[], help='require on a test shard'
     )
     parser.add_argument('--app', action='store_true', help='--ran: an app step')
+    parser.add_argument('--outcomes', default='', help="folder of the run's lists and records")
+    parser.add_argument('--one-platform', action='store_true', help='--outcomes: no skip rule')
+    parser.add_argument(
+        '--previous', default='', help="--outcomes: the last accepted run's --save"
+    )
+    parser.add_argument('--save', default='', help='--outcomes: write every outcome to this file')
     parser.add_argument('--test-shards', type=json.loads, help='--ran: the required matrix names')
     args = parser.parse_args()
     if args.mode is not None and (not args.platform or args.ran):
@@ -217,6 +440,8 @@ def main() -> int:
         print('run-report: needs GITHUB_REPOSITORY, a run id and GITHUB_TOKEN', file=sys.stderr)
         return 2
     found = jobs(repo, args.run, args.attempt, token)
+    if args.outcomes:
+        return report_outcomes(args, found)
     if args.platform:
         found = [job for job in found if on_platform(job.get('name', ''), args.platform)]
     if args.ran:

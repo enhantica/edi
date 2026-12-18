@@ -42,6 +42,8 @@ COLLECTION = 'enhantica/edi-data'
 SITE_PINS = 'crysta-commits.json'
 PIN = re.compile(rb'^CRYSTA_COMMIT *= *"([0-9a-f]{40})"', re.MULTILINE)
 CATEGORY_CENSUS = 'data/category-census.json'
+# A listed line has a letter, so a line without one holds none, unless an escape spells it.
+MAY_QUOTE = re.compile(rb'[A-Za-z&\\]')
 CENSUS_IDENTIFIER = re.compile(rb'"[A-Za-z_][A-Za-z_0-9]*",?')
 
 
@@ -252,14 +254,20 @@ def lists(home: Path, pins: set[str], public: list[tuple[Path, str]]) -> Lists:
     within = source_lists.Source(lines)
     known: set[str] = set()
     inside: set[str] = set()
+    seen: set[bytes] = set()
     for where, ids in shown.items():
         known |= ids
         for data in opened(contents(where, ids)):
             known.add(source_lists.blob_id(data))
-            lines -= bare(data, settings=True)
-            if source_lists.is_text(data):
-                for line in data.splitlines():
-                    inside.update(within.hits(line))
+            if not source_lists.is_text(data):
+                continue
+            # Measured data repeats millions of lines, most of them numbers; each is read once.
+            fresh = {line for line in data.splitlines() if MAY_QUOTE.search(line)} - seen
+            seen |= fresh
+            for line in fresh:
+                text = line.strip()
+                lines -= {text, *source_lists.values(text)}
+                inside.update(within.hits(line))
     listed = {
         entry: line
         for line in lines
@@ -354,7 +362,9 @@ def prepare(temp: Path, args: argparse.Namespace) -> int:
     if args.site:
         pins |= deployed(args.site)
         (args.site / SITE_PINS).write_text(json.dumps(sorted(pins)) + '\n', encoding='utf-8')
-    base = branch_head(temp, args.base, os.environ['TOKEN']) if args.base else None
+    base = args.base or None
+    if base and not re.fullmatch(r'[0-9a-f]{40}', base):
+        base = branch_head(temp, base, os.environ['TOKEN'])
     if base:
         pins.add(base)
     home = temp / 'crysta'

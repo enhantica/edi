@@ -42,13 +42,14 @@ a cross-environment dependency, so the default environment stays Qt-free.
   accept** — the same checks with the `full` group, the notebooks and the strict docs build;
   `tools/ci/local-ci.sh` runs it (`merge-tasks`), in lockstep with the workflow's non-PR path.
   The named irreducible residual is the macOS leg.
-- CI on PR runs `group-quick`; `group-full` runs on merge (`push: main`) — a two-platform
-  double-check on top of the local cadence, never a different cadence. Both groups select the
-  same tiers (`tests/test-groups.json`). CI runs that selection as parallel jobs per platform
+- CI on a pull request into `dev` runs the tests its change selects on Linux. The nightly, the release candidate
+  and the macOS full run take the rest (ADR-0145). They run the groups of `tests/test-groups.json` as parallel jobs
+  per platform
   (owner, 2026-10-08): the C++ unit tests, `unit` and `integration` in each platform's job (`Linux`, `macOS`, `Windows`)
-  (`core-tests`), and `system` in three `system` jobs (`system-tests-part <part>`), which
-  pytest-split balances by the test times recorded on `main`; a test with no recorded time counts
-  as the average, so nothing is listed by hand.
+  (`core-tests`), and `system` in the `system` jobs (`system-tests-part <part>`), which
+  `tools/ci/system_split.py` balances by the test times recorded on `dev`; a test with no recorded time counts
+  as the average. A file stays in one part, and the files that share an observer of the app
+  (`system_together` in `tools/ci/ci-shards.json`) stay together, so each observer is built once.
   The last job, `Report` (`tools/ci/run_report.py`), always runs: it writes one table of every
   job's and step's result to the run summary and fails if any job failed.
 

@@ -661,7 +661,7 @@ std::string detail::fresh_archive_directory_at(const std::string& kind,const std
 namespace detail {
 namespace {
 // The one move of a stage to its final name, refusing a name that exists.
-void move_to_new_name(const fs::path& from,const fs::path& to) {
+void move_to_new_name([[maybe_unused]] const fs::path& from,[[maybe_unused]] const fs::path& to) {
 #if defined(_WIN32)
     if(!::MoveFileW(from.c_str(),to.c_str())) {
         const DWORD code=::GetLastError();

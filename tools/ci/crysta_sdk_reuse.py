@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Find the run that built a crysta SDK for a commit and recipe, on any branch.
 
-A cache is read only from its own branch and the base branch, so a pull request into main cannot
-see the SDK a dev run built for the same crysta commit. Each SDK build therefore also uploads a
-small index artifact named for the platform, commit and recipe; this finds the newest unexpired
-one.
+Each SDK build uploads a small index artifact named for the platform, commit and recipe, and any
+run of any branch finds the newest unexpired one. crysta-pin.yml asks here before it builds;
+every other workflow takes what is found or refuses (crysta_archives.py).
 
     python3 tools/ci/crysta_sdk_reuse.py --repo OWNER/NAME --name ARTIFACT
         prints `run=<id>` (empty when no run has one) for $GITHUB_OUTPUT
@@ -19,18 +18,34 @@ import sys
 from urllib.parse import quote
 
 
-def newest_run(artifacts: list[dict], name: str) -> str:
-    """The run of the newest unexpired artifact with exactly this name, or ''."""
+def index_name(platform: str, sha: str, recipe: str) -> str:
+    """The small artifact a build uploads beside its archive, so that any run can find it."""
+    return f'edi-crysta-sdk-index-{platform}-{sha}-{recipe}'
+
+
+def own(artifact: dict) -> bool:
+    """Whether a run of this repository's own branch made it, not a fork's."""
+    run = artifact.get('workflow_run') or {}
+    return run.get('head_repository_id') == run.get('repository_id')
+
+
+def newest(artifacts: list[dict], name: str) -> dict | None:
+    """The newest unexpired artifact with exactly this name."""
     found = [
         a
         for a in artifacts
         if a.get('name') == name
         and a.get('expired') is False
+        and own(a)
         and isinstance((a.get('workflow_run') or {}).get('id'), int)
     ]
-    if not found:
-        return ''
-    return str(max(found, key=lambda a: a.get('created_at') or '')['workflow_run']['id'])
+    return max(found, key=lambda a: a.get('created_at') or '') if found else None
+
+
+def newest_run(artifacts: list[dict], name: str) -> str:
+    """The run of the newest unexpired artifact with exactly this name, or ''."""
+    found = newest(artifacts, name)
+    return str(found['workflow_run']['id']) if found else ''
 
 
 def main() -> int:

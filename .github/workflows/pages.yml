@@ -1,6 +1,7 @@
 # Stable release tags publish the public docs. Main builds the browser preview and release archive.
 # The two publishers update edi-sites' deploy-docs branch for easydiffraction.org (ADR-0065).
 name: Docs site
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Docs site · {0} · {1}', inputs.component, github.ref_name) || '' }}
 
 on:
   push:
@@ -35,16 +36,14 @@ jobs:
       - id: pin
         run: bash tools/ci/crysta-source.sh
 
-  # The crysta SDK, built once per crysta commit (edi ADR-0083).
+  # The pinned crysta commit's archives, from the crysta-pin run that built them (ADR-0145).
   crysta-sdk:
     if: github.event_name != 'release' || (!github.event.release.prerelease && startsWith(github.ref, 'refs/tags/v'))
     needs: pin
-    uses: ./.github/workflows/crysta-sdk.yml
-    secrets: inherit
+    uses: ./.github/workflows/crysta-archives.yml
     with:
       crysta-sha: ${{ needs.pin.outputs.sha }}
-      # The docs and the web app build on Linux, after that SDK alone.
-      linux-only: true
+      platforms: linux-64 wasm32
 
   docs:
     timeout-minutes: 39
@@ -171,7 +170,7 @@ jobs:
         shell: bash
         run: pixi run -e app wasm-toolchain
       - name: Save the WebAssembly toolchain
-        if: steps.wasm-cache.outputs.toolchain-hit != 'true'
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && steps.wasm-cache.outputs.toolchain-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/edi-wasm
@@ -179,6 +178,9 @@ jobs:
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: wasm32
       - name: crysta's source, whose lines no later step prints or stores
         uses: ./.github/actions/crysta-source
         with:
@@ -209,7 +211,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: pixi run --skip-deps ccache --show-stats --verbose
       - name: Save the WebAssembly compiler cache
-        if: ${{ !cancelled() && steps.wasm-cache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.wasm-cache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --skip-deps python

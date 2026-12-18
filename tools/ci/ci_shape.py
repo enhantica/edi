@@ -2,9 +2,15 @@
 """Check that each platform of tools/ci/ci-shards.json has one job shape in ci.yml (ADR-0121).
 
     python3 tools/ci/ci_shape.py [WORKFLOW]
+    python3 BASE/tools/ci/ci_shape.py --required BASE/tools/ci/required-steps.json
+
+The second form checks the workflows in the current directory against another commit's list of
+required jobs and steps. CI's lint job runs the base branch's copy of this file and of the list, so
+a pull request cannot drop a job, a step or the check itself together with its entry (ADR-0145).
 
 Each platform P has `build · P`, `test · P · <shard>` over the shards the `changes` job gives it,
-`static · P · <shard>` beside the build, and `report · P` after all of them. The run-wide `Report`
+`static · P · <shard>` beside the build, and `report · P` after all of them. Each desktop platform
+also has `native · P` beside its build, whose archive the build restores. The run-wide `Report`
 job needs every one of these jobs.
 Prints each problem and exits 1.
 """
@@ -25,7 +31,7 @@ WORKFLOWS = ROOT / '.github/workflows'
 PUBLICATION_ENVIRONMENTS = {
     'installers.yml': {'publish-installers': 'testing-feed'},
     'pages.yml': {'publish-docs': 'public-site', 'publish-wasm': 'public-site'},
-    'release-publish.yml': {'publish-downloads': 'public-site'},
+    'release-publish.yml': {'publish-webapp': 'public-site', 'publish-downloads': 'public-site'},
 }
 
 
@@ -71,7 +77,7 @@ def system_app_handoff(jobs: dict) -> list[str]:
         'path': path,
     }
     found = []
-    for key, platform in (('system', 'linux'), ('system-macos', 'macos')):
+    for key, platform in (('system', 'linux'), ('cif', 'linux')):
         job = jobs.get(key) or {}
         build = f'build-{platform}'
         producer = jobs.get(build) or {}
@@ -87,12 +93,12 @@ def system_app_handoff(jobs: dict) -> list[str]:
         env = job.get('env') or {}
         bound = {
             'APP_ATTEMPT': f'${{{{ needs.{build}.outputs.app_attempt }}}}',
-            'APP_PLATFORM': '${{ matrix.platform }}',
         }
         if (
             build not in needs(job)
             or producer.get('outputs', {}).get('app_attempt') != attempt
             or bound.items() - env.items()
+            or str(env.get('APP_PLATFORM')).lower() not in {'${{ matrix.platform }}', platform}
         ):
             found.append(f'{key}: bind the app to the platform producer attempt')
         if (
@@ -129,13 +135,80 @@ def system_app_handoff(jobs: dict) -> list[str]:
     return found
 
 
-def sdk_build(spec: dict, platform: str) -> list[str]:
-    """Native builds only start after the SDK for their platform is ready."""
-    sdk = f'sdk-{platform}'
-    success = f"&& needs.{sdk}.result == 'success' &&"
-    if sdk not in needs(spec) or success not in spec.get('if', ''):
-        return [f'build-{platform} must require a successful {sdk}']
+def sdk_build(spec: dict, key: str) -> list[str]:
+    """Native builds only start once the run holds crysta's archives."""
+    success = "&& needs.crysta-sdk.result == 'success' &&"
+    if 'crysta-sdk' not in needs(spec) or success not in spec.get('if', ''):
+        return [f'{key} must require a successful crysta-sdk']
     return []
+
+
+def native_handoff(spec: dict, platform: str) -> list[str]:
+    """The build job takes the native job's archive and compiles no native tree of its own."""
+    steps = spec.get('steps') or []
+    if any('EDI_CORE_TARGETS' in (step.get('env') or {}) for step in steps) or not any(
+        step.get('uses') == 'actions/download-artifact@v4'
+        and str((step.get('with') or {}).get('name', '')).startswith('edi-native-')
+        for step in steps
+    ):
+        return [f"{platform}: the build job must restore the native job's archive, not compile it"]
+    return []
+
+
+# What compiles or tests crysta, by the text that starts it.
+CRYSTA_PRODUCERS = re.compile(
+    r'workflows/crysta(?:-sdk)?\.yml|crysta-compile(?!\.sh"? --key)|crysta-browser-observers'
+    r'|crysta_tasks\.py|pack-sdk\.sh|web_(?:parallel|simd)/build\.py'
+)
+CRYSTA_WORKFLOWS = {'crysta-pin.yml', 'crysta-sdk.yml', 'crysta.yml', 'isodistort.yml'}
+
+
+def crysta_path_problems(workflows: dict[str, dict]) -> list[str]:
+    """Only crysta-pin.yml reaches what builds or tests crysta (ADR-0145)."""
+    found = []
+    for script in sorted((ROOT / 'tools/ci').glob('*.sh')):
+        lines = script.read_text(encoding='utf-8').splitlines()
+        code = '\n'.join(line for line in lines if not line.lstrip().startswith(('#', 'echo ')))
+        if not script.name.startswith('crysta-') and (match := CRYSTA_PRODUCERS.search(code)):
+            found.append(f'{script.name}: {match[0]} builds or tests crysta')
+    for filename, workflow in sorted(workflows.items()):
+        called = {'uses': [], 'run': []}
+        for job in (workflow.get('jobs') or {}).values():
+            for node in [job, *(job.get('steps') or [])]:
+                for key in called:
+                    called[key] += str(node.get(key) or '').splitlines()
+        code = [line for line in called['run'] if not line.lstrip().startswith('#')]
+        text = '\n'.join([*called['uses'], *code])
+        if filename not in CRYSTA_WORKFLOWS and (match := CRYSTA_PRODUCERS.search(text)):
+            found.append(f'{filename}: {match[0]} builds or tests crysta; only crysta-pin.yml may')
+        if filename != 'crysta-pin.yml':
+            found += [
+                f'{filename}: only crysta-pin.yml may call {name}'
+                for name in sorted(CRYSTA_WORKFLOWS - {'crysta-pin.yml'})
+                if f'workflows/{name}' in text and filename in CRYSTA_WORKFLOWS
+            ]
+        jobs = workflow.get('jobs') or {}
+        for key, job in jobs.items():
+            takes = any('actions/crysta-sdk' in s.get('uses', '') for s in job.get('steps') or [])
+            if filename in CRYSTA_WORKFLOWS or not takes:
+                continue
+            if 'crysta-archives.yml' not in jobs.get('crysta-sdk', {}).get('uses', ''):
+                found.append(f'{filename}: {key} takes a crysta archive the run never fetched')
+            elif 'crysta-sdk' not in before(jobs, key):
+                found.append(f'{filename}: {key} must start after crysta-sdk')
+    return found
+
+
+def before(jobs: dict, key: str) -> set[str]:
+    """Every job that has ended before this one starts."""
+    found: set[str] = set()
+    waiting = list(needs(jobs[key]))
+    while waiting:
+        name = waiting.pop()
+        if name not in found:
+            found.add(name)
+            waiting += needs(jobs.get(name, {}))
+    return found
 
 
 def desktop_reuse(spec: dict, platform: str) -> list[str]:
@@ -183,11 +256,20 @@ def desktop_reuse(spec: dict, platform: str) -> list[str]:
     return found
 
 
-def moc_handoff(spec: dict, static: str, moc: str) -> list[str]:
-    steps = spec.get('steps') or []
-    verified = [step for step in steps if 'moc_artifact.py restore' in step.get('run', '')]
-    if needs(spec) != {'changes', moc} or len(verified) != 1:
-        return [f'{static} must verify the shared generated moc files from {moc}']
+def moc_handoff(jobs: dict, static: str, build: str) -> list[str]:
+    def runs(key: str, command: str) -> int:
+        steps = (jobs.get(key) or {}).get('steps') or []
+        return sum(command in step.get('run', '') for step in steps)
+
+    spec = jobs.get(static) or {}
+    named = f'${{{{ needs.{build}.outputs.moc_artifact }}}}'
+    if (
+        needs(spec) != {'changes', build}
+        or (spec.get('env') or {}).get('MOC_ARTIFACT') != named
+        or runs(static, 'moc_artifact.py restore') != 1
+        or runs(build, 'moc_artifact.py pack') != 1
+    ):
+        return [f'{static} must verify the generated moc files {build} packed']
     return []
 
 
@@ -283,8 +365,9 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
     jobs = workflow.get('jobs') or {}
     outputs = (jobs.get('changes') or {}).get('outputs') or {}
     found = []
-    if set(table.get('static', [])) != set(table['shards']):
-        found.append('every platform in the shard table needs a static cohort')
+    # The code is analysed once, on Linux (ADR-0145); the browser keeps its startup check.
+    if not {'Linux', 'WebAssembly'} <= set(table.get('static', [])) <= set(table['shards']):
+        found.append('Linux and WebAssembly need static parts, and only listed platforms have any')
 
     def bounded(key: str) -> None:
         timeout = jobs.get(key, {}).get('timeout-minutes')
@@ -318,8 +401,14 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
         )
         job(build, f'build · {platform}', {'changes'})
         if p in {'linux', 'macos', 'windows'} and build in jobs:
-            found += sdk_build(jobs[build], p)
+            found += sdk_build(jobs[build], build)
             found += desktop_reuse(jobs[build], platform)
+            found += native_handoff(jobs[build], platform)
+        native = [f'native-{p}'] if p in {'linux', 'macos', 'windows'} else []
+        for key in native:
+            job(key, f'native · {platform}', {'changes'})
+            if key in jobs:
+                found += sdk_build(jobs[key], key)
         job(test, f'test · {platform}', {build}, shards)
         bounded(test)
         if test in jobs:
@@ -333,22 +422,189 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
         job(static, f'static · {platform}', {'changes'}, static_shards)
         bounded(static)
         if p != 'webassembly':
-            moc = f'moc-{p}'
-            job(moc, f'moc · {platform}', {'changes', f'sdk-{p}'})
-            bounded(moc)
-            platform_jobs.append(moc)
-            found += moc_handoff(jobs.get(static, {}), static, moc)
-        job(report, f'report · {platform}', set(keys))
-        platform_jobs += [*keys, report]
+            found += moc_handoff(jobs, static, build)
+        job(report, f'report · {platform}', {*keys, *native})
+        platform_jobs += [*native, *keys, report]
     found += report_needs(jobs, [*platform_jobs, 'replay-app', 'qualify-app-linux'])
     found += app_replay_problems(jobs)
     found += system_app_handoff(jobs)
-    for key in ('system', 'system-macos'):
+    for key in ('system', 'cif'):
         bounded(key)
     web_static = jobs.get('static-webassembly', {}).get('steps', [])
     if not any('tools/ci/wasm_static.py' in step.get('run', '') for step in web_static):
         found.append('WebAssembly static checks must run the browser startup syntax check')
     return found
+
+
+PART = re.compile(r' · (?:\S+ )?(\d+)/(\d+)$')
+PLACEHOLDER = re.compile(r'\$\{\{(.*?)\}\}')
+
+
+def plain(condition: object) -> str:
+    """A condition's text without its wrapper or line breaks, '' for none."""
+    if condition is None:
+        return ''
+    text = str(condition).lower() if isinstance(condition, bool) else str(condition)
+    return ' '.join(text.strip().removeprefix('${{').removesuffix('}}').split())
+
+
+def condition(node: dict) -> str:
+    """What decides whether a job or step runs and whether its failure counts."""
+    soft = node.get('continue-on-error')
+    return plain(node.get('if')) + (f' [continue-on-error: {plain(soft)}]' if soft else '')
+
+
+def matrix_rows(job: dict) -> list[dict]:
+    """The matrix rows written in the workflow, [] when a step of the run computes them."""
+    matrix = (job.get('strategy') or {}).get('matrix') or {}
+    if isinstance(matrix, str):
+        return []
+    include = matrix.get('include')
+    if isinstance(include, list):
+        return include
+    if isinstance(include, str):
+        # fromJSON(condition && '[...]' || '[...]') names the rows of every route.
+        rows = [row for text in re.findall(r"'(\[.*?\])'", include) for row in json.loads(text)]
+        return [row for i, row in enumerate(rows) if row not in rows[:i]]
+    axes = [
+        (key, values)
+        for key, values in matrix.items()
+        if key != 'exclude' and isinstance(values, list)
+    ]
+    return [{key: value} for key, values in axes for value in values] if len(axes) == 1 else []
+
+
+def job_names(job: dict, key: str) -> list[str]:
+    """The names GitHub shows, each cut before the first value only the run knows."""
+
+    def name(row: dict) -> str:
+        title = str(job.get('name') or key)
+        for match in PLACEHOLDER.finditer(title):
+            value = row.get(match[1].strip().removeprefix('matrix.'))
+            if value is None:
+                return title[: title.index(match[0])].rstrip(' ·') or key
+            title = title.replace(match[0], str(value), 1)
+        return title
+
+    return [name(row) for row in matrix_rows(job) or [{}]]
+
+
+def workflow_jobs(workflows: dict[str, dict], filename: str, prefix: str = '', above=()) -> list:
+    """Every job of a workflow as (name, conditions, steps), through the workflows it calls."""
+    found = []
+    for key, job in (workflows.get(filename, {}).get('jobs') or {}).items():
+        conditions = [*above, condition(job)]
+        called = job.get('uses', '')
+        if called.startswith('./.github/workflows/'):
+            name = f'{prefix}{job.get("name") or key} / '
+            found += workflow_jobs(workflows, called.rsplit('/', 1)[1], name, conditions)
+            continue
+        steps: dict[str, list[str]] = {}
+        for step in job.get('steps') or []:
+            if step.get('name'):
+                steps.setdefault(step['name'], []).append(condition(step))
+        conditions = [text for text in conditions if text]
+        found += [(prefix + name, conditions, steps) for name in job_names(job, key)]
+    return found
+
+
+def rows(required: dict) -> set[tuple]:
+    """The jobs and steps a first pull request declared as going away."""
+    retired = required.get('retired', [])
+    return {(row['workflow'], row['job'], row.get('step')) for row in retired}
+
+
+def required_problems(required: dict, workflows: dict[str, dict]) -> list[str]:
+    """Every listed job and step that is gone, renamed, badly split or newly conditional."""
+    retired = rows(required)
+    found = []
+    for filename, jobs in required['workflows'].items():
+        present = workflow_jobs(workflows, filename)
+        for title, entry in jobs.items():
+            if (filename, title, None) in retired:
+                continue
+            mine = [job for job in present if PART.sub('', job[0]) == title]
+            parts = [part for name, _, _ in mine if (part := PART.search(name))]
+            numbers = sorted((int(part[1]), int(part[2])) for part in parts)
+            if numbers and numbers != [(k, len(mine)) for k in range(1, len(mine) + 1)]:
+                found.append(f'{filename}: {title!r} is not split into parts 1 to N of one N')
+            if not parts and len(mine) < entry.get('runs', 1):
+                found.append(f'{filename}: {len(mine)} jobs {title!r}, not {entry.get("runs", 1)}')
+            for name, conditions, steps in mine:
+                if conditions not in entry['if']:
+                    found.append(f'{filename}: {name!r} has another condition: {conditions}')
+                for step, accepted in entry['steps'].items():
+                    if (filename, title, step) in retired:
+                        continue
+                    if step not in steps:
+                        found.append(f'{filename}: {name!r} has no step {step!r}')
+                    elif not set(steps[step]) <= set(accepted.get('if', [''])):
+                        what = f'{step!r} of {name!r}'
+                        found.append(f'{filename}: {what} has another condition: {steps[step]}')
+    return found
+
+
+def contract_problems(base: dict, own: dict, workflows: dict[str, dict]) -> list[str]:
+    """The base branch's list holds for these workflows, and the change keeps its own list usable.
+
+    A removal takes two pull requests: the first adds a `retired` row, the second removes the job
+    or step. A new condition goes the same way, as a second accepted text.
+    """
+    retired = rows(base)
+    found = required_problems(base, workflows)
+    for filename, jobs in base['workflows'].items():
+        kept = own['workflows'].get(filename, {})
+        for title, entry in jobs.items():
+            steps = kept.get(title, {}).get('steps', {})
+            lost = [step for step in entry['steps'] if step not in steps]
+            for step in [None] if title not in kept else lost:
+                if {(filename, title, None), (filename, title, step)} & retired:
+                    continue
+                what = f'{title!r}' if step is None else f'{step!r} of {title!r}'
+                found.append(f'required-steps.json: {what} has no retired row on the base branch')
+    # A list that does not fit its own workflows would fail the next pull request, not this one.
+    found += [line for line in required_problems(own, workflows) if line not in found]
+    found += [
+        f'required-steps.json: the retired row of {row["job"]!r} needs a date and a reason'
+        for row in own.get('retired', [])
+        if not row.get('date') or not row.get('reason')
+    ]
+    for route, spec in own['routes'].items():
+        named = {*spec['jobs'], *spec.get('selected', [])}
+        for title in sorted(named - set(own['workflows'].get(spec['workflow'], {}))):
+            found.append(f'required-steps.json: route {route} names {title!r}, which has no entry')
+    called = {
+        job['uses'].rsplit('/', 1)[1]
+        for workflow in workflows.values()
+        for job in (workflow.get('jobs') or {}).values()
+        if job.get('uses', '').startswith('./.github/workflows/')
+    }
+    known = {*own['workflows'], *own['other_workflows'], *called}
+    found += [
+        f'required-steps.json: {filename} is neither on a route nor in other_workflows'
+        for filename in sorted(workflows.keys() - known)
+    ]
+    return found
+
+
+def read_workflows(folder: Path) -> dict[str, dict]:
+    paths = sorted([*folder.glob('*.yml'), *folder.glob('*.yaml')])
+    return {path.name: yaml.safe_load(path.read_text(encoding='utf-8')) or {} for path in paths}
+
+
+def check_required(base: Path) -> int:
+    """Check the current directory against the base list at `base`."""
+    own = Path('tools/ci/required-steps.json')
+    if not own.is_file():
+        print(f'ci-shape: the change removes {own}', file=sys.stderr)
+        return 1
+    lists = [json.loads(path.read_text(encoding='utf-8')) for path in (base, own)]
+    found = contract_problems(*lists, read_workflows(Path('.github/workflows')))
+    for line in found:
+        print(f'ci-shape: {line}', file=sys.stderr)
+    if not found:
+        print("ci-shape: every required job and step of the base branch's list is in place")
+    return 1 if found else 0
 
 
 def crysta_python_cache_shape(jobs: dict) -> list[str]:
@@ -396,14 +652,14 @@ def crysta_python_cache_shape(jobs: dict) -> list[str]:
     ):
         found.append('Crysta Linux Python must hand on only the checked exact-key compiler cache')
     timeout = shards.get('timeout-minutes')
-    if type(timeout) is not int or not 0 < timeout <= 30:
-        found.append('Crysta Linux Python shards must finish within 30 minutes including setup')
+    if type(timeout) is not int or not 0 < timeout <= 60:
+        found.append('Crysta Linux Python shards must finish within an hour including setup')
     suite = consumed.get('Hidden numerical suite with coverage (Python tiers)', {})
     if (
         '--dependencies-only'
         not in produced.get('Prepare the numerical suite dependencies once', {}).get('run', '')
         or type(suite.get('timeout-minutes')) is not int
-        or not 0 < suite['timeout-minutes'] <= 30
+        or not 0 < suite['timeout-minutes'] < timeout
         or 'cpp-ci suite-coverage' not in suite.get('run', '')
     ):
         found.append('Crysta Linux Python needs shared preparation and a bounded coverage step')
@@ -414,12 +670,11 @@ def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
     """The full Crysta cohorts read their own matrices and select runtime shards."""
     found = []
     counts = table['crysta_python_full']
-    if set(counts) != {'Linux', 'macOS'} or any(
-        set(groups) != {'others', 'nightly'}
-        or any(type(n) is not int or n < 1 for n in groups.values())
-        for groups in counts.values()
+    groups = {platform: set(parts) for platform, parts in counts.items()}
+    if groups != {'Linux': {'others', 'nightly'}, 'macOS': {'others'}} or any(
+        type(n) is not int or n < 1 for parts in counts.values() for n in parts.values()
     ):
-        found.append('the Crysta Python shard table needs positive counts per platform and group')
+        found.append('the Crysta Python shard table needs both Linux groups and one for macOS')
     python_jobs = (
         (
             'python-full',
@@ -473,33 +728,32 @@ def cadence_problems(workflow: dict, schedule: dict) -> list[str]:
     found = []
     fast = jobs.get('fast-gate', {})
     if (
-        needs(fast) != {'changes', 'lint', 'build-linux', 'test-linux', 'crysta'}
+        needs(fast) != {'changes', 'lint', 'build-linux', 'test-linux'}
         or fast.get('runs-on') != jobs['build-linux']['runs-on']
         or "needs.changes.outputs.mode == 'fast'" not in fast.get('if', '')
     ):
         found.append('Fast gate must check the Linux build, lint and selected test jobs')
     found += report_needs(jobs, ['fast-gate'])
-    absent = [
-        key
-        for key in ('crysta-sdk', 'crysta')
-        if jobs.get(key, {}).get('with', {}).get('linux-only')
-        != "${{ needs.changes.outputs.mode == 'fast' }}"
-    ]
-    if absent:
-        found.append(f'fast mode must keep {", ".join(absent)} on Linux')
-    for key in ('sdk-macos', 'sdk-windows', 'build-webassembly'):
+    taken = jobs.get('crysta-sdk', {}).get('with', {}).get('platforms', '')
+    if "needs.changes.outputs.mode == 'fast' && 'linux-64' ||" not in taken:
+        found.append('fast mode must take the Linux archive alone')
+    for key in ('build-macos', 'build-windows', 'build-webassembly'):
         if "needs.changes.outputs.mode == 'full'" not in jobs.get(key, {}).get('if', ''):
             found.append(f'{key} must stay off the fast route')
     events = schedule.get('on', schedule.get(True, {}))
-    if [row.get('cron') for row in events.get('schedule', [])] != ['0 5 * * *', '0 13 * * *']:
-        found.append('the dev schedule must dispatch at 05:00 and 13:00 UTC')
+    if [row.get('cron') for row in events.get('schedule', [])] != ['0 5 * * *']:
+        found.append('the dev schedule must dispatch at 05:00 UTC')
     steps = schedule.get('jobs', {}).get('dispatch', {}).get('steps', [])
     if not any('--ref dev -f scheduled=true' in step.get('run', '') for step in steps):
         found.append('the schedule must dispatch the full workflow on dev')
+    if not any('crysta-pin.yml' in step.get('run', '') for step in steps):
+        found.append('the weekly schedule must dispatch crysta-pin.yml on dev')
     return found
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ['--required'] and len(argv) == 2:
+        return check_required(Path(argv[1]))
     path = Path(argv[0]) if argv else WORKFLOWS / 'ci.yml'
     table = json.loads(TABLE.read_text(encoding='utf-8'))
     workflow = yaml.safe_load(path.read_text(encoding='utf-8'))
@@ -512,6 +766,7 @@ def main(argv: list[str]) -> int:
         workflow = yaml.safe_load(publisher.read_text(encoding='utf-8')) or {}
         found += publication_problems(publisher.name, workflow)
         found += runner_timeouts(publisher.name, workflow)
+    found += crysta_path_problems(read_workflows(WORKFLOWS))
     crysta = ROOT / '.github/workflows/crysta.yml'
     found += crysta_full_shape(yaml.safe_load(crysta.read_text(encoding='utf-8')), table)
     tasks = tomllib.loads((ROOT / 'pixi.toml').read_text(encoding='utf-8'))['tasks']

@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import tomllib
 from functools import partial
 
 import pytest
@@ -60,8 +61,9 @@ def test_effective_pin_admission_agrees_through_each_public_consumer(
             f' F04 canonical effective platform pin must admit at {reader}: {result.stderr}'
         )
         if reader == 'pairing':
-            assert result.stderr.count('crysta: pinned SDK build-') == 1, (
-                ' F04 pairing must emit exactly one effective-pin CI observation'
+            expected = tomllib.loads(path.read_text())['activation']['env']['CRYSTA_COMMIT']
+            assert result.stdout.splitlines() == [expected], (
+                'F04 pairing must emit the exact commit from the shared pin'
             )
     else:
         assert result.returncode != 0, (

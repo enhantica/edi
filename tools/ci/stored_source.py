@@ -40,7 +40,9 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCKS = [
     lock for lock in (ROOT / 'pixi.lock', ROOT / 'tools/installer/pixi.lock') if lock.is_file()
 ]
-SDK = re.compile(r'(?:^|/)crysta-sdk-([0-9a-f]{40})-(linux-64|osx-arm64|win-64)\.tar\.gz$')
+SDK = re.compile(
+    r'(?:^|/)crysta-sdk-([0-9a-f]{40})-(linux-64|osx-arm64|win-64|wasm32|linux-64-tsan)\.tar\.gz$'
+)
 MANIFEST = 'share/crysta-sdk/manifest.json'
 SEALED = {
     b'Rar!\x1a\x07': 'a RAR archive',

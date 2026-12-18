@@ -108,19 +108,19 @@ TestCase {
     function placementRow() {
         return gateTurnSelector.startsWith("TutorialNavigation::test_field_has_an_explicit_group_and_tab_predecessor:") || gateTurnSelector.startsWith("TutorialNavigation::test_field_pointer_aims_at_the_input_center:");
     }
-    function geometryRow() {
-        return gateTurnSelector.startsWith("TutorialNavigation::test_callout_is_next_to_its_named_control:") || gateTurnSelector.startsWith("TutorialNavigation::test_pointer_faces_and_reaches_the_named_control:");
+    function sequentialTourRow() {
+        return /^TutorialNavigation::test_(callout_is_next_to_its_named_control|pointer_faces_and_reaches_the_named_control|elapsed_time_never_advances_the_tour|tour_omits_expected_state_lines):/.test(gateTurnSelector);
     }
     function init() {
         gateTurnSelector = Turn.begin(test, Probe);
-        if (!geometryRow() && !placementRow() && geometryIndex >= 0)
+        if (!sequentialTourRow() && !placementRow() && geometryIndex >= 0)
             resetContext();
         tourFitStarted = false;
         requiredFitStarts = 0;
         const viewport = /@(\d+)x(\d+)$/.exec(gateTurnSelector);
         app.width = viewport ? Number(viewport[1]) : 1200;
         app.height = viewport ? Number(viewport[2]) : 800;
-        if ((!geometryRow() || geometryIndex < 0) && !placementRow())
+        if ((!sequentialTourRow() || geometryIndex < 0) && !placementRow())
             AppState.open(AppState.Page.Home);
         app.raise();
         app.requestActivate();
@@ -147,7 +147,7 @@ TestCase {
         placementTutorial = "";
     }
     function cleanup() {
-        if (!geometryRow() && !placementRow())
+        if (!sequentialTourRow() && !placementRow())
             resetContext();
         else if (placementRow()) {
             for (const dialog of Probe.visibleDialogs(app))
@@ -268,7 +268,7 @@ TestCase {
         return tour.steps;
     }
     function reach(index) {
-        const reuse = geometryRow() && geometryIndex >= 0 && index >= geometryIndex;
+        const reuse = sequentialTourRow() && geometryIndex >= 0 && index >= geometryIndex;
         if (!reuse) {
             if (panel.visible)
                 panel.stop();
@@ -575,13 +575,17 @@ TestCase {
         OnboardingProbe.startClock();
         clockTicks = 0;
         sentinel.start();
-        OnboardingProbe.advanceClock(60000);
-        verify(clockTicks > 0, "The injected clock actually fires QML timers during the no-auto-advance witness");
-        progress(data.index + 1, total);
-        sentinel.stop();
-        OnboardingProbe.stopClock();
-        if (data.index + 1 < total)
+        try {
+            OnboardingProbe.advanceClock(60000);
+            verify(clockTicks > 0, "The injected clock actually fires QML timers during the no-auto-advance witness");
+            progress(data.index + 1, total);
+        } finally {
+            sentinel.stop();
+        }
+        if (data.index + 1 < total) {
             next(data.index + 2, total);
+            geometryIndex = data.index + 1;
+        }
     }
     function test_tour_visits_every_workflow_page() {
         reach(0);

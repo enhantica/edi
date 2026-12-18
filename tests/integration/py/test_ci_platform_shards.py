@@ -178,6 +178,33 @@ def _app_builds_again(step):
     return False
 
 
+def _require_moc_handoff(name, job, producer, build, uploads):
+    output = build.get('outputs', {}).get('moc_artifact')
+    assert output and output in uploads, (
+        f'{producer} must expose its generated moc upload to static checks'
+    )
+    assert job.get('env', {}).get('MOC_ARTIFACT') == (
+        '${{ needs.' + producer + '.outputs.moc_artifact }}'
+    ), f'{name} must use the generated moc files from its own platform build'
+    download = _first_step(
+        job,
+        lambda step: (
+            step.get('uses', '').startswith('actions/download-artifact@')
+            and step.get('with', {}).get('name') == '${{ env.MOC_ARTIFACT }}'
+        ),
+    )
+    restore = _first_step(
+        job, lambda step: 'tools/ci/moc_artifact.py restore' in step.get('run', '')
+    )
+    path = download.get('with', {}).get('path') if download else None
+    assert (
+        path
+        and restore
+        and path in restore['run'].split()
+        and job['steps'].index(download) < job['steps'].index(restore)
+    ), f'{name} must download the platform moc files before restoring them for analysis'
+
+
 @pytest.mark.parametrize('platform', PLATFORMS)
 def test_edi_platforms_have_the_same_build_test_static_report_graph(platform, tmp_path):
     jobs = _workflow('ci.yml')
@@ -201,14 +228,16 @@ def test_edi_platforms_have_the_same_build_test_static_report_graph(platform, tm
     for key, name, job, row in checks:
         is_static = key in static_keys
         needs = _needs(job)
-        expected = set() if is_static else {producer}
+        expected = set() if is_static and platform == 'WebAssembly' else {producer}
         assert needs & ({producer} | check_keys) == expected, (
-            f'{name} must run independently of peers, with only tests waiting on the build job'
+            f'{name} must run independently of peers and wait for its platform build when needed'
         )
         if is_static and platform == 'WebAssembly':
             assert _first_step(
                 job, lambda step: 'tools/ci/wasm_static.py' in step.get('run', '')
             ), 'The WebAssembly static sibling must check browser sources'
+        elif is_static:
+            _require_moc_handoff(name, job, producer, build, uploads)
         else:
             restores = _restored_artifacts(job, row, producer, build)
             assert restores & uploads or any(

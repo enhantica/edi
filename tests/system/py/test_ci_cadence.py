@@ -35,6 +35,7 @@ from tests.system.py.ci_script_execution import observe, retains_work
 from tests.system.py.ci_shipped_cadence import (
     cadence_errors,
     catalogue_task_extension,
+    invoke_step,
     linux_closure_errors,
     linux_gate_errors,
     linux_gate_fingerprints,
@@ -691,6 +692,9 @@ def test_shipped_suite_paths_execute_their_cohort_and_propagate_failures(
     tmp_path, event, platform
 ):
     workflow = document(ROOT / '.github/workflows/ci.yml')
+    if 'macos_only' in workflow['jobs']['changes']['outputs']:
+        check_full_system_route(tmp_path, workflow, event, platform)
+        return
     for release in (False, True) if event == 'workflow_dispatch' else (False,):
         baseline = yaml.safe_load(SHIPPED['files']['.github/workflows/ci.yml'])
         if BASE['repo'] == 'edi':
@@ -734,6 +738,75 @@ def test_shipped_suite_paths_execute_their_cohort_and_propagate_failures(
             BASE['repo'],
             release=release,
         ), 'Shipped suite paths retain actual task calls, nightly selection and failure outcomes'
+
+
+def check_full_system_route(tmp_path, workflow, event, platform):
+    jobs = workflow['jobs']
+    macos = platform == 'osx-arm64'
+    name = 'system-macos' if macos else 'system'
+    job = jobs[name]
+    if event == 'schedule':
+        scheduler = document(ROOT / '.github/workflows/dev-nightly.yml')
+        command = scheduler['jobs']['dispatch']['steps'][0]['run']
+        assert 'ci.yml --repo "$REPO" --ref dev -f scheduled=true' in command, (
+            'The nightly clock dispatches the full Linux suite on dev'
+        )
+        assert 'ci.yml --repo "$REPO" --ref dev -f macos_full=true' in command, (
+            'The weekly clock dispatches the full macOS suite on dev'
+        )
+        event = 'workflow_dispatch'
+        options = {'inputs.scheduled': not macos, 'inputs.macos_full': macos}
+    else:
+        options = {'inputs.release': event == 'workflow_dispatch'}
+    route = ci_route(
+        jobs,
+        event,
+        'dev' if event == 'pull_request' else '',
+        ref='refs/heads/dev',
+        bindings=options,
+    )
+    expected = event == 'workflow_dispatch' and (not macos or options.get('inputs.macos_full'))
+    assert active(job, event, **route) == bool(expected), (
+        'System checks run on the full dispatch for their platform'
+    )
+    if expected:
+        parts = job['strategy']['matrix']['part']
+        count, tier = (5, 'all') if macos else (16, 'system')
+        assert parts == list(range(1, count + 1)), (
+            'The complete numbered system matrix runs each platform part once'
+        )
+        assert (job['env']['SYSTEM_PARTS'], job['env']['SYSTEM_TIER']) == (count, tier), (
+            'Each system shard receives the correct partition count and test tier'
+        )
+        check_system_invocation(tmp_path, workflow, job, route['bindings'], count, tier)
+
+
+def check_system_invocation(tmp_path, workflow, job, bindings, count, tier):
+    step = next(s for s in job['steps'] if 'system-tests-part ' in s.get('run', ''))
+    ctx = {
+        **bindings,
+        'matrix.part': count,
+        'runner.os': 'macOS' if tier == 'all' else 'Linux',
+        'github.workspace': str(tmp_path),
+        'github.run_id': '42',
+        'needs.changes.outputs.crysta_sha': 'a' * 40,
+        'github.run_attempt': '1',
+        'needs.build-linux.outputs.app_attempt': '1',
+        'needs.build-macos.outputs.app_attempt': '1',
+    }
+    run = dict(workflow, env={})
+    format_job = dict(job, defaults={'run': {'shell': 'bash'}})
+    status, calls = invoke_step(tmp_path, run, format_job, step, ctx, failure='system-tests-part')
+    assert status == 23 and calls[0]['argv'] == [
+        'run',
+        'system-tests-part',
+        str(count),
+        str(count),
+        tier,
+    ], 'The system step preserves a failed test command and passes its last part unchanged'
+    assert calls[0]['nightly']['EDI_RUN_NIGHTLY_ONLY'] == 'true', (
+        'Full system jobs include the separately scheduled observer files'
+    )
 
 
 @pytest.mark.parametrize(
@@ -1218,6 +1291,9 @@ def moved_gate_required(workflow, event, target, *, release=False):
 )
 def test_moved_gates_keep_every_required_full_run_and_reject_each_escape(event, target):
     workflow = document(ROOT / '.github/workflows/ci.yml')
+    if 'macos_only' in workflow['jobs']['changes']['outputs']:
+        check_moved_gate(workflow, event, target)
+        return
     for release in (False, True) if event == 'workflow_dispatch' else (False,):
         expected = (
             event == 'schedule'
@@ -1251,6 +1327,89 @@ def test_moved_gates_keep_every_required_full_run_and_reject_each_escape(event, 
                 job['needs'] = ['absent-required-predecessor']
             assert not moved_gate_required(broken, event, target, release=release), (
                 'Missing, skipped, advisory and empty full-run gates must refuse'
+            )
+
+
+def reaches_current_gate(jobs, event, key, title, route):
+    job = jobs.get(key)
+    if not job or job.get('continue-on-error') or set(job['needs']) - jobs.keys():
+        return False
+    producer = {
+        'system': 'build-linux',
+        'system-macos': 'build-macos',
+        'test-linux': 'build-linux',
+        'test-macos': 'build-macos',
+        'test-webassembly': 'build-webassembly',
+    }[key]
+    built = active(jobs[producer], event, **route)
+    if not built or not active(job, event, **route):
+        return False
+    if not title:
+        return True
+    program = {
+        'test-linux': 'tsan-worker' if 'ThreadSanitizer' in title else 'group-app',
+        'test-macos': 'group-app',
+        'test-webassembly': 'wasm-parallel-check --ci-timing-only',
+    }[key]
+    steps = [step for step in job['steps'] if step.get('name') == title]
+    bindings = {
+        **route['bindings'],
+        'env.APP_PLATFORM': 'Linux',
+        'runner.os': 'macOS' if key == 'test-macos' else 'Linux',
+    }
+    outputs = {
+        ('shard', 'app_tiers'): 'true',
+        ('shard', 'tsan'): 'true',
+        ('site', 'outcome'): 'success',
+        ('build', 'outcome'): 'success',
+        ('onboarding', 'outcome'): 'success',
+    }
+    return (
+        len(steps) == 1
+        and not steps[0].get('continue-on-error')
+        and program in steps[0].get('run', '')
+        and active(steps[0], event, outputs=outputs, bindings=bindings)
+    )
+
+
+def check_moved_gate(workflow, event, target):
+    jobs = workflow['jobs']
+    key, platform, title = target
+    key = 'test-webassembly' if key == 'app-wasm' else key
+    scheduled = event == 'schedule'
+    fast = event in {'pull_request', 'push'}
+    event = 'workflow_dispatch' if scheduled else event
+    options = {'inputs.scheduled': scheduled, 'inputs.release': not (scheduled or fast)}
+    if scheduled and key == 'system-macos':
+        options = {'inputs.macos_full': True}
+    route = ci_route(
+        jobs,
+        event,
+        'dev' if event == 'pull_request' else '',
+        ref='refs/heads/dev',
+        bindings=options,
+    )
+    expected = not fast and (key != 'system-macos' or scheduled)
+    assert reaches_current_gate(jobs, event, key, title, route) == expected, (
+        f'{key} must follow the fast, nightly, candidate and macOS full routes'
+    )
+    if expected:
+        for damage in ('missing', 'skipped', 'advisory', 'wrong-command'):
+            damaged = copy.deepcopy(jobs)
+            job = damaged[key]
+            node = next(s for s in job['steps'] if s.get('name') == title) if title else job
+            if damage == 'missing':
+                job['steps'].remove(node) if title else damaged.pop(key)
+            elif damage == 'skipped':
+                node['if'] = 'false'
+            elif damage == 'advisory':
+                node['continue-on-error'] = True
+            elif title:
+                node['run'] = 'true'
+            else:
+                job['needs'] = ['absent-required-predecessor']
+            assert not reaches_current_gate(damaged, event, key, title, route), (
+                f'{platform}: a {damage} gate cannot satisfy the full route'
             )
 
 
