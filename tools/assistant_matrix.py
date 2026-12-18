@@ -263,8 +263,9 @@ def hold_dispositions(
     project = CASES / case / 'project'
     structures = len(list((project / 'structures').glob('*.edi'))) or 1
     experiments = len(experiment_names(case)) or 1
-    fitted = {str(parameter.get('name', '')) for parameter in report.get('parameters', [])}
-    reconciled, owned = 0, set()
+    # The report names a fitted parameter by its canonical path, as a held row does.
+    fitted = {str(parameter.get('path', '')) for parameter in report.get('parameters', [])}
+    reconciled, owned, credited = 0, set(), set()
     for row in report.get('held', []):
         rule, path = str(row.get('rule', '')), str(row.get('path', ''))
         if not rule:
@@ -282,12 +283,16 @@ def hold_dispositions(
         reference = spec['value']
         if path in fitted:
             failed.append(f'{path} held by {rule} yet reported as fitted')
+        elif key in credited:
+            # One reference direction answers for one missing parameter, however often listed.
+            failed.append(f'{path} held by {rule} is listed again: a direction is credited once')
         elif not rule.startswith('physical_check:'):
             held = input_value(case, path)
             if not finite(held):
                 held = row.get('value')
             if finite(held) and within(held, spec):
                 reconciled += 1
+                credited.add(key)
                 questions.append(f'{case} {path}: held by {rule} at {held}, the reference value')
             else:
                 failed.append(
@@ -295,6 +300,7 @@ def hold_dispositions(
                 )
         elif (beyond := PHYSICAL_BOUNDS.get(rule)) is not None and beyond(reference):
             reconciled += 1
+            credited.add(key)
             questions.append(
                 f'{case} {path}: held by {rule}; the reference fits it to {reference}, '
                 f'beyond the bound edi enforces'
