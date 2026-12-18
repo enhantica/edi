@@ -196,8 +196,9 @@ def reference_oracles() -> ModuleType:
 
 
 def lower_objective_limit(
-    case: str, report: dict, n_free: int | None, failed: list[str]
+    case: str, report: dict, n_free: int | None, failed: list[str], reconciled: int = 0
 ) -> float | None:
+    """FullProf's reduced chi-square at its own count; `reconciled` holds explain a lower one."""
     if case not in POWDER_REFERENCES:
         return None
     if not finite(n_free) or n_free <= 0 or int(n_free) != n_free:
@@ -212,7 +213,7 @@ def lower_objective_limit(
         return None
     objective = report.get('reduced_chi_square')
     points, free = report.get('n_points'), report.get('n_free')
-    if points != reference.points or free != n_free:
+    if points != reference.points or not (free == n_free or free + reconciled == n_free):
         failed.append(
             f'independent reduced chi-square requires matching populations: '
             f'edi N={points}, P={free}; FullProf N={reference.points}, P={n_free}'
@@ -227,16 +228,90 @@ def lower_objective_limit(
     return None
 
 
-def free_parameter_count(report: dict) -> object:
-    """The free parameters the sequence set out to fit.
+# A physical check's bound, by the rule the sequence names: a reference value beyond it is one edi
+# refuses by design (ADR-0124's stage checks), so the hold is judged against the reference, never
+# counted as if the parameter had been fitted.
+PHYSICAL_BOUNDS = {
+    'physical_check:adp_iso': lambda value: value < 0,
+    'physical_check:occupancy': lambda value: value < 0 or value > 1,
+    'physical_check:scale': lambda value: value <= 0,
+    'physical_check:extinction': lambda value: value < 0,
+}
 
-    A parameter it holds by a named rule (a physical check such as a Biso below zero, a term
-    without an anchor) is counted with them: the report names it, and the hold is the rule, not
-    a missing parameter.
+
+def reference_spec(expected: dict, key: str) -> dict | None:
+    """A reference quantity's entry, from the main quantities or any variant of the catalogue."""
+    tables = [expected.get('quantities', {})]
+    tables.extend(v.get('quantities', {}) for v in expected.get('variants', {}).values())
+    for table in tables:
+        spec = table.get(key)
+        if (
+            isinstance(spec, dict)
+            and spec.get('kind') == 'reference'
+            and finite(spec.get('value'))
+        ):
+            return spec
+    return None
+
+
+def reference_value(expected: dict, key: str) -> float | None:
+    spec = reference_spec(expected, key)
+    return spec['value'] if spec else None
+
+
+def hold_dispositions(
+    case: str, report: dict, expected: dict, failed: list[str], questions: list[str]
+) -> int:
+    """Each parameter the sequence held by a physical check, against the reference's own value.
+
+    Returns how many holds the reference cannot contradict (its value lies beyond the bound edi
+    enforces, or it records none), recording each as a question; a held parameter the reference
+    fits to a physical value is a missing parameter, not a rule, and fails.
     """
-    n_free = report.get('n_free')
-    held = [row for row in report.get('held', []) if row.get('rule')]
-    return n_free + len(held) if finite(n_free) and held else n_free
+    project = CASES / case / 'project'
+    structures = len(list((project / 'structures').glob('*.edi'))) or 1
+    experiments = len(experiment_names(case)) or 1
+    reconciled = 0
+    for row in report.get('held', []):
+        rule, path = str(row.get('rule', '')), str(row.get('path', ''))
+        if not rule:
+            continue
+        label = held_label(path, structures, experiments)
+        key = f'param.{label}.value'
+        reference = reference_value(expected, key) if label else None
+        beyond = PHYSICAL_BOUNDS.get(rule)
+        if not rule.startswith('physical_check:'):
+            # A rule hold (no anchor, a user's given) must keep the reference's own value.
+            held = row.get('value')
+            if not finite(held):
+                held = input_value(case, path)
+            spec = reference_spec(expected, key) if label else None
+            if spec is None:
+                reconciled += 1
+                questions.append(f'{case} {path}: held by {rule}; the reference records no value')
+            elif finite(held) and within(held, spec):
+                reconciled += 1
+                questions.append(f'{case} {path}: held by {rule} at {held}, the reference value')
+            else:
+                failed.append(
+                    f'{path} held by {rule} at {held} while the reference fits it to {reference}'
+                )
+            continue
+        if reference is None:
+            reconciled += 1
+            questions.append(
+                f"{case} {path}: held by {rule} (edi's fit left the physical range); "
+                f'the reference frees it and records no value'
+            )
+        elif beyond is not None and beyond(reference):
+            reconciled += 1
+            questions.append(
+                f'{case} {path}: held by {rule}; the reference fits it to {reference}, '
+                f'beyond the bound edi enforces'
+            )
+        else:
+            failed.append(f'{path} held by {rule} while the reference fits it to {reference}')
+    return reconciled
 
 
 def one_fit_problem(report: dict) -> str | None:
@@ -297,20 +372,28 @@ def held_values(case: str, report: dict) -> dict:
             continue
         value = row.get('value')
         if not finite(value):
-            value = input_value(project, path)
+            value = input_value(case, path)
         if finite(value):
             values[f'param.{label}.value'] = value
     return values
 
 
-def input_value(project: Path, path: str) -> float | None:
-    """An experiment scalar's value as the project files give it (a report without the value)."""
-    match = re.match(r'^(?:experiments\[[^\]]+\]|experiment)\.(\w+)\.(\w+)$', path)
+def input_value(case: str, path: str) -> float | None:
+    """An experiment scalar's value as the project files give it (a report without the value).
+
+    The path's experiment names the block read; a bare `experiment` path is the project's only one.
+    """
+    match = re.match(r'^(?:experiments\[([^\]]+)\]|experiment)\.(\w+)\.(\w+)$', path)
     if not match:
         return None
-    scalar = re.compile(rf'(?m)^_{match[1]}\.{match[2]}\s+(-?[\d.]+(?:[eE][-+]?\d+)?)')
-    for file in sorted((project / 'experiments').glob('*.edi')):
-        if found := scalar.search(file.read_text('utf-8')):
+    scalar = re.compile(rf'(?m)^_{match[2]}\.{match[3]}\s+(-?[\d.]+(?:[eE][-+]?\d+)?)')
+    blocks = experiment_texts(case)
+    if match[1] is not None:
+        blocks = [block for block in blocks if block[0] == match[1]]
+    elif len(blocks) != 1:
+        return None
+    for _, text in blocks:
+        if found := scalar.search(text):
             return float(found[1])
     return None
 
@@ -405,7 +488,7 @@ def compare(case: str, report: dict) -> dict:
         **parameters,
         'reduced_chi_square': report.get('reduced_chi_square'),
         'rwp': report.get('rwp'),
-        'n_free': free_parameter_count(report),
+        'n_free': report.get('n_free'),
         'n_points_fitted': report.get('n_points'),
         **{f'bank.{bank["name"]}.rwp': bank.get('rwp') for bank in report.get('banks', [])},
     }
@@ -417,8 +500,10 @@ def compare(case: str, report: dict) -> dict:
     pins, unmatched = [], []
     if expected.get('schema') != 1:
         failed.append('missing or invalid example expectations')
-    objective = report.get('reduced_chi_square')
-    limit = lower_objective_limit(case, report, quantities.get('n_free', {}).get('value'), failed)
+    reconciled = hold_dispositions(case, report, expected, failed, questions)
+    limit = lower_objective_limit(
+        case, report, quantities.get('n_free', {}).get('value'), failed, reconciled
+    )
     for key, spec in quantities.items():
         required = spec.get('kind') == 'reference'
         value = values.get(key)
@@ -429,16 +514,22 @@ def compare(case: str, report: dict) -> dict:
             continue
         if within(value, spec):
             continue
+        if key == 'n_free' and required and reconciled and value + reconciled == spec['value']:
+            # The exact count is compared; the difference is the holds judged above, each named.
+            questions.append(
+                f'{case} n_free: edi {value}, FullProf {spec["value"]}; {reconciled} held'
+            )
+            continue
         if (
             required
             and key in parameters
             and key.endswith('.value')
             and limit is not None
-            and objective <= limit
+            and report.get('reduced_chi_square') <= limit
         ):
             questions.append(
-                f'{case} {key}: edi {value}, FullProf {spec["value"]}; '
-                f'reduced chi-square edi {objective:.6g}, FullProf {limit:.6g}'
+                f'{case} {key}: edi {value}, FullProf {spec["value"]}; reduced chi-square '
+                f'edi {report.get("reduced_chi_square"):.6g}, FullProf {limit:.6g}'
             )
         elif required:
             failed.append(f'{key} {value} vs {spec["value"]}')
