@@ -323,6 +323,28 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     steps: &build-steps
+      # One line on the machine at the start, and again after the build, so slow builds can be compared.
+      - &machine
+        name: Print the machine
+        continue-on-error: true
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/machine.sh" <<'SCRIPT'
+          gb() { awk -v b="$1" 'BEGIN { printf "%.1f", b / 1073741824 }'; }
+          case "$RUNNER_OS" in
+            Linux)
+              cores=$(nproc); memory=$(free -b | awk '/^Mem:/ { print $2 }'); swap=$(free -b | awk '/^Swap:/ { print $3 }') ;;
+            macOS)
+              cores=$(sysctl -n hw.ncpu); memory=$(sysctl -n hw.memsize)
+              swap=$(sysctl -n vm.swapusage | awk '{ u = $6; f = 1048576; if (u ~ /G$/) f = 1073741824; sub(/[MG]$/, "", u); printf "%.0f", u * f }') ;;
+            Windows)
+              cores=$NUMBER_OF_PROCESSORS
+              memory=$(powershell -NoProfile -Command '(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory')
+              swap=$(powershell -NoProfile -Command '[int64](Get-CimInstance Win32_PageFileUsage | Measure-Object CurrentUsage -Sum).Sum * 1048576') ;;
+          esac
+          echo "machine ($1): $RUNNER_NAME, $RUNNER_OS $RUNNER_ARCH, $cores cores, $(gb "${memory:-0}") GB memory, $(gb "${swap:-0}") GB swap used"
+          SCRIPT
+          bash "$RUNNER_TEMP/machine.sh" start
       - &windows-git
         name: Enable long paths on Windows
         if: runner.os == 'Windows'
@@ -439,6 +461,11 @@ jobs:
           if [ "$APP_PLATFORM" = Linux ]; then
             pixi run -e app --skip-deps cmake --install build/app --prefix "$GITHUB_WORKSPACE/build/edi-app-install"
           fi
+      - &machine-after
+        name: Print the machine after the build
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: bash "$RUNNER_TEMP/machine.sh" 'after the build'
       # The native job's build, checked and unpacked, for the steps below that load the native module or list its
       # tests; it builds beside this job's app tree, so neither waits for the other's compile.
       - name: Wait for this platform's native build
@@ -637,6 +664,7 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     steps: &test-steps
+      - *machine
       - *native-checkout
       - &job-clock
         name: Start the clock that stops the tests in time
@@ -1327,6 +1355,7 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     steps: &native-steps
+      - *machine
       - *windows-git
       - *native-checkout
       - *windows-compiler
@@ -1361,6 +1390,7 @@ jobs:
         run: pixi run core-build
         env:
           EDI_CORE_TARGETS: edi_tests edi_integration_tests
+      - *machine-after
       - name: Native compiler cache statistics
         if: ${{ !cancelled() && steps.build.conclusion != 'skipped' }}
         run: pixi run --skip-deps ccache --show-stats
@@ -1558,6 +1588,7 @@ jobs:
         shell: python3 tools/ci/public_log.py {0}
     runs-on: *linux
     steps: &system-steps
+      - *machine
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -1586,6 +1617,7 @@ jobs:
       - *crysta-source
       - name: Build the native code
         run: pixi run core-build
+      - *machine-after
       - name: Fetch this run's app executable set
         id: app-artifact
         uses: actions/download-artifact@v4
@@ -1951,6 +1983,7 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     steps:
+      - *machine
       - *windows-git
       - *native-checkout
       - *windows-compiler
@@ -2047,6 +2080,7 @@ jobs:
             pixi run --manifest-path tools/installer/pixi.toml python tools/ci/app-windows-build.py \
               --crysta-source .crysta --work build/app-windows --artifact build/edi-windows-app-artifact
           fi
+      - *machine-after
       # The native job's build, checked and unpacked, for the steps below that load the native module or list its
       # tests; it builds beside this job's app tree, so neither waits for the other's compile.
       - name: Wait for this platform's native build
@@ -2165,6 +2199,7 @@ jobs:
       run:
         shell: python3 tools/ci/public_log.py {0}
     steps:
+      - *machine
       - *windows-git
       - *native-checkout
       - *job-clock
@@ -2404,6 +2439,7 @@ jobs:
       # edi's own C++ builds without a warning under Emscripten's Clang too (ADR-0093).
       EDI_WERROR: 'ON'
     steps:
+      - *machine
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0  # the app's version line is `git describe`
@@ -2460,6 +2496,7 @@ jobs:
           sampler=$!
           trap 'kill "$sampler" 2>/dev/null' EXIT
           pixi run -e app --skip-deps wasm-build
+      - *machine-after
       - name: Browser compiler-cache statistics
         if: ${{ !cancelled() }}
         run: pixi run --skip-deps ccache --show-stats --verbose
@@ -2555,6 +2592,7 @@ jobs:
       EDI_OUTCOME_PLATFORM: WebAssembly
       JOB_MINUTES: 150
     steps:
+      - *machine
       - *native-checkout
       - *job-clock
       - uses: ./.github/actions/setup-pixi
@@ -2612,6 +2650,7 @@ jobs:
       - name: Build the native code
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: pixi run core-build
+      - *machine-after
       # The survey test and the site checks each need only the toolchain, so one failing does not hide the other.
       - name: Survey event windows in the browser
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
