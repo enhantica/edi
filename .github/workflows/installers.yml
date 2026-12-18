@@ -118,9 +118,9 @@ jobs:
       # A Windows diagnostic builds and waits for the Windows SDK alone.
       only: ${{ inputs.windows_only && 'win-64' || '' }}
 
-  # The release route's other app tokens (Pages and the release's download repositories), minted as their
-  # writers mint them by every preview, so a renamed or missing key stops the preview's draft, not a release
-  # (ADR-0146). Nothing is written with them here.
+  # The release route's other app tokens (Pages and the release's download repositories), minted read-only by
+  # every preview, so a renamed or missing key stops the preview's draft, not a release (ADR-0146). The
+  # publishers mint their own write tokens.
   credentials:
     timeout-minutes: 3
     if: github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release
@@ -135,6 +135,7 @@ jobs:
           private-key: ${{ secrets.EDI_APP_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: edi-sites
+          permission-contents: read
       - name: Mint an edi-download token
         id: download
         uses: actions/create-github-app-token@v2
@@ -143,6 +144,7 @@ jobs:
           private-key: ${{ secrets.EDI_APP_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: edi-download
+          permission-contents: read
       - name: Read both repositories with them
         shell: bash
         env:
