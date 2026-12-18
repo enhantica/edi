@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Which caches a run may save, and which the next one replaces."""
 
-import re
 from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
-from tools.ci.prune_caches import kind, superseded
+from tests.fixtures.e09_t75_workflow import active, load_workflow
+from tools.ci.prune_caches import kind, over_limit, superseded
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / '.github/workflows'
 PIN, LOCK, SHA = '9a7dca458405', 'b8e40b128ffc', 'c' * 64
-DEV = "github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'"
+DESKTOP_BUILDS = {
+    f'{role}-{platform}'
+    for role in ('build', 'native')
+    for platform in ('linux', 'macos', 'windows')
+}
 
 
 def entry(number: int, key: str, ref: str = 'refs/heads/dev') -> dict:
@@ -41,7 +44,7 @@ def test_kind_names_the_build_and_platform(key, expected):
     assert kind(key) == expected
 
 
-def test_only_devs_older_copies_go():
+def test_older_copies_are_pruned_within_each_branch():
     app = f'ccache2-app-Linux-X64-crysta-{PIN}-lock-{LOCK}'
     caches = [
         entry(3, f'{app}-dev-50000000003-1'),
@@ -50,42 +53,76 @@ def test_only_devs_older_copies_go():
         entry(4, f'ccache2-app-macOS-ARM64-crysta-{PIN}-lock-{LOCK}-dev-50000000001-1'),
         entry(5, f'{app}-459/merge-50000000004-1', 'refs/pull/459/merge'),
         entry(6, f'pixi-linux-64-{SHA}', 'refs/heads/main'),
+        entry(7, f'{app}-50000000007-1', 'refs/heads/next-one'),
+        entry(8, f'{app}-50000000008-1', 'refs/heads/next-two'),
+        entry(9, f'{app}-50000000009-1', 'refs/heads/next-one'),
     ]
-    assert [cache['id'] for cache in superseded(caches)] == [1, 2]
+    assert [cache['id'] for cache in superseded(caches)] == [1, 2, 7], (
+        'Only older copies of the same kind on the same eligible branch may be pruned'
+    )
+
+
+def test_cache_budget_keeps_dev_and_drops_the_oldest_next_branch_cache():
+    caches = [
+        entry(1, 'dev-objects', 'refs/heads/dev') | {'size_in_bytes': 7_000_000_000},
+        entry(2, 'older-next-objects', 'refs/heads/next-one') | {'size_in_bytes': 1_000_000_000},
+        entry(3, 'newer-next-objects', 'refs/heads/next-two') | {'size_in_bytes': 2_000_000_000},
+    ]
+    for cache in caches:
+        cache['last_accessed_at'] = cache['created_at']
+    assert [cache['id'] for cache in over_limit(caches)] == [2], (
+        'Cache eviction must keep dev and remove only enough next-branch bytes, oldest first'
+    )
 
 
 def savers() -> list:
     found = []
     for path in sorted(WORKFLOWS.glob('*.yml')):
         for key, job in load_workflow(path)['jobs'].items():
+            outputs = {
+                (step['id'], 'outcome'): 'success' for step in job.get('steps', ()) if 'id' in step
+            } | {
+                ('wasm-cache', 'toolchain-hit'): 'false',
+                ('warm-cache', 'cache-hit'): 'false',
+                ('have', 'sdk'): 'false',
+            }
             for step in job.get('steps') or []:
                 uses = str(step.get('uses', ''))
                 if uses.startswith(('actions/cache/save@', 'actions/cache@')) or (
                     uses == './.github/actions/store' and 'key' in (step.get('with') or {})
                 ):
-                    found.append(pytest.param(step, id=f'{path.stem}-{key}-{step.get("name")}'))
+                    cache = step['with']['key']
+                    allows_next = (
+                        path.name == 'ci.yml'
+                        and key in DESKTOP_BUILDS
+                        and cache.startswith(('ccache2-app-', 'ccache2-core-'))
+                    )
+                    found.append(
+                        pytest.param(
+                            step, outputs, allows_next, id=f'{path.stem}-{key}-{step.get("name")}'
+                        )
+                    )
     return found
 
 
-@pytest.mark.parametrize('step', savers())
-def test_only_dev_saves_a_cache(step):
-    assert re.sub(r'\s+', ' ', str(step.get('if', ''))).count(DEV) == 1
-
-
-@pytest.mark.parametrize(
-    ('event', 'base', 'ref', 'expected'),
-    [
-        ('push', '', 'refs/heads/dev', True),
-        ('workflow_dispatch', '', 'refs/heads/dev', True),
-        ('workflow_dispatch', '', 'refs/heads/a-branch', False),
-        ('pull_request', 'dev', None, False),
-        ('push', '', 'refs/heads/main', False),
-    ],
-)
-def test_the_linux_build_saves_on_dev_alone(event, base, ref, expected):
-    jobs = load_workflow(WORKFLOWS / 'ci.yml')['jobs']
-    steps = jobs['build-linux']['steps']
-    (save,) = (step for step in steps if step.get('name') == 'Save the compiler cache')
-    route = ci_route(jobs, event, base, ref=ref)
-    route['bindings'] |= {'steps.ccache.outcome': 'success', 'steps.build.outcome': 'success'}
-    assert active(save, event, **route) is expected
+@pytest.mark.parametrize(('step', 'outputs', 'allows_next'), savers())
+def test_cache_saves_follow_branch_policy(step, outputs, allows_next):
+    for event, ref, expected in (
+        ('push', 'refs/heads/dev', True),
+        ('workflow_dispatch', 'refs/heads/dev', True),
+        ('push', 'refs/heads/next-probe', allows_next),
+        ('workflow_dispatch', 'refs/heads/next-probe', allows_next),
+        ('pull_request', 'refs/pull/42/merge', False),
+        ('pull_request', 'refs/heads/dev', False),
+        ('pull_request', 'refs/heads/next-probe', False),
+        ('push', 'refs/heads/main', False),
+        ('workflow_dispatch', 'refs/heads/probe-next-test', False),
+        ('workflow_dispatch', 'refs/tags/next-probe', False),
+    ):
+        assert active(step, event, ref=ref, outputs=outputs) is expected, (
+            f'{event} on {ref} must {"save" if expected else "skip"} this cache when ready'
+        )
+    if allows_next:
+        assert '${{ github.ref_name }}' in step['with']['key'], (
+            'The desktop compiler cache key must include the branch name'
+        )

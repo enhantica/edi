@@ -89,12 +89,13 @@ def test_dev_gate_uses_linux_only(event):
         'changes',
         'crysta-sdk',
         'lint',
+        'native-linux',
         'build-linux',
         'test-linux',
         'fast-gate',
         'report',
         *({'prune-caches'} if event == 'push' else ()),
-    }
+    }, 'The dev gate must run both Linux builds and only the jobs needed for Linux verification'
     taken = jobs['crysta-sdk']['with']['platforms']
     assert expression_value(taken, event, **route) == 'linux-64'
 
