@@ -118,15 +118,16 @@ jobs:
       # A Windows diagnostic builds and waits for the Windows SDK alone.
       only: ${{ inputs.windows_only && 'win-64' || '' }}
 
-  # The release route's other app tokens, minted read-only by every preview, so a renamed or missing key shows
-  # before a release needs it (ADR-0146).
+  # The release route's other app tokens (Pages and the release's download repositories), minted as their
+  # writers mint them by every preview, so a renamed or missing key stops the preview's draft, not a release
+  # (ADR-0146). Nothing is written with them here.
   credentials:
     timeout-minutes: 3
     if: github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release
     runs-on: ubuntu-24.04
     permissions: {}
     steps:
-      - name: Mint an edi-sites read token
+      - name: Mint an edi-sites token
         id: sites
         uses: actions/create-github-app-token@v2
         with:
@@ -134,8 +135,7 @@ jobs:
           private-key: ${{ secrets.EDI_APP_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: edi-sites
-          permission-contents: read
-      - name: Mint an edi-download read token
+      - name: Mint an edi-download token
         id: download
         uses: actions/create-github-app-token@v2
         with:
@@ -143,7 +143,6 @@ jobs:
           private-key: ${{ secrets.EDI_APP_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: edi-download
-          permission-contents: read
       - name: Read both repositories with them
         shell: bash
         env:
@@ -650,11 +649,11 @@ jobs:
   draft-preview-release:
     timeout-minutes: 15
     name: Create or update the prerelease draft
-    needs: installers
+    needs: [installers, credentials]
     if: >-
       github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release
       && inputs.verify_published_preview == ''
-      && (needs.installers.result == 'success' || (inputs.preview_run != '' && needs.installers.result == 'skipped'))
+      && needs.credentials.result == 'success' && (needs.installers.result == 'success' || (inputs.preview_run != '' && needs.installers.result == 'skipped'))
     environment: crysta-source
     runs-on: ubuntu-24.04
     permissions:
