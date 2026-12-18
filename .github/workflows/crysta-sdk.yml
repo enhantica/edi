@@ -131,10 +131,12 @@ jobs:
           RECIPE: ${{ needs.resolve.outputs.recipe }}
           SDK_PLATFORM: ${{ matrix.platform }}
           DOWNLOADED: ${{ steps.reuse.outcome == 'success' }}
+          PRODUCER: ${{ steps.earlier.outputs.producer }}
         run: |
           set -euo pipefail
           if [ "$DOWNLOADED" = true ] && python3 tools/ci/crysta_sdk_record.py verify \
-              --archives "$RUNNER_TEMP/earlier-sdk" --sha "$SHA" --platform "$SDK_PLATFORM" --recipe "$RECIPE"; then
+              --archives "$RUNNER_TEMP/earlier-sdk" --sha "$SHA" --platform "$SDK_PLATFORM" --recipe "$RECIPE" \
+              --producer "$PRODUCER"; then
             rm -rf crysta-sdk-archives
             mv "$RUNNER_TEMP/earlier-sdk" crysta-sdk-archives
             echo "sdk=true" >> "$GITHUB_OUTPUT"
@@ -373,7 +375,9 @@ jobs:
           python3 tools/ci/crysta_sdk.py surface --source "$CRYSTA_SRC" --commit "$SHA" "crysta-sdk-archives/crysta-sdk-$SHA-$SDK_PLATFORM.tar.gz"
           python3 tools/ci/crysta_sdk_record.py write --archives crysta-sdk-archives --sha "$SHA" --platform "$SDK_PLATFORM" --recipe "$RECIPE"
       - name: The SDK's producer record
-        run: python3 tools/ci/crysta_sdk_record.py show --archives crysta-sdk-archives --sha "$SHA" --platform "$SDK_PLATFORM" --recipe "$RECIPE"
+        env:
+          PRODUCER: ${{ steps.reuse.outcome == 'success' && steps.earlier.outputs.producer || github.run_id }}
+        run: python3 tools/ci/crysta_sdk_record.py show --archives crysta-sdk-archives --sha "$SHA" --platform "$SDK_PLATFORM" --recipe "$RECIPE" --producer "$PRODUCER"
       - uses: ./.github/actions/store
         with:
           artifact: edi-crysta-sdk-${{ matrix.platform }}
