@@ -527,8 +527,9 @@ class SequentialFit:
     """The scan a sequential fit runs over (diffraction-lib ``analysis.sequential_fit``).
 
     ``data_dir`` is the folder of scan files, relative to the project's folder or absolute;
-    ``file_pattern`` picks its files, ``*`` by default; ``reverse`` fits them from the last in
-    name order. Saved as ``_sequential_fit`` in analysis.edi.
+    ``file_pattern`` picks its files, ``*`` by default, and is refused for a series of joint fits,
+    whose experiments each pick theirs; ``reverse`` fits them from the last in name order. Saved
+    as ``_sequential_fit`` in analysis.edi.
     """
 
     def __init__(self, project: Project) -> None:

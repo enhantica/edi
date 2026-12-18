@@ -3190,6 +3190,37 @@ bool ProjectViewModel::setScanFilePattern(const QString& pattern) {
     return declareScan(std::move(next), true).isEmpty();
 }
 
+bool ProjectViewModel::setScanBankPattern(const QString& experiment, const QString& pattern) {
+    const PublicationScope publication(*this);
+    if (retired_ || !project_->sequential_fit.declared() || !project_->sequential_fit.joint()) return false;
+    const std::string id = experiment.toStdString();
+    const std::string typed = pattern.trimmed().toStdString();
+    if (typed.empty()) {
+        setLastError(tr("Each experiment of the series needs a file pattern"));
+        return false;
+    }
+    edi::Project next(*project_);
+    bool found = false;
+    for (const auto& member : next.sequential_fit.experiments) {
+        if (member->experiment_id.value() != id) continue;
+        if (member->file_pattern.value() == typed) return true;
+        member->file_pattern = typed;
+        found = true;
+    }
+    if (!found) return false;
+    try {
+        const edi::ScanDatasets datasets = edi::scan_datasets(next);
+        if (datasets.files.empty() && datasets.incomplete.empty()) {
+            setLastError(tr("No data file in %1 matches %2").arg(QString::fromStdString(next.sequential_fit.data_dir), QString::fromStdString(typed)));
+            return false;
+        }
+    } catch (const std::exception& refusal) {
+        setLastError(QString::fromUtf8(refusal.what()));
+        return false;
+    }
+    return declareScan(std::move(next), false).isEmpty();
+}
+
 bool ProjectViewModel::setScanReverse(bool reverse) {
     const PublicationScope publication(*this);
     if (retired_ || !project_->sequential_fit.declared()) return false;

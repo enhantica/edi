@@ -6905,6 +6905,13 @@ NB_MODULE(_edi, m) {
                 if (pattern.empty()) {
                     throw std::invalid_argument("sequential_fit.file_pattern is empty");
                 }
+                // A series of joint fits picks each experiment's files by that experiment's own pattern; this one
+                // would select nothing.
+                if (self.sequential_fit.joint() && pattern != self.sequential_fit.file_pattern) {
+                    throw std::invalid_argument(
+                        "sequential_fit.file_pattern is not used by a series of joint fits: each experiment's files "
+                        "are picked by its sequential_fit_experiment.file_pattern");
+                }
                 self.sequential_fit.file_pattern = pattern;
             })
         .def_prop_rw(

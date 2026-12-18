@@ -1048,6 +1048,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// The scan's other declarations, one undoable change each: its file pattern, refused when it does not select the
     /// template, and the order it fits its files in.
     Q_INVOKABLE bool setScanFilePattern(const QString& pattern);
+    /// A series of joint fits' pattern for one experiment's files, the same way; refused when the series then has no
+    /// point, or a file two patterns select.
+    Q_INVOKABLE bool setScanBankPattern(const QString& experiment, const QString& pattern);
     Q_INVOKABLE bool setScanReverse(bool reverse);
     /// The selected experiment's linked data file when it was not found, else empty: the Experiment
     /// page marks it "data not found" and offers Locate file….

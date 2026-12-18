@@ -430,6 +430,17 @@ void SequentialFitViewModel::sync() {
     update(declared_, fit.declared(), &SequentialFitViewModel::declaredChanged);
     update(data_dir_, QString::fromStdString(fit.data_dir), &SequentialFitViewModel::dataDirChanged);
     update(file_pattern_, QString::fromStdString(fit.file_pattern), &SequentialFitViewModel::filePatternChanged);
+    QStringList experiments;
+    QStringList patterns;
+    for (const auto& member : fit.experiments) {
+        experiments.append(QString::fromStdString(member->experiment_id.value()));
+        patterns.append(QString::fromStdString(member->file_pattern.value()));
+    }
+    if (experiments != bank_experiments_ || patterns != bank_patterns_) {
+        bank_experiments_ = std::move(experiments);
+        bank_patterns_ = std::move(patterns);
+        emit bankPatternsChanged();
+    }
     update(reverse_, fit.reverse, &SequentialFitViewModel::reverseChanged);
     update(save_patterns_, fit.save_patterns, &SequentialFitViewModel::savePatternsChanged);
     update(extract_rules_, static_cast<int>(fit.extract.size()), &SequentialFitViewModel::extractRulesChanged);
