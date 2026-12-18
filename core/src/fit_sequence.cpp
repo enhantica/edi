@@ -2129,8 +2129,10 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
             out << "  Strongest pair " << stage.pair_first << " / " << stage.pair_second
                 << " (" << number(stage.pair_correlation) << ")\n";
         if (stage.undone) {
-            out << "  Undid trial " << number(stage.chi_square_trial) << " (" << stage.first_stopping_rule
-                << "), retry held ";
+            // Why the trial was undone comes first: a reader took its stopping rule for the cause.
+            out << "  Undid trial " << number(stage.chi_square_trial) << " for "
+                << (stage.reason.empty() ? "the strongest pair above" : "the check its reason names")
+                << " (trial stopped by " << stage.first_stopping_rule << "), retry held ";
             list(stage.retry_removed);
             out << "\n";
         }
