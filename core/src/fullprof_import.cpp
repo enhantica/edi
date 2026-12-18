@@ -917,8 +917,10 @@ void relate_widths_beside(const PCR& pcr, Project& project, const Refinement& re
         // The first parameter of a codeword moves the others, as in the shared groups.
         const auto& own = members->second.front();
         const auto [shared_group, shared_direction] = codeword_shift(pcr, refinement.codes.at(width.shared));
-        const auto leader = shared_group == 0 ? CodedMember{{.parameter = width.shared}, shared_direction}
-                                              : groups.at(shared_group).front();
+        CodedMember leader;
+        leader.entry.parameter = width.shared;
+        leader.direction = shared_direction;
+        if (shared_group != 0) leader = groups.at(shared_group).front();
         const std::string id = "fpw" + std::to_string(++count);
         const std::string path = "the peak width of a phase";
         detail::add_followed_shifts(project, width.term, id + "_0", path,
