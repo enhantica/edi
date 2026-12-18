@@ -180,6 +180,13 @@ def main() -> None:
         'gsas_ii_revision': REVISION,
         'operator_names': {k: list(v) for k, v in GSASIIspc.OprName.items()},
         'site_symmetries': {k: v.strip() for k, v in GSASIIspc.KNsym.items()},
+        # For each site symmetry code, which coordinates and anisotropic terms GSAS-II's fit
+        # varies and which it joins (GetCSxinel, GetCSuinel): 0 fixed, equal numbers one group
+        # led by the first.
+        'site_vary': {
+            k.strip(): [list(GSASIIspc.GetCSxinel(k)[0]), list(GSASIIspc.GetCSuinel(k)[0])]
+            for k in GSASIIspc.NXUPQsym
+        },
         'space_groups': space_groups(args.crysta_groups),
         'elements': elements(),
         # The ions GSAS-II has a magnetic form factor for, in its spelling (GetMFtable).

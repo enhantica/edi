@@ -10,6 +10,7 @@
 #include <set>
 
 #include "gpx_records.hpp"
+#include "gsas_export.hpp"
 
 namespace edi::gpx {
 namespace {
@@ -153,9 +154,13 @@ Object phase_model(const Records& record, Id phase, const std::string& name) {
             "unsupported GPX atom record layout");
     Array atoms;
     Array flags;
+    Array codes;  // each site's stored symmetry code, which GSAS-II's fit reads (GSASIIstrIO.GetPhaseData)
+    const auto code_at = static_cast<std::size_t>(record.number(pointers[2]));
     for (const auto id : record.sequence(record.field(phase, "Atoms"))) {
         const auto& row = record.sequence(id);
         require(row.size() >= 11, "incomplete GPX atom site");
+        const auto* code = code_at < row.size() ? std::get_if<std::string>(&record.value(row[code_at])) : nullptr;
+        codes.emplace_back(code != nullptr ? json::Value(*code) : json::Value());
         const auto& displacement = record.text(row[9]);
         require(displacement == "I" || (displacement == "A" && row.size() >= 17),
                 "unsupported GPX atomic displacement");
@@ -179,6 +184,7 @@ Object phase_model(const Records& record, Id phase, const std::string& name) {
             {"operators", symmetry_operators(record, group)},
             {"cell_refine", record.truth(cell[0])},
             {"atom_flags", std::move(flags)},
+            {"site_codes", std::move(codes)},
             {"cell", std::move(dimensions)},
             {"atoms", std::move(atoms)}};
 }
@@ -635,7 +641,7 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
                                  const std::vector<std::string>& histogram_names,
                                  const std::vector<std::string>& geometries,
                                  const std::vector<std::map<std::string, bool>>& instruments,
-                                 const std::vector<Id>& samples) {
+                                 const std::vector<Id>& samples, const std::vector<Id>& backgrounds) {
     const auto random_id = [&](Id object) {
         const auto* value = std::get_if<std::int64_t>(&record.value(record.field(object, "ranId")));
         require(value != nullptr, "invalid GSAS-II random identifier");
@@ -721,12 +727,22 @@ ReadConstraints read_constraints(const Records& record, Id input, const std::vec
             out.active = in_fit(record, phase_record, histogram_names[h], geometries[h], instruments[h], name);
             // GSAS-II's own flag, for a value edi may leave out once it is fixed (a zero instrument, sample or
             // phase-link term): whether GSAS-II varies it does not depend on edi keeping it.
-            if (phase_record == 0) {
+            if (phase_record == 0 && name.starts_with("Back;")) {
+                // One flag for every background coefficient, the second entry of the background's term list.
+                const auto& terms = record.sequence(record.sequence(backgrounds[h]).at(0));
+                out.refined = terms.size() > 1 && record.truth(terms[1]);
+            } else if (phase_record == 0) {
                 out.refined = instruments[h].contains(name) ? std::optional(instruments[h].at(name))
                                                             : raw_flag(record, samples[h], name, 1);
             } else if (const auto link = record.find(record.field(phase_record, "Histograms"), histogram_names[h])) {
                 const bool babinet = name == "BabA" || name == "BabU";
-                out.refined = raw_flag(record, babinet ? record.find(*link, "Babinet") : link, name, 1);
+                if (name == "MD") {
+                    // The March-Dollase ratio's flag, the third entry of the preferred orientation.
+                    const auto& orientation = record.sequence(record.field(*link, "Pref.Ori."));
+                    out.refined = orientation.size() > 2 && record.truth(orientation[2]);
+                } else {
+                    out.refined = raw_flag(record, babinet ? record.find(*link, "Babinet") : link, name, 1);
+                }
             }
         }
         out.variable = Object{{"name", name}, {"phase", phase_index}, {"histogram", histogram_index},
@@ -921,17 +937,43 @@ std::vector<std::vector<std::string>> cell_groups(const std::string& laue, const
     refuse("unsupported GSAS-II Laue class " + laue);
 }
 
-// The groups of a site's coordinates (or anisotropic terms) GSAS-II's own symmetry equivalences join, and the terms
-// the symmetry fixes (GSASIIspc.GetCSxinel and GetCSuinel), found from the operators that keep the site in place:
-// each group is the terms one free direction moves, led by its first.
+// The groups of a site's coordinates, anisotropic terms or moment components GSAS-II's own symmetry equivalences
+// join, and the terms the symmetry fixes: each group is the terms one free direction moves, led by its first.
 struct SiteTies {
     std::vector<std::vector<std::size_t>> groups;
     std::set<std::size_t> fixed;
 };
 
-SiteTies site_ties(const json::Array& operators, const std::array<double, 3>& xyz, bool tensor) {
+// GSAS-II's own table for a stored site symmetry code (GSASIIspc.GetCSxinel, GetCSuinel): per term 0 when fixed,
+// else its group's number. None when the code is not in the table.
+std::optional<SiteTies> stored_ties(const json::Value& code, bool tensor) {
+    if (code.is_null()) return std::nullopt;
+    const auto& entry = gsas_ii_tables().at("site_vary").get(code.string("site symmetry code"));
+    if (entry.is_null()) return std::nullopt;
+    const auto& ids = entry.array("site vary").at(tensor ? 1 : 0).array("site vary ids");
+    SiteTies out;
+    std::map<double, std::vector<std::size_t>> groups;
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        const double id = ids[i].number("site vary id");
+        if (id == 0) {
+            out.fixed.insert(i);
+        } else {
+            groups[id].push_back(i);
+        }
+    }
+    for (auto& [id, group] : groups) out.groups.push_back(std::move(group));
+    return out;
+}
+
+enum class SiteKind { coordinates, tensor, moment };
+
+// The same worked out from the operators that keep the site in place, within GSAS-II's tolerance (GSASIIspc.SytSym):
+// what GSAS-II does when a site has no stored code it knows, and always for a moment (GSASIIstrIO.GetPhaseData).
+// A moment turns with the operator's determinant and its spin flip.
+SiteTies site_ties(const json::Array& operators, const std::array<double, 3>& xyz, SiteKind kind) {
     static const std::array<std::pair<std::size_t, std::size_t>, 6> pairs{
         {{0, 0}, {1, 1}, {2, 2}, {0, 1}, {0, 2}, {1, 2}}};
+    const bool tensor = kind == SiteKind::tensor;
     const std::size_t n = tensor ? 6 : 3;
     std::vector<std::vector<double>> rows;
     for (const auto& op : operators) {
@@ -945,14 +987,22 @@ SiteTies site_ties(const json::Array& operators, const std::array<double, 3>& xy
                 y += r[i][j] * xyz[j];
             }
             const double d = y - xyz[i];
-            if (std::abs(d - std::nearbyint(d)) > 2.e-4) kept = false;
+            if (std::abs(d - std::nearbyint(d)) > 2.e-4 + 1.e-5 * std::abs(xyz[i])) kept = false;
         }
         if (!kept) continue;
-        // A kept operator leaves a coordinate shift d with R d = d, and a tensor with R U R^T = U.
+        double factor = 1.;
+        if (kind == SiteKind::moment) {
+            const double det = r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) -
+                               r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) +
+                               r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]);
+            factor = det * v.at(12).number("spin");
+        }
+        // A kept operator leaves a coordinate shift d with R d = d, a tensor with R U R^T = U, and a moment with
+        // s det(R) R m = m.
         for (std::size_t a = 0; a < n; ++a) {
             std::vector<double> row(n, 0.);
             if (!tensor) {
-                for (std::size_t j = 0; j < 3; ++j) row[j] = r[a][j];
+                for (std::size_t j = 0; j < 3; ++j) row[j] = factor * r[a][j];
             } else {
                 const auto [i, j] = pairs[a];
                 for (std::size_t c = 0; c < 6; ++c) {
@@ -1046,17 +1096,22 @@ SymmetryState symmetry_state(const json::Array& phases) {
         const auto& operators = phase.at("operators").array("operators");
         const auto& atoms = phase.at("atoms").array("atoms");
         const auto& flags = phase.at("atom_flags").array("atom flags");
+        const auto& codes = phase.get("site_codes");
         for (std::size_t k = 0; k < atoms.size(); ++k) {
             const auto& atom = atoms[k].array("atom");
             const auto label = json::Value(atom[0].string("site label"));
             const std::array<double, 3> xyz{atom[2].number("x"), atom[3].number("y"), atom[4].number("z")};
             const auto& letters = flags.at(k).string("site flags");
             const auto site = json::write(json::Value(index)) + atom[0].string("site label");
+            const auto& code = codes.is_null() ? json::Value() : codes.array("site codes").at(k);
             static const std::array<const char*, 3> coordinates{"dAx", "dAy", "dAz"};
             static const std::array<const char*, 6> tensor{"AU11", "AU22", "AU33", "AU12", "AU13", "AU23"};
             for (const bool anisotropic : {false, true}) {
                 if (anisotropic && atom.size() != 13) continue;
-                const auto ties = site_ties(operators, xyz, anisotropic);
+                // GSAS-II reads the stored code, and works the symmetry out again only when it does not know it.
+                const auto ties = stored_ties(code, anisotropic)
+                                      .value_or(site_ties(operators, xyz,
+                                                          anisotropic ? SiteKind::tensor : SiteKind::coordinates));
                 const auto name = [&](std::size_t i) { return std::string(anisotropic ? tensor[i] : coordinates[i]); };
                 auto& free = out.shared[site + (anisotropic ? "U" : "X")];
                 for (const auto i : ties.fixed) out.fixed.insert(term(index, label, name(i)).key);
@@ -1071,6 +1126,32 @@ SymmetryState symmetry_state(const json::Array& phases) {
                 }
             }
         }
+        // A magnetic phase's moments, while its M flag is on: the symmetry with spin flips, worked out from the
+        // site as GSAS-II does. The moment values carry the negative phase index edi gives them.
+        const auto& magnetic = phase.get("magnetic");
+        if (magnetic.is_null()) continue;
+        const auto& operations = magnetic.at("operations").array("magnetic operations");
+        for (const auto& row : magnetic.at("moments").array("moments")) {
+            const auto& fields = row.array("moment");
+            const auto& name = fields.at(0).string("magnetic site");
+            const auto atom = std::find_if(atoms.begin(), atoms.end(), [&](const json::Value& a) {
+                return a.array("atom")[0].string("site label") == name;
+            });
+            require(atom != atoms.end(), "a magnetic site has no nuclear site");
+            const auto& a = atom->array("atom");
+            const auto ties =
+                site_ties(operations, {a[2].number("x"), a[3].number("y"), a[4].number("z")}, SiteKind::moment);
+            static const std::array<const char*, 3> axes{"AMx", "AMy", "AMz"};
+            const double moment_phase = -index - 1.;
+            for (const auto i : ties.fixed) out.fixed.insert(term(moment_phase, json::Value(name), axes[i]).key);
+            const bool on = std::ranges::any_of(fields.at(5).array("moment flags"),
+                                                [](const json::Value& f) { return f.boolean("moment flag"); });
+            for (const auto& group : ties.groups) {
+                std::vector<Term> terms;
+                for (const auto i : group) terms.push_back(term(moment_phase, json::Value(name), axes[i]));
+                if (on) add(std::move(terms));
+            }
+        }
     }
     return out;
 }
@@ -1078,8 +1159,8 @@ SymmetryState symmetry_state(const json::Array& phases) {
 // GSAS-II's equivalences and holds, decided as GSASIImapvars.CheckEquivalences decides them, on the bundle's
 // phases and histograms before anything is converted. First GSAS-II's whole fit is built: its own symmetry
 // equivalences and fixed terms, and from them and every refine flag the set of values it varies, once. Then, in
-// its order: each hold on a varied value holds it; each equivalence (the symmetry ones first, as GSAS-II stores
-// them) naming a held value or one GSAS-II does not vary holds its varied values and is not applied; the others
+// its order: each hold on a varied value holds it; each equivalence (the saved ones, then GSAS-II's own, as GSAS-II
+// stores them) naming a held value or one GSAS-II does not vary holds its varied values and is not applied; the others
 // are applied. Each held value's own flag is cleared, and a flag several values share only when GSAS-II holds every
 // one of them it varies; what edi cannot place exactly is refused by name.
 Object settle_constraints(const ReadConstraints& read, json::Array& phases, json::Array& histograms,
@@ -1155,20 +1236,24 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         for (const auto& t : row.terms) judge(t);
     }
     const auto varied = [&](const Term& t) { return varied_set.at(t.key); };
-    // GSAS-II recasts a saved equivalence sharing a value with one of its own symmetry equivalences as linear
-    // constraints, as it does two saved ones; edi has no exact form for that either. A magnetic copy's row, which is
-    // one edi value, ties nothing.
-    std::set<std::string> tied;
-    for (const auto& row : symmetry.rows) {
-        for (const auto& t : row.terms) tied.insert(t.key);
-    }
-    for (const auto& row : read.rows) {
-        if (row.distinct.size() < 2) continue;
-        for (const auto& t : row.terms) {
-            if (t.active && tied.contains(t.key)) {
-                refuse("a GSAS-II equivalence on " + name_of(t) +
-                       " shares that value with GSAS-II's own symmetry equivalence, which GSAS-II solves as linear "
-                       "constraints that EasyDiffraction does not read");
+    // The same rule across a saved equivalence and one of GSAS-II's own symmetry equivalences: a value that follows
+    // in one and follows or leads in the other is recast; two that only share their leading value are not
+    // (GSASIImapvars.CheckEquivalences). A magnetic copy's row, which is one edi value, ties nothing.
+    {
+        std::set<std::string> followers, leaders;
+        for (const auto& row : symmetry.rows) {
+            leaders.insert(row.terms.front().key);
+            for (std::size_t k = 1; k < row.terms.size(); ++k) followers.insert(row.terms[k].key);
+        }
+        for (const auto& row : read.rows) {
+            if (row.distinct.size() < 2) continue;
+            for (std::size_t k = 0; k < row.terms.size(); ++k) {
+                const auto& t = row.terms[k];
+                if (followers.contains(t.raw) || (k > 0 && leaders.contains(t.raw))) {
+                    refuse("a GSAS-II equivalence on " + name_of(t) +
+                           " overlaps GSAS-II's own symmetry equivalence, which GSAS-II solves as linear constraints "
+                           "that EasyDiffraction does not read");
+                }
             }
         }
     }
@@ -1184,8 +1269,6 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         for (const auto& t : row.terms) hold(t);
         return true;
     };
-    for (const auto& row : symmetry.rows) settles(row);  // native symmetry applies the rest
-
     Array adp_ties, relations;
     std::vector<std::string> written;
     for (const auto& row : read.rows) {
@@ -1212,6 +1295,8 @@ Object settle_constraints(const ReadConstraints& read, json::Array& phases, json
         written.push_back(text);
         relations.emplace_back(Object{{"group", row.scope}, {"terms", std::move(relation)}});
     }
+    // GSAS-II stores its own symmetry equivalences after the saved ones; native symmetry applies the rest.
+    for (const auto& row : symmetry.rows) settles(row);
     // A flag several values share is cleared only when GSAS-II holds every value it varies under that flag.
     std::map<std::string, std::pair<const Term*, std::set<std::string>>> reached;
     for (const auto& [key, t] : held) {
@@ -1437,10 +1522,11 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
     ReadConstraints read;
     std::vector<std::string> histogram_names, geometries;
     std::vector<std::map<std::string, bool>> instruments;
-    std::vector<Id> samples;
+    std::vector<Id> samples, background_ids;
     for (const auto& [name, members] : powders) {
         histogram_names.push_back(name);
         samples.push_back(entry(record, *members, "Sample Parameters"));
+        background_ids.push_back(entry(record, *members, "Background"));
         geometries.emplace_back(record.text(record.field(samples.back(), "Type")));
         auto& keys = instruments.emplace_back();
         const auto& parts = record.sequence(entry(record, *members, "Instrument Parameters"));
@@ -1454,7 +1540,7 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
     }
     if (constraints) {
         read = read_constraints(record, *constraints, phase_ids, magnetics, histogram_ids, histogram_names,
-                                geometries, instruments, samples);
+                                geometries, instruments, samples, background_ids);
     }
     for (const auto& magnetic : magnetics) {
         check_paired_phase(record, magnetic, std::get<Object>(structures[magnetic.nuclear].data), powders);

@@ -54,6 +54,8 @@ bool is_free(const OptionalParameter& field) { return field && field->free.get()
 
 double radians(double degrees) { return degrees * std::numbers::pi / 180.; }
 
+}  // namespace
+
 // The table of what GSAS-II works out from a phase's symmetry and elements and then reads back as stored
 // (data/gsas-ii, made from GSAS-II itself by tools/gsas_ii/gpx_tables.py), so a file holds GSAS-II's own values.
 const json::Value& gsas_ii_tables() {
@@ -81,6 +83,8 @@ const json::Value& gsas_ii_tables() {
     }();
     return tables;
 }
+
+namespace {
 
 // A table value as a pickled one. JSON has one number type: whole numbers go back to Python integers, which is
 // what GSAS-II holds there (operator counts, spin flags, atomic numbers, colours).

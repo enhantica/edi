@@ -223,7 +223,7 @@ void apply_magnetic_model(Structure& structure, const crysta::SpaceGroup& group,
 
 Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
     shape(phase, {"name", "space_group", "cell", "atoms"},
-          {"operators", "cell_refine", "atom_flags", "magnetic", "laue", "unique_axis"});
+          {"operators", "cell_refine", "atom_flags", "site_codes", "magnetic", "laue", "unique_axis"});
     Structure structure;
     structure.name = "phase";
     const auto group = standard_group(phase);
@@ -1170,12 +1170,11 @@ void apply_relations(Project& project, const Value& relations, const json::Array
             require(pair.size() == 2, "invalid GSAS-II relation term");
             resolved.emplace_back(finite(pair[0], "constraint multiplier"), resolve(pair[1]));
         }
-        const auto term = [&](std::size_t i) { return resolved[i]; };
         const auto terms_size = resolved.size();
-        const auto [first_multiplier, first] = term(0);
+        const auto& [first_multiplier, first] = resolved.at(0);
         const auto source = alias(first.parameter);
         for (std::size_t i = 1; i < terms_size; ++i) {
-            const auto [multiplier, follower] = term(i);
+            const auto& [multiplier, follower] = resolved.at(i);
             require(follower.shift == first.shift,
                     "a GSAS-II constraint ties a position to a value that is not a position");
             const double slope = first_multiplier / multiplier * first.factor / follower.factor;
