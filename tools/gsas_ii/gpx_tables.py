@@ -79,12 +79,12 @@ def _json(value):
 
 
 def space_groups(crysta_groups: Path | None) -> list[dict]:
+    """GSAS-II's record of each setting, keyed by its operators.
+
+    crysta's own symbols are tried first, so a setting keeps the spelling edi shows where GSAS-II
+    reads it (F d -3 m rather than F d 3 m); GSAS-II's lists fill in the rest.
+    """
     symbols = []
-    for group in GSASIIspc.spglist.values():
-        symbols.extend(group)
-    for settings in GSASIIspc.altSettingOrtho.values():
-        symbols.extend(settings.values())
-    symbols.extend(GSASIIspc.spgbyNum[1:])
     wanted = {}
     if crysta_groups:
         with gzip.open(crysta_groups) as stream:
@@ -97,6 +97,11 @@ def space_groups(crysta_groups: Path | None) -> list[dict]:
                 and entry.get('IT_coordinate_system_code') == 'r'
             ):
                 symbols.append(entry['name_H-M_alt'] + ' R')
+    for group in GSASIIspc.spglist.values():
+        symbols.extend(group)
+    for settings in GSASIIspc.altSettingOrtho.values():
+        symbols.extend(settings.values())
+    symbols.extend(GSASIIspc.spgbyNum[1:])
     seen = {}
     for symbol in symbols:
         if not isinstance(symbol, str) or not symbol.strip():
@@ -107,7 +112,12 @@ def space_groups(crysta_groups: Path | None) -> list[dict]:
         key = signature(_ops(data))
         if key in seen or (wanted and key not in wanted):
             continue
-        seen[key] = {'signature': key, 'sgdata': _json(data)}
+        seen[key] = {
+            'signature': key,
+            'sgdata': _json(data),
+            'mustrain_names': GSASIIspc.MustrainNames(data),
+            'hstrain_names': GSASIIspc.HStrainNames(data),
+        }
     return list(seen.values())
 
 
@@ -140,9 +150,7 @@ def main() -> None:
         'elements': elements(),
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(
-        json.dumps(tables, indent=None, sort_keys=True) + '\n', encoding='utf-8'
-    )
+    args.output.write_text(json.dumps(tables, indent=None) + '\n', encoding='utf-8')
     groups, elements_ = len(tables['space_groups']), len(tables['elements'])
     print(f'{groups} space groups, {elements_} elements -> {args.output}')
 
