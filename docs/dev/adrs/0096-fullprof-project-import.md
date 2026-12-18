@@ -39,8 +39,12 @@ describes the equivalent manual construction through normal project actions.
    as specified in ADR-0129. When the pattern has an instrument resolution file,
    fixed PCR corrections use their `_peak_correction` tags on the linked phase. The
    instrument file remains shared by the pattern. Identical instrument coefficients with the
-   same refinement code share the bank's parameter. An instrument coefficient that varies
-   independently in several phases still needs manual conversion. Keep the explicit FullProf
+   same refinement code share the bank's parameter. A time-of-flight Sigma-2, Sigma-1,
+   Gamma-2 or Gamma-1 that varies independently in several phases imports as the first phase's
+   shared width plus a varying sample size or strain term of the other phase, since FullProf adds
+   the two on the same power of d. When other parameters share its codeword, a constraint keeps the
+   term at the difference of the two refined widths. Any other instrument
+   coefficient that varies independently in several phases still needs manual conversion. Keep the explicit FullProf
    `:R` axes as the native
    rhombohedral setting with a factor of nine on the nuclear powder scale. For substitutional
    occupancies, check the normalization plateau across the co-occupants of each
@@ -133,7 +137,9 @@ standard setting, as FullProf does, with the same `:1`/`:2` suffix rule. A phase
 `Npr` replaces the job's for its pattern (the phases of one pattern must agree, since an
 experiment has one profile family), and a constant-wavelength `Res=1`–`4` file's `PROF 7`
 replaces the job's `Npr`, as fp2k 8.50 calculates (it selects profile 7 for a PCR with
-`Npr=5` and a `Res=1` file). Project a rounded magnetic special-site
+`Npr=5` and a `Res=1` file). A phase's own `Npr` still wins over the file, and FullProf then
+draws that phase with a shape EDI does not have beside a resolution file, so a phase `Npr`
+other than 0 or 7 there is refused with that reason. Project a rounded magnetic special-site
 coordinate onto the same stabilizer used for FullProf's occupancy multiplicity. This
 keeps the converted site's occupancy normalization and expanded orbit consistent.
 Map source names to valid native datablock keys before building links or parameter

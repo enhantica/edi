@@ -29,5 +29,6 @@
 - A project whose linked data folder was moved, renamed or deleted opens, names the folder and offers Locate folder. `desktop` <!-- interfaces: desktop -->
 - A project whose experiments have no measured data names them when it opens and on the Fit button, and each experiment can load its data file again. `desktop` `web` <!-- interfaces: desktop,web -->
 - FullProf files whose resolution comes from an .irf file (Res=1), whose space group is given by number or whose peak shape is set per phase import. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- FullProf time-of-flight files whose phases refine their own Gaussian or Lorentzian widths, such as FullProf's WISH example, import. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A GSAS data file whose header's first bin width differs slightly from its x values loads; the x values win. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A linked NeXus series downloaded with Download shows every pattern afterwards. `desktop` `web` <!-- interfaces: desktop,web -->

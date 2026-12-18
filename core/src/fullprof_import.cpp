@@ -196,8 +196,25 @@ struct Coded {
     double multiplier = 1.;
 };
 
+// A phase's own width written as a sample term: `term` is that width, refined under its own codeword, less `shared`.
+struct WidthBeside {
+    Parameter* term = nullptr;
+    Parameter* shared = nullptr;
+    Coded width;
+};
+
+bool same_codeword(const Coded& a, const Coded& b) {
+    const auto group = [](const Coded& coded) { return std::floor(std::abs(coded.code) / 10.); };
+    return group(a) != 0. && group(a) == group(b);
+}
+
+struct SampleTerm : Coded {
+    Parameter* shared = nullptr;  // the refined width the term is a difference from, if it is one
+};
+
 struct Refinement {
     std::map<Parameter*, Coded> codes;
+    std::vector<WidthBeside> widths_beside;
     std::vector<std::pair<double, double>> transformed_independent_pairs;
     int converted_automatic_groups = 0;
 
@@ -219,6 +236,12 @@ struct Refinement {
 
     void set(OptionalParameter& parameter, const Coded& coded) {
         set(parameter.value(), coded);
+    }
+
+    void set_sample(Parameter& parameter, const SampleTerm& term) {
+        if (term.shared == nullptr) return set(parameter, static_cast<const Coded&>(term));
+        parameter.value = term.value;
+        widths_beside.push_back({&parameter, term.shared, term});
     }
 
     void set(OptionalParameter& parameter, const ParameterSpec& spec, const Coded& coded) {
@@ -864,28 +887,83 @@ std::vector<std::size_t> headers(const PCR& pcr, std::string_view prefix, std::s
 
 std::string number_text(double value) { return detail::relation_number(value); }
 
+struct CodedMember {
+    ParameterEntry entry;
+    double direction = 0.;
+};
+using CodedGroups = std::map<int, std::vector<CodedMember>>;
+
+std::pair<int, double> codeword_shift(const PCR& pcr, const Coded& coded) {
+    const double magnitude = std::abs(coded.code);
+    const int group = integer(std::floor(magnitude / 10.), pcr.path.string());
+    const double direction = std::copysign(magnitude - 10. * group, coded.code) * coded.multiplier;
+    if (direction == 0.) pcr.fail("Invalid FullProf refinement codeword " + number_text(coded.code));
+    return {group, direction};
+}
+
+// A phase's own refined width kept as a sample term beside the shared width. The term varies by itself when nothing
+// else has the width's codeword; otherwise it is the difference of the two widths, each following its own codeword.
+void relate_widths_beside(const PCR& pcr, Project& project, const Refinement& refinement, const CodedGroups& groups) {
+    const auto slots = named_slots(project);
+    const auto alias = [&](const Parameter* parameter, const std::string& id) {
+        const auto slot = std::ranges::find_if(slots, [&](const auto& item) { return item.parameter == parameter; });
+        if (slot == slots.end()) pcr.fail("Cannot name a FullProf peak width of a phase");
+        for (const auto& row : project.aliases) {
+            if (row->parameter_unique_name.value() == slot->unique_name) return row->id.value();
+        }
+        auto row = std::make_shared<ParameterAlias>();
+        row->id = id;
+        row->parameter_unique_name = slot->unique_name;
+        project.aliases.push_back(row);
+        return id;
+    };
+    std::set<int> alone;
+    int count = 0;
+    for (const auto& width : refinement.widths_beside) {
+        const auto [group, direction] = codeword_shift(pcr, width.width);
+        const auto members = groups.find(group);
+        width.term->uncertainty = std::nullopt;
+        if (group == 0 || members == groups.end() || members->second.empty()) {
+            if (group != 0 && !alone.insert(group).second) {
+                pcr.fail("FullProf phases share a refined peak width that the first phase of the pattern does not have");
+            }
+            width.term->free = true;
+            continue;
+        }
+        const std::string id = "fpw" + std::to_string(++count);
+        // How far a width has moved, in terms of the first parameter of its codeword.
+        const auto moved = [&](Parameter* leader, double ratio, const std::string& name) {
+            return detail::relation_number(ratio) + " * (" + alias(leader, name) + " - (" +
+                   detail::relation_number(leader->value.get()) + "))";
+        };
+        const auto& own = members->second.front();
+        const auto [shared_group, shared_direction] = codeword_shift(pcr, refinement.codes.at(width.shared));
+        const auto& leader = shared_group == 0 ? CodedMember{{}, shared_direction} : groups.at(shared_group).front();
+        Parameter* shared = shared_group == 0 ? width.shared : leader.entry.parameter;
+        const std::string target = alias(width.term, id);
+        auto constraint = std::make_shared<ParameterConstraint>();
+        constraint->id = target;
+        constraint->expression = target + " = " + detail::relation_number(width.term->value.get()) + " + " +
+                                 moved(own.entry.parameter, direction / own.direction, id + "_own") + " - " +
+                                 moved(shared, shared_direction / leader.direction, id + "_shared");
+        width.term->free = false;
+        width.term->uncertainty = 0.;
+        project.constraints.push_back(constraint);
+    }
+}
+
 void refinement_flags(const PCR& pcr, Project& project, const Refinement& refinement, bool active) {
     if (!active) {
         return;
     }
-    struct Member {
-        ParameterEntry entry;
-        double direction = 0.;
-    };
-    std::map<int, std::vector<Member>> groups;
+    CodedGroups groups;
     for (const auto& entry : parameter_entries(project)) {
         const auto it = refinement.codes.find(entry.parameter);
         if (it == refinement.codes.end() || !entry.refinable ||
             entry.parameter->dependence != Dependence::Independent) {
             continue;
         }
-        const auto code = it->second;
-        const double magnitude = std::abs(code.code);
-        const int group = integer(std::floor(magnitude / 10.), pcr.path.string());
-        const double direction = std::copysign(magnitude - 10. * group, code.code) * code.multiplier;
-        if (direction == 0.) {
-            pcr.fail("Invalid FullProf refinement codeword " + number_text(code.code));
-        }
+        const auto [group, direction] = codeword_shift(pcr, it->second);
         entry.parameter->free = true;
         entry.parameter->uncertainty = std::nullopt;
         if (group != 0) {
@@ -913,6 +991,7 @@ void refinement_flags(const PCR& pcr, Project& project, const Refinement& refine
     detail::add_shared_shift_relations(project, shared, [&](const std::string& path) {
         pcr.fail("Cannot name a FullProf refinement relation member: " + path);
     });
+    relate_widths_beside(pcr, project, refinement, groups);
     if (!project.constraints.empty() && !apply_relations(project)) {
         pcr.fail("The FullProf refinement relations could not be represented in EDI");
     }
@@ -1499,8 +1578,18 @@ std::string element(std::string type) {
 
 // A TOF phase's own isotropic size and strain terms, in edi's order (Gaussian size, strain, Lorentzian size, strain):
 // FullProf's Iso-GSize, Iso-GStrain, Iso-LorSize and Iso-LorStrain, which it adds to the width rows.
-std::array<Coded, 4> tof_sample_terms(const CodedRow& sigma, const CodedRow& gamma) {
-    return {sigma.at(5), sigma.at(4), gamma.at(4), gamma.at(3)};
+std::array<SampleTerm, 4> tof_sample_terms(const CodedRow& sigma, const CodedRow& gamma) {
+    return {SampleTerm{sigma.at(5)}, SampleTerm{sigma.at(4)}, SampleTerm{gamma.at(4)}, SampleTerm{gamma.at(3)}};
+}
+
+// The place in tof_sample_terms of the sample term with the same power of d as an instrument width, if there is one.
+std::optional<std::size_t> tof_sample_term_of(std::string_view instrument_width) {
+    static const std::array<std::string_view, 4> widths{
+        spec::peak_broad_gauss_sigma_2.name, spec::peak_broad_gauss_sigma_1.name,
+        spec::peak_broad_lorentz_gamma_2.name, spec::peak_broad_lorentz_gamma_1.name};
+    const auto found = std::ranges::find(widths, instrument_width);
+    if (found == widths.end()) return std::nullopt;
+    return static_cast<std::size_t>(found - widths.begin());
 }
 
 // The TOF width rows without the phase's own size and strain columns (ADR-0129): what the phases share.
@@ -1942,7 +2031,8 @@ std::vector<Row> profile_signature(const CodedRow& width, const CodedRow& shape,
 
 template <typename ReadPeak>
 void import_phase_peak(const PCR& pcr, Pattern& pattern, LinkedStructure& link, Refinement& refine,
-                       std::vector<Row> signature, std::size_t line, const ReadPeak& read_peak) {
+                       std::vector<Row> signature, std::size_t line, const ReadPeak& read_peak,
+                       std::array<SampleTerm, 4>* sample = nullptr) {
     auto& experiment = *pattern.model;
     if (pattern.instrument_profile_rows.empty()) {
         read_peak(experiment, refine);
@@ -2006,6 +2096,12 @@ void import_phase_peak(const PCR& pcr, Pattern& pattern, LinkedStructure& link, 
                 }
             }
             refine.set(*shared_parameter, specific);
+        } else if (const auto term = tof_sample_term_of(name);
+                   sample && term && (*sample)[*term].code == 0. && !same_codeword(specific, common)) {
+            // FullProf adds the sample column to this width, so the phase's own width is the shared one plus a varying
+            // sample term (ADR-0096 decision 3).
+            SampleTerm& own = (*sample)[*term];
+            own = {{own.value + specific.value - common.value, specific.code, specific.multiplier}, shared_parameter};
         } else {
             pcr.fail("FullProf phases vary the same peak coefficient independently", line);
         }
@@ -3165,9 +3261,8 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 const auto pattern_flags = pcr.after(ref, end, 3);
                 // Irf=-1 generates a magnetic phase's reflections, as Irf=0 does a nuclear one's.
                 if ((pattern_flags[0] != 0. && !(classic_magnetic && pattern_flags[0] == -1.) && !reflection_file(pattern_flags[0], i, ref)) ||
-                    (pattern_flags[1] != 0. && pattern_flags[1] != patterns[i].profile) ||
                     (pattern_flags.size() > 4 && pattern_flags[4] != 0.)) {
-                    pcr.fail("Unsupported FullProf phase-specific reflections or profile family", ref);
+                    pcr.fail("Unsupported FullProf phase-specific reflections", ref);
                 }
                 // Special reflections (Nsp_Ref), crysta's for a time-of-flight pattern (ADR-0148).
                 if (pattern_flags.size() > 3 && pattern_flags[3] != 0.) {
@@ -3185,9 +3280,6 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         }
     } else {
         axes[0] = {options[3], options[4], options[5]};
-        if (!patterns.front().single_crystal() && options[13] != 0. && options[13] != patterns.front().profile) {
-            pcr.fail("Unsupported FullProf phase-specific profile family", phase);
-        }
     }
     // A structure has one set of reflections, so a list read for one pattern holds for all of
     // them.
@@ -3720,12 +3812,12 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 pattern.model->special_reflections.push_back(row);
                 ++special_line;
             }
+            auto terms = tof_sample_terms(sigma, gamma);
             import_phase_peak(pcr, pattern, *link, refine, std::move(signature), begin,
                               [&](BraggPdExperiment& experiment, Refinement& profile_refine) {
                                   tof_profile(pcr, pattern, experiment, profile_refine, sigma, gamma, shape, thermal,
                                               first ? absorption : CodedRow{});
-                              });
-            const auto terms = tof_sample_terms(sigma, gamma);
+                              }, &terms);
             anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
                              sigma.values.size() > 7 ? sigma.values[7] : 0., sigma.at(6));
             if (quadratic) {
@@ -3745,12 +3837,12 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
             // The phase's own isotropic size and strain terms; a code two phases share ties them.
             if (std::any_of(terms.begin(), terms.end(),
-                            [](const Coded& term) { return term.value != 0. || term.code != 0.; })) {
+                            [](const SampleTerm& term) { return term.value != 0. || term.code != 0.; })) {
                 SampleBroadening& row = broadening_row(pattern, *structure);
-                refine.set(row.broad_gauss_size, terms[0]);
-                refine.set(row.broad_gauss_strain, terms[1]);
-                refine.set(row.broad_lorentz_size, terms[2]);
-                refine.set(row.broad_lorentz_strain, terms[3]);
+                refine.set_sample(row.broad_gauss_size, terms[0]);
+                refine.set_sample(row.broad_gauss_strain, terms[1]);
+                refine.set_sample(row.broad_lorentz_size, terms[2]);
+                refine.set_sample(row.broad_lorentz_strain, terms[3]);
             }
         } else {
             const auto width = pair_after(pcr, pcr.require("u ", begin, limit), limit, 7);
@@ -4089,13 +4181,26 @@ std::vector<std::size_t> phase_starts(const PCR& pcr) {
     return phases;
 }
 
-// A phase's own Npr (the phase block's, in a multi-pattern pcr the per-pattern line's) replaces the job's for that
-// pattern, as FullProf reads it; the phases of one pattern must agree, since an experiment has one profile family.
+bool cw_resolution_file(const Pattern& pattern) {
+    return !pattern.tof() && pattern.resolution_format >= 1 && pattern.resolution_format <= 4;
+}
+
+// The one place a pattern's profile is decided. A constant-wavelength resolution file sets the job's Npr to 7, and a
+// phase's own Npr (the phase block's, in a multi-pattern pcr the per-pattern line's) replaces either (fp2k 8.50). The
+// phases of one pattern must agree, since an experiment has one profile family.
 void resolve_pattern_profiles(const PCR& pcr, const std::vector<std::size_t>& phases,
                               std::vector<Pattern>& patterns, bool multi) {
+    for (auto& pattern : patterns) {
+        if (cw_resolution_file(pattern)) pattern.profile = 7;
+    }
     std::vector<std::optional<int>> profiles(patterns.size());
     const auto claim = [&](std::size_t bank, double npr, std::size_t line) {
         const int profile = npr == 0. ? patterns[bank].profile : integer(npr, pcr.path.string());
+        if (cw_resolution_file(patterns[bank]) && profile != 7) {
+            pcr.fail("FullProf draws this phase with its own peak shape (Npr=" + std::to_string(profile) +
+                         ") beside the resolution file; EDI reads a resolution file with the phase's Npr 0 or 7",
+                     line);
+        }
         if (const auto& known = profiles[bank]; known && *known != profile) {
             pcr.fail("EDI requires a common profile family for the phases in a powder pattern", line);
         }
@@ -4282,16 +4387,13 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
         const int res = pattern.resolution_format;
         // Res=6 is FullProf's crossover, read with its own pcr profile (Npr 10).
         if (pattern.tof() ? (pattern.profile == 9 && res == 5) || (pattern.profile == 10 && res == 6)
-                          : res >= 1 && res <= 4) {
+                          : cw_resolution_file(pattern)) {
             pattern.resolution = read_irf(resolution_path(pcr, resolution_row).string(), res);
             if (pattern.resolution->banks.size() != 1) {
                 pcr.fail("The FullProf resolution file " + pattern.resolution->name + " holds " +
                              std::to_string(pattern.resolution->banks.size()) + " banks; EDI reads a one-bank file here",
                          resolution_row);
             }
-            // A constant-wavelength resolution file carries its own profile (PROF 7, the one read_irf reads), and
-            // FullProf calculates with it whatever the job's Npr says (fp2k 8.50 selects profile 7 for a pcr with Npr=5).
-            if (!pattern.tof()) pattern.profile = 7;
         } else {
             pcr.fail("Unsupported FullProf resolution model Res=" + std::to_string(pattern.resolution_format), header);
         }
@@ -4442,11 +4544,8 @@ bool refinements_active(const PCR& pcr, std::size_t end) {
 }  // namespace
 
 std::optional<SpaceGroupSettingName> fullprof_numbered_space_group(const std::string& symbol) {
-    const auto text = trim(symbol);
-    if (text.empty() || text.size() > 3 || !std::ranges::all_of(text, [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; })) {
-        return std::nullopt;
-    }
-    return space_group_setting_for_number(std::stoi(std::string(text)));
+    const auto number = detail::fullprof_integer(trim(symbol));
+    return number && *number >= 1 && *number <= 230 ? space_group_setting_for_number(*number) : std::nullopt;
 }
 
 std::optional<SpaceGroupSettingName> fullprof_default_space_group(const std::string& symbol) {
