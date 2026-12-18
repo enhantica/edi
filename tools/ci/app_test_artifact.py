@@ -32,6 +32,7 @@ PROGRAMS = (
     'build/app/app/edi_voice_input_tests',
     'build/app/app/edi_audio_capture_tests',
     'build/app/app/edi_assistant_ui_tests',
+    'build/app/assistant-ui-probe/assistant_collection_probe',
     'build/app/assistant-ui-probe/assistant_independent_lock',
     'build/app/assistant-ui-probe/assistant_misfit_probe',
     'build/app/assistant-ui-probe/assistant_real_owner_probe',
