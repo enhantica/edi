@@ -120,8 +120,7 @@ Project all_fixed(const Project& source) {
 }
 
 
-FittedRange fitted_range(const std::vector<double>& x, const BraggPdExperiment& experiment,
-                         const std::string& program) {
+std::vector<bool> excluded_points(const std::vector<double>& x, const BraggPdExperiment& experiment) {
     std::vector<bool> out(x.size(), false);
     for (const auto& region : experiment.excluded_regions) {
         const double a = std::min(region->first.get(), region->second.get());
@@ -130,6 +129,12 @@ FittedRange fitted_range(const std::vector<double>& x, const BraggPdExperiment& 
             if (x[i] >= a && x[i] <= b) out[i] = true;
         }
     }
+    return out;
+}
+
+FittedRange fitted_range(const std::vector<double>& x, const BraggPdExperiment& experiment,
+                         const std::string& program) {
+    const std::vector<bool> out = excluded_points(x, experiment);
     const auto kept = std::find(out.begin(), out.end(), false);
     if (kept == out.end()) throw IoError(program + " export: " + experiment.name.value() + ": every point is excluded");
     FittedRange range;
@@ -241,6 +246,90 @@ ChebyshevSeries chebyshev_background(const BraggPdExperiment& experiment, double
         unsupported("background " + experiment.background_type);
     }
     return {power_to_chebyshev(power), free_terms != 0};
+}
+
+std::vector<double> chebyshev_as_power(const std::vector<double>& coefficients, double a, double b) {
+    // t = (2x - a - b)/(b - a)
+    return substitute(chebyshev_to_power(coefficients), 2 / (b - a), -(a + b) / (b - a));
+}
+
+std::vector<double> segment_curve(const BraggPdExperiment& experiment, const std::vector<double>& x,
+                                  const std::string& program) {
+    const auto unsupported = [&](const std::string& message) {
+        throw IoError(program + " export: " + experiment.name.value() + ": " + message);
+    };
+    std::vector<std::pair<double, double>> anchors;
+    for (const auto& point : experiment.background) {
+        anchors.emplace_back(point->position.get(), point->intensity.value.get());
+    }
+    if (anchors.empty()) unsupported("the background has no points");
+    std::sort(anchors.begin(), anchors.end());
+    for (std::size_t i = 1; i < anchors.size(); ++i) {
+        if (anchors[i].first == anchors[i - 1].first) unsupported("two background points share one position");
+    }
+    std::vector<double> y;
+    for (const double at : x) {
+        const auto next = std::lower_bound(anchors.begin(), anchors.end(), std::pair{at, -INFINITY});
+        if (next == anchors.begin()) {
+            y.push_back(anchors.front().second);
+        } else if (next == anchors.end()) {
+            y.push_back(anchors.back().second);
+        } else {
+            const auto& [x0, y0] = *(next - 1);
+            const auto& [x1, y1] = *next;
+            y.push_back(y0 + (y1 - y0) * (at - x0) / (x1 - x0));
+        }
+    }
+    return y;
+}
+
+std::vector<double> chebyshev_fit(const std::vector<double>& x, const std::vector<double>& y,
+                                  const std::vector<double>& sigma, const std::vector<bool>& kept, double a, double b,
+                                  std::size_t terms) {
+    // Householder QR of the weighted Chebyshev design matrix, which stays well conditioned at the degrees used here.
+    std::vector<std::vector<double>> rows;
+    std::vector<double> rhs;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        if (!kept[i]) continue;
+        const double t = (2 * x[i] - a - b) / (b - a);
+        std::vector<double> row(terms);
+        for (std::size_t k = 0; k < terms; ++k) {
+            row[k] = (k == 0 ? 1. : k == 1 ? t : 2 * t * row[k - 1] - row[k - 2]) / sigma[i];
+        }
+        rows.push_back(std::move(row));
+        rhs.push_back(y[i] / sigma[i]);
+    }
+    const std::size_t m = rows.size();
+    if (m < terms) return {};
+    for (std::size_t k = 0; k < terms; ++k) {
+        double norm = 0.;
+        for (std::size_t i = k; i < m; ++i) norm += rows[i][k] * rows[i][k];
+        norm = std::sqrt(norm);
+        if (norm == 0.) return {};
+        const double alpha = rows[k][k] > 0 ? -norm : norm;
+        std::vector<double> v(m, 0.);
+        for (std::size_t i = k; i < m; ++i) v[i] = rows[i][k];
+        v[k] -= alpha;
+        double vv = 0.;
+        for (std::size_t i = k; i < m; ++i) vv += v[i] * v[i];
+        if (vv == 0.) continue;
+        for (std::size_t j = k; j < terms; ++j) {
+            double dot = 0.;
+            for (std::size_t i = k; i < m; ++i) dot += v[i] * rows[i][j];
+            for (std::size_t i = k; i < m; ++i) rows[i][j] -= 2 * dot / vv * v[i];
+        }
+        double dot = 0.;
+        for (std::size_t i = k; i < m; ++i) dot += v[i] * rhs[i];
+        for (std::size_t i = k; i < m; ++i) rhs[i] -= 2 * dot / vv * v[i];
+    }
+    std::vector<double> c(terms, 0.);
+    for (std::size_t k = terms; k-- > 0;) {
+        double sum = rhs[k];
+        for (std::size_t j = k + 1; j < terms; ++j) sum -= rows[k][j] * c[j];
+        if (rows[k][k] == 0.) return {};
+        c[k] = sum / rows[k][k];
+    }
+    return c;
 }
 
 std::string ion_name(const std::string& symbol) {

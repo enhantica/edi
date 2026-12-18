@@ -59,6 +59,18 @@ struct ChebyshevSeries {
 };
 ChebyshevSeries chebyshev_background(const BraggPdExperiment& experiment, double a, double b,
                                      const std::string& program);
+// A Chebyshev series on [a, b] as a power series in x itself, Σ cₖ xᵏ.
+std::vector<double> chebyshev_as_power(const std::vector<double>& coefficients, double a, double b);
+// The points the experiment's excluded regions leave out, both ends of a region included.
+std::vector<bool> excluded_points(const std::vector<double>& x, const BraggPdExperiment& experiment);
+// A line-segment background on the points x: straight between the anchors, and the end heights held beyond them, as
+// EasyDiffraction holds them.
+std::vector<double> segment_curve(const BraggPdExperiment& experiment, const std::vector<double>& x,
+                                  const std::string& program);
+// The Chebyshev series on [a, b] with `terms` terms closest to y at the kept points, each point weighted by 1/σ.
+std::vector<double> chebyshev_fit(const std::vector<double>& x, const std::vector<double>& y,
+                                  const std::vector<double>& sigma, const std::vector<bool>& kept, double a, double b,
+                                  std::size_t terms);
 
 // An ion as GSAS-II and TOPAS name it: Pb2+ is Pb+2.
 std::string ion_name(const std::string& symbol);

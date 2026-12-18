@@ -515,36 +515,6 @@ double cell_volume(const Cell& cell) {
            std::sqrt(1 - a * a - b * b - c * c + 2 * a * b * c);
 }
 
-// A line-segment background on the pattern's points: straight between the anchors, and the end heights held
-// beyond them, as EasyDiffraction holds them.
-std::vector<double> segment_curve(const BraggPdExperiment& experiment, const std::vector<double>& x) {
-    std::vector<std::pair<double, double>> anchors;
-    for (const auto& point : experiment.background) {
-        anchors.emplace_back(point->position.get(), point->intensity.value.get());
-    }
-    if (anchors.empty()) unsupported(experiment.name.value() + ": the background has no points");
-    std::sort(anchors.begin(), anchors.end());
-    for (std::size_t i = 1; i < anchors.size(); ++i) {
-        if (anchors[i].first == anchors[i - 1].first) {
-            unsupported(experiment.name.value() + ": two background points share one position");
-        }
-    }
-    std::vector<double> y;
-    for (const double at : x) {
-        const auto next = std::lower_bound(anchors.begin(), anchors.end(), std::pair{at, -INFINITY});
-        if (next == anchors.begin()) {
-            y.push_back(anchors.front().second);
-        } else if (next == anchors.end()) {
-            y.push_back(anchors.back().second);
-        } else {
-            const auto& [x0, y0] = *(next - 1);
-            const auto& [x1, y1] = *next;
-            y.push_back(y0 + (y1 - y0) * (at - x0) / (x1 - x0));
-        }
-    }
-    return y;
-}
-
 // GSAS-II's background: its chebyschev-1 series from the first to the last fitted point, in GSAS-II's basis, or for
 // line segments a fixed background pattern, `fixed`, with one zero term (I9).
 Dict background_extra(const std::string& fixed) {
@@ -1630,7 +1600,7 @@ std::vector<TreeItem> project_tree(Project& project, const MagneticLimits& d_lim
                 }
             }
             fixed_name = pattern.name + " background";
-            fixed_curve = segment_curve(experiment, x);
+            fixed_curve = program_export::segment_curve(experiment, x, "GSAS-II");
         }
         const auto sample_record = sample(experiment, pattern, histogram_scale, histogram_free, relations);
         const auto pattern_item = [&](const std::string& item, std::int64_t id, Dict head, List points,
