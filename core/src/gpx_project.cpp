@@ -159,8 +159,13 @@ Object phase_model(const Records& record, Id phase, const std::string& name) {
     for (const auto id : record.sequence(record.field(phase, "Atoms"))) {
         const auto& row = record.sequence(id);
         require(row.size() >= 11, "incomplete GPX atom site");
-        const auto* code = code_at < row.size() ? std::get_if<std::string>(&record.value(row[code_at])) : nullptr;
-        codes.emplace_back(code != nullptr ? json::Value(*code) : json::Value());
+        // GSAS-II stores text as a string or, in files from older releases, as bytes.
+        const auto* stored = code_at < row.size() ? &record.value(row[code_at]) : nullptr;
+        const auto* code = stored != nullptr ? std::get_if<std::string>(stored) : nullptr;
+        const auto* bytes = stored != nullptr ? std::get_if<gpx::Bytes>(stored) : nullptr;
+        codes.emplace_back(code != nullptr    ? json::Value(*code)
+                           : bytes != nullptr ? json::Value(bytes->value)
+                                              : json::Value());
         const auto& displacement = record.text(row[9]);
         require(displacement == "I" || (displacement == "A" && row.size() >= 17),
                 "unsupported GPX atomic displacement");
@@ -241,7 +246,19 @@ Object magnetic_model(const Records& record, Id phase, const Object& standard) {
         const auto& nuclear_flags = nuclear.at("atom_flags")
                                         .array("nuclear flags")[static_cast<std::size_t>(nucleus - sites.begin())]
                                         .string("nuclear flags");
+        // At a site whose symmetry fixes every coordinate, as an inversion centre does, X varies nothing on either
+        // side (GSASIIspc.GetCSxinel of its stored code), so the two may differ there.
+        const auto& codes = nuclear.get("site_codes");
+        const auto& code =
+            codes.is_null() ? json::Value()
+                            : codes.array("site codes").at(static_cast<std::size_t>(nucleus - sites.begin()));
+        const auto& vary = code.is_null() ? json::Value()
+                                          : gsas_ii_tables().at("site_vary").get(code.string("site symmetry code"));
+        const bool coordinates_fixed =
+            !vary.is_null() && std::ranges::all_of(vary.array("site vary").at(0).array("site vary ids"),
+                                                   [](const json::Value& id) { return id.number("id") == 0; });
         for (const char letter : {'X', 'F', 'U'}) {
+            if (letter == 'X' && coordinates_fixed) continue;
             const bool copy = flags.find(letter) != std::string::npos;
             const bool own = nuclear_flags.find(letter) != std::string::npos;
             require(copy == own, "the magnetic site " + std::string(name) +
