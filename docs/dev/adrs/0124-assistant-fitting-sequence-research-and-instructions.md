@@ -129,7 +129,7 @@ the pooled result is the stage's objective.
 - **One fit.** Whether the sequence completed or handed back, it then fits everything its stages set out to free,
   once, from the same start. When that fit converges, passes the checks and ends with a lower objective, it replaces
   the stages' result and the sequence completes with `one_fit_lower`; the report's `one_fit` row records it either
-  way, with its strongest pair (the stages' correlation rule shaped their own path; the plain fit reports its pair). (Amended 2026-12-14, owner: the ncaf WISH Auto fit stopped at χ²ᵣ 31.2 while one fit of the example's free
+  way (the report text lists it after the stages, 2026-12-18), with its strongest pair (the stages' correlation rule shaped their own path; the plain fit reports its pair). (Amended 2026-12-14, owner: the ncaf WISH Auto fit stopped at χ²ᵣ 31.2 while one fit of the example's free
   parameters reaches 9.50. It ties atoms sharing a site as the ADP stage does, so the relation is
   kept whichever result is published.)
 - **Mixed sites.** Before the ADP stage, atoms sharing a site in one phase get one shared isotropic displacement

@@ -2018,8 +2018,8 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
         out << "\nMoment set by the magnetic modes | Value | Unit\n";
         for (const auto& row : report.moments) out << row.name << " | " << number(row.value) << " | " << row.unit << "\n";
     }
-    out << "\nStage | Status | Chi-square before → after | Note\n";
-    for (const auto& stage : report.stages) {
+    // One row per stage, terminal trial and the closing one fit, so the text carries what the JSON carries.
+    const auto row = [&](const FitSequenceStageOutcome& stage) {
         out << stage.name;
         if (!stage.scope.empty()) out << " (" << stage.scope << ")";
         out << " | " << stage.status << " | " << number(stage.chi_square_before) << " → "
@@ -2061,7 +2061,10 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
                         << "  width " << number(peak.get("width_ratio").number("width"))
                         << "  intensity " << number(peak.get("intensity_ratio").number("intensity")) << "\n";
         }
-    }
+    };
+    out << "\nStage | Status | Chi-square before → after | Note\n";
+    for (const auto& stage : report.stages) row(stage);
+    if (report.one_fit) row(*report.one_fit);
     return out.str();
 }
 
