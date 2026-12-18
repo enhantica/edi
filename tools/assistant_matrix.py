@@ -625,7 +625,7 @@ def physical_retry_problem(
     """The problem with a stage fitted again after a failed physical check, or None.
 
     What it held is a direction it tried or one an earlier stage freed (ADR-0124), is not in its
-    accepted set, and stays listed as held unless the reintroduction fit freed it again.
+    accepted set, and, when `held` gives the adopted outcome's dispositions, is one of them.
     """
     name = stage['name']
     removed = set(stage.get('retry_removed', []))
@@ -643,6 +643,23 @@ def physical_retry_problem(
     if held is not None and not removed <= held:
         return f'stage {name} held a direction the report lists neither as held nor as freed again'
     return None
+
+
+def final_dispositions(report: dict, terminal: list[dict], *, lower: bool) -> set[str] | None:
+    """Where the directions the stages held ended, or None for a hand-back, which lists no holds.
+
+    A completed report lists what stayed held; the reintroduction fit, or the one fit adopted in
+    its place, names in its accepted set what it freed again (ADR-0124).
+    """
+    if report.get('status') != 'completed':
+        return None
+    held = {str(row.get('path', '')) for row in report.get('held', [])}
+    for stage in terminal:
+        if stage.get('name') == 'reintroduction':
+            held.update(stage.get('accepted', []))
+    if lower:
+        held.update((report.get('one_fit') or {}).get('accepted', []))
+    return held
 
 
 def retry_problem(stage: dict, tried: set, accepted: set, pair: dict) -> str | None:
@@ -812,10 +829,7 @@ def sequence_problems(case: str, report: dict) -> list[str]:
         problems.append('the standard fit contains an invalid stage outcome')
     if not finite(report.get('reduced_chi_square')):
         problems.append('the standard fit has no finite reduced chi-square')
-    held = {str(row.get('path', '')) for row in report.get('held', [])}
-    for stage in terminal:
-        if stage.get('name') == 'reintroduction':
-            held.update(stage.get('accepted', []))
+    held = final_dispositions(report, terminal, lower=lower)
     earlier: set[str] = set()
     for stage in planned + terminal:
         if stage.get('status') in accepted_states and (

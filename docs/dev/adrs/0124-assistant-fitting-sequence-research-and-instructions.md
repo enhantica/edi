@@ -137,8 +137,9 @@ the pooled result is the stage's objective.
   parameter unless explicitly fixed. A stage's `tried` list names the directions its attempts freed as parameters of
   their own: the following peer is left out until a retry makes it the independent one, and a direction a retry
   dropped stays listed, so `accepted` is always a subset of `tried`. `retry_removed` names what the retries held: a
-  direction of `tried` or, for a physical check, one an earlier stage freed; the `held` list carries it unless the
-  reintroduction fit frees it again (2026-12-18). The sequence frees no occupancy itself (one the project frees goes to the
+  direction of `tried` or, for a physical check, one an earlier stage freed; a completed sequence's `held` list carries
+  it unless the reintroduction fit, or the one fit adopted in its place, frees it again, and a hand-back lists no
+  holds (2026-12-18). The sequence frees no occupancy itself (one the project frees goes to the
   closing stage) and a request to keep distinct ADPs wins.
 - **Result.** One structured report: the summary (scope, stop reason, N, P, N − P, χ²ᵣ, Rp, Rwp and Rexp for powder,
   R(F²) and wR(F²) for single crystal, pooled and per dataset for joint fits), the free parameters with s.u. or the

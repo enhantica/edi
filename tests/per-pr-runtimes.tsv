@@ -18,6 +18,7 @@
 # Recorded from: focused serial pytest --durations=0 of the undo test (1 node, 2026-12-18)
 # Recorded from: focused serial pytest --durations=0 of the replaced-rows undo test (2 nodes, 2026-12-18)
 # Recorded from: focused serial pytest --durations=0 of the kept-result and prior-fit undo tests (2 nodes, 2026-12-18)
+# Recorded from: focused serial pytest --durations=0 of the physical-retry checker tests (4 nodes, 2026-12-18)
 #
 # Recorded from: isolated FullProf population checks with edi a1eb6ba90
 #
@@ -34,12 +35,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316386
+# inventory_python = 316390
 # inventory_cpp = 78
-# inventory_measured = 222768
+# inventory_measured = 222772
 # inventory_unmeasured = 93696
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120305
+# inventory_pr_python = 120309
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -312761,6 +312762,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.010	tests/system/py/test_yap_fullprof.py::test_fullprof_reference_retains_every_non_asymmetry_parameter_and_occupancy
 0.010	tests/system/py/test_yap_fullprof.py::test_yalo3_single_phase_control_calculates_from_the_external_structure
 0.270	tests/test_archive_export_checksum.py::test_export_zip_after_save_as_keeps_the_linked_checksum
+0.000	tests/test_assistant_matrix_physical_retry.py::test_a_completed_sequence_lists_the_direction_as_held_or_freed_again
+0.010	tests/test_assistant_matrix_physical_retry.py::test_a_hand_back_after_a_physical_retry_lists_no_holds
+0.000	tests/test_assistant_matrix_physical_retry.py::test_an_adopted_one_fit_accounts_for_the_direction_it_frees_again
+0.000	tests/test_assistant_matrix_physical_retry.py::test_the_retry_receipt_and_origin_are_checked_in_every_outcome
 0.000	tests/test_bruker_data.py::test_a_brml_file_takes_counts_times_the_absorber_factor_and_the_time_of_each_point
 0.000	tests/test_bruker_data.py::test_a_brml_file_that_cannot_be_decided_is_refused[<lambda>-Bruker BRML\\).*detector frame]
 0.000	tests/test_bruker_data.py::test_a_brml_file_that_cannot_be_decided_is_refused[<lambda>-Bruker BRML\\).*incomplete]
