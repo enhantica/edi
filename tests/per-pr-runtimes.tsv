@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-18T15:53:39Z
+# measured_utc = 2026-12-18T16:02:12Z
 #
+# Recorded from: standalone serial Actions-context lesson replay for four replacement nodes.
 # Recorded from: standalone serial Actions-context replay of 13 SDK nodes, replacing 14 retired identities.
 # Recorded from: focused serial pytest replay for 18 added identities, 12 retired.
-# 
 # Recorded from: identity-final.log over b7965cd57 (36 focused nodes)
 # Recorded from: cli-path-geometry.log over b7965cd57 (1 focused nodes)
 # Recorded from: clean-bank.log over b7965cd57 (110 focused nodes)
@@ -23,40 +23,31 @@
 # Recorded from: cadence.log over b7965cd57 (1 focused nodes)
 # Collected tests: 316147; with a reported duration: 117218
 # Module-scoped fixture costs recorded: 259
-# 
 # Recorded from: measured test run (11 node(s) measured once, 222504 banked, 0 stale row(s) dropped)
 # Collected tests: 316059; with a reported duration: 117159
 # Module-scoped fixture costs recorded: 260
-# 
 # Previous measurement receipts
 # Recorded from: measured test run (2 node(s) measured once, 222510 banked, 0 stale row(s) dropped)
 # Collected tests: 316057; with a reported duration: 117156
 # Module-scoped fixture costs recorded: 260
-# 
 # Recorded from: measured test run (27 node(s) measured once, 222485 banked, 2 stale row(s) dropped)
 # Collected tests: 316057; with a reported duration: 117155
 # Module-scoped fixture costs recorded: 260
-# 
 # Recorded from: measured test run (5 node(s) measured once, 222492 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117154
 # Module-scoped fixture costs recorded: 260
-# 
 # Recorded from: measured test run (11 node(s) measured once, 222486 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117154
 # Module-scoped fixture costs recorded: 260
-# 
 # Recorded from: measured test run (13 node(s) measured once, 222483 banked, 0 stale row(s) dropped)
 # Collected tests: 316044; with a reported duration: 117153
 # Module-scoped fixture costs recorded: 260
-# 
 # Recorded from: measured test run (9 node(s) measured once, 222482 banked, 11 stale row(s) dropped)
 # Collected tests: 316040; with a reported duration: 117150
 # Module-scoped fixture costs recorded: 259
-# 
 # Recorded from: measured test run (48 node(s) measured once, 222448 banked, 0 stale row(s) dropped)
 # Collected tests: 316043; with a reported duration: 117146
 # Module-scoped fixture costs recorded: 258
-# 
 # Recorded from: focused native test run locale-base-final.log
 # Collected tests: 316079; with a reported duration: 117143
 # Module-scoped fixture costs recorded: 258
@@ -157,8 +148,6 @@
 # Recorded from: one serial doctest --duration=true run of the three background estimate bound cases
 # Recorded from: one serial pytest --durations=0 run of each renderer of the table values after a fit
 # Recorded from: CoSiO expected-red release Qt host; no pytest duration credited
-# 
-# 
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -175,8 +164,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 316145
 # inventory_cpp = 78
-# inventory_measured = 222582
-# inventory_unmeasured = 93641
+# inventory_measured = 222584
+# inventory_unmeasured = 93639
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 39254
 
@@ -309588,15 +309577,15 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_assistant_pages.py::
 0.380	tests/system/py/test_tutorial_auto_background_cli.py::test_saved_auto_file_settles_its_requested_background_point_count_and_really_fits[standalone]
 0.250	tests/system/py/test_tutorial_build_workflow.py::test_structure_built_step_by_step_fits_without_blank_model_objects
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_chart_text_matches_the_markdown_paragraph_typography
-0.140	tests/system/py/test_tutorial_built_tables.py::test_built_colab_address_names_the_build_version_and_matches_the_download
+0.140	tests/system/py/test_tutorial_built_tables.py::test_built_colab_address_matches_the_published_lesson_download
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_display_table_links_use_the_site_colour_without_visited_changes
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_display_tables_use_the_page_body_font
 0.010	tests/system/py/test_tutorial_built_tables.py::test_built_html_observers_refuse_order_drift_and_duplicate_interface_columns[interface-column]
 0.010	tests/system/py/test_tutorial_built_tables.py::test_built_html_observers_refuse_order_drift_and_duplicate_interface_columns[nav-order]
 0.010	tests/system/py/test_tutorial_built_tables.py::test_built_html_observers_refuse_order_drift_and_duplicate_interface_columns[table-order]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_has_no_interface_column[application]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_has_no_interface_column[cli]
-0.130	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_has_no_interface_column[python]
+0.110	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_lists_each_lesson_with_one_open_in_column[application]
+0.100	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_lists_each_lesson_with_one_open_in_column[cli]
+0.100	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_lists_each_lesson_with_one_open_in_column[python]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_tutorial_table_section_order_matches_its_navigation[Application-application]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_tutorial_table_section_order_matches_its_navigation[Command line-cli]
 0.090	tests/system/py/test_tutorial_built_tables.py::test_built_tutorial_table_section_order_matches_its_navigation[Python-python]
@@ -316641,12 +316630,13 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 135.618	tests/system/py/test_tutorial_assistant_hub.py
 # module-cost: 149.476	tests/system/py/test_tutorial_assistant_pages.py
 # module-cost: 98.339	tests/system/py/test_tutorial_assistant_versions.py
-# module-cost: 14.005	tests/system/py/test_tutorial_built_tables.py
+# module-cost: 16.217	tests/system/py/test_tutorial_built_tables.py
 # module-cost: 15.387	tests/system/py/test_tutorial_callout_markup.py
 # module-cost: 951.380	tests/system/py/test_tutorial_clean_wheel.py
 # module-cost: 0.672	tests/system/py/test_tutorial_cli_stream_parity.py
 # module-cost: 3.021	tests/system/py/test_tutorial_command_line_stages.py
 # module-cost: 3.004	tests/system/py/test_tutorial_command_line_workflows.py
+# module-cost: 15.893	tests/system/py/test_tutorial_command_tabs.py
 # module-cost: 6.295	tests/system/py/test_tutorial_continuation_requests.py
 # module-cost: 9.913	tests/system/py/test_tutorial_dialog_scrolling.py
 # module-cost: 0.015	tests/system/py/test_tutorial_ferrite_fields.py
