@@ -10,7 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-17T15:58:49Z
+# measured_utc = 2026-12-18T01:17:52Z
+#
+# Recorded from: two focused serial Linux pytest duration records for CSV and CIF
 #
 # Recorded from: focused serial pytest --durations=0 of the file menu lint cases
 # 6 measured structural cases. 24 GUI cases await the matching Qt runner.
@@ -162,6 +164,7 @@
 # Recorded from: CoSiO expected-red release Qt host; no pytest duration credited
 #
 #
+#
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
 # the contract it is actually governed by, not a number that governs nothing.
@@ -175,12 +178,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 316176
+# inventory_python = 316178
 # inventory_cpp = 78
-# inventory_measured = 222589
+# inventory_measured = 222591
 # inventory_unmeasured = 93665
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 120095
+# inventory_pr_python = 120097
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -304579,6 +304582,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_parametric_sharing_controls.p
 1.030	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[column_follows_fitting_mode]
 1.990	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[group_edits_and_undo]
 0.800	tests/system/py/test_parametric_sharing_controls.py::test_sharing_controls[unshareable_rows_explain_why]
+0.220	tests/system/py/test_pattern_csv_export.py::test_mixed_pattern_csv_has_the_owner_example_columns
+0.030	tests/system/py/test_pattern_csv_export.py::test_structure_cif_matches_the_report_structure_block
 UNMEASURED:failed-in-this-run	tests/system/py/test_pattern_owner_styles.py::test_pattern_owner_style[test_background_and_legend_dashed:analysis-dark]
 UNMEASURED:failed-in-this-run	tests/system/py/test_pattern_owner_styles.py::test_pattern_owner_style[test_background_and_legend_dashed:analysis-light]
 UNMEASURED:failed-in-this-run	tests/system/py/test_pattern_owner_styles.py::test_pattern_owner_style[test_background_and_legend_dashed:experiment-dark]
