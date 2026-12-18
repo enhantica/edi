@@ -75,12 +75,13 @@ TEST_NAME = re.compile(
 # Where a test's name may carry a process reference, each recognised in its own context, and only
 # the name is masked: a runtime table's node column (`<seconds>\t<file>::<name>`, or
 # `UNMEASURED:<reason>` for the seconds; a doctest case's name included), a pytest node id with its
-# parameter id, and a doctest declaration's quoted name. Text beside a name on the same line is
-# judged as any other text.
+# parameter id, a doctest case's node id in quotes (the known-red list's `nodeid`), and a doctest
+# declaration's quoted name. Text beside a name on the same line is judged as any other text.
 _NODE = r'[\w./-]+\.(?:py|cpp)::'
 TEST_NAME_SPANS = (
     re.compile(rf'^(?:\d+(?:\.\d+)?|UNMEASURED:[\w-]+)\t({_NODE}[^\t\n]+)$'),
     re.compile(rf'(?<![\w./-])({_NODE}(?:[A-Za-z_]\w*::)*test_\w*(?:\[[^\]\n]*\])?)'),
+    re.compile(r'"([\w./-]+\.cpp::[^"\\\n]+)"'),
     re.compile(r'\b(?:TEST_CASE|TEST_SUITE|SUBCASE)\s*\(\s*("(?:[^"\\\n]|\\.)*")'),
 )
 
